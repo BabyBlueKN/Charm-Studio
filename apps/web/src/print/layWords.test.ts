@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, lieWords, lightOf, sideWords, troubleWords, wantsContact } from './layWords';
+import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -42,6 +42,13 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
+  });
+  it('says what a tilt gives and what it stands on, and calls it not proven', () => {
+    const t = tiltWords({ deg: 25, way: 'back', nowMm2: 160.4, thenMm2: 0 });
+    expect(t.offer).toBe('Tilted back 25°, less than 1 mm² of what you see hangs in these layers, not 160 mm². It then stands on a wide foot.');
+    expect(t.now).toBe('Back 25°, less than 1 mm² of what you see hangs');
+    expect(t.stands).toContain('Not proven by a print.');
+    expect(tiltWords({ deg: 10, way: 'forward', nowMm2: 90, thenMm2: 30 }).now).toBe('Forward 10°, 30 mm² of what you see hangs');
   });
   it('says what was done', () => {
     const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });
