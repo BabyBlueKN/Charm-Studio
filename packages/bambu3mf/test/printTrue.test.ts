@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
-import { buildFigureProject, type FigureInput, type FigurePart, type Stay } from '../src';
+import { notOnPlate, buildFigureProject, type FigureInput, type FigurePart, type Stay } from '../src';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = cat.filaments.find((f) => f.name === 'Bambu PETG Basic')!, filaments = [...basic.colours.slice(0, 3).map((c) => slotFor(basic, c)), slotFor(petg, petg.colours[0]!)];
 const block = (name: string, [w, d, h]: [number, number, number], more: Partial<FigurePart> = {}): FigurePart => ({ name, filament: 1, support: false, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h], indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...more });
@@ -27,6 +27,12 @@ describe('a brim that was asked for', () => {
     expect(brims(make([block('A', [20, 20, 10], { own: asked }), block('B', [20, 20, 10])], {}))).toEqual([{ type: 'outer_only', width: '5' }]);
     // A width for all, a kind for one.
     expect(brims(make([block('A', [20, 20, 10], { own: asked })], { own: { brim_width: '7' } }))).toEqual([{ type: 'outer_only', width: '7' }]);
+  });
+  it('keeps the widest override for parts grouped under the same brim type', () => {
+    for (const brim_type of ['outer_only', 'outer_and_inner']) {
+      const parts = [block('A', [24, 24, 8]), block('B', [24, 24, 8], { own: { brim_width: '10' } })];
+      expect(brims(make(parts, { own: { brim_type, brim_width: '6' } }))).toEqual([{ type: brim_type, width: '10' }]);
+    }
   });
   it('of all parts is not made smaller by one with its own', () => {
     expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'outer_only', width: '8' }]);
@@ -65,9 +71,16 @@ describe('a brim that was chosen for one part, beside others of its color', () =
 });
 
 describe('a part that is taller than the printer prints', () => {
+  it('checks the final height after translation, including the exact limit', () => {
+    const size = { widthMm: 100, depthMm: 100, heightMm: 120 };
+    const check = (h: number) => notOnPlate([{ name: 'A', plate: 1, at: [0, 0, 10], pieces: [{ name: 'A', positions: [0, 0, -10, 10, 10, h] }] }], size);
+    expect(check(110)).toEqual([]);
+    expect(check(111)).toMatchObject([{ why: 'tall', heightMm: 121 }]);
+  });
   it('is refused wherever it was put', () => {
     const tall = (stay?: Stay) => build([block('Tall', [20, 20, 300], stay && { stay }), block('Low', [20, 20, 10])]), said = tall();
     expect(said).toMatchObject({ ok: false, issues: [{ message: expect.stringContaining('Tall does not fit') as string }] });
+    if (!said.ok) expect(said.issues[0]!.message).toMatch(/300 mm tall.*256 mm/);
     for (const stay of [at(0, 0), at(1, 30), at(0, 0, 0, 'plate'), at(0, 0, 0, 'app'), { plate: 0 }, { plate: 0, by: 'plate' as const }]) expect(tall(stay)).toEqual(said);
   });
 });
