@@ -120,18 +120,25 @@ describe('the flat back of a small part', () => {
     expect(volume(glued.parts[1]!.mesh)).toBeGreaterThan(3600 - 0.15 * Math.PI * 9);
   });
 
-  it('puts no block in the open gap between a glove and the body, and still fills under something small', () => {
+  it('fills under something small over an open gap, and puts no block there under a glove, which is wider than small', () => {
     // A bar over a groove 1.2 mm deep that is open at both ends.
     const over = (wide: number): { model: Part; chosen: Uint8Array; whole: Manifold } => {
       const whole = engine.Manifold.cube([60, 40, 40], true).translate([0, 0, -20]).subtract(engine.Manifold.cube([0.6 * wide, 50, 2.4], true)).add(engine.Manifold.cube([wide, 5, 3], true).translate([0, 0, 1.49]));
       const model = partOf(whole.refineToLength(1));
       return { model, whole, chosen: on(model, ([x, y, z]) => z > 0.001 || (z > -0.02 && Math.abs(x) < 0.3 * wide && Math.abs(y) < 2.6)) };
     };
-    const inOpen = ({ model, chosen, whole }: ReturnType<typeof over>, openShare: number = sizes.openShare): number => solidOf(cutFlatBack(engine, model, chosen, { ...sizes, openShare }, D.heldBy).parts[0]!.mesh).subtract(whole).volume();
-    const glove = over(20), leaf = over(12);
-    expect(inOpen(glove, 1)).toBeGreaterThan(20);
-    expect(() => inOpen(glove)).toThrow(MeshError);
-    expect(inOpen(leaf)).toBeGreaterThan(10);
+    const { model, chosen, whole } = over(12), glove = over(20);
+    expect(solidOf(cutFlatBack(engine, model, chosen, sizes, D.heldBy).parts[0]!.mesh).subtract(whole).volume()).toBeGreaterThan(10);
+    expect(() => cutFlatBack(engine, glove.model, glove.chosen, sizes, D.heldBy)).toThrow('no small part');
+  });
+
+  it.each([16, 18, 20])('gives a band %d mm wide between hair and a bun no flat back on either side, where its cut faces would lie open all round', (wide) => {
+    const r = wide / 2, whole = engine.Manifold.cube([80, 80, 40], true).translate([0, 0, -19.99]).add(engine.Manifold.cylinder(3, r - 0.4, r, 96)).add(engine.Manifold.sphere(r + 0.5, 96).scale([1, 1, 0.5]).translate([0, 0, 0.25 * wide + 1]));
+    const model = partOf(whole.refineToLength(1.5)), above = (m: Part, h: number): Uint8Array => on(m, ([x, y, z]) => z > h && Math.hypot(x, y) < r + 0.7);
+    expect(() => cutFlatBack(engine, model, above(model, 3.001), sizes, D.heldBy)).toThrow('no small part');
+    // The band itself, once the bun is off.
+    const left = partOf(whole.trimByPlane([0, 0, -1], -3).refineToLength(1.5));
+    expect(() => cutFlatBack(engine, left, above(left, 0.02), sizes, D.heldBy)).toThrow('no small part');
   });
 
   it('takes no arm, no ring and nothing large for a small part', () => {
