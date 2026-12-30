@@ -45,12 +45,12 @@ for (const theme of ['light', 'dark'] as const) test(`round pins for one joint a
   if (theme === 'dark') await page.setViewportSize({ width: 768, height: 900 });
   await two(page, theme, block(30, 20));
   const found = page.getByTestId('pegs-found'), joint = page.getByTestId('peg-joint'), size = page.getByTestId('joint-dowel-widthMm'), bit = page.getByTestId('joint-dowel-bit');
-  // Five kinds, in this order, and the same for one joint.
-  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper', 'Magnet']);
+  // Five kinds, the taper first as in every version since 2026-12-28, and the same for one joint.
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
   await joint.click();
   // All in one row.
   expect(new Set(await page.getByTestId('join-one').getByRole('radio').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size).toBe(1);
-  await expect(page.getByTestId('join-one').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper', 'Magnet']);
+  await expect(page.getByTestId('join-one').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
   await page.getByTestId('join-one-dowel').focus();
   await page.keyboard.press('Enter');
   await ready(page);
