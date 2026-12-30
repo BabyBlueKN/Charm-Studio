@@ -20,7 +20,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
+const { askModel, costNow, goalOf, holdsNow, laidByHand, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
 const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
@@ -194,6 +194,37 @@ describe('a side chosen to lie down, for fewer changes of color', () => {
     expect(layOf(now(), TOP)).toEqual(laid);
     expect(await files()).toEqual(got);
   }, 200_000);
+
+  it('is told from a side that the app found, which it may lay anew', async () => {
+    await open({ on: true, stay: [], flat: true });
+    await ways();
+    expect([TOP, LOW].map((k) => laidByHand(now().lay, k))).toEqual([false, false]);
+    setPartsDown({ [TOP]: [1, 0, 0], [LOW]: [0, 0, 1] }, true);
+    expect([now().lay.posed, laidByHand(now().lay, TOP), laidByHand(now().lay, LOW)]).toEqual([[TOP, LOW], false, false]);
+    // Kept as such, but not a name that is none.
+    expect(readRecipe(recipe(now().lay))!.lay).toEqual(now().lay);
+    expect(readRecipe(recipe({ ...now().lay, posed: [TOP, 5] }))!.lay!.posed).toEqual([TOP]);
+    // Turned by hand since: that one stays.
+    setPartsDown({ [TOP]: [0, 1, 0] });
+    expect([now().lay.posed, laidByHand(now().lay, TOP), laidByHand(now().lay, LOW)]).toEqual([[LOW], true, false]);
+    setStay(LOW, true);
+    expect(laidByHand(now().lay, LOW)).toBe(true);
+    // Both parts were laid in one step.
+    for (let i = 0; i < 3; i++) undoModel();
+    expect(now().lay.down).toBeUndefined();
+    expect(now().lay.posed).toBeUndefined();
+  }, 100_000);
+  it('hands out a part with what is hidden once it is glued', async () => {
+    const { positions: p, indices: x, hidden } = await askModel((a) => a.laidPart(LOW, false)), up = p.reduce((z, v, i) => (i % 3 === 2 ? Math.min(z, v) : z), Infinity);
+    /** How far out a triangle lies: 1 on the skin of the pebble. */
+    const out = Array.from(hidden, (_, t) => { const at = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3); return Math.hypot(at[0]! / 26, at[1]! / 26, (at[2]! - up - 11) / 11); });
+    expect(hidden).toHaveLength(x.length / 3);
+    // The faces of the cut go through the middle of it, though most of them are small ones at the rim; the others are on its skin.
+    const [cut, skin] = [out.filter((_, t) => hidden[t] === 1), out.filter((_, t) => !hidden[t])];
+    expect([cut.length > 20, skin.length > 20]).toEqual([true, true]);
+    expect(Math.min(...skin)).toBeGreaterThan(0.97);
+    expect(Math.min(...cut)).toBeLessThan(0.8);
+  }, 100_000);
 
   it('is refused in a file when it is damaged', () => {
     for (const down of [[], { [TOP]: [0, 0] }, { [TOP]: [0, 0, 5] }, { [TOP]: ['a', 0, 1] }, 'x']) expect(readRecipe(recipe({ on: true, stay: [], down }))).toBeNull();

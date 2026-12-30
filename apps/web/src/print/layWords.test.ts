@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { doneWords, lieWords, lightOf, sideWords, troubleWords } from './layWords';
+import type { Lying } from '../export/position';
+
+const len = (mm: number): string => `${Math.round(mm)} mm`;
+const lying = (l: Partial<Lying> = {}): Lying => ({ down: [0, 0, -1], stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 41.4, heightMm: 9.8, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0, ...l });
+const air = (n: number): Lying['air'] => Array.from({ length: n }, () => ({ atMm: 5, aloneMm: 2, point: [0, 0, 5] as [number, number, number] }));
+
+describe('Position for me in words', () => {
+  it('has a word beside each color, and a helped part is never red', () => {
+    const say = (stands: Lying['stands'], helped: Parameters<typeof lightOf>[1] = null, why: Lying['why'] = null) => lightOf({ stands, why, seenMm2: 0 }, helped);
+    expect((['stands', 'foot', 'held', 'falls'] as const).map((s) => Object.values(say(s)))).toEqual([['green', 'Good'], ['yellow', 'Needs a foot'], ['yellow', 'Needs support'], ['red', 'May fall over']]);
+    expect(say('foot', 'foot', 'top')).toEqual({ light: 'green', word: 'Good, with a foot' });
+    expect(say('foot', 'foot', 'tip')).toEqual({ light: 'yellow', word: 'On little, with a foot' });
+    expect([lightOf(lying({ seenMm2: 140 }), null), lightOf(lying({ stands: 'foot', why: 'top', seenMm2: 140 }), 'foot')]).toEqual([{ light: 'yellow', word: 'Rough below' }, { light: 'yellow', word: 'Rough below' }]);
+    // A foot does not reach what begins in the air.
+    expect(say('held', 'foot').light).toBe('yellow');
+    expect(say('falls', 'foot').light).toBe('red');
+    expect(say('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
+  });
+  it('names the side that is down as on the figure', () => {
+    expect(([[0, 0, -1], [0, 0, 1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0.7, -0.7], [0.5, 0, 0.85]] as const).map((d) => sideWords(d))).toEqual(['Upright', 'Upside down', 'Lies on its back', 'Lies on its front', 'Lies on its side', 'Tilted', 'Tilted, upside down']);
+  });
+  it('says how it lies in one line', () => {
+    expect(lieWords(lying(), len)).toBe('Upright on 41 mm², 10 mm high');
+    expect(lieWords(lying({ footMm2: 0.4, seenMm2: 139.2 }), len)).toBe('Upright on less than 1 mm², 10 mm high, 139 mm² of what you see hangs');
+  });
+  it('says why it needs help, and nothing when it needs none', () => {
+    expect(troubleWords(lying(), len)).toBeNull();
+    expect(troubleWords(lying({ stands: 'foot', why: 'tip' }), len)).toBe('It stands on little.');
+    expect(troubleWords(lying({ stands: 'foot', why: 'top', seenMm2: 885 }), len)).toBe('It is top-heavy. What hangs comes out rough; no better side was found.');
+    expect(troubleWords(lying({ seenMm2: 140 }), len)).toBe('What hangs comes out rough; no better side was found.');
+    expect(troubleWords(lying({ seenMm2: 885 }), len, true)).toBe('What hangs comes out rough. As it lay before it comes out cleaner, but needs our support.');
+    expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
+    expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
+    expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
+    expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
+    expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
+  });
+  it('says what was done', () => {
+    const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });
+    expect(doneWords([p(true), p(false), p(true, 'foot')])).toBe('2 of 3 parts turned. 1 needs a look.');
+    expect(doneWords([p(false), p(false)])).toBe('No part had to be turned. All stand by themselves.');
+    expect(doneWords([p(true)])).toBe('Turned.');
+    expect(doneWords([p(false)])).toBe('It lies well already.');
+    expect(doneWords([p(false, 'falls')])).toBe('No other way is better.');
+  });
+});
