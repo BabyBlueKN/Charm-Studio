@@ -243,7 +243,8 @@ async function placeAt(id: NodeId, hit: PickHit): Promise<void> {
   useApp.setState({ selection: [id] });
   const draft: WantedText = { id: newId(), text, regions: [], ...place, turnDeg: mirrored ? -turn : turn, raised: true, depthMm: D.depthMm.raised, colour: null, ...(mirrored && { mirrored: true }) };
   set({ ...CLOSED, nodeId: id, draft });
-  changeText({ text });
+  // The word stands there at once, so that its place and size can be seen; what is typed over it straight away is the same undo step.
+  changeText({ text: { ...text } }, { key: 'words' });
 }
 
 export function openText(id: NodeId, textId: string): void {

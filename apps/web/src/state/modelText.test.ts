@@ -174,6 +174,24 @@ describe('changing a text on a model, with other things going on (the independen
     expect(plainMesh(part())!.positions).toEqual(under);
   });
 
+  it('shows the word at once where it was clicked, and one undo takes away what was typed over it too', async () => {
+    const start = part();
+    text.startPlacing();
+    text.textPick({ id: 'm', point: [0, 0, 30], normal: [0, 0, 1] } as never);
+    await settled(100);
+    expect(text.useModelText.getState().draft!.regions).toEqual(WORDS);
+    expect(text.useModelText.getState().shown).not.toBeNull();
+    await settled();
+    expect(textsOf(part()).map((t) => t.text.content)).toEqual(['ll', 'Text']);
+    text.changeText({ text: { ...text.useModelText.getState().draft!.text, content: 'Mai' } }, { key: 'words' });
+    await settled();
+    expect(textsOf(part()).map((t) => t.text.content)).toEqual(['ll', 'Mai']);
+    app.docStore.undo();
+    expect(part()).toEqual(start);
+    await settled();
+    expect(text.useModelText.getState().draft).toBeNull();
+  });
+
   // Hunt of 2026-12-29: the box of the editor came back as it was before its first text, without what was done to the model since.
   it('never takes back an earlier change of the model when new words are deleted', async () => {
     const add = async () => {
