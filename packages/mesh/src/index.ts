@@ -11,7 +11,7 @@ export { partPicture, place, type Look, type PartPicture, type Placement } from 
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
-export { cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
+export { comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
 export { type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';

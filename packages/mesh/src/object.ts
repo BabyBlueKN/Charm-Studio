@@ -353,6 +353,14 @@ function comesOff(cut: PullCut, { aside, ...sizes }: PartsCheckSizes, leastMm3: 
   if (first?.way && first.deg > 0.5) cut.aside = first.way;
   return true;
 }
+/**
+ * Whether a cut comes off as `cutPull` asks of every way it tries (`comesOff` of its sizes), with `parts` in place of its own: what became
+ * of them since, as after their seams were made even. `cutPull` gives a cut that catches where no way comes off, and may be asked for one
+ * way only: who weighs cuts against each other asks this of the one that would be taken.
+ */
+export function comesOffWith(cut: PullCut, parts: PullCut['parts'], sizes: PartsCheckSizes, leastMm3: number): boolean {
+  return comesOff({ ...cut, parts: [...parts] }, sizes, leastMm3);
+}
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;
 /** The largest lump of skin that shows and lies on the wrong part, mm2: of what was chosen on the rest, or of the rest on what was chosen. `from`: which triangle of the file one of the model is of; the parts say so of theirs. One that belongs to both is not counted. */
@@ -838,10 +846,8 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     const showsMm2 = (): number => ((seen) => q.mesh.source.reduce((s, from, t) => s + (from >= 0 && seen[from] ? triangleArea(q.mesh.positions, q.mesh.indices, t) : 0), 0))(pull!.seen());
     // A large piece of the rest that came loose and shows too little for a part of its own, as one inside between faces of earlier cuts: it lies
     // with what it has the largest cut face in common with, and the little of its skin that shows is no reason against the way.
-    if (pull?.sizes.looseAlong && !fits && q.side === 'below' && q !== base && q.body === base.body && q.volume >= pull.sizes.looseMm3) {
-      went(q);
-      quiet.add(q);
-    }
+    // Said to have gone along only once it has, below: one that finds nothing to lie with stays a piece of the rest.
+    if (pull?.sizes.looseAlong && !fits && q.side === 'below' && q !== base && q.body === base.body && q.volume >= pull.sizes.looseMm3) quiet.add(q);
     if (pull && fits && q.side === 'below' && q !== base && q.body === base.body) {
       const back = pull.sizes.backShare;
       if (back !== undefined) {
@@ -903,6 +909,9 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
       else into.set(q, q.side === 'above' ? object : base);
     }
   }
+  // A piece that goes along quietly has gone along once it lies with something of the part. One that is larger than all it touches lies with
+  // nothing and is kept as it is, a piece of the rest: its skin is where its colour says, and the cut does not say that it went along.
+  for (const q of quiet) if (into.get(q)?.side === 'above') went(q);
   // A loose piece of the rest that goes with the part: the rest, which is cut after it, is cut without it. There it may hang on by a thread, and would be in both.
   if (pull && !room) for (const [body, shape] of shapes) {
     const along = [...into].flatMap(([q, to]) => (q.body === body && q.side === 'below' && to.side === 'above' && q.solid && q.volume >= pull.sizes.catchLeastMm3 ? [q.solid] : []));

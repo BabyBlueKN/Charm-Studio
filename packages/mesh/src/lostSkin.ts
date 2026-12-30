@@ -41,16 +41,23 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
  * not on a part of the rest. So skin that lies on the other part counts, and skin that is on none. Told by the triangles of the file, as above.
  * Only of what `seen` has, when it is given: skin that nobody sees is on the wrong side for nobody, and a cut may be asked to take all of it along.
  * `along`: triangles of the file on pieces that went with another part as asked (`along` of a `PullCut`), which is no fault either.
+ * Of a triangle that an earlier line divided, a part says only which one of the file its skin is of: what is missing of it on its side is
+ * taken to be what shows, as in `lostSkin`, so that a piece nobody sees never stands in for one that shows and lies on the other part.
  */
 export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen?: Uint8Array | null, along?: readonly number[]): number {
-  const mine = new Map<number, number>(), other = new Map<number, number>(), gone = new Set(along);
-  mesh.source.forEach((s, t) => { if (s < 0 || gone.has(s) || (seen && !seen[t])) return; const had = on[t] ? mine : other; had.set(s, (had.get(s) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+  const mine = new Map<number, number>(), other = new Map<number, number>(), shows = [new Map<number, number>(), new Map<number, number>()], gone = new Set(along);
+  mesh.source.forEach((s, t) => {
+    if (s < 0 || gone.has(s)) return;
+    const had = on[t] ? mine : other, mm2 = triangleArea(mesh.positions, mesh.indices, t);
+    had.set(s, (had.get(s) ?? 0) + mm2);
+    if (!seen || seen[t]) { const shown = shows[on[t] ? 0 : 1]!; shown.set(s, (shown.get(s) ?? 0) + mm2); }
+  });
   for (const { chosen, mesh: { positions, indices, source } } of parts) {
     const had = chosen ? mine : other;
     source.forEach((s, t) => { const was = s < 0 ? undefined : had.get(s); if (was !== undefined) had.set(s, was - triangleArea(positions, indices, t)); });
   }
   let mm2 = 0;
-  for (const had of [mine, other]) for (const left of had.values()) if (left > 0) mm2 += left;
+  [mine, other].forEach((had, k) => { for (const [s, left] of had) if (left > 0) mm2 += Math.min(left, shows[k]!.get(s) ?? 0); });
   return mm2;
 }
 

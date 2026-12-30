@@ -10,7 +10,7 @@ import { lockedIn } from '../src/partsCheck';
 import { columnsOf, farFrom, frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
-import { depthOf, hangsOver, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
+import { comesOffWith, depthOf, hangsOver, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
 import { TriTree } from '../src/tree';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
@@ -252,6 +252,10 @@ describe('a part that comes straight off', () => {
     // A hook under an ear, with nothing taken off for it: the first way catches there, aside of it the part comes off.
     const h = hooked(0.3, 0.8), lid = pick(h, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01)), [was, now] = [sizes, { ...sizes, comesOff: check }].map((s) => cutPull(engine, h, lid, { ...s, givesMm3: 0 })) as [PullCut, PullCut];
     expect([catches(was), catches(now)]).toEqual([true, false]);
+    // The same asked of a cut as it is in the end (`comesOffWith`): who weighs cuts against each other never takes one that catches for one that comes off.
+    expect([comesOffWith(was, was.parts, check, sizes.looseMm3), comesOffWith(now, now.parts, check, sizes.looseMm3)]).toEqual([false, true]);
+    // And of the cut that came out though no way was free, by the check that found none: it says so, while the same cut passes the usual one.
+    expect([comesOffWith(strict, strict.parts, { ...check, snagMm: 0.001, snagLeastMm2: 0 }, sizes.looseMm3), comesOffWith(first, first.parts, check, sizes.looseMm3)]).toEqual([false, true]);
     sound(now);
   }, 240_000);
   it('the tip of a lock that comes loose on the wrong side of the cut goes back to the part when that is asked for', () => {
@@ -421,6 +425,16 @@ describe('where skin of the rest has to go along, because something of the part 
     for (const [a, b, c] of places(0.3)) expect(jump(a, b, c + 0.1, 1.2)).toBeLessThan(0);
     // Far from any jump there is nothing to say.
     expect(jump(12, 17, 6.05, 1.2)).toBeNaN();
+  });
+
+  it('an edge that was looked for nearby and not found is found when it is looked for further off: what is remembered is for one reach', () => {
+    const { m, on } = scene(), sized = { ...coarse, jumpMm: splitterDefaults.byHand.jumpMm }, fresh = planAlong(m, on, frame, 0, sized, false).jump!, plan = planAlong(m, on, frame, 0, sized, false), jump = plan.jump!;
+    // 0.4 mm inside the edge: out of a reach of 0.2 mm, within one of 1.2 mm. Asked both, in both orders, the answers are those of a plan that was asked once.
+    const near = places(-0.4).map(([a, b, c]) => jump(a, b, c, 0.2)), far = places(-0.4).map(([a, b, c]) => jump(a, b, c, 1.2)), again = places(-0.4).map(([a, b, c]) => jump(a, b, c, 0.2));
+    expect(near.every((v) => v !== v)).toBe(true);
+    expect(again).toEqual(near);
+    far.forEach((v) => expect(v).toBeCloseTo(0.4, 1));
+    expect(far).toEqual(places(-0.4).map(([a, b, c]) => fresh(a, b, c, 1.2)));
   });
 
   it('skin of the rest that goes along with the part is in nobody\'s way: what lies under it is not held by it', () => {
@@ -627,6 +641,23 @@ describe('a large piece of the rest that comes loose and shows little', () => {
     expect([...made.along!].sort((a, b) => a - b)).toEqual(patch);
     expect(wrongSkin(hidden, on, made.parts)).toBeGreaterThan(250);
     expect(wrongSkin(hidden, on, made.parts, null, made.along)).toBeLessThan(60);
+  }, 600_000);
+  it('is not said to have gone along where it stays a piece of the rest: one larger than the part it hangs on', () => {
+    // The same with a thin lid and a deep box, 22 x 22 x 40 mm under a lid of 2.5 mm: the box is larger than the lid, lies with nothing larger and
+    // is kept as it is. Of its skin a band and the patch under it show (second reader, 2026-12-30: all 324 of them were told as gone along).
+    const m = joinedBoxes([[[-20, -20, -40], [20, 20, 0]], [[-20, -20, 0], [46, 20, 2.5]], [[22, -11, -40], [44, 11, 0]]], 2), on = pick(m, ([x, , z]) => z > 0.01 || (x > 20 && z > -0.01));
+    const shows = (t: number): boolean => { const [x, y, z] = middle(m, t); return !(x > 21.99 && z < -0.01) || (z < -3 && z > -5) || (z < -39.99 && Math.abs(x - 33) < 8.5 && Math.abs(y) < 8.5); };
+    const source = Int32Array.from(on, (_, t) => (shows(t) ? t : -1)), hidden = { ...m, source }, patch = new Set([...source.keys()].filter((t) => source[t]! >= 0 && middle(m, t)[0] > 21.99 && middle(m, t)[2] < -0.01));
+    const cut = cutPull(engine, hidden, on, { ...sizes, own: true, looseAlong: true, join: undefined }, undefined, true, new Set());
+    expect(patch.size).toBeGreaterThan(100);
+    // Three pieces: the lid, the block and the box, which has all of its own skin.
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    const box = cut.parts.find((p) => !p.chosen && p.mesh.source.some((s) => patch.has(s)))!;
+    expect(new Set(box.mesh.source.filter((s) => patch.has(s))).size).toBe(patch.size);
+    expect(box.volumeMm3).toBeGreaterThan(0.9 * 22 * 22 * 40);
+    // None of it is told as gone along, and nothing of it is on the wrong side.
+    expect((cut.along ?? []).filter((s) => patch.has(s))).toEqual([]);
+    expect(wrongSkin(hidden, on, cut.parts)).toBeCloseTo(wrongSkin(hidden, on, cut.parts, null, cut.along), 6);
   }, 600_000);
   it('is a part of its own all the same when enough of it shows', () => {
     const { m, on } = scene(), cut = cutPull(engine, m, on, { ...sizes, own: true, looseAlong: true }, undefined, true, new Set());

@@ -50,6 +50,22 @@ it('counts skin on the wrong side: what was chosen and lies on the rest, what wa
   expect(wrongSkin(m, on, [part(true, (t) => t < 4), part(false, (t) => t >= 8)])).toBeCloseTo(200, 6);
 });
 
+it('counts skin that shows and lies on the other part, also where a hidden piece of the same triangle of the file stayed', () => {
+  const m = cube(), on = Uint8Array.from(m.source, (_, t) => Number(t < 6)), part = (chosen: boolean, keep: (t: number) => boolean) => ({ chosen, ...only(m, keep) });
+  // The first two, 50 mm2 each, are pieces of the same one, both chosen; the second is seen by nobody.
+  m.source[1] = 0;
+  const seen = Uint8Array.from(m.source, (_, t) => Number(t !== 1));
+  // The piece that shows went to the rest, the hidden one stayed: all of what shows is on the wrong side, and the hidden piece makes up for none of it.
+  expect(wrongSkin(m, on, [part(true, (t) => t >= 1 && t < 6), part(false, (t) => t === 0 || t >= 6)], seen)).toBeCloseTo(50, 6);
+  // Both where they belong, or both seen by nobody: nothing.
+  expect(wrongSkin(m, on, [part(true, (t) => t < 6), part(false, (t) => t >= 6)], seen)).toBe(0);
+  expect(wrongSkin(m, on, [part(true, (t) => t >= 2 && t < 6), part(false, (t) => t < 2 || t >= 6)], Uint8Array.from(m.source, (_, t) => Number(t > 1)))).toBe(0);
+  // One divided by the line itself, a piece on each side: each side counts its own piece.
+  const cut = Uint8Array.from(m.source, (_, t) => Number(t >= 1 && t < 6));
+  expect(wrongSkin(m, cut, [part(true, (t) => t >= 1 && t < 6), part(false, (t) => t === 0 || t >= 6)])).toBe(0);
+  expect(wrongSkin(m, cut, [part(true, (t) => t < 6), part(false, (t) => t >= 6)])).toBeCloseTo(50, 6);
+});
+
 it('leaves out skin that went with the part as asked, when it is told which', () => {
   const m = cube(), on = Uint8Array.from(m.source, (_, t) => Number(t < 6)), part = (chosen: boolean, keep: (t: number) => boolean) => ({ chosen, ...only(m, keep) });
   // Two triangles of the rest lie on the part, 100 mm2: a loose piece that the cut sent along.

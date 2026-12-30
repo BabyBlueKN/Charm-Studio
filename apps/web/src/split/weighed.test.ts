@@ -1,14 +1,14 @@
 /** Which cut of a whole part taken off by hand is kept (`weighed`): the cuts are made up here, so that only the choice is looked at. */
 import { expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { weighed, type WayAsk, type Weight } from './weighed';
+import { seamOf, weighed, type WayAsk, type Weight } from './weighed';
 
 const sizes = splitterDefaults.byHand, { again, others, jumpMm } = sizes;
 const cut = (at: number, more: Partial<Weight> = {}): Weight => ({ at, flat: true, wrongMm2: 2, toothMm: 0.1, share: 1.05, shares: [1.05, 1.05], ...more });
 /** The choice among made-up cuts: `ways` in the order they pass, `exact` what each way gives when it is cut once more. */
-function choose(ways: Weight[], exact: (Weight | null)[] = []): { kept: Weight; asks: WayAsk[] } {
+function choose(ways: Weight[], exact: (Weight | null)[] = [], comes?: (cut: Weight) => boolean): { kept: Weight; asks: WayAsk[] } {
   const asks: WayAsk[] = [];
-  const kept = weighed(ways[0]!, (ask) => { asks.push(ask); return ask.onlyWay !== undefined ? (exact[ask.onlyWay] ?? null) : (ways.find((w) => !ask.notWays!.includes(w.at)) ?? null); }, sizes);
+  const kept = weighed(ways[0]!, (ask) => { asks.push(ask); return ask.onlyWay !== undefined ? (exact[ask.onlyWay] ?? null) : (ways.find((w) => !ask.notWays!.includes(w.at)) ?? null); }, sizes, comes);
   return { kept, asks };
 }
 
@@ -82,4 +82,46 @@ it('a way with a peg built in is never taken before one with a flat face, howeve
   // And a flat face found on a further way is taken before the peg of the first, with more skin on the wrong side too.
   const first = cut(0, { wrongMm2: much, flat: false }), later = cut(1, { wrongMm2: much + 5 });
   expect(choose([first, later]).kept).toBe(later);
+});
+
+it('a cut that does not come off is never taken for one that does: not a further way, and not the cut made once more', () => {
+  const first = cut(0, { wrongMm2: 12 }), further = cut(1, { wrongMm2: 4 }), third = cut(2, { wrongMm2: 5 }), caught = new Set<Weight>([further]), asked: Weight[] = [];
+  const comes = (one: Weight): boolean => { asked.push(one); return !caught.has(one); };
+  // The further way leaves far less skin on the wrong side and catches: the first stays, and the next way that comes off is taken.
+  expect(choose([first, further], [], comes).kept).toBe(first);
+  expect(choose([first, further, third], [], comes).kept).toBe(third);
+  // Asked only of a cut that would be taken, and each one once.
+  asked.length = 0;
+  expect(choose([first, cut(1, { wrongMm2: 11 })], [], comes).kept).toBe(first);
+  expect(asked).toEqual([]);
+  // The cut made once more: better in every measure and it catches, so the first stays; also with clearly less skin on the wrong side.
+  for (const more of [{ toothMm: 0 }, { wrongMm2: 0 }]) { const again2 = cut(0, more); caught.add(again2); expect(choose([cut(0, { wrongMm2: 6 })], [again2], comes).kept).not.toBe(again2); }
+  // Where the first catches as well, nothing is lost by taking the other: the rule is as without the question.
+  caught.add(first);
+  expect(choose([first, further], [], comes).kept).toBe(further);
+  // Nobody to ask: as before.
+  expect(choose([first, further]).kept).toBe(further);
+});
+
+it('a seam that could not be measured is not taken to be even: the cut made once more is not kept for it', () => {
+  // Nothing measured: without end, and not the nought that a length of nothing over nothing would give.
+  expect(seamOf([])).toEqual({ share: Infinity, toothMm: Infinity });
+  expect(seamOf([{ longMm: 0, smoothMm: 0, toothMm: 0 }])).toEqual({ share: Infinity, toothMm: Infinity });
+  expect(seamOf([{ longMm: 21, smoothMm: 20, toothMm: 0.1 }, { longMm: 0, smoothMm: 0, toothMm: 0 }, { longMm: 11, smoothMm: 10, toothMm: 0.3 }])).toEqual({ share: 32 / 30, toothMm: 0.3 });
+  const first = cut(0), none = seamOf([]), broken = cut(0, { ...none, shares: [none.share, none.share] });
+  expect(choose([first], [broken]).kept).toBe(first);
+  // One side alone without a measure: the same.
+  expect(choose([first], [cut(0, { toothMm: 0, shares: [1, none.share] })]).kept).toBe(first);
+  // Measured now where it was not before, and no more skin on the wrong side: kept. Neither measured: nothing says it is better.
+  expect(choose([broken], [first]).kept).toBe(first);
+  expect(choose([broken], [cut(0, { ...none, shares: [none.share, none.share] })]).kept).toBe(broken);
+});
+
+it('no second further way is cut once a flat one with next to no skin on the wrong side is taken: none could be taken for it', () => {
+  const first = cut(0, { wrongMm2: 12 }), good = cut(1, { wrongMm2: others.clearMm2 }), { kept, asks } = choose([first, good, cut(2, { wrongMm2: 0 })]);
+  expect(kept).toBe(good);
+  expect(asks).toEqual([{ notWays: [0] }, { onlyWay: 1, jumpMm }]);
+  // With a little more it is cut, as it could still be taken; and so it is after one with a peg built in.
+  expect(choose([first, cut(1, { wrongMm2: others.clearMm2 + 0.1 }), cut(2, { wrongMm2: 0 })]).asks).toEqual([{ notWays: [0] }, { notWays: [0, 1] }, { onlyWay: 2, jumpMm }]);
+  expect(choose([cut(0, { wrongMm2: 12, flat: false }), cut(1, { wrongMm2: 0, flat: false }), cut(2, { wrongMm2: 0 })]).kept).toMatchObject({ at: 2 });
 });

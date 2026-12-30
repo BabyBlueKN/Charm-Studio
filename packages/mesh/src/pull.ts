@@ -414,10 +414,11 @@ function jumpOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]
     return mid;
   };
   // How far a place is from the edge of the jump, across the way: more than nothing on the lower side. With the skin the sheet lies on there.
-  const ways = Array.from({ length: JUMP_WAYS }, (_, i) => [Math.cos((2 * Math.PI * i) / JUMP_WAYS), Math.sin((2 * Math.PI * i) / JUMP_WAYS)] as const), known = new Map<number, [number, number]>();
-  const edge = (a: number, b: number, mid: number, reach: number): [number, number] => {
+  const ways = Array.from({ length: JUMP_WAYS }, (_, i) => [Math.cos((2 * Math.PI * i) / JUMP_WAYS), Math.sin((2 * Math.PI * i) / JUMP_WAYS)] as const), known = new Map<number, [number, number, number, number]>();
+  // Remembered by place; an answer is for one jump and one reach, and is found anew when asked for another.
+  const edge = (a: number, b: number, mid: number, reach: number): readonly [number, number, number, number] => {
     const key = (Math.round(a * 1e4) + 4194304) * 16777216 + Math.round(b * 1e4) + 4194304, was = known.get(key);
-    if (was) return was;
+    if (was && was[2] === mid && was[3] === reach) return was;
     const own = side(a, b, mid), rest = own === -1 ? floor : NaN, by = reach / JUMP_RINGS;
     let near = reach;
     if (own) for (const [ca, sa] of ways) for (let r = by; r < near + by / 2; r += by) {
@@ -433,7 +434,7 @@ function jumpOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]
       break;
     }
     if (known.size > 4e6) known.clear();
-    const found: [number, number] = [own && near < reach ? own * near : NaN, rest];
+    const found: [number, number, number, number] = [own && near < reach ? own * near : NaN, rest, mid, reach];
     known.set(key, found);
     return found;
   };
