@@ -1140,8 +1140,9 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * `mayWait`: throws `WAITS` instead where only something that hangs on it is in the way, and `HELD` where something lies in front of it. When
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
  * something tiny that has no such way, and for a part whose only way leaves too much of what is seen on the wrong part (`tooRagged`). From cleanup 25 `HELD` is also for a cut that fails, while it may wait for all others. `paint`: the colours of the first of `tries`, for a band that goes round it. `cleanup`: made as that one does.
+ * `flatOnly`: no connector was chosen, so a cut with a peg built in is thrown away by who asks: a whole part by hand is then weighed so that such a cut never takes the place of one with a flat face.
  */
-function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand: true | 2 | false = false, paint: Uint8Array | null = null): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; fallbacks?: string[]; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
+function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand: true | 2 | false = false, paint: Uint8Array | null = null, flatOnly = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; fallbacks?: string[]; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
   const { unseen, jointRoom: room } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...crumbSizes(cleanup), ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), of = splitterDefaults.pull, pull = { ...of, ...(apart && splitterDefaults.loosePull), ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(joinsIn(cleanup) && { comesOff: { ...checkSizes(), ...(flatBackIn(cleanup) && { aside: splitterDefaults.asideWays }) } }), ...(byHand && { mostWrong: of.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }), ...(grow > 1 && { widthsMm: of.widthsMm.map((w) => w * grow), mostDeepMm: of.mostDeepMm * grow, goodPegMm: of.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false, fails = false, ragged: ReturnType<typeof pullOf> = null;
@@ -1174,7 +1175,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     try {
       const first = once({}, how > 2 ? undefined : failed[i]);
       if (!first) continue;
-      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && ((made) => comesOffWith(made.cut, made.even, pull.comesOff!, pull.looseMm3))) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
+      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && ((made) => comesOffWith(made.cut, made.even, pull.comesOff!, pull.looseMm3)), flatOnly) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
       const made = { from, parts: even, fallbacks: cut.fallbacks, way: cut.way, ...(cut.flat && { flat: true as const }), keep: apart ? [] : pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way, ...(cut.aside && { aside: cut.aside }) }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } satisfies ReturnType<typeof pullOf>;
@@ -1209,7 +1210,7 @@ interface Made { cut: PullCut; parts: PullCut['parts'] }
  * how they are kept, and the seam of each side of the cut on its own too; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
  * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
  */
-function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: (made: Made & { even: PullCut['parts'] }) => boolean): Made & { even: PullCut['parts'] } {
+function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: (made: Made & { even: PullCut['parts'] }) => boolean, flatOnly = false): Made & { even: PullCut['parts'] } {
   const { rough, seamAfter, wholeShare } = splitterDefaults.byHand;
   const judge = (made: Made) => {
     const even = trueSeams(made.parts, from.mesh, seamAfter), seams = even.map((q) => seamRough(q.mesh, rough));
@@ -1217,7 +1218,8 @@ function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { me
     return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, shares: [side(true), side(false)], wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), ...seamOf(seams) };
   };
   // Whether a cut comes off is asked of it as it is in the end, with its seams made even: a way that was tried alone may catch, and so may what the seam step moved.
-  return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand, comes);
+  // The question also tells the cut which way it comes off so (`aside`), which is what is shown and where loose pegs stand.
+  return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand, comes, flatOnly);
 }
 /** The pieces of the rest that hang on nothing: large enough to count, and not the largest, which is the body. */
 const strayOf = (list: readonly { chosen: boolean; volumeMm3: number }[]): number[] => {
@@ -1803,7 +1805,7 @@ const api = {
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array; smoothed?: boolean } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string), undefined, lineSizes(fix || 0), clean?.line) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
-    const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.kind === 'peg', clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null) : null;
+    const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.kind === 'peg', clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null, clean.kind === 'none') : null;
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.
     const pulled = off && clean!.kind === 'none' && off.clean.why !== 'apart' ? null : off, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.

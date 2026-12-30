@@ -7,8 +7,12 @@
  * measure is unsure of, and better in one of them. So no cut gets worse by being made again, and neither does one of its parts. It is kept
  * too when it leaves clearly less skin on the wrong side, by the margin a further way needs (`clearMm2`): such skin shows as a flap or a
  * patch of the wrong color on the printed figure, which counts for more than a seam a little less even (decided 2026-12-29).
- * A cut that does not come off the rest along its way is never taken for one that does (`comes`), however little skin it leaves on the
- * wrong side, and one whose seam could not be measured is not kept for being even (`seamOf`).
+ * Before any of these measures comes what a cut is good for (`comes`): one that comes off the rest along its way is taken for one that
+ * catches, however much skin it leaves on the wrong side and whatever its joint, and one that catches is never taken for one that comes off.
+ * A way the measures like and that catches is cut once more with the exact edge before it is given up: so cut, it may come off. Where only
+ * a flat face is of use to who asked (`flatOnly`: no connector was chosen, and a cut with a peg built in is thrown away), a cut with a peg is
+ * good for nothing and never takes the place of a flat one, also not of one that catches: a cut that was kept before is kept still.
+ * A seam that could not be measured is not kept for being even (`seamOf`).
  */
 
 /** What a cut is asked for besides its sizes: one way only, any way but some, the edge of a jump found on the skins. */
@@ -40,28 +44,41 @@ export function seamOf(seams: readonly { longMm: number; smoothMm: number; tooth
 
 /**
  * `cut`: makes a cut as asked and measures it; null when there is none, or it does not pass. `comes`: whether a cut, as it is in the end,
- * comes off the rest along its way; asked only of one that would be taken, and then of the one it would be taken for.
+ * comes off the rest along its way; asked once of each cut that is weighed, and of the one that is kept. `flatOnly`: a cut with a peg built
+ * in is of no use to who asked.
  */
-export function weighed<T extends Weight>(first: T, cut: (ask: WayAsk) => T | null, sizes: WeighSizes, comes?: (cut: T) => boolean): T {
+export function weighed<T extends Weight>(first: T, cut: (ask: WayAsk) => T | null, sizes: WeighSizes, comes?: (cut: T) => boolean, flatOnly = false): T {
   const { again, others, jumpMm } = sizes, not = [first.at], known = new Map<T, boolean>();
   const off = (one: T): boolean => { let yes = known.get(one); if (yes === undefined) known.set(one, (yes = !comes || comes(one))); return yes; };
-  let best = first;
-  // One that catches is never taken for one that comes off.
-  const may = (now: T): boolean => off(now) || !off(best);
+  // What a cut is good for, before any measure: 2, it comes off; 1, it catches; 0, a peg built in where only a flat face is of use.
+  const good = (one: T): number => (flatOnly && !one.flat ? 0 : off(one) ? 2 : 1);
+  // By the measures: a flat face before a peg built in, and else clearly less skin on the wrong side.
+  const clearer = (now: T, than: T): boolean => (now.flat === than.flat ? now.wrongMm2 < than.wrongMm2 - others.clearMm2 : now.flat);
+  let best = first, sharp = false;
   if (best.wrongMm2 > others.wrongMm2) for (let k = 0; k < others.most; k++) {
-    // Flat and with so little on the wrong side: no further way can be taken for it, so none is cut.
-    if (best.flat && best.wrongMm2 <= others.clearMm2) break;
+    // Flat, coming off and with so little on the wrong side: no further way can be taken for it, so none is cut.
+    if (best.flat && best.wrongMm2 <= others.clearMm2 && good(best) === 2) break;
     const next = cut({ notWays: [...not] });
     if (!next) break;
     not.push(next.at);
-    if ((next.flat === best.flat ? next.wrongMm2 < best.wrongMm2 - others.clearMm2 : next.flat) && may(next)) best = next;
+    const liked = clearer(next, best);
+    if (good(next) !== good(best) ? good(next) > good(best) : liked) { best = next; sharp = false; continue; }
+    if (!liked || good(next) !== 1) continue;
+    // The measures like it and it catches, where what is there comes off: cut with the exact edge it may come off too, so that is tried before its way is given up.
+    const once = cut({ onlyWay: next.at, jumpMm });
+    if (once && good(once) === good(best) && clearer(once, best)) { best = once; sharp = true; }
   }
+  // Cut with the exact edge already.
+  if (sharp) return best;
   const exact = cut({ onlyWay: best.at, jumpMm });
-  if (!exact || exact.flat !== best.flat) return best;
-  if (exact.wrongMm2 < best.wrongMm2 - others.clearMm2) return may(exact) ? exact : best;
+  // Asked of the one that is kept in any case: the way it comes off in the end is told with it.
+  if (!exact) { good(best); return best; }
+  if (good(exact) !== good(best)) return good(exact) > good(best) ? exact : best;
+  if (exact.flat !== best.flat) return best;
+  if (exact.wrongMm2 < best.wrongMm2 - others.clearMm2) return exact;
   const gain = [(best.wrongMm2 - exact.wrongMm2) / again.mm2, (best.toothMm - exact.toothMm) / again.toothMm, (best.share - exact.share) / again.share];
   // The seam of both sides together can stay as even while that of one side gets rougher: on one figure the hair's went from 1.13 to 1.19 as the body's got smoother.
   const sides = exact.shares.map((share, i) => ((best.shares[i] ?? share) - share) / again.sideShare);
   // A seam that could not be measured is without end (`seamOf`): against one that was measured it is worse, and two such say nothing, so the first stays.
-  return [...gain, ...sides].every((g) => g >= -1) && gain.some((g) => g > 1) && may(exact) ? exact : best;
+  return [...gain, ...sides].every((g) => g >= -1) && gain.some((g) => g > 1) ? exact : best;
 }
