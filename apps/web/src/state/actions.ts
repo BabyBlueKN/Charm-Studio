@@ -899,9 +899,28 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- view
 
+/** Every part that is shown, with the finished cookie beside it. */
+function shownBoxes(): Aabb[] {
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b), cookies = viewportRef.current?.cookieBox();
+  return boxes.length && cookies ? [...boxes, cookies] : boxes;
+}
+
+/** The view that showed everything, and the room it was made for. */
+let whole: { box: Aabb; view: string } | null = null;
+const viewNow = (): string => JSON.stringify(viewportRef.current?.cameraView() ?? null);
+
 export function fitAll(): void {
-  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
-  viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null);
+  const boxes = shownBoxes(), box = boxes.length ? aabb.unionAll(boxes) : null;
+  viewportRef.current?.fit(box);
+  whole = box && { box, view: viewNow() };
+}
+
+/** The cookie comes a moment after the parts, or moves when they grow: still everything in view, unless someone has turned or moved the view. */
+export function keepCookieInView(): void {
+  const c = viewportRef.current?.cookieBox();
+  if (!c || !whole || whole.view !== viewNow()) return;
+  const { min, max } = whole.box;
+  if ([0, 1, 2].some((i) => c.min[i]! < min[i]! - 0.01 || c.max[i]! > max[i]! + 0.01)) fitAll();
 }
 
 export function fitSelection(): void {
@@ -911,7 +930,7 @@ export function fitSelection(): void {
 }
 
 export function viewFrom(dir: Vec3): void {
-  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = shownBoxes();
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null, dir);
 }
 

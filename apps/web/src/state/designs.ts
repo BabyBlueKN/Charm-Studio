@@ -2,7 +2,7 @@
  * "My designs" (W-38): the open design is kept in this browser by itself, under its own entry, so
  * starting or opening another one loses nothing. Saving a file stays the way to have it elsewhere.
  */
-import { isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
+import { fileNameFor, isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
 import { DesignLibrary, sameProject, setStep, stepOf, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
 import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
@@ -82,10 +82,11 @@ function wholeOf(p: Project, n: SceneNode): SceneNode {
   return n;
 }
 
-/** The name the user gave it, or that of its first cookie. */
+/** The name the user gave it, or that of its cookies, as its file is called. */
 export function designName(p: Project): string {
   if (p.name !== UNTITLED) return p.name;
   const nodes = p.rootIds.map((id) => wholeOf(p, p.nodes[id]!));
+  if (nodes.filter((n) => n.kind === 'stamp').length > 1) return fileNameFor(p);
   const first = nodes.find((n) => n.kind === 'stamp') ?? nodes[0];
   return first?.name.replace(/ stamp$/i, '') || UNTITLED;
 }
