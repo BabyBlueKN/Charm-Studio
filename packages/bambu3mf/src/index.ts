@@ -34,5 +34,8 @@ export { materialOf, mayTouch } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';
+export { BELOW_KINDS, carried, ceiling, lidMesh, lidTops, stretch, type BelowKind, type BelowRules, type Lid, type Skin } from './below';
+export { readBelow, type BelowRead, type Drawn, type ReadRules, type Spot } from './belowRead';
+export { piecesOf, steadied, type Columns, type Piece, type StandRules, type Steadied } from './belowStand';
 export { safetyOf, type Risk, type SafeRules } from './safe';
 export { byDanger, inAir, passesOf, type DangerRules, type InAir, type Leg, type Stand } from './danger';

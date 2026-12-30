@@ -6,7 +6,7 @@ import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelCol
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { contactTestDefaults, eyeDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
 import { placesLaid, placesNow, placesOn } from './solid';
@@ -2536,7 +2536,7 @@ const api = {
   },
   /** The samples of the test of supports that let go. */
   async letGoPiece(): Promise<LetGoSample[]> {
-    const all = letGoPiece(await ready());
+    const all = letGoPiece(await ready(), letGoDefaults);
     return Comlink.transfer(all, all.flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer, s.hidden.buffer as ArrayBuffer]));
   },
   /** The test piece for how our own support holds (W-65): blocks with a letter, each held in another way. */
