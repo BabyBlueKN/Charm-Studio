@@ -8,6 +8,7 @@ import { readTagged, solidOf, type Tag } from './cleanSplit';
 import { crossingDepth, crossings } from './crossings';
 import { withSolids, type Engine } from './engine';
 import { connect, edges, volume } from './topology';
+import { Groups } from './joinGroups';
 import { MeshError, type TriMesh } from './types';
 
 /** `join`: one body of all, less those that are holes. `cut`: the first less the others. `keep`: what the first shares with the others together. */
@@ -59,14 +60,20 @@ export function joinShapes(engine: Engine, shapes: readonly JoinShape[], way: Jo
     const least = Math.min(...own.map((s) => Math.abs(s.mm3))), before = body.volume(), after = made.volume(), same = Math.abs(before - after) <= SAME * least;
     if (!(after > SAME * least)) throw new MeshError('bad-pick', way === 'keep' ? 'These parts do not overlap. Move one into the other first.' : 'Nothing would be left. Choose the part that stays first.');
     if (others.length && way !== 'keep' && same) throw new MeshError('bad-pick', 'There is nothing to cut out here. Move the shape into the model first.');
-    const mesh = readTagged(made, tags), e = edges(mesh.indices);
+    const mesh = readTagged(made, tags), e = edges(mesh.indices), shapeOf = (s: number): number => { let i = starts.length - 1; while (i >= 0 && starts[i]! > s) i--; return i; };
     if (e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The parts only just touch here. Move one of them a little and try again.');
     // Parts that stand apart would only look like one.
-    if (adds.length > 1 && !others.length && e.shells >= own.reduce((n, s) => n + edges(s.mesh.indices).shells, 0) && Math.abs(before - own.reduce((n, s) => n + s.mm3, 0)) <= SAME * least) throw new MeshError('bad-pick', 'These parts do not touch. Move them together first.');
+    if (adds.length > 1) {
+      const which = own.flatMap((s, i) => (s.hole ? [] : [i])), whole = others.length ? readTagged(body, tags) : mesh, groups = new Groups(which);
+      // What the skin of one piece is made of hangs together. A part that vanished in another has no skin left: it shares room with it.
+      groups.byPieces(whole.indices, (t) => shapeOf(whole.source[t]!));
+      for (const [i, a] of which.entries()) for (const [j, b] of which.entries()) if (i < j && !groups.same(a, b) && keep(adds[i]!.intersect(adds[j]!)).volume() > SAME * least) groups.join(a, b);
+      const alone = groups.apart();
+      if (alone) throw new MeshError('bad-pick', which.length > 2 && alone.length === 1 ? `"${shapes[alone[0]!]!.name}" does not touch the others. Move it to them first.` : 'These parts do not touch. Move them together first.');
+    }
     const shape = new Uint32Array(mesh.source.length), triangle = new Uint32Array(mesh.source.length);
     mesh.source.forEach((s, t) => {
-      let i = starts.length - 1;
-      while (starts[i]! > s) i--;
+      const i = shapeOf(s);
       if (i < 0) throw new MeshError('not-closed', 'The parts could not be joined here. Move one of them a little and try again.');
       shape[t] = i;
       triangle[t] = s - starts[i]!;

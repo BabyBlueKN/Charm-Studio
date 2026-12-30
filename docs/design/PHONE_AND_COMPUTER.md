@@ -51,7 +51,7 @@ Rules that must hold:
 - A save names the version it started from. When the folder has another one, the save is refused and the device keeps its own as a second design, "Bunny (from the phone)" or "Bunny (from the computer)", which is then copied as a new one. The same save sent twice, because the answer got lost, counts once.
 - A deleted design moves to `deleted` for 30 days. The other device drops its copy too, unless it has changes that were not copied, or the design is open there. To bring one back: open the file from `deleted` in the app.
 
-Limits: 32 MB for one design, 2 GB and 2000 files for the folder with what was deleted, 300 requests a minute, 3 uploads at once. What the folder does not take stays on the device, which says so.
+Limits: 128 MB for one design (32 MB until 2026-12-29; measured, with the reason, at `LIMITS` in `tools/designFolder.ts`), 2 GB and 2000 files for the folder with what was deleted, 300 requests a minute, 3 uploads at once. What the folder does not take stays on the device, which says so.
 
 ### Threats
 

@@ -797,7 +797,7 @@ function fromTo({ points, own }: { points: Vec3[]; own: number[] }, fixed: reado
  */
 export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[], { held, others, drawn }: SnapAsked = {}): Snapped {
   // Both sides of something narrow may go to the one edge between them, and the loop would lie on itself: of two such stretches from dot to dot the
-  // one drawn across it, or else further away from it, stays as drawn, and all of them where that does not help.
+  // one drawn across it, or else further away from it, stays as drawn, and all of them where only that helps.
   const stay = new Set<number>(), legs = closed ? dots.length : dots.length - 1, wayOf = (i: number): readonly Vec3[] => (stay.has(i) ? (drawn ?? lineOf)(i) : lineOf(i));
   const fit = () => { const q = sampled(dots, closed, sizes, wayOf, (i) => !!held?.(i) || marks.own.has(wayOf(i))), free = q.reach.map((v, i) => (stay.has(q.leg[i]!) ? 0 : v)); return { ...q, fit: fitted(skin, marks, q.points, free, closed, sizes) }; };
   let now = fit();
@@ -815,8 +815,14 @@ export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]
       const across = runs(j, n) - runs(i, m);
       stay.add(before.has(n) || (!before.has(m) && (Math.abs(across) > ACROSS ? across > 0 : off(i, m) >= off(j, n))) ? m : n);
     }
-    // Two that cross as they were drawn: nothing the others do would help, so those stay on their edges.
-    if (stay.size === before.size) break;
+    if (stay.size === before.size) {
+      // What still meets was drawn so, a slip of the hand. All as drawn if that helps; else only those stretches lose their edge, not the whole loop.
+      const best = now;
+      for (let i = 0; i < legs; i++) stay.add(i);
+      now = fit();
+      if (meetsItself(now.fit.points).length) now = best;
+      break;
+    }
     now = fit();
   }
   const { line, points: made } = now.fit, at: number[] = [];

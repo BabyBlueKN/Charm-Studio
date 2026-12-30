@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
+import { bytesIn, bytesToStore, type StoredBytes } from './longText';
 import { sumOf, withRoom, type ResultLibrary } from './results';
 
 /**
@@ -18,8 +19,8 @@ export interface ModelCard {
 }
 interface ModelsDB extends DBSchema {
   cards: { key: string; value: ModelCard };
-  /** `source`: which file it is, the same for each model made from it; missing: a file of its own. */
-  files: { key: string; value: { id: string; fileName: string; data: ArrayBuffer; source?: string } };
+  /** `data`: a large file as a Blob, as Chrome takes no more than 127 MB in one value and ends the tab when it gets more (longText.ts). `source`: which file it is, the same for each model made from it; missing: a file of its own. */
+  files: { key: string; value: { id: string; fileName: string; data: StoredBytes; source?: string } };
   /** `rev`: how many times other steps were kept; missing (0) in those from before 2026-12-27. */
   recipes: { key: string; value: { id: string; recipe: unknown; rev?: number } };
 }
@@ -55,7 +56,7 @@ export class ModelLibrary {
   private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown, source?: string): Promise<string> {
     const id = newId(), tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([
-      tx.objectStore('files').put({ id, fileName, data, ...(source && { source }) }),
+      tx.objectStore('files').put({ id, fileName, data: bytesToStore(data), ...(source && { source }) }),
       tx.objectStore('recipes').put({ id, recipe }),
       tx.objectStore('cards').put({ id, name, bytes: data.byteLength, savedAt: new Date().toISOString(), about: '', picture: null }),
       tx.done,
@@ -104,12 +105,13 @@ export class ModelLibrary {
     const tx = (await this.db()).transaction(['cards', 'files', 'recipes']);
     const [card, file, recipe] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('files').get(id), tx.objectStore('recipes').get(id)]);
     await tx.done;
-    return card && file ? { card, fileName: file.fileName, data: file.data, recipe: recipe?.recipe, rev: recipe?.rev ?? 0, source: file.source ?? id } : null;
+    return card && file ? { card, fileName: file.fileName, data: await bytesIn(file.data), recipe: recipe?.recipe, rev: recipe?.rev ?? 0, source: file.source ?? id } : null;
   }
 
   async remove(id: string): Promise<void> {
-    const db = await this.db(), file = this.results && (await db.get('files', id)), tx = db.transaction(['cards', 'files', 'recipes'], 'readwrite');
+    // Read first: a Blob is not there any more once its entry is gone. One that cannot be read does not stop the deleting.
+    const db = await this.db(), file = this.results && (await db.get('files', id)), sum = file ? await bytesIn(file.data).then(sumOf, () => null) : null, tx = db.transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([...(['cards', 'files', 'recipes'] as const).map((s) => tx.objectStore(s).delete(id)), tx.done]);
-    if (file) void this.results!.forget(sumOf(file.data));
+    if (sum) void this.results!.forget(sum);
   }
 }

@@ -37,7 +37,7 @@ describe('faults put right', () => {
   });
   it('fills the open end of a tube as a ring, and keeps the way through', () => {
     // A tall box with a square way through it, open at the top between its inner and outer wall.
-    const outer = box(20, 20, 30), inner = invert(box(10, 10, 30)), walls = join(outer, inner), open = without(walls, ...facing(walls, 2, 0), ...facing(walls, 2, 30));
+    const outer = box(20, 20, 30), inner = invert(box(10, 10, 30, 5, 5, 0)), walls = join(outer, inner), open = without(walls, ...facing(walls, 2, 0), ...facing(walls, 2, 30));
     const r = mended(open);
     expect(volume(r.mesh)).toBeCloseTo((400 - 100) * 30, 2);
   });

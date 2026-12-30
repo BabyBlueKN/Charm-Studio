@@ -65,3 +65,10 @@ describe('filament search', () => {
     for (const m of css.matchAll(/var\((--[\w-]+)/g)) expect(tokens, m[1]!).toContain(`${m[1]!}:`);
   });
 });
+
+it('puts a PLA colour match ahead of a PETG name match', () => {
+  const f = list.find((p) => p.type === 'PLA' && p.colours.length && !p.support)!;
+  const pla = { ...f, name: 'Basic', colours: [{ ...f.colours[0]!, name: 'Silk White' }] };
+  const petg = { ...f, type: 'PETG', name: 'Silk PETG' };
+  expect(searchFilaments([petg, pla], { text: 'silk', brand: '', material: '' })[0]).toBe(pla);
+});

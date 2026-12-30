@@ -1,21 +1,24 @@
 /// <reference lib="webworker" />
 /** Text on a model, off the screen's thread: the preview while typing and dragging, the finished triangles, and which text was clicked. */
 import * as Comlink from 'comlink';
-import { bakeTexts, plainMesh, type Ink, type MeshNode, type Plain, type SceneNode, type WantedText } from '@charm-studio/document';
+import { bakeTexts, plainMesh, type Ink, type MeshNode, type Plain, type SceneNode, type Sizes, type WantedText } from '@charm-studio/document';
 import { analyzeWidths } from '@charm-studio/contours';
 import { importedDisplay } from '@charm-studio/kernel/display';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import { connect, loadEngine, makeTexts, showText, textAt, textSurface, type Engine, type TextShown, type TextSurface, type Vec3 } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { asOutline, sizesFor, textPart, type TextedPart } from './onModel';
+import { asOutline, inSize, sizesFor, type MadePart } from './onModel';
 
 interface Base { plain: Plain; surface: TextSurface }
 /** The two parts worked on last. A mesh of a million triangles takes a while to read. */
 const bases = new Map<string, Base>();
 const base = (key: string): Base => { const b = bases.get(key); if (!b) throw new Error('The part has to be read again.'); return b; };
 const keep = (key: string, plain: Plain): void => {
+  store(key, { plain, surface: textSurface(plain) });
+};
+const store = (key: string, b: Base): void => {
   bases.delete(key);
-  bases.set(key, { plain, surface: textSurface(plain) });
+  bases.set(key, b);
   while (bases.size > 2) bases.delete(bases.keys().next().value!);
 };
 
@@ -38,9 +41,11 @@ const api = {
     const shown = showText(base(key).surface, asOutline(text), sizesFor(quick));
     return Comlink.transfer(shown, [shown.positions.buffer, shown.indices.buffer, shown.frame.buffer]);
   },
-  async make(key: string, list: readonly WantedText[], body: Ink, was?: readonly SceneNode[]): Promise<TextedPart> {
-    const { surface, plain } = base(key);
-    return textPart(surface, plain, list, body, was, await engine());
+  /** `size`: how large the part is to be with its letters. When the model had to change for that, it is known as `as` from then on. */
+  async make(key: string, list: readonly WantedText[], body: Ink, was: readonly SceneNode[] | undefined, size: Sizes | null, as: string): Promise<MadePart> {
+    const { surface, plain } = base(key), { more, ...made } = inSize(surface, plain, list, body, size, was, await engine());
+    if (more) store(as, more);
+    return { ...made, ...(more && { by: more.by }) };
   },
   at(key: string, list: readonly WantedText[], point: Vec3): string | null {
     return list[textAt(base(key).surface, list.map(asOutline), point, sizesFor(true))]?.id ?? null;

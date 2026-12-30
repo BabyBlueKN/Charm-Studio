@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { usePrinting } from '../printing/printing';
 import { Problem } from '../ui/Problem';
 import { Fields, GramsLeft, Rolls } from './Fields';
-import { FILAMENTS, gramsLeft, type Filament } from './filaments';
+import { FILAMENTS, capacityWarning, gramsLeft, type Filament } from './filaments';
 import { priced, priceOf, type Given, type Reading } from './given';
 import { plainCatalogue, resolve } from './known';
 import { StockName, words } from './parts';
@@ -18,7 +18,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
   const [rows, setRows] = useState<Given[]>(reading.rows), [open, setOpen] = useState<number | null>(null), [why, setWhy] = useState<string | null>(null), cat = usePrinting((s) => s.catalog);
   const refs = useMemo(() => (cat ? resolve(rows.map((r) => ({ key: String(r.id), item: r.item })), cat, plainCatalogue(cat), true).refs : new Map()), [rows, cat]);
   const put = (id: number, change: Partial<Given>): void => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r)));
-  const on = rows.filter((r) => r.on), ready = on.filter((r) => FILAMENTS.keyOf(r.item)), look = rows.filter((r) => r.unsure.length).length;
+  const on = rows.filter((r) => r.on), ready = on.filter((r) => r.item.grams > 0 && FILAMENTS.keyOf(r.item)), look = rows.filter((r) => r.unsure.length || capacityWarning(r.item)).length;
   const answer = (r: Given, answer: 'one' | 'all'): void => put(r.id, { answer, item: { ...r.item, price: priceOf({ cost: r.cost!, answer }, r.item.rolls) } });
   const busy = useRef(false);
   const add = async (): Promise<void> => {
@@ -42,7 +42,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
         {rows.map((r) => {
           const ref = refs.get(String(r.id)), had = r.on && !r.left ? (reading.stock ? sameRow : rowFor)(r.item) : undefined, gone = r.left?.was === null, name = [r.item.product, r.item.colour].filter(Boolean).join(' ') || 'filament', set = (item: Filament): null => { put(r.id, { ...priced(r, item), on: !gone }); return null; }, own = r.on && !r.left && !reading.stock && !had && !!sameRow(r.item);
           return (
-            <li key={r.id} className={`stock-row${r.on ? '' : ' off'}${r.unsure.length ? ' unsure' : ''}`} data-testid="check-row">
+            <li key={r.id} className={`stock-row${r.on ? '' : ' off'}${r.unsure.length || capacityWarning(r.item) ? ' unsure' : ''}`} data-testid="check-row">
               <div className="stock-line">
                 <label className="check stock-on"><input type="checkbox" checked={r.on} disabled={gone} aria-label={`Add ${name}`} data-testid="check-on" onChange={(e) => put(r.id, { on: e.target.checked })} /></label>
                 <StockName item={r.item} at={ref} />
