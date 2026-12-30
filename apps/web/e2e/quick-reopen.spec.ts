@@ -11,7 +11,8 @@ const shown = (page: Page): Promise<string> => page.evaluate(async () => {
   const at = '/src/split/model.ts', m = await import(/* @vite-ignore */ at) as typeof import('../src/split/model');
   await m.quiet();
   const s = m.useModel.getState();
-  return JSON.stringify([s.now, s.past, s.joined?.joints, s.joined?.shapes, s.ways?.parts, s.problem], (_, v: unknown) => (ArrayBuffer.isView(v) ? [v.constructor.name, ...(v as Uint8Array)] : v));
+  // The steps are those of the cuts. The pegs that were switched on are kept, but that step is of the session it was made in, as with every choice that is no cut.
+  return JSON.stringify([s.now, s.past.filter((p) => !p.choices), s.pegs.on, s.joined?.joints, s.joined?.shapes, s.ways?.parts, s.problem], (_, v: unknown) => (ArrayBuffer.isView(v) ? [v.constructor.name, ...(v as Uint8Array)] : v));
 });
 
 test('opens again from what is kept, the same as before, and deleting the model lets that go', async ({ page }) => {

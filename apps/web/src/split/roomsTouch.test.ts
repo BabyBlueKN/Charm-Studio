@@ -8,10 +8,11 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigureInput } from '@charm-studio/bambu3mf';
-import { loadEngine, packCoats, TriTree, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { clearBelow, loadEngine, packCoats, TriTree, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PaintedPart, ToSave } from './worker';
 import type { FilamentCoat } from './handPaint';
 import type { RoomPart, Rooms } from './rooms';
+import { redOn, shapeIdOf, type MarksFit, type PartMarks } from '../export/partMarks';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model';
@@ -57,11 +58,11 @@ async function open(seams: number): Promise<void> {
   expect([useModel.getState().problem, useModel.getState().rest]).toEqual([null, []]);
   expect(useModel.getState().now.parts.find((p) => p.min[2] < 1)?.key).toBe(LOW);
 }
-let rooms: Rooms;
-async function print(touch: boolean): Promise<Record<string, PaintedPart>> {
+let rooms: Rooms, fits: Readonly<Record<string, MarksFit>>;
+async function print(touch: boolean, paints?: Record<string, PartMarks>): Promise<Record<string, PaintedPart>> {
   run.gave.length = 0;
-  const inks = (await inksOfModel(8))!, r = (await partsToPrint({ catalog: null, printerId: '', filaments: [], most: 8, to: inks.map((_, i) => i + 1), colours: inks.map((i) => i.hex), painted: false, ...(touch && { touch }) } as never))!;
-  rooms = r.rooms;
+  const inks = (await inksOfModel(8))!, r = (await partsToPrint({ catalog: null, printerId: '', filaments: [], most: 8, to: inks.map((_, i) => i + 1), colours: inks.map((i) => i.hex), painted: false, ...(touch && { touch }), ...(paints && { paints }) } as never))!;
+  rooms = r.rooms; fits = r.fits;
   return Object.fromEntries(r.list.map((l, i) => [l.key, r.parts[i]!]));
 }
 /** Where a part lies, by its skin alone: with support joined to it, it is put elsewhere on the plate. */
@@ -162,4 +163,39 @@ it('keeps the filaments it was painted with, in the project too, however it is h
     // As much of it as without room, but for the hair of skin that goes right at the seam.
     expect(Math.abs(now.painted / snug.painted - 1)).toBeLessThan(0.01);
   }
+}, 400_000);
+
+it('takes support that was made before out from below red, joined or an object by itself, and leaves it alone elsewhere', async () => {
+  await open(19);
+  const plain = (await print(false))[LOW]!, { bare } = plain, of = shapeIdOf(bare!), engine = await loadEngine(), held = new TriTree(bare!.beside.positions, bare!.beside.indices);
+  expect(plain.lost).toBeUndefined();
+  // Where the two meet, and a place up on the skin that looks to the side.
+  const mid = (t: number): Vec3 => [0, 1, 2].map((k) => [0, 1, 2].reduce((n, v) => n + bare!.positions[3 * bare!.indices[3 * t + v]! + k]! / 3, 0)) as Vec3, all = Array.from({ length: bare!.indices.length / 3 }, (_, t) => t), meets = all.filter((t) => mid(t)[2] > 5 && held.nearest(...mid(t), 1) < 0.3);
+  expect(meets.length).toBeGreaterThan(0);
+  const paint = (list: readonly number[], m: string): Record<string, PartMarks> => ({ [LOW]: { of, marks: new Map(list.map((t) => [t, m] as const)) } }), red = redOn(bare!, paint(meets, '8')[LOW]!.marks), sizes = { besideMm: 0.9, firstLayerMm: 0.2 };
+  expect(clearBelow(engine, bare!.beside, bare!, red, sizes)).not.toBe(bare!.beside);
+  for (const touch of [false, true]) {
+    const now = (await print(touch, paint(meets, '8')))[LOW]!;
+    expect([fits[LOW], !!now.lost, now.support, now.stuck]).toEqual(['same', true, undefined, undefined]);
+    // The room behind the seam is there all the same.
+    expect(rooms.made).toBe(1);
+    if (now.beside) expect(clearBelow(engine, now.beside, bare!, red, sizes)).toBe(now.beside);
+    // Without support of ours the skin of the part is all there is, but for a foot that is one with it.
+    expect(now.painted!.size).toBeGreaterThan(0);
+    const mm2 = (l: readonly (readonly [Vec3, Vec3, Vec3])[]): number => l.reduce((n, t) => n + triangleArea(Float32Array.from(t.flat()), Uint32Array.of(0, 1, 2), 0), 0);
+    expect(mm2(redOn(now, now.painted!)) / mm2(red)).toBeGreaterThan(0.95);
+    expect(mm2(redOn(now, now.painted!)) / mm2(red)).toBeLessThan(1.1);
+  }
+  // Red away from it, and green: the support stays joined as it was, and the paint is on the finished part.
+  const side = all.filter((t) => mid(t)[2] > 25 && held.nearest(...mid(t), 20) >= 8).slice(0, 5);
+  expect(side.length).toBe(5);
+  for (const [list, m] of [[side, '8'], [meets, '4']] as const) {
+    const now = (await print(false, paint(list, m)))[LOW]!;
+    expect([now.lost, now.beside, now.indices.length, now.support]).toEqual([undefined, undefined, plain.indices.length, plain.support]);
+    expect(now.onBare!.size).toBe(list.length);
+    if (m === '8') expect(now.painted!.size).toBeGreaterThan(0);
+  }
+  // Another part by now: as without paint.
+  const other = (await print(false, { [LOW]: { ...paint(meets, '8')[LOW]!, of: { ...of, form: of.form + 1 } } }))[LOW]!;
+  expect([fits[LOW], other.lost, other.painted, other.indices.length]).toEqual(['other', undefined, undefined, plain.indices.length]);
 }, 400_000);

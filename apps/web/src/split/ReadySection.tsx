@@ -17,20 +17,21 @@ import { useEven } from './even';
 import { EvenPanel, EvenStart } from './EvenPanel';
 import { useSculpt } from './sculpt';
 import { SculptPanel, SculptStart } from './SculptPanel';
-import { canTouch, useTouch } from './touch';
+import { canTouch, lookAtTaken, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
 import { canFree, useFree } from './free';
 import { ShiftPanel, ShiftStart } from './ShiftPanel';
 import { useShift } from './shift';
 import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
 import type { Found } from './readyJob';
-import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
+import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
+import { Tap } from '../ui/Tap';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
 const HINTS: Record<ReadyButton, string> = {
   smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colours stay.',
-  colours: 'Makes every line where two colours meet even, and cleans specks. Corners, thin stripes and small dots stay.',
+  colours: 'Makes every line where two colours meet even, and cleans specks and soft shadows in folds. Corners, thin stripes and small dots stay.',
   loose: 'Takes away tiny crumbs beside the model and small closed hollows inside it.',
   simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colours stay. It is done once.',
 };
@@ -82,6 +83,7 @@ export function ReadySection() {
       {report && (
         <div className="ready-report" role="status" data-testid="ready-report">
           <ul>{report.done.map((l, i) => <li key={i}><CircleCheck aria-hidden className="check-ok" /> <span>{l}</span></li>)}</ul>
+          {canTouch(s) && shadowsTaken(now.cuts).length > 0 && <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="ready-shadows" onClick={lookAtTaken}><Eye aria-hidden /> Look at the shadows</button><HelpMark what="Look at the shadows">AI models have light and shade painted on. Soft dark lines in folds took the colour around them. If one was meant, put it back there, one by one or all.</HelpMark></div>}
           {report.not && <p className="hint">{report.not}</p>}
           {report.left && <p className="hint">{report.left}</p>}
         </div>
@@ -176,7 +178,7 @@ function Enhance() {
   const blocked = !!busy || !health?.ready, triangles = part ? (part.shape.indices.length + part.shape.cut.indices.length) / 3 : 0;
   return (
     <>
-      {!part ? <p className="hint">Click the part to enhance.</p> : (
+      {!part ? <p className="hint"><Tap>Click the part to enhance.</Tap></p> : (
         <>
           <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button><HelpMark what="Enhance">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colours stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</HelpMark></div>
         </>
@@ -210,12 +212,12 @@ function SmoothSpot() {
           </div>
           {around ? (
             <>
-              <p className="hint">{drawn ? 'Draw again for another place, or click the coloured one to start over.' : <>Draw a loop around the rough place. <HelpMark name="How do I draw around it?">Hold the mouse button and draw. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.</HelpMark></>}</p>
+              <p className="hint"><Tap>{drawn ? 'Draw again for another place, or click the coloured one to start over.' : <>Draw a loop around the rough place. <HelpMark name="How do I draw around it?">Hold the mouse button and draw. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.</HelpMark></>}</Tap></p>
               <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : around.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
             </>
           ) : (
             <>
-              <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : <>Click the spot on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.</HelpMark></>}</p>
+              <p className="hint"><Tap>{n ? 'Click more to add them, or click a coloured one to take it away.' : <>Click the spot on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.</HelpMark></>}</Tap></p>
               <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
               <NumberField label="Size" description="From the middle to the edge." value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
             </>
@@ -245,7 +247,7 @@ function StandFlat() {
   const blocked = !!busy || !health?.ready, low = part?.min[2] ?? 0, high = part ? two(part.max[2] - low) : 0;
   return (
     <>
-      {!part ? <p className="hint">Click the part that should stand flat.</p> : !base ? (
+      {!part ? <p className="hint"><Tap>Click the part that should stand flat.</Tap></p> : !base ? (
         <>
           <div className="simple-line"><button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="base-start" onClick={() => void startBase()}><ArrowDownToLine aria-hidden /> Stand it flat</button><HelpMark what="Stand it flat">Takes away the feet, makes the bottom flat and fills the space under a dress, so that it stands flat on the plate and needs no supports there.</HelpMark></div>
         </>

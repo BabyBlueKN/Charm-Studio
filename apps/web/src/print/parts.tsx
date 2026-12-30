@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { NeedLine } from '../inventory/NeedLine';
 import { FilamentChoice } from '../ui/FilamentChoice';
 import { shortSpool } from './words';
+import { Tap } from '../ui/Tap';
 import type { Spool } from '@charm-studio/catalog';
 
 export function Group({ title, help, children, testId }: { title: string; /** What there is to know about it, behind "?". */ help?: ReactNode; children: ReactNode; testId?: string }) {
@@ -39,7 +40,7 @@ export function Pick<T extends string>({ label, note, help, value, options, disa
   const id = useId();
   return (
     <div className="print-row">
-      <span><label htmlFor={id}>{label}</label>{note && <small className="print-row-note">{note}</small>}{help && <HelpMark what={label}>{help}</HelpMark>}</span>
+      <span><label htmlFor={id}>{label}</label>{note && <small className="print-row-note"><Tap>{note}</Tap></small>}{help && <HelpMark what={label}>{help}</HelpMark>}</span>
       <select id={id} value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChoose(e.target.value as T)}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>

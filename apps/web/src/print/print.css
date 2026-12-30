@@ -98,7 +98,7 @@
 .print-sum strong { font-weight: 600; }
 .print-sum > span { color: var(--text-2); }
 .print-sum > .help { margin-left: auto; }
-.print-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.print-buttons { position: sticky; bottom: calc(-1 * var(--sp-3)); z-index: 1; padding: var(--sp-1) 0 var(--sp-3); margin-bottom: calc(-1 * var(--sp-3)); background: var(--panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .print-foot .btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); height: auto; padding: 4px var(--sp-2); min-height: var(--ctl-h-lg); font-size: var(--fs-md); font-weight: 600; white-space: normal; }
 
 .print-nothing { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); padding: var(--sp-5); text-align: center; }
@@ -214,9 +214,10 @@
 .print-shapes .print-card svg { flex: none; color: var(--text-2); }
 .print-shapes .print-card.on svg { color: var(--accent); }
 .print-shapes > .print-hint { padding-top: 0; }
+.print-shapes.tower-use > [role='radiogroup'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Below each other: the picture on the left, the words beside it. */
 @container choices (max-width: 24em) {
-  .print-shapes > [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .print-shapes > [role='radiogroup'], .print-shapes.tower-use > [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
   .print-shapes .print-card svg { grid-row: 1 / 4; }
 }
@@ -367,6 +368,16 @@
   .support-card > :is(.support-with, .support-end) { grid-row: 3; }
 }
 
+/* What the colours of a split figure's part mean, over the part. */
+.split-paint-says { position: absolute; top: var(--sp-3); left: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); font-size: var(--fs-sm); pointer-events: none; }
+.split-paint-says p { width: fit-content; margin: 0 0 var(--sp-2); padding: 4px 10px; border-radius: var(--radius); background: var(--panel); color: var(--text-2); }
+.split-paint-says p:empty { display: none; }
+.split-paint-says p.warn { background: var(--warn-bg); color: var(--warn-text); }
+.split-paint-says i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
+.split-paint-says .hid { background: rgb(245 170 50); }
+.split-paint-says .seen { margin-left: var(--sp-2); background: rgb(235 125 60); }
+.split-paint-do { display: flex; flex: none; gap: var(--sp-2); }
+
 /* Two ways beside each other. */
 .modal.compare-ways { width: min(860px, 94vw); }
 .compare-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
@@ -425,9 +436,33 @@
 .pose-line em { font-style: normal; font-weight: 600; color: var(--ok); white-space: nowrap; }
 .pose-line span { grid-column: 2 / -1; color: var(--text-2); }
 .pose-list [data-light='yellow'] i { background: var(--warn); border-radius: 2px; }
-.pose-list [data-light='yellow'] em { color: var(--warn); }
+.pose-list [data-light='yellow'] em { color: var(--warn-text); }
 .pose-list [data-light='red'] i { background: var(--error); border-radius: 0; transform: rotate(45deg); }
-.pose-list [data-light='red'] em { color: var(--error); }
+.pose-list [data-light='red'] em { color: var(--error-text); }
 .pose-why { margin: 0; padding: 0 2px 4px 22px; font-size: var(--fs-sm); }
 .pose-more { font-size: var(--fs-sm); }
 .pose-more summary { padding: 4px 0; cursor: pointer; }
+
+/* Dragged with a finger: hold it a moment. Its name goes along above the finger. */
+@media (pointer: coarse) { .print-tab [draggable='true'] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+.lifted { opacity: 0.45; }
+.finger-drag { position: fixed; top: 0; left: 0; z-index: 90; max-width: 60vw; padding: 6px 12px; overflow: hidden; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+
+/* The one check by the button that saves: one line, and the questions below it when they are asked for. */
+.one-check { display: flex; flex-direction: column; gap: 4px; padding-bottom: var(--sp-2); font-size: var(--fs-sm); }
+.one-check-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.one-check svg { flex: none; width: 16px; height: 16px; }
+.one-check[data-light='good'] > .one-check-top > svg, .one-check-list [data-light='good'] svg { color: var(--ok); }
+.one-check[data-light='look'] > .one-check-top > svg, .one-check-list [data-light='look'] svg { color: var(--warn); }
+.one-check[data-light='stop'] > .one-check-top > svg, .one-check-list [data-light='stop'] svg { color: var(--error); }
+.one-check-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.one-check-list li { display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr); gap: 8px; align-items: center; line-height: 1.4; }
+.one-check-list svg { color: var(--text-2); }
+.one-check-test { align-self: flex-start; }
+.one-check-list em { color: var(--text-2); font-style: normal; text-align: right; }
+.one-check-rows { display: grid; gap: 6px; margin: 0; padding: var(--sp-2) 10px; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); list-style: none; line-height: 1.4; }
+.one-check-rows li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; }
+.one-check-rows svg { margin-top: 2px; }
+.one-check-rows li > span > span { display: inline-flex; flex-wrap: wrap; gap: 0 12px; }
+.print-foot .one-check .problem { margin: 0; }
+.print-foot .one-check p { padding-bottom: 0; }

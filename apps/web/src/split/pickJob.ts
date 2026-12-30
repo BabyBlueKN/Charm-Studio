@@ -1,7 +1,7 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { type CutAway, choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3, areaAt, brushed, giveTo, handOf, ownersOf, settleStroke, sizesAt, takeFrom, TriTree, withHand, type AreaSizes, type Hand, type Picked, straySpotsHome } from '@charm-studio/mesh';
-import { frontFromEyes, nameParts } from './figure';
+import { type CutAway, choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3, areaAt, brushed, giveTo, handOf, ownersOf, settleStroke, sizesAt, takeFrom, TriTree, withHand, type AreaSizes, type Hand, type Picked, straySpotsHome, cutFrom, type WholeFigure } from '@charm-studio/mesh';
+import { frontFromEyes, nameParts, plainNames } from './figure';
 import type { Box } from './partSize';
 import { maskOf } from './planShape';
 
@@ -37,29 +37,70 @@ export interface PickShown {
 const D = splitterDefaults;
 export const pickSizes = (): PickSizes => ({ ...D.pick, mostColours: D.filaments.most, limbs: D.limbs, limbEdge: { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, loop: D.edgeCut });
 
-/** The areas of a figure of several large colours, hair, face, sleeves and dress, with their names as in the plan of Split it for me; null for any other. */
-function namedParts(mesh: TriMesh, rgb: Uint8Array): { triangles: Uint8Array; name: string | null }[] | null {
+/** The areas of a figure of several large colours, hair, face, sleeves and dress, and the way it faces by its eyes; null for any other. */
+function manyParts(mesh: TriMesh, rgb: Uint8Array, known?: Vec3) {
   const { of, colours } = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), palette = withoutSpecks(mesh, mesh.source ? of.map((c, t) => (mesh.source![t] === -1 ? 255 : c)) : of, D.project.leastPatchMm2), list = colours.map((c) => c.rgb);
   const found = figureParts(mesh, palette, list, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours);
+  return found && { parts: found.parts, list, front: known ?? frontFromEyes(mesh, found.parts.slice(1), found.parts.reduce((s, q) => s + q.areaMm2, 0)) ?? ([0, -1, 0] as Vec3) };
+}
+/** Those areas with their names as in the plan of Split it for me. */
+function namedParts(mesh: TriMesh, rgb: Uint8Array, whole?: WholeFigure): { list: { triangles: Uint8Array; name: string | null }[]; front: Vec3 } | null {
+  const found = manyParts(mesh, rgb, whole?.front);
   if (!found) return null;
-  const total = found.parts.reduce((s, q) => s + q.areaMm2, 0), front = frontFromEyes(mesh, found.parts.slice(1), total) ?? [0, -1, 0];
+  const { list, front } = found, cut = cutFrom(mesh, whole, D.pick.cut);
   const own = straySpotsHome(mesh, found.parts.map((q) => q.triangles), rgb, D.straySpots);
-  return nameParts(mesh, found.parts, list, { front }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' }));
+  return { list: nameParts(mesh, found.parts, list, { front, cut }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' })), front };
+}
+
+/** The way a whole figure faces, as `PickJob.front` has it: from its eyes, else from its shape. For one that is cut before anything looked it over; some seconds on a large one. */
+export function facingOf(mesh: TriMesh, colours: Uint8Array | null): Vec3 {
+  return (colours && manyParts(mesh, colours))?.front ?? pickModel(mesh, pickSizes(), { colours }).front ?? [0, -1, 0];
 }
 
 type Sourced = TriMesh & { source: Int32Array };
 export class PickJob {
   readonly model: PickModel;
+  /** The way the figure faces: for the parts that are cut from it (`WholeFigure`). */
+  readonly front: Vec3;
   private readonly near: Int32Array;
   private readonly on: Uint8Array;
-  constructor(private readonly mesh: TriMesh, colours: Uint8Array | null) {
-    this.model = pickModel(mesh, pickSizes(), { colours, parts: colours && namedParts(mesh, colours) });
+  /** `whole`: the figure as it was before it was cut, when this is one part of it: what something is, is told by where it was. */
+  constructor(private readonly mesh: TriMesh, colours: Uint8Array | null, whole?: WholeFigure) {
+    const parts = colours && namedParts(mesh, colours, whole);
+    this.model = pickModel(mesh, pickSizes(), { colours, parts: parts && parts.list, ...(whole && { whole }) });
+    this.front = whole?.front ?? parts?.front ?? this.model.front ?? [0, -1, 0];
+    this.plainNames(colours, this.front);
     this.near = this.model.inner?.tree.neighbours ?? neighboursOf(mesh.indices, mesh.positions.length / 3);
     this.on = new Uint8Array(mesh.indices.length / 3);
   }
+  /** What is not known for sure on a part that was cut is called by its colour and its place on that part. */
+  private plainNames(colours: Uint8Array | null, front: Vec3): void {
+    const { mesh, model: { things } } = this, unsure = things.filter((g) => g.unsure), had = new Map<string, number>(), n = mesh.indices.length / 3;
+    plainNames(mesh, unsure.map((g) => { const triangles = new Uint8Array(n); for (const t of g.triangles) triangles[t] = 1; return { triangles }; }), front, colours && ((t) => (mesh.source?.[t] === -1 ? null : [colours[3 * t]!, colours[3 * t + 1]!, colours[3 * t + 2]!]))).forEach((name, i) => {
+      const k = (had.get(name) ?? 0) + 1;
+      had.set(name, k);
+      Object.assign(unsure[i]!, { name: k > 1 ? `${name} ${k}` : name });
+    });
+  }
   /** What was found that has a name, the arms and legs first and what has only a colour and a place last; of two with the same name both, told apart by a number. */
-  names(): PickName[] {
-    const list: PickName[] = [];
+  names(): PickName[] { return this.named().map(({ name, triangle }) => ({ name, triangle })); }
+  /** What the plan of Split it for me found on this part is called what it is called here, where that is the same thing; null for any other, and for all but the closest of several. */
+  namesOf(objects: readonly string[]): (string | null)[] {
+    const named = this.named(), share = D.partNames.oneShare, best = named.map((): { at: number; alike: number } => ({ at: -1, alike: share }));
+    objects.forEach((o, at) => {
+      if (!o) return;
+      const on = maskOf(this.mesh as Sourced, o), all = on.reduce((s, v) => s + v, 0);
+      named.forEach(({ of }, k) => {
+        let both = 0;
+        for (const t of of) both += on[t] ?? 0;
+        const alike = Math.min(both / (all || 1), both / of.length);
+        if (alike > best[k]!.alike) best[k] = { at, alike };
+      });
+    });
+    return objects.map((_, at) => named.filter((_n, k) => best[k]!.at === at).at(0)?.name ?? null);
+  }
+  private named(): (PickName & { of: ArrayLike<number> & Iterable<number> })[] {
+    const list: (PickName & { of: ArrayLike<number> & Iterable<number> })[] = [];
     this.model.things.forEach((g) => {
       if (!g.name) return;
       const had = (n: string): boolean => list.some((q) => q.name === n) || (n !== g.name && this.model.things.some((o) => o.name === n));
@@ -68,7 +109,7 @@ export class PickJob {
       // One that a click on takes this very thing: of its skin, never of the flat face that a cut left in it, which lies first in a part. What
       // cannot be taken off, a loose piece, has no name to choose.
       const at = this.model.things.indexOf(g), own = g.triangles.find((t) => this.mesh.source?.[t] !== -1 && thingAt(this.model, t) === at);
-      if (own !== undefined && !pickPart(this.model, { add: [own] }).reason) list.push({ name, triangle: own });
+      if (own !== undefined && !pickPart(this.model, { add: [own] }).reason) list.push({ name, triangle: own, of: g.triangles });
     });
     return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }

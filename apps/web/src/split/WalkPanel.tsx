@@ -6,13 +6,15 @@ import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { openInPlan } from './cutTool';
-import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
+import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, stepPlan, useModel } from './model';
 import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanName } from './PlanName';
 import { PlanGroup } from './PlanGroup';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
+import { Tap } from '../ui/Tap';
 
 export function WalkPanel({ tints }: { tints: readonly string[] }) {
   const plan = useModel((s) => s.plan)!, blocked = useModel((s) => !!s.busy), w = useWalk(), { edgeRangeMm, brushRangeMm, stepMm } = splitterDefaults.planFix;
@@ -40,7 +42,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       </div>
       <div className="walk-name">
         <span className="swatch" style={{ background: tints[at] }} aria-hidden />
-        <input className="plan-name" value={item.name} disabled={blocked} aria-label="Name of this part" data-testid="walk-name" onChange={(e) => setPlanItem(at, { name: e.target.value })} />
+        <PlanName item={item} index={at} disabled={blocked} walk />
         <button type="button" className="icon-btn" aria-pressed={!!item.locked} disabled={blocked} title={item.locked ? 'Locked: it stays exactly as it is' : 'Lock this part, so that it stays exactly as it is'} aria-label="Lock this part" data-testid="walk-lock" onClick={() => lockPlanItem(item.id, !item.locked)}>{item.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}</button>
       </div>
       {box && <p className="walk-size"><PlanSize box={box} testId="walk-size" /></p>}
@@ -71,7 +73,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />
       <div className="walk-tools">
         <button type="button" className="btn" disabled={off || !!item.band} data-testid="walk-line" title="Drag points of its edge" onClick={() => void editPlanLine(at)}><Spline aria-hidden /> Move the edge</button>
-        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> Click a new part</button>
+        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> <Tap>Click a new part</Tap></button>
         <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> Draw a new part</button>
       </div>
       <label className="field long-choice">

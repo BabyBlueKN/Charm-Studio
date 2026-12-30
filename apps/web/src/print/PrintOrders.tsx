@@ -1,7 +1,7 @@
 /** "Print the parts": each order with what it takes, side by side, before one chooses (W-65, slice 7). */
 import { useId } from 'react';
 import type { PrintCost } from '../export/shownPart';
-import type { PieceShape } from '@charm-studio/bambu3mf';
+import type { PieceShape, UsefulShape } from '@charm-studio/bambu3mf';
 import { choosePieceShape, type Order } from '../split/plates';
 import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -21,6 +21,8 @@ const MEANS: Readonly<Record<OrderId, string>> = {
 export const PIECES: readonly { id: Exclude<Order, 'layers' | 'plates'>; name: string }[] = [{ id: 'normal', name: 'Normal' }, { id: 'medium', name: 'Medium' }, { id: 'small', name: 'Small' }, { id: 'bare', name: 'None' }];
 /** One after another in the worked out costs: the size of the piece, and what it is where that is not a block, such as "normal+pot". */
 export const turnsId = (order: Order, shape: PieceShape): string => (isTurns(order) && order !== 'bare' && shape !== 'block' ? `${order}+${shape}` : order);
+/** A whole figure whose tower is something to keep, such as "layers+cup"; else the order itself. */
+export const wholeId = (id: string, use: UsefulShape | null): string => (use ? `layers+${use}` : id);
 export const turnsFrom = (id: string): { order: Order; shape: PieceShape } => { const [order, shape = 'block'] = id.split('+'); return { order: order as Order, shape: shape as PieceShape }; };
 export const isTurns = (o: Order): o is Exclude<Order, 'layers' | 'plates'> => o !== 'layers' && o !== 'plates';
 

@@ -16,14 +16,18 @@ export interface LookRow {
   /** To go to, the worst first. */
   places: Place[];
   fault?: Fault;
+  /** Told, but it does not hold up a file: no print has failed of it yet. */
+  tells?: true;
 }
 
 const mm = (v: number): string => `${v < 10 ? Math.round(v) || '1' : 5 * Math.round(v / 5)} mm`;
 const area = (mm2: number): string => (mm2 >= 100 ? `${(mm2 / 100).toFixed(mm2 < 1000 ? 1 : 0)} cm²` : `${Math.max(1, Math.round(mm2))} mm²`);
+/** "A and B", "A, B and 3 more". */
+const listed = (l: readonly string[]): string => (l.length < 3 ? l.join(' and ') : `${l[0]}, ${l[1]} and ${l.length - 2} more`);
 const OURS = 'Our estimate from the layers, not tested in print.', THEIRS = 'Bambu Studio says so. It does not say where.';
 
 /** "Starts in the air: Body", or "4 places in the air: Body". */
-function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help'> {
+function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help' | 'tells'> {
   const n = f.places.length, on = f.part ? `: ${f.part.name}` : '', most = Math.max(0, ...f.places.map((p) => p.mm));
   // Whole pieces: the nozzle takes them along, and on a small part that is the end of it. Seen on a real plate.
   const name = f.part?.name ?? 'A part', torn = f.small ? 'The nozzle can pull it along, and so small a part is spoilt then.' : 'The nozzle can pull it along.', flat = 'Lying on its flat side it has no such places. Else support has to hold it, wide enough for the first lines.';
@@ -35,6 +39,11 @@ function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help'> {
     case 'falls': case 'wobbles': return { grade: f.kind === 'falls' ? 3 : 2, line: `${f.kind === 'falls' ? 'May be knocked over' : 'May wobble'}${on}`, help: [f.thin ? `It is thin for its height: from about ${mm(f.places[0]!.at[2])} up the nozzle can push it aside.` : `It touches the plate on ${area(f.much)} only, which is little for its height.`, f.brim ? 'A brim, a prop or another side down helps.' : 'A prop or another side down helps. A brim alone is not enough.', 'Our estimate from its shape, not tested in print.'] };
     case 'bare': return { grade: 3, line: `Hardly touches the plate${on}`, help: [`Its first layer covers only ${area(f.much)}, so it may come off.`, 'A brim, support or another side down helps.', OURS] };
     case 'ring': return { grade: 3, line: `${f.much < 0.1 ? 'No brim' : 'Half a brim'}${on}`, help: [`Bambu Studio printed only ${Math.round(100 * f.much)} % of the ring that was asked for. It leaves it out where supports are in the way.`, 'A joined foot is part of the file, so nothing takes it away.', OURS] };
+    case 'joined': return { grade: 2, tells: true, line: `Joined in the first layer: ${listed([name, ...f.others ?? []])}`, help: [f.ring ? 'The brim of one reaches the other, so they come off the plate as one piece.' : 'Their first lines touch, so they come off the plate as one piece.', 'Put more room between them, or cut them apart after printing.', OURS] };
+    case 'stuck-foot': return { grade: 2, tells: true, line: `Support sticks to the first layer: ${listed([name, ...f.others ?? []])}`, help: [f.ring ? 'The brim joins the part and our support on the plate, though they were drawn apart.' : 'The part and our support are one on the plate, though they were drawn apart.', 'It has to be cut there after printing.', OURS] };
+    case 'loose': return { grade: 3, line: `Brim does not touch: ${listed([name, ...f.others ?? []])}`, help: ['There is a thin gap between the brim and the foot, so the brim holds nothing. Small parts came off the plate that way in a real print.', 'Leave the brim to the app, or choose a joined foot.'] };
+    case 'low-support': return { grade: 2, tells: true, line: `Our support ends too low: ${listed([name, ...f.others ?? []])}`, help: [`The slicer left out the top of it${n > 1 ? ` in ${n} places` : ''}, so the part sags there or starts in the air.`, 'Another kind of support or another side down helps.', OURS] };
+    case 'fused': return { grade: 2, tells: true, line: `Our support is stuck to it: ${listed([name, ...f.others ?? []])}`, help: [`On about ${area(f.much)} there is no empty layer between the two${n > 1 ? `, in ${n} places` : ''}, so it is hard to take off.`, 'Another kind of support or another side down helps.', OURS] };
     case 'skin': return { grade: 1, line: `Support marks what shows${on}`, help: [`Support touches about ${area(f.much)} of it that can be seen${n > 1 ? `, in ${n} places` : ''}. It leaves a rough surface there.`, 'Turn the part so that it lies on a cut face, or keep it.', OURS] };
     case 'hot': return { grade: 1, line: `${n > 1 ? 'Tips' : 'Tip'} may stay soft${on}`, help: [`Each layer there takes only about ${Math.max(1, Math.round(f.much))} s, too little to cool${most < 3 ? ' so small a tip' : ''}. It may come out blobby.`, 'Something as tall beside it gives it time to cool, such as a thin post. A second one of the same hardly does.', OURS] };
   }
@@ -69,7 +78,7 @@ export function looksOf(p: ShownPlate, own = false): LookRow[] {
     const bin = wasteOf(p);
     rows.push({ key: 'waste', kind: 'waste', grade: 1, line: `${Math.round(bin)} of ${Math.round(p.grams)} g is thrown away`, help: ['Mostly plastic flushed out of the nozzle when the filament changes.', 'Fewer filaments, or parts on plates of their own, need fewer changes.', 'The total is Bambu Studio’s, the share is worked out here.'], places: [], much: 1e9 });
   }
-  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'wobbles', 'sags', 'other', 'waste', 'skin', 'unsupported', 'hot'];
+  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'loose', 'ring', 'wobbles', 'sags', 'low-support', 'fused', 'joined', 'stuck-foot', 'other', 'waste', 'skin', 'unsupported', 'hot'];
   return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
 }
 /** The part that a row is about, never by its name: a figure has two eyes. */
@@ -77,4 +86,4 @@ export const partOf = <P extends { key: string }>(row: Pick<LookRow, 'fault'>, p
 export interface Held { row: LookRow; plate: ShownPlate; name: string; key: string }
 /** What holds up a file: what may spoil the print or a place, the worst first. A blemish or a waste does not: a warning that comes each time is not read. */
 export const holdsUp = (plates: readonly { key: string; name: string; sliced: ShownPlate }[], own?: boolean): Held[] =>
-  plates.flatMap((p) => looksOf(p.sliced, own).filter((r) => r.grade > 1).map((row) => ({ row, plate: p.sliced, name: p.name, key: p.key }))).sort((a, b) => b.row.grade - a.row.grade);
+  plates.flatMap((p) => looksOf(p.sliced, own).filter((r) => r.grade > 1 && !r.tells).map((row) => ({ row, plate: p.sliced, name: p.name, key: p.key }))).sort((a, b) => b.row.grade - a.row.grade);

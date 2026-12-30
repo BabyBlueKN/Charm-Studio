@@ -86,10 +86,9 @@ function wholeOf(p: Project, n: SceneNode): SceneNode {
 export function designName(p: Project): string {
   if (p.name !== UNTITLED) return p.name;
   const nodes = p.rootIds.map((id) => wholeOf(p, p.nodes[id]!));
-  if (nodes.filter((n) => n.kind === 'stamp').length > 1) return fileNameFor(p);
-  const first = nodes.find((n) => n.kind === 'stamp') ?? nodes[0];
-  return first?.name.replace(/ stamp$/i, '') || UNTITLED;
+  return nodes.filter((n) => n.kind === 'stamp').length > 1 ? fileNameFor(p) : firstName(nodes);
 }
+const firstName = (nodes: Project['nodes'][string][]): string => (nodes.find((n) => n.kind === 'stamp') ?? nodes[0])?.name.replace(/ stamp$/i, '') || UNTITLED;
 
 const W = 220, H = 150;
 type Shapes = Pick<ReturnType<typeof useApp.getState>, 'results' | 'meshes'>;
@@ -112,7 +111,9 @@ function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | nul
 export const same = sameProject;
 /** The entry that has just this already, for instance from a start that was broken off right after keeping it. */
 export async function entryWith(p: Project): Promise<KeptLink | null> {
-  for (const c of (await designs.list()).filter((x) => x.name === designName(p))) {
+  // One of several names was kept under the first of them until 2026-12-29.
+  const names = [designName(p), firstName(p.rootIds.map((id) => wholeOf(p, p.nodes[id]!)))];
+  for (const c of (await designs.list()).filter((x) => names.includes(x.name))) {
     const other = await designs.open(c.id).catch(() => null);
     if (other && same(other.project, p)) return other.link;
   }

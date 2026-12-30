@@ -1,11 +1,14 @@
 /** What a person says is loaded, for a printer that is not heard (W-85). Kept in this browser only: names and colours of filaments, nothing about the printer but its model, and the number made by chance where there are several of one (tools/printers.ts). */
 import { create } from 'zustand';
+import { slotList, type Slots } from '@charm-studio/bambu3mf/load';
 import type { Roll } from './status';
 import { materialOf } from './place';
 
 /** Null: not known. */
 export type SaidSlot = 'empty' | { name: string; colour: string; hex: string } | null;
 const KEY = 'charm-studio:loaded-slots';
+/** Nine tools (H3C) and a roll outside. */
+const MOST = 10;
 type All = Readonly<Record<string, readonly SaidSlot[]>>;
 const slotOf = (x: unknown): SaidSlot => {
   if (x === 'empty') return x;
@@ -15,7 +18,7 @@ const slotOf = (x: unknown): SaidSlot => {
 export function readSaid(raw: string | null): All {
   try {
     const x: unknown = JSON.parse(raw ?? '{}');
-    return typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).slice(0, 20).flatMap(([k, v]) => (Array.isArray(v) ? [[k, v.slice(0, 5).map(slotOf)]] : []))) : {};
+    return typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).slice(0, 20).flatMap(([k, v]) => (Array.isArray(v) ? [[k, v.slice(0, MOST).map(slotOf)]] : []))) : {};
   } catch { return {}; }
 }
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
@@ -35,7 +38,7 @@ function put(printer: string, now: readonly SaidSlot[], before: { said: readonly
   try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* This visit only. */ }
 }
 const saidOf = (printer: string): readonly SaidSlot[] => useSaid.getState().all[printer] ?? [];
-/** `slot`: counted from 0; the one after the last of the AMS is the roll outside. */
+/** `slot`: counted from 0; the one after the last slot is the roll outside. */
 export const sayLoaded = (printer: string, slot: number, what: SaidSlot): void => saySlots(printer, new Map([[slot, what]]), null);
 /** Several at once; the other slots stay as they were said. `list`: all of this list, which can be undone. */
 export function saySlots(printer: string, what: ReadonlyMap<number, SaidSlot>, list: Loading | null): void {
@@ -45,9 +48,10 @@ export function saySlots(printer: string, what: ReadonlyMap<number, SaidSlot>, l
 }
 export function undoLoaded(): void { const { before } = useSaid.getState(); if (before) put(before.printer, before.said, null, before.done); }
 /** As if the printer had said it. Null while nothing was said. `outside`: the print takes a roll from outside, so what was said of that one counts too. */
-export function rollsSaid(said: readonly SaidSlot[] | undefined, slots: number, outside = false): Roll[] | null {
-  if (!said?.slice(0, slots + (outside ? 1 : 0)).some((s) => s)) return null;
+export function rollsSaid(said: readonly SaidSlot[] | undefined, slots: Slots, outside = false): Roll[] | null {
+  const all = slotList(slots), last = Math.max(0, ...all), here = all.map((s) => said?.[s - 1] ?? null);
+  if (!said || ![...here, outside ? said[last] : null].some((s) => s)) return null;
   const roll = (s: SaidSlot, ams: number | null, slot: number): Roll => (s && s !== 'empty' ? { ams, slot, filled: true, type: materialOf(s.name) ?? '', line: s.name, code: '', hex: s.hex.toLowerCase(), left: null } : { ams, slot, filled: s === null, type: '', line: '', code: '', hex: null, left: null });
-  const out = said[slots];
-  return [...Array.from({ length: slots }, (_, k) => roll(said[k] ?? null, 1, k + 1)), ...(out && out !== 'empty' ? [roll(out, null, 1)] : [])];
+  const out = said[last];
+  return [...here.map((s, k) => roll(s, 1, all[k]!)), ...(out && out !== 'empty' ? [roll(out, null, 1)] : [])];
 }

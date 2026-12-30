@@ -67,6 +67,35 @@ test('a design of several names is called like its file', async ({ page }) => {
   await expect(page.getByTestId('doc-tab').first()).toContainText('Lily and 2 more');
 });
 
+test('a new name has no warning, and a large cookie says so and goes on more lines when asked', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('welcome-name').click();
+  const size = page.getByTestId('text-cookie-size'), notes = page.getByTestId('text-notes');
+  await expect(size).toBeVisible({ timeout: 60_000 });
+  await expect(notes).toContainText('Thin parts of the letters are now thicker.');
+  await expect(notes.locator('.note-look')).toHaveCount(0);
+  await expect(page.getByTestId('text-large')).toHaveCount(0);
+  await page.getByTestId('text-content').fill('Happy Birthday Emma');
+  const large = page.getByTestId('text-large');
+  await expect(large).toContainText(/This cookie will be 1\d\d mm wide\./, { timeout: 60_000 });
+  await expect(page.getByTestId('text-content')).toHaveValue('Happy Birthday Emma');
+  await page.getByTestId('text-more-lines').click();
+  await expect(page.getByTestId('text-content')).toHaveValue(/^Happy\n.*Emma$/s);
+  await expect(size).toBeVisible({ timeout: 60_000 });
+  await expect(large).toHaveCount(0);
+  // Letters that are thick by themselves are not said to be changed.
+  await page.getByTestId('font-baloo-2').click();
+  await expect(size).toBeVisible({ timeout: 60_000 });
+  await expect(notes).toHaveCount(0);
+});
+
+test('all ready-made shapes are on the page for shapes', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('welcome-all').click();
+  await expect(page.getByTestId('studio')).toBeVisible();
+  await expect(page.getByTestId('add-panel')).toHaveCount(0);
+});
+
 test.describe('on the phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   test('a missing handle is told before saving, and not once there is one', async ({ page }) => {

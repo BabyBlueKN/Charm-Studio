@@ -2,6 +2,8 @@ import { InsidePanel } from './LookInside';
 import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 import { TextOnModel } from './TextOnModel';
+import { HolesInView } from '../mechanical/HolesInView';
+import { holePick, useHoles } from '../mechanical/holes';
 import { textPick, useModelText } from '../state/modelText';
 
 import { showStamp } from '../state/artwork';
@@ -55,6 +57,7 @@ import {
   setWorkplaneFromHit,
   toggleSelection,
 } from '../state/actions';
+import { Tap } from './Tap';
 
 /** Last mesh key shown per node, so objects stay visible while new geometry is computed. */
 const shownMeshKey = new Map<string, string>();
@@ -133,6 +136,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const resultsProject = useApp((s) => s.resultsProject);
   const failed = useApp(s => s.kernelStatus === 'error');
   const preview = useStampPreview(project, failed ? null : resultsProject);
+  const boring = useHoles((s) => !!s.draft || !!s.placing);
   const writing = useModelText((s) => !!s.draft), textOthers = useModelText((s) => s.others);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
@@ -147,7 +151,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const selectedPieces = useMemo(() => livePieces(picture, pieceSel), [picture, pieceSel]);
   const splitter = useAppTab() === 'splitter';
   const split = useSplit();
-  const cutting = !!lineCut || (splitter && split.cutting) || writing;
+  const cutting = !!lineCut || (splitter && split.cutting) || writing || boring;
   // 3D Splitter: where the chosen part would be cut.
   const splitLine = useMemo(() => {
     const n = selection.length === 1 ? project.nodes[selection[0]!] : undefined;
@@ -190,7 +194,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         else useApp.setState({ tool: 'select' });
         return;
       }
-      if (textPick(hit)) return;
+      if (holePick(hit) || textPick(hit)) return;
       // Cutting a line (W-09): clicks on the stamp pick the cut's points and keep the selection.
       if (useWorkspace.getState().lineCut && lineCutPick(hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null)) return;
       const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -497,6 +501,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
       <LineGhost />
       {ready && !only && <TextOnModel host={host} />}
+      {ready && !only && <HolesInView host={host} />}
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && !covered && <ViewCube view={() => viewportRef.current} home={() => A.viewFrom([1, -1.4, 1])} fit={A.fitAll} />}
       {ready && !covered && !only && shownView === '3d' && <SixViews of={[meshes, project.nodes, project.rootIds, side]} within={hasViews(tab, stamped) ? null : '.workspace'}
@@ -504,11 +509,11 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
       {tool !== 'select' && (
-        <div className="viewport-hint">
+        <div className="viewport-hint"><Tap>
           {tool === 'workplane'
             ? simple ? 'Click the surface you want to build on · Esc to stop' : 'Click a face to set the workplane · click empty space to reset · Esc to cancel'
             : simple ? 'Click a surface to put the part on it · Esc to stop' : 'Click a face to place the selected object on it · Esc to cancel'}
-        </div>
+        </Tap></div>
       )}
     </div>
   );

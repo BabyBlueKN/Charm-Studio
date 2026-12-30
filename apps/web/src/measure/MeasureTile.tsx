@@ -13,6 +13,7 @@ import { shownStep, toStored, useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { gap, type Reading, type Spot, type Scan } from './surface';
 import type { Inspect } from './inspect.worker';
+import { Tap } from '../ui/Tap';
 import './measure.css';
 
 const length = (r: Reading) => vec3.length(vec3.sub(r.b!.point, r.a.point));
@@ -178,7 +179,7 @@ function Panel() {
     </div>
     <div className="segmented">{['Distance', 'Wall thickness'].map((label, i) => <button type="button" key={label} aria-pressed={wall === !!i} className={wall === !!i ? 'on' : ''} onClick={() => setWall(!!i)}>{label}</button>)}</div>
     <output aria-live="polite">
-      {busy || error || (!reading ? wall ? 'Click a wall' : 'Click the first place' : !d ? reading.a.kind + ' · Click the next place' : null)}
+      <Tap>{busy || error || (!reading ? wall ? 'Click a wall' : 'Click the first place' : !d ? reading.a.kind + ' · Click the next place' : null)}</Tap>
       {reading && !busy && !error && <>
         {diameter && <div>Diameter <b>≈ {size(diameter)}</b></div>}
         {d && <><div>{wall ? 'Wall' : 'Distance'} <b>{wall ? '≈ ' : ''}{size(vec3.length(d))}</b></div>

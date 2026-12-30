@@ -1,7 +1,7 @@
 // Lead review of CX-37, finding 4: names and limbs went by a figure that faces -y. Here a figure that faces each of four ways.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, loadEngine, type Engine, type PartCandidate, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { frontFromEyes, limbName, nameAreas } from './figure';
+import { frontFromEyes, limbName, nameAreas, cleanOrder } from './figure';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -81,5 +81,34 @@ describe('a figure that faces any way', () => {
   it('finds no front without a pair of eyes', () => {
     const { mesh, areas } = face([0, -1, 0]);
     expect(frontFromEyes(mesh, [areas[1]!], 1e5)).toBeUndefined();
+  });
+});
+
+describe('the order parts come off in (`cleanOrder`)', () => {
+  const part = (name: string, at: number): { name: string; triangles: Uint8Array } => ({ name, triangles: Uint8Array.from({ length: 6 }, (_, t) => Number(t === at)) });
+  const hair = part('Hair', 0), arms = part('Face and arms', 1), face = { ...arms, name: 'Face' }, top = part('Bodice', 2), eye = part('Left eye', 3), sizes = { gainMm2: 3, gainShare: 0.25, halvesFromMm2: 2 };
+  const half = { front: Uint8Array.from([0, 0, 1, 0, 1, 0]), back: Uint8Array.from([0, 0, 1, 0, 0, 1]) }, key = (q: readonly Uint8Array[]): string => q.map((o) => (o === half.front ? 'f' : o === half.back ? 'b' : 'HFTE'[o.indexOf(1)])).join('');
+  /** `sums`: what each order leaves wrong; 0 when it is not given. */
+  const names = (list: { name: string; triangles: Uint8Array }[], sums: Record<string, number>, room = true, touch = true): string[] => cleanOrder(list, { sum: (q) => sums[key(q)] ?? 0, touch: () => touch, areaOf: () => 1, halves: () => half, sizes, room }).map((i) => i.name);
+
+  it('hair and face change places only where that is clearly cleaner', () => {
+    expect(names([eye, face, hair, top], { FH: 28, HF: 9 })).toEqual(['Left eye', 'Hair', 'Face', 'Bodice']);
+    expect(names([hair, eye, face], { HF: 28, FH: 9 })).toEqual(['Face', 'Hair', 'Left eye']);
+    // About as good, or not a word about it: as the plan had it.
+    expect(names([face, hair], { FH: 10, HF: 9 })).toEqual(['Face', 'Hair']);
+    expect(names([face, hair], { FH: 100, HF: 90 })).toEqual(['Face', 'Hair']);
+    expect(names([face, hair], { FH: 28, HF: 9 }, true, false)).toEqual(['Face', 'Hair']);
+    expect(names([face, top], {})).toEqual(['Face', 'Bodice']);
+  });
+  it('a top that arms go round comes off in a front and a back, before the skin', () => {
+    const sums = { FH: 28, H: 6, HF: 9, HFT: 9.4, HbfF: 8.4 };
+    expect(names([eye, top, hair, arms], sums)).toEqual(['Left eye', 'Hair', 'Bodice, back', 'Bodice, front', 'Face and arms']);
+    // About as good: two, for the whole skin.
+    expect(names([top, hair, arms], { ...sums, HbfF: 10 })).toEqual(['Hair', 'Bodice, back', 'Bodice, front', 'Face and arms']);
+    // Not where the skin of the face ends at the neck, where one piece is clean, where two are worse, or where the plan is full.
+    expect(names([top, hair, face], sums)).toEqual(['Bodice', 'Hair', 'Face']);
+    expect(names([top, hair, arms], { FH: 28, H: 6, HF: 7, HFT: 7.5, HbfF: 6.5 })).toEqual(['Bodice', 'Hair', 'Face and arms']);
+    expect(names([top, hair, arms], { ...sums, HbfF: 13 })).toEqual(['Bodice', 'Hair', 'Face and arms']);
+    expect(names([top, hair, arms], sums, false)).toEqual(['Bodice', 'Hair', 'Face and arms']);
   });
 });

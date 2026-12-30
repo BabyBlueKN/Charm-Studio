@@ -5,7 +5,7 @@
 import type { Vec3 } from '@charm-studio/core';
 
 /** The dots as the model keeps them (`ModelState.dots`, without the line worked out for them). */
-export interface DotLoop { part: string | null; points: Vec3[]; closed: boolean }
+export interface DotLoop { part: string | null; points: Vec3[]; closed: boolean; /** How the line went through them: on the edges near it, along the grooves. A step back brings that back too. */ snap?: boolean; groove?: boolean }
 /** Edits that can be taken back and made again, each the dots as they were before (`past`) or after (`future`). */
 export interface DotHistory { past: DotLoop[]; future: DotLoop[] }
 
@@ -15,10 +15,10 @@ export const LEAST_LOOP = 3;
 export const MOST_STEPS = 200;
 export const NO_HISTORY: DotHistory = { past: [], future: [] };
 
-const loop = (l: DotLoop): DotLoop => ({ part: l.part, points: l.points, closed: l.closed });
+const loop = (l: DotLoop): DotLoop => ({ part: l.part, points: l.points, closed: l.closed, ...(l.snap !== undefined && { snap: l.snap }), ...(l.groove !== undefined && { groove: l.groove }) });
 
 /** One more dot at the end, on `part`. */
-export const added = (l: DotLoop, part: string, at: Vec3): DotLoop => ({ part, points: [...l.points, at], closed: l.closed });
+export const added = (l: DotLoop, part: string, at: Vec3): DotLoop => ({ ...loop(l), part, points: [...l.points, at] });
 
 /** Dot `i` moved to `at`. */
 export function moved(l: DotLoop, i: number, at: Vec3): DotLoop {
@@ -40,7 +40,7 @@ export function inserted(l: DotLoop, gap: number, at: Vec3): DotLoop {
 export function removed(l: DotLoop, i: number): DotLoop {
   if (i < 0 || i >= l.points.length) return l;
   const points = l.points.filter((_, k) => k !== i);
-  return { part: points.length ? l.part : null, points, closed: l.closed && points.length >= LEAST_LOOP };
+  return { ...loop(l), part: points.length ? l.part : null, points, closed: l.closed && points.length >= LEAST_LOOP };
 }
 
 /** Take the last dot away: a closed loop is opened first, keeping its dots. */
@@ -51,7 +51,7 @@ export const shut = (l: DotLoop): DotLoop | null => (l.points.length >= LEAST_LO
 
 /** Whether two states of the dots are the same, dot for dot. */
 export function same(a: DotLoop, b: DotLoop): boolean {
-  return a.part === b.part && a.closed === b.closed && a.points.length === b.points.length && a.points.every((p, i) => p === b.points[i] || (p[0] === b.points[i]![0] && p[1] === b.points[i]![1] && p[2] === b.points[i]![2]));
+  return a.part === b.part && a.closed === b.closed && !a.snap === !b.snap && !a.groove === !b.groove && a.points.length === b.points.length && a.points.every((p, i) => p === b.points[i] || (p[0] === b.points[i]![0] && p[1] === b.points[i]![1] && p[2] === b.points[i]![2]));
 }
 
 /** A new edit was made from `before`: it can be taken back, and what was taken back before cannot be made again. */

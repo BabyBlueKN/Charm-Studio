@@ -18,14 +18,18 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
+import { deepThick, leansOf, standing, type Seen, goDown, openUnder, standsOpen, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
 import { neighboursOf } from './regions';
+import { withoutStrays } from './pinchLeft';
 import { connect, edges, triangleArea, volume } from './topology';
 import { TriTree } from './tree';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { likeOf, madeLike, MeshError, type TriMesh, type Vec3 } from './types';
 
+/** So many of the leans that look good are cut and checked before the back stays flat. */
+const LEANS_CUT = 4;
 export interface InlaySizes {
   /** How far the flat back lies behind the lowest point of the thing, mm: tried from the first to the last, the deepest that the body has room for. */
   depthsMm: readonly number[];
@@ -50,8 +54,17 @@ export interface InlaySizes {
   mostAstray?: number;
   /** How much of what was chosen may stay on the body, where that is more than `mostAstray`: a thing cut along another way than it faces leaves what is hidden along that way. */
   mostLeft?: number;
+  /** A piece of it that would come loose, as a lip with a hollow behind it, comes along: that hollow is filled, straight back from what is seen of the piece. Only along another way than it faces. */
+  behind?: boolean;
+  /**
+   * Walls of it that a print has no line for become `mm` wide where they lie along the edge of the shape, and end there elsewhere, seen layer by layer from
+   * its back up: an edge that runs out thinner than that may go on for `highMm`. Only where `thin` finds the part too thin; missing: always.
+   */
+  leastWall?: { mm: number; highMm: number; layerMm: number; thin?: (part: TriMesh) => boolean };
   /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
   whole?: SilhouetteSizes;
+  /** First with a deep flat back (cleanup 27), where the body has room for one: see deepBack.ts. */
+  deep?: DeepSizes;
 }
 export interface SilhouetteSizes {
   /** So much is added all round, and notches up to twice `closeMm` wide are filled: a wall of skin so thin between two lashes does not print, mm. */
@@ -86,6 +99,12 @@ export interface InlayCut extends ObjectCut {
   outline?: Vec3[];
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
+  /** What was filled behind pieces of it that would have come loose, mm3 (`InlaySizes.behind`). */
+  behindMm3?: number;
+  /** A thicker wall or what fills a hollow covers some of its own skin. Such faces look like the skin they cover (`madeLike`). */
+  covers?: true;
+  /** It has a deep flat back; `short`: less deep than it was to be, as the body has no more room. */
+  deep?: { /** Its back leans by this, degrees; it stands on it with `up` away from the plate. */ leanDeg?: number; up?: Vec3; /** How much of its seen face lies nearly flat, on a flat back and on this one, shares. */ flatShares?: [number, number]; thickMm: number; short: boolean; /** What of its layers hangs out by more than 45 degrees, mm2. */ hangsMm2: number };
   /** The way out of the body: the plug prints with this up. */
   way: Vec3;
   /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
@@ -130,6 +149,8 @@ const FILM_MM = 0.02;
 const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volume() > FILM_MM * solid.surfaceArea();
 /** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
 const CRUMB_MM3 = 0.1;
+/** Cutting off a thin wall goes so far beyond it, mm, that no film stays; and a place of a layer smaller than this, mm2, is left as it is. */
+const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01, STRIP_MM = 0.25, GAP_STEPS = 4;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -168,9 +189,10 @@ const LEAST_SQUARE = 0.15;
 /** The outline of a thing with lashes is made calmer where it lies this near to that of the thing without them, mm, in so many rounds. */
 const CALM_MM = 0.15, CALM_ROUNDS = 10;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The place on a closed line nearest to `q`: how far along, counted in its points. */
-function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
+export function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
   let best = 0, least = Infinity;
   line.forEach((a, i) => {
     const b = line[(i + 1) % line.length]!, dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, f = Math.max(0, Math.min(1, ((q[0]! - a[0]!) * dx + (q[1]! - a[1]!) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(q[0]! - a[0]! - f * dx, q[1]! - a[1]! - f * dy);
@@ -179,13 +201,13 @@ function alongLine(line: readonly (readonly number[])[], q: readonly number[]): 
   return best;
 }
 /** Places round a closed line of `count` points, one after the other: none goes back behind the one before it. */
-function onward(spots: readonly number[], count: number): number[] {
+export function onward(spots: readonly number[], count: number): number[] {
   let last = spots[0]!;
   const end = last + count;
   return spots.map((s) => (last = Math.min(end, last + Math.max(0, ((((s - last) % count) + count * 1.5) % count) - count / 2))));
 }
 /** A closed line in `count` even steps. */
-function evenly(line: readonly (readonly [number, number])[], count: number): [number, number][] {
+export function evenly(line: readonly (readonly [number, number])[], count: number): [number, number][] {
   const long = line.map((a, i) => { const b = line[(i + 1) % line.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); }), all = long.reduce((a, b) => a + b, 0);
   let k = 0, done = 0;
   return Array.from({ length: count }, (_, i) => {
@@ -243,6 +265,88 @@ export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Ar
   return best;
 }
 
+/** A closed line in points `STRIP_MM` apart. */
+function spaced(ring: readonly (readonly [number, number])[]): [number, number][] {
+  return ring.flatMap(([a, b], i) => {
+    const [c, d] = ring[(i + 1) % ring.length]!, n = Math.max(1, Math.round(Math.hypot(c - a, d - b) / STRIP_MM));
+    return Array.from({ length: n }, (_, k): [number, number] => [a + ((c - a) * k) / n, b + ((d - b) * k) / n]);
+  });
+}
+function within(ring: readonly (readonly [number, number])[], [x, y]: readonly [number, number]): boolean {
+  let is = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[i]!, [c, d] = ring[j]!;
+    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) is = !is;
+  }
+  return is;
+}
+/** A wall `mm` wide along the edge (`ring`, counterclockwise) of what stands there, where it `isThin`: from `floor` up to where what stands ends beside the edge, so that its top runs as smoothly as that does. It goes on a little to where that is thick enough, and sinks into it. */
+function strip(engine: Engine, own: Own, stood: readonly Manifold[], ring: readonly [number, number][], isThin: (at: [number, number]) => boolean, mm: number, floor: number, top: number): Manifold[] {
+  const n = ring.length, trees = stood.map((m) => { const q = m.getMesh(), p = new Float32Array((3 * q.vertProperties.length) / q.numProp); for (let i = 0; i < p.length; i++) p[i] = q.vertProperties[Math.floor(i / 3) * q.numProp + (i % 3)]!; return new TriTree(p, q.triVerts); });
+  const inward = ring.map((_, i): [number, number] => { const a = ring[(i + n - 1) % n]!, b = ring[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(a[1] - b[1]) / l, (b[0] - a[0]) / l]; });
+  const beside = (i: number, by: number): [number, number] => [ring[i]![0] + by * inward[i]![0], ring[i]![1] + by * inward[i]![1]];
+  const marks = ring.map((_, i) => isThin(beside(i, PAST_MM))), past = (i: number): number | undefined => [0, 1, 2].find((k) => marks[(i + n - k) % n] || marks[(i + k) % n]);
+  const raw = ring.map((_, i) => {
+    if (past(i) === undefined) return -Infinity;
+    let high = -Infinity;
+    for (const by of [1, 2, 4]) for (const tree of trees) tree.ray([...beside(i, by * PAST_MM), top + 1], [0, 0, -1], (_, s) => { high = Math.max(high, top + 1 - s); });
+    return high;
+  });
+  // Where next to nothing stands, for up to 2 mm, it goes on as high as it is beside that. A dip no deeper than the wall is wide stays.
+  const over = (of: number[], pick: (...all: number[]) => number): number[] => of.map((h, i) => (h === -Infinity ? h : pick(...Array.from({ length: 2 * GAP_STEPS + 1 }, (_, k) => of[(i + k + n - GAP_STEPS) % n]!).filter((v) => v !== -Infinity))));
+  const even = raw.map((h, i) => (h === -Infinity ? h : [raw[(i + n - 1) % n]!, h, raw[(i + 1) % n]!].sort((a, b) => a - b)[1]!)), level = over(over(even, Math.max), Math.min);
+  const high = even.map((h, i) => (level[i]! - h > mm ? level[i]! : h) - ((past(i) ?? 0) * STRIP_MM) / 2);
+  return ring.flatMap((_, i) => {
+    const o = (i + 1) % n;
+    if (!(Math.min(high[i]!, high[o]!) > floor + PAST_MM)) return [];
+    return [own(engine.Manifold.hull([i, o].flatMap((k) => [beside(k, -mm), beside(k, mm + 2 * PAST_MM)].flatMap(([a, b]): Vec3[] => [[a, b, floor], [a, b, high[k]! - PAST_MM]]))))];
+  });
+}
+/**
+ * A plug as it prints, from its back up, looked at layer by layer. With `behind` all that lies under something of it is filled, so that a lip with a
+ * hollow behind it hangs on to the rest: seen along the way out nothing changes. With `leastWall`, what is narrower than `mm` in a layer goes, unless
+ * something wide enough lies under it within `highMm`, as under a rounded edge. But a wall along the edge of the shape, as the roof of a mouth under the
+ * lip that hides its edge, becomes `mm` thick, inward: it shows, and without it there would be a gap. `turned`: across, across and out as places of the model. `fills` gets
+ * the numbers of what was put there or taken away, by which the faces that this made are known again. Null when more than crumbs would come loose.
+ */
+function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: Manifold, turned: Parameters<Manifold['transform']>[0], floor: number, top: number, { behind, leastWall }: { behind?: boolean | undefined; leastWall?: InlaySizes['leastWall'] }, fills?: Set<number>): Manifold | null {
+  const t = turned, stood = solids.map((m) => own(m.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]))), high = leastWall?.layerMm ?? LAYER_MM, count = Math.ceil((top - floor) / high), sections: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (sections.push(c), c);
+  const slab = (c: CrossSection, from: number, to: number): Manifold => own(own(c.extrude(to - from)).translate([0, 0, from])), one = (all: Manifold[]): Manifold => own(own(engine.Manifold.union(all)).transform(turned)), known = (all: Manifold[]): Manifold => { const m = own(one(all).asOriginal()); fills?.add(m.originalID()); return m; }, put = (all: Manifold[]): Manifold => own(known(all).intersect(shape));
+  try {
+    const layers = Array.from({ length: count }, (_, k) => stood.map((m) => keep(m.slice(floor + (k + 0.5) * high))).reduce((a, c) => keep(a.add(c)))).map((c) => keep(c.simplify(FINE_MM))), adds: Manifold[] = [];
+    // From the top down: what lies over a layer, up to the middle of the next one, where that was looked at.
+    if (behind) for (let k = count - 2, over = layers[count - 1]!; k >= 0; k--) {
+      const hollow = keep(over.subtract(layers[k]!));
+      if (hollow.area() > SPECK_MM2) adds.push(slab(keep(keep(hollow.offset(high, 'Miter', 2)).intersect(over)), floor + k * high, floor + (k + 1.5) * high));
+      layers[k] = over = keep(keep(layers[k]!.add(over)).simplify(FINE_MM));
+    }
+    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [put(adds)] : [])])) : solids[0]!, goes: Manifold[] = [];
+    let walls: Manifold[] = [];
+    if (leastWall) {
+      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high), beside: { thin: CrossSection; k: number }[] = [], room = own(shape.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]));
+      layers.forEach((layer, k) => {
+        const stays = wide.slice(Math.max(0, k - below), k + 1).reduce((a, c) => keep(a.add(c))), thin = keep(layer.subtract(stays)).decompose().map(keep).filter((c) => c.area() > SPECK_MM2);
+        if (!thin.length) return;
+        const edge = keep(room.slice(floor + (k + 0.5) * high)), rim = keep(edge.subtract(keep(edge.offset(-mm - PAST_MM, 'Miter', 2))));
+        for (const part of thin) {
+          if (keep(part.intersect(rim)).area() > part.area() / 2) beside.push({ thin: part, k });
+          // A slanted wall reaches further within its layer than in the middle of it: all beside what stays goes, so that no thread of it is left.
+          else goes.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).subtract(keep(stays.offset(-PAST_MM, 'Miter', 2)))), floor + k * high, floor + (k + 1) * high + 1e-3));
+        }
+      });
+      if (beside.length) {
+        const at = beside[beside.length - 1]!.k, near = keep(keep(engine.CrossSection.union(beside.map((q) => q.thin))).offset(STRIP_MM / 2, 'Miter', 2)).toPolygons() as [number, number][][];
+        const edge = (keep(room.slice(floor + (at + 0.5) * high)).toPolygons() as [number, number][][]).sort((a, b) => b.length - a.length)[0]!;
+        walls = strip(engine, own, stood, spaced(edge), (q) => near.reduce((is, ring) => is !== within(ring, q), false), mm, floor, top);
+      }
+    }
+    const cut = goes.length ? own(whole.subtract(known(goes))) : whole, left = (walls.length ? own(cut.add(put(walls))) : cut).decompose().map(own).sort((a, b) => b.volume() - a.volume());
+    return left.slice(1).some((q) => q.volume() > CRUMB_MM3) ? null : left[0] ?? null;
+  } finally {
+    for (const c of sections) c.delete();
+  }
+}
+
 /**
  * Cuts what is chosen out as a plug (see the top of this file). Throws when it is no thing that lies in the surface (it faces every
  * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
@@ -255,18 +359,21 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
   const sum: Vec3 = [0, 0, 0];
-  let all = 0;
+  let all = 0, faces = 0;
+  const seenFrom: Vec3[] = [];
   for (let t = 0; t < mine.length; t++) {
     if (!mine[t]) continue;
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
     const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     for (let k = 0; k < 3; k++) sum[k]! += n[k]! / 2;
     all += Math.hypot(...n) / 2;
+    if (sizes.deep) seenFrom.push(n);
   }
   const facing = Math.hypot(...sum), way = along?.way, shapes = along?.shapes, seen = !!along?.outline || !!shapes, raw = along?.outline ?? outlineOf(model, mine);
   if ((!way && !(facing > 0.3 * all)) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
   const w: Vec3 = way ?? [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
   const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  for (const n of seenFrom) faces += Math.max(0, dot(n, w)) / 2;
   let low = Infinity, top = -Infinity;
   for (let t = 0; t < mine.length; t++) if (mine[t]) for (let k = 0; k < 3; k++) {
     const i = 3 * x[3 * t + k]!, h = p[i]! * w[0] + p[i + 1]! * w[1] + p[i + 2]! * w[2];
@@ -321,8 +428,19 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
   };
   const turned = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
 
-  return withSolids((own) => {
+  return withSolids((outer) => {
     const sections: CrossSection[] = [];
+    let own = outer;
+    /** What one try makes is let go as soon as it is done: it gives back meshes only. The copies of a large body from a dozen tries filled the whole library (4 GB). */
+    const trying = <T>(job: () => T): T => withSolids((mineOnly) => {
+      const was = own;
+      own = mineOnly;
+      try {
+        return job();
+      } finally {
+        own = was;
+      }
+    });
     try {
       const { originalId, bodies } = prepare(engine, model, own), outline = new engine.CrossSection([ring.map(([a, b]): [number, number] => [a, b])]);
       sections.push(outline);
@@ -349,8 +467,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
       let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
       /** The two parts for a shape to take out, and the room its hole has beside it; null when that does not come out sound. */
-      // Each try frees what it made: on a large figure 15 of them together were more than the library has room for.
-      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => withSolids((own) => {
+      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number; deep?: InlayCut['deep'] }, finish?: (piece: Manifold) => Manifold | null): InlayCut | null => trying(() => {
         const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
         if (!taken.length || !has(taken[0]!.mesh)) return null;
         // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
@@ -372,7 +489,9 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const piece = taken[0]!;
         // Along another way than it faces, nothing else of the body may lie in the shape: it would lie in front of the flat back, in the way.
         const matters = (m: Manifold): boolean => real(m) && (!shapes || m.volume() > CRUMB_MM3);
-        if (seen && taken.slice(1).some((q) => matters(q.solid))) {
+        // But a piece of what was chosen, as a lip with a hollow behind it, can come along once that hollow is filled (`behind`).
+        const loose = seen ? taken.slice(1).filter((q) => matters(q.solid)) : [];
+        if (loose.length && !(sizes.behind && loose.every((q) => has(q.mesh)))) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
           return null;
         }
@@ -389,7 +508,13 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const others = bodies.filter((_, i) => i !== home).map((o) => o.part), films = seen ? [...taken.slice(1), ...rest.slice(1)] : rest.slice(1);
         // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
         const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...films.map((q) => ({ mesh: q.mesh, chosen: false }))];
-        const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        let gates = checkCut(model, exact.map((q) => q.mesh), null, false), flake = false;
+        // A place pinched by a cut before leaves a flake without thickness, and hardly any skin, that no cut can pass with.
+        if (!seen && gates.failed.join() === 'thickness') {
+          flake = true;
+          for (const q of exact) q.mesh = withoutStrays(q.mesh);
+          gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        }
         // A film can be too thin to be a body at all. It is left out, so that is no fault as long as the two parts have none.
         const thin = (m: Local): number => findBodies(m, edges(m.indices)).flat.length, onlyFilms = !!seen && gates.failed.join() === 'thickness' && !thin(exact[0]!.mesh) && !thin(exact[1]!.mesh);
         if (!gates.passed && !onlyFilms) {
@@ -402,19 +527,61 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
           return null;
         }
-        const body = room ? (seen || entire ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh;
+        const dug = room ? (seen || entire ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh, body = flake ? withoutStrays(dug) : dug;
         if (room && !checkMesh(engine, body).ready) {
           last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
           return null;
         }
         exact[1] = { mesh: concat([body, ...others]), chosen: false };
-        let areaMm2 = 0;
-        const q = piece.mesh;
+        let areaMm2 = 0, behindMm3 = 0;
+        const over = new Set<number>();
+        // What was put before its own skin, a thicker wall or what fills a hollow, looks like the skin it covers.
+        const skins = Array.from(mine.keys()).filter((t) => mine[t]);
+        let skin: TriTree | null = null;
+        const dressed = (solid: Manifold): Local => {
+          const m = read(solid, originalId, over), { positions: q, indices: y } = m;
+          const made = m.source.map((v) => (v === -2 ? 1 : 0)), beside = neighboursOf(y, q.length / 3), at = (e: number): Vec3 => [q[3 * y[e]!]!, q[3 * y[e]! + 1]!, q[3 * y[e]! + 2]!];
+          for (let from = 0; from < made.length; from++) {
+            if (!made[from]) continue;
+            const list = [from];
+            made[from] = 0;
+            for (const t of list) for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && made[o]) { made[o] = 0; list.push(o); } }
+            // Threads of it where it only just reaches the cut are a part of the cut, and so is what lies in its back.
+            const thread = list.reduce((sum, t) => sum + triangleArea(q, y, t), 0) < SPECK_MM2;
+            for (const t of list) {
+              const [a, b, c] = [at(3 * t), at(3 * t + 1), at(3 * t + 2)], back = [a, b, c].every((e) => Math.abs(e[0] * w[0] + e[1] * w[1] + e[2] * w[2] - floor) < 0.01);
+              m.source[t] = thread || back ? -1 : madeLike(skins[(skin ??= new TriTree(p, Uint32Array.from(skins.flatMap((o) => [x[3 * o]!, x[3 * o + 1]!, x[3 * o + 2]!])))).nearestTriangle((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3)]!);
+            }
+          }
+          return m;
+        };
+        if (seen && (sizes.behind || sizes.leastWall)) {
+          const all = [piece.solid, ...loose.map((q) => q.solid)], wall = sizes.leastWall, filled = sizes.behind ? layered(engine, own, all, shape, turned, floor, top, { behind: true }, over) : piece.solid;
+          let made = filled, one = made && dressed(made);
+          if (one && wall && (wall.thin?.(one) ?? true)) one = (made = layered(engine, own, all, shape, turned, floor, top, { behind: sizes.behind, leastWall: wall }, over)) && dressed(made);
+          if (!one || !checkMesh(engine, one).ready) {
+            last = new MeshError('cut-failed', 'What is thick enough of it to print is not one piece.');
+            return null;
+          }
+          behindMm3 = sizes.behind ? filled!.volume() - piece.solid.volume() - loose.reduce((a, q) => a + q.solid.volume(), 0) : 0;
+          exact[0] = { mesh: one, chosen: true };
+        }
+        // What is filled under it is no part of the model, so it comes after the checks of the cut.
+        const done = finish?.(piece.solid);
+        if (finish) {
+          if (!done) return null;
+          exact[0] = { mesh: read(done, originalId), chosen: true };
+          if (!checkMesh(engine, exact[0].mesh).ready) {
+            last = new MeshError('cut-failed', 'The deep back did not pass its checks.');
+            return null;
+          }
+        }
+        const q = exact[0]!.mesh;
         for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
         const source = mesh.source;
         return {
-          parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, ...(entire && { outline: entire.edge.map(([a, b]) => world(a, b, low)) }), areaMm2, ...more, share: areaMm2 / faceMm2,
+          parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => { if (s === -1) return -1; const at = model.source[Math.max(s, likeOf(s))]!, of = source ? source[at]! : at; return s >= 0 || of < 0 ? of : madeLike(of); }) }, volumeMm3: volume(m), chosen: yes })),
+          gates, blocked: false, way: w, ...(entire && { outline: entire.edge.map(([a, b]) => world(a, b, low)) }), areaMm2, ...(behindMm3 > CRUMB_MM3 && { behindMm3 }), ...(over.size && { covers: true as const }), ...more, share: areaMm2 / faceMm2,
         };
       });
       if (shapes) {
@@ -424,6 +591,83 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           if (cut) return cut;
         }
         throw last;
+      }
+      const deep = sizes.deep, keep = (s: CrossSection): CrossSection => { sections.push(s); return s; };
+      let edged = 0;
+      raw.forEach((q, i) => { const o = raw[(i + 1) % raw.length]!; edged += (dot(q, u) * dot(o, v) - dot(o, u) * dot(q, v)) / 2; });
+      if (deep && Math.abs(edged) >= deep.edgeShare * faces) {
+        const back0 = [u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], full = deepThick(faceMm2, deep), room = Math.max(deep.endGapMm, 0), here = own(whole.transform(back0));
+        // Where the room stops under the skin. Without the numbers of the body: what it leaves in the pocket is hidden, and would count as skin with them.
+        const lowered = (): Manifold => own(own(here.asOriginal()).translate([0, 0, -sizes.ledgeMm]));
+        const lined = outline.toPolygons().flat() as [number, number][], hangsMm2 = deep.hangsMm2 ?? 0.1;
+        const seenFace: Seen = [...mine].flatMap((yes, t) => {
+          if (!yes) return [];
+          const [a, b, c] = [0, 1, 2].map((k) => { const i = 3 * model.indices[3 * t + k]!; return [model.positions[i]!, model.positions[i + 1]!, model.positions[i + 2]!]; }) as [Vec3, Vec3, Vec3], n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]), l = Math.hypot(...n);
+          return l > 0 && dot(n, w) > 0.3 * l ? [{ n: [dot(n, u) / l, dot(n, v) / l, dot(n, w) / l] as const, mm2: l / 2 }] : [];
+        });
+        /** The same with a back that leans: the way out stays, and the floor of the socket leans with it. */
+        const leaned = (share: number, floor: number, closes: number, flatOne: { footMm2: number; hangsMm2: number } | null): InlayCut | null => {
+          const lean = deep.lean!, high = low - deep.faceMm, across = Math.max(...lined.map((q) => Math.hypot(q[0] - lined[0]![0], q[1] - lined[0]![1]))) * 1.2, under = Math.min(floor, high) - across * Math.tan((Math.max(...lean.degs) * Math.PI) / 180) - 0.5;
+          const slabs = goDown(closes, under, closes, outline, deep, keep), column = own(stacked(engine, slabs, 0, own, keep).add(own(own(outline.extrude(top + 1 - closes + 0.01)).translate([0, 0, closes - 0.01]))));
+          const taken = own(here.intersect(column)).decompose().map(own).sort((a, b) => b.volume() - a.volume())[0];
+          if (!taken) return null;
+          const open = openUnder(engine, taken, under, deep, own, keep), long = open ? own(taken.add(open)) : taken, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
+          const wide = stacked(engine, slabs, deep.gapMm, own, keep), foot = stacked(engine, slabs, deep.gapMm + deep.spreadMm, own, keep), round = stacked(engine, half.length ? half : slabs.slice(-1), deep.gapMm + deep.wallMm, own, keep), above = own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01]));
+          let left = LEANS_CUT;
+          for (const q of leansOf(long, lined, high, floor, seenFace, flatOne?.footMm2 ?? 0, Math.max(hangsMm2, flatOne?.hangsMm2 ?? 0), lean, own, keep)) {
+            // Enough of the body behind its floor and round its deeper half.
+            const wall = own(round.trimByPlane(q.up, q.at - room - deep.wallMm));
+            if (!(own(here.intersect(wall)).volume() >= 0.985 * wall.volume())) continue;
+            const back = [-q.up[0], -q.up[1], -q.up[2]] as Vec3, made: NonNullable<InlayCut['deep']> = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: q.hangsMm2, leanDeg: q.deg, up: [0, 1, 2].map((k) => q.up[0] * u[k]! + q.up[1] * v[k]! + q.up[2] * w[k]!) as Vec3, flatShares: [q.flatBefore, q.flatShare] };
+            const cut = settle(own(own(column.trimByPlane(q.up, q.at)).transform(turned)), () => {
+              const beside = [own(wide.trimByPlane(q.up, q.at - room)), above, own(own(foot.trimByPlane(q.up, q.at - room)).trimByPlane(back, -(q.at + deep.spreadHighMm)))];
+              return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
+            }, floor, { depthMm: low - floor, deep: made }, (piece) => {
+              const all = open ? own(piece.add(own(own(open.trimByPlane(q.up, q.at)).transform(turned)))) : piece, stands = standing(own(all.transform(back0)), q.up, own);
+              if (startsInAir(stands, keep).length) {
+                last = new MeshError('cut-failed', 'Something of it would begin in the air.');
+                return null;
+              }
+              return all;
+            });
+            if (cut) {
+              const mm2 = keep(standing(own(long.trimByPlane(q.up, q.at)), q.up, own).slice(q.at + 0.01)).area();
+              return { ...cut, areaMm2: mm2, share: mm2 / faceMm2 };
+            }
+            if (!--left) break;
+          }
+          return null;
+        };
+        for (const share of deep.tries) {
+          let inAir = false;
+          const floor = Math.min(top - share * full, low - deep.faceMm), closes = low - sizes.ledgeMm, slabs = goDown(closes, floor, closes, outline, deep, keep), last1 = slabs.at(-1)!, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
+          // Enough of the body behind the socket, and round its deeper half.
+          const behind = own(own(keep(last1.at.offset(deep.gapMm, 'Round', 2, 16)).extrude(room + deep.wallMm)).translate([0, 0, floor - room - deep.wallMm])), round = stacked(engine, half.length ? half : [last1], deep.gapMm + deep.wallMm, own, keep);
+          if ([behind, round].some((q) => !(own(here.intersect(q)).volume() >= 0.985 * q.volume()))) continue;
+          const plugged = own(own(stacked(engine, slabs, 0, own, keep).add(own(own(outline.extrude(top + 1 - closes + 0.01)).translate([0, 0, closes - 0.01])))).transform(turned));
+          const made: NonNullable<InlayCut['deep']> = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: 0 };
+          const cut = settle(plugged, () => {
+            const beside = [stacked(engine, slabs, deep.gapMm, own, keep), own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01])), own(own(keep(last1.at.offset(deep.gapMm + deep.spreadMm, 'Round', 2, 16)).extrude(room + deep.spreadHighMm)).translate([0, 0, floor - room]))];
+            // Only where the body goes on above it by the ledge: the seen edge stays as it is.
+            return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
+          }, floor, { depthMm: low - floor, deep: made }, (piece) => {
+            const mine = own(piece.transform(back0)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
+            if (open && standsOpen(open, mine, here, deep.openShare, own)) {
+              last = new MeshError('cut-failed', 'Its back would stand in the open beside the body.');
+              return null;
+            }
+            if (startsInAir(all, keep).length) {
+              inAir = true;
+              last = new MeshError('cut-failed', 'Something of it would begin in the air.');
+              return null;
+            }
+            made.hangsMm2 = hangsOut(all, keep);
+            return open ? own(piece.add(own(open.transform(turned)))) : piece;
+          });
+          // A flat back is the rule. It leans only when asked to, for the sake of its face.
+          const leaning = deep.lean && (cut || inAir) ? leaned(share, floor, closes, cut ? { footMm2: cut.areaMm2, hangsMm2: made.hangsMm2 } : null) : null;
+          if (leaning ?? cut) return leaning ?? cut!;
+        }
       }
       // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
       const wide = Math.max(1, Math.round(KINK_MM / stepMm)), inward = ring.map((_, i): [number, number] => {

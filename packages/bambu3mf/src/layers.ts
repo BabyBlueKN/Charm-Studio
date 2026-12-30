@@ -6,6 +6,8 @@
  * "everything up to layer k" is then the first `layers[k].to` lines, also when parts are printed one after another and the height starts again.
  */
 
+import { toolChangeDefaults } from '@charm-studio/defaults';
+
 /** The kinds of line that are told apart, in the order of their numbers in `SlicedPlate.kind`. `piece`: in a purge piece, whatever kind it is there. */
 export const LINE_KINDS = ['other', 'outer-wall', 'inner-wall', 'overhang', 'top', 'bottom', 'solid', 'filling', 'bridge', 'gap', 'support', 'support-top', 'brim', 'tower', 'ironing', 'piece'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
@@ -111,7 +113,7 @@ const LARGEST = 1e9;
 const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
 /** What is kept of the settings and totals in the file. */
 const KEPT = new Set(['filament', 'filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time',
-  'filament_map', 'machine_switch_extruder_time', 'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
+  'filament_map', 'machine_switch_extruder_time', 'handle_hotend_as_extruder', 'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
 
 const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
 const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter((v) => Math.abs(v) <= LARGEST);
@@ -454,13 +456,15 @@ export class LayerReader {
     const pairs = [...this.pairs], changes = pairs.reduce((s, [, p]) => s + p.count, 0), one = (name: string): number => within(numbers(has(name))[0], 0, 600, 0);
     // With two nozzles some changes only go over to the other one, whose filament is there already.
     const share = loadedShare(this.turns, numbers(has('filament_map'))), loading = share * (one('machine_load_filament_time') + one('machine_unload_filament_time')) + (1 - share) * one('machine_switch_extruder_time');
+    // With a tool for each filament nothing is cut or loaded, whatever the profile says of that: the slicer does not count it either.
+    const tools = has('handle_hotend_as_extruder').trim() === '1';
     const hex = (c: string | undefined): string => (/^#[0-9a-f]{6}/i.exec(c?.trim() ?? '')?.[0] ?? '#808080').toUpperCase();
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),
       parts: [...this.parts.keys()], filaments: perMm.map((_, f) => ({ type: (types[f] ?? '').trim().slice(0, 40), colour: hex(colours[f]), gramsPerCm3: heavy(f), grams: layers.reduce((s, l) => s + l.grams[f]!, 0) })),
       kindGrams: LINE_KINDS.map((_, k) => perMm.reduce((g, one, f) => g + one * this.drawn[f * LINE_KINDS.length + k]!, 0)),
       flushes: pairs.map(([key, p]) => { const from = Math.floor(key / MOST_FILAMENTS), to = key % MOST_FILAMENTS; return { from, to, count: p.count, grams: (p.mm * (perMm[to] ?? 0)) / p.count }; }),
-      changeSeconds: changes ? loading + this.changeClock / changes : 0, kindSeconds: [...this.timed],
+      changeSeconds: changes ? (tools ? toolChangeDefaults.seconds : loading + this.changeClock / changes) : 0, kindSeconds: [...this.timed],
       seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60), set: this.settings(has, count),
     };
   }

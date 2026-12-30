@@ -12,6 +12,7 @@ import { docStore, useApp, viewportRef } from '../state/app';
 import { slotOf } from '../printing/printing';
 import { changeText, deleteText, dragDone, dragText, finish, flatLetters, ghostMatrix, leaveIt, openUnsaved, stopPlacing, stops, textPick, useModelText } from '../state/modelText';
 import { useAppTab } from '../state/uiMode';
+import { Tap } from './Tap';
 import './textOnModel.css';
 
 type Px = [number, number];
@@ -143,7 +144,7 @@ export function TextOnModel({ host }: { host: RefObject<HTMLDivElement | null> }
 
   return (
     <>
-      {placing && <div className="viewport-hint" role="status" data-testid="text-on-hint">Click the place for the text · Enter takes the middle · Esc to stop</div>}
+      {placing && <div className="viewport-hint" role="status" data-testid="text-on-hint"><Tap>Click the place for the text · Enter takes the middle · Esc to stop</Tap></div>}
       {tab === 'editor' && unsaved.length > 0 && (
         <div className="text-on-unsaved" role="status" data-testid="text-on-unsaved">
           {unsaved.map((u) => (

@@ -6,13 +6,14 @@ import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, goBehind, keepPlanLine, legsBehind, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
 import { toggleBehind, useLookBehind } from './lookBehind';
+import { Tap } from '../ui/Tap';
 
 /** What the amber stretches of the line mean, and the second edge beside it, for the keyboard too. */
 export function SeamDoubts() {
   const seam = useModel((s) => s.dots?.seam), closed = useModel((s) => !!s.dots?.closed), busy = useModel((s) => !!s.busy), second = !closed && !!seam?.others?.length, ragged = !!seam?.unsure?.some((u) => u.ragged);
   return (
     <div role="status" className="seam-doubts" data-testid="seam-doubts">
-      {second && <p className="hint">Amber: another edge lies right beside the line. Click the blue line to take that one.</p>}
+      {second && <p className="hint"><Tap>Amber: another edge lies right beside the line. Click the blue line to take that one.</Tap></p>}
       {second && seam!.others!.map((_, k) => <button key={k} type="button" className="btn" disabled={busy} data-testid={`dots-other-${k}`} onClick={() => takeOther(k)}><ArrowLeftRight aria-hidden /> Take the blue line{seam!.others!.length > 1 ? ` ${k + 1}` : ''}</button>)}
       {ragged && <p className="hint" data-testid="dots-ragged">Amber: the line goes to and fro there, and the cut would be ragged. {closed ? 'Drag a dot, or take one away.' : 'Put the dots closer there, or turn Snap to edges off.'}</p>}
     </div>
@@ -41,7 +42,7 @@ export function BehindSwitch() {
   return (
     <div className="look-behind">
       <button type="button" className={`btn${on ? ' on' : ''}`} aria-pressed={on} disabled={busy} title={`Look behind what is in the way: hold ${key('modelBehind')} over it, or press here and click it`} data-testid="look-behind" onClick={toggleBehind}><Layers2 aria-hidden /> Look behind</button>
-      <p className="hint" role="status" data-testid="look-behind-says">{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing was found behind that place.' : ''}</p>
+      <p className="hint" role="status" data-testid="look-behind-says"><Tap>{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing was found behind that place.' : ''}</Tap></p>
     </div>
   );
 }
@@ -78,7 +79,7 @@ export function DotsPanel() {
   };
   return (
     <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
-      {!ofParts && <p className="hint" data-testid="dots-hint">{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away. While See through is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></p>}
+      {!ofParts && <p className="hint" data-testid="dots-hint"><Tap>{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it. Click the line to add a dot between two. Right-click a dot to take it away. While See through is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></Tap></p>}
       {!ofParts && <label className="check"><input type="checkbox" checked={!!d.snap || d.groove} disabled={busy} data-testid="dots-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges <HelpMark what="Snap to edges">The line jumps to the groove or colour edge beside it, so a few rough dots are enough. When the loop closes, it is smoothed and small slips are taken out. Undo gives your own line back.</HelpMark></label>}
       {!ofParts && <SeamDoubts />}
       {!ofParts && <BehindSwitch />}

@@ -7,6 +7,7 @@ import { colourWord } from './figure';
 import { BODY, betweenChosen, canUnsplit, choosePlanItem, choosePlanSeveral, chosenOrWalked, drawPlanLine, findSplits, groupPlanItems, leaveBetween, lightChosen, splitByColour, splitPlanItem, ungroupPlanItem, unsplitPlan, useModel, type PlanState, type SplitFound } from './model';
 import { whyMixed } from './PlanColours';
 import { follow } from './walk';
+import { Tap } from '../ui/Tap';
 
 export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean }) {
   const { items, levels, asked, line, several } = plan, ids = chosenOrWalked(plan), all = ids.join(), one = ids.length === 1 ? ids[0]! : null, item = items.find((i) => i.id === one), finding = useModel((s) => !!s.finding);
@@ -32,8 +33,8 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
   );
   if (!ids.length) return (
     <div className="plan-group" data-testid="plan-group">
-      <div className="plan-group-head"><span role="status">{several ? 'Click the parts to group' : 'Click a part to group or split it'}</span>{undo}{many}
-        <HelpMark what="Group and split">Click a part on the model, or its colour in the list. Hold Ctrl or Shift to select several, or turn on Select several. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
+      <div className="plan-group-head"><span role="status"><Tap>{several ? 'Click the parts to group' : 'Click a part to group or split it'}</Tap></span>{undo}{many}
+        <HelpMark what="Group and split">Click a part on the model, or its colour in the list. To select several, turn on Select several. With a mouse you can hold Ctrl or Shift instead. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
     </div>
   );
   const between = one ? null : betweenChosen(plan);

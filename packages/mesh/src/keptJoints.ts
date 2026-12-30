@@ -24,6 +24,8 @@ export interface Hurt { part: number; at: Vec3 }
 const HOLDS = 0.98;
 /** Two printed lines have to stay round it, mm, and no more than this share of what was there may be gone. */
 const WALL_MM = 0.84, LOST = 1e-3;
+/** A cut that takes no more than `LOST` of the wall comes this near to its outside at most, mm. */
+const CLEAR_MM = 0.06;
 /** Round a ball this much is enough to be the part that has it: a flat eye is a small share of all there is round its ball. */
 const BALL_LEAST = 0.02;
 /** Two connectors nearer than this are the same one, kept by both of its parts, mm. */
@@ -52,6 +54,8 @@ function atomsOf(kept: readonly { joints: readonly PegJoint[]; magnets?: readonl
     ...magnets.flatMap((m) => { const id = from++; return m.pairs.map((p): Atom => ({ of, from: id, magnet: { ...m, pairs: [p] }, at: p.pockets[0].at })); }),
   ]);
 }
+/** The hole of a round pin keeps its whole wall also after the next bit; one that a part turns on is not drilled wider. */
+const wallOf = ({ joint }: Atom, { loose }: PegSizes): number => (loose && joint?.pegs.some((p) => p.drill && !p.pivot) ? loose.wallMm + CLEAR_MM : WALL_MM);
 type Own = <T extends Manifold>(m: T) => T;
 /** What has to be material round a connector in the part on the other side, in groups that each count by themselves. */
 function needs(engine: Engine, own: Own, atom: Atom, sizes: PegSizes, wallMm: number): Manifold[][] {
@@ -112,7 +116,7 @@ export function hurtJoints(engine: Engine, before: readonly Local[], after: read
     const was = sharesIn(engine, own, before), now = sharesIn(engine, own, after);
     // Without the part on the other side a peg keeps its half (`keptNow`); a ball and its socket are made from both parts.
     const all: { of: number; at: Vec3; least: number; groups: () => Manifold[][] }[] = [
-      ...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, groups: () => needs(engine, own, atom, sizes, WALL_MM) })),
+      ...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, groups: () => needs(engine, own, atom, sizes, wallOf(atom, sizes)) })),
       ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, groups: () => [b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, q.fromMm, q.toMm)))] }))),
     ];
     return all.flatMap((c): Hurt[] => {

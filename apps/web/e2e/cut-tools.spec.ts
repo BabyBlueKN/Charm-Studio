@@ -302,7 +302,10 @@ test('by name after a cut: on the part it is on and on the other one, after Undo
     for (let i = 0; i < count; i++) {
       await expect(list.locator('option', { hasText: 'Looking it over' })).toHaveCount(0);
       if (await list.locator('option', { hasText: name }).count()) break;
+      // The six small pictures show the part that is worked on, at once.
+      const small = id(page, 'view-front').locator('img'), before = await small.getAttribute('src');
       await list.selectOption({ label: (await list.locator('optgroup').nth(1).locator('option').allInnerTexts())[i]! });
+      await expect(small).not.toHaveAttribute('src', before!, { timeout: 2_000 });
       await expect(id(page, 'tool-chosen')).toContainText('Nothing');
     }
     await list.selectOption({ label: name });
@@ -359,6 +362,7 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await expect.poll(() => shapes(page)).toEqual(['face', 'plug']);
   await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 60_000 });
   await shot(page, 'N2-straight-taper');
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
   await expect(id(page, 'tool-sizes-count')).toBeVisible();
@@ -622,6 +626,7 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
     await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
     expect(await parts(page)).toBe(1);
   }
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await checked(page);
   await page.evaluate(() => { (window as unknown as { holdCuts: boolean }).holdCuts = false; });

@@ -7,6 +7,7 @@ import { canPaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
 import { leaveModel, useModel } from './model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
+import { Tap } from '../ui/Tap';
 
 /** What was going on when a jump was last looked at. It outlives the model's place on screen: what is still chosen on the way back from Edit or Print does not take over from the tile that was pressed. */
 const seen: Partial<Record<SideStep, unknown>> = {};
@@ -64,7 +65,7 @@ export function PaintWait() {
   }, [on, painting, may, rests]);
   if (may || !rests) return <p className="hint">One moment…</p>;
   if (!coloured) return <>
-    <p className="hint" data-testid="paint-why">This file has no colours of its own to paint over. Give each part its filament in Edit: click the part, then choose under Colour.</p>
+    <p className="hint" data-testid="paint-why"><Tap>This file has no colours of its own to paint over. Give each part its filament in Edit: click the part, then choose under Colour.</Tap></p>
     <button type="button" className="btn btn-main" data-testid="paint-edit" onClick={() => goToTab('editor')}>{cuts ? 'Go to Edit with the parts' : 'Go to Edit'}</button>
   </>;
   return <>

@@ -4,7 +4,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
-import { toEdit, toSplit, toPrint } from './places';
+import { exportAs, toEdit, toSplit, toPrint } from './places';
+import { strFromU8, unzipSync } from 'fflate';
+import { loadEngine } from '@charm-studio/mesh';
 import { timeless } from './timeless';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { support?: string }>; printing: Record<string, { strategy?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
@@ -104,6 +106,53 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   await id(page, 'export-dialog').getByTestId('to-print').click();
   await expect(id(page, 'print-tab')).toBeVisible();
   await expect(id(page, 'export-dialog')).toHaveCount(0);
+});
+
+/** A block with an arm that leans far out over a small foot: cut above the block, the arm has to lie on another side. */
+async function leaning(): Promise<Buffer> {
+  const { Manifold: M } = await loadEngine(), at = (x0: number, x1: number, z: number): [number, number, number][] => [[x0, 0, z], [x1, 0, z], [x1, 14, z], [x0, 14, z]];
+  const { vertProperties: p, triVerts: x } = M.union([M.cube([40, 40, 59.9]).translate([-10, -13, 0]), M.hull([...at(0, 7, 59.9), ...at(0, 17, 70)]), M.hull([...at(0, 17, 70), ...at(55, 74, 120)])]).getMesh();
+  const rows = Array.from({ length: p.length / 3 }, (_, i) => `v ${p[3 * i]!.toFixed(3)} ${p[3 * i + 2]!.toFixed(3)} ${(-p[3 * i + 1]!).toFixed(3)} ${p[3 * i + 2]! > 60 ? '0.8 0.1 0.1' : '0.1 0.1 0.1'}`), faces = Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`);
+  return Buffer.from([...rows, ...faces].join('\n'));
+}
+test('a part that is turned on the plates is turned in the project that is saved beside the parts too, and stands in the files for other programs', async ({ page }) => {
+  test.setTimeout(400_000);
+  await mine(page);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'arm.obj', mimeType: 'application/octet-stream', buffer: await leaning() });
+  const idle = () => expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await side(page, 'cut', 'model-cut');
+  await idle();
+  await id(page, 'model-cut-flat').click();
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await idle();
+  const stls = async () => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), exportAs(page)]); await idle(); return timeless(readFileSync((await d.path())!)); }, split = await stls();
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await expect(id(page, 'print-flat')).toBeChecked();
+  await laid(page);
+  const plates = await file(page, 'print-save');
+  /** How tall each part of the project is, mm. */
+  const tall = (bytes: Buffer): number[] => Object.entries(unzipSync(new Uint8Array(bytes))).filter(([name]) => /3D\/Objects\/.*\.model$/.test(name)).map(([, b]) => { const z = [...strFromU8(b).matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1])); return Math.round(z.reduce((a, v) => Math.max(a, v)) - z.reduce((a, v) => Math.min(a, v))); });
+  // The arm stands 60 mm high in the model.
+  expect(Math.min(...tall(plates.bytes))).toBeLessThan(30);
+  await id(page, 'print-half-parts').click();
+  await side(page, 'save', 'model-filaments');
+  same(await file(page, 'project-save'), plates);
+  await expect(page.getByRole('group', { name: 'On the plate' }).or(id(page, 'section-model-print')).first()).toContainText('Turned on Plates');
+  await idle();
+  expect((await stls()).equals(split)).toBe(true);
+  // Turned off on the plates, it stands in both.
+  await toPrint(page);
+  await id(page, 'print-flat').uncheck();
+  await laid(page);
+  const stands = await file(page, 'print-save');
+  expect(Math.min(...tall(stands.bytes))).toBeGreaterThan(50);
+  await id(page, 'print-half-parts').click();
+  await side(page, 'save', 'model-filaments');
+  same(await file(page, 'project-save'), stands);
 });
 
 test('a split figure: the same file as the 3D Splitter, together, one after another and without support', async ({ page }) => {

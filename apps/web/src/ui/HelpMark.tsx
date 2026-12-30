@@ -5,6 +5,7 @@
  * fault or a result: those stay in sight (docs/design/FRIENDLY_UI.md).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Tap } from './Tap';
 
 /** Room to the edge of the window and to the mark, px. */
 const EDGE = 8, GAP = 6;
@@ -77,7 +78,7 @@ export function HelpMark({ what, name = `What is ${what}?`, children, testId }: 
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
         onClick={(e) => { e.preventDefault(); setOpen(!open); }}><span aria-hidden>?</span></button>
       {/* Always on the page, so that a screen reader says what comes into it. */}
-      <span aria-live="polite">{open && <span ref={text} id={id} popover="manual" className="help-text" data-testid="help-text">{children}</span>}</span>
+      <span aria-live="polite">{open && <span ref={text} id={id} popover="manual" className="help-text" data-testid="help-text"><Tap>{children}</Tap></span>}</span>
     </span>
   );
 }

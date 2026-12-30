@@ -34,7 +34,8 @@ function display(n: MeshNode): MeshData {
     const length = Math.hypot(normals[i]!, normals[i+1]!, normals[i+2]!) || 1;
     for (let j = i; j < i+3; j++) normals[j]! /= length;
   }
-  if (n.texts) return { ...crisp(positions, indices, normals, n.texts.plain.was ? 0 : n.texts.plain.points), edges: new Float32Array(), faceGroups: new Uint32Array() };
+  // Letters and holes have crisp edges; the points of what was put on first come first.
+  if (n.texts || n.holes) return { ...crisp(positions, indices, normals, Math.min(n.texts ? n.texts.plain.was ? 0 : n.texts.plain.points : Infinity, n.holes?.plain.points ?? Infinity)), edges: new Float32Array(), faceGroups: new Uint32Array() };
   return { positions, indices, normals, edges: new Float32Array(), faceGroups: new Uint32Array() };
 }
 

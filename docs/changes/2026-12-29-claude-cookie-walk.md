@@ -14,8 +14,8 @@
 
 ### 2026-12-29 Thin letters are no longer filled, and other finds of a walk from the start to the print file
 
-- Unit tests, each failing before: a loop of 8 mm with a slit of 0.5 mm keeps its inside (before, all 38 mm² were filled); a pocket narrower than the least space is still filled. The line about the handle has a test of its own.
-- 24 names and sizes in the first script font, drawn before and after: "Oliver", "2027", "Bella", "Baby", "Noah" and "Happy Birthday Emma" had filled letters at 8 to 10 mm and have none now. At 6 mm some narrow places still run together.
+- Unit tests: a loop of 8 mm with a slit of 0.5 mm keeps its inside (this test failed before: all 38 mm² were filled); as before, a pocket narrower than the least space is filled. The line about the handle has a test of its own.
+- 23 names and sizes in the first script font, drawn before and after: "Oliver", "2027", "Bella", "Baby", "Noah" and "Happy Birthday Emma" had filled letters at 8 to 10 mm and have none now. At 6 mm some narrow places still run together.
 - The goat and the jumpsuit have the same outlines as before. In the made-up picture of spots one opening, 1.6 mm wide, was filled and is now open; the stored outline has this one hole more, everything else in it is as it was.
 - Browser tests (`cookie-walk.spec.ts`), for GitHub: the cookie of a long name comes into view and stays there at a larger size, all words are visible, the line about the handle on the computer and on the phone, the name of a design with three names.
 - Nothing was printed.

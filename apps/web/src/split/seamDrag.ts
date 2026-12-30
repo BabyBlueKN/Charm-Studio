@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { toast } from '../state/app';
 import { unfold } from '../ui/Section';
-import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, snapToEdges, letGo, partsOf, recutPlan, reopenPlan, stopDots, useModel, type ModelState } from './model';
+import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, snapToEdges, letGo, partsOf, recutPlan, reopenPlan, seamHeld, seamLeft, stopDots, useModel, type ModelState } from './model';
 
 /** A joint whose seam can be moved. `part`: what came off there, `id`: its place in the plan. */
 export interface SeamJoint { id: string; name: string; part: string; /** Why its seam cannot be moved now. */ not?: string; /** Cut without a plan. */ hand?: Awaited<ReturnType<typeof handJointsNow>>[number] }
@@ -78,12 +78,23 @@ export async function openSeam(joint: SeamJoint, edge = 0): Promise<void> {
     of = await handPlan(joint.hand);
   } catch (e) { of = undefined; if (useModel.getState().now === now) useModel.setState({ problem: e instanceof Error ? e.message : String(e) }); } finally { useModel.setState({ finding: null }); }
   if (useModel.getState().now !== now || (joint.hand && !of) || !reopenPlan(of, true)) return set(CLOSED);
-  const index = of ? 0 : useModel.getState().plan!.items.findIndex((i) => i.id === joint.id);
+  const { items } = useModel.getState().plan!, index = of ? 0 : items.findIndex((i) => i.id === joint.id);
   try { await editPlanLine(index, edge, true); } catch (e) { useModel.setState({ problem: e instanceof Error ? e.message : String(e) }); }
-  if (dragged()) return void (!useSeamSnap.getState().on && snapToEdges(false));
+  if (dragged()) {
+    if (!useSeamSnap.getState().on) snapToEdges(false);
+    return void checkSeam(items[index]!.id);
+  }
   const { problem } = useModel.getState();
   leaveSeam();
   if (problem) useModel.setState({ problem });
+}
+/** While its points are dragged it is found out whether the parts beside the seam can stay. When not, it is said at once, not after the cut. */
+async function checkSeam(id: string): Promise<void> {
+  const of = last, why = await seamHeld(id).catch(() => null);
+  // Once it is being cut, the cut says so itself.
+  if (!why || last !== of || !dragged() || useModel.getState().busy) return;
+  leaveSeam();
+  useModel.setState({ problem: why });
 }
 /** Of a part with several edges, the points of the next one. */
 export async function nextEdge(): Promise<void> {
@@ -96,6 +107,7 @@ export async function nextEdge(): Promise<void> {
 export function leaveSeam(): void {
   calm();
   set(CLOSED);
+  seamLeft();
   if (dragged()) stopDots(); else if (useModel.getState().plan?.cut) useModel.setState({ plan: null });
 }
 /** Cuts the joint again along the line as it is now. */
@@ -127,5 +139,5 @@ letGo.now = () => {
 useModel.subscribe((s, was) => {
   if (s.dots === was.dots) return;
   if (get().soon && s.dots?.points !== was.dots?.points) calm();
-  if (get().name !== null && !s.dots && !s.plan && !s.busy) { calm(); set(CLOSED); }
+  if (get().name !== null && !s.dots && !s.plan && !s.busy) { calm(); set(CLOSED); seamLeft(); }
 });

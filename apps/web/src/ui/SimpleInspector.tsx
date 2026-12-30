@@ -49,10 +49,12 @@ import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
+import { MechFields } from '../mechanical/MechFields';
 import { fmt } from './expr';
 import { useLengths } from '../state/units';
 import { useCookieSize } from './cookieSize';
 import { DoughSection } from './Dough';
+import { Tap } from './Tap';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -261,7 +263,7 @@ function NothingChosen() {
   const stamps = useApp((s) => Object.values(s.project.nodes).filter((x) => x.kind === 'stamp').map((x) => x.id).join(' '));
   const project = useApp((s) => s.project), splitter = useAppTab() === 'splitter';
   const stamp = stamps && !stamps.includes(' ') ? project.nodes[stamps] : undefined;
-  if (stamp?.kind !== 'stamp' || splitter || cutPieceOfSet(project, stamp.id)) return <p className="hint pick-hint">Click a part to change it.</p>;
+  if (stamp?.kind !== 'stamp' || splitter || cutPieceOfSet(project, stamp.id)) return <p className="hint pick-hint"><Tap>Click a part to change it.</Tap></p>;
   const locked = isEffectivelyLocked(project, stamp.id), cutter = project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
   return (
     <Panel label="Settings of the set">
@@ -420,6 +422,7 @@ function OtherPart({ n }: { n: SceneNode }) {
           <NumberField key={d.key} label={d.label} value={n.params[d.key]!} unit={d.unit} min={d.min} max={d.max} step={d.unit === 'count' ? 1 : 0.5} integer={d.integer} slider={sliderEnds(d.min, d.max, n.params[d.key]!)} disabled={locked} testId={`param-${d.key}`}
             onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))} />
         ))}
+        {n.kind === 'mechanical' && <MechFields n={n} locked={locked} />}
         {n.kind === 'mesh' && <MeshSize n={n} locked={locked} />}
         {n.kind === 'imported' && <ImportedSize n={n} result={result} locked={locked} />}
         {n.kind === 'profile' && (() => {

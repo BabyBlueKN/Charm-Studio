@@ -28,6 +28,14 @@ const read = (bytes: Uint8Array) => {
   return [...cfg.matchAll(/<plate>[\s\S]*?<\/plate>/g)].map(([p]) => ({ order: /key="print_sequence" value="([^"]+)"/.exec(p)?.[1], parts: [...p.matchAll(/key="object_id" value="(\d+)"/g)].map(([, id]) => { const o = new RegExp(`<object id="${id}">([\\s\\S]*?)</object>`).exec(cfg)![1]!; return `${/key="name" value="Part (.)"/.exec(o)![1]}${o.includes('"Purge piece"') ? '+' : ''}`; }).sort() }));
 };
 
+/** A box on the plate with a square hole of 3 mm, 5 mm deep, in the middle of its top. */
+function withHole(x0: number, y0: number, x1: number, y1: number, top: number): PartMesh {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, ring = (ax: number, ay: number, bx: number, by: number, z: number) => [ax, ay, z, bx, ay, z, bx, by, z, ax, by, z], h = 1.5;
+  const positions = [...ring(x0, y0, x1, y1, 0), ...ring(x0, y0, x1, y1, top), ...ring(cx - h, cy - h, cx + h, cy + h, top), ...ring(cx - h, cy - h, cx + h, cy + h, top - 5)], indices = [0, 2, 1, 0, 3, 2, 12, 13, 14, 12, 14, 15];
+  for (const a of [0, 4, 8]) for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; indices.push(a + k, a + n, a + 4 + n, a + k, a + 4 + n, a + 4 + k); }
+  return { positions, indices };
+}
+
 describe('the print order of the parts of a design', () => {
   it('names the missing limit before printing by object', () => {
     const input = job('balanced'), name = input.plan.machinePreset.name;
@@ -103,6 +111,17 @@ describe('the print order of the parts of a design', () => {
     expect(bare.grams).toBeLessThan(small.grams);
     expect(small.grams).toBeLessThan(turns.grams);
     for (const c of [all, turns, bare, small]) { expect(c.bin).toBeLessThan(c.grams); expect(c.seconds).toBeGreaterThan(c.changes * 40); }
+  });
+  it('takes the solid plastic round threads along, together and one after another', () => {
+    const j = { ...job('balanced'), estimate: true }, m = j.meshes.get('a')!, p = Array.from(m.positions), side = (k: number): [number, number] => { const v = p.filter((_, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; }, [x0, x1] = side(0), [y0, y1] = side(1), top = side(2)[1];
+    // The part has no hole there: a zone without one is left out, wherever the part is laid.
+    const zones = new Map([['a', [{ at: [(x0 + x1) / 2, (y0 + y1) / 2, top] as [number, number, number], n: [0, 0, 1] as [number, number, number], holeMm: 4, wideMm: 9, depthMm: 5 }]]]);
+    for (const order of [{}, { inTurn: true }]) { const r = buildOrderedProject({ ...j, zones }, order); expect(r.ok && r.summary.solid).toBeUndefined(); }
+    // A square hole in the top does as well as a round one.
+    const holed = withHole(x0, y0, x1, y1, top), with_ = new Map([...j.meshes, ['a', holed] as const]);
+    for (const order of [{}, { inTurn: true }]) { const r = buildOrderedProject({ ...j, zones, meshes: with_ }, order); expect(r.ok && r.summary.solid).toBe(1); }
+    const r = buildBambuProject({ ...j, zones, meshes: with_ });
+    expect(r.ok && r.summary.solid).toBe(1);
   });
   it('leaves the design and what is saved without an order as they are', () => {
     const j = job('balanced'), before = JSON.stringify(j.project), at = [...j.meshes.get('a')!.positions as number[]];

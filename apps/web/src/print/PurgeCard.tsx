@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { ownPrintDefaults } from '@charm-studio/defaults';
 import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { isUseful } from '@charm-studio/bambu3mf';
 import { gramWords } from './layers';
 import { shapeWords } from './pieceShapes';
 import { pieceTo, type PlatesShown, type ShownPiece } from './plates';
@@ -13,16 +14,16 @@ export interface PurgeHost { move: (part: string, at: [number, number] | null) =
 
 const WAYS = [['left', -1, 0, ArrowLeft], ['to the front', 0, -1, ArrowDown], ['to the back', 0, 1, ArrowUp], ['right', 1, 0, ArrowRight]] as const;
 export function PurgeCard({ pieces, room, host }: { pieces: readonly ShownPiece[]; room: Pick<PlatesShown, 'widthMm' | 'depthMm' | 'headMm'>; host: PurgeHost }) {
-  const L = useLengths(), [chosen, setChosen] = useState(''), p = pieces.find((q) => q.id === chosen) ?? pieces[0]!, step = ownPrintDefaults.pieceStepMm, words = shapeWords(p.piece);
+  const L = useLengths(), [chosen, setChosen] = useState(''), p = pieces.find((q) => q.id === chosen) ?? pieces[0]!, step = ownPrintDefaults.pieceStepMm, words = shapeWords(p.piece), kept = isUseful(p.piece);
   return (
     <section className="print-piece" aria-label="Purge piece" data-testid="purge-card">
       <div className="print-piece-top">
-        <strong>{p.piece === 'block' ? 'Purge piece' : `${words.name}, the purge piece`}</strong>
+        <strong>{p.piece === 'block' ? 'Purge piece' : kept ? `${words.name} as the tower` : `${words.name}, the purge piece`}</strong>
         <HelpMark what="a purge piece">{helpLines(
-          'Printed one after another, the parts get no tower of Bambu Studio that takes the first plastic after a change of colour. This piece beside the part takes it, so that the colours do not mix in the part.',
-          `${words.after} ${p.piece === 'block' ? '' : 'Its own colours come out streaked. '}Not tested in print yet.`,
+          kept ? 'It takes the first plastic after every change of color, as the usual tower does.' : 'Printed one after another, the parts get no tower of Bambu Studio that takes the first plastic after a change of colour. This piece beside the part takes it, so that the colours do not mix in the part.',
+          `${words.after} ${p.piece === 'block' || kept ? '' : 'Its own colours come out streaked. '}Not tested in print yet.`,
           'Drag it on the plate, or use the arrows. It only goes where it is still printed first after every change.',
-          room.headMm !== undefined && `Parts stand at least ${L.len(room.headMm, 0)} apart, so that the print head does not hit one that is done.`,
+          !kept && room.headMm !== undefined && `Parts stand at least ${L.len(room.headMm, 0)} apart, so that the print head does not hit one that is done.`,
         )}</HelpMark>
         <button type="button" className="link-btn" disabled={host.disabled} data-testid="purge-off" onClick={host.off}>Take away</button>
       </div>
