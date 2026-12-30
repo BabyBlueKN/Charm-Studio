@@ -1429,6 +1429,8 @@ async function handInput(key: string) {
   }
   return { key, mesh, tried: triedOn(mesh), placed: placed!, look, rgb, mixed: mixedTriangles, stray: strayColours, brushes };
 }
+/** What the page may ask of the tools. The two that the worker asks itself stay here: under the same names as in the second worker (`pick.worker.ts`), a worker that stands in for both would ask itself without end. */
+const { facing: _facing, pickNames: _pickNames, ...forPage } = tools;
 const api = {
   handInput,
   loadHand(input: Awaited<ReturnType<typeof handInput>>): void {
@@ -2574,7 +2576,7 @@ const api = {
     sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
   }),
   /** The splitting tools (CX-56). */
-  ...tools,
+  ...forPage,
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
   async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number; behindMm?: number } | null)[], seated: string[] = [], hand: ChosenJoints = {}): Promise<PegData | null> {
