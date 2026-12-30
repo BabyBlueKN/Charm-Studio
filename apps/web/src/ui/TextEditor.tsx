@@ -31,6 +31,7 @@ import { useCookieOutline } from './cookiePreview';
 import { plainNotes } from './plainIssues';
 import { CookieLegend, CookiePicture, HiddenSettings, LETTER_SIZES, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { useLengths } from '../state/units';
+import { onMoreLines } from './moreLines';
 
 type Create = 'text' | StampMode;
 
@@ -44,6 +45,7 @@ interface Generated {
   heightMm: number;
   ms: number;
   thinnestMm: number | null;
+  grown: boolean;
   suggestCapHeightMm: number | null;
   /** 'layout' = shaped letters before stroke thickening; 'final' = what will be built. */
   stage: 'layout' | 'final';
@@ -167,7 +169,12 @@ function TextEditor({ id }: { id: string | null }) {
   const cookies = useMakesCookies();
   // Words for something new stay while another page is open; those of a part are in the design.
   const [page] = useState(id ? null : cookies ? 'text' : 'letters'), slot = (name: string) => page && `${page}.${name}`;
-  const [t, setT] = useKept<TextSpec>(slot('words'), () => structuredClone(initial));
+  const [t, setT] = useKept<TextSpec>(slot('words'), () => {
+    const first = structuredClone(initial);
+    // The usual font has fine lines. For a new cookie they are made thicker at once, as on the phone: nobody has to put right what they did not choose.
+    if (page === 'text') first.thicken.enabled = true;
+    return first;
+  });
   const [list, setList] = useState<FontEntry[]>([]);
   const [g, setG] = useState<Generated | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -286,7 +293,9 @@ function TextEditor({ id }: { id: string | null }) {
   const plain = defaultTextSpec('');
   const hiddenChanged = t.boldMm !== 0 || t.italic || t.curve.mode !== 'none' || t.lineSpacing !== plain.lineSpacing || t.letterSpacingMm !== plain.letterSpacingMm || t.kerning !== plain.kerning
     || t.thicken.minStrokeMm !== plain.thicken.minStrokeMm || t.thicken.minGapMm !== plain.thicken.minGapMm || (!id && create === 'text');
-  const notes = g?.stage === 'final' ? plainNotes(g.notes, { of: 'text', thickened: t.thicken.enabled }) : [];
+  const notes = g?.stage === 'final' ? plainNotes(g.notes, { of: 'text', thickened: g.grown }) : [];
+  const wideMm = edge && !id ? edge.x1 - edge.x0 - gap : 0, large = !busy && wideMm > textDefaults.largeCookieMm;
+  const lines = large && c.mode === 'none' ? onMoreLines(t.content, (textDefaults.largeCookieMm / wideMm) * textDefaults.largeCookieRoom) : null;
   const sample = t.content.split('\n')[0]!.trim().slice(0, 24);
   const canList = !id && create !== 'text';
   const stage = () => (
@@ -303,7 +312,7 @@ function TextEditor({ id }: { id: string | null }) {
         <span>What should it say?</span>
         <textarea
           className="text-input text-content"
-          rows={1}
+          rows={Math.min(4, t.content.split('\n').length)}
           value={t.content}
           maxLength={textDefaults.limits.maxChars}
           onChange={(e) => set('content', e.target.value)}
@@ -328,7 +337,8 @@ function TextEditor({ id }: { id: string | null }) {
           {err && <div className="alert alert-error" role="alert" data-testid="text-error">These letters could not be made. Try another font or fewer letters.<details className="note-details"><summary>Details</summary>{err}</details></div>}
           <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => L.text(n.message))}
             action={() => <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} data-testid="text-fix-thin">Make them thicker</button>} />
-          {t.thicken.enabled && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
+          {large && <p className="hint" data-testid="text-large">This cookie will be {L.len(wideMm, 0)} wide. {lines ? <button type="button" className="link-btn" onClick={() => set('content', lines)} data-testid="text-more-lines">Put the words on more lines</button> : 'Smaller letters make a smaller cookie.'}</p>}
+          {t.thicken.enabled && g?.grown && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
         </div>
         <SizePicker label="Letter size" note={cookieSize ? <span data-testid="text-cookie-size">Cookie about {cookieSize}</span> : 'the cookie fits around it'} sizes={LETTER_SIZES} value={t.capHeightMm} min={0.5} max={500} step={0.5} onChange={(v) => set('capHeightMm', v)} testId="text-cap" />
       </div>

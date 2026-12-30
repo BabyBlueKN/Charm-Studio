@@ -209,12 +209,12 @@ test('without Bambu Studio the step is as it was, with one short line, and nothi
   await id(page, 'phone-filament').tap();
   await expect(id(page, 'phone-spool')).toHaveText([/^Stamp/, /^Cookie cutter/, /^Handle/, /^All parts/]);
   await close(page);
-  await expect(id(page, 'phone-no-layers')).toContainText('No layers or print time here');
-  await expect(id(page, 'phone-not-looked')).toContainText('Not checked for parts that begin in the air');
+  await expect(id(page, 'phone-no-layers')).toContainText('Your computer shows how long it prints');
+  await expect(id(page, 'phone-not-looked')).toContainText('Does a part need support? See the Print page');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   await fine(page);
   await scan(page);
-  await button(page, 'Where can I see the layers?').tap();
+  await button(page, 'Where can I see the print time?').tap();
   await expect(id(page, 'help-text')).toContainText('the computer that has Bambu Studio');
   await page.keyboard.press('Escape');
   await id(page, 'phone-save').tap();

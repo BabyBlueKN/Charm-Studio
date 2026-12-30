@@ -21,7 +21,6 @@ import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
-import { openAddPanel } from './Library';
 import { openFiles } from './openFiles';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 
@@ -254,7 +253,7 @@ export function Welcome() {
             <section aria-labelledby="welcome-ready">
               <div className="welcome-head">
                 <h2 id="welcome-ready">Ready-made cookies</h2>
-                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leaveWelcome(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
+                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => openPage('studio')}>See all {libraryShapes.length}</button>}
               </div>
               <div className={`welcome-shapes${libraryShapes.length <= 3 ? ' few' : ''}`}>
                 {featuredShapes.slice(0, SHOWN).map((s: LibraryShape) => (

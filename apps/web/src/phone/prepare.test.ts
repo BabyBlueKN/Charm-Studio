@@ -5,8 +5,8 @@ import type { TextSpec } from '@charm-studio/document';
 /** What was asked for and given, in order, and the workers that were ended. */
 const log: string[] = [];
 let waiting: { tag: string; go: () => void }[] = [];
-/** Whether the letters of a try are still too thin once it is fitted: of the plain letters, the first try and the second. */
-let thin = { plain: true, first: false, second: false };
+/** How many pieces of a try are still too thin once it is fitted: of the plain letters, the first try and the second. */
+let thin = { plain: 4, first: 0, second: 0 };
 const box = (w: number): Region[] => [{ outer: [[0, 0], [w, 0], [w, w / 2], [0, w / 2]], holes: [] }];
 const tagOf = (s: TextSpec) => (!s.thicken.enabled ? 'plain' : s.letterSpacingMm > 0 ? 'second' : 'first');
 
@@ -24,7 +24,7 @@ vi.mock('../text/fonts', () => {
   return { FontService, fonts: () => usual };
 });
 let trial = '';
-vi.mock('../state/artworkSources', () => ({ designChecks: () => ({ thinPieces: () => Promise.resolve(thin[trial as keyof typeof thin] ? [box(1)[0]] : []) }) }));
+vi.mock('../state/artworkSources', () => ({ designChecks: () => ({ thinPieces: () => Promise.resolve(Array.from({ length: thin[trial as keyof typeof thin] }, (_, i) => String(i))) }) }));
 vi.mock('../state/app', () => ({
   kernel: { measureSet: (a: { detail: Region[]; text: TextSpec }) => { trial = tagOf(a.text); return Promise.resolve({ stamp: a.detail[0]!.outer[1]![0], bore: 0 }); } },
 }));
@@ -41,8 +41,8 @@ const answer = async (tag: string) => {
   waiting.find((w) => w.tag === tag)!.go();
   await new Promise((done) => setTimeout(done, 20));
 };
-const start = (stop = new AbortController()) => prepare({ shape: null, name: 'Emma', mm: 65 }, stop.signal);
-beforeEach(() => { log.length = 0; waiting = []; thin = { plain: true, first: false, second: false }; });
+const start = (stop = new AbortController(), mm = 65) => prepare({ shape: null, name: 'Emma', mm }, stop.signal);
+beforeEach(() => { log.length = 0; waiting = []; thin = { plain: 4, first: 0, second: 0 }; });
 
 it('grows the letters both ways at once, and takes the first when it fits', async () => {
   const made = start();
@@ -60,8 +60,8 @@ it('takes the first also when the second was ready sooner', async () => {
   expect((await made)!.artwork).toMatchObject({ text: { letterSpacingMm: 0 } });
 });
 
-it('takes the second when the first does not fit, and the plain letters when neither does', async () => {
-  thin.first = true;
+it('takes the second when the first does not fit, and the plain letters when neither is better', async () => {
+  thin.first = 4;
   let made = start();
   await answer('first');
   await answer('second');
@@ -69,11 +69,27 @@ it('takes the second when the first does not fit, and the plain letters when nei
   expect(artwork.text.letterSpacingMm).toBeGreaterThan(0);
   expect(log.at(-1)).toBe('ended');
   waiting = [];
-  thin.second = true;
+  thin.second = 5;
   made = start();
   await answer('first');
   await answer('second');
   expect((await made)!.artwork).toMatchObject({ text: { letterSpacingMm: 0, thicken: { enabled: false } } });
+});
+
+it('takes the thicker letters with the fewest thin places left, but not so small that they run together', async () => {
+  const both = async (mm?: number) => {
+    waiting = [];
+    const made = start(undefined, mm);
+    await answer('first');
+    await answer('second');
+    return ((await made)!.artwork as { text: TextSpec }).text;
+  };
+  thin = { plain: 4, first: 2, second: 2 };
+  expect(await both()).toMatchObject({ letterSpacingMm: 0, thicken: { enabled: true } });
+  thin.second = 1;
+  expect((await both()).letterSpacingMm).toBeGreaterThan(0);
+  // Capitals of 5 mm.
+  expect((await both(20)).thicken.enabled).toBe(false);
 });
 
 it('ends the second worker when the cookie is no longer wanted, and begins none for letters that are thick enough', async () => {
@@ -84,7 +100,7 @@ it('ends the second worker when the cookie is no longer wanted, and begins none 
   expect(await made).toBeNull();
   expect(log.at(-1)).toBe('ended');
   log.length = 0;
-  thin.plain = false;
+  thin.plain = 0;
   expect((await start())!.artwork).toMatchObject({ text: { thicken: { enabled: false } } });
   expect(log).toEqual([]);
 });

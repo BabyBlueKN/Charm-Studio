@@ -23,6 +23,8 @@ export interface TextArtwork {
   heightMm: number;
   /** Thinnest stroke below the minimum (mm), or null when every stroke is wide enough / not checked. */
   thinnestMm: number | null;
+  /** Thin strokes were made thicker. */
+  grown: boolean;
   /** Capital height at which the thinnest stroke would reach the minimum (rounded up to 0.5 mm). */
   suggestCapHeightMm: number | null;
 }
@@ -46,7 +48,7 @@ export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptio
   const layout = layoutText(font, t.content, t);
   let regions = layout.regions;
   const notes: Issue[] = [...layout.issues];
-  let thinnestMm: number | null = null;
+  let thinnestMm: number | null = null, grown = false;
   if (check && regions.length) {
     const b = bounds(regions)!;
     const longestMm = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
@@ -55,6 +57,7 @@ export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptio
     if (t.thicken.enabled && a.thin.length) {
       const r = thicken(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm, stepMm: o.stepMm ?? textDefaults.thickenStepMm, longestMm });
       regions = r.regions;
+      grown = true;
       notes.push(...r.issues);
       thinnestMm = r.remainingThin.length ? thinStrokes(regions, t.thicken).minWidthMm : null;
     } else if (a.thin.length && a.minWidthMm !== null) {
@@ -67,7 +70,7 @@ export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptio
   }
   const suggestCapHeightMm = thinnestMm && thinnestMm > 0 ? Math.ceil(((t.capHeightMm * t.thicken.minStrokeMm) / thinnestMm) * 2) / 2 : null;
   const b = regions.length ? bounds(regions)! : null;
-  return { regions, notes, widthMm: b ? b.max[0] - b.min[0] : 0, heightMm: b ? b.max[1] - b.min[1] : 0, thinnestMm, suggestCapHeightMm };
+  return { regions, notes, widthMm: b ? b.max[0] - b.min[0] : 0, heightMm: b ? b.max[1] - b.min[1] : 0, thinnestMm, grown, suggestCapHeightMm };
 }
 
 const fmt = (x: number) => (Math.round(x * 100) / 100).toString();
