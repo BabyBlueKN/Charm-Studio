@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, createProject, defaultTextSpec, DocumentStore, packed, parseProject, plainMesh, putTexts, serializeProject, textsOf, type MeshNode, type Project, type WantedText } from '@charm-studio/document';
+import { commands, createProject, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, serializeProject, textsOf, triangles, type MeshNode, type Project, type WantedText } from '@charm-studio/document';
 import { textSurface } from '@charm-studio/mesh';
-import { textPart } from '../text/onModel';
+import { inSize, textPart } from '../text/onModel';
 
 /** The worker, in this thread: what it is asked waits for `gate`. */
 const w = vi.hoisted(() => ({ gate: null as Promise<void> | null, view: null as Promise<void> | null, made: 0, stopped: 0, broken: false as boolean | 'refused', at: null as Promise<void> | null, bases: new Map<string, unknown>() }));
@@ -16,7 +16,7 @@ interface Base { plain: NonNullable<ReturnType<typeof plainMesh>>; surface: Retu
 const fake = {
   mesh: (key: string, node: MeshNode) => { const own = plainMesh(node), { texts: _, ...bare } = node, plain = own ?? plainMesh(bare)!; w.bases.set(key, { plain, surface: textSurface(plain) }); return Promise.resolve(own !== null); },
   show: async () => { if (w.view) await w.view; return { positions: new Float32Array(9), indices: new Uint32Array(3), frame: new Float32Array(12), corners: [0, 1, 2, 3], problems: [] }; },
-  make: async (key: string, list: WantedText[], body: never, was: never) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; if (w.broken === true) throw new Error('It broke.'); if (w.broken) return { texted: null, problems: list.map((t) => ({ id: t.id, problem: 'thin' })) }; return textPart(surface, plain, list, body, was); },
+  make: async (key: string, list: WantedText[], body: never, was: never, size: never, as: string) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; if (w.broken === true) throw new Error('It broke.'); if (w.broken) return { texted: null, problems: list.map((t) => ({ id: t.id, problem: 'thin' })) }; const { more, ...made } = inSize(surface, plain, list, body, size, was); if (more) w.bases.set(as, more); return { ...made, ...(more && { by: more.by }) }; },
   others: () => Promise.resolve({ positions: new Float32Array(0), indices: new Uint32Array(0), normals: new Float32Array(0) }),
   thin: () => Promise.resolve(false),
   at: async () => { if (w.at) await w.at; return null; },
@@ -143,6 +143,65 @@ describe('changing a text on a model, with other things going on (the independen
     while (app.docStore.undo());
     expect(part()).toEqual(start);
   });
+  // Hunt of 2026-12-29: 22 was typed in and 21 came out, because the letters keep their height.
+  it('has the size that was typed in once its letters are made again, and one undo takes it all back', async () => {
+    const start = part(), sides = () => meshSize(part()).map((v) => Math.round(v * 100) / 100), typed = (d: number, v: number) => commands.resize(app.docStore, 'm', meshSize(part()).map((now, i) => (i === d ? v / now : 1)) as never);
+    expect(sides()).toEqual([40, 21, 30]);
+    typed(1, 42);
+    await settled();
+    expect(part().texts!.stretched).toBeUndefined();
+    expect(sides()).toEqual([40, 42, 30]);
+    app.docStore.undo();
+    expect(part()).toEqual(start);
+    // Two sizes one straight after the other, before the letters could be made again.
+    typed(1, 30); typed(0, 55); typed(1, 12);
+    await settled();
+    expect(sides()).toEqual([55, 12, 30]);
+    // On a slope the letters say how large it comes out; the text can be changed after that as before.
+    const s = new DocumentStore(design()), n = s.project.nodes.m as MeshNode, bare = plainMesh(n)!, p = bare.positions;
+    for (let v = 0; v < p.length; v += 3) if (p[v + 1]! < 0) p[v + 1] = -10 + p[v + 2]! / 6;
+    const l = Math.hypot(6, 1);
+    putTexts(s, 'm', textPart(textSurface(bare), bare, [{ ...textsOf(n)[0]!, point: [0, -9, 6], normal: [0, -6 / l, -1 / l] }], { hex: '#00ff00', filamentId: null }).texted!, 'Text');
+    app.docStore.load(s.project);
+    typed(1, 30);
+    await settled();
+    expect(sides()[1]).toBe(30);
+    const under = plainMesh(part())!.positions;
+    text.openText('m', 't1');
+    text.changeText({ depthMm: 1.5 });
+    await settled();
+    expect(now().depthMm).toBe(1.5);
+    expect(plainMesh(part())!.positions).toEqual(under);
+  });
+
+  // Hunt of 2026-12-29: the box of the editor came back as it was before its first text, without what was done to the model since.
+  it('never takes back an earlier change of the model when new words are deleted', async () => {
+    const add = async () => {
+      text.startPlacing();
+      text.textPick({ id: 'b', point: [0, 0, 30], normal: [0, 0, 1] } as never);
+      text.changeText({ text: { ...text.useModelText.getState().draft!.text, content: 'll' } });
+      await settled(); await settled();
+      const list = textsOf(app.docStore.project.nodes.b);
+      expect(list.map((t) => t.id)).not.toContain('old');
+      expect(list).toHaveLength(1);
+      text.finish();
+      return list[0]!.id;
+    };
+    const s = new DocumentStore(createProject('Text')), box = commands.addPrimitive(s, 'box'), before = s.project.nodes[box]!, whole = design().nodes.m as MeshNode, plain = { ...plainMesh(whole)!, of: null, colours: [] };
+    putTexts(s, box, textPart(textSurface(plain), plain, [{ ...textsOf(whole)[0]!, id: 'old' }], { hex: '#00ff00', filamentId: null }, [before]).texted!, 'Add text');
+    s.transact('one id', (d) => { d.nodes.b = { ...d.nodes[box]!, id: 'b' } as MeshNode; delete d.nodes[box]; d.rootIds = ['b']; });
+    // A repair afterwards: a corner is somewhere else.
+    s.transact('mend', (d) => { const n = d.nodes.b as MeshNode, p = triangles(n).positions; p[0]! += 0.5; n.positions = packed(p); });
+    app.docStore.load(s.project);
+    const mended = app.docStore.project.nodes.b as MeshNode, id = await add();
+    expect((app.docStore.project.nodes.b as MeshNode).texts!.plain.was).toBeUndefined();
+    text.deleteText('b', id);
+    await settled();
+    const now = app.docStore.project.nodes.b as MeshNode;
+    expect(now.kind).toBe('mesh');
+    expect([now.positions, now.indices]).toEqual([mended.positions, mended.indices]);
+  });
+
   it('stops work nobody waits for when it goes on and on, and goes on with the next', async () => {
     text.openText('m', 't1');
     shut();

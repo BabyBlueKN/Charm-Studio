@@ -6,13 +6,13 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, newId, type Vec3 } from '@charm-studio/core';
 import { modelTextDefaults as D } from '@charm-studio/defaults';
-import { defaultTextSpec, hasFixedPrintPart, isEffectivelyLocked, partAndInside, putTexts, rootOf, takeTextsOff, textsOf, transformToMatrix, type Ink, type MeshNode, type NodeId, type Project, type TextSpec, type WantedText } from '@charm-studio/document';
+import { askedSize, defaultTextSpec, hasFixedPrintPart, isEffectivelyLocked, partAndInside, putTexts, resizedPart, rootOf, takeTextsOff, textsOf, transformToMatrix, type Ink, type MeshNode, type NodeId, type Project, type TextSpec, type WantedText } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import { TEXT_STOPS, textFrame, turnFor, type TextProblem, type TextShown } from '@charm-studio/mesh';
 import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
 import { fonts } from '../text/fonts';
-import type { TextedPart } from '../text/onModel';
+import type { MadePart, TextedPart } from '../text/onModel';
 import type { OnModelApi } from '../text/onModel.worker';
 import { drawingRegions } from './artworkSources';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
@@ -143,12 +143,15 @@ async function make(job: Job, id: NodeId, plan: number, list: (now: WantedText[]
     if (!had || !same(had.of, of)) continue;
     const next = list(now)?.map((t): WantedText => (t.colour?.filamentId && !docStore.project.printing.filaments.some((f) => f.id === t.colour!.filamentId) ? { ...t, colour: { ...t.colour, filamentId: null } } : t));
     if (!next) return false;
-    const made = next.length ? await ask(job, (w) => w.make(had.key, next, bodyOf(id), node.kind === 'mesh' ? node.texts?.plain.was : partAndInside(docStore.project, id))) : { texted: null, problems: [] };
+    // What the part was before its first text comes back with the last one, but not once the model was changed: that would take the change back.
+    const texts = node.kind === 'mesh' ? node.texts : undefined, was = node.kind !== 'mesh' ? partAndInside(docStore.project, id) : (await had.ready) ? texts?.plain.was : undefined, as = newId();
+    const made: MadePart = next.length ? await ask(job, (w) => w.make(had.key, next, bodyOf(id), was, askedSize(texts), as)) : { texted: null, problems: [] };
     if (plan !== turn) return false;
     if (!same(stateOf(docStore.project, id), of)) continue;
+    if (made.by && was && made.texted?.texts) { const { was: _, ...plain } = made.texted.texts.plain, grown = resizedPart(docStore.project, was, made.by); made.texted.texts = { ...made.texted.texts, plain: { ...plain, ...(grown && { was: grown }) } }; }
     put(made, next);
     // Its own letters are the only thing that changed: the model under them is what was read.
-    if (made.texted) read.set(id, { of: stateOf(docStore.project, id), key: had.key, ready: Promise.resolve(true), jobs: new Set() });
+    if (made.texted) read.set(id, { of: stateOf(docStore.project, id), key: made.by ? as : had.key, ready: Promise.resolve(true), jobs: new Set() });
     return true;
   } catch (e) { if (!(e instanceof AskAgain)) throw e; }
   throw new Error('The part keeps changing, so the text could not be made. Try it again.');
