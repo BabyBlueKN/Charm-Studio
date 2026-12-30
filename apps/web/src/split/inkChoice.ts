@@ -19,8 +19,8 @@ import { heirsOf } from './partHeirs';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
 import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSlicerNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
-import { platesOfHand, staysIn } from '../printing/handPlaces';
-import { piecesOf } from '../printing/purgePlaces';
+import { platesOfHand, putPlates, staysIn } from '../printing/handPlaces';
+import { piecesOf, putPiece } from '../printing/purgePlaces';
 import { awayNumber, awayOf } from '../printing/colorAway';
 import { leftOutOf } from '../printing/printedAlready';
 import { askSet, othersOf, useFigureSet } from '../print/figureSet';
@@ -124,15 +124,24 @@ function printsAlong(s: ReturnType<typeof useModel.getState>, was: ReturnType<ty
   for (const [a, b] of pairs) { const set = own.parts[a]; if (set) next[b] = set; else delete next[b]; }
   setOwn(subject, { ...own, parts: next });
 }
+/** Where parts and purge pieces of a model without a name were put goes to its name; null: they are forgotten. */
+function placesAlong(from: string, to: string | null): void {
+  const plates = platesOfHand(from), pieces = piecesOf(from);
+  if (to && plates) putPlates(to, plates);
+  if (plates) putPlates(from, null);
+  for (const [part, at] of Object.entries(pieces)) { if (to) putPiece(to, part, at); putPiece(from, part, null); }
+}
 // Another model has other colours. A model that is not kept yet has no name, so what was changed for it moves along when it gets one.
 useModel.subscribe((s, was) => {
   const nameless = splitSubject(null);
   if (s.phase !== was.phase && s.phase !== 'open') {
     useInks.setState(START);
     setOwn(nameless, NO_CHANGES);
-  } else if (!was.id && s.id && !isUnchanged(ownOf(nameless))) {
-    setOwn(splitSubject(s.id), ownOf(nameless));
+    placesAlong(nameless, null);
+  } else if (!was.id && s.id) {
+    if (!isUnchanged(ownOf(nameless))) setOwn(splitSubject(s.id), ownOf(nameless));
     setOwn(nameless, NO_CHANGES);
+    placesAlong(nameless, splitSubject(s.id));
   } else if (was.id && s.id && was.id !== s.id && s.phase === 'open') {
     // It goes on as a copy, because another window changed the one it was (`keep`).
     setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
@@ -240,7 +249,7 @@ export function missingWords(plan: readonly InkPlan[], missing: readonly number[
 export { splitSubject };
 /** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
 /** Another way to print the model than is chosen, to see what it would take. */
-export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ contactOnly?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only']; /** Which file of two for one printer: the small parts have the second. Over two printers nothing stays where it was put. */ file?: 0 | 1; /** Which parts of the figures printed together with this one; null: none. */ set?: SetAsk['which'] | null }
+export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ mainNozzle?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only']; /** Which file of two for one printer: the small parts have the second. Over two printers nothing stays where it was put. */ file?: 0 | 1; /** Which parts of the figures printed together with this one; null: none. */ set?: SetAsk['which'] | null }
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
   const { left, most, painted: chosen, noSupport, touch, touchSeen, contact } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
   // Also when it was asked for with the colours of a moment ago.
@@ -255,7 +264,7 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
   const roll = !turns && !noSlicerNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog, id) : null;
   if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
   const aside = leftOutOf(subject), set = other.set === null || painted ? {} : askSet(useFigureSet.getState().list, subject, other.set), byColour = many > 1 && !painted && !roll, shared = !!other.printerId && other.file === undefined, stays = byColour && !shared && !othersOf(useFigureSet.getState().list, subject).length ? staysIn(platesOfHand(subject), other.file ?? 0) : undefined;
-  return { catalog, printerId: id, filaments, ...(byColour && { byColour: true }), ...(stays && { stays }), ...(many > 1 && { leave: { keys: aside.done, pegs: !aside.pegs } }), ...set, ...(roll && { contact: filaments.length }), ...((other.contactOnly || !useSecondNozzle.getState().partsToo.includes(id)) && { contactOnly: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', ...(several && order === 'layers' && awayOf(subject) && { away: awayNumber(awayOf(subject), spools) }), way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }), ...(other.nozzleMm && { nozzleMm: other.nozzleMm }) }), own: own.all, parts: own.parts }, ...(noSlicerNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
+  return { catalog, printerId: id, filaments, ...(byColour && { byColour: true }), ...(stays && { stays }), ...(many > 1 && { leave: { keys: aside.done, pegs: !aside.pegs } }), ...set, ...(roll && { contact: filaments.length }), ...((other.mainNozzle || !useSecondNozzle.getState().partsToo.includes(id)) && { mainNozzle: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', ...(several && order === 'layers' && awayOf(subject) && { away: awayNumber(awayOf(subject), spools) }), way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }), ...(other.nozzleMm && { nozzleMm: other.nozzleMm }) }), own: own.all, parts: own.parts }, ...(noSlicerNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
 }
 
 /** The filaments that the model is painted with, for the 3D Editor: worked out as for "As printed", also when nothing is on screen that asked for them. Null as long as it has the colours of its file. */

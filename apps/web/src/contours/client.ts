@@ -179,6 +179,11 @@ export class ContourClient {
     }
   }
 
+  /** Have the worker run once before there is a picture (see `warm.ts`). */
+  warm(): Promise<void> {
+    return this.api.warm();
+  }
+
   thinPieces(design: CookieDesign) {
     return this.api.thinPieces(design);
   }

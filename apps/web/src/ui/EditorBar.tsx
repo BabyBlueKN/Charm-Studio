@@ -9,6 +9,7 @@ import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
+import { undoFiles, useFilesShown, useFilesUndo } from './filesShown';
 import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
@@ -37,10 +38,11 @@ function useSteps() {
   const { tip } = useKeyLabels(), model = useModelShown(), drawing = usePage() === 'draw', drawn = useDrawingSteps();
   const { canUndo, canRedo, undoLabel, redoLabel } = useApp(), oneBack = useCan('undo'), oneForth = useCan('redo'), backIn = useNextSide('undo'), forthIn = useNextSide('redo');
   // On the Print page the last step can be a choice for printing, which no name of a cut fits.
-  const printing = useAppTab() === 'print';
+  const printing = useAppTab() === 'print', files = useFilesShown(), arranged = useFilesUndo();
   // While drawing dots the steps are those of the dots.
   const idle = useModel((s) => !s.busy), dots = useModel((s) => !!s.dots), dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
   const back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
+  if (files) return { undo: { can: arranged, run: undoFiles, title: tip(arranged ? 'Arrange them as before' : 'Nothing to undo here', 'undo') }, redo: { can: false, run: () => {}, title: tip('Nothing to redo here', 'redo') } };
   if (drawing) return { undo: { can: drawn.back, run: undoDrawing, title: tip(drawn.back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo') }, redo: { can: drawn.forth, run: redoDrawing, title: tip(drawn.forth ? 'Do it again' : 'Nothing to redo', 'redo') } };
   if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait() ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
   return {
