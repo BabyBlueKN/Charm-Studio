@@ -40,7 +40,7 @@ All in mm unless said. "Largest" is the worst place found, "usual" what half of 
 | Square peg, room past its end | 1.07 to 3.9 | 1.9 | meant: its hole goes on to a point so that the roof prints; never less than the room at the sides |
 | Round pin, room at its side | 0.150 | 0.150 | |
 | Round pin, room at its end | 0.39 to 0.40; 0.386 when it leans 15 degrees | 0.400 | set square to the face, so along a leaning pin a little less |
-| Taper, room square to its leaning wall | least 0.136 for 0.15 (0.131 leaning); 0.273 for 0.3 | 0.149 | the room is set level, and the wall leans, so square to the wall it is about 1 % less, at the corners up to 13 % less (0.019 at 0.15) |
+| Taper, room square to its leaning wall | least 0.98 of asked | 0.150 | the gap that is set is the gap that is there, since 2026-12-29 (peg layout 15). Splits kept from before keep what they had: up to 13 % less at the corners, and up to 0.19 less at the ends of the sliders |
 | Taper, room at its end | 0.400 (0.386 leaning) | 0.400 | |
 | Any connector: parts running into each other | under 0.001 mm3 | - | |
 | Hollow part, wall 0.8 / 2 / 4 | thinnest 0.87 / 2.17 / 4.21 | - | never thinner than asked; thicker by up to 0.2 (it is worked out in cells). The skin does not move |
@@ -112,7 +112,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | Parts together against the whole | never more; less only by the room of the cut (0.4 mm times the floor) | material must not appear from nowhere | `worker.sizes.test.ts` |
 | What one side of a cut gains, the other loses | within 0.001 mm3 | no overlap, no new gap | `worker.seams.test.ts` |
 | Room at a straight side of a connector | asked, within 0.002 mm, nowhere less; nowhere 0.02 more | the gap that is set is the gap that is there | `exactSizes.test.ts` |
-| Room square to a leaning wall (taper) | at least 0.87 of asked; usual within 4 % | set level by design; 13 % of 0.15 is 0.02 mm, under what a printer shows | `exactSizes.test.ts` |
+| Room square to a leaning wall (taper) | at least 0.98 of asked for these blocks; within 0.03 mm at every place of the sliders; within 0.02 mm on wavy and rough outlines | the number shown has to be the gap that is made | `exactSizes.test.ts`, `taperGap.test.ts` |
 | Room at the end of a connector | never less than at the sides; usual at least 0.96 of the end room | a connector must never bottom out before the faces meet | `exactSizes.test.ts` |
 | Parts running into each other at a connector | under 0.001 mm3 | | `exactSizes.test.ts` |
 | Wall of a hollow part | asked - 0.02 to asked + 0.25 mm | never thinner; thicker only by the cell it is worked out in | `exactSizes.test.ts` |

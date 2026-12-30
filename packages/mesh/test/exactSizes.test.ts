@@ -58,11 +58,11 @@ const overlap = (a: TriMesh, b: TriMesh): number => { const [p, q] = [solidOf(a)
 
 /**
  * The limits (docs/design/SPLIT_SIZES.md). The parts never run into each other. At a side that stands along the way in, the room is the
- * room asked for: nowhere less, and for half of the side no more, by ROOM_MM. A wall that leans (a taper) has its room measured level, so
- * square to the wall it is a little less: at least LEAN of what was asked. At the end there is never less room than at the sides, and
+ * room asked for: nowhere less, and for half of the side no more, by ROOM_MM. A wall that leans (a taper) has the
+ * same room, measured square to it: at least LEAN of what was asked, at its corners too. At the end there is never less room than at the sides, and
  * as a rule nearly the room for the end (END of it: it is measured square to the face, also where the connector leans).
  */
-const ROOM_MM = 0.002, LEAN = 0.87, END = 0.96;
+const ROOM_MM = 0.002, LEAN = 0.98, END = 0.96;
 function within(m: Measured): void {
   expect(m.overlapMm3).toBeLessThan(1e-3);
   expect(Object.keys(m.from).length).toBeGreaterThan(0);

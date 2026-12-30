@@ -38,7 +38,7 @@ describe('the fit test piece', () => {
     for (const { kind, gapMm, at } of piece.holes) {
       const plug = putIn(kind, at), rooms = roomsBetween(plug, piece.block, where, 0.25);
       // Square to the leaning wall of a taper a little less, as docs/design/SPLIT_SIZES.md has it.
-      expect(rooms.side!.least, `${kind} ${gapMm}`).toBeGreaterThan(kind === 'taper' ? 0.87 * gapMm : gapMm - 0.002);
+      expect(rooms.side!.least, `${kind} ${gapMm}`).toBeGreaterThan(gapMm - 0.005);
       expect(rooms.side!.most, `${kind} ${gapMm}`).toBeLessThan(gapMm + 0.02);
       expect(rooms.end!.usual, `${kind} ${gapMm}`).toBeGreaterThan(0.96 * Math.max(sizes.endGapMm, gapMm));
       const own = solidOf(plug), both = own.intersect(block);

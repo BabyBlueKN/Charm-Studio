@@ -65,6 +65,16 @@ describe('a taper can be pulled out', () => {
       expect(solidOf(made.low).intersect(engine.Manifold.cube([15.99, 15.99, 60], true)).volume(), about).toBeLessThan(0.01);
     }
   });
+  it('is refused with the reason where the other part reaches round behind it', () => {
+    // A plate held in a clamp: it comes out sideways, and with a taper on it no longer, as the jaw behind it is nearer than the least taper is high.
+    const cube = (x: number, y: number, z: number, at: Vec3): Manifold => engine.Manifold.cube([x, y, z], true).translate(at), plate = meshOf(cube(40, 40, 2, [0, 0, -1]));
+    const clamp = (jaw: number): TriMesh => meshOf(cube(50, 40, 20, [5, 0, 10]).add(cube(6, 40, 26 + jaw, [27, 0, 7 - jaw / 2])).add(cube(50, 40, 4, [5, 0, -4 - jaw])));
+    /** With the face at height 0 marked as the cut. */
+    const cut = (m: TriMesh): Local => ({ ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => ([0, 1, 2].every((k) => Math.abs(m.positions[3 * m.indices[3 * t + k]! + 2]!) < 1e-4) ? -1 : t)) });
+    const why = (jaw: number): string | null => pegParts(engine, [cut(plate), cut(clamp(jaw))], sizes, [], { joints: () => ({ mode: 'taper', on: 0, taper: { heightMm: 8 } }), down: () => [0, 0, -1] }).joints[0]!.why;
+    expect(why(1)).toBe('caught');
+    expect(why(12)).toBeNull();
+  });
   it('is made less high where it would come to a point, and says so; where it would be hardly a millimetre high there is none, with the reason', () => {
     const { joint } = make(ring(), { taperDeg: 30, heightMm: 10 });
     expect(joint.taper!.shape.heightMm).toBeLessThan(6);
