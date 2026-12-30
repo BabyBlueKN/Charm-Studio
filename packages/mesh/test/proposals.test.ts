@@ -342,7 +342,7 @@ it('keeps the body the largest when a colour goes with another to stay within th
 });
 
 it('shows each colour on the triangles its choice reads back as, on a part as opened, one that was cut and one with repaired places', () => {
-  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6), look = (x: number, y: number, z: number): [number, number, number] => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : z > 10 ? RED : z < -10 ? GREEN : BLUE);
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6), look = (x: number, y: number, z: number): number[] => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : z > 10 ? RED : z < -10 ? GREEN : BLUE);
   const opened = painted(96, look), cut = painted(96, look, (x, y, z) => y < 0 && x > 8 && Math.abs(z - 6) < 0.5), kinds: number[] = [];
   const mended = { ...cut.mesh, source: cut.mesh.source.map((s, t) => (s >= 0 && cut.at(t)[1] > 5 ? madeLike(s) : s)) };
   for (const [mesh, rgb] of [[opened.mesh, opened.rgb], [cut.mesh, cut.rgb], [mended, cut.rgb]] as const) for (const sizes of [undefined, SIZES]) {
