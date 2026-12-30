@@ -24,6 +24,7 @@ export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withBands, type BandSizes } from './bandsRound';
 export { lostSkin, lostSkinMost } from './lostSkin';
+export { rimOf, type Rim, type RimSizes } from './rimCheck';
 export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from './evenOut';
