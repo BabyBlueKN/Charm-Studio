@@ -8,7 +8,7 @@
 - The edges of a large body, its search tree and the look for places where it touches itself take a half, two thirds and a fifteenth of the time.
 - A refused cut is remembered: asked for again on an unchanged model it is refused at once, with the same words. Split it for me asks up to eight times for a part that waits for another one.
 - The ways out are worked out once for a part, also when it is asked for once more with a large loose piece as a part of its own.
-- What would catch on the way out is looked for only near the cutter, and what comes loose is taken apart once in a try.
+- What comes loose is taken apart once in a try.
 
 ## Test results
 
