@@ -34,7 +34,7 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
   if (!ids.length) return (
     <div className="plan-group" data-testid="plan-group">
       <div className="plan-group-head"><span role="status"><Tap>{several ? 'Click the parts to group' : 'Click a part to group or split it'}</Tap></span>{undo}{many}
-        <HelpMark what="Group and split">Click a part on the model, or its colour in the list. Hold Ctrl or Shift to select several, or turn on Select several. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
+        <HelpMark what="Group and split">Click a part on the model, or its colour in the list. To select several, turn on Select several. With a mouse you can hold Ctrl or Shift instead. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
     </div>
   );
   const between = one ? null : betweenChosen(plan);

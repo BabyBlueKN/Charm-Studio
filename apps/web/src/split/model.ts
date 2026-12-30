@@ -1620,7 +1620,7 @@ function changeDots(next: DotLoop, chosen: number | null, step = true, line = tr
   set({ problem: null, ...(next.part && { selected: next.part }), dots: { ...d, ...next, seam: next.points.length < 2 ? null : d.seam }, dotEdit: { ...history, chosen: chosen !== null && chosen < next.points.length ? chosen : null, of: next.points } });
   if (line) redrawSeam();
 }
-const CLOSED = 'The loop is closed. Drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.';
+const CLOSED = 'The loop is closed. Drag a dot to move it. Click the line to add a dot. Right-click a dot to take it away.';
 /** Two dots nearer than this are one. */
 const SAME_PLACE_MM = 0.3;
 /** A click on a part while drawing dots: a dot where it meets the skin. */

@@ -13,6 +13,7 @@ describe('the words for a finger', () => {
     ['Move a part with one click.', 'Move a part with one tap.'],
     // What a finger cannot do is left out, or keeps its name where nothing else is said. Words that only contain it are left alone.
     ['Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'Drag a dot to move it. Tap the line to add one.'],
+    ['To select several, turn on Select several. With a mouse you can hold Ctrl or Shift instead.', 'To select several, turn on Select several.'],
     ['Click what should stay. A right click takes the last such click back.', 'Tap what should stay.'],
     ['Paint roughly. Hold Alt to paint off.', 'Paint roughly.'],
     ['Right-click a dot, or choose it and press Delete, to take it away.', 'Right-click a dot, or choose it and press Delete, to take it away.'],

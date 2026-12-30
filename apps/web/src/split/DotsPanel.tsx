@@ -79,7 +79,7 @@ export function DotsPanel() {
   };
   return (
     <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
-      {!ofParts && <p className="hint" data-testid="dots-hint"><Tap>{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away. While See through is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></Tap></p>}
+      {!ofParts && <p className="hint" data-testid="dots-hint"><Tap>{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it. Click the line to add a dot between two. Right-click a dot to take it away. While See through is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></Tap></p>}
       {!ofParts && <label className="check"><input type="checkbox" checked={!!d.snap || d.groove} disabled={busy} data-testid="dots-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges <HelpMark what="Snap to edges">The line jumps to the groove or colour edge beside it, so a few rough dots are enough. When the loop closes, it is smoothed and small slips are taken out. Undo gives your own line back.</HelpMark></label>}
       {!ofParts && <SeamDoubts />}
       {!ofParts && <BehindSwitch />}
