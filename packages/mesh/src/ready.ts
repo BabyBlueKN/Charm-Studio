@@ -345,7 +345,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
         now = r.mesh;
         const { before, after, movedMm, toleranceMm, print, frozen } = r;
         done.simplify = { before, after, movedMm, toleranceMm, print, frozen };
-        health = { ...health, triangles: after };
+        health = { ...health, ...r.health };
       } else if (r.reason === 'unsafe') left.push('simplify');
     }
   }

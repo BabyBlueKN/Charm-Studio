@@ -317,6 +317,13 @@ describe('Slips of the hand', () => {
     const { skin } = sheet(flat), [x, y, z] = facing(skin)([30, 20, 0]);
     expect([x, y, Math.sign(z)]).toEqual([0, 0, 1]);
   });
+  it('a line that crosses itself once keeps to the edge everywhere else', () => {
+    const on = sheet(flat, (x, y) => (Math.abs(x - 30) < 12 && Math.abs(y - 20) < 8 ? 1 : 0));
+    const off = ([x, y]: Vec3): number => { const dx = Math.abs(x - 30) - 12, dy = Math.abs(y - 20) - 8; return dx > 0 || dy > 0 ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) : Math.min(-dx, -dy); };
+    // Round a patch of another colour, and near its first side a loop of 6 mm that no one meant.
+    const dots = ([[17, 11], [24, 13.2], [30, 11], [36, 8], [36, 2], [31, 2], [31, 12.4], [36, 13], [43, 11], [41.2, 20], [43, 29], [36, 27.2], [30, 29], [24, 27], [17, 29], [18.8, 20]] as const).map(([x, y]): Vec3 => [x, y, 0]);
+    expect(Math.max(...snap(on, dots, true).points.filter(([, y]) => y > 20).map(off))).toBeLessThan(0.5);
+  });
   it('takes out a small loop in the line, not half of a figure of eight', () => {
     const knot: Vec3[] = [[0, 0, 0], [12, 0, 0], [14, 2, 0], [12, 3, 0], [11, -2, 0], [30, 0, 0], [30, 30, 0], [0, 30, 0]], left = withoutSlips(knot, S.sameMm);
     expect(left.length).toBeLessThan(knot.length);

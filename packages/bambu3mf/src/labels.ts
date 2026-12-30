@@ -8,11 +8,17 @@ export const FIRST_LABEL = 1001;
 /** Of each number the names it goes by: of the object, then of the parts in it. */
 export type Labels = ReadonlyMap<number, readonly string[]>;
 const CHARS: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const plain = (t: string): string => t.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex?: string, ten?: string, name?: string) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ten ? String.fromCodePoint(Number(ten)) : CHARS[name!] ?? all));
+const plain = (t: string): string => t.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex?: string, ten?: string, name?: string) => {
+  if (name) return CHARS[name] ?? all;
+  const n = hex ? parseInt(hex, 16) : Number(ten);
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+});
+/** What is said in a tag, in whatever order. */
+const said = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/\s([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1]!, m[2] ?? m[3]!]));
 
 export function readLabels(settings: string): Map<number, string[]> {
-  const value = (t: string, key: string): string | undefined => new RegExp(`key="${key}" value="([^"]*)"`).exec(t)?.[1];
-  const names = new Map([...settings.matchAll(/<object id="(\d+)"[^>]*>([\s\S]*?)<\/object>/g)].map(([, id, t]) => [id!, [...new Set(t!.split(/<part /).flatMap((q) => { const n = value(q, 'name'); return n === undefined ? [] : [plain(n)]; }))]]));
+  const value = (t: string, key: string): string | undefined => { for (const [tag] of t.matchAll(/<metadata\s(?:"[^"]*"|'[^']*'|[^"'>])*>/g)) { const a = said(tag); if (a['key'] === key && a['value'] !== undefined) return a['value']; } return undefined; };
+  const names = new Map([...settings.matchAll(/<object(\s(?:"[^"]*"|'[^']*'|[^"'>])*)>([\s\S]*?)<\/object>/g)].map(([, tag, t]) => [said(tag!)['id'] ?? '', [...new Set(t!.split(/<part /).flatMap((q) => { const n = value(q, 'name'); return n === undefined ? [] : [plain(n)]; }))]]));
   return new Map([...settings.matchAll(/<model_instance>([\s\S]*?)<\/model_instance>/g)].flatMap(([, t]) => {
     const label = Number(value(t!, 'identify_id')), of = names.get(value(t!, 'object_id') ?? '');
     return label > 0 && of?.length ? [[label, of] as [number, string[]]] : [];

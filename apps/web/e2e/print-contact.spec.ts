@@ -69,7 +69,7 @@ test('a roll of PETG at home can be the contact of the support: in the lists, in
   await pick.selectOption({ index: 1 });
   await laid(page);
   await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time and plastic', { timeout: 90_000 });
-  await expect(id(page, 'print-contact-note')).toContainText('Best with two nozzles, as on an X2D.');
+  await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time');
   await expect(id(page, 'print-contact-note')).toContainText('Not yet proven by a print');
   await expect(id(page, 'goes-where')).toContainText('PETG HF, Black');
   // The gap, the layers and their lines belong to it now.
@@ -84,10 +84,12 @@ test('a roll of PETG at home can be the contact of the support: in the lists, in
 
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
-  await expect(id(page, 'print-contact-note')).toContainText('The second nozzle prints it', { timeout: 90_000 });
-  await expect(id(page, 'goes-where-list').locator('tr').filter({ hasText: 'Roll outside' })).toContainText('PETG HF, Black');
+  await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time', { timeout: 90_000 });
+  // The second nozzle prints nothing unless it is chosen (owner, 2026-12-28).
+  await expect(id(page, 'goes-where-list')).toContainText('PETG HF, Black');
+  await expect(id(page, 'goes-where-list')).not.toContainText('Roll outside');
   if (SHOTS) { await id(page, 'print-contact').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/contact-x2d.png` }); }
-  expect((await saved(page)).parts).toContain('key="filament_maps" value="1 2"');
+  expect((await saved(page)).parts).toContain('key="filament_maps" value="1 1"');
 
   await id(page, 'print-support').selectOption('none');
   await expect(pick).toHaveCount(0);
