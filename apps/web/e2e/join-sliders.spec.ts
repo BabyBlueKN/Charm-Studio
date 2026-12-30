@@ -15,16 +15,21 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-${name}.png` }); };
 const BLOCK = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 30 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+/** A round tube, 40 wide and 40 high, with a wall of 11: at each corner of its outline four points, outside and inside, below and above. */
+const TUBE = ((n: number): string => {
+  const points = Array.from({ length: n }, (_, i) => [20, 9].flatMap((r) => [0, 40].map((y) => `v ${(r * Math.cos((2 * Math.PI * i) / n)).toFixed(4)} ${y} ${(r * Math.sin((2 * Math.PI * i) / n)).toFixed(4)}`))).flat();
+  return [...points, ...Array.from({ length: n }, (_, i) => { const a = 4 * i + 1, b = 4 * ((i + 1) % n) + 1; return [[a, a + 1, b + 1, b], [b + 2, b + 3, a + 3, a + 2], [a, b, b + 2, a + 2], [a + 3, b + 3, b + 1, a + 1]].map((f) => `f ${f.join(' ')}`); }).flat(), ''].join('\n');
+})(48);
 interface Seeing { model: number; focus: { near: string[]; shapes: string[]; plug: [number, number] | null; handle: [number, number] | null } | null }
 interface Shown { live: boolean; stopped: boolean; ask: { kind: string; at: [number, number]; widthMm?: number; turnDeg?: number; tiltDeg?: number; towardDeg?: number } }
 /** What is drawn can be read on the dev server only; the production build (127.0.0.1) is checked by its controls. */
 const seeing = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): Seeing } } }).__charmStudio?.splitter?.seeing() ?? null);
 const shown = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { joint(): Shown | null } } }).__charmStudio?.splitter?.joint() ?? null);
-async function two(page: Page, theme: 'light' | 'dark') {
+async function two(page: Page, theme: 'light' | 'dark', model = BLOCK) {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   await toSplit(page);
-  await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(BLOCK) });
+  await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(model) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -45,6 +50,22 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
+
+test('a taper that comes to a point too soon is refused with the reason, and keeps its sliders to put it right', async ({ page }) => {
+  await two(page, 'light', TUBE);
+  await side(page, 'join', 'model-pegs');
+  await page.getByTestId('join-one-taper').click();
+  await ready(page);
+  await type(page, 'joint-taper-coverShare', '10');
+  await type(page, 'joint-taper-taperDeg', '30');
+  await expect(page.getByTestId('joint-none')).toHaveText('Nothing here: leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size.');
+  await expect(page.getByTestId('joint-taper-taperDeg')).toHaveValue('30');
+  await shot(page, 'taper-sharp');
+  await fits(page);
+  await type(page, 'joint-taper-taperDeg', '8');
+  await expect(page.getByTestId('joint-none')).toHaveCount(0);
+  await expect(page.getByTestId('joint-taper-taperDeg')).toHaveValue('8');
+});
 
 for (const theme of ['light', 'dark'] as const) {
   test(`each connector has its sliders at once, seen through the model while they move (${theme}, 1024 x 640)`, async ({ page, baseURL }) => {

@@ -29,7 +29,7 @@ const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round p
 function kindNow(s: Pick<ModelState, 'pegs'>, j: Joint): JoinKind | null {
   const chosen = s.pegs.joints?.[jointKey(...j.between)];
   if (isMagnet(chosen)) return null;
-  return j.built?.kind ?? (j.pegs ? 'peg' : kindOf(chosen) ?? (j.why === 'seated' ? 'taper' : 'none'));
+  return j.built?.kind ?? (j.pegs ? 'peg' : kindOf(chosen) ?? (j.why === 'seated' || j.why === 'sharp' ? 'taper' : 'none'));
 }
 /** The one that all joints have, or null. Those that need none of their own do not count. */
 function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
@@ -132,8 +132,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   };
   const all = s.now?.parts ?? [], cutOut = (k: string): boolean => all.some((p) => k.split('|').includes(p.key) && tapered(p.clean)), eye = j.why === 'seated' || isEye(chosen) || cutOut(key);
   const beside = eye ? otherEye((s.joined?.joints ?? []).filter((o) => o.why === 'seated' || cutOut(jointKey(...o.between))), all, key) : null, other = beside && JSON.stringify(pegs.joints?.[beside]) !== JSON.stringify(chosen) ? beside : null;
-  // Nothing is measured with magnets, nor where nothing fits.
-  const sliders = kind && kind !== 'none' && !own && (!ready || made?.kind === kind) ? kind : null, fit = made && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
+  // Nothing is measured with magnets, nor where nothing fits; but a taper that is too sharp is put right with its sliders.
+  const sliders = kind && kind !== 'none' && !own && (!ready || made?.kind === kind || j.why === 'sharp') ? kind : null, fit = made && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onChoose={choose} />
