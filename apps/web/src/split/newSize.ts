@@ -15,7 +15,7 @@ const spots = <T extends { centre: readonly number[]; areaMm2: number; reachMm: 
 export function stepAt(step: CutStep, k: number): CutStep {
   const { made: _, ...s } = step;
   if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && spots(s.at, k), ...(s.bend && { bend: { line: s.bend.line.map((q) => by(q, k)) } }) };
-  if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }) };
+  if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }), ...(s.line && { line: s.line.map((l) => ({ ...l, points: l.points.map((q) => by(q, k)) })) }) };
   if ('base' in s) return { ...s, base: { at: s.base.at * k, upTo: s.base.upTo * k } };
   if ('repair' in s) return { ...s, repair: { ...s.repair, aroundMm: s.repair.aroundMm * k } };
   if ('smooth' in s) return { ...s, smooth: { ...s.smooth, spots: s.smooth.spots.map((q) => ({ ...q, radiusMm: q.radiusMm * k })), ...(s.smooth.area && { area: { ...s.smooth.area, eye: by(s.smooth.area.eye, k) } }) } };
