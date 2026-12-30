@@ -18,7 +18,7 @@ const F = splitterDefaults.pegs.loose.filament;
 const ABOUT: Record<JoinKind, string> = {
   peg: 'A square peg that is part of one piece, with a hole in the other.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
-  taper: 'The shape of the cut itself, a little smaller and narrower toward its end, slides into the other part.',
+  taper: 'The shape of the cut itself, narrower toward its end, goes into the other part and centers it. Both lie flat, and no peg is needed.',
   filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };
@@ -26,11 +26,12 @@ const ABOUT: Record<JoinKind, string> = {
 const PICTURES: Record<JoinKind, { above: string; below: string; peg?: string }> = {
   peg: { above: 'M4 2h40v10H4z', below: 'M4 25h14v8h12v-8h14v13H4z', peg: 'M19 12h10v10H19z' },
   pin: { above: 'M4 2h40v11h-7v6l-2 2h-3l-2-2v-6H18v6l-2 2h-3l-2-2v-6H4z', below: 'M4 25h6v7h9v-7h10v7h9v-7h6v13H4z' },
-  taper: { above: 'M4 2h40v10h-5l-3 9H12l-3-9H4z', below: 'M4 25h4l3 8h26l3-8h4v13H4z' },
+  taper: { above: 'M4 2h40v11l-7 7H11l-7-7z', below: 'M4 24l7 7h26l7-7v14H4z' },
   filament: { above: 'M4 2h40v13H34V8h-5v7H19V8h-5v7H4z', below: 'M4 25h10v7h5v-7h10v7h5v-7h10v13H4z', peg: 'M15 10h3v20h-3zM30 10h3v20h-3z' },
   none: { above: 'M4 4h40v13H4z', below: 'M4 23h40v13H4z' },
 };
-const KINDS: readonly JoinKind[] = ['peg', 'pin', 'taper', 'filament', 'none'];
+/** The taper first: it needs no peg, and both parts lie flat (owner, 2026-12-28). */
+const KINDS: readonly JoinKind[] = ['taper', 'peg', 'pin', 'filament', 'none'];
 
 /** `value`: null when there is not one for all of them. `off`: those that do not fit, each with the reason, which is shown under them. */
 export function ConnectorPictures({ value, disabled, label, testId, off, onChoose }: { value: JoinKind | null; disabled: boolean; label: string; testId: string; off?: Partial<Record<JoinKind, string>> | undefined; onChoose: (kind: JoinKind) => void }) {

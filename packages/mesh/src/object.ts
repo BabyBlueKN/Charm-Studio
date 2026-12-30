@@ -14,7 +14,7 @@ import { heldIn } from './cleanSplit';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
 import type { PegPlace } from './pegs';
-import { lockedIn, type PartsCheckSizes } from './partsCheck';
+import { takenOff, type PartsCheckSizes } from './partsCheck';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
 import { jointFace, pegBoxes, type KeptBox, type SourcedMesh } from './jointRoom';
 import { neighboursOf } from './regions';
@@ -146,6 +146,8 @@ export interface PullCut extends ObjectCut {
   wrongMm2: number;
   /** Behind the seam it has a taper and then a flat face (`flat` of `PullSizes`). */
   flat?: true;
+  /** Along `way` it would catch, and this way, a little aside of it, it comes off: loose pegs have to go so (`PartsCheckSizes.aside`). */
+  aside?: Vec3;
 }
 /**
  * What is chosen cut so that it comes straight off the rest (`pull.ts`), with square pegs that stand on the rest. Throws where it has no
@@ -219,7 +221,8 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         lumps.push({ mm2: cut, again: () => sized(true) as PullCut | null });
         break;
       }
-      if (finishing || !plain.comesOff || comesOff(cut, plain.comesOff, plain.looseMm3)) return cut;
+      if (finishing || !plain.comesOff) return cut;
+      if (comesOff(cut, plain.comesOff, plain.looseMm3)) return cut;
       catches ??= cut;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
@@ -255,10 +258,15 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   // Nothing was tried when every way had failed before (`failed`).
   throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last ?? unfit();
 }
-/** Whether what was chosen can be taken off the rest. Specks are left out: they are no parts. */
-function comesOff({ parts, way }: PullCut, sizes: PartsCheckSizes, leastMm3: number): boolean {
-  const off = parts.filter((p) => p.chosen && volume(p.mesh) >= leastMm3), all = [...off, ...parts.filter((p) => !p.chosen && volume(p.mesh) >= leastMm3)].map((p) => ({ mesh: p.mesh, ways: p.chosen ? [way] : [] }));
-  return off.every((_, i) => !lockedIn(all, i, sizes));
+/** Whether what was chosen can be taken off the rest. Where that goes aside of the way of the cut only, the cut keeps that way (`aside`). Specks are left out: they are no parts. */
+function comesOff(cut: PullCut, { aside, ...sizes }: PartsCheckSizes, leastMm3: number): boolean {
+  // Its own pegs lead it straight.
+  const { parts, way, pegs } = cut, asked: PartsCheckSizes = aside && !pegs.length ? { ...sizes, aside } : sizes, off = parts.filter((p) => p.chosen && volume(p.mesh) >= leastMm3), all = [...off, ...parts.filter((p) => !p.chosen && volume(p.mesh) >= leastMm3)].map((p) => ({ mesh: p.mesh, ways: p.chosen ? [way] : [] }));
+  const ways = off.map((_, i) => takenOff(all, i, asked));
+  if (ways.some((w) => !w)) return false;
+  const first = asked.aside && ways.length === 1 ? ways[0] : null;
+  if (first?.way && first.deg > 0.5) cut.aside = first.way;
+  return true;
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;
