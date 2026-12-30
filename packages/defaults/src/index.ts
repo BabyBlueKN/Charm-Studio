@@ -2165,6 +2165,23 @@ export const placeColourDefaults = { underMm: 0.02 } as const;
 export const fineFromDefaults = { thin: 0.2, reach: 0.525, belowMm: 2, upper: 0.45, leastMm2: 3, stepMm: 0.5, leastMm: 1 } as const;
 
 /**
+ * A figure tilted back or forward, so that less of it hangs, above all its chin (`tiltFoot.ts`, `tilted.ts`). Offered, never done by itself.
+ * - `stepDeg`, `mostDeg`: what is tried. `gainMm2` and `gainShare`: less must hang by so much, and by this share of what hangs now, at its face or on the whole figure.
+ * - `face`: its front above `from` of its height, so far to each side of the middle, as a share of the height. What hangs there counts `counts` times more on top. All together may hang more by no more than `rise` of
+ *   what the face gains: tilted back, the hair behind hangs instead. Found on six real figures, where this picks the way that a look at every face by hand had picked, on all where a tilt is of use.
+ * - `sole`: the face it stands on when it is upright: flat to `flatMm`, at least `leastMm2`; parts of it up to `deepMm` higher that look the same way belong to it, such as a hollow under a dress.
+ * - `foot`: the body below that face, in the filament of the figure. So wide round the middle of the weight that the height reached is `lever` times its narrow width at most (from 2.5 a part asks for a brim,
+ *   at 3.0 one came off the plate). Out from under the face it is a sheet of `sheetMm`, which gets thicker inwards by `rise` for each mm up to `mostMm` and stays `clearMm` below what is seen. It never reaches
+ *   further out than `reachMm`, and `ringMm` on every side, so that all of it hangs together past the edge that is on the plate.
+ * WORKED OUT, NOT PROVEN BY A PRINT.
+ */
+export const tiltDefaults = {
+  stepDeg: 5, mostDeg: 30, gainMm2: 8, gainShare: 0.35, face: { from: 0.55, upper: 0.45, side: 0.12, counts: 2, rise: 0.5 },
+  sole: { flatMm: 0.3, leastMm2: 60, leastDeg: 2, mostDeg: 40, deepMm: 9, leastDown: 0.5, alike: 0.995 },
+  foot: { lever: 2.4, cellMm: 0.6, sheetMm: 0.6, rise: 0.4, mostMm: 3, clearMm: 0.6, leastMm: 0.4, ringMm: 4, reachMm: 15, spare: 1.03, again: 1.1, tries: 5 },
+} as const;
+
+/**
  * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
  * have. Lead choices: how much stronger a part gets has not been measured.
  */

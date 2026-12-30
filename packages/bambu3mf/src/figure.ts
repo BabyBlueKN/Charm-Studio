@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, tiltDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -18,6 +18,7 @@ import { fanCost, fanFor, fanGap, type Fan } from './fan';
 import { fitEdge, type FitEdge } from './firstLayer';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
+import { tiltFootFor, type TiltFoot } from './tiltFoot';
 import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
 import { safetyOf, type Risk } from './safe';
@@ -192,6 +193,22 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
   return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
 }
 
+const tiltFeet = new WeakMap<object, Map<number, TiltFoot | null>>();
+/** Tilted, it stands on a foot of our own below the face it stands on when it is upright (`tilt_foot`). Not where other support of ours is made already, nor where it lies flat. */
+function footUnder(p: FigurePart, { layerMm, material }: Printed): FigurePart {
+  if (p.own?.tilt_foot !== '1' || p.with?.length || p.beside) return p;
+  const gapMm = fanGap(layerMm, material, fanDefaults), known = tiltFeet.get(p.positions) ?? new Map<number, TiltFoot | null>();
+  tiltFeet.set(p.positions, known);
+  if (!known.has(gapMm)) known.set(gapMm, tiltFootFor(p, gapMm, tiltDefaults, holdDefaults));
+  const foot = known.get(gapMm);
+  // The slicer may support what hangs elsewhere, but nothing over this foot.
+  if (!foot) return p;
+  // No brim by itself, also not from the slicer: the foot is wide, and a brim would stick to the edge of the dress, which is seen.
+  const { brim_type, brim_width } = p.own, own: OwnValues = brim_type || brim_width ? p.own : { ...p.own, brim_type: 'no_brim' };
+  return { ...p, own, with: [unheld({ ...foot.part, name: `${p.name}${FOOT}` })], marks: keptOff(p, foot.held) };
+}
+const FOOT = ', foot', onOwnFoot = (p: FigurePart): boolean => p.own?.tilt_foot === '1' && !!p.with?.some((w) => w.name === `${p.name}${FOOT}`);
+
 /** Worked out once for each painting. */
 const tinies = new WeakMap<object, TinyColour[]>();
 function tinyOf(p: FigurePart): TinyColour[] {
@@ -289,7 +306,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
-  const own = given.map((p) => { const f = filaments[p.filament - 1]; return cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), { layerMm: profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }); }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
+  const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, { part, said } = cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), how); return { part: footUnder(part, how), said }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {
@@ -337,7 +354,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const chosen = { ...planned.plan, objects: planned.plan.objects.map((o) => ({ ...o, settings: { ...o.settings, ...sampleOf.get(o.id) } })) };
   const planWithTouch = touching ? { ...chosen, globalSettings: { ...chosen.globalSettings, ...forced }, objects: chosen.objects.map((o) => ({ ...o, settings: without(o.settings), ranges: o.ranges.map((r) => ({ ...r, settings: without(r.settings) })) })) } : chosen;
   // The first layer of what stands on little is not drawn in: every bit of it holds.
-  const onLittle = new Set(boxes.flatMap(({ id }, i) => { const p = parts[i]!, chosen = { ...way.own, ...p.own } as Values; return !test && chosen.brim_type !== 'no_brim' && chosen.elefant_foot_compensation === undefined && (p.small || smallFoot(standOf(p), smallBrimDefaults)) ? [id] : []; })), plan = { ...planWithTouch, objects: planWithTouch.objects.map((o) => (onLittle.has(o.id) ? { ...o, settings: { ...o.settings, elefant_foot_compensation: '0' } } : o)) };
+  const onLittle = new Set(boxes.flatMap(({ id }, i) => { const p = parts[i]!, chosen = { ...way.own, ...p.own } as Values; return !test && (chosen.brim_type !== 'no_brim' || onOwnFoot(p)) && chosen.elefant_foot_compensation === undefined && (p.small || smallFoot(standOf(p), smallBrimDefaults)) ? [id] : []; })), plan = { ...planWithTouch, objects: planWithTouch.objects.map((o) => (onLittle.has(o.id) ? { ...o, settings: { ...o.settings, elefant_foot_compensation: '0' } } : o)) };
 
   // On a plate with a prime tower all parts need the same layers: there they stay even.
   const several = usedBy.filter((u) => u.length > 1).length, may = (i: number): boolean => !even.has(i) && (!!inTurn || !!apart || usedBy[i]!.length === 1 || several === 1), shaped = new Map<number, ShapeLayers & { slopes?: Slopes }>();

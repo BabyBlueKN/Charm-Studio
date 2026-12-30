@@ -2,12 +2,13 @@
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Lying, Position } from '../export/position';
+import type { TiltLayers, TiltOffer } from '../export/tilted';
 import { askModel, downOf, laidByHand, LANES, setPartsDown, useModel, waysNow, type ModelState } from '../split/model';
 import type { PositionApi } from './position.worker';
 
 type Vec3 = [number, number, number];
 /** What was done with a part. `turned`: laid otherwise than before. `was`: how it stood before. `cleaner`: then it would come out much cleaner, with support of ours. */
-export interface LaidPart { key: string; turned: boolean; cleaner: boolean; was: Lying; lies: Lying }
+export interface LaidPart { key: string; turned: boolean; cleaner: boolean; was: Lying; lies: Lying; /** Tilted, less of it would hang. `on`: so it lies now. */ tilt?: TiltOffer & { on: boolean } }
 interface LayAll {
   busy: { done: number; all: number } | null;
   /** Of the parts as they were laid then: another way or another cut, and it is no longer true. */
@@ -27,18 +28,27 @@ export function layBack(key: string): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, turned: false, cleaner: false, lies: p.was } : p)) } });
 }
 
+/** A figure tilted as it was offered, or upright again. Its foot is a choice for that part (`tilt_foot`), which the page keeps. */
+export function tiltIt(key: string, on: boolean): void {
+  const said = saidNow(useLayAll.getState(), useModel.getState()), part = said?.parts.find((p) => p.key === key);
+  if (!said || !part?.tilt) return;
+  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down });
+  const { now, lay } = useModel.getState();
+  useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
+}
+
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
 export function stopLaying(): void { run++; end(); useLayAll.setState({ busy: null }); }
 
-/** `keys`: only these. `also`: those that were laid by hand too. False: it was stopped, or something else was changed meanwhile. */
-export async function layAll({ keys, whole, also = false }: { keys: readonly string[]; whole: boolean; also?: boolean }): Promise<boolean> {
+/** `keys`: only these. `also`: those that were laid by hand too. `tilting`: the layers of a whole figure, for which a tilt is looked for as well. False: it was stopped, or something else was changed meanwhile. */
+export async function layAll({ keys, whole, also = false, tilting = null }: { keys: readonly string[]; whole: boolean; also?: boolean; tilting?: TiltLayers | null }): Promise<boolean> {
   stopLaying();
   const s = useModel.getState(), mine = ++run, still = (): boolean => { const n = useModel.getState(); return mine === run && n.now === s.now && n.lay === s.lay; };
   // A part that was clicked is asked for by name.
   const byHand = whole && !also ? keys.filter((k) => laidByHand(s.lay, k)) : [], sizeOf = (k: string): number => s.now.parts.find((p) => p.key === k)?.shape.indices.length ?? 0;
   // The largest first, as it takes longest.
-  const todo = keys.filter((k) => !byHand.includes(k)).sort((a, b) => sizeOf(b) - sizeOf(a)), all = todo.length, found = new Map<string, Position>(), ways = waysNow(s);
+  const todo = keys.filter((k) => !byHand.includes(k)).sort((a, b) => sizeOf(b) - sizeOf(a)), all = todo.length, found = new Map<string, Position & { tilt?: TiltOffer | null }>(), ways = waysNow(s);
   useLayAll.setState({ busy: { done: 0, all }, said: null, problem: null });
   try {
     await Promise.all(Array.from({ length: Math.min(LANES, all) }, async () => {
@@ -48,7 +58,7 @@ export async function layAll({ keys, whole, also = false }: { keys: readonly str
       for (let key = todo.shift(); key !== undefined && still(); key = todo.shift()) {
         const part = await askModel((a) => a.laidPart(key!, !!s.joined)), known = ways?.parts[key]?.best.down, now = downOf(s, key).down ?? [0, 0, -1];
         if (!still()) return;
-        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : []), broken]));
+        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting), broken]));
         if (still()) useLayAll.setState({ busy: { done: found.size, all } });
       }
     }));
@@ -57,7 +67,7 @@ export async function layAll({ keys, whole, also = false }: { keys: readonly str
     const turned = Object.fromEntries([...found].flatMap(([k, p]) => (p.turned ? [[k, p.best.down] as const] : [])));
     if (Object.keys(turned).length) setPartsDown(turned, true);
     const n = useModel.getState();
-    useLayAll.setState({ busy: null, said: { now: n.now, lay: n.lay, byHand, whole, parts: keys.flatMap((key) => { const p = found.get(key); return p ? [{ key, turned: p.turned, cleaner: p.cleaner, was: p.now, lies: p.best }] : []; }) } });
+    useLayAll.setState({ busy: null, said: { now: n.now, lay: n.lay, byHand, whole, parts: keys.flatMap((key) => { const p = found.get(key); return p ? [{ key, turned: p.turned, cleaner: p.cleaner, was: p.now, lies: p.best, ...(p.tilt && { tilt: { ...p.tilt, on: false } }) }] : []; }) } });
     return true;
   } catch (e) {
     if (mine !== run) return false;
