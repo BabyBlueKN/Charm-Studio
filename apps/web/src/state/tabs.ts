@@ -325,6 +325,8 @@ export const unkept = (): { project: Project; link: KeptLink | null }[] => [...p
 
 /** The steps for Undo and Redo of a tab, also while it is set aside. */
 export const stepsOfTab = (key: number): Pick<ParkedDocument, 'undo' | 'redo'> | null => { const p = parked.get(key); return key === useTabs.getState().active ? docStore.steps() : p && !('designId' in p) ? p.doc : null; };
+/** The design of a tab with its steps, as it can be put back. */
+export const docOfTab = (key: number): ParkedDocument | null => { const p = parked.get(key); return key === useTabs.getState().active ? docStore.park() : p && !('designId' in p) ? p.doc : null; };
 /** The designs of all tabs that are in memory. */
 export const openProjects = (): Project[] => [docStore.project, ...[...parked.values()].flatMap((p) => ('designId' in p ? [] : [p.doc.project]))];
 

@@ -4,11 +4,12 @@
  * measured when the connector is made (`pegParts`), which has the last word.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
-import { centreOf, cosOf, leaned, meshOf, pinSolids, placeOf, plugIn, plugSolids, taperSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
+import { centreOf, cosOf, evenSolids, highestLeaning, leaned, meshOf, pinSolids, placeOf, plugIn, plugSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
 import type { Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { acrossOf, axisOf, placeFrom, sideOf, type Tilt } from './jointFace';
-import { postHole, postSolid, turnOf, type PegJoint, type PegSizes, type Post } from './pegs';
+import { nextDrill } from './roundPin';
+import { drillSolids, halfOutline, halfSolids, postHole, postSolid, turnOf, type PegJoint, type PegSizes, type Post } from './pegs';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
@@ -23,7 +24,7 @@ const widened = (tilt: Tilt | undefined) => ([x, y]: readonly [number, number]):
 /** All the numbers of a connector. `lineDeg`: which way two pins stand from each other, from right toward up. */
 export type JoinAsk = Placed & (
   | { kind: 'none' }
-  | { kind: 'peg'; widthMm: number; lengthMm: number; gapMm: number; turnDeg: number; /** Not square, as in splits from before. */ round?: boolean; /** A loose one, as long into both parts. */ loose?: boolean; /** Where more of them are, in splits that have several in a joint: then none is moved. */ also?: [number, number][] }
+  | { kind: 'peg'; widthMm: number; lengthMm: number; gapMm: number; turnDeg: number; /** Not square, as in splits from before. */ round?: boolean; /** Half round. */ half?: boolean; /** A loose one, as long into both parts. */ loose?: boolean; /** A round pin in a hole of a drill size, which `widthMm` is: `gapMm` is off the pin, not on to the hole. */ drill?: boolean; /** One that the part turns on. */ pivot?: boolean; /** Where more of them are, in splits that have several in a joint: then none is moved. */ also?: [number, number][] }
   | { kind: 'pin'; widthMm: number; lengthMm: number; gapMm: number; count: 1 | 2; betweenMm: number; lineDeg: number }
   | { kind: 'taper'; shape: TaperShape }
 );
@@ -103,12 +104,17 @@ function foot(ask: JoinAsk, all: CrossSection, see: Seen, sizes: PegSizes, engin
   const wide = widened(tiltOf(ask)), rounded = (c: readonly [number, number]): [number, number][] => turned(round([0, 0], ask.widthMm / 2).map(wide).map(([x, y]) => see.flat([c[0] + x, c[1] + y])));
   if (ask.kind === 'pin') return keep(new engine.CrossSection((ask.count === 2 ? [-0.5, 0.5] : [0]).map((s) => rounded(offLine(ask.at, ask.betweenMm, ask.lineDeg, s)))));
   if (ask.round) return keep(new engine.CrossSection([rounded(ask.at)]));
+  if (ask.half) {
+    // Up on the face may be to the left or to the right of the way along it: the arc is on the side `shaped` has it on.
+    const a = (ask.turnDeg * Math.PI) / 180, hand = Math.sign(see.r[0] * see.u[1] - see.r[1] * see.u[0]);
+    return keep(new engine.CrossSection([turned(halfOutline(ask.widthMm).map(([x, y]) => wide([x * Math.cos(a) - hand * y * Math.sin(a), x * Math.sin(a) + hand * y * Math.cos(a)])).map(([x, y]) => see.flat([ask.at[0] + x, ask.at[1] + y])))]));
+  }
   const h = ask.widthMm / 2, c = h - sizes.edge * ask.widthMm, t = (ask.turnDeg * Math.PI) / 180;
   return keep(new engine.CrossSection([turned(([[h, c], [c, h], [-c, h], [-h, c], [-h, -c], [-c, -h], [c, -h], [h, -c]] as const).map(([x, y]) => wide([x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)])).map(([x, y]) => see.flat([ask.at[0] + x, ask.at[1] + y])))]));
 }
 const gapOf = (ask: JoinAsk): number => (ask.kind === 'none' ? 0 : ask.kind === 'taper' ? ask.shape.gapMm : ask.gapMm);
 /** What stays free round it: the gap, the wider mouth of its hole, and a wall. */
-const roomOf = (ask: JoinAsk, s: PegSizes): number => gapOf(ask) + (ask.kind === 'taper' ? (s.taper?.wallMm ?? s.wallMm) - 0.05 : s.mouthMm + (ask.kind === 'pin' ? (s.pin?.wallMm ?? s.wallMm) : s.wallMm));
+const roomOf = (ask: JoinAsk, s: PegSizes): number => ask.kind === 'peg' && ask.drill && s.loose?.round ? ask.pivot ? s.loose.round.pivot.wallMm : s.loose.wallMm + (nextDrill(ask.widthMm, s.loose.round) - ask.widthMm) / 2 : gapOf(ask) + (ask.kind === 'taper' ? (s.taper?.wallMm ?? s.wallMm) - 0.05 : s.mouthMm + (ask.kind === 'pin' ? (s.pin?.wallMm ?? s.wallMm) : s.wallMm));
 
 /** Whether it lies in the outline with this much room round it. Round pins are simply drawn wider by it. */
 function free(ask: JoinAsk, room: number, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): boolean {
@@ -129,7 +135,8 @@ function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: See
   const smaller = function* (): Generator<JoinAsk> {
     yield ask;
     if (ask.kind === 'taper') for (let s = ask.shape.coverShare - 0.02; s > 0.05; s -= 0.02) yield { ...ask, shape: { ...ask.shape, coverShare: s } };
-    if (ask.kind === 'peg') for (let w = ask.widthMm - 0.5; w >= 1; w -= 0.5) yield { ...ask, widthMm: w };
+    if (ask.kind === 'peg' && ask.drill && sizes.loose?.round) for (const w of [...sizes.loose.round.drillsMm].reverse()) { if (w < ask.widthMm - 1e-6) yield { ...ask, widthMm: w }; }
+    else if (ask.kind === 'peg') for (let w = ask.widthMm - 0.5; w >= 1; w -= 0.5) yield { ...ask, widthMm: w };
     if (ask.kind === 'pin') {
       if (ask.count === 2) for (let d = ask.betweenMm - 0.5; d > ask.widthMm + 1; d -= 0.5) yield { ...ask, betweenMm: d };
       for (let w = ask.widthMm - 0.5; w >= 1; w -= 0.5) yield { ...ask, widthMm: w, betweenMm: Math.min(ask.betweenMm, 3 * w) };
@@ -147,16 +154,25 @@ function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: See
   return { got: ask, stopped: false, fits: false };
 }
 
+/** A taper no higher than its walls let it be before they meet. */
+function noSharper(made: ReturnType<typeof within>, face: JoinFace, apartMm: number, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): ReturnType<typeof within> {
+  const { got } = made, f = got.kind === 'taper' && sizes.taper && foot(got, all, see, sizes, engine, keep);
+  if (got.kind !== 'taper' || !f) return made;
+  const { shape } = got, most = highestLeaning(f, face, shape.taperDeg, apartMm, tiltOf(got), sizes.taper!, keep), heightMm = Math.min(shape.heightMm, most);
+  // Too low for a taper: seen as asked for all the same, as what has no room is.
+  return heightMm < Math.min(shape.heightMm, sizes.taper!.leastHighMm) ? { ...made, fits: false } : { ...made, got: { ...got, shape: { ...shape, heightMm } } };
+}
+
 /** The connector with these numbers, for the view. `apartMm`: how far the two faces lie apart. */
 export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: PegSizes, apartMm: number, known: JoinAsk | null = null): JoinShown {
   return withSolids((own) => withSections((keep) => {
-    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped, fits } = within(ask, known, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
+    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped, fits } = noSharper(within(ask, known, all, see, given, engine, keep), face, apartMm, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
     const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped, fits, reach: got.kind === 'none' ? null : reachFrom(see.solid(see.flat(got.kind === 'pin' && got.count === 2 ? offLine(got.at, got.betweenMm, got.lineDeg, -0.5) : got.at)), face.way, got, apartMm) });
     const tilt = tiltOf(got), far = apartMm / cosOf(tilt);
     if (got.kind === 'taper') {
       const f = foot(got, all, see, sizes, engine, keep);
-      if (f && tilt) { const s = plugSolids(own, f, face, got.shape, apartMm, given.endGapMm, given.taper!.wallMm, tilt, keep); return shown(meshOf(s.add), cut(s.hole)); }
-      const s = f && taperSolids(own, f, got.shape, apartMm, given.endGapMm, keep);
+      if (f && tilt) { const s = plugSolids(engine, own, f, face, got.shape, apartMm, given.endGapMm, given.taper!, tilt, true, keep); return shown(meshOf(s.add), cut(s.hole)); }
+      const s = f && evenSolids(engine, own, f, got.shape, apartMm, given.endGapMm, given.taper!, keep);
       return s ? shown(meshOf(own(s.add.transform(back))), cut(own(s.hole.transform(back)))) : shown(null, null);
     }
     if (got.kind === 'pin' && sizes.pin) {
@@ -173,10 +189,12 @@ export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: Pe
         return shown(meshOf(own(engine.Manifold.union(list.map((s) => s.add)))), got.loose ? meshOf(hole) : cut(hole));
       };
       const p: Omit<Post, 'at'> = { on: 0, into: 1, way: face.way, side, widthMm: got.widthMm, lengthMm: got.lengthMm, apartMm: far, pointed: true };
+      if (got.drill && sizes.loose?.round) return many((at) => drillSolids(engine, own, { at: along(at, face.way, far / 2), way: face.way, side, widthMm: got.widthMm, lengthMm: 2 * got.lengthMm + far, roomMm: got.gapMm, ...(far && { apartMm: far }) }, sizes));
       if (got.round) {
         const pin = { ...sizes.pin!, tipMm: 0.1 * got.widthMm, rootMm: got.loose ? got.lengthMm : sizes.pin!.rootMm };
         return many((at) => pinSolids(engine, own, { ...p, at }, pin, sizes));
       }
+      if (got.half) return many((at) => halfSolids(engine, own, { at: along(at, face.way, far / 2), way: face.way, side, widthMm: got.widthMm, lengthMm: 2 * got.lengthMm + far, ...(far && { apartMm: far }) }, sizes));
       return many((at) => ({ add: own(postSolid(engine, { ...p, at }, got.loose ? got.lengthMm : (sizes.post?.rootMm ?? 0), sizes.edge)), hole: own(postHole(engine, { ...p, at }, sizes)) }));
     }
     return shown(null, null);
@@ -184,7 +202,7 @@ export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: Pe
 }
 
 /** About what a connector gets by itself on a cut that is not made yet, for the sliders to start from. Worked out exactly with the cut. */
-export function joinStart(engine: Engine, face: JoinFace, kind: 'peg' | 'pin' | 'taper' | 'none', sizes: PegSizes): JoinAsk {
+export function joinStart(engine: Engine, face: JoinFace, kind: 'peg' | 'pin' | 'taper' | 'dowel' | 'none', sizes: PegSizes): JoinAsk {
   return withSections((keep): JoinAsk => {
     const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), at: [number, number] = [0, 0], points = face.outline.flat().map(see.back), wide = (deg: number): number => { const t = (deg * Math.PI) / 180, on = points.map(([x, y]) => x * Math.cos(t) + y * Math.sin(t)); return Math.max(...on) - Math.min(...on); };
     const fit = (ask: JoinAsk): JoinAsk => within(ask, null, all, see, sizes, engine, keep).got, degs = Array.from({ length: 18 }, (_, i) => -90 + 10 * i), long = degs.reduce((m, d) => (wide(d) > wide(m) + 1e-6 ? d : m));
@@ -201,6 +219,10 @@ export function joinStart(engine: Engine, face: JoinFace, kind: 'peg' | 'pin' | 
         if (free(ask, roomOf(ask, sizes), all, see, sizes, engine, keep)) return ask;
       }
       return fit(one(widthsMm[0]!));
+    }
+    if (kind === 'dowel' && sizes.loose?.round) {
+      const R = sizes.loose.round, got = fit({ kind: 'peg', round: true, loose: true, drill: true, widthMm: R.ownMm[0]!, lengthMm: R.leastDeepMm, gapMm: R.fit.roomMm, turnDeg: 0, at });
+      return got.kind === 'peg' ? { ...got, lengthMm: Math.min(R.mostDeepMm, R.deep[0]! * got.widthMm) } : got;
     }
     if (kind === 'peg' && sizes.plain) {
       const widthMm = Math.max(sizes.big?.leastMm ?? 3, Math.min(sizes.plain.mostMm, Math.floor(2 * sizes.plain.share * Math.min(...degs.map(wide))) / 2)), turn = long - 90 * Math.round(long / 90), got = fit({ kind, widthMm, lengthMm: widthMm, gapMm: sizes.gapMm, turnDeg: turn, at });
@@ -255,7 +277,7 @@ function straightMade({ parts: [a, b], centre, pegs, posts, pins, taper, gapMm }
   const also = (list: readonly { at: Vec3; way: Vec3 }[]) => (list.length > 1 ? { also: list.slice(1).map((p) => placeFrom(centre, p.at, p.way)) } : {});
   const gap = gapMm ?? given.gapMm, post = posts?.[0], peg = pegs[0], pin = pins?.[0], second = pins?.[1];
   if (post) return { on: post.on, into: post.into, way: post.way, apartMm: post.apartMm, ask: { kind: 'peg', widthMm: post.widthMm, lengthMm: post.lengthMm, gapMm: gap, turnDeg: turnOf(post.side, post.way), at: placeFrom(centre, post.at, post.way), ...also(posts!) } };
-  if (peg) return { on: a, into: b, way: peg.way, apartMm: peg.apartMm ?? 0, ask: { kind: 'peg', loose: true, ...(peg.shape && peg.shape !== 'square' && { round: true }), widthMm: peg.widthMm, lengthMm: (peg.lengthMm - (peg.apartMm ?? 0)) / 2, gapMm: gap, turnDeg: turnOf(peg.side, peg.way), at: placeFrom(centre, peg.at, peg.way), ...also(pegs) } };
+  if (peg) return { on: a, into: b, way: peg.way, apartMm: peg.apartMm ?? 0, ask: { kind: 'peg', loose: true, ...(peg.shape === 'half' ? { half: true } : peg.shape && peg.shape !== 'square' && { round: true }), ...(peg.drill && { drill: true }), ...(peg.pivot && { pivot: true }), widthMm: peg.widthMm, lengthMm: (peg.lengthMm - (peg.apartMm ?? 0)) / 2, gapMm: peg.roomMm ?? gap, turnDeg: turnOf(peg.side, peg.way), at: placeFrom(centre, peg.at, peg.way), ...also(pegs) } };
   if (pin) {
     const p = placeFrom(centre, pin.at, pin.way), q = second ? placeFrom(centre, second.at, pin.way) : p, d: [number, number] = [q[0] - p[0], q[1] - p[1]];
     return { on: pin.on, into: pin.into, way: pin.way, apartMm: pin.apartMm, ask: { kind: 'pin', widthMm: pin.widthMm, lengthMm: pin.lengthMm, gapMm: gap, count: second ? 2 : 1, betweenMm: Math.hypot(...d), lineDeg: (Math.atan2(d[1], d[0]) * 180) / Math.PI, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] } };

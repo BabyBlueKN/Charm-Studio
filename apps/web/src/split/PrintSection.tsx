@@ -87,9 +87,14 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   );
 }
 
+/** A back that leans, for a part that lies flat by itself (owner, 2026-12-27). */
+export const SlantChoice = ({ on, disabled, testId, onChange }: { on: boolean; disabled: boolean; testId: string; onChange: (on: boolean) => void }) => (
+  <label className="check"><input type="checkbox" checked={on} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.checked)} /> Slanted back: smoother front, takes longer
+    <HelpMark what="a slanted back">The part then prints tilted, so fewer layer steps show on its front. Where it would need support that way, its back stays flat. Not print-tested yet.</HelpMark></label>
+);
 function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoice['all']; blocked: boolean; onCut: () => Promise<void> }) {
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
-  const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
+  const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' || kind === 'filament' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
   const usual = useModel((m) => m.pegs.gapMm), boxes = usePlanSizes((p) => p.boxes);
   // What is not worth it on its own stands under one line, opened when one of it is taken (CX-68).
   const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);
@@ -134,6 +139,12 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
           {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={held} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
           {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap of={i} kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
             : planJoin(item, all) === 'peg' && <TestGap of={i} kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
+          {plugged(item) && !plan.plug && (
+            <details className="more-options">
+              <summary data-testid="plan-more">More options</summary>
+              <SlantChoice on={!!item.slant} disabled={held} testId="plan-slant" onChange={(slant) => setPlanItem(i, { slant })} />
+            </details>
+          )}
           {seamOf(item) && (
             <details className="more-options">
               <summary data-testid="plan-more">More options</summary>
@@ -165,7 +176,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       {items.some(plugged) && (
         <details className="more-options">
           <summary data-testid="plan-plug-more">Eyes and mouths</summary>
-          <p className="hint" data-testid="plan-plug-hint">They get a rounded taper, glued into the body. <HelpMark name="What if there is less room?">Where there is less room, the taper gets wider or shorter.</HelpMark></p>
+          <p className="hint" data-testid="plan-plug-hint">{plan.plug ? 'They get a rounded taper, glued into the body.' : 'They get a deep flat back to print on.'} <HelpMark name="What do these change?">With a width or depth of your own they get a rounded taper instead of the flat back. Where there is less room, it gets wider or shorter.</HelpMark></p>
           <NumberField label="Taper width" description="Compared with the eye or mouth it belongs to." value={Math.round(100 * (plan.plug?.share ?? splitterDefaults.inlayPlug.shares[0]!))} min={100 * PLUG_SHARE[0]} max={100 * PLUG_SHARE[1]} step={5} unit="%" integer disabled={blocked} testId="plan-plug-width" onCommit={(v) => setPlanPlug({ share: v / 100 })} />
           <NumberField label="Taper depth" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>

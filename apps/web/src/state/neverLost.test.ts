@@ -1114,6 +1114,42 @@ describe('the rules of the random orders', () => {
   });
 });
 
+describe('a page that is hidden and then thrown away without another word', () => {
+  for (const room of ['with room', 'with a full database'] as const) it(`has the change of a moment before, ${room}`, async () => {
+    const phone = device(true);
+    let w = await open(phone);
+    change(w);
+    await pass(1500);
+    phone.full = room !== 'with room';
+    resize(w);
+    await pass(200); // the autosave has not come yet
+    const last = on(w);
+    as(w, () => w.code.start.hidePage());
+    end(w);
+    phone.full = false;
+    w = await open(phone, w.session);
+    expect(on(w)).toBe(last);
+    await pass(8000);
+    expect(await stored(phone)).toContain(last);
+    expect([...phone.box.m.keys()].filter((k) => k.startsWith('web-cad:last:'))).toEqual([]);
+  });
+  it('is stored with what a store of its own still wrote into the design', async () => {
+    const phone = device(true);
+    let w = await open(phone);
+    const { flushes } = await as(w, () => import('./outstanding'));
+    flushes.push(() => { throw Error('one that fails does not stop the others'); }, () => change(w));
+    const says = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    as(w, () => w.code.start.hidePage());
+    const last = on(w);
+    expect(last).not.toBe('');
+    expect(says).toHaveBeenCalledTimes(1);
+    says.mockRestore();
+    end(w);
+    w = await open(phone, w.session);
+    expect(on(w)).toBe(last);
+  });
+});
+
 describe('any order of steps', () => {
   // Every page loads the whole app and is not freed until the end: about 20 MB for an order. FIRST_ORDER and ORDERS try others.
   const FIRST = Number(process.env.FIRST_ORDER ?? 0), ORDERS = Number(process.env.ORDERS ?? 60), STEPS = 16;
@@ -1152,7 +1188,10 @@ describe('any order of steps', () => {
           ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')], ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')],
           ['wait and crash', async () => { await pass(1500); await again(w, 'crash'); }],
           ['close', () => close(w, roll(2) ? 'closed' : 'dropped')],
+          ['hide', () => as(w, () => w.code.start.hidePage())],
         ];
+        // A phone throws a hidden page away without another word. With no room anywhere it cannot be told in time.
+        if (!d.boxFull) steps.push(['hide and be thrown away', async () => { alter(w); as(w, () => w.code.start.hidePage()); if (roll(2)) await pass(0); await again(w, 'crash'); }]);
         if (tabs.length > 1) steps.push(['other tab', async () => {
           const key = tabs.find((t) => t.key !== active)!.key, was = w.seen.get(key);
           await done(as(w, () => w.code.tabs.showTab(key)));

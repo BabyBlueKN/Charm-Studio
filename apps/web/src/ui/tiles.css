@@ -182,10 +182,6 @@
   .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }
   .with-tiles .viewport > .six-views { display: none; }
   .with-tiles .print-choices { padding-left: var(--sp-2); }
-  /* The button to the phone page has a row of its own, above the line at the bottom: floating, it would cover the main button. */
-  .app.app.with-tiles:not(.tab-print):has(> .to-phone) { --status-h: 78px; }
-  .with-tiles:not(.tab-print):has(> .to-phone) > .statusbar { align-items: flex-end; padding-bottom: 5px; }
-  .with-tiles:not(.tab-print) > .to-phone { bottom: 30px; box-shadow: none; }
   /* What is being worked on stands under "Ask AI", beside the cube. */
   .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { top: 56px; }
   /* Nothing slides sideways when a control at the edge is reached. */
@@ -226,6 +222,11 @@
 .edit-view { display: flex; align-items: center; align-self: center; gap: 2px; flex: none; margin-left: auto; --ctl-h: 28px; }
 .edit-view .tb-btn { min-height: 0; height: 28px; }
 .edit-view .view-switch { margin: 0 var(--sp-2) 0 0; }
+/* On a phone signs in place of the words: the open designs need the room. */
+@media (max-width: 640px) {
+  .edit-view :is(.view-switch button, .view-create) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .edit-view :is(.view-switch button, .btn.view-create) { padding-inline: 8px; }
+}
 /* For a cookie: Create, then the views, which end the row. */
 .edit-view .btn.view-create { min-height: 28px; height: 28px; padding-block: 0; }
 .edit-view .view-create + .view-switch { margin: 0 0 0 var(--sp-2); }
@@ -251,8 +252,4 @@
   .print-place .print-top { flex-wrap: nowrap; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
   .print-place .print-from { max-width: 9em; }
   .print-place .plate-list { flex-wrap: nowrap; overflow: auto hidden; }
-  /* The button back to the phone layout has a row of its own below: floating, it would cover what scrolls there. */
-  .app:has(> .to-phone) > .print-place { padding-bottom: 48px; background: var(--panel); }
-  .app > .print-place ~ .to-phone { position: relative; bottom: auto; left: auto; z-index: 11; grid-area: 4 / 1 / 5 / -1; align-self: end; justify-self: center; margin-bottom: 2px; box-shadow: none; transform: none; }
-  .with-tiles > .print-place ~ .to-phone { grid-column: 2 / -1; }
 }

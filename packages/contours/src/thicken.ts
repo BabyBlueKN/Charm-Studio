@@ -73,6 +73,8 @@ export interface ThickenResult {
 
 /** Margin by which protected space retreats from a detail's own edge, so growth and edge overlap (no hairline slivers). */
 const SEAM = 0.001;
+/** A pocket under one printed line is filled whatever the least gap is: a wall is two lines wide (mm). */
+const LINE = contourDefaults.minFeatureWidthMm / 2;
 /**
  * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
  * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
@@ -156,7 +158,7 @@ function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: num
 }
 
 /** Grow repeatedly by `step` from `seedsOf(R)`, never merging details, until there is nothing left to grow or no progress. */
-function growLoop(a: Region[], step: number, gap: number, maxIter: number, seedsOf: (r: Region[], prev: Region[] | null) => Region[], orig: Region[] = a, farSide = false): { r: Region[]; iterations: number; blocked: boolean; pockets: number } {
+function growLoop(a: Region[], step: number, gap: number, maxIter: number, seedsOf: (r: Region[], prev: Region[] | null) => Region[], orig: Region[] = a, farSide = false, w = 0): { r: Region[]; iterations: number; blocked: boolean; pockets: number } {
   let r = a;
   let k = 0;
   let pockets = 0;
@@ -178,7 +180,7 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
     let next = dropSlivers(union(r, simplify(growth, 0.002)), r);
     // Pockets sealed off by growth are filled at the end anyway (see thicken); filling them as they
     // appear keeps their outlines out of every later step (a script word seals off dozens).
-    const sealed = sealedPockets(next, orig, gap);
+    const sealed = sealedPockets(next, orig, gap, w);
     if (sealed.length) {
       next = union(next, offset(sealed, 0.001));
       pockets += sealed.length;
@@ -293,7 +295,7 @@ function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], b
   }
   next = dropSlivers(next, r);
   if (next.length < r.length) return { r, grew: false, pockets: 0 }; // two details met (numerical corner case): keep the drawing
-  const sealed = sealedPockets(next, orig, gap);
+  const sealed = sealedPockets(next, orig, gap, w);
   if (sealed.length) next = union(next, offset(sealed, 0.001));
   return { r: next, grew: totalArea(next) - totalArea(r) > 1e-6, pockets: sealed.length };
 }
@@ -332,10 +334,37 @@ function closesHole(r: Region[], f: Region): boolean {
 }
 
 /**
- * The hairline pockets that growth sealed off: new holes with no room of `gap` anywhere. A new hole with
- * room in it stays open. An O drawn as a loop with a small slit is closed by growth, and must not become a blot.
+ * The pockets that growth sealed off: new holes without room for full lines round them and `gap` between those.
+ * A new hole with that room stays open. An O drawn as a loop with a small slit is closed by growth, and must not become a blot.
  */
-const sealedPockets = (r: Region[], a: Region[], gap: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -Math.max(gap, SEAM) / 2, FIND_TOL).length);
+const sealedPockets = (r: Region[], a: Region[], gap: number, w: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -w - Math.max(gap, LINE) / 2, FIND_TOL).length);
+
+/**
+ * The lines round a new hole that stays open get the least width too: where growth closed a slit, the bridge over it
+ * is as thin as the last step made it. They grow into the hole while room of `gap` stays in it and to what lies in it.
+ * When that is not enough and only a full hole makes them wide enough, it is filled, but never over a part of the drawing.
+ */
+function firmHoles(r: Region[], a: Region[], w: number, gap: number, step: number, thinOf: typeof thinLines): Region[] {
+  for (const h of extraHoles(r, a)) {
+    // Only what goes round the hole: a thin line that lies in it is not the bridge.
+    const round = difference(offset([h], w), [h]), wide = [box(pad(bb(h), 3 * w + 1))], within = touching(r, offset([h], -FIND_TOL), 1e-9).filter((g) => totalArea(difference([{ outer: g.outer, holes: [] }], [h])) < 1e-9);
+    const thin = (x: Region[]): boolean => touching(thinOf(intersection(x, wide), w, FIND_TOL), round, 1e-9).length > 0;
+    if (!thin(r)) continue;
+    let made: Region[] | null = null;
+    for (let d = step; d <= w && offset([h], -d - Math.max(gap, LINE) / 2, FIND_TOL).length; d += step) {
+      const grown = difference([h], offset([h], -d, FIND_TOL));
+      if (within.length && totalArea(intersection(offset(grown, Math.max(gap, SEAM)), within)) > 1e-9) break;
+      const next = union(r, offset(grown, 0.001));
+      if (!thin(next)) { made = next; break; }
+    }
+    if (!made && !within.length) {
+      const full = union(r, offset([h], 0.001));
+      if (!thin(full)) made = full;
+    }
+    if (made) r = made;
+  }
+  return r;
+}
 
 /** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
 function extraHoles(r: Region[], a: Region[]): Region[] {
@@ -671,7 +700,7 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
   if (extra > 0) {
     const steps = Math.ceil(extra / step);
     const s = extra / steps;
-    const res = growLoop(r, s, o.minGapMm, steps, (x) => x, a);
+    const res = growLoop(r, s, o.minGapMm, steps, (x) => x, a, false, w);
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
@@ -690,7 +719,7 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
   }
   if (w > 0) {
     const maxIter = Math.ceil(w / (2 * step)) + 4;
-    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm, thinOf) : thinOf(x, w, FIND_TOL)), a, !!o.fair);
+    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm, thinOf) : thinOf(x, w, FIND_TOL)), a, !!o.fair, w);
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
@@ -743,12 +772,12 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
     }
   }
   // Growth that seals off a hairline pocket (a corner of a counter, or a narrow notch) creates an extra hole
-  // narrower than the minimum gap; those pockets are filled and reported.
+  // too small for full lines and the minimum gap; those pockets are filled and reported.
   if (r !== a) {
-    const extra = sealedPockets(r, a, o.minGapMm);
+    const extra = sealedPockets(r, a, o.minGapMm, w);
     if (extra.length) r = union(r, offset(extra, 0.001));
     const n = extra.length + pockets;
-    if (n) issues.push({ severity: 'info', code: 'thicken-pockets', message: `${n} hairline pocket${n === 1 ? '' : 's'} sealed off by thickening ${n === 1 ? 'was' : 'were'} filled (each narrower than the ${fmt(o.minGapMm)} mm minimum gap).` });
+    if (n) issues.push({ severity: 'info', code: 'thicken-pockets', message: `${n} hairline pocket${n === 1 ? '' : 's'} sealed off by thickening ${n === 1 ? 'was' : 'were'} filled (each without room for full lines and the ${fmt(o.minGapMm)} mm minimum gap).` });
   }
   if (r !== a) r = separateTouches(r, a);
   if (r !== a && o.fair) {
@@ -758,6 +787,8 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
     const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
     r = withoutFolds(withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare));
   }
+
+  if (r !== a && w > 0) r = firmHoles(r, a, w, o.minGapMm, step, thinOf);
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
   let lost = difference(a, r);

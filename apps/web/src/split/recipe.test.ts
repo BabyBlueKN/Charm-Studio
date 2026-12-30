@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
+import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -205,6 +205,8 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, shape: 'round', joints: { [jointKey('0.2', '0.1')]: { shape: 'd', widthMm: 8, depthMm: 5 }, '0.1|0.3': { mode: 'off' } } } };
   expect(jointKey('0.2', '0.1')).toBe('0.1|0.2');
   expect(readRecipe(structuredClone(r))).toEqual(r);
+  // Every shape there ever was is still read; the half round one came last.
+  for (const shape of PEG_SHAPES) { const of = { ...r, pegs: { ...r.pegs, layout: PEG_LAYOUT, shape, joints: { '0.1|0.2': { mode: 'on', shape, count: 2 } } } }; expect(readRecipe(structuredClone(of))).toEqual(of); }
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });
 
@@ -393,6 +395,12 @@ it('keeps only the connector sizes a divide names, each of its own kind, and rea
 
 // Lead review of CX-37, finding 2: a version that keeps only `on` and `gapMm` of the pegs would drop what was chosen by hand and lay the
 // pegs out otherwise without a word. Such a recipe is version 2, which that version refuses; one without a layout is laid out as before.
+// Joining two branches put this wrong once without a clash (2026-12-29): splits kept with layouts 12 to 14 would not have opened.
+it('opens a split kept with any peg layout there ever was, all but 9 and 10', () => {
+  expect(NO_LAYOUTS).toEqual([9, 10]);
+  const kept = (layout: number): unknown => ({ version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, layout } }), all = Array.from({ length: PEG_LAYOUT }, (_, i) => i + 1);
+  expect(all.filter((n) => !readRecipe(kept(n)))).toEqual([9, 10]);
+});
 it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, and reads a recipe of before with the layout of before', () => {
   expect(PEG_LAYOUT).toBe(PEG_LAYOUT_OF_MESH);
   expect(recipeVersion(undefined)).toBe(1);
@@ -406,6 +414,8 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   expect(readRecipe(structuredClone(r))).toEqual(r);
   const before = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15 } };
   expect(readRecipe(structuredClone(before))).toEqual(before);
+  // A split kept with an older layout keeps its number.
+  for (const layout of [1, 8, 11, 12, 13, 14, 15, 16]) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toEqual({ ...r, pegs: { ...r.pegs, layout } });
   // 9 and 10 belong to other work: read as another layout, the pegs would come out otherwise without a word.
   for (const layout of [0, 9, 10, PEG_LAYOUT + 1, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
   expect(readRecipe({ ...r, version: 3 })).toBeNull();
@@ -442,7 +452,7 @@ it('keeps what an eye is, and refuses what it does not know of it', () => {
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(25);
+  expect(CLEANUP).toBe(28);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -576,13 +586,13 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 25, and reads one kept with 4, 5, 6, 8, 9, 11 to 19, 23 or 24 back with its own number', () => {
+it('keeps a new split with the newest cleanup, and reads one kept with 4, 5, 6, 8, 9, 11 to 19 or 23 to 27 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 25 });
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: CLEANUP });
   expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: CLEANUP + 1 }] })).toBeNull();
   // The plane an area ends at came with cleanup 12, and goes with every way of connecting it.
   const end = { normal: [0, 1, 0] as [number, number, number], point: [0, 3, 1] as [number, number, number] }, ended = planTries('0', 'BQo=', 'auto', 0.15, undefined, undefined, end);
@@ -608,6 +618,18 @@ it('keeps a new split with cleanup 25, and reads one kept with 4, 5, 6, 8, 9, 11
   for (const bad of [{ cleanup: 5 }, { plug: { share: 0.3, deepMm: 2 } }, { plug: { share: 0.6, deepMm: 9 } }, { plug: { share: '1' } }, { plug: null }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });
 
+it('keeps a back that leans only when it is asked for, from cleanup 27', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, names: {} }, read = (c: object) => readRecipe({ ...r, cuts: [c] }), [first, none] = planTries('0', 'BQo=', 'auto', 0.15, undefined, undefined, undefined, true);
+  expect(planTries('0', 'BQo=', 'auto', 0.15).some((s) => 'slant' in s)).toBe(false);
+  expect([first!.slant, none!.slant]).toEqual([true, undefined]);
+  expect(cleanAsk(read(first!)!.cuts[0] as ObjectStep)?.slant).toBe(true);
+  expect(planTries('0', 'BQo=', 'peg', 0.15, undefined, undefined, undefined, true).some((s) => s.slant)).toBe(false);
+  for (const bad of [{ cleanup: 26 }, { slant: false }, { slant: 25 }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...first!, ...bad }), JSON.stringify(bad)).toBeNull();
+  const clean = { fill: true, connector: 'auto' as const, slant: true };
+  expect(splitStep('0', 'BQo=', clean, 0, 0.15, false).slant).toBe(true);
+  expect(splitStep('0', ['BQo=', 'BA=='], clean, 0, 0.15, false).slant).toBeUndefined();
+});
+
 // The body in one piece (2026-12-22): a claw comes off level, above a shelf of the foot, and is cut the same way when the split is opened again.
 it('keeps the way and the height at which a claw is cut, and reads back no other kind of them', () => {
   const stand = { way: [0.6, -0.8, 0] as [number, number, number], at: -4.25 }, tries = planTries('0', 'BQo=', 'auto', 0.15, undefined, stand), r = { version: 1, tallMm: 100, turns: 0, names: {} };
@@ -630,8 +652,26 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
   expect(recipeVersion(pegs as never)).toBe(2);
   expect(recipeVersion({ on: false, gapMm: 0.15, all: 'taper' })).toBe(2);
+  // Filament, for one joint and for all; a version that does not know it refuses the design instead of making other joints.
+  expect(recipeVersion({ on: true, gapMm: 0.15, all: 'filament' })).toBe(2);
   expect(read(pegs)).toEqual(r);
   const joint = (o: unknown) => read({ ...pegs, joints: { 'a|b': o } });
+  // What is read is what was kept: a joint with filament.
+  expect(read({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } })!.pegs).toEqual({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } });
+  // And round pins of their own, up to three.
+  const round = { ...pegs, all: 'dowel', joints: { 'a|b': { mode: 'dowel', count: 3, widthMm: 2.5, depthMm: 5, gapMm: 0.05 } } };
+  expect(recipeVersion(round as never)).toBe(2);
+  expect(read(round)!.pegs).toEqual(round);
+  // One that the part turns on; nothing else can have that.
+  expect(joint({ mode: 'dowel', pivot: true, widthMm: 2 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', pivot: true, widthMm: 2 } });
+  // Its room may be less than none, as a tight step of the test piece; that of a built-in pin not.
+  expect(joint({ mode: 'dowel', gapMm: -0.1 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', gapMm: -0.1 } });
+  for (const bad of [{ mode: 'dowel', gapMm: -0.5 }, { mode: 'pin', gapMm: -0.5 }, { mode: 'dowel', pivot: 1 }, { mode: 'pin', pivot: 1 }, { mode: 'pin', count: 4 }]) expect(joint(bad)).toBeNull();
+  // A number that only a round pin knows, left behind by one: it is left out and counted, and the rest of the design is read.
+  const behind = { ...pegs, joints: { 'a|b': { mode: 'on', pivot: true, gapMm: -0.05, widthMm: 4 }, 'a|c': { mode: 'pin', count: 3 }, 'b|c': { mode: 'on', count: 3, gapMm: 0.1 } } };
+  expect(read(behind)!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', widthMm: 4 }, 'a|c': { mode: 'pin' }, 'b|c': { mode: 'on', count: 3, gapMm: 0.1 } });
+  expect([leftNumbers({ ...r, pegs: behind }), leftNumbers({ ...r, pegs }), leftNumbers(r)]).toEqual([2, 0, 0]);
+  expect(read({ ...pegs, all: 'wire' })).toBeNull();
   for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
   // The gap, turn, count, distance and place and the slant that the sliders set.
   const tuned = { mode: 'pin', widthMm: 5, gapMm: 0.2, turnDeg: -20, count: 2, betweenMm: 14, at: [3, -2.5], tiltDeg: 20, towardDeg: 270 };
@@ -639,7 +679,7 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   // Three are for loose pegs only.
   expect(joint({ mode: 'on', count: 3 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', count: 3 } });
   expect(read({ ...pegs, all: 'peg' })!.pegs!.all).toBe('peg');
-  for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 3 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
+  for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 4 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
   expect(testGapsFor(0.15)).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
   expect(testGapsFor(0)).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25]);
   expect(read({ ...pegs, all: 'bars' })).toBeNull();
@@ -717,4 +757,14 @@ it('keeps places whose colour is right as it is, leaves out those that cannot be
   expect(read([...left, null, { at: [1, 2], hex: '#ffcc00' }, { at: [1, 2, NaN], hex: '#ffcc00' }, { at: [1, 2, 3], hex: 'red' }])!.left).toEqual(left);
   for (const bad of [null, 5, 'x', {}]) expect(read(bad)).toEqual(readRecipe(r));
   expect(read(Array.from({ length: LEFT_MOST + 9 }, (_, i) => ({ at: [i, 0, 0], hex: '#ffcc00' })))!.left).toHaveLength(LEFT_MOST);
+});
+
+it('keeps which joints are laid out as they were, also beside an old cleanup, and refuses what it cannot read of them', () => {
+  const cut = { part: '0', object: 'AAE=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 3 }, recipe = (older: unknown) => ({ version: 2, tallMm: 100, turns: 0, names: {}, cuts: [cut], pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, ...(older ? { older } : {}) } });
+  expect(recipeProblem(recipe(null))).toMatch(/cleanup 3/);
+  for (const older of [{ layout: 1, cuts: ['0'] }, { cuts: ['0'], but: ['0.1|0.2'] }]) {
+    expect(recipeProblem(recipe(older))).toBeNull();
+    expect(readRecipe(recipe(older))!.pegs!.older).toEqual(older);
+  }
+  for (const older of [{ cuts: [] }, { layout: PEG_LAYOUT, cuts: ['0'] }, { layout: 0, cuts: ['0'] }, { cuts: ['0'], but: [1] }, { cuts: '0' }]) expect(readRecipe(recipe(older)), JSON.stringify(older)).toBeNull();
 });

@@ -11,6 +11,7 @@ export const RIBBON_GROUPS = [
   { id: 'combine', label: 'Combine' },
   { id: 'copies', label: 'Mirror and copies' },
   { id: 'edges', label: 'Edges and walls' },
+  { id: 'mechanical', label: 'Mechanical' },
   { id: 'arrange', label: 'Arrange' },
   { id: 'measure', label: 'Measure' },
 ] as const;

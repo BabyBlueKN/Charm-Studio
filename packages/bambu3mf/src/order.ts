@@ -6,7 +6,8 @@ import type { CradleSaid } from './cradle';
 import type { TinyColour } from './tinyColour';
 import { arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { FilamentSlot } from '@charm-studio/document';
+import type { FilamentSlot, SolidZone } from '@charm-studio/document';
+import { movedZones } from './solidRound';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
@@ -43,6 +44,8 @@ export interface OrderPart extends PartMesh {
   with?: readonly PartInput[];
   /** A thin sheet round the places where it stands, as it lies. */
   foot?: JoinedFoot;
+  /** Solid plastic round its threads and inserts, as it lies. */
+  solid?: readonly SolidZone[];
 }
 /** How parts with several filaments are printed. */
 export interface PrintOrder {
@@ -467,8 +470,13 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
     return fail(laid.why === 'piece' ? `${which} together with the purge piece. Choose another print order, or make ${one ? 'it' : 'them'} smaller.` : `${which}. Make ${one ? 'it' : 'them'} smaller first.`);
   }
   const { plateOf, meshes, extra, plates, turns, order, info } = laid;
+  // Laid anew, the zones go with their part.
+  const zones = inp.zones && new Map([...inp.zones].flatMap(([id, list]) => {
+    const from = inp.meshes.get(id)?.positions, to = meshes.get(id)?.positions;
+    return from && to ? [[id, movedZones(list, (p) => [p[0] + to[0]! - from[0]!, p[1] + to[1]! - from[1]!, p[2] + to[2]! - from[2]!])] as const] : [];
+  }));
   const r = buildBambuProject({
-    ...inp, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
+    ...inp, ...(zones && { zones }), plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
     project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
   });
   return r.ok ? { ...r, plates, turns: info, pieces: laid.pieces, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry), blocks: laid.blocks, ...(turns.size && { headMm: room.aroundMm }) }) } : r;

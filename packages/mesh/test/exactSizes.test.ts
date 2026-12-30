@@ -45,8 +45,9 @@ function measure(name: string, parts: Local[], joint: PegJoint, gapMm: number): 
   const endMm = Math.max(sizes.endGapMm, gapMm);
   if (peg) {
     // Loose: the peg against the part it goes into along its way; the other end is the same shape.
-    const solid = pegMesh(engine, peg, sizes), into = parts[joint.parts[1]]!;
-    return { name, gapMm, endMm, from: roomsBetween(solid, into, kind(sizes.mouthMm + 0.05)), back: roomsBetween(holeOf(into), solid, back), overlapMm3: overlap(solid, into) };
+    // One that leans turns as a whole, and the mouth of its hole with it: that is square to the peg, so on one side it ends deeper under the face.
+    const solid = pegMesh(engine, peg, sizes), into = parts[joint.parts[1]]!, deg = joint.tilt?.deg ?? 0, past = sizes.mouthMm + 0.05 + (deg && 0.1 + 0.75 * peg.widthMm * Math.tan((deg * Math.PI) / 180));
+    return { name, gapMm, endMm, from: roomsBetween(solid, into, kind(past)), back: roomsBetween(holeOf(into), solid, (q, n) => kind(past)(q, [-n[0], -n[1], -n[2]])), overlapMm3: overlap(solid, into) };
   }
   const on = parts[(c as { on: number }).on]!, into = parts[(c as { into: number }).into]!;
   return { name, gapMm, endMm, from: roomsBetween(on, into, kind(sizes.mouthMm + 0.05)), back: roomsBetween(holeOf(into), on, back), overlapMm3: overlap(on, into) };
@@ -58,11 +59,11 @@ const overlap = (a: TriMesh, b: TriMesh): number => { const [p, q] = [solidOf(a)
 
 /**
  * The limits (docs/design/SPLIT_SIZES.md). The parts never run into each other. At a side that stands along the way in, the room is the
- * room asked for: nowhere less, and for half of the side no more, by ROOM_MM. A wall that leans (a taper) has its room measured level, so
- * square to the wall it is a little less: at least LEAN of what was asked. At the end there is never less room than at the sides, and
+ * room asked for: nowhere less, and for half of the side no more, by ROOM_MM. A wall that leans (a taper) has the
+ * same room, measured square to it: at least LEAN of what was asked, at its corners too. At the end there is never less room than at the sides, and
  * as a rule nearly the room for the end (END of it: it is measured square to the face, also where the connector leans).
  */
-const ROOM_MM = 0.002, LEAN = 0.87, END = 0.96;
+const ROOM_MM = 0.002, LEAN = 0.98, END = 0.96;
 function within(m: Measured): void {
   expect(m.overlapMm3).toBeLessThan(1e-3);
   expect(Object.keys(m.from).length).toBeGreaterThan(0);
@@ -95,7 +96,7 @@ function made(parts: Local[], o: PegOverride, down: Vec3, loose = false): { part
   const r = pegParts(engine, parts, loose ? { ...sizes, post: undefined } : sizes, [], { down: () => down, joints: () => o });
   return { parts: r.parts, joint: r.joints[0]! };
 }
-const kinds: [string, PegOverride][] = [['square peg', { mode: 'on' }], ['round pin', { mode: 'pin' }], ['taper', { mode: 'taper' }]];
+const kinds: [string, PegOverride][] = [['square peg', { mode: 'on', loose: false }], ['loose square peg', { mode: 'on', loose: true }], ['round pin', { mode: 'pin' }], ['taper', { mode: 'taper' }]];
 
 describe('the room round a connector, measured all round', () => {
   for (const [kindName, o] of kinds) for (const [wayName, make] of ways) for (const gapMm of [0.15, 0.05, 0.3]) {

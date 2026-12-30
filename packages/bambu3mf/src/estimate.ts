@@ -82,6 +82,8 @@ interface Work {
   /** How much outline each filament has on each layer. */
   ink: Float64Array[];
   mm3: Float64Array;
+  /** Interior available to filling modifiers after walls and solid skin, per layer. */
+  sparseMm3: Float64Array;
   /** Of all layers, by filament. */
   byFilament: Float64Array;
   /** What support takes for the space under what has to be held up, and for its area seen from below, both mm³. */
@@ -241,7 +243,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       supportMm2 += held * w.mm;
     }
   }
-  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
+  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   const left = joined.shares();
   for (let k = 0; k < n; k++) {
     const { h, of } = layers[k]!, line = around[k]! * left[k]!.edge, A = (area[k] = Math.max(0, (twice[k]! / 2) * left[k]!.area));
@@ -278,12 +280,13 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       starts[side][k] = lost;
     }
     between[k] = E.partSeconds + (strip ? 0 : E.pieceSeconds * (left[k]!.pieces - 1)) + moves * E.moveSecondsPerMm;
+    sparseMm3[k] = Math.max(0, inside - close) * h;
     mm3[k] = (outer + inner + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
     for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / around[k]!) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, starts, between, ink: inkAround, mm3, byFilament, supportMm3, supportMm2 };
+  return { tops, uses, seconds, starts, between, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2 };
 }
 
 /** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
@@ -385,17 +388,34 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
     const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
-    for (const w of others.map((e) => of(e, auto))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
-    // Places with a filling of their own: what they take more or less, spread over their layers.
-    for (const { mesh: { positions: q }, fills, settings: s } of o.extra ?? []) {
+    // joinedColour puts each part's modifiers immediately after that part.
+    let sparse = part.sparseMm3;
+    for (const e of o.extra ?? []) {
+      if (e.own && !e.kind) {
+        const w = of(e, auto);
+        sparse = w.sparseMm3;
+        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2;
+      }
+      const { mesh: { positions: q }, fills, settings: s } = e;
       if (!fills) continue;
       let lo = Infinity, hi = -Infinity;
       for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]!); hi = Math.max(hi, q[i]!); }
-      const more = (fills.mm3 * (num(s.sparse_infill_density, fills.over) - fills.over)) / 100, on = layers.flatMap((l, k) => (l.top > lo && l.top - l.h < hi ? [k] : [])), high = on.reduce((n, k) => n + layers[k]!.h, 0);
-      for (const k of on) {
-        const { h, of } = layers[k]!, mm3 = (more * h) / high;
+      if (hi <= lo) continue;
+      const change = (num(s.sparse_infill_density, fills.over) - fills.over) / 100;
+      for (const [k, { top, h, of }] of layers.entries()) {
+        const overlap = Math.min(top, hi) - Math.max(top - h, lo);
+        if (overlap <= 1e-6 || !sparse[k]) continue;
+        const volume = Math.min(fills.mm3 / (hi - lo), sparse[k]! / h) * overlap;
+        sparse[k]! -= volume;
+        const mm3 = volume * change;
         part.mm3[k]! += mm3; part.byFilament[o.filament]! += mm3;
-        part.seconds.forEach((list, nozzle) => { list[k]! += mm3 / Math.min(flowOf(filaments[o.filament - 1], nozzle), of('sparse_infill_line_width', 0.45) * h * of('sparse_infill_speed', 270, nozzle === 1)); });
+        part.seconds.forEach((list, nozzle) => {
+          const flow = flowOf(filaments[o.filament - 1], nozzle), w = of('sparse_infill_line_width', 0.45), r = fills.turnMm;
+          if (!r) { list[k]! += mm3 / Math.min(flow, w * h * of('sparse_infill_speed', 270, nozzle === 1)); return; }
+          // Small round walls: the printer slows down for every part of a turn, about as long as their radius.
+          const mm = Math.abs(mm3) / (w * h), v = Math.min(flow / (w * h), of('inner_wall_speed', 300, nozzle === 1)), a = Math.min(accel, of('default_acceleration', 6000, nozzle === 1));
+          list[k]! += mm / v + (mm / r) * Math.min(v / a, 2 * Math.sqrt(r / a));
+        });
       }
     }
     // Purge pieces are many small blocks; together they are one more part of the object.

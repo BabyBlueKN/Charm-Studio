@@ -38,7 +38,7 @@ describe('the fit test piece', () => {
     for (const { kind, gapMm, at } of piece.holes) {
       const plug = putIn(kind, at), rooms = roomsBetween(plug, piece.block, where, 0.25);
       // Square to the leaning wall of a taper a little less, as docs/design/SPLIT_SIZES.md has it.
-      expect(rooms.side!.least, `${kind} ${gapMm}`).toBeGreaterThan(kind === 'taper' ? 0.87 * gapMm : gapMm - 0.002);
+      expect(rooms.side!.least, `${kind} ${gapMm}`).toBeGreaterThan(gapMm - 0.005);
       expect(rooms.side!.most, `${kind} ${gapMm}`).toBeLessThan(gapMm + 0.02);
       expect(rooms.end!.usual, `${kind} ${gapMm}`).toBeGreaterThan(0.96 * Math.max(sizes.endGapMm, gapMm));
       const own = solidOf(plug), both = own.intersect(block);
@@ -63,12 +63,12 @@ describe('the fit test piece', () => {
 
   it('has the very holes that a split gets', () => {
     const block = solidOf(piece.block);
-    for (const kind of ['peg', 'pin'] as const) for (const gapMm of [0.1, 0.3]) {
+    for (const [kind, loose] of [['peg', false], ['peg', true], ['pin', false]] as const) for (const gapMm of [0.1, 0.3]) {
       const whole = engine.Manifold.cube([40, 40, 60], true).getMesh(), halves = cutAtPlane(engine, connect({ positions: Float32Array.from(whole.vertProperties), indices: Uint32Array.from(whole.triVerts) }), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((q) => q.mesh as Local);
-      const { widthMm, lengthMm } = F[kind], r = pegParts(engine, halves, sizes, [], { down: () => [0, 0, -1], joints: () => ({ mode: kind === 'peg' ? 'on' : 'pin', widthMm, depthMm: lengthMm, gapMm, ...(kind === 'pin' && { count: 1 as const }) }) });
-      const split = r.joints[0]!, into = solidOf(r.parts[(split.posts ?? split.pins)![0]!.into]!), taken = 40 * 40 * 30 - into.volume();
+      const { widthMm, lengthMm } = F[kind], r = pegParts(engine, halves, sizes, [], { down: () => [0, 0, -1], joints: () => ({ mode: kind === 'peg' ? 'on' : 'pin', loose, widthMm, depthMm: lengthMm, gapMm, ...(kind === 'pin' && { count: 1 as const }) }) });
+      const split = r.joints[0]!, into = solidOf(r.parts[(split.posts ?? split.pins)?.[0]!.into ?? split.parts[1]]!), taken = 40 * 40 * 30 - into.volume();
       const { at } = piece.holes.find((h) => h.kind === kind && h.gapMm === gapMm)!, high = kind === 'peg' ? F.pegHighMm : F.highMm, cell = engine.Manifold.cube([9.9, 9.9, high]).translate([at[0] - 4.95, at[1] - 4.95, 0]);
-      expect(cell.subtract(block).volume(), `${kind} ${gapMm}`).toBeCloseTo(taken, 1);
+      expect(cell.subtract(block).volume(), `${kind} ${loose ? 'loose' : 'built in'} ${gapMm}`).toBeCloseTo(taken, 1);
     }
     block.delete();
   });

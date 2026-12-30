@@ -84,9 +84,18 @@ export function wouldLose(): boolean {
   return !shown || set.includes(false) || outstanding.some((f) => f());
 }
 
+const flushAll = (): void => flushes.forEach((f) => { try { f(); } catch (e) { console.warn('Not kept while the page was left:', e); } });
+/** The page is hidden: another app on a phone, another tab. It may never be heard of again, so nothing waits any longer. */
+export function hidePage(): void {
+  // First what goes into the design, so that it is stored with it.
+  flushAll();
+  leaveTabs();
+  storage.flush();
+}
+
 /** The page closes or reloads. */
 export function leavePage(): void {
-  for (const f of flushes) try { f(); } catch (e) { console.error(e); }
+  flushAll();
   leaveTabs();
   storage.endSession(docStore.project);
 }

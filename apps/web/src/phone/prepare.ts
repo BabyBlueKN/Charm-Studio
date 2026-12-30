@@ -1,5 +1,5 @@
 import { mapRegions, type AreaEdit, type Region } from '@charm-studio/contours';
-import { setPartDefaults, stampDefaults } from '@charm-studio/defaults';
+import { setPartDefaults, stampDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type StampSettings, type TextSpec } from '@charm-studio/document';
 import { designChecks } from '../state/artworkSources';
 import { ContourClient } from '../contours/client';
@@ -90,10 +90,11 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
     });
     // Only enlarge the grown artwork, so the fit cannot squeeze protected gaps.
     if (!fitted || !live() || fitted.artwork.text.capHeightMm < spec.capHeightMm) return null;
-    return (await thin(fitted.artwork.detail)).length ? null : fitted;
+    return { fitted, left: (await thin(fitted.artwork.detail)).length };
   }
   try {
-    if (!(await thin(plain.artwork.detail)).length) return { ...plain, notes };
+    const before = (await thin(plain.artwork.detail)).length;
+    if (!before) return { ...plain, notes };
     if (!live()) return null;
     // Allow a little room for growth. If script joins still crowd one another,
     // try once with extra tracking and more room for growth and accents.
@@ -105,9 +106,13 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
       const second = fit(spaced, beside);
       second.catch(() => undefined); // Told below, and only when it is needed.
       const normal = await fit(scaleText(plain.artwork.text, 0.98), fonts());
-      if (normal || !live()) return normal && { ...normal, notes };
+      if (!live()) return null;
+      if (normal && !normal.left) return { ...normal.fitted, notes };
       const retry = await second;
-      return live() ? { ...(retry ?? plain), notes } : null;
+      if (!live()) return null;
+      // Thicker letters with a thin place left print better than thin ones, unless they are so small that they run together. What is left is told.
+      const [best] = [normal, retry].filter((x) => x && (!x.left || (x.left < before && x.fitted.artwork.text.capHeightMm >= textDefaults.thickenReadableMm))).sort((a, b) => a!.left - b!.left);
+      return { ...(best?.fitted ?? plain), notes };
     } finally {
       beside.dispose();
     }

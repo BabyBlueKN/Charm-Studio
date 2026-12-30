@@ -15,10 +15,13 @@ const close = () => useInside.setState({ open: false });
 /** What stands on the button. */
 export const InsideWords = () => <><Eye /><span>View</span><ChevronDown /></>;
 
+/** What the menu View has. */
+export const insideEntries = () => [{ label: 'Look inside', icon: ScanEye, checked: useInside.getState().open, testId: 'look-inside', run: toggleInside }];
+
 export function InsideMenu() {
-  const { ready, open } = useInside();
+  const ready = useInside((s) => s.ready);
   return ready && <MenuButton title="View" menu="View" testId="rb-fold-view" label={<InsideWords />}
-    entries={() => [{ label: 'Look inside', icon: ScanEye, checked: open, testId: 'look-inside', run: toggleInside }]} />;
+    entries={insideEntries} />;
 }
 
 export function InsidePanel({ view }: { view: { current: View | null } }) {

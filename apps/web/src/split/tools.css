@@ -142,9 +142,19 @@
 @media (max-height: 840px) { .tool-card .tool-picture { max-height: 64px; } }
 /* Large letters or a narrow window: the names of the steps that are not the one now make way. */
 @media (max-width: 1100px) { .tool-steps li:not(.now) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-/* A phone in the computer layout: the model above, the tool below it. */
+/* On a phone the picture stands over the panel, and only the step that is now is named above. */
 @media (max-width: 640px) {
-  .model-split.tool-open { grid-template: auto minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
+  .model-split.tool-open { grid-template: auto minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr); }
   .tool-open > .model-view { grid-area: 2 / 1; }
   .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-right: 0; }
+  .tool-top { gap: 4px var(--sp-2); padding: 4px var(--sp-2); }
+  .tool-steps { flex: 1 0 auto; }
+  .tool-steps li:not(.now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tool-steps li.now::before { display: none; }
+  .tool-end { padding: var(--sp-2) var(--sp-3); }
+}
+@media (max-width: 640px), (max-height: 500px) {
+  .tool-panel .tool-card:not(.folded) { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 2px 10px; }
+  .tool-panel .tool-card-head { grid-column: 1 / -1; }
+  .tool-panel .tool-card :is(.tool-clip, .tool-picture) { max-height: 66px; }
 }

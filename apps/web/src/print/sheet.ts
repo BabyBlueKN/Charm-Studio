@@ -74,6 +74,7 @@ export function addFiles(list: readonly File[]): Promise<void> {
         take(id, file.name, a);
         const { leftOut } = a;
         if (leftOut) set((s) => ({ problems: [...s.problems, `${file.name}: ${leftOut.join(' ')}`] }));
+        if (a.ringsLost) set((s) => ({ problems: [...s.problems, `${file.name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`] }));
       } catch (e) {
         set((s) => ({ problems: [...s.problems, `${file.name}: ${said(e)}`] }));
       }

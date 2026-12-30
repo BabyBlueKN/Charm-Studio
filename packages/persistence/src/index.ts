@@ -181,9 +181,13 @@ export class ProjectStorage {
   private readonly known = new Set<string>();
   /** The app is still bringing back what was there: until then nothing that is stored is deleted or replaced. */
   private restoring = false;
+  /** The page closes: what is still on its way is the last of a window that ended well, not of one that crashed. Until `resume`. */
+  private ended = false;
   /** The design of the snapshot that is in the database, as far as is known. */
   private inDb: string | null = null;
   private deferred: (() => void) | null = null;
+  /** What the timer of the autosave does. */
+  private due: (() => void) | null = null;
   /** What pages before left and the full database did not take, by its key in the small store: one for each window and design. It stays where it is, and counts here. */
   private left = new Map<string, AutosaveRecord>();
   private beat: ReturnType<typeof setInterval> | null = null;
@@ -422,6 +426,7 @@ export class ProjectStorage {
 
   /** The page was restored from the back/forward cache: resume ownership and heartbeat. */
   async resume(): Promise<void> {
+    this.ended = false;
     if (locks() && !this.releaseOwn) this.releaseOwn = await tryLock(LOCK_PREFIX + this.sid);
     this.startHeartbeat();
   }
@@ -431,6 +436,7 @@ export class ProjectStorage {
    * The Web Lock is released by the browser when the page is gone.
    */
   endSession(project: Project): void {
+    this.ended = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (this.beat) clearInterval(this.beat);
@@ -570,11 +576,25 @@ export class ProjectStorage {
   scheduleAutosave(project: Project, delayMs: number, onSaved?: (at: string) => void, onFailed?: () => void): void {
     if (this.timer) clearTimeout(this.timer);
     this.wait(project);
-    this.timer = setTimeout(() => {
+    this.due = () => {
       this.timer = null;
       if (this.restoring) return void (this.deferred = () => this.scheduleAutosave(project, 0, onSaved, onFailed));
       void this.saveNow(project).then((at) => (at ? onSaved?.(at) : onFailed?.()));
-    }, delayMs);
+    };
+    this.timer = setTimeout(this.due, delayMs);
+  }
+  /**
+   * The page is hidden. A phone can throw it away from now on without another word, so what still waits is written at once: to the small
+   * store, which has it before this returns, and to the database, which can be cut off. What the database takes leaves the small store again.
+   */
+  flush(): void {
+    // A page that closes is told so first and hidden after it: all is written by then.
+    if (this.ended) return;
+    const w = this.shown !== null && this.waiting.get(this.shown);
+    if (w && w.project.rootIds.length) this.backUp(w.project, false, w.kept);
+    if (!this.timer) return;
+    clearTimeout(this.timer);
+    this.due?.();
   }
 
   private record(project: Project, clean: boolean, kept = this.kept, data = projectNow(project)): AutosaveRecord {
@@ -587,7 +607,7 @@ export class ProjectStorage {
     /** The newest there is of this design, also when it had to wait for room and another one is on screen by then. Null once that is stored. */
     const newest = (data?: Stored): AutosaveRecord | null => {
       const w = this.waiting.get(id);
-      return w ? this.record(w.project, clean, id === this.shown ? this.kept : w.kept, data) : null;
+      return w ? this.record(w.project, clean || this.ended, id === this.shown ? this.kept : w.kept, data) : null;
     };
     /** The text of a large one, written beside the page. The design can change meanwhile: then the text of that, so that no earlier state is ever written over a later one. */
     const written = async (): Promise<Stored | undefined> => {
@@ -612,7 +632,8 @@ export class ProjectStorage {
         return r;
       });
       this.lastError = this.large = null;
-      if (record) this.stored(id, record.step!);
+      // Closed while it was written: the small store has the state of the closed page, which the next window goes by.
+      if (record && !(this.ended && !record.clean)) this.stored(id, record.step!);
       void this.prune();
       return record?.savedAt ?? new Date().toISOString();
     } catch (e) {

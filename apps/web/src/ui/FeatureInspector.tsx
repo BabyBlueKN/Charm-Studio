@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, History, Trash2 } from 'lucide-react';
 import {
   commands,
   EDGE_SELECTOR_HINTS,
+  HOLE_LABELS,
   EDGE_SELECTOR_LABELS,
   edgeSelectorsFor,
   FEATURE_LABELS,
@@ -24,6 +25,7 @@ import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import { useSimple } from '../state/uiMode';
+import { openHole } from '../mechanical/holes';
 import { NumberField } from './NumberField';
 import { Section } from './Section';
 import { fmt } from './expr';
@@ -143,6 +145,8 @@ function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boo
           </label>
         </>
       );
+    case 'hardware':
+      return <button type="button" className="btn btn-small" disabled={locked} data-testid={tid('open')} onClick={() => openHole(n.id, f.id)}>Change this hole</button>;
     case 'circularPattern':
       return (
         <>
@@ -159,14 +163,14 @@ function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boo
 }
 
 /** The same steps in plain words, for simple mode. */
-const PLAIN_FEATURES: Record<Feature['kind'], string> = { fillet: 'Rounded edges', chamfer: 'Slanted edges', shell: 'Hollow inside', linearPattern: 'Copies in a row', circularPattern: 'Copies in a circle' };
+const PLAIN_FEATURES: Record<Feature['kind'], string> = { fillet: 'Rounded edges', chamfer: 'Slanted edges', shell: 'Hollow inside', linearPattern: 'Copies in a row', circularPattern: 'Copies in a circle', hardware: 'Hole for a screw' };
 
 /** The object's feature history, applied top to bottom. Shown in both modes once there is one. */
 export function HistorySection({ n, locked }: { n: SceneNode; locked: boolean }) {
   const list = n.features ?? [];
   const simple = useSimple();
   if (!list.length) return null;
-  const name = (f: Feature) => (simple ? PLAIN_FEATURES[f.kind] : FEATURE_LABELS[f.kind]);
+  const name = (f: Feature) => (f.kind === 'hardware' ? `${HOLE_LABELS[f.type]} ${f.size}` : simple ? PLAIN_FEATURES[f.kind] : FEATURE_LABELS[f.kind]);
   return (
     <Section title={simple ? 'Extra shaping' : 'Feature history'} id="feature-history-section" kind="shape" icon={History}>
       <ol className="feature-list" data-testid="feature-history">

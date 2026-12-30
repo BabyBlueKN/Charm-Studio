@@ -1,12 +1,13 @@
 /** Magnets in the 3D Splitter (CX-47): chosen for one joint, for all at once, and the list of what to buy. */
 import { useEffect, useState } from 'react';
-import { Download, Magnet as MagnetIcon, Puzzle, ShoppingBag, TriangleAlert } from 'lucide-react';
+import { Download, Magnet as MagnetIcon, ShoppingBag, TriangleAlert } from 'lucide-react';
 import { magnetDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet } from '@charm-studio/mesh';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, pegsEverywhere, roomOf, saidNow, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
+import { pocketMm, pocketWords } from './filamentPins';
+import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, roomOf, saidNow, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
 import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, insteadOf, magnetHolds, pullWords, sameMagnet, type GluedThrough, type JointMagnets } from './magnets';
 import { jointKey as keyOf, partNamed, pickPegJoint, saveTestPiece, setPegJoint, useModel, type Joined } from './model';
 import type { MagnetChoice } from './recipe';
@@ -14,9 +15,9 @@ import type { MagnetChoice } from './recipe';
 const { common, customMm, warning } = magnetDefaults;
 const nameOf = (key: string): string => { const s = useModel.getState(), p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'another part'; };
 
-/** The eight common sizes, or a typed one. `fits`: how many of each fit in the joint; missing while that is measured, or when it is for all joints. */
+/** The eight common sizes, or a typed one, each with the bit that cleans its pocket. `fits`: how many of each fit in the joint; missing while that is measured, or when it is for all joints. */
 function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fits?: readonly Fit[] | null | undefined; disabled: boolean; testId: string; onChoose: (m: Magnet) => void }) {
-  const own = !common.some((m) => sameMagnet(m, value)), [typing, setTyping] = useState(false), [across, thick] = [customMm.diameter, customMm.thick];
+  const roomMm = useModel(roomOf), own = !common.some((m) => sameMagnet(m, value)), [typing, setTyping] = useState(false), [across, thick] = [customMm.diameter, customMm.thick];
   return (
     <>
       <div className="magnet-sizes" role="radiogroup" aria-label="Size of the magnets, across × thick, mm">
@@ -25,6 +26,7 @@ function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fit
           return (
             <button key={size} type="button" role="radio" aria-checked={on} className={`${on ? 'on' : ''}${fit === 0 ? ' none' : ''}`} disabled={disabled} data-testid={testId} data-size={size.replace(' × ', 'x')} data-fit={fit} onClick={() => onChoose(m)}>
               <span>{size}</span>
+              <small>{pocketMm(m.diameterMm, roomMm).replace(' mm', '')} bit</small>
               {fit !== undefined && <small>{FIT_WORDS[fit]}</small>}
             </button>
           );
@@ -36,12 +38,13 @@ function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fit
           <NumberField label="Magnet thick" value={value.thickMm} min={thick[0]} max={thick[1]} step={0.5} alwaysMm disabled={disabled} testId={`${testId}-thick`} onCommit={(thickMm) => onChoose({ ...value, thickMm })} />
         </div>
       ) : <button type="button" className="btn small" disabled={disabled} data-testid={`${testId}-own`} onClick={() => setTyping(true)}>Another size…</button>}
+      <p className="hint" data-testid={`${testId}-bit`}>{pocketWords(value.diameterMm, roomMm)}</p>
     </>
   );
 }
 const Safety = () => <p className="magnet-safety" data-testid="magnet-safety"><TriangleAlert aria-hidden /> {warning.short}</p>;
 
-const HOLDS: { hold: NonNullable<MagnetChoice['hold']>; name: string }[] = [{ hold: 'two', name: 'Two in each part' }, { hold: 'peg', name: 'One and a peg' }, { hold: 'one', name: 'One, can turn' }];
+const HOLDS: { hold: NonNullable<MagnetChoice['hold']>; name: string }[] = [{ hold: 'two', name: 'Two in each part' }, { hold: 'peg', name: 'One and a peg' }, { hold: 'pin', name: 'One, round pin' }, { hold: 'one', name: 'One, can turn' }];
 /** The magnets of one joint: their size, how many, and what came of it. `found` missing: it is being worked out. `joint`: how many glued pegs it has, and why none. */
 export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }, glued }: { jointKey: string; choice: MagnetChoice; found: JointMagnets | undefined; joint: Pick<Joined['joints'][number], 'pegs' | 'why'>; glued: GluedThrough | undefined }) {
   const s = useModel(), m = useMagnets(), fits = fitsNow(s, m, key), blocked = !!s.busy, seat = hasSeat(s, key), ready = !!found;
@@ -105,26 +108,31 @@ export function GluedNow({ mine }: { mine: Joined | null }) {
   const s = useModel(), glued = mine && hasMagnets(mine.magnets) ? gluedNow(s, mine.joints, mine.magnets).filter((g) => keyOf(...g.between) !== s.pegPick) : [];
   return glued.length > 0 ? <Glued glued={glued} /> : null;
 }
-/** Magnets for all joints at once, the room round them, and the test piece. `chosen`: some joint has magnets chosen already. */
-export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: boolean }) {
-  const s = useModel(), { size, said } = useMagnets(), [smaller, setSmaller] = useState(true), [seats, setSeats] = useState(false), blocked = !!s.busy || !mine, lines = saidNow(s, said);
-  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
+/** The room round every magnet, and the test piece that says which one is right. */
+export function MagnetRoom() {
+  const s = useModel(), size = useMagnets((m) => m.size), [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
   return (
-      <details className="magnet-all">
-        <summary data-testid="magnets-open"><MagnetIcon aria-hidden /> Magnets</summary>
-        <p className="hint">With magnets the parts come apart again.</p>
+    <>
+      <NumberField label="Room around a magnet" description="On each side, for all magnets." value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
+      <p className="hint">Pockets for magnets have not been print-tested yet.</p>
+      <div className="simple-line"><button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece({ magnet: size })}><Download aria-hidden /> Save the magnet test piece</button><HelpMark what="the magnet test piece">It has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Print it and type the one that fits best above.</HelpMark></div>
+    </>
+  );
+}
+/** Magnets for all joints at once, as they were chosen above: another size goes into all of them again. */
+export function MagnetsForAll({ mine }: { mine: Joined | null }) {
+  const s = useModel(), { size, said } = useMagnets(), [smaller, setSmaller] = useState(true), [seats, setSeats] = useState(false), blocked = !!s.busy || !mine, lines = saidNow(s, said);
+  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, again = (to: Magnet, how: { smaller: boolean; seats: boolean }): void => void magnetsEverywhere(to, how);
+  return (
+      <div className="magnet-all" data-testid="magnets-panel">
         <Safety />
         <span className="field-label">Size, across × thick, mm</span>
-        <Sizes value={size} disabled={!!s.busy} testId="magnets-size" onChoose={(m) => useMagnets.setState({ size: m })} />
-        <label className="check"><input type="checkbox" checked={smaller} disabled={!!s.busy} data-testid="magnets-smaller" onChange={(e) => setSmaller(e.target.checked)} /> Smaller where there is too little room</label>
-        {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={!!s.busy} data-testid="magnets-seats" onChange={(e) => setSeats(e.target.checked)} /> Also behind eyes and other seated parts</label>}
-        <button type="button" className="btn btn-main" disabled={blocked} data-testid="magnets-all" onClick={() => void magnetsEverywhere(size, { smaller, seats })}><MagnetIcon aria-hidden /> Magnets in all joints</button>
-        {chosen && <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-none" onClick={pegsEverywhere}><Puzzle aria-hidden /> Glued pegs in all joints</button>}
+        <Sizes value={size} disabled={blocked} testId="magnets-size" onChoose={(m) => again(m, { smaller, seats })} />
+        <label className="check"><input type="checkbox" checked={smaller} disabled={blocked} data-testid="magnets-smaller" onChange={(e) => { setSmaller(e.target.checked); again(size, { smaller: e.target.checked, seats }); }} /> Smaller where there is too little room</label>
+        {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={blocked} data-testid="magnets-seats" onChange={(e) => { setSeats(e.target.checked); again(size, { smaller, seats: e.target.checked }); }} /> Also behind eyes and other seated parts</label>}
         <div role="status">{lines && <div data-testid="magnets-said">{lines.map((l) => <p className="hint" key={l}>{l}</p>)}</div>}</div>
-        <NumberField label="Room around a magnet" description="On each side." value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
-        <p className="hint">Pockets for magnets have not been print-tested yet.</p>
-        <div className="simple-line"><button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece({ magnet: size })}><Download aria-hidden /> Save the magnet test piece</button><HelpMark what="the magnet test piece">It has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Print it and type the one that fits best above.</HelpMark></div>
-      </details>
+        <details className="more-options"><summary data-testid="magnets-more">Room and test piece</summary><MagnetRoom /></details>
+      </div>
   );
 }
 

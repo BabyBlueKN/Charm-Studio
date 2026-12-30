@@ -1,19 +1,19 @@
 /** The open designs of this workspace, as tabs (W-61). Going to another one keeps this one as it is, with its undo steps. */
 import { useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Ellipsis, Pencil, Plus, X } from 'lucide-react';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { hasDrawing, leaveDrawing } from '../state/drawings';
 import { isCookieTab, useJoined } from '../state/joined';
 import { closePages, usePage } from '../state/pages';
-import { closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
+import { closeOthers, closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
 import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { openSheet, useSheet } from '../print/sheet';
 import { bringModel, goToTab, showOpenModel } from './AppTabs';
 import { CookieView, EditView, PrintView } from './EditorBar';
-import { showMenu } from './ContextMenu';
+import { MenuButton, showMenu, type MenuEntries } from './ContextMenu';
 import { hideFiles, useFilesShown } from './filesShown';
 import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
@@ -24,6 +24,8 @@ export function DocTabs() {
   const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
   const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
   const [renaming, setRenaming] = useState(false);
+  // A finger has no right button, and not every browser takes a long press for one: the tab in front gets a button for its menu.
+  const [finger] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
   const welcome = useWelcome(), drawing = usePage() === 'draw';
   // A 3D model is open beside the designs of the 3D Editor. With its design from the tile Edit it is one entry: the design while that is on screen.
   const opened = useModel((s) => s.phase !== 'none'), modelName = useModel((s) => s.name), inView = useModel((s) => s.inView);
@@ -60,18 +62,21 @@ export function DocTabs() {
     void showTab(key).then(() => { if (useTabs.getState().active === key) setRenaming(true); });
   };
   const labelOf = (t: DocTab) => (t.empty ? 'New design' : t.name);
-  const menu = (e: React.MouseEvent, t: DocTab) => {
-    e.preventDefault();
+  const entriesOf = (t: DocTab): MenuEntries => {
     const others = row.filter((x) => x.key !== t.key);
-    showMenu(e.clientX, e.clientY, labelOf(t), [
+    return [
       { label: 'Change the name', icon: Pencil, testId: 'doc-menu-rename', run: () => rename(t.key) },
       'separator',
       ...(joined && isCookieTab(t) ? ([['editor', 'Show all tools'], ['splitter', 'Cut it into pieces']] as const).map(([to, label]) => ({ label, testId: `doc-menu-${to}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(to); }); } })) : []),
       ...APP_TABS.filter((w) => !joined && !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
       { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeWithModel(t.key) },
-      others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
-    ]);
+      (others.length > 0 || model) && { label: 'Close the others', testId: 'doc-menu-others', run: () => void closeOthers(t.key, others.map((o) => o.key)) },
+    ];
+  };
+  const menu = (e: React.MouseEvent, t: DocTab) => {
+    e.preventDefault();
+    showMenu(e.clientX, e.clientY, labelOf(t), entriesOf(t));
   };
 
   const modelMenu = (e: React.MouseEvent) => {
@@ -106,7 +111,8 @@ export function DocTabs() {
                 </button>
               )}
               {on && !simple && dirty && <span className="dirty-dot" title="Changed since it was last saved as a file. It is kept in My designs." />}
-              {on && !paired && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
+              {on && !renaming && finger && <MenuButton className="doc-btn" words={false} label={<Ellipsis aria-hidden />} title={`More for ${labelOf(t)}`} menu={labelOf(t)} testId="doc-more" entries={() => entriesOf(t)} />}
+              {on && !paired && !renaming && !finger && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
               {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeWithModel(t.key)}><X aria-hidden /></button>}
             </li>
           );

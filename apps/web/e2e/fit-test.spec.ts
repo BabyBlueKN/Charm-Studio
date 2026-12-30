@@ -40,6 +40,7 @@ async function two(page: Page) {
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
   await side(page, 'join', 'model-pegs');
+  await id(page, 'join-all-dowel').click();
   await id(page, 'join-all-pin').click();
   await quiet(page);
   await id(page, 'peg-joint').click();
@@ -186,6 +187,7 @@ for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
     await page.getByRole('button', { name: `Connector for ${name}: Peg` }).click();
     await expect.poll(() => id(page, 'plan-peg-gapMm').inputValue().then(Number)).toBe(0.18);
     if (name === 'Tail') {
+      await id(page, 'plan-kind-dowel').click();
       await id(page, 'plan-kind-pin').click();
       await expect.poll(() => id(page, 'plan-pin-gapMm').inputValue().then(Number)).toBe(0.2);
       await shot(page, 'plan');
