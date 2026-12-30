@@ -17,7 +17,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { findBodies } from './bodies';
 import { checkMesh } from './check';
-import { concat, prepare, read, type Local, type Own } from './cut';
+import { cachedMeasure, concat, prepare, read, type Local, type Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
@@ -125,6 +125,12 @@ const OUT_MM = 0.05;
 const CHORD_MM = 0.01;
 /** A piece thinner than this on the whole is a film of rounding, mm. */
 const FILM_MM = 0.02;
+export function remapSelection(source: Int32Array, chosen: Uint8Array): Uint8Array {
+  const mine = new Uint8Array(source.length);
+  for (let i = 0; i < source.length; i++) mine[i] = chosen[source[i]!]!;
+  return mine;
+}
+
 const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volume() > FILM_MM * solid.surfaceArea();
 /** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
 const CRUMB_MM3 = 0.1;
@@ -249,7 +255,7 @@ export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Ar
  * is seen along the way out, and not along its own edge (`cutInlayAlong`). With `shapes` it is cut as one of these (`cutStanding`).
  */
 export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; outline?: Vec3[]; shapes?: (tools: Shaping) => Iterable<Shape> } | null = null): InlayCut {
-  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
+  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = remapSelection(model.source, chosen), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
   const sum: Vec3 = [0, 0, 0];
@@ -376,7 +382,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         }
         // The rest is then what the shape leaves, not what the piece leaves: along such a way a wall can run along the skin, and taking
         // the piece away again would leave faces lying on each other there.
-        const rest = own(whole.subtract(seen ? shape : piece.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+        const size = cachedMeasure(volume);
+        const rest = own(whole.subtract(seen ? shape : piece.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => size(b.mesh) - size(a.mesh));
         if (!rest.length) return null;
         // Where a wall runs along the skin it shaves a film off the body: that is checked with the rest and then left out. Anything
         // more than a film that would come loose is a fault.
