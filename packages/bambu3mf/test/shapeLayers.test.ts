@@ -137,7 +137,7 @@ describe('a figure whose layers follow the shape', () => {
     expect(at(two, { inTurn: true, noPiece: true }).list).toHaveLength(2);
   });
   it('has fine layers from a height up in one part, and beside a contact filament only when it is alone', () => {
-    const fine = (more: Partial<FigurePart> = {}): FigurePart => ({ ...part('One', 1), own: { fine_from: '22' }, ...more }), thick = (l: string) => (z: number): number => thickAt(l.split('|')[1]!.split(';').map(Number), z), { r, list } = at([fine(), part('Two', 1)], { own: {} });
+    const own = { fine_from: '22' }, fine = (): FigurePart => ({ ...part('One', 1), own }), held = (name: string, more: Partial<FigurePart> = {}): FigurePart => ({ name, filament: 1, ...d, ...more }), thick = (l: string) => (z: number): number => thickAt(l.split('|')[1]!.split(';').map(Number), z), { r, list } = at([fine(), part('Two', 1)], { own: {} });
     expect(list.map((l) => l.split('|')[0])).toEqual(['object_id=1']);
     expect([21, 23, 29].map((z) => Math.round(1000 * thick(list[0]!)(z)) / 1000)).toEqual([0.2, 0.08, 0.08]);
     expect(r.estimate!.reduce((n, p) => n + p.seconds, 0)).toBeGreaterThan(at([part('One', 1), part('Two', 1)], { own: {} }).r.estimate!.reduce((n, p) => n + p.seconds, 0));
@@ -145,10 +145,10 @@ describe('a figure whose layers follow the shape', () => {
     const both = thick(at([fine()], { own: { follow_layers: '1' } }).list[0]!), along = thick(at([part('One', 1)]).list[0]!);
     expect([10, 21, 24, 29].map((z) => Math.abs(both(z) - (z < 22 ? along(z) : Math.min(0.08, along(z)))) < 0.005)).toEqual([true, true, true, true]);
     const petg = slotFor(cat.filaments.find((f) => f.name === 'Bambu PETG HF')!, cat.filaments.find((f) => f.name === 'Bambu PETG HF')!.colours[0]!), touch = { own: {}, touch: 2, filaments: [slotFor(basic, basic.colours[0]!), petg] };
-    expect(at([fine({ support: true })], touch).list).toHaveLength(1);
-    expect(at([fine({ support: true })], { ...touch, own: { follow_layers: '1' } }).list[0]).toBe(at([fine({ support: true })], touch).list[0]);
-    expect(at([fine({ support: true }), part('Two', 1)], touch).list).toEqual([]);
-    expect(at([fine({ support: true }), part('Two', 1)], { ...touch, layoutOnly: true }).r.even).toEqual([0]);
+    expect(at([held('One', { own })], touch).list).toHaveLength(1);
+    expect(at([held('One', { own })], { ...touch, own: { follow_layers: '1' } }).list[0]).toBe(at([held('One', { own })], touch).list[0]);
+    expect(at([held('One', { own }), held('Two')], touch).list).toEqual([]);
+    expect(at([held('One', { own }), held('Two')], { ...touch, layoutOnly: true }).r.even).toEqual([0]);
   });
   it('can be chosen for one part alone, finer or faster than the others', () => {
     const chosen = (own: FigurePart['own']) => [{ ...part('One', 1), ...(own && { own }) }, part('Two', 1)], off = at(chosen({ follow_layers: '1' }), { own: {} });
