@@ -47,7 +47,7 @@ export function BallSection({ jointKey, ask, found, name, disabled }: { jointKey
               {TIGHTS.map((_, i) => <button key={i} type="button" className={i === tight ? 'on' : ''} aria-pressed={i === tight} disabled={disabled} data-testid={`ball-tight-${i + 1}`} onClick={() => { if (i !== tight) choose({ tight: i }); }}>{i + 1}</button>)}
             </div>
           </div>
-          <div className="simple-line"><button type="button" className="btn" disabled={disabled} data-testid="ball-test" onClick={() => void saveTestPiece({ ball: true })}><Download aria-hidden /> Save the test plate</button><HelpMark what="the test plate">Print it first in {printIn}. It has sockets for balls of {test.ballsMm.join(', ')} mm, small arms, and the loose pieces in three widths. Glue each piece into the arm with the same number, and press it into the socket with that number in front. For each size, the lowest number is the loosest: choose 1, 2 or 3 here by the one that holds best.</HelpMark></div>
+          <div className="simple-line"><button type="button" className="btn" disabled={disabled} data-testid="ball-test" onClick={() => void saveTestPiece({ ball: true })}><Download aria-hidden /> Save the test plate</button><HelpMark what="the test plate">Print it first in {printIn}. It has sockets for balls of {test.ballsMm.join(', ')} mm, small arms, and the loose pieces in three widths. Glue each piece into the arm with the same number, and press it into the socket with that number in front. The arms say LOOSE, MID or TIGHT: that is 1, 2 or 3 here. Choose the one that holds best.</HelpMark></div>
         </>
       )}
     </div>
