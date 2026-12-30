@@ -414,6 +414,17 @@ One choice for all parts of a split figure. None is chosen at first, and then th
 
 **Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
+### Position for me (2026-12-29)
+
+One button lays every part (`PositionForMe.tsx`, `layAll.ts`; the judging in `export/position.ts`, numbers with their reasons in `positionDefaults`). A way is judged in this order:
+
+1. **It prints.** `stands` by itself or with a `foot`; `held`: a piece begins in the air and grows alone for more than 1 mm (`airStarts`), or a joined, nearly flat ceiling is larger than 60 mm² (`hangsOver`); `falls`: a tip, a thin neck, top-heavy (`safetyOf`), or too tall for its foot (`tooTall`). On a tip no foot is enough for a slim part, and for a low one it is worse than any proper foot.
+2. **Cost:** mostly seen skin, by how far it leans out and whether it hangs over nothing; then what hangs where nobody looks, height, and something for a joined foot.
+
+A part is turned only when it prints better or costs clearly less. Where no side does without support of ours, the cheapest low one is taken, and it stays as it lies when that costs more than 1.5 times as much, nearly all of it seen skin. Where only such a rough side prints by itself it is taken, as printing comes first, and the line offers to lay it back (`Position.cleaner`, `layBack`). Large parts are looked for on a coarser copy (`coarser.ts`), and the best ways are looked at again on the part itself. `lay.posed` names the parts that the app laid, so that a second press may lay them anew and what a person laid stays.
+
+**Known:** three parts of one plate that failed and those that came out. Every part that came out without help was at most 4.5 times as high as its foot is wide, the three that failed 6.7 to 36 times. **Guesses:** all other limits. **Open:** a print of parts laid by it; mirrored parts are not laid alike; lists of several files have no such button yet.
+
 ## Even prints for figures (W-70c, 2026-12-24)
 
 Read from the G-code of Bambu Studio 02.09.02.65 with `tools/bambu/even-check.ts`: two real split figures, A1, 0.4 mm, Balanced. **Nothing was printed.**
