@@ -71,7 +71,12 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
-  cutCheck: { seamMm: 0.5, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1 },
+  /**
+   * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
+   * purpose for `runMm` in one stretch, or that much in all with less than 95 % of it nearer. A patch of the wrong part: from `patchMm2` that
+   * shows, wider than `widthMm`. A loose piece: up to `looseMm3`; one under `leastLooseMm3`, a millimetre of the finest line (0.2 nozzle, 0.1 high), does not print.
+   */
+  cutCheck: { seamMm: 0.45, runMm: 3, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1, leastLooseMm3: 0.02 },
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,

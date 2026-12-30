@@ -9,6 +9,7 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, packChoice, type Engine, type Vec3 } from '@charm-studio/mesh';
 import { inMouth, modelOf, mouthHead, pickOn, type Whole } from '../../../../packages/mesh/test/mouth';
+import { connectorLine } from './clean';
 import { cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
 
@@ -56,8 +57,7 @@ async function split(name: string, cleanup: number): Promise<{ data: ObjectCutDa
   vi.mocked(cutCheck).mockClear();
   const data = await api.cutOut('0', object, null, undefined, cleanAsk(step), false), h = createHash('sha256');
   expect(cutCheck).toHaveBeenCalledTimes(1);
-  // The historical signature predates the angled seat's leftMm2 output. Check that field separately below.
-  for (const p of data.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max, p.chosen, name === 'mouth' && cleanup === 11 && p.clean ? { ...p.clean, leftMm2: undefined } : p.clean])).update(Buffer.from(p.picture.positions.slice().buffer));
+  for (const p of data.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max, p.chosen, p.clean])).update(Buffer.from(p.picture.positions.slice().buffer));
   const { connectors, why } = data.parts.find((p) => p.chosen)!.clean!;
   return { data, told: `${data.parts.length} parts, ${connectors.map((c) => `${c.placed ?? ''}${c.kind}`).join() || why}, ${h.digest('hex').slice(0, 16)}` };
 }
@@ -86,8 +86,14 @@ it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mo
   // The slicer's angle changes the support that is told, and nothing else of it.
   const then = await countedAsThen(() => split('mouth', 11));
   expect(then.told).toBe('2 parts, seat, 9856900d7b596ea0');
-  expect(off.clean!.leftMm2).toBeGreaterThanOrEqual(0);
+  // The skin behind the lip stays there on purpose. The report says how it was cut, and the list tells no fault of it.
+  expect(connectorLine(off.clean!)).toMatch(/^Taper/);
   expect(mouth.data.cutCheck?.fallbacks.join()).toContain('angled back');
+  const { off: strayed, patches, missingMm2, slivers } = mouth.data.cutCheck!, { patchMm2 } = splitterDefaults.cutCheck;
+  expect(strayed).toBeNull();
+  expect(patches.filter((p) => p.mm2 >= patchMm2)).toEqual([]);
+  expect(missingMm2).toBeLessThan(patchMm2);
+  expect(slivers).toEqual([]);
   expect(shapeOf(mouth.data)).toEqual(shapeOf(then.data));
   expect(off.clean!.supportMm3).toBeLessThan(then.data.parts.find((p) => p.chosen)!.clean!.supportMm3!);
   // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.

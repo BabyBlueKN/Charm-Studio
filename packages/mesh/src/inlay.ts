@@ -82,7 +82,8 @@ export interface PlugSizes {
   skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
-  leftMm2?: number;
+  /** Where it was cut along another way than it faces: the outline it was cut along, as it is seen along `way`. */
+  outline?: Vec3[];
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
   /** The way out of the body: the plug prints with this up. */

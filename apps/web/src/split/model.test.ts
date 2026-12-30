@@ -36,18 +36,25 @@ function worker(fails: number[]) {
 
 it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
   const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
-  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
   const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
   const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
   expect(cutFindings(state)).toEqual([]);
+  // One far place, short stretches, and how the cut was made are nothing anybody can act on.
   cutCheck.max!.mm = 3;
+  cutCheck.p95 = { ...at, mm: 0.4 };
+  cutCheck.off = { ...at, mm: 3, lengthMm: 1, allMm: 5 };
+  cutCheck.fallbacks.push('The edge kept its steps.');
+  expect(cutFindings(state)).toEqual([]);
+  cutCheck.p95.mm = 0.6;
+  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.6 mm from the line in several places.']);
+  cutCheck.off.lengthMm = 4;
   cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
   cutCheck.missingMm2 = 5;
   cutCheck.missing = at;
-  cutCheck.fallbacks.push('The edge kept its steps.');
   const faults = cutFindings(state, 2);
   expect(faults.map((f) => f.place.id)).toEqual([2, 3, 4]);
-  expect(faults[0]?.message).toContain('3 mm');
+  expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam.');
   expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
   expect(faults[2]?.message).toContain('5 mm²');
 });

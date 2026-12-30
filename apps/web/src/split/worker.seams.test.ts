@@ -81,6 +81,19 @@ it('reports the raw edge when smoothing was requested but unavailable', async ()
   expect(r.cutCheck?.fallbacks.join()).toContain('original edge');
 }, 120_000);
 
+it('keeps the finished cut, without a report, when the check itself fails', async () => {
+  await fresh();
+  const good = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP), warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await fresh();
+  vi.mocked(cutCheck).mockImplementationOnce(() => { throw new Error('no room'); });
+  const r = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP);
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+  expect(good.cutCheck).toBeTruthy();
+  expect(r.cutCheck).toBeUndefined();
+  expect(r.parts!.map((p) => [p.key, p.volumeMm3, p.cutCheck])).toEqual(good.parts!.map((p) => [p.key, p.volumeMm3, undefined]));
+}, 120_000);
+
 it('measures an outline and a touch-up once each, without counting new paint as lost skin', async () => {
   await fresh();
   vi.mocked(cutCheck).mockClear();

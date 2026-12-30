@@ -2,15 +2,17 @@
 
 ### 2026-12-29 One final check of a cut
 
-The splitter measures the kept parts after a cut and shows up to three issues in the parts list, worst first. Show me uses the existing check markers. These notices never reject a cut. The default seam warning is above 0.5 mm. A misplaced patch counts its first row of triangles when it reaches more than 0.3 mm from the requested edge. The warning starts at 4 mm². The worker also reports missing skin, loose fragments, actual smoothing, fallback reasons and the area left behind by an angled seat.
+The splitter measures the kept parts after a cut and shows up to three issues in the parts list, worst first. Show me uses the existing check markers. These notices never reject a cut, and the check changes no cut. When the check itself fails, the finished cut stays and there is no report.
 
-The check samples both new rims at intervals up to 0.1 mm and weights the 95th percentile by length. An earlier rim is excluded. Selection and color cuts use the original triangle groups. Without an ownership mask, a drawn line uses a local tangent estimate of the fraction of skin across it, which is less reliable at folds. A plane uses its signed distance and a divide uses the view along the cut. Paint-only touch-ups have no physical seam, so their distance fields are empty. The check tracks missing area by source triangle and marks the largest deficit. Loose slivers are detached secondary shells up to 1 mm³. The separate print check still looks for attached thin edges.
+A notice means that something can be seen on the parts:
+
+- **The seam strayed.** The seam is held against the line that was cut on purpose: the evened line of a part or a color, or the whole mark of an eye with its rim and lashes, seen along the way it comes out. It is told where it lies more than 0.45 mm off for 3 mm in one stretch, or where less than 95 % of it lies within that and such places add up to 3 mm. The one farthest place alone is no notice.
+- **Skin on the wrong part.** From 4 mm² that show, reaching more than 0.3 mm over the line. Skin hidden behind a lip is not counted. The seat with an angled back no longer says that its hidden skin stayed on the other part.
+- **Missing skin** from 4 mm², and **loose slivers** up to 1 mm³. One under 0.02 mm³, a millimeter of the finest printed line, is left out.
+
+How a cut had to be made, such as a wider plug or an angled back, is kept in the report and is not shown: nobody can act on it.
+
+The check samples both new rims at intervals up to 0.1 mm and weights the 95th percentile by length. An earlier rim is excluded. A drawn line uses a local tangent estimate of the fraction of skin across it, which is less reliable at folds. A plane uses its signed distance and a divide uses the view along the cut. Paint-only touch-ups have no physical seam, so their distance fields are empty. The separate print check still looks for attached thin edges.
 
 ## Test results
 
-### 2026-12-29 One final check of a cut
-
-- The pure check took 1,261 and 1,318 ms in two Vitest runs on a synthetic 600,000-triangle sheet with a color border, two outputs and a straight seam. Timing excludes fixture construction, cutting and rendering. Complex seams and other hardware can take longer.
-- The mesh tests cover the first row, width tolerance, a 6 mm² transfer, partial triangles, transfers both ways, missing skin, a detached sliver, a 3 mm deviation and a clean split. Model tests cover quiet results, names, ranking and the three-message limit.
-- 90 tests passed across targeted Vitest runs of cutCheck, model, beforePrint, worker.seams, worker.shell and worker.mouth. Worker spies check one call per kept result for straight, drawn, planned, groove, band, divide, outline, selection, color, inlay and touch-up operations. Forced smoothing failure reports the original edge. The historical mouth signature still matches when the added leftMm2 field is excluded from that legacy comparison and tested separately.
-- Typecheck, ESLint on changed files and the production build passed. Vite reported externalized modules, ineffective dynamic imports and large chunks. Self-review only. Browser interaction and independent review remain open.

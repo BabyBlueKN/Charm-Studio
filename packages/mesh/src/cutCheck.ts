@@ -1,5 +1,6 @@
-﻿/** Advisory only. All measurements use the kept triangles in model space, before display colour substitution. */
+/** Advisory only. All measurements use the kept triangles in model space, before display colour substitution. */
 import { skinNormal } from './flakes';
+import { insideOutline } from './inlayWay';
 import { lostSkin } from './lostSkin';
 import { middle } from './partsCheck';
 import { rimEdge } from './seamCheck';
@@ -9,9 +10,19 @@ import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 type Skin = TriMesh & { source: Int32Array };
+/** What was asked for: the surface as it was divided on purpose (`evenSeam`), and which triangles of it go to `group`. Its `source` counts like that of the part before the cut. */
+export interface AskedArea {
+  mesh: Skin;
+  on: ArrayLike<number>;
+  group: number;
+  /** It came out along `way` under something that hangs over it: only what lies inside this outline, seen that way, was to come off. */
+  under?: { outline: readonly Vec3[]; way: Vec3 };
+}
 export interface CutRequest {
-  /** Intended part (or colour group) per input triangle, in the same numbering as group below. */
-  colors?: ArrayLike<number>;
+  /** One after the other, as they were cut off; what none of them has belongs to group 0. The seam is held against their edges, which are the lines that were cut and not the ragged edge of a colour. */
+  areas?: readonly AskedArea[];
+  /** Which triangles of the part before the cut show: skin nobody can see is not counted where it lies on the wrong part or is gone. Only asked for when there is any. */
+  seen?: () => Uint8Array;
   line?: readonly Vec3[];
   open?: boolean;
   along?: Vec3;
@@ -21,9 +32,12 @@ export interface CutRequest {
 }
 export interface CutPlace { look: Vec3; part: number; centre: Vec3; face: TriMesh }
 interface Sample extends CutPlace { mm: number }
+/** The longest stretch of seam that lies off the line by more than `seamMm`, at its farthest place. `allMm`: all such stretches of that part together. */
+export interface SeamOff extends Sample { lengthMm: number; allMm: number }
 export interface CutCheck {
   max: Sample | null;
   p95: Sample | null;
+  off: SeamOff | null;
   patches: (CutPlace & { from: number; to: number; mm2: number; widthMm: number })[];
   missingMm2: number;
   missing: CutPlace | null;
@@ -64,17 +78,70 @@ function adjacent(m: Skin) {
 function segments(p: Float32Array, x: number[]) {
   return x.length ? new TriTree(p, Uint32Array.from(x)) : null;
 }
-function borders(m: Skin, near: Int32Array, colors?: ArrayLike<number>) {
-  const old: number[] = [], wanted: number[] = [], x = m.indices;
+/** The rims of earlier cuts, which this one did not make. */
+function earlierRims(m: Skin) {
+  const near = neighbors(m), old: number[] = [], x = m.indices;
+  for (let e = 0; e < x.length; e++) if (near[e]! >= 0 && rimEdge(m.source, (e / 3) | 0, near[e]!)) old.push(x[e]!, x[next(e)]!, x[e]!);
+  return segments(m.positions, old);
+}
+/** The edge of an area that was asked for, on the skin. */
+function edgeOf({ mesh: m, on }: AskedArea, project: (q: Vec3) => Vec3) {
+  const near = neighbors(m), x = m.indices, points: number[] = [];
   for (let e = 0; e < x.length; e++) {
     const t = (e / 3) | 0, o = near[e]!;
-    if (o < 0 || m.source[t] === -1) continue;
-    if (rimEdge(m.source, t, o)) old.push(x[e]!, x[next(e)]!, x[e]!);
-    else if (colors && t < o && colors[t] !== colors[o]) wanted.push(x[e]!, x[next(e)]!, x[e]!);
+    if (t < o && !on[t] !== !on[o] && m.source[t] !== -1 && m.source[o] !== -1) points.push(...project(point(m, e)), ...project(point(m, next(e))));
   }
-  return { old: segments(m.positions, old), wanted: segments(m.positions, wanted) };
+  return segments(Float32Array.from(points), Array.from({ length: points.length / 2 }, (_, i) => 2 * Math.floor(i / 3) + (i % 3) % 2));
 }
-function distanceTo({ line, open, along, plane }: CutRequest, wanted: TriTree | null, into: { offset?: (q: Vec3, side: Vec3) => number }) {
+/** One number for each face of the file. Their IDs are normally dense; a small piece of a large model keeps them in a map. */
+function perFace(count: number) {
+  const dense = new Int32Array(2 * count).fill(-1), sparse = new Map<number, number>();
+  return {
+    get: (s: number) => (s >= 0 && s < dense.length ? dense[s]! : sparse.get(s) ?? -1),
+    set: (s: number, v: number) => { if (s >= 0 && s < dense.length) dense[s] = v; else sparse.set(s, v); },
+  };
+}
+/** The group that a triangle of a part was meant for. A face that the line itself divides is on both sides of it: there its middle tells. */
+function groupsOf(areas: readonly AskedArea[]) {
+  const all = areas.map(({ mesh, on, group, under }) => {
+    const inside = under && insideOutline(under.outline, under.way), sides = perFace(mesh.source.length);
+    let tree: TriTree | null = null;
+    mesh.source.forEach((s, t) => { if (s !== -1) sides.set(s, Math.max(0, sides.get(s)) | (on[t] ? 2 : 1)); });
+    return { group, has: (m: Skin, t: number) => {
+      const side = sides.get(m.source[t]!);
+      if (side < 2 || (side === 2 && !inside)) return side;
+      const { centre } = place(m, 0, t);
+      if (inside && !inside(centre)) return 1;
+      return side === 2 || on[(tree ??= new TriTree(mesh.positions, mesh.indices)).nearestTriangle(...centre)] ? 2 : 1;
+    } };
+  });
+  return (m: Skin, t: number): number | undefined => {
+    let known = false;
+    for (const { group, has } of all) {
+      const side = has(m, t);
+      if (side === 2) return group;
+      known ||= side === 1;
+    }
+    return known ? 0 : undefined;
+  };
+}
+/** Stretches of seam that lie off, put together where they meet: `a` and `b` are the ends of an edge, -1 where it is back on the line. */
+function longest(list: { a: number; b: number; mm: number; far: Sample }[]): SeamOff | null {
+  const root = new Map<number, number>();
+  const find = (v: number): number => { let r = v; while ((root.get(r) ?? r) !== r) r = root.get(r)!; root.set(v, r); return r; };
+  for (const { a, b } of list) if (a >= 0 && b >= 0) root.set(find(a), find(b));
+  const runs = new Map<number | object, SeamOff>();
+  let best: SeamOff | null = null, allMm = 0;
+  for (const edge of list) {
+    const end = Math.max(edge.a, edge.b), key = end < 0 ? edge : find(edge.a >= 0 ? edge.a : edge.b), run = runs.get(key);
+    const now = { ...(run && run.mm >= edge.far.mm ? run : edge.far), lengthMm: (run?.lengthMm ?? 0) + edge.mm, allMm: 0 };
+    runs.set(key, now);
+    allMm += edge.mm;
+    if (!best || now.lengthMm >= best.lengthMm) best = now;
+  }
+  return best && { ...best, allMm };
+}
+function distanceTo({ line, open, along, plane, areas }: CutRequest, into: { offset?: (q: Vec3, side: Vec3) => number }) {
   if (plane) {
     const { normal: n, point: p } = plane, len = Math.hypot(...n);
     return (q: Vec3) => ((q[0] - p[0]) * n[0] + (q[1] - p[1]) * n[1] + (q[2] - p[2]) * n[2]) / len;
@@ -88,7 +155,7 @@ function distanceTo({ line, open, along, plane }: CutRequest, wanted: TriTree | 
   if (line?.length) {
     const x: number[] = [];
     for (let i = 0; i < line.length - Number(!!open); i++) x.push(i, (i + 1) % line.length, i);
-    wanted = segments(Float32Array.from(line.flatMap(project)), x);
+    const wanted = segments(Float32Array.from(line.flatMap(project)), x);
     // Signed distance across the skin for a drawn line without a selection. A divide is viewed along its cutting direction.
     const tree = wanted;
     if (tree) into.offset = (q, side) => {
@@ -101,8 +168,10 @@ function distanceTo({ line, open, along, plane }: CutRequest, wanted: TriTree | 
       const axis = project(side);
       return (dot(a, axis) + f * dot(b, axis)) / (dot(axis, axis) || 1);
     };
+    return wanted && ((q: Vec3) => wanted.nearest(...project(q)));
   }
-  return wanted && ((q: Vec3) => wanted!.nearest(...project(q)));
+  const edges = (areas ?? []).flatMap((a) => edgeOf(a, project) ?? []);
+  return edges.length ? (q: Vec3) => { const at = project(q); return edges.reduce((least, e) => Math.min(least, e.nearest(...at)), Infinity); } : null;
 }
 
 /** Fraction of a triangle on the positive side of a linear field, including a strip thinner than one triangle. */
@@ -146,34 +215,35 @@ function acrossLine(m: Skin, near: Int32Array, rim: number[], offset: (q: Vec3, 
 }
 
 export function cutCheck(before: Skin, parts: readonly Part[], request: CutRequest,
-  sizes: { stepMm: number; widthMm: number; looseMm3: number }): CutCheck {
-  const { colors, plane } = request, result: CutCheck = { max: null, p95: null, patches: [], missingMm2: 0, missing: null, slivers: [],
+  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number }): CutCheck {
+  const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [],
     smoothed: !!request.smoothed, fallbacks: request.fallbacks ?? [] };
-  const { old, wanted } = colors || before.source.includes(-1) ? borders(before, neighbors(before), colors) : { old: null, wanted: null };
+  const old = before.source.includes(-1) ? earlierRims(before) : null, meant = areas && groupsOf(areas);
   const into: { offset?: (q: Vec3, side: Vec3) => number } = {};
-  const distance = distanceTo(request, wanted, into);
+  const distance = distanceTo(request, into);
   const sizesMm3 = parts.length > 1 ? parts.map(({ mesh }) => volume(mesh)) : [];
-  const dense = new Int32Array(2 * before.source.length).fill(-1), sparse = new Map<number, number>();
-  for (let t = 0; t < before.source.length; t++) {
-    const s = before.source[t]!;
-    if (s >= dense.length || s < -1) sparse.set(s, t);
-    else if (s >= 0) dense[s] = t;
-  }
-  const original = (s: number) => dense[s] ?? sparse.get(s) ?? -1;
-  let biggest = 0;
-  result.missingMm2 = lostSkin(before, parts, null, (s, area) => {
-    if (area > biggest) { biggest = area; result.missing = place(before, 0, original(s)); }
-  });
+  const original = perFace(before.source.length);
+  before.source.forEach((s, t) => { if (s !== -1) original.set(s, t); });
+  let seen: Uint8Array | undefined;
+  const lost = (shows: Uint8Array | null): number => {
+    let biggest = 0;
+    result.missing = null;
+    return lostSkin(before, parts, shows, (s, area) => {
+      if (area > biggest) { biggest = area; result.missing = place(before, 0, original.get(s)); }
+    });
+  };
+  result.missingMm2 = lost(null);
+  if (request.seen && result.missingMm2 >= sizes.patchMm2) result.missingMm2 = lost(seen = request.seen());
   const samples: [number, number][] = [], at: { part: number; t: number; q: Vec3 }[] = [];
   for (const [part, { mesh: m, group }] of parts.entries()) {
     const { near, shell, shells } = adjacent(m), x = m.indices, p = m.positions;
-    const rim: number[] = [];
+    const rim: number[] = [], off: Parameters<typeof longest>[0] = [];
     const wrong = new Int32Array(m.source.length).fill(-2);
     if (shells > 1 || parts.some((b, j) => j !== part && b.group === group)) {
       const v = volumes(m, shell, shells);
       let main = 0;
       for (let i = 1; i < shells; i++) if (v[i]! > v[main]!) main = i;
-      for (let i = 0; i < shells; i++) if (v[i]! > 0 && v[i]! <= sizes.looseMm3 &&
+      for (let i = 0; i < shells; i++) if (v[i]! >= sizes.leastLooseMm3 && v[i]! <= sizes.looseMm3 &&
         (i !== main || parts.some((b, j) => j !== part && b.group === group && sizesMm3[j]! > sizesMm3[part]!))) {
         result.slivers.push({ ...place(m, part, shell.indexOf(i)), mm3: v[i]! });
       }
@@ -181,8 +251,8 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     for (let t = 0; t < m.source.length; t++) {
       const s = m.source[t]!;
       if (s === -1) continue;
-      if (colors) {
-        const from = colors[original(s)];
+      if (meant) {
+        const from = meant(m, t);
         if (from !== undefined && from !== group) wrong[t] = from;
       } else if (plane && distance && group) {
         const a = point(m, 3 * t), b = point(m, 3 * t + 1), c = point(m, 3 * t + 2);
@@ -195,15 +265,25 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
         const a = point(m, e), b = point(m, next(e)), delta = b.map((v, k) => v - a[k]!);
         const length = Math.hypot(...delta), steps = Math.ceil(length / sizes.stepMm);
         if (!steps || (old && old.nearest(...a) < 1e-4 && old.nearest(...b) < 1e-4 && old.nearest(...a.map((v, k) => v + delta[k]! / 2) as Vec3) < 1e-4)) continue;
-        if (into.offset && !colors) rim.push(e);
+        if (into.offset && !areas) rim.push(e);
+        let offMm = 0, far = null as Sample | null;
+        const ends = [-1, -1];
         for (let j = 0; j <= steps; j++) {
-          const q = a.map((v, k) => v + delta[k]! * j / steps) as Vec3, mm = Math.abs(distance(q));
-          samples.push([mm, length / steps * (j && j < steps ? 1 : 0.5)]);
+          const q = a.map((v, k) => v + delta[k]! * j / steps) as Vec3, mm = Math.abs(distance(q)), its = length / steps * (j && j < steps ? 1 : 0.5);
+          samples.push([mm, its]);
           at.push({ part, t, q });
           if (!result.max || mm > result.max.mm) result.max = { ...place(m, part, t, q), mm };
+          if (mm <= sizes.seamMm) continue;
+          offMm += its;
+          if (!far || mm > far.mm) far = { ...place(m, part, t, q), mm };
+          if (!j) ends[0] = x[e]!;
+          if (j === steps) ends[1] = x[next(e)]!;
         }
+        if (far) off.push({ a: ends[0]!, b: ends[1]!, mm: offMm, far });
       }
     }
+    const run = longest(off);
+    if (run && run.lengthMm > (result.off?.lengthMm ?? 0)) result.off = run;
     const other = parts.find((b) => b.group !== group);
     const portions = rim.length && into.offset && other ? acrossLine(m, near, rim, into.offset, wrong, other.group) : null;
     // Count the full connected patch if it reaches past the tolerance, including its first triangle row.
@@ -224,7 +304,20 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
           if (d > widthMm) { widthMm = d; where = t; }
         }
       }
-      if (widthMm > sizes.widthMm) result.patches.push({ ...place(m, part, where), from, to: group, mm2, widthMm });
+      if (widthMm <= sizes.widthMm) continue;
+      if (request.seen && mm2 >= sizes.patchMm2) {
+        // Skin behind a lip stays there on purpose. Say how much shows, at the largest place that does.
+        const shows = seen ??= request.seen();
+        let most = 0;
+        mm2 = 0;
+        for (const t of queue) if (shows[original.get(m.source[t]!)]) {
+          const area = triangleArea(p, x, t) * (portions?.get(t)?.share ?? 1);
+          mm2 += area;
+          if (area > most) { most = area; where = t; }
+        }
+        if (!mm2) continue;
+      }
+      result.patches.push({ ...place(m, part, where), from, to: group, mm2, widthMm });
     }
   }
   if (samples.length) {

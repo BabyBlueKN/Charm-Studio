@@ -2329,7 +2329,7 @@ export function stopStep(): void {
 
 /** Keep only the three largest overruns across the current parts, including a plan made in several steps. */
 export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): PartsFault[] {
-  const { seamMm, patchMm2 } = splitterDefaults.cutCheck, all: PartsFault[] = [];
+  const { seamMm, runMm, patchMm2 } = splitterDefaults.cutCheck, all: PartsFault[] = [];
   const reports = new Set(s.now.parts.map((p) => p.cutCheck));
   for (const r of reports) {
     if (!r) continue;
@@ -2344,7 +2344,10 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
       all.push({ kind: 'cut', message, part: p.key, on: p.key, look, mm: score,
         place: { id: 0, positions, indices, centre, areaMm2, reachMm } });
     };
-    if (r.max && r.max.mm > seamMm) add(r.max, r.max.mm / seamMm, 'The cut strayed ' + Number(r.max.mm.toFixed(2)) + ' mm from the line.');
+    // By a length of seam, never by its one farthest place. `fallbacks` says how the cut was made: nobody can act on that, so it stays in the report.
+    const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line';
+    if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam.');
+    else if (r.p95 && r.off && r.p95.mm > seamMm && r.off.allMm >= runMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
     for (const patch of r.patches) if (patch.mm2 >= patchMm2) {
       const from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
       const what = from && to ? 'A bit of ' + partNamed(s, from) + ' stayed on ' + partNamed(s, to) : 'A bit stayed on the wrong part';
@@ -2352,7 +2355,6 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
     }
     if (r.missingMm2 >= patchMm2) add(r.missing, r.missingMm2 / patchMm2, Number(r.missingMm2.toFixed(1)) + ' mm² of skin is missing.', r.missingMm2);
     for (const bit of r.slivers) add(bit, 1, 'A loose sliver may break off here.');
-    for (const why of r.fallbacks) add(r.max ?? r.missing, 0, why);
   }
   return all.sort((a, b) => b.mm - a.mm).slice(0, 3).map((f, i) => ({ ...f, place: { ...f.place, id: first + i } }));
 }
