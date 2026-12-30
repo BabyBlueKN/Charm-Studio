@@ -2,9 +2,10 @@
 
 ### Print: "Position for me" lays every part for the best print
 
-- One button at the top of Print looks at every part of a figure from all sides, lays each the best way and says what it did, one line for each part: how it lies, what it stands on, how high it is, how much of what you see hangs, and a color with a word beside it (Good, Needs a foot, Needs support, May fall over). Those that need a look come first. A click on a line shows the part. One Undo takes everything back.
+- One button at the top of Print looks at every part of a figure from all sides, lays each the best way and says what it did, one line for each part: how it lies, what it stands on, how high it is, how much of what you see hangs, and a color with a word beside it (Good, Needs a foot, Rough below, Needs support, May fall over). Those that need a look come first. A click on a line shows the part. One Undo takes everything back.
 - First a part has to print by itself: on no tip and no thin neck, not too tall for its foot, with nothing that begins in the air and no wide ceiling over nothing. Only then do looks count, then little that hangs and little height. The support of Bambu Studio is not counted and not switched on.
 - When no side will do, it says so for that part and offers a joined foot, our own support, or a cut.
+- A part that needs support on every side is not turned onto a side where much more of what you see comes out rough. One that prints by itself only on such a side is laid there, it is said, and "Lay it back" puts it as it was.
 - What a person laid by hand stays, with "Lay it too" beside it. With a part clicked, "Only ..." lays just that one.
 - A side that "Turn the part" found counts as found by the app, not as laid by hand.
 - All of this is worked out, not proven by a print.

@@ -55,12 +55,12 @@ test('one press lays all parts, one Undo takes it back, and a part laid by hand 
   for (const line of await id(page, 'pose-part').all()) { await expect(line).toHaveAttribute('data-light', 'green'); await expect(line).toContainText(/Good.* mm², \d+ mm high/); }
   await shot(page, 'pose-good');
 
-  // One half as in the figure, on its round end, chosen by hand.
+  // The lower half as in the figure, on its round end, chosen by hand.
   await id(page, 'print-way-looks').click();
   await laid(page);
   await expect(id(page, 'pose-said'), 'it is said of the parts as they lay').toHaveCount(0);
   const low = page.getByTestId('set-part-choice');
-  await low.selectOption({ index: 2 });
+  await low.selectOption({ index: 1 });
   await id(page, 'print-part-way-choice').selectOption('own');
   await laid(page);
   await low.selectOption({ index: 0 });
@@ -82,7 +82,7 @@ test('one press lays all parts, one Undo takes it back, and a part laid by hand 
   await laid(page);
 
   // Only the one that was clicked, though it was laid by hand: it was asked for by name.
-  await low.selectOption({ index: 2 });
+  await low.selectOption({ index: 1 });
   await press(page, 'pose-one');
   await expect(id(page, 'pose-said')).toContainText('Turned.');
   await expect(id(page, 'pose-part')).toHaveCount(1);
