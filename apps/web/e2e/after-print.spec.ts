@@ -131,6 +131,10 @@ for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask fo
   await page.reload();
   await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(POST.replace(/^v (\d+) (\d+) (\d+)/gm, (_, x: string, y: string, z: string) => `v ${4 * Number(x)} ${y} ${4 * Number(z)}`)) });
+  // The step opens only once the file is there.
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0);
   await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
