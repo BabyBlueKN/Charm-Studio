@@ -138,7 +138,7 @@ const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volum
 /** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
 const CRUMB_MM3 = 0.1;
 /** Cutting off a thin wall goes so far beyond it, mm, that no film stays; and a place of a layer smaller than this, mm2, is left as it is. */
-const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01;
+const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01, STRIP_MM = 0.25;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -252,6 +252,40 @@ export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Ar
   return best;
 }
 
+/** A closed line in points `STRIP_MM` apart. */
+function spaced(ring: readonly (readonly [number, number])[]): [number, number][] {
+  return ring.flatMap(([a, b], i) => {
+    const [c, d] = ring[(i + 1) % ring.length]!, n = Math.max(1, Math.round(Math.hypot(c - a, d - b) / STRIP_MM));
+    return Array.from({ length: n }, (_, k): [number, number] => [a + ((c - a) * k) / n, b + ((d - b) * k) / n]);
+  });
+}
+function within(ring: readonly (readonly [number, number])[], [x, y]: readonly [number, number]): boolean {
+  let is = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[i]!, [c, d] = ring[j]!;
+    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) is = !is;
+  }
+  return is;
+}
+/** A wall `mm` wide along the edge (`ring`, counterclockwise) of what stands there, where it `isThin`: from `floor` up to where what stands ends beside the edge, so that its top runs as smoothly as that does. It goes on a little to where that is thick enough, and sinks into it. */
+function strip(engine: Engine, own: Own, stood: readonly Manifold[], ring: readonly [number, number][], isThin: (at: [number, number]) => boolean, mm: number, floor: number, top: number): Manifold[] {
+  const n = ring.length, trees = stood.map((m) => { const q = m.getMesh(), p = new Float32Array((3 * q.vertProperties.length) / q.numProp); for (let i = 0; i < p.length; i++) p[i] = q.vertProperties[Math.floor(i / 3) * q.numProp + (i % 3)]!; return new TriTree(p, q.triVerts); });
+  const inward = ring.map((_, i): [number, number] => { const a = ring[(i + n - 1) % n]!, b = ring[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(a[1] - b[1]) / l, (b[0] - a[0]) / l]; });
+  const beside = (i: number, by: number): [number, number] => [ring[i]![0] + by * inward[i]![0], ring[i]![1] + by * inward[i]![1]];
+  const marks = ring.map((_, i) => isThin(beside(i, PAST_MM))), raw = ring.map((_, i) => {
+    const past = [0, 1, 2].find((k) => marks[(i + n - k) % n] || marks[(i + k) % n]);
+    if (past === undefined) return -Infinity;
+    let high = -Infinity;
+    for (const by of [1, 2, 4]) for (const tree of trees) tree.ray([...beside(i, by * PAST_MM), top + 1], [0, 0, -1], (_, s) => { high = Math.max(high, top + 1 - s); });
+    return high - (past * STRIP_MM) / 2;
+  });
+  const high = raw.map((h, i) => (h === -Infinity ? h : [raw[(i + n - 1) % n]!, h, raw[(i + 1) % n]!].sort((a, b) => a - b)[1]!));
+  return ring.flatMap((_, i) => {
+    const o = (i + 1) % n;
+    if (!(Math.min(high[i]!, high[o]!) > floor + PAST_MM)) return [];
+    return [own(engine.Manifold.hull([i, o].flatMap((k) => [beside(k, -mm), beside(k, mm + 2 * PAST_MM)].flatMap(([a, b]): Vec3[] => [[a, b, floor], [a, b, high[k]! - PAST_MM]]))))];
+  });
+}
 /**
  * A plug as it prints, from its back up, looked at layer by layer. With `behind` all that lies under something of it is filled, so that a lip with a
  * hollow behind it hangs on to the rest: seen along the way out nothing changes. With `leastWall`, what is narrower than `mm` in a layer goes, unless
@@ -270,17 +304,25 @@ function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: M
       if (hollow.area() > SPECK_MM2) adds.push(slab(keep(keep(hollow.offset(high, 'Miter', 2)).intersect(over)), floor + k * high, floor + (k + 1.5) * high));
       layers[k] = over = keep(keep(layers[k]!.add(over)).simplify(FINE_MM));
     }
-    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [own(one(adds).intersect(shape))] : [])])) : solids[0]!, goes: Manifold[] = [], walls: Manifold[] = [];
+    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [own(one(adds).intersect(shape))] : [])])) : solids[0]!, goes: Manifold[] = [];
+    let walls: Manifold[] = [];
     if (leastWall) {
-      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high), room = own(shape.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]));
+      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high), beside: { thin: CrossSection; k: number }[] = [], room = own(shape.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]));
       layers.forEach((layer, k) => {
         const stays = wide.slice(Math.max(0, k - below), k + 1).reduce((a, c) => keep(a.add(c))), thin = keep(layer.subtract(stays)).decompose().map(keep).filter((c) => c.area() > SPECK_MM2);
-        // A slanted wall reaches further within its layer than in the middle of it: all beside what stays goes, so that no thread of it is left.
-        for (const part of thin) goes.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).subtract(keep(stays.offset(-PAST_MM, 'Miter', 2)))), floor + k * high, floor + (k + 1) * high + 1e-3));
         if (!thin.length) return;
         const edge = keep(room.slice(floor + (k + 0.5) * high)), rim = keep(edge.subtract(keep(edge.offset(-mm - PAST_MM, 'Miter', 2))));
-        for (const part of thin) if (keep(part.intersect(rim)).area() > part.area() / 2) walls.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).intersect(rim)), floor + k * high, floor + (k + 1) * high + 1e-3));
+        for (const part of thin) {
+          if (keep(part.intersect(rim)).area() > part.area() / 2) beside.push({ thin: part, k });
+          // A slanted wall reaches further within its layer than in the middle of it: all beside what stays goes, so that no thread of it is left.
+          else goes.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).subtract(keep(stays.offset(-PAST_MM, 'Miter', 2)))), floor + k * high, floor + (k + 1) * high + 1e-3));
+        }
       });
+      if (beside.length) {
+        const at = beside[beside.length - 1]!.k, near = keep(keep(engine.CrossSection.union(beside.map((q) => q.thin))).offset(STRIP_MM / 2, 'Miter', 2)).toPolygons() as [number, number][][];
+        const edge = (keep(room.slice(floor + (at + 0.5) * high)).toPolygons() as [number, number][][]).sort((a, b) => b.length - a.length)[0]!;
+        walls = strip(engine, own, stood, spaced(edge), (q) => near.reduce((is, ring) => is !== within(ring, q), false), mm, floor, top);
+      }
     }
     const cut = goes.length ? own(whole.subtract(one(goes))) : whole, left = (walls.length ? own(cut.add(own(one(walls).intersect(shape)))) : cut).decompose().map(own).sort((a, b) => b.volume() - a.volume());
     return left.slice(1).some((q) => q.volume() > CRUMB_MM3) ? null : left[0] ?? null;
