@@ -17,7 +17,7 @@ import { ownOf, setOwn, splitSubject, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { heirsOf } from './partHeirs';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSlicerNow, setNecks, supportNow, useModel, type PrintJob } from './model';
+import { askModel, asOnPlates, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSlicerNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { platesOfHand, putPlates, staysIn } from '../printing/handPlaces';
 import { piecesOf, putPiece } from '../printing/purgePlaces';
@@ -321,15 +321,17 @@ export function useSaid(plan: readonly InkPlan[] | null): string | null {
   const of = saidOf(plan);
   return said?.of.every((v, i) => v === of[i]) ? said.text : null;
 }
+/** The parts lie as on the plates, unless they were left there as they stand in the model. */
+const onPlates = <T>(make: () => Promise<T>): Promise<T> => (leftOutOf(splitSubject(useModel.getState().id)).stand ? make() : asOnPlates(make));
 /** Makes the project: the one way, from the Splitter and from the Print page, for saving it and for looking at its layers. */
 export async function makeSplit(catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<Made | null> {
-  const of = saidOf(plan), job = splitJob(catalog, plan), made = job && (await makeProject(job));
+  const of = saidOf(plan), made = await onPlates(async () => { const job = splitJob(catalog, plan); return job && makeProject(job); });
   return made && { files: made.files, told: () => { made.told(); setInks({ said: { of, text: made.text } }); } };
 }
 /** The parts for each of two printers, as a project of their own: all of them, or none. */
 export async function makeShares(catalog: BambuCatalog, plan: readonly InkPlan[], others: readonly OtherWay[]): Promise<Made | null> {
   const all: Made[] = [];
-  for (const other of others) { const job = splitJob(catalog, plan, other), made = job && (await makeProject(job)); if (!made) return null; all.push(made); }
+  if (!(await onPlates(async () => { for (const other of others) { const job = splitJob(catalog, plan, other), made = job && (await makeProject(job)); if (!made) return false; all.push(made); } return true; }))) return null;
   return all.length ? { files: all.flatMap((m) => m.files), told: () => { for (const m of all) m.told(); } } : null;
 }
 export const saveSplit = async (catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<void> => void (await saveMade(await makeSplit(catalog, plan)));

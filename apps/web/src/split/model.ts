@@ -3903,6 +3903,8 @@ function place(): Promise<void> {
 let shownFor: { now: Shown; was: LayChoice; laid: LayChoice } | null = null;
 /** Files that are being made from how the parts lie now. While there are any, the parts stay as the plates showed them. */
 let making = 0, leftPlates = false;
+/** Who shows the parts as on the plates now: the page, and a project being made elsewhere. The last one to leave puts them back. */
+let onPlates = 0;
 function layAsBefore(): void {
   leftPlates = false;
   if (shownFor && get().lay === shownFor.laid) set({ lay: shownFor.was });
@@ -3916,6 +3918,8 @@ async function whileMade<T>(make: () => Promise<T>): Promise<T> {
     if (leftPlates) setTimeout(() => { if (leftPlates && !making) layAsBefore(); });
   }
 }
+/** Nobody chose how the parts lie: they are turned on the plates and in the project, and stand as in the model everywhere else. */
+export const laidThere = ({ lay, now }: Pick<ModelState, 'lay' | 'now'>): boolean => !lay.on && lay.auto === undefined && layOpen(lay) && now.cuts.length > 0;
 /**
  * On the Print page the parts lie the best way up unless someone chose otherwise. The saved split stays as it is. What comes back is called when
  * the page is left: how the parts lie decides which of two gives room behind their seam, so they go back to how they lay, unless someone chose
@@ -3923,17 +3927,29 @@ async function whileMade<T>(make: () => Promise<T>): Promise<T> {
  */
 export function layForPrint(): (() => void) | undefined {
   const { lay, now } = get();
-  // Back before the files were done.
-  if (shownFor && lay === shownFor.laid) { leftPlates = false; shownFor.now = now; return leavePlates; }
-  if (lay.on || lay.auto !== undefined || !layOpen(lay) || !now.cuts.length) return;
+  // Back before the files were done, or there already.
+  if (shownFor && lay === shownFor.laid) { shownFor.now = now; return leaveOnce(); }
+  if (!laidThere({ lay, now })) return;
   if (shownFor?.now !== now || shownFor.was !== lay) shownFor = { now, was: lay, laid: { ...lay, on: true, flat: FLAT_NOW, auto: true } };
-  leftPlates = false;
   set({ lay: shownFor.laid });
-  return leavePlates;
+  return leaveOnce();
 }
-function leavePlates(): void {
-  if (making) leftPlates = true;
-  else layAsBefore();
+function leaveOnce(): () => void {
+  let here = true;
+  leftPlates = false;
+  onPlates++;
+  return () => {
+    if (!here) return;
+    here = false;
+    if (--onPlates) return;
+    if (making) leftPlates = true;
+    else layAsBefore();
+  };
+}
+/** Makes a project with the parts as the plates show them, also when it is asked for beside the parts, where they lie as in the model. */
+export async function asOnPlates<T>(make: () => Promise<T>): Promise<T> {
+  const leave = layForPrint();
+  try { return await make(); } finally { leave?.(); }
 }
 /** Back to how the parts stand in the model, or the best way up again. */
 export function layFlat(on: boolean): void {
