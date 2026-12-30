@@ -119,15 +119,23 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   await showTab(to.tab);
   if (useTabs.getState().active !== to.tab) return;
   for (let i = 0; i < to.many; i++) docStore[way]();
-  return toSplitter(seen, way);
+  if (way === 'redo') return toSplitter(seen, way);
+  // Once more back in the model, and then to Edit: that is a step there, which ends what the design could do again.
+  const doc = docStore.park();
+  await toSplitter(seen, way);
+  const link = linkedNow(doc.project.id), { past, now } = useModel.getState();
+  if (link) before = [...before.slice(-19), { opening: openingNow(), steps: past.length, now, doc, link }];
 }
 
 /** After Redo of the last step that was taken back in Edit: the design is as it was before that, with what could be done again there. Null when there was nothing. */
 function designOfThen(only: (doc: ParkedDocument) => boolean): (() => void) | null {
-  const s = useModel.getState(), opening = openingNow(), project = designOfModel()?.project;
+  const s = useModel.getState(), opening = openingNow(), { project, tab = null } = designOfModel() ?? {};
   const i = before.map((b) => b.opening === opening && b.steps === s.past.length && b.now === s.now && b.doc.project.id === project).lastIndexOf(true), was = before[i];
   if (!was) return null;
   before = before.slice(0, i);
+  // It never went away.
+  const here = tab === null ? null : stepsOfTab(tab);
+  if (here && here.undo.at(-1) === was.doc.undo.at(-1) && here.redo.at(-1) === was.doc.redo.at(-1)) return null;
   return only(was.doc) ? () => { docStore.restore(was.doc); useApp.setState({ selection: [] }); was.link(); } : null;
 }
 /** Taken back in Edit and done again in another tile: what comes after it is a step of the design, which is there again too. */

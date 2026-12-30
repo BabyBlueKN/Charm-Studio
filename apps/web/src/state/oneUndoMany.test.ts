@@ -180,7 +180,7 @@ async function clear(): Promise<void> {
   names.clear();
 }
 /** Ways that were wrong once, each for another reason. */
-const ONCE_WRONG = [395, 1370, 2043, 3133, 3404, 4247, 4290, 6265];
+const ONCE_WRONG = [395, 1370, 2043, 3133, 3404, 4247, 4290, 6265, 9735, 10577];
 const [from = 1, to = 200] = (process.env['MANY'] ?? '').split('-').filter(Boolean).map(Number);
 it(`ways ${from} to ${to}: what is on view is what belongs there, also after Undo and Redo`, async () => {
   const wrong: string[] = [], began = Date.now();
