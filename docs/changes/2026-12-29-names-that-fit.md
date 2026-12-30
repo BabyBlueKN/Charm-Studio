@@ -17,5 +17,5 @@ They are made again as soon as another part is worked on, or one is hidden or sh
 ### Names after a cut, and the small view pictures
 - Made-up figures only (a bear, two dolls), cut across, from side to side and from front to back, in colors and in one color: legs, arms, tail, head, eyes and claws where they are, and none where they are not (`apps/web/src/split/pickNames.test.ts`). The older test there that asked for the wrong names "Head" and "Legs" on the lower and the upper half of a doll was changed to ask for the right ones.
 - The plan of the upper and the lower part of a made-up bear and doll, through the model worker's own code: whatever Click a part finds too has the same name there, and no name is used twice (`apps/web/src/split/planCutNames.test.ts`).
-- Looked at on six real figures as well, whole and in 45 parts of them, by pictures from the front: every name of a body part that is left there is right. The plan in the app took no longer than before on two of them.
+- Looked at on six real figures as well, whole and in 47 parts of them, by pictures from the front: no part of the body has a wrong name. The plan in the app took no longer than before on two of them.
 - Not every limb is found on every part: an arm can be missing from the list, as before. A cut head has its face in the plan, but not its eyes, as before.

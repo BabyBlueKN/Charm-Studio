@@ -158,7 +158,7 @@ export function plainNames(mesh: Mesh, areas: readonly { triangles: Uint8Array }
   return facts.map((q, i) => {
     const sum: Vec3 = [0, 0, 0];
     let many = 0;
-    if (rgb) areas[i]!.triangles.forEach((v, t) => { const c = v ? rgb(t) : null; if (c) { many++; for (let k = 0; k < 3; k++) sum[k]! += c[k]!; } });
+    if (rgb) areas[i]!.triangles.forEach((v, t) => { const c = v ? rgb(t) : null; if (c) { const mm2 = triangleArea(mesh.positions, mesh.indices, t); many += mm2; for (let k = 0; k < 3; k++) sum[k]! += mm2 * c[k]!; } });
     const ahead = (q.mid[0] - all.mid[0]) * front[0] + (q.mid[1] - all.mid[1]) * front[1];
     return `${many ? colourWord(sum.map((v) => v / many) as Vec3) : 'Part'}, ${placeWord((q.left + q.right - all.left - all.right) / (all.left - all.right || 1), (q.mid[2] - all.low) / (all.top - all.low || 1), ahead)}`;
   });
