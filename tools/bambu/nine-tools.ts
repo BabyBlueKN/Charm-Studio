@@ -3,7 +3,7 @@
  * filament on every layer, are saved, sliced and read. It says whether the file is taken, what goes to which tool, what is flushed, how large the prime tower is, and how near our
  * own estimate comes. Nothing is sent to a printer; the slicer gets a settings folder of its own.
  *
- *   node --import tsx tools/bambu/nine-tools.ts [--printer N10] [--only 8,turns] [--keep]
+ *   node --import tsx tools/bambu/nine-tools.ts [--printer N10] [--only eight,turns] [--again]
  *
  * `--again`: reads what was sliced before.
  */
