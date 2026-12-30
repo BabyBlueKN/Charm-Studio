@@ -55,6 +55,38 @@ it('a change in another design leaves the Redo of this one', async () => {
   expect(shapes()).toBe(2);
 });
 
+it('says it when the model of another design takes the place of one that still has steps for Redo, and only then', async () => {
+  const w = await start(), told = (): string[] => w.app.useApp.getState().toasts.map((t) => t.text).filter((t) => t.includes('can no longer be made again with Redo')), m = boxMesh([[0, 0, 0]], 1);
+  const open = async (tab: number): Promise<void> => { await go(w, 'editor'); await w.tabs.showTab(tab); await go(w, 'splitter'); }, now = () => w.tabs.useTabs.getState().active;
+  await cut(w, 0.4);
+  await go(w, 'editor');
+  const toy = now();
+  await go(w, 'splitter');
+  await w.model.openModelFile(new File([writeBinaryStl([{ ...m, positions: m.positions.map((v, i) => v * [30, 30, 50][i % 3]!) }]).slice()], 'Post.stl'));
+  await rest(w);
+  await cut(w, 0.4);
+  await cut(w, 0.7);
+  await go(w, 'editor');
+  const post = now();
+  expect(post).not.toBe(toy);
+  // Nothing waits for Redo, so nothing is said.
+  await open(toy);
+  expect([model(w).name, model(w).now.parts.length]).toEqual(['Toy', 2]);
+  await open(post);
+  expect([model(w).name, model(w).now.parts.length, told()]).toEqual(['Post', 3, []]);
+  await undo(w);
+  // A look into Edit takes nobody's place.
+  await go(w, 'editor');
+  await go(w, 'splitter');
+  expect([model(w).now.parts.length, model(w).future.length, told()]).toEqual([2, 1, []]);
+  await open(toy);
+  expect(told()).toHaveLength(1);
+  expect(told()[0]).toMatch(/“Post”.*“Toy”/);
+  // What it says is so: all else is there.
+  await open(post);
+  expect([model(w).name, model(w).now.parts.length, model(w).future.length, told().length]).toEqual(['Post', 2, 0, 1]);
+});
+
 it('Undo in the Cookie Cutter never takes back a cut that is not on view', async () => {
   const w = await start();
   await cut(w, 0.4);

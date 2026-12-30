@@ -8,6 +8,7 @@
 - Close the others closes the 3D models of those designs too, as closing them one by one does.
 - From Cookie Cutter or another design to Split, the model comes with what was last done to it in Edit.
 - Undo in Edit says when the cuts before it can be taken back in Split.
+- When you go to Split with another design, its model takes the place of the one that was open. If that one still had steps for Redo, a line says that they end. Its cuts and everything else stay.
 
 ## Test results
 

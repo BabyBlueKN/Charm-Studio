@@ -540,6 +540,9 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
     let link = (await known()).find((l) => l.project === p.id) ?? null;
     if (!mine()) return;
     const was = link, own = partsOf(link), source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
+    // One model is open at a time. The cuts of the one that goes come back with its design, but not what Redo still had there.
+    const goes = designOfModel();
+    if (goes && goes.project !== p.id && redoCounts.now()) toast(`What you took back in “${useModel.getState().name}” can no longer be made again with Redo, as “${p.name}” is opened here now. All else of it is kept.`, 'info', 8000);
     /** Both are the same from here on, unless another model was opened meanwhile. */
     const synced = (opening: number | null, sent: Sent[], parts = false, at: Both | null = null): void => {
       if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
