@@ -197,7 +197,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   const all = s.now?.parts ?? [], cutOut = (k: string): boolean => all.some((p) => k.split('|').includes(p.key) && tapered(p.clean)), eye = j.why === 'seated' || isEye(chosen) || cutOut(key);
   const beside = eye ? otherEye((s.joined?.joints ?? []).filter((o) => o.why === 'seated' || cutOut(jointKey(...o.between))), all, key) : null, other = beside && JSON.stringify(pegs.joints?.[beside]) !== JSON.stringify(chosen) ? beside : null;
   // Nothing is measured with magnets, nor where nothing fits.
-  const sliders = kind && kind !== 'none' && kind !== 'filament' && !own && (!ready || (!!made && isOf(made, kind))) ? kind : null, fit = made && kind !== 'filament' && kind !== 'dowel' && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
+  const sliders = kind && kind !== 'none' && kind !== 'filament' && !own && (!ready || (!!made && isOf(made, kind))) ? kind : null, fit = made && kind !== 'filament' && kind !== 'dowel' && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: made.widthMm, gapMm: made.gapMm, ...(made.kind === 'peg' && j.peg && { shape: j.peg.shape }) } : null;
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={magnetic ? 'magnet' : kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onMagnet={() => chooseMagnet(key, size)} off={noFilament ? { filament: noFilament } : undefined} onChoose={choose} />

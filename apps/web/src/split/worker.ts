@@ -1,5 +1,5 @@
 import { posed, posedSize, type Pose } from './pose';
-import { coloursOf, bitmapOf, decode } from '../state/modelColours';
+import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelColours';
 /**
  * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
  * holds one model; closing the model ends the worker, which also gives its memory back and makes late answers impossible.
@@ -37,7 +37,7 @@ import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
-import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type NoPeg, type PegShape } from '@charm-studio/mesh';
+import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
@@ -56,7 +56,7 @@ import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './han
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
 import type { TouchSizes } from './recipe';
 import { followedLine } from './seamMove';
-import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
+import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
@@ -74,6 +74,8 @@ export interface Opened {
   picture: ImageBitmap | null;
   /** The file has a picture for its surface that this browser cannot read, or that lies in another file. */
   pictureMissing: boolean;
+  /** What of its shape is missing, in whole sentences. */
+  leftOut?: string[];
   /** Its colours are in another file beside it. */
   coloursElsewhere: boolean;
   /** Size in the file's own units, as it lies there. */
@@ -87,15 +89,16 @@ export interface PaintedPart { name: string; /** Its support should only touch i
 export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loose?: TriMesh; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
-export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
+export interface PartData { cutCheck?: CutReport; key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
-export interface PartsFault { kind: PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
+export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
 export interface CutData {
+  cutCheck?: CutReport;
   /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
   parts: (PartData & { side: -1 | 0 | 1 })[] | null;
   places: PlaceData[];
@@ -133,6 +136,7 @@ export interface Body { key: string; positions: Float32Array; indices: Uint32Arr
 export interface InFilaments { most: number; to: number[]; colours: string[]; painted: boolean; hand: HandNow; hexes: string[] }
 export interface PartClean { /** The way it comes straight off, where nothing holds it on a flat face: loose pegs go along it. */ way?: Vec3; /** Where it catches along that one: the way beside it that is free (`PullCut.aside`). */ aside?: Vec3; /** A piece that hung on the rest by it alone went along (`cutOut`): skin of it that shows, mm2. */ cameMm2?: number; /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** Where the cut found room for them (cleanup 27): the joint gets them. */ places?: PegPlace[]; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean; /** No way off was clean: a patch of what is seen is on the wrong part. */ torn?: true }
 export interface ObjectCutData {
+  cutCheck?: CutReport;
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
   /** What came loose with it was left on it. */
@@ -858,6 +862,7 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   if (!m.uv || m.colours || !p?.bytes.length || m.materials.some((x) => x.picture !== first || x.colour.some((c) => Math.abs(c - 1) > 0.01))) return null;
   try {
     const b = await bitmapOf(p.bytes, p.mime), shrink = 4096 / Math.max(b.width, b.height);
+    if (!insideOnePicture(m, b.width, b.height)) { b.close(); return null; }
     if (shrink >= 1) return b;
     const resizeWidth = Math.max(1, Math.round(b.width * shrink)), resizeHeight = Math.max(1, Math.round(b.height * shrink));
     b.close();
@@ -998,7 +1003,8 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
   // From cleanup 8, what cannot come out the way it faces is cut along a way that it can: the inside of a mouth, under the upper jaw.
   if (stand || entire || !placedIn(cleanup)) return null;
   try {
-    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, D.inlayWay));
+    const angled = cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, D.inlayWay);
+    return seated({ ...angled, fallbacks: ['The straight back did not fit. An angled back was used.'] });
   } catch (e) {
     if (isFatal(e)) throw e;
     return null;
@@ -1008,7 +1014,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * A small part with a flat back (`cutFlatBack`; cleanup 27), or how it is cut without that (`inlay`), whichever prints better: compared are
  * what of it lies on the plate and the support it needs, as `wayOf` finds them for the size it has. Null: it is no small part, or no flat back can be made.
  */
-function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, inlay: ReturnType<typeof inlayOf>, onStage?: (stage: ObjectStage, attempt: number) => void): typeof inlay {
+function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, inlay: ReturnType<typeof inlayOf>, onStage?: (stage: ObjectStage, attempt: number) => void): (NonNullable<typeof inlay> & { /** What the flat back was cut from: the part with its smooth edge, or as it was. */ cutOf?: { mesh: Mesh; on: Uint8Array } }) | null {
   const { heldBy, flatBack, flatEnough: { enough, littleMm3, sits }, wayUp, cutCrumbs: crumbs } = splitterDefaults;
   const printed = (mesh: Mesh, way: Vec3): { contactMm2: number; supportMm3: number } => wayOf(mesh, way.map((v) => -v) as Vec3, wayUp);
   if (inlay?.deep && inlay.clean.supportMm3 === 0) return inlay;
@@ -1029,7 +1035,7 @@ function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       const now = printed(parts[0]!.mesh as Mesh, cut.way);
       if (was && (now.supportMm3 > was.supportMm3 + littleMm3 || (now.supportMm3 > was.supportMm3 - littleMm3 && now.contactMm2 <= was.contactMm2))) return inlay;
       const seat = cut.seatMm > 0 && cut.sits >= sits;
-      return { ...cut, parts, areaMm2: cut.backMm2, depthMm: cut.seatMm, share: cut.backMm2 / cut.footMm2, clean: { filled: false, connectors: [{ kind: 'seat', areaMm2: cut.backMm2, depthMm: cut.seatMm, holeMm: cut.seatMm + flatBack.endGapMm, share: cut.backMm2 / cut.footMm2, flat: seat ? 'seat' : 'glue' }], why: null, supportMm3: now.supportMm3, down: cut.way.map((v) => -v) as Vec3 } };
+      return { ...cut, cutOf: { mesh, on }, parts, areaMm2: cut.backMm2, depthMm: cut.seatMm, share: cut.backMm2 / cut.footMm2, clean: { filled: false, connectors: [{ kind: 'seat', areaMm2: cut.backMm2, depthMm: cut.seatMm, holeMm: cut.seatMm + flatBack.endGapMm, share: cut.backMm2 / cut.footMm2, flat: seat ? 'seat' : 'glue' }], why: null, supportMm3: now.supportMm3, down: cut.way.map((v) => -v) as Vec3 } };
     } catch (e) {
       if (isFatal(e)) throw e;
       // Along its other line there is no more room behind it either.
@@ -1067,7 +1073,7 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
  * something tiny that has no such way, and for a part whose only way leaves too much of what is seen on the wrong part (`tooRagged`). From cleanup 25 `HELD` is also for a cut that fails, while it may wait for all others. `paint`: the colours of the first of `tries`, for a band that goes round it. `cleanup`: made as that one does.
  */
-function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand: true | 2 | false = false, paint: Uint8Array | null = null): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
+function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand: true | 2 | false = false, paint: Uint8Array | null = null): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; fallbacks?: string[]; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
   const { unseen, jointRoom: room } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...crumbSizes(cleanup), ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), of = splitterDefaults.pull, pull = { ...of, ...(apart && splitterDefaults.loosePull), ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(joinsIn(cleanup) && { comesOff: { ...checkSizes(), ...(flatBackIn(cleanup) && { aside: splitterDefaults.asideWays }) } }), ...(byHand && { mostWrong: of.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }), ...(grow > 1 && { widthsMm: of.widthsMm.map((w) => w * grow), mostDeepMm: of.mostDeepMm * grow, goodPegMm: of.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false, fails = false, ragged: ReturnType<typeof pullOf> = null;
@@ -1093,7 +1099,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       const parts = looked.get(cut) ?? kept(cut);
       if (!parts) continue;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
-      const made = { from, parts, way: cut.way, ...(cut.flat && { flat: true as const }), keep: apart ? [] : pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way, ...(cut.aside && { aside: cut.aside }) }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } satisfies ReturnType<typeof pullOf>;
+      const made = { from, parts, fallbacks: cut.fallbacks, way: cut.way, ...(cut.flat && { flat: true as const }), keep: apart ? [] : pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way, ...(cut.aside && { aside: cut.aside }) }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } satisfies ReturnType<typeof pullOf>;
       // Too much of what is seen would end on the wrong part: only when it is asked for by hand, and nothing is better.
       if (apart && !byHand && tooRagged(line, parts)) {
         ragged ??= { ...made, clean: { ...made.clean, torn: true } };
@@ -1212,6 +1218,27 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
   });
 }
 
+export interface CutReport extends CutCheck { keys: string[]; groups: number[] }
+/** The check after a cut only tells: when it fails itself, the finished cut stays and there is no report. */
+function unlessItFails<T>(check: () => T): T | undefined {
+  try {
+    return check();
+  } catch (e) {
+    console.warn('The check after the cut failed. The cut is kept.', e);
+    return undefined;
+  }
+}
+/** Only called on a kept result. Use the final geometry with its provenance before cosmetic recolouring. */
+function measured(before: Mesh, made: PartData[], list: readonly { mesh: Mesh; side?: number; chosen?: boolean }[], request: CutRequest, groups = list.map((p) => p.side ?? Number(!!p.chosen))): CutReport | undefined {
+  return unlessItFails(() => {
+    const seen = (): Uint8Array => shownFrom(before, splitterDefaults.pull.sight);
+    const result: CutCheck = cutCheck(before, list.map(({ mesh }, i) => ({ mesh, group: groups[i]! })), { seen, ...request }, splitterDefaults.cutCheck);
+    const report = { ...result, keys: made.map((p) => p.key), groups };
+    for (const p of made) p.cutCheck = report;
+    return report;
+  });
+}
+
 /** What was done to the seams of a cut by itself: `even`, laid along one even line; `fixedMm2`, how much skin beside them took the colour of its own side. */
 export interface Seams { even: boolean; fixedMm2: number }
 /** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). `choice`: what was chosen, for a cut that follows a choice. */
@@ -1231,19 +1258,20 @@ async function clawColoured(piece: Mesh, { mesh, on }: { mesh: Mesh; on: Uint8Ar
 /** The sizes of a cut along a line, as a step with this cleanup number makes it: from 13 without hairs of skin beside the line. */
 const loopSizes = (fix: number): CurveCutSizes => ({ ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix > 0, ...(tidyIn(fix) && { beadMm: splitterDefaults.seamBeadMm }) });
 /** The parts of a straight cut or a cut along a line, largest first or as they come. `fix`: with the colour beside the seam put right; the line stays where it is. */
-async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promise<{ list: P[]; seams?: Seams }> {
-  if (!fix) return { list };
-  const own = await ownSides(list.map((p) => (tidyIn(fix) ? asSaved(p.mesh) : p.mesh)), fix);
-  return { list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
+async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promise<{ list: P[]; physical: P[]; seams?: Seams }> {
+  if (!fix) return { list, physical: list };
+  const physical = tidyIn(fix) ? list.map((p) => ({ ...p, mesh: asSaved(p.mesh) })) : list;
+  const own = await ownSides(physical.map((p) => p.mesh), fix);
+  return { physical, list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
 }
 /** What is chosen with its edge made one even line, and the surface divided on it (`evenSeam`). `end`: a plane it ends at, where its colour goes on. As it was when there is nothing to make even. */
-async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean }> {
+async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean; smoothed?: boolean }> {
   const rgb = end ? await (triangleColours ??= coloursByTriangle()) : null, model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)), sum = [0, 0, 0, 0];
   if (end) on = onSkin(mesh, on);
   if (rgb) on.forEach((v, t) => { const s = model(t); if (v && s >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); for (let k = 0; k < 3; k++) sum[k]! += a * rgb[3 * s + k]!; sum[3]! += a; } });
   const same = (t: number): boolean => { const s = model(t); return !!rgb && s >= 0 && Math.hypot(...[0, 1, 2].map((k) => rgb[3 * s + k]! - sum[k]! / sum[3]!)) < splitterDefaults.seamColour.offLine; };
   const even = evenSeam(mesh, on, sizes, end ? { ...end, same } : null);
-  return even ? { mesh: { ...even.mesh, source: even.mesh.source.map((t) => mesh.source[t]!) }, on: even.on, even: true } : { mesh, on, even: false };
+  return even ? { mesh: { ...even.mesh, source: even.mesh.source.map((t) => mesh.source[t]!) }, on: even.on, even: true, smoothed: even.lines.length > 0 && even.lines.every((l) => l.offMm > 0) } : { mesh, on, even: false };
 }
 
 /** Something small on even skin, an eye, with all of its lashes and rim (`wholeMark`); null where there is no such thing. */
@@ -1257,7 +1285,7 @@ async function wholeOf(mesh: Mesh, on: Uint8Array, cleanup: number | undefined):
   return mark && { on: mark.on, isMargin: (s) => !its.has(s), isStray: (s) => stray.has(s) || its.has(s) };
 }
 /** The split of `cutOut`, once there is room for it. */
-async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { mesh: Mesh; /** What is chosen with its edge made even, and the surface divided on it. */ line: { mesh: Mesh; on: Uint8Array } | null }, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: number): Promise<ObjectCutData> {
+async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { mesh: Mesh; /** What is chosen with its edge made even, and the surface divided on it. */ line: { mesh: Mesh; on: Uint8Array; smoothed?: boolean } | null }, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: number): Promise<{ parts: ObjectCutData['parts']; finish: () => ObjectCutData }> {
   const skipped: { index: number; why: string }[] = [];
   const alongLine = (): ObjectCut | null => {
     if (!line) return null;
@@ -1270,8 +1298,8 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
     }
   };
   // Along the even line, or along the triangles where that cannot be cut or leaves a part open.
-  const straight = alongLine(), mesh = straight ? line!.mesh : whole, even = !!straight;
-  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
+  const straight = alongLine(), mesh = straight ? line!.mesh : whole, reports: ColourReport[] = [];
+  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null, reports), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
   const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
@@ -1280,13 +1308,24 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   if (crumbsIn(clean ? clean.cleanup : fix) && !Array.isArray(object)) {
     const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), { ...crumbSizes(clean ? clean.cleanup : fix), ...(looseIn(clean ? clean.cleanup : fix) && splitterDefaults.hiddenCrumb) }), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
     r.parts = stays(r.parts);
+    cut.parts = stays(cut.parts);
     if (c) c = { ...c, parts: stays(c.parts) };
   }
   if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
   const done = c?.parts ?? r.parts, from = straight ? line! : Array.isArray(object) ? null : { mesh: whole, on: unpackChoice(whole, object) }, own = fix ? await ownSides(done.map((p) => p.mesh), fix, from && { ...from, rest: done.map((p) => !p.chosen) }) : null;
   const made = handOn(key, own ? done.map((p, i) => ({ ...p, mesh: own.list[i]! })) : done, c), seats = seatsOf(key, made.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
   // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-  return Comlink.transfer({ seats, parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: even || (Array.isArray(object) && smoothSeam), fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
+  return { parts: made, finish: () => {
+    const multi = Array.isArray(object), smoothed = multi ? reports.length > 0 && reports.every((r) => r.even) : !!straight && !!line?.smoothed;
+    // Held against the line it was cut along, one for each colour, and not against the ragged edge of the colour.
+    const areas = multi ? reports.map(({ asked }, i) => ({ ...asked!, group: i + 1 })) : [{ ...from!, group: 1 }];
+    const fallbacks = multi ? reports.flatMap((r) => r.fallbacks) : [
+      ...('fallbacks' in cut ? cut.fallbacks ?? [] : []),
+      ...(fix && !smoothed && !clean?.stand ? [straight ? 'A short edge kept its steps.' : 'The smooth cut did not fit. The original edge was used.'] : []),
+    ];
+    const cutCheck = measured(whole, made, c ? done : cut.parts, { areas, smoothed, fallbacks }, multi ? made.map((_, i) => i) : undefined);
+    return Comlink.transfer({ cutCheck, seats, parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
+  } };
 }
 
 /** Which crumbs a cut leaves out: a small one of what was chosen only from cleanup 25. */
@@ -1345,7 +1384,7 @@ const api = {
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
-    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
+    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, ...(m.leftOut && { leftOut: m.leftOut }), size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
     return Comlink.transfer(opened, picture ? [picture] : []);
   },
 
@@ -1496,13 +1535,13 @@ const api = {
     if ((choice || bend) && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
     const r = tool.cut(plane, chosen ?? undefined, bend), upper = roomsIn(fix) ? upperGoes(r.parts as { mesh: Mesh; side: number }[], plane.normal) : 1;
     dropCutter();
-    const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+    const { list, physical, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh);
       return { ...dataOf(name), side: p.side };
     });
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === upper })), fix, { way: plane.normal.map((v) => v * upper) as Vec3 });
-    return Comlink.transfer({ seams, seats, parts: made, places: [], at: chosen && chosen.map((id) => spots[id]!), movedMm: r.planeMovedMm }, made.flatMap(buffersOf));
+    return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { plane }), seams, seats, parts: made, places: [], at: chosen && chosen.map((id) => spots[id]!), movedMm: r.planeMovedMm }, made.flatMap(buffersOf));
   },
 
   /** Finds the objects on a part, so that the first click is answered at once. */
@@ -1634,12 +1673,13 @@ const api = {
     // From cleanup 27 that back leans when asked to, and only then.
     // From cleanup 27 with a deep flat back, on which it prints with nothing beginning in the air; not where its plug was set by hand.
     const deep = !!clean && flatsIn(clean.cleanup) && !clean.plug && (leansIn(clean.cleanup) && clean.slant ? 'lean' : 'flat');
-    const cutIn = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true, 1, deep)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end, false, grow, deep) : null;
+    const marked = seats && inlaysIn(clean.cleanup) && mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true, 1, deep);
+    const cutIn = seats && inlaysIn(clean.cleanup) ? marked || inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end, false, grow, deep) : null;
     // An eye keeps its own seat. Anything else that is small gets a flat back, where that prints better: also a flower whose colour ends where
     // an eye's would, for which there is no such seat.
-    const inlay = straight && clean.kind === 'auto' && (!mark || !cutIn) && flatsIn(clean.cleanup) ? flatOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, cutIn, onStage) : cutIn;
+    const inlay: ReturnType<typeof flatOf> = straight && clean.kind === 'auto' && (!mark || !cutIn) && flatsIn(clean.cleanup) ? flatOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, cutIn, onStage) : cutIn;
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
-    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
+    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array; smoothed?: boolean } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
     const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.kind === 'peg', clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null) : null;
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.
@@ -1650,7 +1690,7 @@ const api = {
       // Not for a connector when it leaves more behind that hangs on nothing.
       const stray = (list: readonly { chosen: boolean; volumeMm3: number }[]): number => strayOf(list).reduce((s, i) => s + list[i]!.volumeMm3, 0);
       const worse = !!was && joinsIn(clean!.cleanup) && stray(was.parts) > stray(pulled.parts.map((p) => ({ chosen: p.chosen, volumeMm3: volume(p.mesh) })));
-      if (!worse && was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was;
+      if (!worse && was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was.finish();
       for (const p of was?.parts ?? []) parts.delete(p.key);
     }
     if (whole) {
@@ -1664,9 +1704,16 @@ const api = {
       });
       // Something small that is pressed in keeps its room all over, as it was; a large one, and all that comes straight off, gets it behind the seam.
       const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.chosen })), inlay && (smallOn(from.mesh, from.on) || clean!.stand) ? 0 : clean!.cleanup, { way: whole.way, keep: pulled?.keep ?? [], ...(pulled?.flat && { flat: true as const }) });
-      return Comlink.transfer({ seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: !!even?.even, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
+      const flat = inlay?.cutOf, edge = pulled?.from ?? flat, smoothed = !!even?.smoothed && !marked && (!edge || edge.mesh === even.mesh);
+      const fallbacks = [...(whole.fallbacks ?? [])];
+      if (even && !marked && !smoothed) fallbacks.push(edge && even.even && edge.mesh !== even.mesh ? 'The smooth edge caught. The original edge was used.' : 'The edge kept its original steps.');
+      // An eye is cut along all that is seen of it from in front, with its rim and its lashes: held against that outline, seen the same way.
+      // What came out under a lip was cut along what can be seen of it that way: the rest stays behind the lip on purpose.
+      const outline = inlay?.outline, seenAs = outline && { outline, way: whole.way }, asked = marked ? { mesh, on: mark!.on, ...(seenAs && { within: seenAs }) } : { mesh: (flat ?? from).mesh, on: (flat ?? from).on, ...(seenAs && { under: seenAs }) };
+      const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...(outline && { along: whole.way, line: outline }), smoothed, fallbacks });
+      return Comlink.transfer({ cutCheck, seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
-    return splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix);
+    return (await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix)).finish();
   },
 
   /**
@@ -1683,8 +1730,8 @@ const api = {
     // The kind and the room around it as chosen, whatever else the sizes say.
     const c = dividePart(engine, mesh, line, along, { fill: false, ...used, countDeg: splitterDefaults.layWay.overhangDeg, kind, gapMm });
     if (c.parts.some((p) => !checkMesh(engine, p.mesh).ready)) throw new Error('Divided there, a piece would not be a closed solid, so nothing was cut. Draw the line a little elsewhere.');
-    const { list, seams } = await sidesOf(c.parts as (typeof c.parts[number] & { mesh: Mesh })[], fix), made = handOn(key, list, c), seats = seatsOf(key, made.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
-    return Comlink.transfer({ seams, seats, parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
+    const { list, physical, seams } = await sidesOf(c.parts as (typeof c.parts[number] & { mesh: Mesh })[], fix), made = handOn(key, list, c), seats = seatsOf(key, made.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
+    return Comlink.transfer({ cutCheck: measured(mesh, made, physical, { line, open: true, along }), seams, seats, parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
   },
 
   /** Enhance (CX-36): finer triangles and a smooth surface, sharp edges and colours kept. Called like the first part of a cut. */
@@ -1732,7 +1779,7 @@ const api = {
       const r = await Promise.race([Comlink.wrap<LightenWorkerApi>(worker).make({
         mesh, paint: rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) },
         // A step saved before places were left alone has none.
-        sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
+        sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, crests: splitterDefaults.lighten.crests, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
         ...(checked.has(mesh) && { health: checked.get(mesh)! }),
       }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped])
         // A crash of the library in that worker is not one of the library here: the model stays open.
@@ -1858,7 +1905,7 @@ const api = {
    * Gives places of the whole model another colour, one mark after the other. `key`: the part before the first of them. `on`: the part as all but
    * the last left it. The result is called by how many marks there are. No part when the last one changes nothing.
    */
-  async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string, protect?: Spared): Promise<{ part: PartData | null; why?: HealWhy }> {
+  async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string, protect?: Spared): Promise<{ part: PartData | null; why?: HealWhy; cutCheck?: CutReport }> {
     const from = part(key), paint = await paintToTouch(sizes);
     if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
     if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
@@ -1871,7 +1918,19 @@ const api = {
     if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
     parts.set(name, mesh);
     const d = dataOf(name);
-    return Comlink.transfer({ part: d }, buffersOf(d));
+    // A touch changes paint intentionally. Compare the physical skin independently of its new colour IDs.
+    const cutCheck = unlessItFails(() => {
+      const original = { ...before, source: Int32Array.from(before.source.keys()) };
+      let tree: TriTree | undefined;
+      const source = mesh.indices === before.indices ? original.source : mesh.source.map((_, t) => {
+        const e = 3 * t;
+        if (before.positions === mesh.positions && before.indices[e] === mesh.indices[e] && before.indices[e + 1] === mesh.indices[e + 1] && before.indices[e + 2] === mesh.indices[e + 2]) return t;
+        tree ??= new TriTree(before.positions, before.indices);
+        return tree.nearestTriangle(...middleAt(mesh, t));
+      });
+      return measured(original, [d], [{ mesh: { ...mesh, source } }], {});
+    });
+    return Comlink.transfer({ part: d, cutCheck }, buffersOf(d));
   },
 
   /**
@@ -2142,13 +2201,13 @@ const api = {
     if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
     const r = cutAlongLoop(engine, part(key), seam.points, loopSizes(fix), toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
     dropCutter();
-    const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+    const { list, physical, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh as Mesh);
       return { ...dataOf(name), side: p.side };
     });
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.plane.normal });
-    return Comlink.transfer({ seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+    return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: seam.points, fallbacks: r.fallbacks }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /**
    * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
@@ -2160,12 +2219,14 @@ const api = {
     // A new cut of the splitting tools was tried just before (`cutTry`): it is not worked out twice.
     const engine = await ready(), along = (groove: Parameters<typeof cutAlongLoop>[6]) => cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, groove, foot, footStop);
     // Some shells have no room for the clean cut through the groove: then the cut that was made before it, not none.
+    const reasons: string[] = [];
     const alongLoop: typeof along = (groove) => {
       if (!rim || !cleanIn(fix)) return along(groove);
       try {
         return along(groove);
       } catch (e) {
         if (isFatal(e) || !(e instanceof MeshError)) throw e;
+        reasons.push('The closer groove cut failed. The earlier clearance was used.');
         return along({ ...splitterDefaults.edgeCut.groove });
       }
     };
@@ -2173,13 +2234,13 @@ const api = {
     dropCutter();
     const whole = (mesh: Mesh): Mesh => withoutFlakes(engine, mesh, checkSizes(), splitterDefaults.flakes);
     const sides = r.parts.map((p) => { const mesh = rim && cleanIn(fix) ? whole(p.mesh as Mesh) : p.mesh; return mesh === p.mesh ? p : { ...p, mesh, volumeMm3: volume(mesh) }; });
-    const { list, seams } = await sidesOf(sides.sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+    const { list, physical, seams } = await sidesOf(sides.sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh as Mesh);
       return { ...dataOf(name), side: p.side };
     });
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.plane.normal });
-    return Comlink.transfer({ seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+    return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: points, fallbacks: [...reasons, ...(r.fallbacks ?? [])] }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /**
    * Cuts the band outside a closed line on the skin of a part off as a ring of its own, the bead of another colour round a shell (CX-64):
@@ -2188,14 +2249,14 @@ const api = {
   async bandCut(key: string, points: Vec3[], way: Vec3, fix = 0): Promise<SeamCutData> {
     const engine = await ready(), r = cutBand(engine, part(key), points, way, { ...BAND_CUT_SIZES, ...splitterDefaults.bandCut });
     dropCutter();
-    const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+    const { list, physical, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh as Mesh);
       return { ...dataOf(name), side: p.side };
     });
     // `way` is how the middle looks: the ring comes off the other way.
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.way.map((q) => -q) as Vec3 });
-    return Comlink.transfer({ seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: { normal: r.way, point: points[0]! }, down: r.way.map((q) => -q) as Vec3, floorMm2: 0, depthMm: 0, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+    return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: points }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: { normal: r.way, point: points[0]! }, down: r.way.map((q) => -q) as Vec3, floorMm2: 0, depthMm: 0, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
@@ -2386,14 +2447,14 @@ const api = {
       return { line, by, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };
     }, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),
     colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); },
-    keep: async (key, list, fix, way, flat) => {
+    keep: async (key, list, fix, way, line, flat) => {
       dropCutter();
       const own = await sidesOf(list, fix), made = own.list.map((p, i) => {
         const name = `${key}.${i + 1}`;
         parts.set(name, p.mesh);
         return { ...dataOf(name), side: p.side };
       });
-      return { parts: made, seats: seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way, withinMm: TOUCHING_MM, ...(flat && { flat }) }), ...(own.seams && { seams: own.seams }) };
+      return { cutCheck: measured(part(key), made, own.physical, { line }), parts: made, seats: seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way, withinMm: TOUCHING_MM, ...(flat && { flat }) }), ...(own.seams && { seams: own.seams }) };
     },
   }),
 
@@ -2481,7 +2542,7 @@ const api = {
     const bytes = writeBinaryStl([roundPinTest(await ready(), pivot ? [] : [widthMm], rooms, splitterDefaults.pegs, pivot ? { pivot: { widthMm, roomsMm: rooms } } : {})]);
     return Comlink.transfer({ name: `${pivot ? 'Turning pin' : 'Round pin'} test ${widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
-  async testPiece(like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
+  async testPiece(like: JointTest): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsFor(like.gapMm), splitterDefaults.pegs, like)]);
     return Comlink.transfer({ name: `${like.kind === 'pin' ? 'Pin' : 'Peg'} test piece ${like.widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
@@ -3106,9 +3167,9 @@ const api = {
     if (r?.mesh) keepHeld(mesh, { brace: r.mesh });
     return r && r.data;
   },
-  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */
+  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). One with a side chosen for it is not turned off that. As `tilt`. */
   async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
-    const mesh = shapeOf(key, finished), [way] = api.ways([key], finished), r = await holding((h) => h.steady(mesh, plainOf(key, mesh), stays ? way!.stands : way!.turned, !stays));
+    const mesh = shapeOf(key, finished), [way] = api.ways([key], finished), r = await holding((h) => h.steady(mesh, plainOf(key, mesh), stays ? way!.stands : way!.turned, !stays && !downs[key]));
     if (r?.mesh) keepHeld(mesh, { [stays ? 'stays' : 'turned']: r.mesh });
     return r && r.data;
   },
@@ -3116,6 +3177,11 @@ const api = {
   plainPart(key: string): TriMesh & { hidden: Uint8Array } {
     const { positions, indices, source } = part(key);
     return { positions: positions.slice(), indices: indices.slice(), hidden: Uint8Array.from(source, (s) => Number(s === -1)) };
+  },
+  /** The same for Position for me. `finished`: with its holes and pins, as a pin on a face keeps it from lying on that. */
+  laidPart(key: string, finished: boolean): { positions: Float32Array; indices: Uint32Array; hidden: Uint8Array } {
+    const { positions, indices, source } = shapeOf(key, finished);
+    return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), hidden: Uint8Array.from(source, (s) => Number(s === -1)) };
   },
   /** Parts that are each other's mirror image, side by side, such as two eyes or two legs: they are to be laid alike. Not one above the other, as of these people see other sides. */
   twins(keys: string[], finished: boolean): [string, string][] {

@@ -290,6 +290,8 @@ function* place(batch: number, faces: Corners[], centre?: Vec3) {
   return { centre: centre ?? scale(sum, 1 / (areaMm2 || 1)), face: { positions, indices }, areaMm2, look };
 }
 
+export const rimEdge = (source: Int32Array, t: number, other: number): boolean => source[t] !== -1 && source[other] === -1;
+
 /**
  * Undefined yields let the parts worker handle cancellation even with no findings. `printed`: what each triangle of the part is printed in,
  * where that is known; else its color comes from `palette`, by the triangle of the original.
@@ -301,7 +303,7 @@ export function* checkSeams(mesh: TriMesh, palette: Uint8Array | undefined, size
   const rim: number[] = [];
   for (let e = 0; e < x.length; e++) {
     if (e && e % sizes.batch === 0) yield;
-    if (source[triangle(e)] !== -1 && source[near[e]!] === -1) rim.push(e);
+    if (rimEdge(source, triangle(e), near[e]!)) rim.push(e);
   }
   for (const loop of loops(x, near, source, rim, sizes.batch)) {
     if (!loop) { yield; continue; }

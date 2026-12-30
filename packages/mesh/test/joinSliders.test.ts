@@ -94,6 +94,27 @@ describe('the numbers of a connector', () => {
   });
 });
 
+it.each(['pin', 'd', 'hex'] as const)('matches both samples and the hole to the %s section', (shape) => {
+  const like = shape === 'pin' ? { kind: 'pin' as const, widthMm: 6 } : { kind: 'peg' as const, shape, widthMm: 6 };
+  const piece = connect(pegTestPiece(engine, [0.2], sizes, like));
+  expect(checkMesh(engine, piece)).toMatchObject({ ready: true, shells: 3 });
+  const [block, ...samples] = solidOf(piece).decompose().sort((a, b) => b.volume() - a.volume());
+  for (const sample of samples) {
+    const { min, max } = sample.boundingBox();
+    if (shape === 'pin') expect(max[0] - min[0]).toBeCloseTo(6, 2);
+    expect(max[1] - min[1]).toBeCloseTo(shape === 'hex' ? 6 / Math.cos(Math.PI / 6) : 6, 2);
+    expect(max[2] - min[2]).toBeCloseTo(shape === 'pin' ? 20 : shape === 'd' ? 4.5 : 6, 2);
+  }
+  const top = meshOf(block!).positions, rim = [];
+  for (let i = 0; i < top.length; i += 3) {
+    const x = top[i]!, y = top[i + 1]!;
+    if (top[i + 2] === 12 && x > 0 && x < 15 && y > 0 && y < 13) rim.push([x, y] as const);
+  }
+  expect(Math.min(...rim.map(([, y]) => y))).toBeCloseTo(7.5 - (shape === 'd' ? 1.7 : 3.2), 2);
+  if (shape === 'hex') expect(rim).toHaveLength(6);
+  if (shape === 'pin') expect(rim).toHaveLength(64);
+});
+
 it('the test piece of a joint has its thickness, and is as before without one', () => {
   const gaps = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3], plain = pegTestPiece(engine, gaps, sizes), volume = (m: TriMesh): number => solidOf(connect(m)).volume();
   expect(pegTestPiece(engine, gaps, sizes, { kind: 'peg', widthMm: 5 })).toEqual(plain);

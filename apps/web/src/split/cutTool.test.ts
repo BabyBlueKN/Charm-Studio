@@ -11,6 +11,7 @@ import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { CLEANUP, PEG_LAYOUT, readRecipe, type PegChoice } from './recipe';
 import { withJoints } from './magnets';
+import { makeDoll } from '../../../../packages/mesh/test/doll';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
@@ -29,7 +30,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
 const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
-const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan } = await import('./cutTool');
+const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan, pickNamed, namesOfPart, otherParts } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -311,6 +312,28 @@ describe('Straight cut', () => {
       expect(model().now.parts).toHaveLength(1);
     }
   }, 180_000);
+
+  it('says so when Cut was pressed before the taper was tried and it has no room: nothing is cut until Cut is pressed again', async () => {
+    const was = run.model['cutTry']!;
+    run.model['cutTry'] = (...args) => ('taper' in (args[1] as object) ? { ok: false, message: 'Not this way.', stretch: null } : was(...args));
+    try {
+      openTool('straight');
+      aim(WAYS.flat, 0.7);
+      await still();
+      goOn();
+      await until(() => tool().step === 'check');
+      await still();
+      expect([tool().join!.kind, tool().tried]).toEqual(['taper', false]);
+      run.said.length = 0;
+      goOn();
+      await until(() => tool().join?.kind !== 'taper' && canGoOn(tool(), model()));
+      expect([tool().step, model().now.parts.length]).toEqual(['check', 1]);
+      expect(run.said.at(-1)).toMatch(/^A taper has no room here, so nothing was cut yet\. .*press Cut again\.$/);
+      goOn();
+      await until(() => tool().step === 'done');
+      expect(model().now.parts).toHaveLength(2);
+    } finally { run.model['cutTry'] = was; closeTool(); }
+  }, 120_000);
 
   it('gets its connector with the cut, on the side that was chosen, and None stays none', async () => {
     for (const kind of ['pin', 'none'] as const) {
@@ -702,4 +725,51 @@ it('gives no area for a line that the triangles of the part cannot follow, also 
     const belt = corners.flatMap(([x, y], i) => { const [u, v] = corners[(i + 1) % 4]!; return Array.from({ length: 10 }, (_, k): Vec3 => [x + (k / 10) * (u - x), y + (k / 10) * (v - y), min[2] + share * (max[2] - min[2]) + wave * Math.sin((k * Math.PI) / 5)]); });
     expect(await askModel((a) => a.areaInside('0', belt)), `${share} ${wave}`).toBeNull();
   }
+});
+
+describe('choose by name on every part there is', () => {
+  it('works on a kept split opened again, on the other part, after a cut and after Undo, on a figure of one colour', async () => {
+    const { mesh } = makeDoll(await loadEngine(), 'tall', { edgeMm: 2.4 }), high = mesh.positions.filter((_, i) => i % 3 === 2), low = high.reduce((a, b) => Math.min(a, b)), tall = high.reduce((a, b) => Math.max(a, b)) - low;
+    await open({ ...plain, tallMm: tall, cuts: [{ part: '0', at: null, plane: { normal: [0, 0, 1], point: [0, 0, tall / 2] } }] }, writeBinaryStl([mesh]).slice().buffer as ArrayBuffer);
+    expect(model().now.parts).toHaveLength(2);
+    /** Every name of the part the tool is on, chosen one after the other. */
+    const all = async (): Promise<string[]> => {
+      await until(() => tool().looked);
+      const names = tool().names.map((n) => n.name);
+      for (const one of tool().names) { pickNamed(one); await until(() => tool().problem !== null || [one.name, one.name.replace(/ \d+$/, '')].includes(tool().picked?.areas[0]?.name ?? '')); expect([one.name, tool().problem]).toEqual([one.name, null]); }
+      return names;
+    };
+    openTool('click');
+    const first = tool().part!, here = await all(), [other] = otherParts(tool(), model());
+    // The list of the other part, without a click on it: it is the one that is worked on from then on.
+    namesOfPart(other!);
+    expect([tool().part, model().selected, tool().points]).toEqual([other, other, []]);
+    const there = await all(), upper = here.includes('Head') ? first : other!;
+    expect([...here, ...there]).toContain('Head');
+    expect([...here, ...there].some((n) => / leg$/.test(n))).toBe(true);
+    closeTool();
+    // Cut once more, straight through the lower part, and taken back: the names are those of before.
+    const lower = model().now.parts.find((p) => p.key !== upper)!;
+    useModel.setState({ selected: lower.key });
+    openTool('straight');
+    await until(() => canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'check');
+    await still();
+    changeJoin({ kind: 'none' });
+    await still();
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    closeTool();
+    openTool('click');
+    expect(otherParts(tool(), model())).toHaveLength(model().now.parts.length - 1);
+    await all();
+    closeTool();
+    undoModel();
+    await quiet();
+    useModel.setState({ selected: lower.key });
+    openTool('click');
+    expect(await all()).toEqual(first === lower.key ? here : there);
+    closeTool();
+  }, 180_000);
 });
