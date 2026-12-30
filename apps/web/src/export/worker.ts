@@ -90,7 +90,7 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
   known.delete(key);
   known.set(key, before);
   for (const k of known.keys()) if (known.size > 8) known.delete(k);
-  const build = (r: RunPlan, brief = true): FigureResult => buildFigureProject({ ...job, ...r.at, ...profiles, parts: r.items.map((i) => parts[i]!), arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true }) });
+  const build = (r: RunPlan, brief = true): FigureResult => buildFigureProject({ ...job, ...r.at, ...profiles, parts: r.items.map((i) => parts[i]!), arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true, measured: true }) });
   if (want === 'cost') return { runs: [], ...costOf(parts, ask, job.printerId, build, before), parts };
   const plan = layRuns(parts, ask, job.printerId, build, before);
   return { ...plan, ...(want === 'file' && { runs: plan.runs.map((r) => ({ ...r, result: build(r, false) })) }), parts };
@@ -131,7 +131,7 @@ function lookOf(job: Laid, r: FigureResult): FigureLook {
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'stays' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
   const { more, ...all } = withFigures(given.filaments, given.parts, waiting, set), job = { ...given, ...all };
-  const look = lookOf(job, buildFigureProject({ ...job, catalog, layoutOnly: true, ...(await profilesFor(catalog)) }));
+  const look = lookOf(job, buildFigureProject({ ...job, catalog, layoutOnly: true, measured: true, ...(await profilesFor(catalog)) }));
   return Comlink.transfer(look.ok ? { ...look, ...moreOf(more) } : look, buffersOf(look));
 }
 
@@ -205,7 +205,7 @@ const api = {
     const all = partsOf(key);
     if (!all) return null;
     // An order was chosen for the plates of one printer: over two, it counts where the printer has room for it.
-    const list = listOf(all, { plain, spots, stays }), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments, turnsWhereFree: true }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
+    const list = listOf(all, { plain, spots, stays }), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments, turnsWhereFree: true }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(look && { measured: true }), ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
     const share: FigureShare = { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside, only: [...only], ...moreOf(more), ...(shown && { look: shown }) };
     return shown ? Comlink.transfer(share, buffersOf(shown)) : share;
   },

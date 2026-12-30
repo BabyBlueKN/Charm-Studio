@@ -16,7 +16,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | **Alike shades as one filament** | Offered under "Colours" before slicing, with what it saves and its own Undo (`alike.ts`, `AlikeShades.tsx`), never for two that meet on the figure (`nearColours.ts`) | Judged on a screen, not on printed pieces |
 | **One object after another** where it saves flushing | Was there; our own support can now be printed that way too | Which order is best is shown, not chosen by itself |
 | **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
-| **It can stand while it prints.** Named before saving: a part on a tip, a thin neck under a heavy top. A part that is only tall for its foot gets a quiet mark | `safe.ts`, `StandCheck.tsx`, `saferWay.ts`, `turnSafely.ts` (2026-12-29): "Turn the part" looks at all ways up, on a split too (kept in `lay.down`), then "Our support", then "Cut it"; the first press on Save only says so. The slicer's support is never counted | The limits come from two prints that failed; no print has proven that a turned part succeeds |
+| **It can stand while it prints.** Named before saving: a part on a tip, a thin neck under a heavy top. A part that is only tall for its foot gets a quiet mark | `safe.ts`, `StandCheck.tsx`, `saferWay.ts`, `turnSafely.ts` (2026-12-29): "Turn the part" looks at all ways up, on a split too (kept in `lay.down`), then "Our support", then "Cut it"; on a tip as small as those that failed the first press on Save only says so. The slicer's support is never counted | The limits come from two prints that failed; no print has proven that a turned part succeeds |
 | **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
 | **Own support under hidden faces**, never against one that shows | `cradle.ts`, `OwnSupport.tsx`, see below | Only when a person chooses it, for each part or all at once, and the page says that it was hard to take off so far (2026-12-28). Never chosen by the app, never offered as a fix for a part of 15 mm or less |
 | **Layers that follow the shape** | "How each part prints", for all parts or one, from finer to faster (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
@@ -433,6 +433,25 @@ A part is turned only when it prints better or costs clearly less. Where no side
 - **Which tilt:** every 5° up to 30°, back and forward. What hangs is counted by the layers in use, thinner ones above `fine_from` included, and what hangs at the face counts three times. At least 8 mm² and 35 % less must hang, at the face or in all, and all that hangs may grow by no more than half of what the face gains. It is the best tilt that stands, not the largest.
 - **How it stands:** on the edge of the dress, a few mm², so the support of Bambu Studio is not relied on. A body of our own goes under the face it stood on, in the filament of the figure and with the usual gap, with a sheet round it that reaches out up to 15 mm. Height against the narrow width of that foot through the middle of the weight, at the worst moment, must be at most 2.4 (the bar is 2.5, `holdOf`), with nothing but the figure weighing. The face above it is kept off from the slicer's support, so a contact filament never comes between the two.
 - **Known:** nothing, no such print was made. **Open:** how the foot comes off, whether the edge of the dress stays clean, figures that do not look to -Y, cut figures.
+
+### One check before saving (2026-12-29)
+
+Eight questions by the button that saves (`OneCheck.tsx`, rules in `checkRules.ts`, numbers in `checkDefaults` and `safeDefaults`). It measures nothing itself:
+
+| Question | From | Red | Yellow |
+|---|---|---|---|
+| Stands by itself | `safe.ts` | a tip on less than `failedMm2` of first layer, without a joined foot | another tip, a thin neck, too tall for its foot |
+| Holds on the plate | `hold.ts` | | may come off, or moved in an earlier print |
+| Starts in the air | `danger.ts` (`leg`), layers | | a piece begins in the air without support; a slim one on support alone |
+| Thin places | `tinyPaint`, layers | | stripes too thin for their color, an empty layer |
+| First layer | `hold.ts`, layers | | 12 mm² or less without a brim |
+| Brim | layers | | the slicer left a gap |
+| Room for the print head | the plan of the plate | parts in each other's way | |
+| Time to cool | layers only | | a small layer printed too hot |
+
+**Red only where a print has failed that way**, else yellow with one button that helps. A side on which nothing hangs is offered before any support. The slicer's support counts for "starts in the air" only in so far as it reaches there, which the layers show; a slim leg on it stays yellow, as it sways.
+
+**Known:** on 30 parts of one day's prints, red are exactly the three that failed (0.18, 0.36 and 1.44 mm² of first layer; the smallest that held had 1.80). **Guesses:** all else. **Open:** a print of a test piece for each question; the Cookie Cutter's page still has its own lines.
 
 ## Even prints for figures (W-70c, 2026-12-24)
 
