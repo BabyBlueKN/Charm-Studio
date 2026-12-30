@@ -304,7 +304,7 @@ export function shownGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2
   // A part that is all faces of cuts has no paint to split by.
   if (!colours.length) return { groups: [], masks: [] };
   const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
-  withoutSpecks(mesh, of, leastMm2, widthMm, near);
+  withoutSpecks(mesh, of, leastMm2, widthMm, undefined, near);
   // The main colour is the rest: the one that covers the most once the specks are gone. It is first in the list, as the rest.
   const area = new Float64Array(colours.length);
   of.forEach((c, t) => { if (c !== 255) area[c]! += triangleArea(mesh.positions, mesh.indices, t); });
