@@ -7,12 +7,13 @@ import { FolderOpen, PenTool, Type } from 'lucide-react';
 import * as A from '../state/actions';
 import { useCarry } from '../state/carry';
 import { openPage } from '../state/pages';
+import { onPhone } from '../state/thisDevice';
 import { KeptModels, useClosedEarly } from '../split/OpenModel';
 import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
-import { DesignPictureView, useDesigns } from './MyDesigns';
+import { DesignPictureView, useDesigns, useStays } from './MyDesigns';
 import { roomForModel } from './openFiles';
 import { BASICS, leaveWelcome, useBooted, useOpenProject, WhichKind } from './Welcome';
 
@@ -20,6 +21,7 @@ const SHOWN = 6;
 
 function Start({ full }: { full: boolean }) {
   const cards = useDesigns(true), [input, open] = useOpenProject(full ? 'model-input' : 'welcome-open-input');
+  const stays = useStays();
   useClosedEarly();
   // What is built goes into Edit, in a new design when another tile is open.
   const build = (run: () => void) => () => { if (full) A.newProject(); run(); };
@@ -30,7 +32,7 @@ function Start({ full }: { full: boolean }) {
       <button type="button" className="btn btn-primary welcome-file" data-testid={full ? 'model-open' : 'welcome-open'} onClick={open}><FolderOpen aria-hidden /> Open a 3D file</button>
       <MakeFromPictures short />
     </div>
-    <p>STL, OBJ, GLB, 3MF, STEP or a saved project. You can also drop it here. It stays on this computer.</p>
+    <p>STL, OBJ, GLB, 3MF, STEP or a saved project. {!onPhone() && 'You can also drop it here. '}{stays}</p>
     {input}
     <h2>Or start with a shape</h2>
     <div className="welcome-quick">

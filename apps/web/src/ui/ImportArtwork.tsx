@@ -18,6 +18,7 @@ import { startLines } from '../state/pictureLines';
 import { buildAhead, type SetOptions } from '../state/buildAhead';
 import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
+import { useStays } from './MyDesigns';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
 import { EarlyOutline } from './EarlyOutline';
@@ -272,6 +273,7 @@ const setOf = (s: ArtworkSettings, r: ProcessResult, name: string, source: SetOp
 });
 
 function ImportArtworkBody() {
+  const stays = useStays();
   const L = useLengths();
   // Not beside a picture that is there already: the two would share the computer.
   useEffect(() => {
@@ -741,7 +743,7 @@ function ImportArtworkBody() {
               <strong>{replacing ? 'Drop the new picture here' : 'Drop a picture here'}</strong>
               <span className="hint">A drawing, a logo or a colouring page. Dark lines on a plain background work best.</span>
               <button type="button" className="btn btn-primary btn-big" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose a picture…</button>
-              <small>PNG, JPEG or SVG. It stays on this computer.</small>
+              <small>PNG, JPEG or SVG. {stays}</small>
             </div>
             {!replacing && (
               <details className="redraw-disclosure photo-card" data-testid="redraw-disclosure">

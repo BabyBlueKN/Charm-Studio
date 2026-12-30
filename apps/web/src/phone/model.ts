@@ -13,6 +13,6 @@ export function openModelHere(file: File): void {
   // Once that layout is there to take it.
   setTimeout(() => {
     openFiles([file]);
-    toast('3D models open in the computer layout. For cookies, go back with More, Phone layout.', 'info', 8000);
+    toast('3D models open in the computer layout. For cookies, go back with Cookie in 3 steps, at the bottom.', 'info', 8000);
   }, 0);
 }

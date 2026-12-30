@@ -9,6 +9,7 @@ import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
+import { onPhone } from '../state/thisDevice';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { EDITOR_ACCEPT } from '../state/fileKinds';
@@ -59,7 +60,7 @@ function openPhoto(): void {
 export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'name'; title: string; text: string; run: () => void }[] = [
   { id: 'shape', title: 'Pick a shape', text: 'Heart, star, gingerbread person and more.', run: () => openPage('studio') },
   { id: 'draw', title: 'Draw a shape', text: 'Put down corners and curves to make your own.', run: openCookieDrawing },
-  { id: 'picture', title: 'Use a picture', text: 'A drawing or a logo from your computer.', run: () => openPage('picture') },
+  { id: 'picture', title: 'Use a picture', get text() { return `A drawing or a logo from your ${onPhone() ? 'phone' : 'computer'}.`; }, run: () => openPage('picture') },
   { id: 'photo', title: 'Turn a photo into a cookie', text: 'Turn a cookie photo into a clean drawing.', run: openPhoto },
   { id: 'name', title: 'Write a name', text: 'A name or a short message on your cookie.', run: () => openPage('text') },
 ];

@@ -124,8 +124,8 @@ export interface SmallPatch { list: readonly number[]; is: number; mm2: number; 
  * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
  * `stays`: whether such a patch is meant, and keeps its colour (smallDetails.ts).
  */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean): Uint8Array {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3;
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);

@@ -2,7 +2,7 @@
 
 ## Cutter outlines with no room for the profile · 29 December 2026
 
-Proposal of the program, pending owner approval: two sides closer than the cutting edge are joined, slots under 0.50 mm are filled ([current standard](../reference/charm-cookie-cutter/CURRENT_STANDARD.md#proposals-of-the-program-for-outlines-this-profile-cannot-make--29-december-2026)). Implemented in `packages/contours/src/cutter.ts` for R23.5, sizes unchanged, older cutters unchanged. Tests: `cutterGaps.test.ts`, `rim.test.ts`, `narrowBay.test.ts`. Open: a print of a joined neck and of a filled slot.
+Approved by the owner on 30 December 2026: two sides closer than the cutting edge are joined, slots under 0.50 mm are filled ([current standard](../reference/charm-cookie-cutter/CURRENT_STANDARD.md#outlines-this-profile-cannot-make--29-december-2026)). Implemented in `packages/contours/src/cutter.ts` for R23.5, sizes unchanged, older cutters unchanged. Tests: `cutterGaps.test.ts`, `rim.test.ts`, `narrowBay.test.ts`. Open: a print of a joined neck and of a filled slot.
 
 ## DuoLock · 16 December 2026
 

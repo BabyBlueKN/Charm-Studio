@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Box, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
+import { Activity, Box, ChevronLeft, CirclePlus, Cookie, Images, ListOrdered, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -37,7 +37,13 @@ import { openPrinters, usePrintersOnPhone } from '../printers/open';
 import { PhonePrinters } from '../printers/PrintersTab';
 import { usePrinters } from '../printers/printers';
 import './phone.css';
-import { EDITOR_NAME } from '../state/uiMode';
+import './small.css';
+import { chooseLayout } from '../state/phoneLayout';
+
+/** The way back from the computer layout, on a small screen only, at the end of the tabs: to the page that makes a cookie in three steps. */
+export function ToPhone() {
+  return <button type="button" className="btn to-phone" data-testid="to-phone" onClick={() => chooseLayout('phone')}><ListOrdered aria-hidden />Cookie in 3{"\u00a0"}steps</button>;
+}
 
 const STEPS = [{ id: 'cookie', name: 'Cookie' }, { id: 'make', name: 'Make it yours' }, { id: 'save', name: 'Save' }] as const;
 type Step = (typeof STEPS)[number]['id'];
@@ -111,7 +117,7 @@ export function Phone({ computer }: { computer: () => void }) {
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
-        { label: 'Computer layout', hint: `With ${EDITOR_NAME}, for all 3D work`, icon: Monitor, run: computer },
+        { label: 'Computer layout', hint: 'All tools and tabs', icon: Monitor, run: computer },
       ]} />
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>

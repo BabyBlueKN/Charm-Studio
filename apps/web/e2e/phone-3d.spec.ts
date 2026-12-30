@@ -33,8 +33,10 @@ test('a 3D file from the phone page: split, filaments, plates, saved', async ({ 
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 90_000 });
   await idle(page);
   await expect(id(page, 'model-kept')).toHaveText('Kept on this phone');
-  await clear(page, '[data-testid=open-assistant]', '[data-testid=tool-split]', '[data-testid=tool-straight]', '[data-testid=clips-ask]', '[data-testid=see-inside]');
+  await clear(page, '[data-testid=open-assistant]', '[data-testid=see-inside]');
   await shot(page, 'opened');
+  await id(page, 'tile-split').tap();
+  await clear(page, '[data-testid=open-assistant]', '[data-testid=tool-split]', '[data-testid=see-inside]');
 
   await id(page, 'tool-split').tap();
   await expect(id(page, 'plan-cut')).toBeEnabled({ timeout: 90_000 });
@@ -47,10 +49,22 @@ test('a 3D file from the phone page: split, filaments, plates, saved', async ({ 
   await idle(page);
   await clear(page, '[data-testid=open-assistant]', '[data-testid=see-inside]');
   await shot(page, 'cut');
+  // The figure keeps its height however long the list below it is, also in what the bars of a browser leave of a phone; the tools scroll.
+  for (const [width, height] of [[390, 664], [360, 640], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    await shot(page, `cut-${width}x${height}`);
+    const tall = async (what: string) => (await page.locator(what).boundingBox())!.height;
+    expect.soft(await tall('.model-view'), `the figure at ${width} x ${height}`).toBeGreaterThanOrEqual(Math.min(204, 0.4 * height) - 1);
+    expect.soft(await tall('.model-side:not(.parts-side)'), `the tools at ${width} x ${height}`).toBeGreaterThanOrEqual(100);
+    expect.soft((await page.locator('.model-side:not(.parts-side)').boundingBox())!.y + await tall('.model-side:not(.parts-side)'), 'over the tabs').toBeLessThanOrEqual((await page.locator('.app-tabs').boundingBox())!.y + 1);
+    await clear(page, '[data-testid=open-assistant]', '[data-testid=see-inside]', '.view-cube', '.cube-home');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await id(page, 'tile-paint').tap();
   await expect(id(page, 'paint-go')).toBeVisible({ timeout: 60_000 });
-  await clear(page, '[data-testid=open-assistant]', '[data-testid=tool-split]', '[data-testid=tool-straight]', '[data-testid=clips-ask]');
+  await clear(page, '[data-testid=open-assistant]', '[data-testid=paint-go]');
   await shot(page, 'paint');
 
   await id(page, 'tile-print').tap();
@@ -63,7 +77,6 @@ test('a 3D file from the phone page: split, filaments, plates, saved', async ({ 
   await shot(page, 'saved');
 
   // And back to the cookies.
-  await id(page, 'more-menu').tap();
   await id(page, 'to-phone').tap();
   await expect(id(page, 'phone')).toBeVisible();
 });
