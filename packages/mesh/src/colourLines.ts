@@ -22,7 +22,7 @@ import { depthsOn, farFromDark, linesToGrooves, type GrooveLineSizes } from './g
 import { paletteOf, withoutSpecks } from './palette';
 import { groovesOf } from './plates';
 import { labOf, neighboursOf } from './regions';
-import { detailOn, type DetailSizes } from './smallDetails';
+import { detailOn, metAtCorners, type DetailSizes } from './smallDetails';
 import { edgesOf, evenSeam, type EvenSeamSizes } from './smoothSeam';
 import { withoutSplinters } from './splinters';
 import { thinBits, type ThinSizes } from './thinBits';
@@ -212,7 +212,7 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
   const thin = by?.sizes.thin;
   const before = paint.slice();
   // Tiny, or thin in every place.
-  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm, sizes.details && detailOn(shades.rgb, sizes.details, piece ? 1 : sizes.details.together));
+  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm, sizes.details && detailOn(shades.rgb, sizes.details, piece ? 1 : sizes.details.together, metAtCorners(mesh, paint)));
   const kept = sizes.details ? smallOnes(mesh, paint, near, sizes) : null, still = new Set<string>();
   // Told of to the user: those of the model, not the thin bits below, which mostly come from dividing it.
   const specks = groupsOf(Uint8Array.from(paint, (c, t) => (c !== before[t] ? 1 : 0)), near, (c) => c === 1);
