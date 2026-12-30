@@ -4,13 +4,14 @@
  */
 import * as Comlink from 'comlink';
 import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
-import type { Project } from '@charm-studio/document';
+import type { Vec3 } from '@charm-studio/core';
+import { solidZones, type Project } from '@charm-studio/document';
 import { withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
-import { stopsPrint, turnedPoints, type Turn, spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
+import { movedZones, stopsPrint, turnedPoints, type Turn, spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
@@ -92,6 +93,14 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
   if (want === 'cost') return { runs: [], ...costOf(parts, ask, job.printerId, build, before), parts };
   const plan = layRuns(parts, ask, job.printerId, build, before);
   return { ...plan, ...(want === 'file' && { runs: plan.runs.map((r) => ({ ...r, result: build(r, false) })) }), parts };
+}
+/** Turned the way `turnedPoints` does it, with the solid places round its threads. */
+function turnedPart(p: LookPart, turn: Turn): Pick<LookPart, 'positions' | 'solid'> {
+  const positions = turnedPoints(p.positions, turn), n = p.positions.length;
+  if (!p.solid) return { positions };
+  // It is set down after the turn: how far is seen on any of its points.
+  const at = (q: Vec3): Vec3 => turn.map((r) => q[0] * r[0] + q[1] * r[1] + q[2] * r[2]) as Vec3, down = n ? positions[2]! - at([p.positions[0]!, p.positions[1]!, p.positions[2]!])[2] : 0;
+  return { positions, solid: movedZones(p.solid, (q) => { const [x, y, z] = at(q); return [x, y, z + down]; }) };
 }
 /** Each part in the one filament it has most of. */
 const inOne = (parts: readonly LookPart[]): LookPart[] => parts.map(({ paint: _, ...p }) => p);
@@ -179,7 +188,7 @@ const api = {
     const known = partsOf(key), bare = (own: OwnValues | undefined): { own?: OwnValues } => (own && without ? { own: withoutKeys(own, without) } : own ? { own } : {});
     if (!known) return null;
     const given = { ...asked, ...bare(asked.own) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : known;
-    const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
+    const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, ...turnedPart(p, t.turn) } : p; }) : all;
     const list = listOf(as ? inOther(lying, as) : lying, { plain, spots, stays }), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
     const r = buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), cost = figuresOf(r), places = kept(all.map((_, i) => i), skip);
     return 'problem' in cost ? cost : { ...cost, ...(cost.waste && { waste: { ...cost.waste, parts: cost.waste.parts.map((p) => ({ ...p, part: places[p.part] ?? -1 })) } }), ...(r.ok && r.even && { even: r.even.length }) };
@@ -321,7 +330,8 @@ const api = {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     paintMeshes(job.project, job.meshes);
     const file = job.plan.fromFile && fileMeshes(job.project, job.plan.fromFile, new Map(job.meshes));
-    const input = { ...job, plan: file ? { ...job.plan, fromFile: file.plan } : job.plan, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null, plateOf: new Map(job.plateOf), meshes: file ? file.meshes : new Map(job.meshes) };
+    const zones = new Map(job.meshes.flatMap(([id]) => { const list = solidZones(job.project, id); return list.length ? [[id, list] as const] : []; }));
+    const input = { ...job, ...(zones.size && { zones }), plan: file ? { ...job.plan, fromFile: file.plan } : job.plan, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null, plateOf: new Map(job.plateOf), meshes: file ? file.meshes : new Map(job.meshes) };
     const result: BuildResult = order && !file ? buildOrderedProject(input, order) : buildBambuProject(input);
     return result.ok ? Comlink.transfer(result, [result.bytes.buffer as ArrayBuffer]) : result;
   },

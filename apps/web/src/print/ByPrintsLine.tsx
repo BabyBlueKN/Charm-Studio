@@ -1,11 +1,25 @@
 /** One line under the choices of Print: real prints took longer than was worked out, and whether that is counted in (W-72c). Nothing is shown before it makes a difference. */
 import type { PrintCost } from '../export/shownPart';
 import { useLearning } from '../state/learning';
+import { plural } from '../state/wording';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { wordCode } from '../state/learnedUse';
 import { countIn, LEAST_MODELS, offWords, printsSay, useByPrints } from './byPrints';
 
-export function ByPrintsLine({ printer, cost }: { /** Its full name. */ printer: string | undefined; cost: PrintCost | undefined }) {
+/** Said once, wherever the cost is: that the filling is not the same everywhere. */
+export function SolidLine({ cost }: { cost: PrintCost | undefined }) {
+  if (!cost || 'problem' in cost || !cost.solid) return null;
+  return (
+    <p className="print-fact" data-testid="print-solid">
+      Solid plastic round {plural(cost.solid, 'screw hole')}.{' '}
+      <HelpMark name="Why is it solid there?">{helpLines('A screw or a metal insert holds in what is right around it, so there the part has no gaps inside.', 'The rest of the part keeps the filling chosen here. Time and filament count it in.', 'Only the file for Bambu Studio can carry this, not an STL or STEP file.')}</HelpMark>
+    </p>
+  );
+}
+export function ByPrintsLine(props: Parameters<typeof PrintsLine>[0]) {
+  return <><SolidLine cost={props.cost} /><PrintsLine {...props} /></>;
+}
+function PrintsLine({ printer, cost }: { /** Its full name. */ printer: string | undefined; cost: PrintCost | undefined }) {
   const printers = useByPrints((s) => s.printers);
   useLearning((s) => `${s.on} ${s.rev}`);
   if (!printer || !cost || 'problem' in cost || !cost.about || !cost.colours) return null;

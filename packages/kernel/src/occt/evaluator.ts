@@ -3,11 +3,12 @@ import { lockPart } from './duolock';
 import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
 import { boxOf, countFaces, exactBounds } from './bounds';
+import { exactWalls, type ExactWalls } from './holeWalls';
 import { importedDisplay } from './importedDisplay';
 import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
-import { modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, hasOverhangChamfer, isPiece, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type GroupNode, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { boltDefaults, modelingDefaults } from '@charm-studio/defaults';
+import { faceAxes, hasOverhangChamfer, isMirrored, isPiece, isThreaded, localUp, matrixToTransform, mechPoints, transformToMatrix, triangles, type FaceInfo, type GroupNode, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -22,6 +23,7 @@ import {
   type NodeResult,
   type PropertiesQuery,
   type PropertiesResult,
+  type WallsQuery,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
@@ -32,6 +34,7 @@ import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatur
 import { weldMesh } from '../meshClean';
 import { cutPiece, type FlatPiece } from './cutPiece';
 import { isSound, joined, volumeOf } from './joining';
+import { buildMechanical } from './mechParts';
 import { meshInParts } from './meshInParts';
 import { isWasmFault } from './fault';
 
@@ -45,6 +48,8 @@ interface CacheEntry {
   faces?: PolyFace[];
   display?: NodeBuild['display'];
   hollow?: NodeBuild['hollow'];
+  /** Mechanical parts: points that say their size in any position, without asking every turn of a thread. */
+  outer?: Vec3[];
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
@@ -56,6 +61,13 @@ interface CacheEntry {
 const hasShape = (e: CacheEntry) => !!e.lazy || !!e.shape;
 /** Free an entry's OCCT shape; a lazy solid that was never built costs nothing. */
 const freeShape = (e: CacheEntry) => (e.lazy ? e.lazy.built?.delete() : e.shape?.delete());
+
+/** The box round points, moved first. */
+function boxRound(points: readonly Vec3[], m?: Parameters<typeof mat4.transformPoint>[0]): Aabb {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const q of points) (m ? mat4.transformPoint(m, q) : q).forEach((v, k) => { min[k] = Math.min(min[k]!, v); max[k] = Math.max(max[k]!, v); });
+  return { min: min.map((v) => cleanNumber(v, 6)) as Vec3, max: max.map((v) => cleanNumber(v, 6)) as Vec3 };
+}
 
 /** Exact bounds of planar faces (their vertices are the solid's extreme points). */
 function facesBounds(faces: readonly PolyFace[], m?: readonly number[]): Aabb {
@@ -278,6 +290,16 @@ function holdsImported(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   return n?.kind === 'imported' || (n?.kind === 'group' && n.childIds.some((c) => holdsImported(nodes, c)));
 }
 
+/** Whether it has a thread, its own or one cut into it. */
+const ownThread = (n: SceneNode): boolean => (n.kind === 'mechanical' && isThreaded(n.part)) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed);
+/** Whether a part has a thread or slanted teeth: surfaces that turn on their way up. */
+function hasThread(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
+  const n = nodes[id];
+  if (!n) return false;
+  return ownThread(n) || (n.kind === 'mechanical' && n.part.type === 'gear' && n.part.slant !== 'straight') || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
+}
+const coarser = (a: { tolerance: number; angularTolerance: number }, b: typeof a): typeof a => ({ tolerance: Math.max(a.tolerance, b.tolerance), angularTolerance: Math.max(a.angularTolerance, b.angularTolerance) });
+
 /** Faces that meet at less than this are one surface to the eye; `polyMesh` uses the same angle. */
 const SMOOTH_DOT = Math.cos((25 * Math.PI) / 180);
 
@@ -314,9 +336,17 @@ function feature(lines: ArrayLike<number>, pos: ArrayLike<number>, tri: ArrayLik
   return new Float32Array(out);
 }
 
-function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, joined = false): MeshData {
+/** Lines round the flat faces only: along every turn of a thread they would paint it black. */
+function flatLines(shape: Shape3D, how: { tolerance: number; angularTolerance: number }): { lines: number[] } {
+  const lines: number[] = [];
+  for (const f of shape.faces) { if (f.geomType === 'PLANE') for (const v of f.meshEdges(how).lines) lines.push(v); f.delete(); }
+  return { lines };
+}
+
+/** `lines`: all, those of a joined or cut part, or those of one with surfaces that turn on their way up. */
+function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, lines: 'all' | 'joined' | 'turned' = 'all'): MeshData {
   const m = meshInParts(shape, { tolerance, angularTolerance });
-  const e = shape.meshEdges({ tolerance, angularTolerance });
+  const e = lines === 'turned' ? flatLines(shape, { tolerance, angularTolerance }) : shape.meshEdges({ tolerance, angularTolerance });
   const faceGroups = new Uint32Array(m.faceGroups.length * 3);
   m.faceGroups.forEach((g: { start: number; count: number; faceId: number }, i: number) => {
     faceGroups[i * 3] = g.start;
@@ -328,7 +358,7 @@ function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number,
     normals: new Float32Array(m.normals),
     indices: new Uint32Array(m.triangles),
     faceGroups,
-    edges: joined ? feature(e.lines, m.vertices, m.triangles) : new Float32Array(e.lines),
+    edges: lines === 'joined' ? feature(e.lines, m.vertices, m.triangles) : new Float32Array(e.lines),
   };
 }
 
@@ -449,6 +479,8 @@ export class Evaluator {
         key = 'l' + hashString(stableStringify({ s: n.sections, r: n.ruled }));
       } else if (n.kind === 'sweep') {
         key = 'w' + hashString(stableStringify({ p: n.profile, q: n.path }));
+      } else if (n.kind === 'mechanical') {
+        key = 'm' + hashString(stableStringify(n.part));
       } else {
         if (n.kind === 'mesh') return null;
         const parts = n.childIds
@@ -468,6 +500,8 @@ export class Evaluator {
       key += '|f' + hashString(stableStringify(n.features!.map(({ id: _id, ...f }, i) => ({ ...f, i })).filter((f) => !f.suppressed)));
     // The overhang chamfer follows the way the part lies: its turn and mirroring (not its place) are geometry too.
     if (key && n && hasOverhangChamfer(n.features)) key += '|u' + localUp(nodes, id).join(',');
+    // A thread is made the other way round where the part is mirrored, so that it still takes what is screwed into it.
+    if (key && n && ownThread(n) && isMirrored(nodes, id)) key += '|m';
     memo.set(id, key);
     return key;
   }
@@ -497,7 +531,7 @@ export class Evaluator {
     }
     const n = nodes[id]!;
     let entry: CacheEntry;
-    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display' | 'hollow'> = {};
+    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display' | 'hollow' | 'outer'> = {};
     let knownVolume: number | null = null;
     let lazyMake: (() => Shape3D) | null = null;
     let flat: FlatPiece | null;
@@ -533,6 +567,11 @@ export class Evaluator {
         shape = buildLoft(n);
       } else if (n.kind === 'sweep') {
         shape = buildSweep(n);
+      } else if (n.kind === 'mechanical') {
+        await cp();
+        const mirrored = isThreaded(n.part) && isMirrored(nodes, id);
+        shape = buildMechanical(n.part, mirrored);
+        extra = { outer: mirrored ? mechPoints(n.part).map(([x, y, z]) => [x, -y, z]) : mechPoints(n.part) };
       } else if (n.kind === 'mesh') {
         throw Error('Imported triangles are not exact solids.');
       } else if ((flat = await this.flatPiece(nodes, n, memo, stats, cp))) {
@@ -615,15 +654,16 @@ export class Evaluator {
           throw e;
         }
         // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
-        shape = applyFeatures(shape, n.features, hasOverhangChamfer(n.features) ? localUp(nodes, id) : undefined);
+        shape = applyFeatures(shape, n.features, hasOverhangChamfer(n.features) ? localUp(nodes, id) : undefined, isMirrored(nodes, id));
         knownVolume = null;
         delete extra.faces;
         delete extra.display;
         delete extra.hollow;
+        delete extra.outer;
       }
       try {
         const volume = knownVolume ?? volumeOf(shape);
-        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: new EmptyError().message, ...extra };
+        entry = volume > 1e-9 ? { shape, volume, localBounds: extra.outer ? boxRound(extra.outer) : boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: new EmptyError().message, ...extra };
       } catch (e) {
         safeDelete(shape);
         throw e;
@@ -681,6 +721,7 @@ export class Evaluator {
       for (const t of chain) m = mat4.multiply(m, transformToMatrix(t));
       return this.rememberBounds(memoKey, facesBounds(entry.faces, m));
     }
+    if (entry.outer) return this.rememberBounds(memoKey, boxRound(entry.outer, chain.reduce((m, t) => mat4.multiply(m, transformToMatrix(t)), mat4.identity())));
     let s = entry.shape!.clone() as Shape3D;
     for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!); // frees s on failure
     let b: Aabb;
@@ -738,7 +779,7 @@ export class Evaluator {
         const key = seen && seen.p === n.positions && seen.i === n.indices ? seen.key : 'mesh-' + hashString(n.positions) + '-' + hashString(n.indices);
         this.meshKeys.set(id, { p: n.positions, i: n.indices, key });
         const palette = n.paint?.colours.map(c => req.filamentColours?.[c.filamentId ?? ''] ?? c.hex);
-        const meshKey = key + ':triangles' + (n.texts ? ':text' : '') + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
+        const meshKey = key + ':triangles' + (n.texts || n.holes ? ':text' : '') + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
         const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey), palette);
         this.meshes.set(meshKey, mesh);
         results.push({ id, geomKey: key, meshKey, bounds, localBounds, volume: null, ...(!known.has(meshKey) && { mesh }) });
@@ -767,8 +808,8 @@ export class Evaluator {
       if (isRoot && hasShape(entry) && result.meshKey && !known.has(result.meshKey)) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
-          const tess = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces);
-          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, n.kind === 'group');
+          const usual = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces), turned = hasThread(req.nodes, id), tess = turned ? coarser(usual, boltDefaults.mesh.display) : usual;
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, turned ? 'turned' : n.kind === 'group' || n.kind === 'mechanical' ? 'joined' : 'all');
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
@@ -883,9 +924,9 @@ export class Evaluator {
           );
         }
       };
-      for (const { name, shape } of items) {
+      for (const { id, name, shape } of items) {
         if (!shape) continue;
-        const b = boundsOf(shape);
+        const quick = hasThread(req.nodes, id) && boxOf(shape.wrapped, false), b = quick ? { min: quick.slice(0, 3), max: quick.slice(3) } : boundsOf(shape);
         tooFar(name, Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)));
       }
       // A plate of 169 equal handles took 18 s when each was meshed on its own (2026-12-16).
@@ -895,7 +936,7 @@ export class Evaluator {
         const { id, name, color, shape, faces, display, matrix, like } = item;
         let raw: { positions: Float32Array; indices: Uint32Array };
         if (shape) {
-          const m = meshInParts(shape, { tolerance, angularTolerance });
+          const m = meshInParts(shape, hasThread(req.nodes, id) ? coarser({ tolerance, angularTolerance }, boltDefaults.mesh.file) : { tolerance, angularTolerance });
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
         } else if (like) {
           // Its own index list: the worker hands every mesh over with its memory.
@@ -1055,6 +1096,16 @@ export class Evaluator {
     } finally {
       for (const s of shapes) safeDelete(s.shape);
     }
+  }
+
+  /** How much plastic is left round a hole for hardware, on the exact solid without it; null when the part or the hole is not there. */
+  async holeWalls(q: WallsQuery): Promise<ExactWalls[] | null> {
+    const n = q.nodes[q.id], had = n?.features?.find((f) => f.id === q.holeId);
+    if (!n || had?.kind !== 'hardware') return null;
+    const nodes = { ...q.nodes, [q.id]: { ...n, features: n.features!.filter((f) => f !== had) } as SceneNode }, memo = new Map<NodeId, string | null>(), key = this.geomKey(nodes, q.id, memo);
+    if (!key) return null;
+    const entry = await this.build(nodes, q.id, key, memo, { built: 0, hits: 0 });
+    return entry.shape && !entry.error ? q.asks.map((ask) => exactWalls(entry.shape!, had, ask)) : null;
   }
 
   /**

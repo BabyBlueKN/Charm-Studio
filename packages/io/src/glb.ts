@@ -2,11 +2,14 @@
  * Triangles with a colour each as a GLB file, for a model that goes from one tab of the app to another. In millimetres, z up, as they are
  * given; the file says metres and y up, as its kind asks for. Points of coloured triangles are not shared, so each keeps its own colour.
  */
+import { writeSolid, type SolidPlace } from './solidPlaces';
+
 export interface ColouredBody { positions: Float32Array; indices: Uint32Array; /** Red, green and blue of each triangle, as on the screen. */ rgb?: Uint8Array }
 
 const linear = Uint16Array.from({ length: 256 }, (_, i) => Math.round(65535 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
 
-export function writeGlb(bodies: readonly ColouredBody[]): Uint8Array {
+/** `solid`: places round threads that are printed solid, in the coordinates of the bodies. */
+export function writeGlb(bodies: readonly ColouredBody[], solid: readonly SolidPlace[] = []): Uint8Array {
   const some = bodies.filter((b) => b.indices.length), coloured = some.some((b) => b.rgb), n = some.reduce((s, b) => s + b.indices.length, 0);
   if (!n) throw new Error('There is nothing to write.');
   // 12 bytes a point, and 8 for its colour: three numbers of 16 bits and two bytes that keep each on a whole step.
@@ -22,7 +25,7 @@ export function writeGlb(bodies: readonly ColouredBody[]): Uint8Array {
     }
   }
   const json = new TextEncoder().encode(JSON.stringify({
-    asset: { version: '2.0', generator: 'Charm Studio' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    asset: { version: '2.0', generator: 'Charm Studio', ...(solid.length && { extras: { charmSolid: writeSolid(solid) } }) }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, ...(colours && { COLOR_0: 1 }) } }] }],
     accessors: [{ bufferView: 0, componentType: 5126, count: n, type: 'VEC3', min, max }, ...(colours ? [{ bufferView: 1, componentType: 5123, normalized: true, count: n, type: 'VEC3' }] : [])],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: points.byteLength, target: 34962 }, ...(colours ? [{ buffer: 0, byteOffset: points.byteLength, byteLength: colours.byteLength, byteStride: 8, target: 34962 }] : [])],

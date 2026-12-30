@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { printingDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
-import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
+import { knownSize, solidZones, transformToMatrix, type FilamentSlot, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
@@ -532,7 +532,7 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
     const fromScratch = async (): Promise<void> => {
       const parts = await given(p, own);
       if (!mine()) return;
-      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
+      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers), shownIn(p, own).flatMap((n) => solidZones(p, n.id))));
       if (!mine()) return;
       const opening = await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000);
       if (opening !== null && opening === openingNow() && paint?.on && !(await paintFile(of, inks, inks.map((i) => p.printing.filaments.find((f) => f.id === i.filamentId)), paint).catch(() => false)))

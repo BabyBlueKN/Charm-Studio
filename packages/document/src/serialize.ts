@@ -1,10 +1,14 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
+import { holesOf, soundHoles } from './meshHoles';
+import { isFitting } from './fittings';
+import { validateMechanical } from './mechParts';
+import type { HardwareHole } from './mechanical';
 import { validateMeshTexts } from './modelText';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studio/defaults';
+import { fitCoupon, fitTestSteps, INSERT_SIZES, isLockPart, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION, hasFixedPrintPart, rootOf } from './project';
 import { keepSoundMemories, withMemories } from './remembers';
@@ -28,11 +32,24 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 31 only added the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * Schema 35 only added screw posts, knobs, hinges and seats for bearings, 34 gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
  * without them is written as the version it also is, so an app from before can still open it.
  */
+/** Whether it has a hole that schema 32 did not know: with a thread, or for more than M6. */
+function threaded(n: SceneNode): boolean {
+  const late = (h: HardwareHole): boolean => h.type === 'threaded' || !(INSERT_SIZES as readonly string[]).includes(h.size);
+  return !!n.features?.some((f) => f.kind === 'hardware' && late(f)) || (n.kind === 'mesh' && (holesOf(n).some(late) || !!n.texts?.plain.was?.some(threaded)));
+}
+/** Whether it has a seat for a bearing, which schema 34 did not know. */
+function seats(n: SceneNode): boolean {
+  return !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'bearing') || (n.kind === 'mesh' && (holesOf(n).some((h) => h.type === 'bearing') || !!n.texts?.plain.was?.some(seats)));
+}
 function leastVersion(p: Project, memories: boolean): number {
-  const nodes = Object.values(p.nodes);
+  const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
+  if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n))) return 35;
+  if (nodes.some((n) => n.kind === 'mechanical' && n.part.type === 'gear')) return 34;
+  if (nodes.some((n) => n.kind === 'mechanical' || threaded(n))) return 33;
+  if (nodes.some(bored)) return 32;
   if (p.printing.fromFile?.types || nodes.some((n) => n.filePrint?.types)) return 31;
   return nodes.some((n) => n.kind === 'mesh' && n.texts) ? 30 : memories ? 29 : 28;
 }
@@ -228,6 +245,14 @@ export const migrations: Record<number, Migration> = {
   29: (raw) => ({ ...raw, schemaVersion: 30 }),
   // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
   30: (raw) => ({ ...raw, schemaVersion: 31 }),
+  // Holes for hardware: a feature of an exact part, or `holes` on a mesh (W-86). Older projects have none.
+  31: (raw) => ({ ...raw, schemaVersion: 32 }),
+  // Schema 33 added mechanical parts, holes with a thread and holes from M8 up; a design from before has none.
+  32: (raw) => ({ ...raw, schemaVersion: 33 }),
+  // Schema 34 added gears.
+  33: (raw) => ({ ...raw, schemaVersion: 34 }),
+  // Schema 35 added screw posts, knobs, hinges and seats for bearings.
+  34: (raw) => ({ ...raw, schemaVersion: 35 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -335,6 +360,9 @@ export function validateProject(raw: unknown): Project {
     } else if (n.kind === 'sweep') {
       const err = validateSketchData(n.profile) ?? validateSketchData(n.path);
       if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'mechanical') {
+      const err = validateMechanical(n.part);
+      if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
       if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);
@@ -394,6 +422,8 @@ export function validateProject(raw: unknown): Project {
       const e = validateMeshTexts(node, (was) => soundPart(raw as unknown as Project, was));
       if (e) fail(e);
     }
+    // A mesh whose triangles were changed since can say things that fit no more: the model is whole without them.
+    if (node.kind === 'mesh' && node.holes !== undefined && !soundHoles(node)) delete node.holes;
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }

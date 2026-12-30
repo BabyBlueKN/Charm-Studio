@@ -36,6 +36,7 @@ import {
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
 import { scaledPositions, trianglesIn } from './mesh';
+import { resizedHoles } from './meshHoles';
 import { resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import { DocumentStore } from './store';
@@ -1040,12 +1041,13 @@ export const commands = {
       assertEditable(store.project, [id]);
       const f = factors.map((v) => Math.abs(v)) as Vec3;
       if (f.every((v) => v === 1)) return;
-      const positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f));
+      const positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f)), holes = n.holes && resizedHoles(n, f, { positions, indices: n.indices });
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
         if (dn?.kind !== 'mesh') return;
         dn.positions = positions;
         if (texts) dn.texts = texts; else delete dn.texts;
+        if (holes) dn.holes = holes; else delete dn.holes;
       });
       return;
     }
@@ -1424,8 +1426,9 @@ export const commands = {
     if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
     store.transact(label, (d) => {
       // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
-      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
+      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown; holes?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
       delete rest.texts;
+      delete rest.holes;
       if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
       d.nodes[id] = { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as Draft<MeshNode>;
       for (const o of all) delete d.nodes[o];

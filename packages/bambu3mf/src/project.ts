@@ -5,7 +5,7 @@
  */
 import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
-import type { FilamentSlot, Project } from '@charm-studio/document';
+import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
@@ -17,6 +17,7 @@ import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { purgeAmounts } from './purgeAmounts';
+import { fillingOf, movedZones, SOLID_NAME, solidParts } from './solidRound';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 import { keepGap, touchedHere, touchNumber, mixes } from './touchFilament';
 
@@ -65,6 +66,8 @@ export interface BambuExportInput {
   meshes: ReadonlyMap<string, PartMesh>;
   /** More parts of an object, in the coordinates of its mesh (purge pieces). */
   extra?: ReadonlyMap<string, readonly PartInput[]>;
+  /** Solid plastic round the threads and inserts of a part, where it stands in the design. */
+  zones?: ReadonlyMap<string, readonly SolidZone[]>;
   /** What the main volume of an object is called, where not as the object. */
   volumeNames?: ReadonlyMap<string, string>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
@@ -107,6 +110,8 @@ export interface BambuExportSummary {
   /** The height of a usual layer, mm. */
   layerMm: number;
   triangles: number;
+  /** Threads and inserts with solid plastic round them. */
+  solid?: number;
 }
 
 export type BambuExportResult =
@@ -222,6 +227,14 @@ export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuE
   return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
 }
 
+/** The helper shapes of a part's solid zones. An opened file has its points from the middle of the object. */
+function solidOf({ zones, meshes, plan }: BambuExportInput, id: string): PartInput[] {
+  const list = zones?.get(id), mesh = meshes.get(id);
+  if (!list?.length || !mesh) return [];
+  const [x, y, z] = mesh.origin ?? [0, 0, 0];
+  return solidParts(mesh, movedZones(list, (p) => [p[0] - x, p[1] - y, p[2] - z]), fillingOf(plan, id)).map((e) => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v + [x, y, z][i % 3]!) } }));
+}
+
 export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const { project, catalog, presets, plan, geometry } = inp;
   const issues: ExportIssue[] = [];
@@ -314,7 +327,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
     const po = planById.get(id);
     const extra = [
-      ...(inp.extra?.get(id) ?? []).map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } })),
+      ...[...(inp.extra?.get(id) ?? []), ...solidOf(inp, id), ...members.flatMap((m) => solidOf(inp, m))].map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } })),
       ...members.map((m): PartInput => {
         const own = inp.meshes.get(m)!;
         return { name: project.nodes[m]!.name, mesh: asWritten(own, moved(own.positions)), filament: filamentOf(m), settings: planById.get(m)?.partSettings ?? {} };
@@ -490,6 +503,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
   const estimate = inp.estimate && estimatePlates(forEstimate, works);
+  const solid = objects.reduce((n, o) => n + (o.extra ?? []).filter((e) => e.name === SOLID_NAME).length, 0);
   return {
     ok: true,
     bytes,
@@ -503,6 +517,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       layerMm: Number(projectSettings.layer_height) || plan.structuralLayerMm,
       triangles,
+      ...(solid && { solid }),
     },
     ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate) }),

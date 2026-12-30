@@ -5,6 +5,7 @@ export * from './slicerSettings';
 export * from './trianglePaint';
 export * from './brushPaint';
 export * from './glb';
+export { type SolidPlace } from './solidPlaces';
 
 /** A file the app made, before it goes anywhere. */
 export interface MadeFile { name: string; bytes: Uint8Array; type: string }
