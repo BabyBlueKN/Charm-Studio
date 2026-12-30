@@ -195,10 +195,23 @@ export const flatBetween = (parts: readonly { key: string; flats?: readonly Flat
 /** The most that can be stored of a connector set by hand: how far two pins stand apart, and how far one sits from the middle of its joint. */
 export const TUNE_MOST = { betweenMm: 100, atMm: 200 } as const;
 /** What was chosen by hand for a joint, if it can be understood. */
+/**
+ * A choice without the numbers that only another connector knows: a pin the part turns on, room of less than none and, but for loose pegs,
+ * three of them. They stay behind when another connector is chosen after they were set. Any other number is left for `tuned` to judge.
+ */
+export function knownNumbers<T extends HandChoice>(o: T): T {
+  const { gapRangeMm: [least], loose } = splitterDefaults.pegs, round = o.mode === 'dowel', three = round || o.mode === 'on';
+  const turns = !round && typeof o.pivot === 'boolean', tight = !round && typeof o.gapMm === 'number' && o.gapMm < least && o.gapMm >= loose.round.roomRangeMm[0], many = !three && o.count === 3;
+  if (!turns && !tight && !many) return o;
+  const { pivot, gapMm, count, ...rest } = o;
+  return { ...rest, ...(!turns && pivot !== undefined && { pivot }), ...(!tight && gapMm !== undefined && { gapMm }), ...(!many && count !== undefined && { count }) } as T;
+}
+/** How many joints a kept design has with such numbers: they are left out when it is read, and that is said. */
+export const leftNumbers = (raw: unknown): number => Object.values((raw as Recipe | null)?.pegs?.joints ?? {}).filter((o) => !isMagnet(o) && knownNumbers(o) !== o).length;
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
-  const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
-  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.loose === undefined || typeof r.loose === 'boolean') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
+  const r = o && typeof o === 'object' ? knownNumbers(o as HandChoice) : null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
+  if (!r || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.loose === undefined || typeof r.loose === 'boolean') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
   return { ...(r.mode && { mode: r.mode }), ...(typeof r.loose === 'boolean' && { loose: r.loose }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.pivot && { pivot: true }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
 const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper', 'filament', 'dowel'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;

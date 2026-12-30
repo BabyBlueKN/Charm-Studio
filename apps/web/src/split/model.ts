@@ -36,7 +36,7 @@ import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedCho
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type FreeStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep } from './recipe';
+import { FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
@@ -519,6 +519,8 @@ export async function openAsRead(id: string, kept: KeptModel): Promise<void> {
   const { data } = kept, recipe = readRecipe(kept.recipe);
   const problem = recipe ? null : recipeProblem(kept.recipe);
   if (!recipe) toast(`The cuts of this model cannot be read, ${problem ? `because they do not fit together. ${problem}` : 'perhaps because a newer version made them.'} It opens without them as a new copy; the one in your list stays as it is.`, 'warning', 10_000);
+  const left = recipe ? leftNumbers(kept.recipe) : 0;
+  if (left) toast(`${left === 1 ? 'One connector was' : `${left} connectors were`} kept with settings of another kind. Those were left out; everything else is as you left it.`, 'warning', 8000);
   await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe, kept.rev, kept.source);
 }
 
@@ -3115,7 +3117,12 @@ function pegsSince(was: Shown, step = true): boolean {
   return true;
 }
 /** What is kept for a joint that gets this connector. `on`: the part with the pins or the taper. */
-export const choiceFor = (kind: JoinKind, on?: string, tune?: Tune): HandChoice => (kind === 'none' ? { mode: 'off' } : { mode: kind === 'peg' ? 'on' : kind, ...(on !== undefined && (kind === 'pin' || kind === 'taper') && { on }), ...(kind !== 'filament' && tune) });
+export const choiceFor = (kind: JoinKind, on?: string, tune?: Tune): HandChoice => (kind === 'none' ? { mode: 'off' } : { mode: kind === 'peg' ? 'on' : kind, ...(on !== undefined && (kind === 'pin' || kind === 'taper') && { on }), ...(kind !== 'filament' && tune && numbersFor(kind, tune)) });
+/** Of these numbers, those that this connector knows. */
+function numbersFor(kind: JoinKind, tune: Tune): Tune {
+  const { mode: _, ...known } = knownNumbers<HandChoice>({ ...tune, mode: kind === 'peg' ? 'on' : kind === 'none' ? 'off' : kind });
+  return known;
+}
 /** The smaller of two parts, by its volume: the arm, not the body. */
 const smallerOf = (parts: readonly ModelPart[], [a, b]: readonly [string, string]): string => { const of = (k: string): number => parts.find((p) => p.key === k)?.volumeMm3 ?? 0; return of(a) < of(b) ? a : b; };
 /** The connector a joint is chosen to have; null where none was. */
@@ -3164,7 +3171,7 @@ export function setPegJoint(key: string, change: HandChoice | null): void {
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
   const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, get().now.cuts);
   // The same again is no step: Undo would seem to do nothing.
-  if (Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key])) || refused(Object.keys(change).flatMap((k) => k.split('|')))) return;
+  if (Object.keys(change).every((key) => JSON.stringify(pegs.joints?.[key] ?? null) === JSON.stringify(was[key])) || refused(Object.keys(change).flatMap((k) => k.split('|')))) return;
   dropFuture();
   set({ pegs, past: [...s.past, { ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } }], future: [] });
   keep();
@@ -5035,7 +5042,9 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const rims = plan.items.filter((it) => it.locked && ((taken !== null && !it.band && !it.on && it.object === taken) || (without !== null && it.on && it.band?.round === without)));
   if (rims.length) return void set({ problem: `“${rims[0]!.name || 'A part'}” is locked and goes with this part. Unlock it first.` });
   const all = get().pegs.all, { ownGap: had, ...plain } = item, next: PlanItem = { ...plain, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
-  const was = planJoin(item, all), kind = planJoin(next, all), gapMm = gapOf(next.tune, kind), own = gapMm !== undefined && (had || (!!change.tune && gapMm !== gapOf(item.tune, was))) && (!!change.tune || kind === was || !plan.gaps);
+  const was = planJoin(item, all), kind = planJoin(next, all);
+  if (kind !== was && kind !== 'none' && next.tune) next.tune = numbersFor(kind, next.tune);
+  const gapMm = gapOf(next.tune, kind), own = gapMm !== undefined && (had || (!!change.tune && gapMm !== gapOf(item.tune, was))) && (!!change.tune || kind === was || !plan.gaps);
   if (own) next.ownGap = true;
   // Another connector gets the gap that was asked for that kind, but not in place of one chosen for this part.
   else if (plan.gaps && (change.connector !== undefined || kind !== was)) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps, plannedSide(next, downOf(get(), plan.part).down));

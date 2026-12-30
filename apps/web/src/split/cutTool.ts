@@ -708,7 +708,8 @@ export function changeJoin(change: Partial<ToolJoin>): void {
   again = null;
   const { dotEdit } = model();
   if (dotEdit?.future.length) own(() => useModel.setState({ dotEdit: { ...dotEdit, future: [] } }));
-  putJoin({ ...join, by: true, ...change });
+  // The numbers of one connector are not those of another.
+  putJoin({ ...join, by: true, ...(change.kind && change.kind !== join.kind && { tune: {} }), ...change });
 }
 function putJoin(join: ToolJoin): void {
   const { cut, line, area } = get();

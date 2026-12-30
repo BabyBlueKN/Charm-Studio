@@ -9,17 +9,18 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { CLEANUP } from './recipe';
+import { CLEANUP, PEG_LAYOUT, readRecipe, type PegChoice } from './recipe';
+import { withJoints } from './magnets';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
-const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], kept: null as unknown }));
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], kept: null as unknown, said: [] as string[] }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : jobs['under'] ? 'pick' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
   wrap: (worker: { of: Of }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
 }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
-vi.mock('../state/app', () => ({ toast: () => undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => { run.said.push(text); } }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
 vi.stubGlobal('window', globalThis);
 const terminated = vi.fn();
@@ -27,7 +28,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
+const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -304,6 +305,44 @@ describe('Straight cut', () => {
     }
   }, 180_000);
 });
+
+it('any connector after any other: the numbers of the one before are let go, and the design can be read again', async () => {
+  const kinds = ['peg', 'pin', 'taper', 'filament', 'dowel', 'none'] as const, all = { gapMm: -0.05, count: 3, pivot: true, turnDeg: 10 } as const;
+  openTool('straight');
+  aim(WAYS.flat, 0.6);
+  await still();
+  goOn();
+  await until(() => tool().step === 'check');
+  await still();
+  for (const from of kinds) for (const to of kinds) {
+    changeJoin({ kind: from });
+    changeJoin({ tune: from === 'dowel' ? all : { gapMm: 0.2, count: 2 } });
+    changeJoin({ kind: to });
+    expect(tool().join!.tune, `${from} to ${to}`).toEqual(from !== to ? {} : from === 'dowel' ? all : { gapMm: 0.2, count: 2 });
+    // Also where the numbers of the other one come along all the same.
+    for (const tune of [tool().join!.tune, all]) {
+      const pegs = withJoints({ on: true, gapMm: 0.15, layout: PEG_LAYOUT }, { '0.1|0.2': choiceFor(to, '0.1', tune) }, { peg: PEG_LAYOUT, magnet: 1 }).pegs;
+      expect(readRecipe({ ...plain, version: 2, pegs })?.pegs, `${from} to ${to}`).toEqual(pegs);
+    }
+  }
+  // The way it was found: a round pin that turns, then a peg after all, cut, kept and opened again.
+  changeJoin({ kind: 'dowel' });
+  changeJoin({ tune: { pivot: true, gapMm: -0.05 } });
+  changeJoin({ kind: 'peg' });
+  await still();
+  goOn();
+  await until(() => tool().step === 'done');
+  await quiet();
+  const kept = run.kept as { pegs: PegChoice }, [key] = Object.keys(kept.pegs.joints!), made = kept.pegs.joints![key!];
+  expect(Object.keys(made!).sort()).toEqual(['mode', 'on']);
+  closeTool();
+  await open(kept);
+  expect(model().pegs.joints![key!]).toEqual(made);
+  // Kept by a version that let them through: opened all the same, without them.
+  await open({ ...kept, pegs: { ...kept.pegs, joints: { [key!]: { ...made, pivot: true, gapMm: -0.05 } } } });
+  expect(model().pegs.joints![key!]).toEqual(made);
+  expect(run.said.at(-1)).toContain('One connector was kept with settings of another kind.');
+}, 180_000);
 
 it('shows a peg behind an uneven line on the flat face as the cut makes it, on either side', async () => {
   for (const on of ['body', 'part'] as const) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -649,7 +649,11 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   expect(joint({ mode: 'dowel', pivot: true, widthMm: 2 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', pivot: true, widthMm: 2 } });
   // Its room may be less than none, as a tight step of the test piece; that of a built-in pin not.
   expect(joint({ mode: 'dowel', gapMm: -0.1 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', gapMm: -0.1 } });
-  for (const bad of [{ mode: 'pin', gapMm: -0.1 }, { mode: 'dowel', gapMm: -0.5 }, { mode: 'dowel', pivot: 1 }, { mode: 'pin', pivot: true }]) expect(joint(bad)).toBeNull();
+  for (const bad of [{ mode: 'dowel', gapMm: -0.5 }, { mode: 'pin', gapMm: -0.5 }, { mode: 'dowel', pivot: 1 }, { mode: 'pin', pivot: 1 }, { mode: 'pin', count: 4 }]) expect(joint(bad)).toBeNull();
+  // A number that only a round pin knows, left behind by one: it is left out and counted, and the rest of the design is read.
+  const behind = { ...pegs, joints: { 'a|b': { mode: 'on', pivot: true, gapMm: -0.05, widthMm: 4 }, 'a|c': { mode: 'pin', count: 3 }, 'b|c': { mode: 'on', count: 3, gapMm: 0.1 } } };
+  expect(read(behind)!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', widthMm: 4 }, 'a|c': { mode: 'pin' }, 'b|c': { mode: 'on', count: 3, gapMm: 0.1 } });
+  expect([leftNumbers({ ...r, pegs: behind }), leftNumbers({ ...r, pegs }), leftNumbers(r)]).toEqual([2, 0, 0]);
   expect(read({ ...pegs, all: 'wire' })).toBeNull();
   for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
   // The gap, turn, count, distance and place and the slant that the sliders set.
@@ -658,7 +662,7 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   // Three are for loose pegs only.
   expect(joint({ mode: 'on', count: 3 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', count: 3 } });
   expect(read({ ...pegs, all: 'peg' })!.pegs!.all).toBe('peg');
-  for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 3 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
+  for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 4 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
   expect(testGapsFor(0.15)).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
   expect(testGapsFor(0)).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25]);
   expect(read({ ...pegs, all: 'bars' })).toBeNull();

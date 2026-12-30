@@ -7,7 +7,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
-import { isMagnet, isOlder, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
+import { isMagnet, isOlder, jointKey, knownNumbers, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
 export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'peg'> {
@@ -109,7 +109,7 @@ export function withJoints(pegs: PegChoice, change: Readonly<Record<string, Join
   const joints = { ...pegs.joints }, was: Record<string, JointChoice | null> = {};
   for (const [key, to] of Object.entries(change)) {
     was[key] = joints[key] ?? null;
-    if (to) joints[key] = to;
+    if (to) joints[key] = isMagnet(to) ? to : knownNumbers(to);
     else delete joints[key];
   }
   const { joints: _, magnets, older: had, ...rest } = pegs, some = Object.values(joints).some(isMagnet);

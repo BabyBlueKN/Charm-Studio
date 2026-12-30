@@ -154,6 +154,8 @@ it('is kept with the model and read back the same, and a damaged or older one op
     expect(read).not.toHaveProperty('plan');
   }
   expect(readPlan(saved, 0)).toBeDefined();
+  // Every connector the plan offers.
+  for (const connector of ['auto', 'plug', 'bars', 'peg', 'none', 'seat', 'pin', 'taper', 'filament', 'dowel']) expect(readPlan({ ...of, items: [{ ...of.items[0], connector }] }, 0), connector).toBeDefined();
   expect(planToSave({ ...plan(), cut: true }, 0)).toBeUndefined();
 });
 /* What two reviews found (2026-12-28). */
