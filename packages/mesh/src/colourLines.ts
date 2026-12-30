@@ -104,6 +104,8 @@ const CRUMB_MM2 = 1;
 const GREY = 10;
 /** So many lines between two colours are laid at most. */
 const MOST_ROUNDS = 200;
+/** So often a line that goes too far in some places is put back there, each time further round them. */
+const MOST_BACK = 3;
 const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 
 /** How the picture is followed: triangles divided down to `stepMm`, and a line in them laid as stiff as `evenMm` and no further off than `mostMm`, as it is no coarser than that. */
@@ -212,7 +214,7 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
   const thin = by?.sizes.thin;
   const before = paint.slice();
   // Tiny, or thin in every place.
-  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm, sizes.details && detailOn(shades.rgb, sizes.details, piece ? 1 : sizes.details.together, metAtCorners(mesh, paint)));
+  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm, sizes.details && detailOn(shades.rgb, sizes.details, piece ? 1 : sizes.details.together, metAtCorners(mesh, paint), { of: paint, near, at: (t) => own.subarray(3 * t, 3 * t + 3) }));
   const kept = sizes.details ? smallOnes(mesh, paint, near, sizes) : null, still = new Set<string>();
   // Told of to the user: those of the model, not the thin bits below, which mostly come from dividing it.
   const specks = groupsOf(Uint8Array.from(paint, (c, t) => (c !== before[t] ? 1 : 0)), near, (c) => c === 1);
@@ -551,17 +553,17 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
     }
     return true;
   }
-  /** Whether a line, now that it is laid, lies further than `mm` from where it was somewhere, or where it was from it. */
-  function strays(made: Local, now: Uint8Array, was: Uint8Array, line: readonly number[], closed: boolean, mm: number): boolean {
-    const most = mm + 1e-3, p = made.positions, x = made.indices, beside = neighboursOf(x, p.length / 3), at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], sides: number[] = [];
+  /** Where a line, now that it is laid, lies further than `mm` from where it was, or where it was from it. */
+  function strays(made: Local, now: Uint8Array, was: Uint8Array, line: readonly number[], closed: boolean, mm: number): Vec3[] {
+    const most = mm + 1e-3, out: Vec3[] = [], p = made.positions, x = made.indices, beside = neighboursOf(x, p.length / 3), at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], sides: number[] = [];
     for (let t = 0; t < now.length; t++) {
-      if (now[t] !== was[made.source[t]!] && [0, 1, 2].some((k) => farFrom(at(x[3 * t + k]!), line, closed, most))) return true;
+      if (now[t] !== was[made.source[t]!]) for (let k = 0; k < 3; k++) if (farFrom(at(x[3 * t + k]!), line, closed, most)) out.push(at(x[3 * t + k]!));
       for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && now[t] === a && now[o] === b) sides.push(x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!, x[3 * t + k]!); }
     }
-    if (!sides.length) return true;
+    if (!sides.length) return line.map((v) => [0, 1, 2].map((k) => mesh.positions[3 * v + k]!) as Vec3);
     const laid = new TriTree(p, Uint32Array.from(sides)), q = mesh.positions, n = line.length - (closed ? 0 : 1);
-    for (let i = 0; i < n; i++) { const u = 3 * line[i]!, v = 3 * line[(i + 1) % line.length]!; for (const f of [0, 0.5, 1]) if (laid.nearest(q[u]! + f * (q[v]! - q[u]!), q[u + 1]! + f * (q[v + 1]! - q[u + 1]!), q[u + 2]! + f * (q[v + 2]! - q[u + 2]!), most) > most) return true; }
-    return false;
+    for (let i = 0; i < n; i++) { const u = 3 * line[i]!, v = 3 * line[(i + 1) % line.length]!; for (const f of [0, 0.5, 1]) { const o = [0, 1, 2].map((k) => q[u + k]! + f * (q[v + k]! - q[u + k]!)) as Vec3; if (laid.nearest(...o, most) > most) out.push(o); } }
+    return out;
   }
   function evenOne(corners: readonly number[], closed: boolean, mostMm: number, evenMm: number, hold: number | undefined, lostShare: number): boolean {
     const here = pieceOf(mesh, paint, corners.slice(), around), mine = new Set(corners), part: Local = { ...here.mesh, source: Int32Array.from(here.paint, (c) => (c === a || c === b ? 0 : -1)) }, border = openSides(part), chosen = Uint8Array.from(here.paint, (c) => (c === a ? 1 : 0));
@@ -571,7 +573,16 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
       const now = Uint8Array.from(even.mesh.source, (i, t) => { const c = here.paint[i]!; return c === a || c === b ? (even.on[t] ? a : b) : c; });
       // In a sharp corner the line can jump over a whole triangle: skin that lies further from the old line than the line may go keeps its side.
       if (along?.thin) even.mesh.source.forEach((i, t) => { if (now[t] !== here.paint[i] && farFrom(middleOf(even.mesh, t), corners, closed, hold ?? by * mostMm + along.stepMm)) now[t] = here.paint[i]!; });
-      if (hold !== undefined && strays(even.mesh, now, here.paint, corners, closed, hold)) continue;
+      if (hold !== undefined) {
+        // A long line that goes too far in one place only stays as it was there: for one tip the whole edge of an iris had kept its teeth.
+        let off = strays(even.mesh, now, here.paint, corners, closed, hold);
+        for (let wide = 1; off.length && wide <= MOST_BACK; wide++) {
+          const near = off, mm = 2 * wide * hold;
+          now.forEach((c, t) => { if (c !== here.paint[even.mesh.source[t]!] && near.some((q) => far(q, middleOf(even.mesh, t)) < mm)) now[t] = here.paint[even.mesh.source[t]!]!; });
+          off = strays(even.mesh, now, here.paint, corners, closed, hold);
+        }
+        if (off.length) continue;
+      }
       // Nothing may be divided on the border of the piece, or the skin beside it would come apart.
       if (openSides(even.mesh) !== border || (along ? loses : shrinks)(part, here.paint, even.mesh, now, [a, b], lostShare, sizes.details ? sizes.details.seenMm2 : CRUMB_MM2)) continue;
       for (const v of borderPoints(even.mesh, now, neighboursOf(even.mesh.indices, even.mesh.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a))) if (v >= here.points.length) done.add(nameOf([0, 1, 2].map((k) => even.mesh.positions[3 * v + k]!) as Vec3));
@@ -726,7 +737,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   const lenders: number[] = [], late: number[] = [];
   for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; if (!lendsNot(t)) (last(t) ? late : lenders).push(t); } else dirty.push(t); }
   // Clean skin that lends last lets the colour of other skin pass over it.
-  const waits = new Uint8Array(n), brings = lends.slice();
+  const waits = new Uint8Array(n), brings = lends.slice(), start = lenders.slice();
   for (const t of late) { waits[t] = 1; brings[t] = -1; }
   for (const [over, from] of [[false, lenders], [true, lenders], [false, late], [true, late]] as const) {
     if (from === late) for (const t of late) if (brings[t]! < 0) brings[t] = lends[t]!;
@@ -741,6 +752,15 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
         lenders.push(o);
       }
       ring = next;
+    }
+  }
+  // Skin shut in by what shows the picture: the clean colour of its patch passes over that too, before a blend of the soft edge is put all over it.
+  if (by && sizes.hold && late.length) {
+    const lent = new Set(late.map((t) => now.source[t]!)), reached = new Int32Array(n).fill(-1), ring = start;
+    if (dirty.some((t) => lent.has(lends[t]!))) {
+      for (const t of ring) reached[t] = now.source[t]!;
+      for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && reached[o]! < 0 && paint[o] === paint[t]) { reached[o] = reached[t]!; ring.push(o); } }
+      for (const t of dirty) if (lent.has(lends[t]!) && reached[t]! >= 0) lends[t] = reached[t]!;
     }
   }
   // Where one filament has two shades beside each other, a pale claw flush with a darker sole, the nearest may be the wrong one: skin
