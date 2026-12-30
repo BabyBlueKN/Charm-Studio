@@ -9,6 +9,7 @@ import { usePiecesOf } from '../printing/purgePlaces';
 import { checkProject, exportReport, makeBambu, requiresGeometryOnly, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { usePieceShape } from '../split/plates';
 import { toast, useApp } from '../state/app';
+import { useWordsUnderWay } from '../state/textEdit';
 import { useOwnedData } from '../ui/MyFilaments';
 import { designColours, printedNodes, printWith, type DesignColour } from './designChoices';
 import type { Sliced } from './PrintTab';
@@ -16,7 +17,7 @@ import { useDesignPlates } from './useDesignPlates';
 import { shortSpool } from './words';
 
 export function useDesignPrint(catalog: BambuCatalog | null, noList: boolean) {
-  const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), quality = usePrinting((s) => s.exportQuality), order = usePrintOrder((s) => s.order), shape = usePieceShape((s) => s.shape), owned = useOwned((s) => s.list), changes = useOwnOf(designSubject(project)), put = usePiecesOf(designSubject(project));
+  const project = useApp((s) => s.project), results = useApp((s) => s.results), drawing = useWordsUnderWay(), current = useApp((s) => s.resultsProject === s.project) && !drawing, quality = usePrinting((s) => s.exportQuality), order = usePrintOrder((s) => s.order), shape = usePieceShape((s) => s.shape), owned = useOwned((s) => s.list), changes = useOwnOf(designSubject(project)), put = usePiecesOf(designSubject(project));
   useOwnedData();
   const shapes = savesShapesOnly(project, quality);
   // The quality, the print order and the changed settings are read inside.

@@ -9,7 +9,8 @@ import { FILE_EXTENSION, fileNameFor, serializeProject, type Project } from '@ch
 import { collectFiles, downloadBytes, safeFileName, type MadeFile } from '@charm-studio/io';
 import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
-import { nextSteps, type Step } from '../state/wording';
+import { wordsSettled } from '../state/textEdit';
+import { nextSteps, tooLargeWords, type Step } from '../state/wording';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { exportBambu, savesHandles, savesShapesOnly } from '../printing/printing';
 import { glueStep } from '../ui/SimpleExport';
@@ -24,6 +25,7 @@ const listed = (words: readonly string[]) => (words.length < 2 ? words[0] ?? '' 
 
 /** `made`: the very file whose layers were looked at, when there is one. */
 async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
+  await wordsSettled();
   let saved: string[] | null = null;
   const files = await collectFiles(async () => {
     if (kind === 'print') saved = made ? await saveMade(made) : await exportBambu();
@@ -49,7 +51,7 @@ export function useSaving(): Saving {
   const [made, setMade] = useState<Ready | null>(null), [busy, setBusy] = useState(false), project = useApp((s) => s.project);
   const run = (kind: Kind, from: Made | null = null) => {
     setBusy(true);
-    void make(kind, from).then((r) => { if (r) { setMade(r); wasSaved(); } }, () => toast('The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
+    void make(kind, from).then((r) => { if (r) { setMade(r); wasSaved(); } }, (e) => toast(tooLargeWords(e) ?? 'The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
   };
   return { file: made?.project === project ? made : null, busy, run, again: () => setMade(null) };
 }

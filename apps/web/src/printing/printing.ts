@@ -49,6 +49,7 @@ import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
+import { wordsSettled, wordsUnderWay } from '../state/textEdit';
 import { designName } from '../state/designs';
 import { designSubject, fixedIds, ownOf } from './ownPrint';
 import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
@@ -606,6 +607,10 @@ function run(label: string, fn: () => void): boolean {
  * or move list never mixes one revision's bounds with another revision's parts (review 2026-12-11).
  */
 async function currentSnapshot(label: string): Promise<{ project: Project; results: Map<NodeId, NodeResult> } | null> {
+  if (wordsUnderWay()) {
+    usePrinting.setState({ exporting: true });
+    try { await wordsSettled(); } finally { usePrinting.setState({ exporting: false }); }
+  }
   const ok = await kernel.whenIdle();
   if (!ok || !resultsAreCurrent()) {
     toast(partsNotReady(label), 'error', 7000);
