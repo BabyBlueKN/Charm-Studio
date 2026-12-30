@@ -218,7 +218,7 @@
 .more-options .btn svg { width: 16px; height: 16px; }
 
 /* Get your model ready (CX-62). Its buttons grow with their words. */
-.ready-jobs, .ready-report ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ready-jobs, .ready-report ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .ready-jobs li { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--sp-2); }
 .ready-jobs .btn { height: auto; min-height: 40px; padding-block: 5px; }
 .ready-job { flex: 1 1 150px; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
@@ -312,6 +312,7 @@
 .model-side .ready-jobs { gap: 4px; }
 .model-side .ready-jobs li { flex-wrap: nowrap; gap: 4px; }
 .model-side .ready-jobs .btn { min-height: 32px; padding-block: 2px; }
+.model-side .ready-job { white-space: normal; }
 .model-side .ready-job > span { display: flex; justify-content: space-between; gap: 8px; }
 .model-side .ready-job small { font-size: var(--fs-xs); }
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
@@ -366,7 +367,7 @@
 .plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
 .which-parts .segmented { flex: 1; min-width: 0; margin: 0; }
-.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.model-side .simple-line.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
 .plan-colours ul { list-style: none; margin: 0; padding: 0; }
 .plan-colours li { margin: 0 0 8px; }
 .plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -499,17 +500,15 @@
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
   .model-split .model-side { border-top: 1px solid var(--border); border-left: 0; }
-  .model-split .six-views { display: none; }
-  /* Room to scroll past the button to the phone page. */
-  .model-split .side-scroll { padding-bottom: 60px; }
-  .model-split .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
-  .model-split .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
-  .model-split .model-foot { inset: auto 4px 58px; }
+  .model-view > .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .model-view > .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
+  .model-split .model-foot { inset: auto 4px 58px; justify-content: flex-start; }
+  .with-tiles .model-view:not(:has(> .tool-rail-3d)) > .model-foot { bottom: 4px; }
   .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
   .model-split .tool-about { display: none; }
-  /* Saving is in the step Print too. */
-  .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
 }
+/* A phone on its side: the row of tools slides up and down in what height there is. */
+@media (max-height: 500px) and (min-width: 641px) { .model-view > .tool-rail-3d { max-height: calc(100% - 2 * var(--sp-3)); overflow-y: auto; } }
 /* Move a seam: the parts to choose from, and the points of the one that was chosen. */
 .seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .seam-list li:has(small) { flex-basis: 100%; }

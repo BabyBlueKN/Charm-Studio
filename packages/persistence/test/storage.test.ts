@@ -298,6 +298,58 @@ describe('the last change before a page closes', () => {
   });
 });
 
+describe('a page that closes is told so and is hidden, in either order', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new MemStorage());
+    vi.stubGlobal('sessionStorage', new MemStorage());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  /** Changed after the last save, then closed in this order. `dropped`: the browser throws away what a closing page writes to the database. */
+  async function closed(order: 'closes, hidden' | 'hidden, closes' | 'hidden, closes while it is written', dropped: boolean) {
+    const name = dbName(), d = new DocumentStore(createProject('A')), s = new ProjectStorage({ sessionId: 'one', dbName: name });
+    commands.addPrimitive(d, 'box', { params: { width: 10, depth: 5, height: 5 } });
+    await s.beginSession();
+    await s.saveNow(d.project);
+    commands.addPrimitive(d, 'box', { params: { width: 20, depth: 5, height: 5 } });
+    s.scheduleAutosave(d.project, 60_000);
+    if (dropped) Object.assign(s, { ready: null, saveNow: () => Promise.resolve(null) });
+    if (order === 'closes, hidden') { s.endSession(d.project); s.flush(); } else {
+      s.flush();
+      if (order === 'hidden, closes while it is written') await Promise.resolve();
+      s.endSession(d.project);
+    }
+    if (!dropped) await new Promise((r) => setTimeout(r, 60));
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 30));
+    return { name, id: d.project.id };
+  }
+  for (const dropped of [true, false]) for (const order of ['closes, hidden', 'hidden, closes', 'hidden, closes while it is written'] as const) it(`${order}${dropped ? ', the database is cut off' : ''}: the next window opens the last change and speaks of no crash`, async () => {
+    const { name, id } = await closed(order, dropped), next = new ProjectStorage({ sessionId: 'two', dbName: name });
+    expect(await next.beginSession()).toBeNull();
+    const back = await next.loadAutosave();
+    expect(back?.project.id).toBe(id);
+    expect(Object.keys(back!.project.nodes)).toHaveLength(2);
+    next.dispose();
+  });
+  it('a page that comes back is a page like any other: hidden, it stores what waits, and thrown away it is a crash', async () => {
+    const name = dbName(), s = new ProjectStorage({ sessionId: 'one', dbName: name }), was = projectWithBox(10), now = projectWithBox(20);
+    await s.beginSession();
+    await s.saveNow(was);
+    s.endSession(was);
+    s.flush();
+    await new Promise((r) => setTimeout(r, 20));
+    await s.resume();
+    s.scheduleAutosave(now, 60_000);
+    s.flush();
+    await new Promise((r) => setTimeout(r, 60));
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 30));
+    const next = new ProjectStorage({ sessionId: 'two', dbName: name });
+    expect(width((await next.beginSession())!.project)).toBe(20);
+    next.dispose();
+  });
+});
+
 describe('duplicated tab (round 2, critical)', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', new MemStorage());

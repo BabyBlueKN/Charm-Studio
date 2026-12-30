@@ -83,7 +83,7 @@ export function AllPlates({ shown, takes, hand, onto, taking, onOpen }: { shown:
   }, [shown]);
   return (
     <div className="all-plates" ref={host} data-testid="all-plates" data-busy={hand.disabled}>
-      <div className="all-plates-top"><p id="all-plates-keys">Drag a part to another plate.</p>
+      <div className="all-plates-top"><p id="all-plates-keys"><span className="with-mouse">Drag a part to another plate.</span><span className="with-finger">Hold a part, then drag it to another plate.</span></p>
         <HelpMark name="How do I move parts here?" testId="all-plates-help">{helpLines(...hand.help ?? ['Drag a part from one picture to another, or to “New plate”. The others stay where they are.', 'With the keyboard: Tab goes to a part, the arrow keys move it to the plate before or after.', 'Click a part to choose it in the list, where its other settings are.', 'A part in several colours gets its place by itself.', 'All pictures have the same scale. ≈ is an estimate made here, not by the slicer.'])}</HelpMark></div>
       <span id="all-plates-own" hidden>It prints in several colours, so it gets its place by itself.</span>
       <p className="sr-only" role="status">{said}</p>
