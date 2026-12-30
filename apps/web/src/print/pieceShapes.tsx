@@ -1,6 +1,6 @@
 /** What a purge piece can be (W-65, slice 9): the names, small pictures and words, the same wherever it is spoken of. The shapes are in packages/bambu3mf/src/pieceShape.ts. */
 import type { ReactNode } from 'react';
-import type { PieceShape } from '@charm-studio/bambu3mf';
+import { isUseful, type PieceShape } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 
 interface ShapeWords { id: PieceShape; name: string; /** On its card: what it is good for. */ text: string; /** One and several of them, in a sentence. */ one: string; many: string; /** What to do with it afterwards. */ after: string; picture: ReactNode }
@@ -15,7 +15,7 @@ export const ShapePicture = ({ of }: { of: ShapeWords }) => <svg viewBox="0 0 40
 /** Which pieces stay blocks although something else was chosen, and why. Null: all are what was chosen, or there is none. */
 export function staysBlock(shape: PieceShape, pieces: readonly { piece: PieceShape; size: readonly number[] }[]): string | null {
   if (shape === 'block' || !pieces.length) return null;
-  const { one, many } = shapeWords(shape), blocks = pieces.filter((p) => p.piece === 'block'), low = blocks.filter((p) => p.size[2]! < splitterDefaults.purge.shapes[shape].leastMm).length, n = blocks.length;
+  const { one, many } = shapeWords(shape), blocks = pieces.filter((p) => p.piece === 'block'), low = blocks.filter((p) => p.size[2]! < (isUseful(shape) ? splitterDefaults.purge.shapes.useful : splitterDefaults.purge.shapes[shape]).leastMm).length, n = blocks.length;
   if (!n) return null;
   const why = low === n ? 'too low' : low ? 'too low, or without room' : 'without room';
   return n === pieces.length ? `${n === 1 ? 'The piece here is' : 'All pieces here are'} ${why} for ${n === 1 ? one : many}: still ${n === 1 ? 'a block' : 'blocks'}.` : `${n} of ${pieces.length} ${n === 1 ? 'stays a block' : 'stay blocks'}: ${why}.`;

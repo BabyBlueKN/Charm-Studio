@@ -64,6 +64,8 @@ export interface FigureInput extends FigureWay {
   shape?: PieceShape;
   /** One after another, but without purge pieces. */
   noPiece?: boolean;
+  /** With `inTurn` and a `shape`: a part alone on its plate gets that piece too, in place of the prime tower. Where there is no room for it, or it would be too low, the tower stays. */
+  keepAlone?: boolean;
   /** On a plate where the printer would hit a part in the order that was chosen (`print_turn`), the usual order counts, and `usualOrder` says so: the order was chosen on other plates. Without, there is no file. */
   turnsWhereFree?: boolean;
   /** Printed together: the parts that have this one of `filaments` beside others get plates of their own (W-70d). */
@@ -262,7 +264,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
   }
 }
 /** `even`: parts whose layers stay even. `crowded`: others that share a plate with the contact filament. */
-function figureWith({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, contactOnly, purgeMm3, shape, noPiece, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
+function figureWith({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, contactOnly, purgeMm3, shape, noPiece, keepAlone, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   // A test piece prints as it was made.
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
@@ -378,7 +380,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     const stood = posted ? withPosts : footed, planned = byColour ? colours(stood) : null;
     if (planned && !planned.plates) return tooLarge(planned.large.map((i) => parts[i]!.name));
     const spins = new Map(planned?.plates?.flat(2).map((m) => [m.part, m.spin]) ?? []), turned = stood.map((p, i) => spun(p, spins.get(i) ?? 0));
-    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(away && { away }), loads });
+    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(keepAlone && { keepAlone }), ...(away && { away }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(unknownClearance(model.name));

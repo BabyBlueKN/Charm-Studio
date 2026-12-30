@@ -9,6 +9,7 @@
  * Read from its public source, then checked by slicing (tools/bambu/purge-piece-test.ts); its code is not used here.
  */
 import { meshVolume, pieceForm, plugMesh, stripMesh, type PieceShape, type PieceShapeRules } from './pieceShape';
+import { isUseful, usefulPiece } from './usefulPiece';
 import type { Config, Mesh, PartInput } from './writer';
 
 export interface PurgeRules {
@@ -219,10 +220,11 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   }
 
   // Never so thin that a tall one tips over.
-  const topMm = L.border(last + 1), form = r.shape && r.shape !== 'block' ? pieceForm(r.shape, count, r.volumeMm3 / L.least, topMm, r.shapes) : null;
-  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, topMm / r.slender / count), width = form?.wide ?? count * wide, deep = form?.deep ?? r.deepMm, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + deep);
+  const useful = isUseful(r.shape) ? usefulPiece(r.shape, { uses: uses.slice(0, last + 1).map((u) => [...u].sort((a, b) => a - b)), takes, border: L.border, settings: r.full }, r.shapes.useful) : null;
+  const topMm = useful?.topMm ?? L.border(last + 1), form = r.shape && r.shape !== 'block' && !isUseful(r.shape) ? pieceForm(r.shape, count, r.volumeMm3 / L.least, topMm, r.shapes) : null;
+  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, topMm / r.slender / count), width = useful?.wide ?? form?.wide ?? count * wide, deep = useful?.deep ?? form?.deep ?? r.deepMm, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + deep);
   // A rim around the first layers, in a filament the part uses there too.
-  const F = form && !form.foot ? 0 : r.foot.wideMm, flatBase = (count: number): { from: number; to: number; filament: number }[] => {
+  const F = useful || (form && !form.foot) ? 0 : r.foot.wideMm, flatBase = (count: number): { from: number; to: number; filament: number }[] => {
     const base: { from: number; to: number; filament: number }[] = [];
     for (let k = 0; k < Math.min(count, last + 1); k++) {
       const was = base.at(-1), filament = was && uses[k]!.has(was.filament) ? was.filament : uses[k]!.has(part.filament) ? part.filament : [...uses[k]!][0]!;
@@ -240,13 +242,14 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, L.border(from), at.x + c!, at.y + d!, L.border(to)));
   // The place that goes up furthest is the outermost strip, so what is left of a piece above the others is still one area.
   const placeMesh = (c: number, from: number, to: number): Mesh => { const i = across.indexOf(c); return form ? stripMesh(form.band, ...form.strips[i]!, L.border(from), L.border(to), [at.x, at.y]) : box(at.x + i * wide, at.y, L.border(from), at.x + (i + 1) * wide, at.y + deep, L.border(to)); };
-  const parts = [
+  const parts = useful ? useful.parts.map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Array.from(e.mesh.positions, (v, i) => v + [at.x, at.y, 0][i % 3]!) } })) : [
     ...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))),
     ...floor.map((b): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh: plugMesh(form!.band, form!.strips.at(-1)![0], L.border(b.from), L.border(b.to), [at.x, at.y]) })),
     ...cells.map((c): PartInput => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: placeMesh(c.c, c.from, c.to), ...(form && { strip: true }) })),
   ], mm3 = { full: 0, carry: 0 };
-  for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
-  return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: form ? r.shape! : 'block', mm3 };
+  if (useful) mm3.full = useful.mm3;
+  else for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
+  return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: useful || form ? r.shape! : 'block', mm3 };
 }
 
 /* ------------------------------------------------------------------ plates printed one part after another */

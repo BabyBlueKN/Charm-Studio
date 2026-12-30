@@ -11,6 +11,7 @@ export * from './purge';
 export { colourPlates, joinedColour, spunPoints, type ColourPart, type ColourPlate, type ColourRules } from './byColour';
 export { stopsPrint, type Clash, type Stay } from './stay';
 export { platemates, type Arrange, type Arranged, type ArrangeRules } from './arrange';
+export { isUseful, usefulPiece, type UsefulShape } from './usefulPiece';
 export { meshVolume, pieceForm, type PieceForm, type PieceShape, type PieceShapeRules } from './pieceShape';
 export { postSize, thinPost, type PostRules, type ThinPost } from './post';
 export { type ChangeCause, type PlateEstimate } from './estimate';
