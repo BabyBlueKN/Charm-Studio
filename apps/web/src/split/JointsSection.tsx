@@ -21,7 +21,7 @@ import { flatBetween, isEye, isHand, isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs;
-const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', locked: 'one of the two is locked', plain: 'flat, held by glue; click to add holes for loose pegs' } as const;
+const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', locked: 'one of the two is locked', sharp: 'leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size', caught: 'a taper would catch on the other part when it is pulled out. Loose pegs or glue work here', plain: 'flat, held by glue; click to add holes for loose pegs' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
 const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
 

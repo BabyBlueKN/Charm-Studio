@@ -4,7 +4,7 @@
  * measured when the connector is made (`pegParts`), which has the last word.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
-import { centreOf, cosOf, leaned, meshOf, pinSolids, placeOf, plugIn, plugSolids, taperSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
+import { centreOf, cosOf, evenSolids, highestLeaning, leaned, meshOf, pinSolids, placeOf, plugIn, plugSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
 import type { Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { acrossOf, axisOf, placeFrom, sideOf, type Tilt } from './jointFace';
@@ -147,16 +147,25 @@ function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: See
   return { got: ask, stopped: false, fits: false };
 }
 
+/** A taper no higher than its walls let it be before they meet. */
+function noSharper(made: ReturnType<typeof within>, face: JoinFace, apartMm: number, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): ReturnType<typeof within> {
+  const { got } = made, f = got.kind === 'taper' && sizes.taper && foot(got, all, see, sizes, engine, keep);
+  if (got.kind !== 'taper' || !f) return made;
+  const { shape } = got, most = highestLeaning(f, face, shape.taperDeg, apartMm, tiltOf(got), sizes.taper!, keep), heightMm = Math.min(shape.heightMm, most);
+  // Too low for a taper: seen as asked for all the same, as what has no room is.
+  return heightMm < Math.min(shape.heightMm, sizes.taper!.leastHighMm) ? { ...made, fits: false } : { ...made, got: { ...got, shape: { ...shape, heightMm } } };
+}
+
 /** The connector with these numbers, for the view. `apartMm`: how far the two faces lie apart. */
 export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: PegSizes, apartMm: number, known: JoinAsk | null = null): JoinShown {
   return withSolids((own) => withSections((keep) => {
-    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped, fits } = within(ask, known, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
+    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped, fits } = noSharper(within(ask, known, all, see, given, engine, keep), face, apartMm, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
     const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped, fits, reach: got.kind === 'none' ? null : reachFrom(see.solid(see.flat(got.kind === 'pin' && got.count === 2 ? offLine(got.at, got.betweenMm, got.lineDeg, -0.5) : got.at)), face.way, got, apartMm) });
     const tilt = tiltOf(got), far = apartMm / cosOf(tilt);
     if (got.kind === 'taper') {
       const f = foot(got, all, see, sizes, engine, keep);
-      if (f && tilt) { const s = plugSolids(own, f, face, got.shape, apartMm, given.endGapMm, given.taper!.wallMm, tilt, keep); return shown(meshOf(s.add), cut(s.hole)); }
-      const s = f && taperSolids(own, f, got.shape, apartMm, given.endGapMm, keep);
+      if (f && tilt) { const s = plugSolids(engine, own, f, face, got.shape, apartMm, given.endGapMm, given.taper!, tilt, true, keep); return shown(meshOf(s.add), cut(s.hole)); }
+      const s = f && evenSolids(engine, own, f, got.shape, apartMm, given.endGapMm, given.taper!, keep);
       return s ? shown(meshOf(own(s.add.transform(back))), cut(own(s.hole.transform(back)))) : shown(null, null);
     }
     if (got.kind === 'pin' && sizes.pin) {
