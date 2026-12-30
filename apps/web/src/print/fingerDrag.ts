@@ -16,7 +16,7 @@ function listOf(from: Element | null): HTMLElement | null {
 }
 
 export function fingerDrag(host: HTMLElement): () => void {
-  let wait = 0, first: { id: number; x: number; y: number; from: HTMLElement } | null = null, held: Held | null = null;
+  let wait = 0, first: { id: number; x: number; y: number; from: HTMLElement; /** When, ms. */ when: number } | null = null, held: Held | null = null;
   const forget = (): void => { clearTimeout(wait); first = null; };
   const over = (h: Held): void => {
     const on = document.elementFromPoint(h.at.x, h.at.y);
@@ -65,12 +65,15 @@ export function fingerDrag(host: HTMLElement): () => void {
     const from = (e.target as Element).closest<HTMLElement>('[draggable="true"]'), t = e.touches[0]!;
     // What is typed in, ticked or slid has its own use for a finger that rests.
     if (!from || (e.target as Element).closest('input, select, textarea')) return;
-    first = { id: t.identifier, x: t.clientX, y: t.clientY, from };
+    first = { id: t.identifier, x: t.clientX, y: t.clientY, from, when: e.timeStamp };
     wait = window.setTimeout(lift, holdMs);
   };
   const move = (e: TouchEvent): void => {
     const t = [...e.touches].find((q) => q.identifier === first?.id);
     if (!t || !first) return;
+    // A busy page hears of the time late: what counts is how long the finger rested.
+    if (!held && e.timeStamp - first.when >= holdMs) { clearTimeout(wait); lift(); }
+    if (!first) return;
     if (!held) return void (Math.hypot(t.clientX - first.x, t.clientY - first.y) > tapPx && forget());
     // The page stays where it is while something is carried over it.
     if (e.cancelable) e.preventDefault();

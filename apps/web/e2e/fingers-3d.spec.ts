@@ -159,14 +159,17 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
     await page.waitForTimeout(300);
     // Held for a moment it comes along, to a plate that is not there yet.
     const name = (await parts.first().getAttribute('title'))!, now = (await parts.first().boundingBox())!, from: Dot = [now.x + now.width / 2, now.y + now.height / 2];
+    // The page is busy meanwhile, as it is when plates are laid out: what counts is how long the finger rested.
     await h.down({ 1: from });
+    await page.evaluate(() => { setTimeout(() => { const t = performance.now(); while (performance.now() - t < 900); }, 50); });
     await page.waitForTimeout(600);
+    await h.move({ 1: add(from, 0, 40) });
     const add1 = id(page, 'all-plate-new');
     await shot(page, `held-${width}`);
     const to = (await add1.boundingBox())!, frame = (await list.boundingBox())!, end: Dot = [to.x + to.width / 2, Math.min(to.y + to.height / 2, frame.y + frame.height - 6)];
     for (let k = 1; k <= 8; k++) await h.move({ 1: [from[0] + ((end[0] - from[0]) * k) / 8, from[1] + ((end[1] - from[1]) * k) / 8] });
     // At the edge the list comes along until the place is there.
-    await expect.poll(async () => { await h.move({ 1: add(end, 0, Math.random()) }); return add1.evaluate((e) => e.classList.contains('onto')); }, { timeout: 10_000 }).toBe(true);
+    await expect.poll(async () => { const b = (await add1.boundingBox())!; await h.move({ 1: [end[0], Math.min(b.y + b.height / 2, frame.y + frame.height - 6) + Math.random()] }); return add1.evaluate((e) => e.classList.contains('onto')); }, { timeout: 10_000 }).toBe(true);
     await shot(page, `over-${width}`);
     await h.up();
     await expect(cards).toHaveCount(2, { timeout: 60_000 });
