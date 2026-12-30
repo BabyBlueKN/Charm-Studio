@@ -51,7 +51,7 @@ import * as Comlink from 'comlink';
 import type { WayUpApi } from './wayUp.worker';
 import { lengths } from './units';
 import { keepLines } from './pictureLines';
-import { wordsSettled } from './textEdit';
+import { takeTyped, wordsSettled } from './textEdit';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -668,6 +668,7 @@ export async function fitWhenReady(): Promise<void> {
 
 export function saveProject(saveAs = false): Promise<void> {
   // The design that is on screen now, also when an earlier save is still running and another one is shown by then.
+  takeTyped();
   const asked = toSave();
   const next = saveQueue.then(() => saveNow(saveAs, docStore.loadEpoch === asked.epoch ? toSave() : asked));
   saveQueue = next.catch(() => undefined);
@@ -676,9 +677,9 @@ export function saveProject(saveAs = false): Promise<void> {
 
 const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
 
-async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
-  const text = serializeProject(p);
-  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION);
+async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promise<void> {
+  const { epoch, tab } = asked, name = safeFileName(asked.fileName ?? fileNameFor(asked.p), FILE_EXTENSION);
+  let { p, revision } = asked;
   try {
     let handle = fileOfTab(tab, p.id);
     if (window.showSaveFilePicker && (saveAs || !handle)) {
@@ -687,6 +688,10 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
         types: [{ description: 'Charm Studio project', accept: { 'application/json': [FILE_EXTENSION] } }],
       });
     }
+    // Asked for the place first: a browser opens that window only right after the click. Then words that were just typed are drawn.
+    await wordsSettled();
+    if (docStore.loadEpoch === epoch) ({ p, revision } = toSave());
+    const text = serializeProject(p);
     if (handle) {
       const w = await handle.createWritable();
       await w.write(new Blob([text], { type: 'application/json' }));

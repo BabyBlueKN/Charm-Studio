@@ -127,11 +127,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               : 'Getting your parts ready…';
 
   const save = async (only?: PrintSide) => {
-    const files = await exportBambu(only);
-    // Nothing may have changed while the file was written: the steps describe that file.
-    if (!files) return;
+    const done = await exportBambu(only);
+    // What was changed while the file was written is not in it: then this page does not say that the design is saved.
+    if (!done) return;
     // Saving one of them again keeps the list of all.
-    setSaved((s) => ({ files: only && s ? s.files : files, project: useApp.getState().project }));
+    setSaved((s) => ({ files: only && s?.project === done.of ? s.files : done.files, project: done.of }));
     // This page now says the same and more; the short message would only cover it.
     useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success') }));
   };
