@@ -6,6 +6,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { writeBinaryStl } from '@charm-studio/io';
 import { coatWhole } from '@charm-studio/mesh';
+import type { FilamentCoat } from '../split/handPaint';
 import { boxMesh, browserHere, openWindow, type Win } from './windows.testing';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -173,7 +174,7 @@ async function walk(seed: number): Promise<string> {
 /** Paints the largest part by hand, and says which one that was. */
 function painted(w: Win): string {
   const { key } = model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
-  w.model.changePaint({ hand: { [key]: coatWhole(12, { productId: 'p', colour: 'Red', hex: '#cc2222' }) } });
+  w.model.changePaint({ hand: { [key]: coatWhole<FilamentCoat>(12, { productId: 'p', colour: 'Red', hex: '#cc2222' }) } });
   return key;
 }
 const byHand = (w: Win): string[] => Object.keys(model(w).paint.hand ?? {});
