@@ -23,7 +23,7 @@ export function planToSave(plan: PlanState | null | undefined, at: number): Save
   return { at, part, items, straight, smoothed, most, plate, ...(smoothedMm !== undefined && { smoothedMm }), ...(every && { every }), ...(byShape && { byShape }), ...(after && at > 0 && { undoes: true as const }), ...(gaps && { gaps }), ...(plug && { plug }) };
 }
 
-const SKIN = /^([A-Za-z0-9+/]+={0,2})?(~([A-Za-z0-9+/]+={0,2})?)?$/, HOLDS = ['auto', 'plug', 'bars', 'peg', 'none', 'seat', 'pin', 'taper', 'ball'], KINDS = ['limb', 'colour', 'plane'];
+const SKIN = /^([A-Za-z0-9+/]+={0,2})?(~([A-Za-z0-9+/]+={0,2})?)?$/, HOLDS = ['auto', 'plug', 'bars', 'peg', 'none', 'seat', 'pin', 'taper', 'ball', 'filament'], KINDS = ['limb', 'colour', 'plane'];
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v), text = (v: unknown, most = 200): v is string => typeof v === 'string' && v.length <= most;
 const vec = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every(number), flat = (p: unknown): boolean => { const q = p as { normal?: unknown; point?: unknown } | null; return !!q && vec(q.normal) && vec(q.point); };
 const line = (e: unknown): boolean => { const q = e as { loop?: unknown; way?: unknown } | null; return !!q && Array.isArray(q.loop) && q.loop.length > 2 && q.loop.every(vec) && vec(q.way); };

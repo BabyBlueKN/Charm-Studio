@@ -23,6 +23,8 @@ export function flatBackWords(c: PartClean | undefined): string | null {
   const back = c?.connectors.find((k) => k.flat);
   return !back ? null : back.flat === 'seat' ? 'Flat back in a shallow seat' : back.flat === 'glue' ? 'Flat back to glue on' : `${back.leanDeg ? 'Slanted back' : back.short ? 'Flat back' : 'Deep flat back'}${back.short ? ', less deep as there is little room behind it' : ''}`;
 }
+/** Whether a part came off with a taper of its own, as eyes do: the small ones have a plug, the others a seat. */
+export const tapered = (c: PartClean | undefined): boolean => holdsItself(c) || !!c?.connectors.some((k) => k.kind === 'plug');
 /** `as`: the part as it was cut out of `from`, by their keys. */
 export interface Sits { as: string; from: string }
 /**
