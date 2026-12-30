@@ -663,6 +663,8 @@ export const splitterDefaults = {
    * shell's skin, and only when `leastMm2` and `leastShare` less of what shows rests on support than any way it could lie with the seam
    * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. The body counts as having a colour when that
    * covers `colourShare` of its skin. NOT TESTED in print.
+   * `shallow`: where the flat face lies near under the groove, beside a neck, the wall between them goes in `inMm`, leaning `mostDeg` from upright at
+   * most (cleanup 31): at `curveCut.wallDeg` it ran on close under the bead, and the rim of the shell was 0.23 mm thin. 2.5 to 5 mm and 65 to 72 degrees all mended it.
    * `hang`: a stretch of the line that hangs in front of its groove, beside the neck, is brought back into it, and
    * over what a limb covers it goes on in the bend of the groove (packages/mesh/src/rimInGroove.ts, where each
    * number is explained). `strayed`: a cut through a groove whose seam lies further than `mm` from its line for `overMm` of it is tried again along
@@ -679,7 +681,7 @@ export const splitterDefaults = {
    * ticked to begin with. Measured on one figure of 150 mm; NOT TESTED in print.
    */
   bandCut: { edgeMm: 1.2, lipMm: 1.5, leanDeg: 25, straightMm: 12, offMm: 0.6, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005, leastArea: 0.08, mostArea: 0.6, leastRound: 0.6 },
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clean: { riseDeg: 88, clear: { stepDeg: 4, turnMm: 0.1, awayMm: 0.002, foldMm: 1 } }, hang: { nearMm: 3, leastMm: 0.3, nextLeastMm: 0.8, hangMm: 6, togetherMm: 6, joinMm: 0.5, endMm: 6, overMm: 3, unsureMm: 2, besideMm: 4, mostBendDeg: 50, bendMm: 3 }, strayed: { mm: 0.5, overMm: 3 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clean: { riseDeg: 88, clear: { stepDeg: 4, turnMm: 0.1, awayMm: 0.002, foldMm: 1 } }, shallow: { inMm: 3, mostDeg: 70 }, hang: { nearMm: 3, leastMm: 0.3, nextLeastMm: 0.8, hangMm: 6, togetherMm: 6, joinMm: 0.5, endMm: 6, overMm: 3, unsureMm: 2, besideMm: 4, mostBendDeg: 50, bendMm: 3 }, strayed: { mm: 0.5, overMm: 3 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;

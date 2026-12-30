@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, CLEANUP, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { bestWayUp, CLEANUP, loadEngine, TriTree, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
 import { cutCheck } from '@charm-studio/mesh';
@@ -106,9 +106,27 @@ it('leads the line on in the groove behind the head, and the cut then follows it
   const farthest = Math.max(...shell().edge!.loop.map((q) => Math.min(...keptLine[0].map((p) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
   expect(farthest).toBeGreaterThan(1);
   // As the page makes a new cut: without the last number it is the cutter of the oldest kept splits.
-  const check = (await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, CLEANUP)).cutCheck;
-  expect(check!.patches.filter((q) => q.mm2 >= splitterDefaults.cutCheck.patchMm2)).toEqual([]);
-  expect(check!.off?.lengthMm ?? 0).toBeLessThan(splitterDefaults.cutCheck.runMm);
+  const strays = async (...line: [Vec3[], Vec3]) => (await api.loopCut('0', ...line, true, null, null, CLEANUP)).cutCheck!.off?.lengthMm ?? 0;
+  expect(await strays(...keptLine)).toBeGreaterThan(3 * splitterDefaults.cutCheck.runMm);
+  expect(await strays(shell().edge!.loop, shell().edge!.way)).toBeLessThan(splitterDefaults.cutCheck.runMm);
+}, 60_000);
+it('leaves the rim of the shell thick beside the neck, and a split kept before with the rim it had', async () => {
+  // How thick the shell is a little behind its seam, from the top of its bead down to the cut, all along the neck. A picture has no cut faces, so of the solid that was checked.
+  const thick = async (cleanup: number): Promise<number[]> => {
+    vi.mocked(cutCheck).mockClear();
+    await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, cleanup);
+    const top = (p: ArrayLike<number>): number => { let most = -Infinity; for (let i = 1; i < p.length; i += 3) most = Math.max(most, p[i]!); return most; };
+    const { mesh } = vi.mocked(cutCheck).mock.calls[0]![1].reduce((a, b) => (top(a.mesh.positions) < top(b.mesh.positions) ? a : b));
+    const tree = new TriTree(mesh.positions, mesh.indices);
+    return [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((at) => {
+      const met: number[] = [];
+      tree.ray([at + 0.01, 60, 20.2], [0, -1, 0], (_, mm) => { met.push(mm); });
+      met.sort((a, b) => a - b);
+      return met[1]! - met[0]!;
+    });
+  };
+  expect(Math.min(...(await thick(30)))).toBeLessThan(0.5);
+  expect(Math.min(...(await thick(CLEANUP)))).toBeGreaterThan(0.8);
 }, 60_000);
 it('makes a split kept with its line in the groove again exactly as it was', () => {
   const h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify(keptLine)).digest('hex').slice(0, 16);

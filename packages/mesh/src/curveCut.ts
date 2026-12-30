@@ -120,6 +120,12 @@ export interface GrooveSizes {
    * across the groove (what is left of a tail that goes through under the rim of a shell), the cut goes through it beside the loop.
    */
   farShare: number;
+  /**
+   * Where the flat floor lies so near under the loop that the wall would go in less than `inMm` before it meets it, the wall goes in that far, leaning
+   * `mostDeg` from upright at most (cleanup 31). It ran on close under the skin of the rim there, and left the rim of a shell as thin as a leaf beside a neck.
+   * Missing: as steep as everywhere else.
+   */
+  shallow?: { inMm: number; mostDeg: number };
   /** The sheet turned, at each point of the loop, to where it goes through least material (cleanup 14, `clearest`). Missing: only the way the groove opens. */
   clear?: ClearSizes;
 }
@@ -366,7 +372,8 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   // The wall, as steep as each point of the loop allows on its own. At any height its outline is then the loop's less a disc round
   // every point of the loop above that height, as wide as the cone there is, and where the loop climbs the discs differ by as much as
   // their points lie apart: the larger one reaches the smaller one's point, and the face has a round bite there, down to the loop.
-  const deep = at.map((q) => q[2] + HAIR_MM - floor), plain = at.map((q, i) => Math.max(STEEPEST, Math.min(lean, (sizes.mostIn * room) / deep[i]!, fits(i, q[2], -1))));
+  const deep = at.map((q) => q[2] + HAIR_MM - floor), shallow = groove?.sizes.shallow, leans = deep.map((mm) => (shallow ? Math.max(lean, Math.min(shallow.inMm / mm, Math.tan((shallow.mostDeg * Math.PI) / 180))) : lean));
+  const plain = at.map((q, i) => Math.max(STEEPEST, Math.min(leans[i]!, (sizes.mostIn * room) / deep[i]!, fits(i, q[2], -1))));
   // Evened out: a disc stays `clearIn` of the way short of every lower point of the loop at that point's height, which makes a cone
   // steeper, and at the floor two discs differ by `evenIn` of how far they lie apart at most, which takes the reach of a cone back to
   // that of its neighbours. And from one cone to the next the slope changes little by little: each takes the steepest slope within
