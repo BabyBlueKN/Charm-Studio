@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
+import type { layerTimes } from './costs';
 import { fitWords, HowParts, useHow } from './HowParts';
 import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
@@ -11,19 +12,20 @@ vi.mock('../inventory/NeedLine', () => ({}));
 vi.mock('../ui/FilamentChoice', () => ({}));
 vi.mock('../export/client', () => ({}));
 
-// Keep the click handler of the rendered reset button for the two-plate check.
-let reset: (() => void) | undefined;
+// Keep the click handlers of the rendered buttons: back to the usual order, and the fastest variable layers.
+let reset: (() => void) | undefined, least: (() => void) | undefined;
 vi.mock('react/jsx-dev-runtime', async (load) => {
   const runtime = await load<typeof import('react/jsx-dev-runtime')>();
   return { ...runtime, jsxDEV(...args: Parameters<typeof runtime.jsxDEV>) {
     const props = args[1] as Record<string, unknown>;
     if (props['data-testid'] === 'how-order-usual') reset = props.onClick as () => void;
+    if (props['data-testid'] === 'how-layer-least') least = props.onClick as () => void;
     return runtime.jsxDEV(...args);
   } };
 });
 
-function page(loose = false, over: readonly Over[] = [], shared: string | null = null) {
-  reset = undefined;
+function page(loose = false, over: readonly Over[] = [], shared: string | null = null, layers: ReturnType<typeof layerTimes> = null) {
+  reset = least = undefined;
   const ids = ['a', 'b', 'c', 'd'], parts = ids.map((id) => ({ id, name: id }));
   const own: OwnChanges = { all: { fill_places: 'strong' }, parts: {
     a: { print_turn: '1', sparse_infill_density: '20%', fill_range: '5-10:60%' },
@@ -40,7 +42,7 @@ function page(loose = false, over: readonly Over[] = [], shared: string | null =
   } as unknown as PlatesShown;
   function Page() {
     const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: !!shared });
-    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, over, shared, even: [], whyEven: null, together: null, before: undefined, after: undefined, colorOf: () => null });
+    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, over, shared, even: [], whyEven: null, together: null, layers, before: undefined, after: undefined, colorOf: () => null });
   }
   const html = renderToStaticMarkup(createElement(Page));
   return { html, h, setAll };
@@ -65,6 +67,13 @@ it('keeps warnings but offers no moves on plates with loose objects', () => {
   const { html } = page(true);
   expect(html.includes('how-wrong')).toBe(true);
   expect(html.includes('data-testid="how-grip"')).toBe(false);
+});
+it('says what variable layers take before they are on, and chooses the fastest ones for the part in one press', () => {
+  const { html, setAll, h } = page(false, [], null, { words: 'Variable: ≈ 1 h 50 min more, or ≈ 10 min more at “Faster”.', place: 100 });
+  expect(html).toContain('or ≈ 10 min more at “Faster”.');
+  least!();
+  expect(setAll.mock.calls).toEqual([[{ ...h.wanted, parts: { ...h.wanted.parts, a: { ...h.wanted.parts.a, follow_layers: '1', follow_fine: '100' } } }]]);
+  expect(page(false, [], null, { words: 'Variable: hardly any more time.', place: null }).html).not.toContain('how-layer-least');
 });
 it('says of a part that is too low for its own filling what became of it', () => {
   const out = page(false, [{ key: 'a', highMm: 4, out: true }]), cut = page(false, [{ key: 'a', highMm: 8.2, out: false }]);

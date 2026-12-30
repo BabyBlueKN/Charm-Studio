@@ -12,7 +12,7 @@ import type { PrintCost } from '../export/shownPart';
 import { listed } from '../split/goals';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { css, fullAt, layerColors, rampCss } from './bands';
-import { changeNote, costNote } from './costs';
+import { changeNote, costNote, type layerTimes } from './costs';
 import type { Over } from './laidNow';
 import { Group, Pick, Segments } from './parts';
 import type { PlatePart, PlatesShown, PrintPlate } from './plates';
@@ -207,9 +207,14 @@ function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printe
 }
 
 const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }, { id: '2', name: 'Automatic' }] as const, EDGES = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Set back' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
+/** Layers that follow the shape at this place of the slider, for one part or for all. */
+const withLayers = (own: SettingsHost['wanted'], part: string | null, place: number): SettingsHost['wanted'] => {
+  const v = { follow_layers: '1', follow_fine: String(place) };
+  return part === null ? { ...own, all: { ...own.all, ...v } } : { ...own, parts: { ...own.parts, [part]: { ...own.parts[part], ...v } } };
+};
 type Level = keyof typeof fillPlaceDefaults.levels;
 /** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
-export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf, together, over = [], shared }: { /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
+export function HowParts({ h, how, parts, layers, before, after, even, whyEven, colorOf, together, over = [], shared }: { /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
   const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
   const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
@@ -226,6 +231,7 @@ export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf,
       <Row h={h} k="follow_layers" part={part} start={start}>
         <div className="print-row"><span>Layer height</span><Segments label={`Layer height of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v !== '0') setView('layers'); }} /></div>
       </Row>
+      {layers && !whyEven && drag === null && <p className="print-hint" role="status" data-testid="how-layer-time">{layers.words}{layers.place !== null && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-layer-least" onClick={() => { h.setAll(withLayers(h.wanted, part, layers.place!)); setView('layers'); }}>{layers.place >= 100 ? 'Choose “Faster”' : 'Choose that'}</button></>}</p>}
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
       {how.joints && <Row h={h} k="free_edge" part={part} start={edgeStart}>
         <div className="print-row"><span>Edges that fit</span><Segments label={`Edges of ${what} that fit into another part`} value={valueOf(h, 'free_edge', part) ?? '0'} options={EDGES} disabled={h.disabled} testId="how-edges" onChoose={(v) => h.change(part, 'free_edge', v === edgeStart ? null : v)} /></div>
