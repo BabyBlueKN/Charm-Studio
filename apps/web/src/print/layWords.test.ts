@@ -44,11 +44,12 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
   });
   it('says what a tilt gives and what it stands on, and calls it not proven', () => {
-    const t = tiltWords({ deg: 25, way: 'back', nowMm2: 160.4, thenMm2: 0 });
-    expect(t.offer).toBe('Tilted back 25°, almost nothing of what you see hangs. It then stands on a wide foot.');
-    expect(t.now).toBe('Back 25°, almost nothing of what you see hangs');
-    expect(t.stands).toContain('Not proven by a print.');
-    expect(tiltWords({ deg: 10, way: 'forward', nowMm2: 90, thenMm2: 30 })).toMatchObject({ offer: 'Tilted forward 10°, about 35 % of that still hangs. It then stands on a wide foot.', now: 'Forward 10°, about 35 % of what hung before still does' });
+    const say = (face: [number, number], all: [number, number], way: 'back' | 'forward' = 'back') => tiltWords({ deg: 25, way, now: { face: face[0], all: all[0] }, then: { face: face[1], all: all[1] } });
+    expect(say([160, 0], [400, 240])).toEqual({ offer: 'Tilted back 25°, almost nothing hangs at its face. It then stands on a wide foot.', now: 'Back 25°, almost nothing hangs at its face', stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.' });
+    expect(say([160, 64], [400, 430]).now).toBe('Back 25°, about 40 % as much hangs at its face, a little more elsewhere');
+    // Where the whole figure gains more than its face, that is what is said.
+    expect(say([0, 0], [300, 150], 'forward').now).toBe('Forward 25°, about 50 % as much hangs');
+    expect(say([90, 80], [300, 150], 'forward').now).toBe('Forward 25°, about 50 % as much hangs');
   });
   it('says what was done', () => {
     const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });

@@ -1,7 +1,7 @@
 /** What "Position for me" says of each part, in plain words. */
-import { positionDefaults } from '@charm-studio/defaults';
+import { positionDefaults, tiltDefaults } from '@charm-studio/defaults';
 import type { Lying } from '../export/position';
-import type { TiltOffer } from '../export/tilted';
+import type { Hanging, TiltOffer } from '../export/tilted';
 
 export type Light = 'green' | 'yellow' | 'red';
 /** What was added to a part since: a joined foot, support of ours, or support of Bambu Studio whose top layers are made to come off. */
@@ -36,13 +36,11 @@ export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }
 /** Of a figure that may be tilted: what that gives, and once it is, how it stands. As a share: how much hangs is counted by its layers here, not at one angle as in the line above it. */
-export function tiltWords({ deg, way, nowMm2, thenMm2 }: Pick<TiltOffer, 'deg' | 'way' | 'nowMm2' | 'thenMm2'>): { offer: string; now: string; stands: string } {
-  const left = Math.round((20 * thenMm2) / nowMm2) * 5, hangs = left < 5 ? 'almost nothing of what you see hangs' : `about ${left} % of that still hangs`;
-  return {
-    offer: `Tilted ${way} ${deg}°, ${hangs}. It then stands on a wide foot.`,
-    now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${left < 5 ? hangs : `about ${left} % of what hung before still does`}`,
-    stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.',
-  };
+export function tiltWords({ deg, way, now, then }: Pick<TiltOffer, 'deg' | 'way' | 'now' | 'then'>): { offer: string; now: string; stands: string } {
+  // At its face where that is what gains, else on the whole figure.
+  const left = (k: keyof Hanging): number => (now[k] ? then[k] / now[k] : 1), face = now.face - then.face >= tiltDefaults.gainMm2 && left('face') <= left('all'), share = Math.round(20 * left(face ? 'face' : 'all')) * 5;
+  const gain = `${share < 5 ? 'almost nothing' : `about ${share} % as much`} hangs${face ? ' at its face' : ''}`, worse = then.all - now.all >= tiltDefaults.gainMm2 ? ', a little more elsewhere' : '';
+  return { offer: `Tilted ${way} ${deg}°, ${gain}${worse}. It then stands on a wide foot.`, now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${gain}${worse}`, stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.' };
 }
 /** What the button did, in one line. */
 export function doneWords(parts: readonly { turned: boolean; lies: Pick<Lying, 'stands'> }[]): string {

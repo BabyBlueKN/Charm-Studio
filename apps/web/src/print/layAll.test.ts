@@ -59,7 +59,7 @@ describe('laying all parts', () => {
     expect(run.laid, 'nothing was said of that one').toHaveLength(2);
   });
   it('looks for a tilt only where it is told the layers, tilts only when that is asked for, and stands it up again', async () => {
-    const layers = { usualMm: 0.2, nozzleMm: 0.4, gapMm: 0.2 }, tilt = { down: [0, 0.4, -0.9] as Vec3, deg: 25, way: 'back' as const, nowMm2: 160, thenMm2: 40, reachMm: 8, lever: 2.3 }, tilted = (): unknown => saidNow(useLayAll.getState(), now())!.parts[0]!.tilt;
+    const layers = { usualMm: 0.2, nozzleMm: 0.4, gapMm: 0.2 }, tilt = { down: [0, 0.4, -0.9] as Vec3, deg: 25, way: 'back' as const, now: { face: 160, all: 300 }, then: { face: 40, all: 200 }, reachMm: 8, lever: 2.3 }, tilted = (): unknown => saidNow(useLayAll.getState(), now())!.parts[0]!.tilt;
     run.answer = () => ({ ...stays(), tilt });
     await layAll({ keys: ['a'], whole: true, tilting: layers });
     expect(run.asked[0]!.layers).toEqual(layers);

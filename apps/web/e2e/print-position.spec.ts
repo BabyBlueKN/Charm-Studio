@@ -129,7 +129,7 @@ test('a whole figure whose chin hangs is offered a tilt with a wide foot under i
   const tilt = id(page, 'pose-tilt'), line = id(page, 'pose-part');
   await expect(tilt).toHaveText(/^Tilt back \d+°$/);
   await expect(line).toContainText('Upright');
-  await expect(id(page, 'pose-tilt-words')).toContainText('It then stands on a wide foot.');
+  await expect(id(page, 'pose-tilt-words')).toContainText(/^Tilted back \d+°, (almost nothing|about \d+ % as much) hangs.* It then stands on a wide foot\./);
   await tilt.click();
   await laid(page);
   await expect(line).toHaveAttribute('data-stands', 'tilted');
