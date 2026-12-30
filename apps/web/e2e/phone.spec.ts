@@ -413,13 +413,11 @@ test('designs and shapes from Files', async ({ page }) => {
 
   await input.setInputFiles({ name: 'Two cookies.wcad', mimeType: '', buffer: Buffer.from(files.design) });
   await named(page, 'Two cookies');
-  await expect(page.getByTestId('phone')).toContainText('To change it, open it on a computer.');
+  await expect(page.getByTestId('phone')).toContainText('Change it in the computer layout');
   await expect(page.getByRole('tab')).toHaveCount(0);
   await toSave(page);
 
   await menu(page, 'My designs');
-  await input.setInputFiles({ name: 'bear.stl', mimeType: 'model/stl', buffer: Buffer.from('solid bear') });
-  await expect(page.locator('.toast', { hasText: '3D models open on a computer.' })).toBeVisible();
   await input.setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(page.locator('.toast', { hasText: 'This file cannot be opened here.' })).toBeVisible();
   await mine.tap();

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DOMAttributes, type KeyboardEvent } from 'react';
 import { allPlatesDefaults } from '@charm-studio/defaults';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { useFinger } from '../ui/Tap';
 import { costGrams, costTime } from './costs';
 import { acrossAll, plateFromAbove, spotOf, type PlatePart, type PlateTakes, type PlatesShown, type PrintPlate, type Spot } from './plates';
 import type { ByHand } from './PrintTab';
@@ -70,7 +71,7 @@ function PlateCard({ shown, plate, index, last, mm, takes, hand, onto, taking, o
 
 /** `takes`: of each plate; null while it is not known. */
 export function AllPlates({ shown, takes, hand, onto, taking, onOpen }: { shown: PlatesShown; takes: readonly (PlateTakes | null)[]; hand: ByHand; /** The plate a part is held over. */ onto: number | null; /** For each plate, and for a new one after them. */ taking: (plate: number) => Taking; onOpen: (key: string) => void }) {
-  const { plates } = shown, last = plates.length, mm = useMemo(() => acrossAll(shown, allPlatesDefaults), [shown]), [said, setSaid] = useState('');
+  const finger = useFinger(), { plates } = shown, last = plates.length, mm = useMemo(() => acrossAll(shown, allPlatesDefaults), [shown]), [said, setSaid] = useState('');
   const host = useRef<HTMLDivElement>(null), follow = useRef<string | null>(null);
   const move = (part: PlatePart, to: number): void => { follow.current = part.id; setSaid(`${part.name} goes to ${plates[to]?.name ?? 'a new plate'}.`); hand.to(part.id, to); };
   // It is drawn anew on its other plate: the keys stay with it.
@@ -83,7 +84,7 @@ export function AllPlates({ shown, takes, hand, onto, taking, onOpen }: { shown:
   }, [shown]);
   return (
     <div className="all-plates" ref={host} data-testid="all-plates" data-busy={hand.disabled}>
-      <div className="all-plates-top"><p id="all-plates-keys"><span className="with-mouse">Drag a part to another plate.</span><span className="with-finger">Hold a part, then drag it to another plate.</span></p>
+      <div className="all-plates-top"><p id="all-plates-keys">{finger ? 'Hold a part, then drag it to another plate.' : 'Drag a part to another plate.'}</p>
         <HelpMark name="How do I move parts here?" testId="all-plates-help">{helpLines(...hand.help ?? ['Drag a part from one picture to another, or to “New plate”. The others stay where they are.', 'With the keyboard: Tab goes to a part, the arrow keys move it to the plate before or after.', 'Click a part to choose it in the list, where its other settings are.', 'A part in several colours gets its place by itself.', 'All pictures have the same scale. ≈ is an estimate made here, not by the slicer.'])}</HelpMark></div>
       <span id="all-plates-own" hidden>It prints in several colours, so it gets its place by itself.</span>
       <p className="sr-only" role="status">{said}</p>

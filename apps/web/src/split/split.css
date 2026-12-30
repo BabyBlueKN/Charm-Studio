@@ -508,6 +508,8 @@
   .model-view > .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .model-view > .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
   .model-split .model-foot { inset: auto 4px 58px; justify-content: flex-start; }
+  /* What the app is doing, with its Cancel, is never under the cube. */
+  .model-note { z-index: 5; }
   .with-tiles .model-view:not(:has(> .tool-rail-3d)) > .model-foot { bottom: 4px; }
   .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
   .model-split .tool-about { display: none; }

@@ -54,6 +54,7 @@ import { useViewRoom } from './viewRoom';
 import { rulerScale } from './rulerScale';
 import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
 export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
@@ -128,7 +129,7 @@ function EmptyArtwork({ stamps }: { stamps: StampNode[] }) {
     return (
       <div className="art-view art-empty" data-testid="artwork-view">
         <p className="art-empty-title">{hasStamps ? 'Which picture do you want to edit?' : 'No picture yet'}</p>
-        <p className="hint">{hasStamps ? 'Click a stamp in the list on the right.' : 'Make a cookie first. Its picture is then edited here.'}</p>
+        <p className="hint"><Tap>{hasStamps ? 'Click a stamp in the list on the right.' : 'Make a cookie first. Its picture is then edited here.'}</Tap></p>
         {!hasStamps && (
           <div className="button-row">
             <button type="button" className="btn btn-primary" onClick={() => openPage('studio')}><Cookie aria-hidden /> Pick a shape</button>
@@ -960,7 +961,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       {d && (tool === 'cut' || tool === 'points') && (
         <div className="art-tip" data-testid="artwork-tip">
           {tool === 'points' && selected.length > 0 && <button className="btn btn-small" type="button" onClick={() => { svg.current?.focus(); savePoints({ kind: 'delete', ids: selected }); }}>Delete {selected.length === 1 ? 'point' : 'points'}</button>}
-          <span>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : 'Draw a line across a piece. Then click the part you do not want.'}</span>
+          <span><Tap>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : 'Draw a line across a piece. Then click the part you do not want.'}</Tap></span>
         </div>
       )}
 
@@ -985,7 +986,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           style={{ left: Math.min(Math.max(contextLeft, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(contextLeft, contextRight - contextWidth)), top: Math.max(contextTop, room?.top ?? 0) }}>
           {cut ? (
             <>
-              <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
+              <span className="art-cut-hint" data-testid="artwork-cut-hint"><Tap>{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</Tap></span>
               <button type="button" className="btn btn-small btn-primary" disabled={locked || !span} title={tip('Delete the highlighted part', 'cutApply')} data-testid="artwork-cut-apply" onClick={() => void applyLineCut(stamp, cut)}>
                 <Scissors size={14} /> Delete part
               </button>
