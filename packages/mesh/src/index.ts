@@ -32,6 +32,7 @@ export { undersideWith, type UndersideSizes } from './underside';
 export { withBands, type BandSizes } from './bandsRound';
 export { cutCheck, type CutCheck, type CutRequest, type CutPlace as CutCheckPlace } from './cutCheck';
 export { lostSkin, lostSkinMost, wentWhole, wrongSkin } from './lostSkin';
+export { rimOf, type Rim, type RimSizes } from './rimCheck';
 export { seamRough, type SeamRough, type SeamRoughSizes } from './seamRough';
 export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
