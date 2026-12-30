@@ -894,6 +894,7 @@ export class PartsView implements TurnedView {
    */
   setLookBehind(how: 'off' | 'next' | 'here'): void {
     this.behindNext = how === 'next';
+    if (how !== 'off') this.inside.stop('behind');
     if (how === 'here') return this.lookBehindAt(this.pointer ?? [this.host.clientWidth / 2, this.host.clientHeight / 2]);
     this.behind = null;
     this.fadeBefore();
@@ -1470,7 +1471,9 @@ export class PartsView implements TurnedView {
     // Not on small pictures, and not round a part that is seen through: there it would show from behind.
     this.rim.fit(!this.away && this.see.level === 1, this.host.clientWidth, this.host.clientHeight);
     // A loop takes the skin in front, all that lies in it: that and a view cut open do not go together.
-    if (this.looping && !this.stroking) this.inside.stop();
+    if (this.looping && !this.stroking) this.inside.stop('around');
+    // The cut would stand before what is looked for behind.
+    if (this.behind || this.behindNext) this.inside.stop('behind');
     if (this.away) this.renderer.render(this.scene, this.camera);
     else this.inside.draw(this.renderer, this.scene, this.camera, () => [...this.shown.values()]
       .filter((s) => s.group.visible)
@@ -1772,7 +1775,8 @@ export class PartsView implements TurnedView {
       const dot = this.dotAt(h.at, false), near = dot === 0 && !!this.firstDot;
       const cursor = near ? 'pointer' : dot >= 0 ? 'grab' : this.otherAt(h.at, false) >= 0 ? 'pointer' : this.gapAt(h.at, false) !== null ? 'copy' : this.dotBehind(h.at, false) >= 0 ? 'pointer' : 'crosshair';
       this.renderer.domElement.style.cursor = cursor;
-      if (this.events.onSeamAim && !this.seamNow?.closed) {
+      // Before the first dot there is no line to draw on, and finding the part under the pointer reads a picture back.
+      if (this.events.onSeamAim && this.seamNow?.dots.length && !this.seamNow.closed) {
         const hit = cursor === 'crosshair' ? this.pick(h.at[0], h.at[1]) : null, on = hit && 'part' in hit && !hit.inner ? hit.part : '', { from, way } = on ? this.rayTo(on, h.at) : { from: [0, 0, 0] as Vec3, way: [0, 0, 1] as Vec3 };
         this.events.onSeamAim(on, from, way);
       }
