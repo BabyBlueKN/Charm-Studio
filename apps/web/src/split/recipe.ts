@@ -13,6 +13,7 @@ import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
 import type { Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
 import type { Opened } from './worker';
+import type { Repaired } from './readyJob';
 import { readySizes } from './readyWords';
 import { readPlan, type SavedPlan } from './savedPlan';
 
@@ -599,14 +600,15 @@ export function readRecipe(raw: unknown): Recipe | null {
       && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
   };
   // The sizes for a surface that passes through itself, and those for colours along a picture and in grooves, came later: a step without that job may lack them, as those from before do.
-  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, even: _limit, colourLines: { grooves, softMm, hueOff, sameShade, ...lines }, ...others } = readySizes(), had = sizes.colourLines, rest = { ...others, colourLines: { ...lines, ...(had?.grooves !== undefined && { grooves: grooves! }), ...(had?.softMm !== undefined && { softMm: softMm! }), ...(had?.hueOff !== undefined && { hueOff: hueOff! }), ...(had?.sameShade !== undefined && { sameShade: sameShade! }) } }, { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && (sizes.even === undefined || limit(sizes.even)) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
+  // So do those for splinters in a filled hole, for two surfaces that nearly touch, and for low crests.
+  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, even: _limit, mend: { gapMm, thin }, simplify: simpler, colourLines: { grooves, softMm, hueOff, sameShade, ...lines }, ...others } = readySizes(), had = sizes.colourLines, rest = { ...others, mend: { gapMm, ...(sizes.mend?.thin !== undefined && { thin: thin! }) }, simplify: Object.fromEntries(Object.entries(simpler).filter(([k]) => k !== 'crests' || k in (sizes.simplify ?? {}))), colourLines: { ...lines, ...(had?.grooves !== undefined && { grooves: grooves! }), ...(had?.softMm !== undefined && { softMm: softMm! }), ...(had?.hueOff !== undefined && { hueOff: hueOff! }), ...(had?.sameShade !== undefined && { sameShade: sameShade! }) } }, { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && [undefined, 'ask', 'join', 'apart'].includes(sizes.mend.shells) && (sizes.even === undefined || limit(sizes.even)) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
   const ready = (c: ReadyStep): boolean => {
     const y = c.ready, d = y?.done, n = (v: unknown): boolean => whole(v, 0, 1e9);
     if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y) || !spared(y.protect)) return false;
     if ((y.all !== undefined && y.all !== true) || (y.from !== undefined && !n(y.from)) || !d || typeof d !== 'object') return false;
     const { repair: p, through: u, loose: l, smooth: s, picture: g, colours: k, simplify: z } = d;
     return READY_JOBS.every((j) => d[j] === undefined || (typeof d[j] === 'object' && d[j] !== null && y.jobs.includes(j)))
-      && (!p || [p.holes, p.doubled, p.turned, p.joined].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels) && (s.stayed === undefined || n(s.stayed)))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9) && (k.grooves === undefined || n(k.grooves)) && (k.unlaid === undefined || k.unlaid === true)))
+      && (!p || [p.holes, p.doubled, p.turned, p.joined, (p as Repaired).thin ?? 0].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels) && (s.stayed === undefined || n(s.stayed)))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9) && (k.grooves === undefined || n(k.grooves)) && (k.unlaid === undefined || k.unlaid === true)))
       && (!z || lighten({ part: c.part, lighten: { ...y.sizes.simplify, done: z } })) && (d.left === undefined || (Array.isArray(d.left) && d.left.every((j) => READY_JOBS.includes(j))));
   };
   const sculpt = (c: SculptStep): boolean => {
