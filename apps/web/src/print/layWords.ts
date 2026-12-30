@@ -3,10 +3,13 @@ import { positionDefaults } from '@charm-studio/defaults';
 import type { Lying } from '../export/position';
 
 export type Light = 'green' | 'yellow' | 'red';
-/** What was added to a part since: a joined foot, or support of ours. */
-export type Helped = 'foot' | 'ours' | null;
+/** What was added to a part since: a joined foot, support of ours, or support of Bambu Studio whose top layers are made to come off. */
+export type Helped = 'foot' | 'ours' | 'contact' | null;
+/** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
+export const wantsContact = ({ stands, seenMm2 }: Pick<Lying, 'stands' | 'seenMm2'>): boolean => stands === 'held' || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
 /** Never by color alone: each has its word. */
 export function lightOf({ stands, why, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'seenMm2'>, helped: Helped): { light: Light; word: string } {
+  if (helped === 'contact' && wantsContact({ stands, seenMm2 })) return { light: 'yellow', word: 'On contact layers' };
   const rough = seenMm2 > positionDefaults.roughMm2 ? { light: 'yellow' as const, word: 'Rough below' } : null;
   if (stands === 'stands') return rough ?? { light: 'green', word: 'Good' };
   if (helped === 'ours') return { light: 'yellow', word: 'On our support' };

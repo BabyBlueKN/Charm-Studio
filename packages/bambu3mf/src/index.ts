@@ -30,7 +30,7 @@ export { fitEdge, type FitEdge, type FitRules } from './firstLayer';
 export { evenProfile, finestOf, layersFor, rulesAt, shapeLayers, slopesOf, thickAt, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
-export { materialOf, mayTouch } from './touchFilament';
+export { materialOf, mayTouch, touchTypeOf } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';

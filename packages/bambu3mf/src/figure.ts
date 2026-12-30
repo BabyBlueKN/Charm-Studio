@@ -28,7 +28,7 @@ import { byTurns, turnClashes } from './turns';
 import { densePlaces, prismIn } from './densePlaces';
 import { fillingOf, movedZones, solidParts } from './solidRound';
 import { evenProfile, finestOf, layersFor, rulesAt, slopesOf, topsOfProfile, type ShapeLayerRules, type ShapeLayers, type Slopes } from './shapeLayers';
-import { mayTouch, touchSettings } from './touchFilament';
+import { letsGo, mayTouch, touchSettings, touchTypeOf } from './touchFilament';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED, type Mesh, type PartInput } from './writer';
@@ -300,7 +300,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const touched = parts.map((p) => !!touch && p.support !== false), touching = touched.some(Boolean);
   if (touch) {
     if (inTurn || byColour) return fail('Support with a contact of another filament needs the parts printed layer by layer.');
-    if (!mayTouch(filaments[touch - 1]?.type ?? '', used.map((f) => filaments[f - 1]?.type ?? ''))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
+    const kind = (f: number): string => { const s = filaments[f - 1]; return s ? touchTypeOf(s) : ''; }, contact = kind(touch);
+    if (letsGo(contact) && !model.tools) return fail(`${filaments[touch - 1]!.name} is only for a printer with a nozzle for each filament.`);
+    if (!mayTouch(contact, used.map(kind))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
     if (touching) used.push(touch);
   }
   if (used.some((f) => !filaments[f - 1])) return fail('A part has a colour without a filament.');

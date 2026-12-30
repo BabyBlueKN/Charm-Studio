@@ -2176,6 +2176,11 @@ export const fillPlaceDefaults = {
  */
 export const touchFilamentDefaults = {
   pairs: [['PLA', 'PETG']],
+  /**
+   * Made to come off, the first choice first: what may lie against which material. 'PLA-S' is support material for PLA (Bambu Support for PLA), PLA itself by its type. Offered only where each filament has a
+   * nozzle of its own (brief 70, point 7): a rest of it in a nozzle that prints the part makes the part weak. NOT TESTED in print.
+   */
+  letsGo: { 'PLA-S': ['PLA'], PVA: ['PLA'] },
   settings: {
     support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
     support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',

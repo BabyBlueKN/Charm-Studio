@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, lieWords, lightOf, sideWords, troubleWords } from './layWords';
+import { doneWords, lieWords, lightOf, sideWords, troubleWords, wantsContact } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -17,6 +17,12 @@ describe('Position for me in words', () => {
     expect(say('held', 'foot').light).toBe('yellow');
     expect(say('falls', 'foot').light).toBe('red');
     expect(say('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
+  });
+  it('says of contact layers what they are for, and does not call it good', () => {
+    const on = (l: Partial<Lying>) => lightOf(lying(l), 'contact');
+    expect([on({ seenMm2: 140 }), on({ stands: 'held', air: air(2) })]).toEqual([{ light: 'yellow', word: 'On contact layers' }, { light: 'yellow', word: 'On contact layers' }]);
+    expect([on({}).word, on({ stands: 'falls', why: 'neck' }).word]).toEqual(['Good', 'May fall over']);
+    expect([lying(), lying({ seenMm2: 140 }), lying({ stands: 'held' }), lying({ stands: 'falls', seenMm2: 500 })].map(wantsContact)).toEqual([false, true, true, false]);
   });
   it('names the side that is down as on the figure', () => {
     expect(([[0, 0, -1], [0, 0, 1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0.7, -0.7], [0.5, 0, 0.85]] as const).map((d) => sideWords(d))).toEqual(['Upright', 'Upside down', 'Lies on its back', 'Lies on its front', 'Lies on its side', 'Tilted', 'Tilted, upside down']);

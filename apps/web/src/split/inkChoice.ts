@@ -263,7 +263,7 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
     return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
   });
   // Only where Bambu Studio makes support, layer by layer, and only one that comes off all these filaments again.
-  const roll = !turns && !noSlicerNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog) : null;
+  const roll = !turns && !noSlicerNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog, id) : null;
   if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
   const aside = leftOutOf(subject), set = other.set === null || painted ? {} : askSet(useFigureSet.getState().list, subject, other.set), byColour = many > 1 && !painted && !roll, shared = !!other.printerId && other.file === undefined, stays = byColour && !shared && !othersOf(useFigureSet.getState().list, subject).length ? staysIn(platesOfHand(subject), other.file ?? 0) : undefined;
   const wish = other.shape ?? useTowerUse.getState().use ?? undefined, keep = isUseful(wish) && canUseTower(catalog, id, { painted, parts: many, others: othersOf(useFigureSet.getState().list, subject).length, contact: !!roll, tower: own.all.enable_prime_tower !== '0' }) ? wish : null;
