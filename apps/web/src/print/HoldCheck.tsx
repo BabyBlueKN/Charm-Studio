@@ -1,13 +1,13 @@
 /** "Will it hold on the plate?" (W-65): each part's height against the width it stands on, and one button that gives the weak ones what they need. Said once, by the button that saves. */
 import { createContext, useContext, useState } from 'react';
-import type { Hold } from '@charm-studio/bambu3mf';
+import type { Hold, Stand } from '@charm-studio/bambu3mf';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { EDITOR_NAME } from '../state/uiMode';
 
 /** `feet`: whether a joined foot can be made for it: only a figure's parts have a place for one. */
 /** `part`: its id on the plates that are drawn. */
-export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean; /** Only the stricter limit names it, which prints that came loose have made. */ stricter?: boolean }
+export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean; /** Only the stricter limit names it, which prints that came loose have made. */ stricter?: boolean; /** Measured for the order of danger. */ stand?: Stand | null | undefined; /** Like one that moved or came loose in a print of this person. */ said?: boolean | undefined }
 /** Prints on this printer came loose, so the warning comes earlier. `back`: goes back to the usual one, offered once enough others held. */
 export interface Stricter { loose: number; back: (() => void) | null }
 /** Shows a part on its plate, by its id there; null: none any more. Without it there is no picture to show it in. */
@@ -16,7 +16,11 @@ export const weakOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((
 /** Those that something can still be added to. */
 export const helpable = (weak: readonly HeldPart[]): HeldPart[] => weak.filter((p) => !p.hold.has.brimMm || (p.feet && p.hold.need === 'foot' && !p.hold.has.foot));
 export const listed = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
-export const weakWords = (weak: readonly HeldPart[]): string => `${listed(weak.map((p) => p.name))} may come off the plate while printing.`;
+/** `named`: whose names are said; without it, all. The others are counted, as they are listed elsewhere. */
+export const weakWords = (weak: readonly HeldPart[], named?: ReadonlySet<string>): string => {
+  const by = weak.filter((p) => !named || named.has(p.key)).map((p) => p.name), more = weak.length - by.length, all = [...by, by.length ? `${more} more` : more > 1 ? `${more} slim parts` : 'One slim part'];
+  return `${!more ? listed(by) : all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]} may come off the plate while printing.`;
+};
 /** What the button does, in its own words. */
 export const fixWords = (weak: readonly HeldPart[]): string => (weak.length && weak.every((p) => p.hold.has.brimMm && p.hold.need === 'foot' && p.feet) ? `Add a joined foot${weak.length > 1 ? ' to each' : ''}` : weak.some((p) => p.hold.need === 'foot' && p.feet) ? (weak.some((p) => p.hold.need === 'brim' || !p.feet) ? 'Add brims and joined feet' : `Add a brim and a joined foot${weak.length > 1 ? ' to each' : ''}`) : weak.length > 1 ? 'Add a brim to each' : 'Add a brim');
 /** Why one is named. */
@@ -29,7 +33,7 @@ export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'na
 export const smallOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => p.hold.has.small && !p.hold.has.foot && p.hold.fine);
 export const smallWords = (small: readonly Pick<HeldPart, 'name'>[]): string => `${listed(small.map((p) => p.name))} ${small.length > 1 ? 'stand on little: each gets a brim that touches it' : 'stands on little: it gets a brim that touches it'}.`;
 
-export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
+export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; /** The only ones that are named. */ named?: ReadonlySet<string> | undefined; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
   const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
   const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, small = smallOf(parts), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok' && !small.includes(p));
   const ringed = small.length > 0 && <p data-testid="small-brim">{smallWords(small)} <button type="button" className="link-btn" disabled={disabled} data-testid="small-brim-off" onClick={() => onRemove(small.map((p) => p.key), true)}>Leave {small.length > 1 ? 'them' : 'it'} out</button>{' '}<HelpMark name="Why a brim?">{helpLines(
@@ -41,13 +45,13 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
     'How wide it is comes from the size of the foot and the height of the part. Not yet proven by a print.',
   )}</HelpMark></p>;
   if (weak.length) return (<>{ringed}
-    <Problem severity="warning" testId="hold-warning" message={weakWords(weak)}>
+    <Problem severity="warning" testId="hold-warning" message={weakWords(weak, named)}>
       {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
       {/* With several, each press goes to the next one. */}
       {show && <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>}{' '}
       {early?.back && <button type="button" className="link-btn" disabled={disabled} data-testid="hold-usual" onClick={early.back}>Back to the usual warning</button>}{' '}
       <HelpMark name="Why may it come off?" testId="hold-why">{helpLines(
-        ...weak.map(whyWords),
+        ...weak.filter((p) => !named?.size || named.has(p.key)).map(whyWords),
         weak.some((p) => p.hold.has.small) && 'A brim that touches it is there by itself, as its foot is small too. Here that is not enough.',
         early && `This warning comes earlier than usual: ${early.loose} prints came loose on this printer.${early.back ? ' Others like it held since, so you can go back to the usual one.' : ''}`,
         'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',

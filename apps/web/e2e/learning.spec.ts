@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { axe, reach, settle, textSize } from './reach';
+import { toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(400_000);
@@ -151,7 +152,7 @@ test('what the last pictures say is offered in one line, used in one press, and 
   await expect(offer).not.toContainText('smooth');
 
   // Going on to printing keeps what it is now.
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect.poll(async () => numbers((await widths(page)).slice(6)), { timeout: 60_000 }).toEqual([[0.8, 1.2, 0.8]]);
   expect(numbers((await smooths(page)).slice(6))).toEqual([[0, 25, 60]]);
 });

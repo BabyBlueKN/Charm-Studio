@@ -3,8 +3,13 @@
 // (workers/image-to-3d/server.py). Claude Code starts and removes the Pod with the RunPod MCP
 // tools; this script carries the picture and the model, which those tools cannot.
 //
-//   node tools/image-to-3d.mjs rent --price 0.59 --limit 0.50 --gpu "A40" [--for <run>]
-//       After the owner's yes and right before the Pod is created: keeps a record of the rental on this
+//   node tools/image-to-3d.mjs ask --limit 0.50
+//       Before the owner is asked for a computer that is for no run of the app: gives the number of the
+//       request. For a run the app makes the number itself, and its request names it.
+//   node tools/image-to-3d.mjs rent --price 0.59 --limit 0.50 --gpu "A40" --approval <number> [--for <run>]
+//       After the owner's yes to the request with this number. One yes is one rental, ever: the number is
+//       used up by this, also when no Pod comes of it, and another rental needs a new request and a new yes.
+//       Right before the Pod is created: keeps a record of the rental on this
 //       computer and prints what goes into create-pod. The record is there before the Pod is, under a
 //       name of its own, so a Pod whose answer was lost is found again by that name in list-pods. The
 //       key of its gateway is made here and never printed: the Pod gets only its fingerprint.
@@ -32,7 +37,7 @@
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
 // it at its real size with its colours.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,7 +179,10 @@ async function waitForModel(call, id, { wait, poll, now, began }) {
 const rentalsFolder = () => settingsFile().replace(/\.json$/, '') + '-rentals';
 /** The words left for the runs of those that are gone (`endRental`), one file each. */
 const overFolder = () => settingsFile().replace(/\.json$/, '') + '-over';
-const NAME = /^charm-3d-[a-z0-9]{6}$/, RUN = /^[\w-]{1,40}$/;
+/** The requests that the owner may still say yes to (`askRental`), and those whose yes was used, one file each. The used ones stay for good. */
+const askedFolder = () => settingsFile().replace(/\.json$/, '') + '-asked', usedFolder = () => settingsFile().replace(/\.json$/, '') + '-used';
+const lockFolder = () => settingsFile().replace(/\.json$/, '') + '-lock';
+const NAME = /^charm-3d-[a-z0-9]{6}$/, RUN = /^[\w-]{1,40}$/, APPROVAL = /^[a-z0-9]{12}$/;
 /**
  * So long the weights may take to load at most, and so long a model takes with the removal after it, in minutes (packages/defaults, generate.ts).
  * A computer that is not ready in time for a model within its amount removes itself: it could only cost more.
@@ -187,7 +195,7 @@ function readRental(file) {
   const time = (v) => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null), more = (v) => (v > 0 ? Number(v) : null);
   // One without a name is known by its key: another one in the same file is another computer.
   const id = NAME.test(r.id) ? r.id : `other-${fingerprint(token).slice(0, 12)}`;
-  return { id, run: RUN.test(r.run ?? '') ? r.run : null, file, url, token, pricePerHour: more(r.pricePerHour), gpu: typeof r.gpu === 'string' ? r.gpu : null, limitUsd: more(r.limitUsd), startedAt: time(r.startedAt) ?? new Date().toISOString(), stopAt: time(r.stopAt) };
+  return { id, run: RUN.test(r.run ?? '') ? r.run : null, file, url, token, pricePerHour: more(r.pricePerHour), gpu: typeof r.gpu === 'string' ? r.gpu : null, limitUsd: more(r.limitUsd), startedAt: time(r.startedAt) ?? new Date().toISOString(), stopAt: time(r.stopAt), unwanted: r.unwanted === true };
 }
 /** All that are not known to be gone, the last first. `unsure`: a record is there that cannot be read. */
 export function readRentals() {
@@ -199,10 +207,62 @@ export function readRentals() {
   for (const file of files) try { rentals.push(readRental(file)); } catch (e) { if (e.code !== 'ENOENT') unsure = true; }
   return { rentals: rentals.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), unsure };
 }
+const changeRental = ({ id, file }, change) => { if (readRental(file).id === id) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...change }, null, 2), { mode: 0o600 }); };
 /** It is for another run from now on. */
-export function giveRental({ id, file }, run) {
+export function giveRental(rental, run) {
   if (!RUN.test(run)) throw new Error('That is not the number of a run');
-  if (readRental(file).id === id) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), run }, null, 2), { mode: 0o600 });
+  changeRental(rental, { run, unwanted: false });
+}
+/** Its run was stopped before its Pod was there: `connect` says so. */
+export const wantRental = (rental, wanted) => { if (rental.unwanted === wanted) changeRental(rental, { unwanted: !wanted }); };
+
+/** Somebody is at the records just now. */
+export class Busy extends Error {}
+/**
+ * Does something with the records that nothing else may come between, whichever program of this computer it is. The folder can be made only once.
+ * One that is left by a program that broke off is not taken over: what became of that has to be looked at first.
+ */
+export function locked(work, waitMs = 0) {
+  const lock = lockFolder();
+  mkdirSync(dirname(lock), { recursive: true });
+  for (const until = Date.now() + waitMs; ;) {
+    try { mkdirSync(lock); break; } catch (e) {
+      // Windows says EPERM for one that is being taken away this very moment.
+      if (!['EEXIST', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+      if (Date.now() < until) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); continue; }
+      let old = false;
+      try { old = Date.now() - statSync(lock).mtimeMs > 60_000; } catch { /* It has gone meanwhile. */ }
+      throw new Busy(old ? `An earlier rental broke off while it was written down. Look in list-pods what is there, then take the folder ${lock} away.` : 'Another rental is being written down just now.');
+    }
+  }
+  try { return work(); } finally { rmdirSync(lock); }
+}
+const inFolder = (folder) => { try { return readdirSync(folder).filter((f) => f.endsWith('.json')); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
+const openAsks = () => inFolder(askedFolder()).map((f) => ({ ...JSON.parse(readFileSync(join(askedFolder(), f), 'utf8')), code: f.slice(0, -5) }));
+const code = (n) => Array.from(randomBytes(n), (b) => (b % 36).toString(36)).join('');
+/**
+ * The number of a request for one computer, for the owner to say yes to: `rent` takes it once. The same request again has the same number; another
+ * amount or another run a new one, and the one of before does not count any more. Null: there is a computer already, or one that is not counted yet.
+ */
+export function askRental(run, limitUsd) {
+  if (run !== null && !RUN.test(run)) throw new Error('That is not the number of a run');
+  if (!(limitUsd > 0 && limitUsd < 100)) throw new Error('--limit is the most it may cost, in dollars');
+  return locked(() => {
+    const { rentals, unsure } = readRentals(), past = overRentals(run);
+    if (unsure || past.unsure || rentals.length || past.over.length) return null;
+    // There is one computer at a time, so the app has one request at a time. Those made by hand are apart from it.
+    const beside = openAsks().filter((a) => (a.run === null) === (run === null)), same = run !== null && beside.find((a) => a.run === run && Math.abs(a.limitUsd - limitUsd) < 1e-9);
+    for (const a of beside) if (a !== same) rmSync(join(askedFolder(), `${a.code}.json`), { force: true });
+    if (same) return same.code;
+    const made = code(12);
+    mkdirSync(askedFolder(), { recursive: true, mode: 0o700 });
+    writeFileSync(join(askedFolder(), `${made}.json`), JSON.stringify({ run, limitUsd, askedAt: new Date().toISOString() }, null, 2), { mode: 0o600, flag: 'wx' });
+    return made;
+  });
+}
+/** Its runs were stopped: a yes to what they asked for does not count any more. Call it `locked`, before looking for a rental of theirs. */
+export function withdrawAsks(runs) {
+  for (const a of openAsks()) if (a.run !== null && runs.includes(a.run)) rmSync(join(askedFolder(), `${a.code}.json`), { force: true });
 }
 /** It is gone: its record goes, and only its own. */
 export function dropRental({ id, file }) {
@@ -254,24 +314,37 @@ const perHour = (v) => {
 };
 /** The options of `rent`, and until when the amount lasts. */
 export function readRent(args, now = Date.now()) {
-  const o = flags(args, ['--price', '--limit', '--gpu', '--for']), pricePerHour = perHour(o.price), limitUsd = Number(o.limit);
+  const o = flags(args, ['--price', '--limit', '--gpu', '--for', '--approval']), pricePerHour = perHour(o.price), limitUsd = Number(o.limit);
   if (!(limitUsd > 0 && limitUsd < 100)) throw new Error('--limit is the most it may cost, in dollars');
   if (!/^[\w .+-]{1,40}$/.test(o.gpu ?? '')) throw new Error('--gpu is the name of the graphics card');
   if (o.for !== undefined && !RUN.test(o.for)) throw new Error('--for is the number of the run, as the request of the app gives it');
+  if (!APPROVAL.test(o.approval ?? '')) throw new Error('--approval is the number of the request that the owner said yes to: the app names it in its request, and "ask" gives one for a computer that is for no run');
   const minutes = (60 * limitUsd) / pricePerHour, at = (m) => new Date(now + m * 60_000).toISOString();
   if (minutes <= MODEL_MINUTES) throw new Error(`$${limitUsd} last ${Math.floor(minutes)} minutes at this price: that is too short for a model.`);
   // Counted from now: the Pod is created a moment later, so this is never less than what is paid.
-  return { run: o.for ?? null, pricePerHour, limitUsd, gpu: o.gpu, startedAt: at(0), stopAt: at(minutes), readyBy: at(Math.min(LOAD_MINUTES, minutes - MODEL_MINUTES)) };
+  return { approval: o.approval, run: o.for ?? null, pricePerHour, limitUsd, gpu: o.gpu, startedAt: at(0), stopAt: at(minutes), readyBy: at(Math.min(LOAD_MINUTES, minutes - MODEL_MINUTES)) };
 }
-function rent(args) {
-  const { readyBy, ...facts } = readRent(args), { rentals, unsure } = readRentals();
+/** A yes that was given is used up, before anything is written or asked for because of it. The file can be moved once, so it counts once. */
+function useApproval({ approval, run, limitUsd }) {
+  const used = inFolder(usedFolder()).includes(`${approval}.json`), ask = openAsks().find((a) => a.code === approval);
+  if (used) throw new Error('This request was used already. One yes is one computer: another one needs a new request, and the owner\'s yes to that.');
+  if (!ask) throw new Error('This request does not count any more: its run was stopped, or it asks for another amount now. Take the new request of the app, and ask the owner again.');
+  if (ask.run !== run) throw new Error(ask.run ? `This request is for the run ${ask.run} (--for).` : 'This request is for no run of the app: leave --for out.');
+  if (limitUsd > ask.limitUsd + 1e-9) throw new Error(`The request was for $${ask.limitUsd} at most, not for $${limitUsd}.`);
+  mkdirSync(usedFolder(), { recursive: true, mode: 0o700 });
+  renameSync(join(askedFolder(), `${approval}.json`), join(usedFolder(), `${approval}.json`));
+}
+const rent = (args) => { const given = readRent(args); locked(() => rentNow(given), 5000); };
+function rentNow({ readyBy, ...facts }) {
+  const { rentals, unsure } = readRentals();
   if (unsure) throw new Error('A record of an earlier rental cannot be read. Look in list-pods what is there before another one is rented.');
   if (rentals.length) throw new Error(`${rentals[0].id}, started ${rentals[0].startedAt}, is not known to be gone. Look for it in list-pods first; "forget" takes its record away.`);
   const { over, unsure: lost } = overRentals(facts.run), ran = over.find((o) => o.ran);
   if (lost) throw new Error('The word of an earlier rental cannot be read, so it is not known what is left of the amount.');
   // The amount in this request does not know of it yet.
   if (facts.run && ran) throw new Error(`${ran.id} has run for this one too, and that is not counted yet. Open the app and take the run up again: its new request names what is left.`);
-  const id = `charm-3d-${Array.from(randomBytes(6), (b) => (b % 36).toString(36)).join('')}`, token = newToken();
+  useApproval(facts);
+  const id = `charm-3d-${code(6)}`, token = newToken();
   mkdirSync(rentalsFolder(), { recursive: true, mode: 0o700 });
   writeFileSync(join(rentalsFolder(), `${id}.json`), JSON.stringify({ id, token, ...facts }, null, 2), { mode: 0o600, flag: 'wx' });
   console.log(`Kept on this computer as ${id}. At $${facts.pricePerHour} an hour, $${facts.limitUsd} last ${Math.floor((60 * facts.limitUsd) / facts.pricePerHour)} minutes. For create-pod, beside the image, the command, the graphics card and the data centers:`);
@@ -282,9 +355,9 @@ function rent(args) {
 function connect([pod, ...args]) {
   const url = podUrl(pod ?? ''), o = flags(args, ['--name', '--price']), open = readRentals().rentals.filter((r) => !r.url && (!o.name || r.id === o.name));
   if (open.length !== 1) throw new Error(open.length ? 'More than one rental waits for its Pod: say which with --name' : 'No rental waits for its Pod. "rent" comes first, before the Pod is created.');
-  const [{ file, id, pricePerHour, limitUsd, startedAt }] = open, price = o.price ? perHour(o.price) : pricePerHour;
+  const [{ file, id, pricePerHour, limitUsd, startedAt, unwanted }] = open, price = o.price ? perHour(o.price) : pricePerHour;
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), url, pricePerHour: price }, null, 2), { mode: 0o600 });
-  console.log(`${id} is connected. The app goes on by itself.`);
+  console.log(unwanted ? `${id} is connected, but its run was stopped meanwhile: nobody needs this computer any more, and it costs money. The app removes it as soon as it answers. Tell the owner. When the app is closed, have it deleted right now with delete-pod, then: node tools/image-to-3d.mjs forget ${id} --ran yes` : `${id} is connected. The app goes on by itself.`);
   if (price > pricePerHour) {
     console.log(`It costs $${price} an hour and not $${pricePerHour}: tell the owner. The amount stays the same, so it lasts shorter.`);
     // The Pod was created with the stop of the lower price. The record keeps that one: it is the last stop until it is changed there.
@@ -314,6 +387,11 @@ async function save(gateway, out, result) {
 const chosenGateway = () => (process.env.CHARM_I23D_URL ? { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN } : readRentals().rentals.find((r) => r.url) ?? {});
 
 async function main([command, ...args]) {
+  if (command === 'ask') {
+    const given = askRental(null, Number(flags(args, ['--limit']).limit));
+    if (!given) throw new Error('There is a rental that is not known to be gone, or a record that cannot be read: "rentals" shows it.');
+    return console.log(`${given}\nThis is the number of the request. Ask the owner first. After the yes: rent ... --approval ${given}`);
+  }
   if (command === 'rent') return rent(args);
   if (command === 'connect') return connect(args);
   if (command === 'forget') return forget(args);
@@ -348,7 +426,7 @@ async function main([command, ...args]) {
     const gateway = chosenGateway();
     return save(gateway, out, await fetchModel(gateway, id));
   }
-  throw new Error('Commands: rent, connect <pod id>, rentals, forget <rental>, make <picture> <model.glb> [options], fetch <job id> <model.glb>');
+  throw new Error('Commands: ask, rent, connect <pod id>, rentals, forget <rental>, make <picture> <model.glb> [options], fetch <job id> <model.glb>');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -32,7 +32,7 @@ import { designSubject } from '../printing/ownPrint';
 import { PrintOrder } from './PrintOrder';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
-import { EDITOR_NAME } from '../state/uiMode';
+import { allToolsWords, useJoined } from '../state/joined';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 
@@ -76,7 +76,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const results = useApp((s) => s.results);
   const meshes = useApp((s) => s.meshes);
   const current = useApp((s) => s.resultsProject === s.project);
-  const cat = usePrinting((s) => s.catalog);
+  const cat = usePrinting((s) => s.catalog), all = allToolsWords(useJoined());
   const catalogError = usePrinting((s) => s.catalogError);
   const exporting = usePrinting((s) => s.exporting);
   /** The file saved from this page, for the design as it was then. */
@@ -245,8 +245,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStep(false)} data-testid="simple-step">Save STEP</button>
                 </div>
                 <div className="more-row">
-                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the tab {EDITOR_NAME}. Your design stays the same.</span></span>
-                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open {EDITOR_NAME}</button>
+                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>{all.where} Your design stays the same.</span></span>
+                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">{all.open}</button>
                 </div>
               </details>
             )}
@@ -269,7 +269,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
                   {shapesOnly ? `Not in this file: your ${list(chosen)}.` : `Also in this file: ${list(chosen)}.`}{' '}
-                  <button type="button" className="link-btn" onClick={allTools}>Open {EDITOR_NAME}</button>
+                  <button type="button" className="link-btn" onClick={allTools}>{all.open}</button>
                 </p>
               )}
             </section>

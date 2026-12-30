@@ -62,7 +62,7 @@ export function recipeName(wanted: string, others: readonly Pick<Recipe, 'name'>
 }
 
 const size = (v: unknown): number | null => (typeof v === 'number' && inside(v, doughHelp.testMm) ? v : null);
-/** What was stored. A part that is damaged is left out; the rest stays. */
+/** What was stored. A part that is damaged is left out; the rest stays, also more than `recipesMax`: that is for new ones only, and Undo may bring one back beside them. */
 export function readDough(text: string | null): DoughState {
   let v: Record<string, unknown>;
   try {
@@ -75,7 +75,7 @@ export function readDough(text: string | null): DoughState {
   const recipes: Recipe[] = [];
   for (const x of Array.isArray(v.recipes) ? (v.recipes as unknown[]) : []) {
     const r = (typeof x === 'object' ? x : null) as Partial<Record<keyof Recipe, unknown>> | null;
-    if (typeof r?.id !== 'string' || !r.id || typeof r.name !== 'string' || !r.name.trim() || recipes.some((o) => o.id === r.id) || recipes.length >= doughHelp.recipesMax) continue;
+    if (typeof r?.id !== 'string' || !r.id || typeof r.name !== 'string' || !r.name.trim() || recipes.some((o) => o.id === r.id)) continue;
     recipes.push({ id: r.id, name: recipeName(r.name, recipes), beforeMm: size(r.beforeMm), afterMm: size(r.afterMm) });
   }
   return {
@@ -121,7 +121,7 @@ export const addRecipe = (name: string, sizes: Partial<Pick<Recipe, 'beforeMm' |
 export const editRecipe = (id: string, patch: Partial<Omit<Recipe, 'id'>>): boolean =>
   change((s) => ({ recipes: s.recipes.map((r) => (r.id === id ? { ...r, ...patch, ...(patch.name === undefined ? {} : { name: recipeName(patch.name, s.recipes.filter((o) => o.id !== id)) }) } : r)) }));
 
-/** Deletes a recipe. What comes back puts it where it was; null when it was not there. */
+/** Deletes a recipe. What comes back puts it where it was, also when a new one took the last place; null when it was not there. */
 export function deleteRecipe(id: string): (() => boolean) | null {
   const was = unsaved ? useDough.getState() : stored(), at = was.recipes.findIndex((r) => r.id === id), gone = was.recipes[at];
   if (!gone) return null;

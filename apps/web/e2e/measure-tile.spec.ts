@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+import { BoxGeometry, Mesh } from 'three';
+import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
+import { writeGlb } from '@charm-studio/io';
+import { toEdit } from './places';
+
+test('A new exact box in Edit', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('ready', { timeout: 60000 });
+  await toEdit(page);
+  await page.getByTestId('rb-box').press('Enter');
+  await page.getByTestId('tile-measure').click();
+  const desk = page.getByTestId('measure-desk');
+  await desk.getByText('Wall thickness').click();
+  await expect(desk).toContainText('Click a wall');
+  // The inspector opens and moves the canvas when the first part is added.
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => undefined))));
+  await page.waitForFunction(() => {
+    const v = window.__charmStudio!.viewport as unknown as {
+      screenPoint(p: number[]): number[];
+      renderer: { domElement: HTMLElement };
+      pick(e: {clientX:number;clientY:number}): unknown;
+    };
+    const r = v.renderer.domElement.getBoundingClientRect(), p = v.screenPoint([0, -10, 10]);
+    return !!v.pick({clientX:p[0]! + r.left,clientY:p[1]! + r.top});
+  });
+  const centre = await page.evaluate(() => {
+    const v = window.__charmStudio!.viewport as unknown as { screenPoint(p: number[]): number[]; renderer: { domElement: HTMLElement } };
+    const r = v.renderer.domElement.getBoundingClientRect(), p = v.screenPoint([0, -10, 10]);
+    return [p[0]! + r.left, p[1]! + r.top];
+  });
+  await page.mouse.click(centre[0]!, centre[1]!);
+  await expect(desk).toContainText('20 mm');
+  await desk.getByText('Show thin places').click();
+  await expect(desk).toContainText('No thin places found');
+  // In inches when they are chosen: the limit, and what is found.
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'in' }));
+  await desk.getByText('Wall thickness').click();
+  await expect(desk.getByRole('spinbutton')).toHaveValue('0.0315');
+  await desk.getByText('Show thin places').click();
+  await expect(desk).toContainText('≈ 0.787 in');
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'mm' }));
+  await page.keyboard.press('Escape');
+  await expect(desk).toHaveCount(0);
+});
+
+for (const theme of ['light', 'dark']) for (const width of [1440, 768]) {
+  test('Measure an opened wall ' + theme + ' ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 768 ? 1024 : 900 });
+    await page.addInitScript(t => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
+    await page.goto('/');
+    await expect(page.getByTestId('kernel-status')).toContainText('ready', { timeout: 60000 });
+    await toEdit(page);
+    const geometry = new BoxGeometry(40, 0.6, 36);
+    const format = theme === 'light' ? 'stl' : width === 1440 ? 'obj' : 'glb';
+    // OBJ is opened Y-up. Give it the same standing wall as the Z-up STL.
+    if (format === 'obj') geometry.rotateX(-Math.PI / 2);
+    const buffer = format === 'glb'
+      ? Buffer.from(writeGlb([{ positions: new Float32Array(geometry.getAttribute('position').array), indices: new Uint32Array(geometry.index!.array) }]))
+      : Buffer.from((format === 'obj' ? new OBJExporter() : new STLExporter()).parse(new Mesh(geometry)));
+    await page.getByTestId('open-input').setInputFiles({ name: 'Wall.' + format, mimeType: 'application/octet-stream', buffer });
+    await page.getByTestId('open-shapes').click();
+    const tile = page.getByTestId('tile-measure'), desk = page.getByTestId('measure-desk');
+    await expect(tile).toBeEnabled();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const snapshot = () => page.evaluate(() => {
+      const store = window.__charmStudio!.docStore! as unknown as { project: unknown; historyMark(): unknown };
+      return JSON.stringify([store.project, store.historyMark()]);
+    });
+    const before = await snapshot();
+    await tile.click();
+    await expect(desk).toContainText('Click the first');
+    const click = async (x: number) => {
+      const point = await page.evaluate(x => {
+        const v = window.__charmStudio!.viewport as unknown as { screenPoint(p: number[]): number[]; renderer: { domElement: HTMLElement } };
+        const r = v.renderer.domElement.getBoundingClientRect(), p = v.screenPoint([x, -0.3, 18]);
+        return [p[0]! + r.left, p[1]! + r.top];
+      }, x);
+      await page.mouse.click(point[0]!, point[1]!);
+    };
+    await click(-8);
+    await expect(desk).toContainText('next place');
+    await click(8);
+    await expect(desk).toContainText('Across');
+    await expect(desk).toContainText('16 mm');
+    await expect(page.getByTestId('measure-label')).toBeVisible();
+    await page.screenshot({ path: 'test-results/measure-distance-' + theme + '-' + width + '.png' });
+    await desk.getByText('Wall thickness').click();
+    await expect(desk).toContainText('Click a wall');
+    await click(0);
+    await expect(desk).toContainText('0.6 mm');
+    await desk.getByText('Show thin places').click();
+    await expect(desk).toContainText('Thinnest wall');
+    await page.screenshot({ path: 'test-results/measure-wall-' + theme + '-' + width + '.png' });
+    await desk.getByText('Look here').click();
+    await desk.getByRole('spinbutton').fill('0.4');
+    await desk.getByText('Show thin places').click();
+    await expect(desk).toContainText('No thin places found');
+    await page.keyboard.press('Escape');
+    await expect(desk).toHaveCount(0);
+    expect(await snapshot()).toBe(before);
+  });
+}

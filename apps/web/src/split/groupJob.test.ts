@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, ownersOf, packChoice, paletteOf,
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { makeDoll, type Doll } from '../../../../packages/mesh/test/doll';
 import { everyColour } from './everyColour';
-import { acrossObjects, Apart, byColour, groupObjects, ungroupObjects } from './groupJob';
+import { acrossObjects, Apart, asOne, byColour, groupObjects, scrapsTo, ungroupObjects, type GroupSizes } from './groupJob';
 import { knowRows, planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { shapeFigure } from './shapePlan';
 
@@ -20,7 +20,7 @@ beforeAll(async () => {
   items = planAt(plan, figure.natural).items;
   objects = items.map((i) => i.object);
 }, 240_000);
-const G = D.planGroup;
+const G: GroupSizes = D.planGroup;
 const owners = (list: readonly string[]): Int32Array => ownersOf(list.map((o) => (o ? unpackChoice(doll.mesh, o) : null)), doll.truth.length);
 const at = (name: string): number => { const i = items.findIndex((q) => q.name === name); if (i < 0) throw new Error(`${name}: ${items.map((q) => q.name).join()}`); return i; };
 const mm2 = (has: (t: number) => boolean): number => { let a = 0; for (let t = 0; t < doll.truth.length; t++) if (has(t)) a += triangleArea(doll.mesh.positions, doll.mesh.indices, t); return a; };
@@ -41,6 +41,19 @@ describe('parts made one', () => {
   });
   it('is not made of parts that do not touch, and says which', () => {
     try { groupObjects(doll.mesh, objects, [at('Left sleeve'), at('Right sleeve')], G); expect.unreachable(); } catch (e) { expect(e).toBeInstanceOf(Apart); expect((e as Apart).apart).toHaveLength(1); }
+  });
+  it('names what lies between them, which makes them one when it goes along', () => {
+    const its = [at('Left sleeve'), at('Right sleeve')], between = (list: number[], sizes = G): number[] => { try { groupObjects(doll.mesh, objects, list, sizes); return []; } catch (e) { return (e as Apart).between; } }, take = between(its);
+    expect(take.map((i) => items[i]!.name)).toEqual(['Arms']);
+    expect(groupObjects(doll.mesh, objects, [...its, ...take], G).mm2).toHaveLength(3);
+    // Never more than so many.
+    expect(between(its, { ...G, mostBetween: 0 })).toEqual([]);
+    // Two things that have to go along, each only once.
+    const far = [at('Hair'), at('Left sleeve'), at('Right sleeve')], more = between(far, { ...G, mostBetween: 5 });
+    expect(more.length).toBeGreaterThan(1);
+    expect(new Set(more).size).toBe(more.length);
+    expect(() => groupObjects(doll.mesh, objects, [...far, ...more], G)).not.toThrow();
+    expect(between(far, { ...G, mostBetween: 1 })).toEqual([]);
   });
   it('comes apart into exactly the parts from before', () => {
     const its = [at('Hair'), at('Face')], r = groupObjects(doll.mesh, objects, its, G), order = objects.map((_, i) => (its.includes(i) ? -1 - its.indexOf(i) : i));
@@ -150,9 +163,53 @@ describe('one part divided', () => {
       const now = owners(list);
       got.forEach((_g, i) => expect(mm2((t) => now[t] === k + i)).toBeGreaterThan(G.leastMm2 / 2));
     });
+    // What is smaller than a scrap goes with the part beside it and is told of, with no skin of any other part changed; what is in a face never does.
+    const its0 = [at('Hair'), at('Face')], one = groupObjects(doll.mesh, objects, its0, G), here = one.objects.filter(Boolean), q = here.indexOf(one.objects[one.at]!), all = byColour(every, had(here), q, { ...G, scrapMm2: 0 }), sizes = ((now) => all.items.map((_g, i) => mm2((t) => now[t] === q + i)))(owners(here.flatMap((o, i) => (i === q ? all.items.map((g) => g.object) : [o]))));
+    const least = Math.min(...sizes.filter((_v, i) => i < sizes.length - 1 && !/ eye$| eyebrow$|^Mouth$/.test(all.items[i]!.name))), less = byColour(every, had(here), q, { ...G, scrapMm2: least + 0.01 });
+    expect(less.items.length).toBeLessThan(all.items.length);
+    expect(less.stays.some((m) => m.why === 'small' && Math.abs(m.mm2 - least) < 0.5)).toBe(true);
+    if (less.items.length) othersStay(owners(here), owners(here.flatMap((o, i) => (i === q ? less.items.map((g) => g.object) : [o]))), (i) => (i > q ? i + less.items.length - 1 : i), [q], less.items.map((_g, i) => q + i));
     // The hair and the face made one have at least two colours again.
     const its = [at('Hair'), at('Face')], r = groupObjects(doll.mesh, objects, its, G), list = r.objects.filter(Boolean), k = list.indexOf(r.objects[r.at]!), { items: got } = byColour(every, had(list), k, G);
     expect(got.length).toBeGreaterThan(1);
     othersStay(owners(list), owners(list.flatMap((o, i) => (i === k ? got.map((g) => g.object) : [o]))), (i) => (i > k ? i + got.length - 1 : i), [k], got.map((_g, i) => k + i));
   });
+});
+
+/** A flat sheet of squares of 1 mm with a part drawn on each: a letter for each square, `.` for none. */
+function sheet(rows: readonly string[]): { mesh: Doll['mesh']; objects: string[]; names: string[] } {
+  const w = rows[0]!.length, h = rows.length, positions: number[] = [], indices: number[] = [], on: string[] = [];
+  for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) positions.push(x, y, 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = y * (w + 1) + x, b = a + 1, c = a + w + 1, d = c + 1; indices.push(a, b, d, a, d, c); on.push(rows[y]![x]!, rows[y]![x]!); }
+  const mesh = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), source: Int32Array.from(on, (_, t) => t) } as unknown as Doll['mesh'], names = [...new Set(on)].filter((n) => n !== '.').sort();
+  return { mesh, names, objects: names.map((n) => packChoice(mesh, Uint8Array.from(on, (o) => (o === n ? 1 : 0)))) };
+}
+it('offers the one part that joins four, though three smaller ones would join them one by one', () => {
+  // A, B, C and D are chosen. P, Q and R are the shortest way from A to each of the others; X touches all four.
+  const { mesh, objects: list, names } = sheet([
+    'XXXXXXXXXXXXXXXXXXXXXX',
+    'BBBBB..CCCCC..DDDDD.XX',
+    'BBBBB..CCCCC..DDDDD.XX',
+    'PP.....QQ.....RR....XX',
+    'AAAAAAAAAAAAAAAAAAAAAA',
+    'AAAAAAAAAAAAAAAAAAAAAA',
+  ]), between = (ids: string, mostBetween = 2): string => { try { groupObjects(mesh, list, [...ids].map((c) => names.indexOf(c)), { ...G, touchMm: 1, mostBetween }); return 'one'; } catch (e) { if (!(e instanceof Apart)) throw e; return e.between.map((k) => names[k]).join(''); } };
+  expect(between('ABCD')).toBe('X');
+  // For two of them the smaller one between is enough, for three the two smaller ones are more than the one.
+  expect(between('AB')).toBe('P');
+  expect(between('ABC')).toBe('X');
+  expect(between('ABCD', 0)).toBe('');
+  expect(between('ABCDX')).toBe('one');
+});
+it('keeps scraps that lie side by side together', () => {
+  const touch = (o: Record<number, Record<number, number>>): Map<number, Map<number, number>> => new Map(Object.entries(o).map(([k, m]) => [+k, new Map(Object.entries(m).map(([j, mm]) => [+j, mm]))]));
+  // 0 is the part itself, 1 another one; the smaller scrap 2 touches only 3, which lies mostly on 1.
+  expect([...scrapsTo([2, 3], touch({ 2: { 3: 4 }, 3: { 2: 4, 1: 9, 0: 2 } }), 0)].sort()).toEqual([[2, 1], [3, 1]]);
+  // Two that touch each other the most go where one of them touches a part the furthest; a chain follows its end; one that touches nothing goes to the part itself.
+  expect([...scrapsTo([2, 3], touch({ 2: { 3: 9, 0: 1 }, 3: { 2: 9, 1: 2 } }), 0)].sort()).toEqual([[2, 1], [3, 1]]);
+  expect([...scrapsTo([2, 3, 4, 5], touch({ 2: { 3: 1 }, 3: { 2: 1, 4: 2 }, 4: { 3: 2, 1: 5 } }), 0)].sort()).toEqual([[2, 1], [3, 1], [4, 1], [5, 0]]);
+});
+it('tells spots of one colour that stay on for one reason in one line', () => {
+  const small = { on: 2, why: 'small' as const, rgb: [172, 122, 92] as Rgb, mm2: 1, sizeMm: 1.5, pieces: [4] }, other = { ...small, why: 'thin' as const, pieces: [9] };
+  expect(asOne([small, other, { ...small, mm2: 2, sizeMm: 2.5, pieces: [4, 7] }])).toEqual([{ ...small, mm2: 3, sizeMm: 2.5, pieces: [4, 7] }, other]);
 });

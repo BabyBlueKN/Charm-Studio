@@ -25,6 +25,7 @@ import { boundsOf } from '../state/app';
 import { handPlaced } from '../state/placement';
 import { COOKIE_TOOL } from './cookieContract';
 import { setSelection } from '../state/actions';
+import { useJoined } from '../state/joined';
 import { EDITOR_NAME } from '../state/uiMode';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
@@ -226,10 +227,10 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
     finally { worker?.dispose(); if (active.current === abort || !active.current) { active.current = null; setBusy(false); setSharing(false); } }
   }
   const sees = split ? splitName : (id ? node?.name : selection.map(key => project.nodes[key]?.name).filter(Boolean).join(', '));
-  const shownView = workspace === 'splitter' ? '3D' : view === 'split' ? 'split' : view.toUpperCase();
+  const joined = useJoined(), shownView = workspace === 'splitter' ? '3D' : view === 'split' ? 'split' : view.toUpperCase();
   if (!connection.available) return <div className="chat-start">{checking ? 'Checking this computer...' : <StartHelper />}</div>;
   return <>
-    <p className="hint">Sees: {sees || (workspace === 'cookie' ? 'Cookie Cutter' : EDITOR_NAME)}, {shownView} view</p>
+    <p className="hint">Sees: {sees || (workspace === 'cookie' ? (joined ? 'the cookie' : 'Cookie Cutter') : EDITOR_NAME)}, {shownView} view</p>
     {pieces && <p className="hint">{pieces.pieces.length} {pieces.pieces.length === 1 ? 'piece' : 'pieces'}
       {pieces.designSize && ' · ' + pieces.designSize.join(' × ') + ' mm'} · {pieces.pieces.filter(p => p.selected).length} selected</p>}
     {connection.chat && <>

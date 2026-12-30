@@ -24,3 +24,5 @@ New tests with made-up bodies: a ball with a wavy hairline, an ear and a thin ne
 A tail that comes back beside the body under a nub: locked in along the usual ways, free a little aside, and still locked in where it reaches further under or has pegs along the way of the cut; loose pegs along the way aside, and not where an upright wall stands against it.
 
 On real figures the sheets of the earlier numbers are the same to the last bit as before this change. Two real figures cut again after the join, with every setting of the app, came out the same to the last bit. Not sliced and not printed.
+
+With the ways aside: partsCheck (34), pegs (31), worker.pull and recipe (60) passed. Three real figures cut again came out the same to the last bit; on one of them the hair, held along the way of its cut before, now comes off 6 degrees aside after 3 cuts instead of 6, and goes on with one and with two loose pegs along that way. The joining of main after that changed none of the geometry these cuts use.
