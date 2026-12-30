@@ -31,6 +31,7 @@ export const AREAS = {
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
   splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
+  splitKept: { files: [/split\/(OpenModel|savedPlan|recipe)/, /persistence\/src\/models/], specs: ['keep-safe'] },
   splitTools: { files: [/split\/(Free|free|Shift|shift|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'shift', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|EyeSection|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room|ballEye)/i], specs: ['join-sliders', 'magnets', 'ball-eyes', 'fit-test'] },
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
