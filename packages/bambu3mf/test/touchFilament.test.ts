@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
-import { buildFigureProject, mayTouch, type FigureInput, type FigurePart } from '../src';
+import { buildFigureProject, mayTouch, touchTypeOf, type FigureInput, type FigurePart } from '../src';
 
 const of = (name: string, k = 0) => { const f = cat.filaments.find((x) => x.name === name)!; return slotFor(f, f.colours[k]!); };
 const white = of('Bambu PLA Basic'), red = of('Bambu PLA Basic', 3), petg = of('Bambu PETG HF'), filaments = [white, red, petg];
@@ -36,6 +36,19 @@ describe('support whose contact is of another material', () => {
       support_interface_top_layers: '3', support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0', enable_support: '1',
     });
     expect((all['filament_type'] as string[])).toEqual(['PLA', 'PLA', 'PETG']);
+  });
+  it('takes what is made to come off, only on a printer with a nozzle for each filament, and with nothing left between', () => {
+    expect([mayTouch('PLA-S', ['PLA', 'PLA-CF']), mayTouch('PVA', ['PLA']), mayTouch('PLA-S', ['PETG']), mayTouch('PLA-S', ['PLA', 'PLA-S']), mayTouch('PLA', ['PLA-S']), mayTouch('PVA', [])]).toEqual([true, true, false, false, false, false]);
+    const letsGo = of('Bambu Support For PLA'), pva = of('Bambu PVA');
+    expect([touchTypeOf(letsGo), touchTypeOf(pva), touchTypeOf(white), touchTypeOf(petg)]).toEqual(['PLA-S', 'PVA', 'PLA', 'PETG']);
+    for (const f of [letsGo, pva]) {
+      const { all, gaps, r } = make([block('Body', 30, 1, { paint: two })], { printerId: 'N10', filaments: [white, red, f], touch: 3 });
+      expect(r).toMatchObject({ touch: 3, plates: [[1, 2, 3]] });
+      expect(all).toMatchObject({ support_interface_filament: '3', support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3', enable_support: '1' });
+      // The gap of the profile is not put back for any part.
+      expect(gaps.every((g) => g === 0)).toBe(true);
+      for (const printerId of ['N2S', 'N6']) expect(buildFigureProject({ title: 'F', catalog: cat, presets: bambuPresets, printerId, filaments: [white, red, f], parts: [block('Body', 30)], touch: 3 })).toMatchObject({ ok: false, issues: [{ message: expect.stringContaining('only for a printer with a nozzle for each filament') as string }] });
+    }
   });
   it('refuses a contact that would stick', () => {
     for (const more of [{ touch: 2 }, { touch: 3, filaments: [petg, red, petg] }, { touch: 9 }]) expect(buildFigureProject({ title: 'F', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Body', 30)], ...more })).toMatchObject({ ok: false, issues: [{ message: expect.stringContaining('would stick') as string }] });

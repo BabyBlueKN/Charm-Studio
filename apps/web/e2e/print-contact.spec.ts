@@ -17,11 +17,11 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 
-/** A table on one leg, 40 by 30 by 20 mm, in one colour. */
-function table(): string {
-  const x = [0, 15, 25, 40], z = [0, 14, 20], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (3 * i + k) + Number(back);
+/** A table on one leg, 40 by 30 by 20 mm, in one colour. `both`: with a second top below, so that something hangs whichever way it lies. */
+function table(both = false): string {
+  const x = [0, 15, 25, 40], z = both ? [0, 6, 14, 20] : [0, 14, 20], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (z.length * i + k) + Number(back);
   for (const u of x) for (const w of z) for (const y of [0, 30]) lines.push(`v ${u} ${w} ${-y} 0.95 0.95 0.95`);
-  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells = [[1, 0], [0, 1], [1, 1], [2, 1]] as const, has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
+  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells: readonly (readonly [number, number])[] = both ? [[0, 0], [1, 0], [2, 0], [1, 1], [0, 2], [1, 2], [2, 2]] : [[1, 0], [0, 1], [1, 1], [2, 1]], has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
   for (const [i, k] of cells) {
     const f = [at(i, k, false), at(i + 1, k, false), at(i + 1, k + 1, false), at(i, k + 1, false)] as const, b = f.map((v) => v + 1);
     quad(...f); quad(b[3]!, b[2]!, b[1]!, b[0]!);
@@ -32,14 +32,14 @@ function table(): string {
   }
   return lines.join('\n');
 }
-async function open(page: Page, rolls: readonly string[]) {
+async function open(page: Page, rolls: readonly string[], both = false) {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
   await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-row')).toHaveCount(rolls.length);
   await toSplit(page);
-  await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(table()) });
+  await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(table(both)) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await id(page, 'model-height').fill('20');
@@ -58,7 +58,7 @@ async function saved(page: Page) {
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
   return { all: JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string | string[]>, parts: strFromU8(z['Metadata/model_settings.config']!) };
 }
-const WHITE = 'Bambu Lab,PLA Basic,PLA,Jade White,1,1000,900', PETG = 'Bambu Lab,PETG HF,PETG,Black,1,1000,900';
+const WHITE = 'Bambu Lab,PLA Basic,PLA,Jade White,1,1000,900', PETG = 'Bambu Lab,PETG HF,PETG,Black,1,1000,900', LETS_GO = 'Bambu Lab,Support For PLA,PLA,White,1,500,500';
 
 test('a roll of PETG at home can be the contact of the support: in the lists, in the file, and gone again', async ({ page }) => {
   test.setTimeout(400_000);
@@ -137,10 +137,50 @@ test('sliced figures go when the contact is switched on or off, layers that foll
   expect(Number(all['support_top_z_distance'])).toBeGreaterThan(0);
 });
 
+test('on an H3C: support for PLA for the layers a part lies on, offered beside a part that no side helps, and in the file', async ({ page }) => {
+  test.setTimeout(400_000);
+  await open(page, [WHITE, PETG, LETS_GO], true);
+  const pick = id(page, 'print-contact'), names = () => pick.locator('option').allTextContents();
+  expect(await names()).toEqual(['Same as the part', 'PETG HF, Black']);
+  await id(page, 'print-printer').first().selectOption('N10');
+  await laid(page);
+  await expect.poll(names).toEqual(['Same as the part', 'Support For PLA, White']);
+  // Without support it is offered where the part says what is wrong, and one press sets both.
+  await id(page, 'print-support').selectOption('none');
+  await laid(page);
+  await id(page, 'pose-all').click();
+  const hold = id(page, 'pose-contact');
+  await expect(hold).toHaveText('Hold it with Support For PLA', { timeout: 90_000 });
+  await hold.click();
+  await expect(id(page, 'print-support')).toHaveValue('studio');
+  await expect(pick.locator('option:checked')).toHaveText('Support For PLA, White');
+  await laid(page);
+  await expect(id(page, 'print-contact-note')).toContainText('It has a nozzle of its own, so nothing is flushed.', { timeout: 90_000 });
+  await expect(id(page, 'pose-part').first()).toContainText('On contact layers');
+  await expect(hold).toHaveCount(0);
+  if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await id(page, 'pose').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/contact-h3c-pose.png` }); await pick.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/contact-h3c.png` }); }
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await saved(page)).all).toMatchObject({ printer_settings_id: 'Bambu Lab H3C 0.4 nozzle', filament_type: ['PLA', 'PLA'], support_interface_filament: '2', support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3' });
+  // It does not go along to a printer whose filaments share a nozzle.
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await expect(pick).toHaveValue('');
+  const a1 = (await saved(page)).all;
+  expect(a1['filament_type']).toEqual(['PLA']);
+  expect(Number(a1['support_top_z_distance'])).toBeGreaterThan(0);
+});
+
 test('without such a roll it is not offered', async ({ page }) => {
   test.setTimeout(200_000);
   await open(page, [WHITE]);
   await expect(id(page, 'support-more')).toBeVisible();
+  await expect(id(page, 'print-contact')).toHaveCount(0);
+  await expect(id(page, 'print-contact-missing')).toHaveCount(0);
+  // A printer with a nozzle for each filament could use one that is made to come off.
+  await id(page, 'print-printer').first().selectOption('N10');
+  await expect(id(page, 'print-contact-missing')).toHaveText('For a clean face on support: a roll of Bambu Support for PLA. None is in your inventory.');
   await expect(id(page, 'print-contact')).toHaveCount(0);
 });
 

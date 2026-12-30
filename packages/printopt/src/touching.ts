@@ -4,15 +4,26 @@
  */
 import { touchFilamentDefaults } from '@charm-studio/defaults';
 
+const LETS_GO: Readonly<Record<string, readonly string[]>> = touchFilamentDefaults.letsGo;
+/** The type of a filament for all that is asked here. Support material for PLA is PLA by its own type, so it is known by its name. */
+export const touchTypeOf = (f: { type: string; name: string }): string => (f.type === 'PLA' && /\bsupport\b/i.test(f.name) ? 'PLA-S' : f.type);
+/** Made to come off, so that nothing has to be left between it and the part. */
+export const letsGo = (type: string): boolean => type in LETS_GO;
 /** The material a type is made of: PLA-CF is PLA. Null: none of those that are known to part from each other. */
 export function materialOf(type: string): string | null {
   const known = touchFilamentDefaults.pairs.flat();
-  return known.find((m) => type === m || type.startsWith(`${m}-`)) ?? null;
+  return letsGo(type) ? type : known.find((m) => type === m || type.startsWith(`${m}-`)) ?? null;
 }
 /** Whether a filament comes off all of these again. Only a plain one: what is filled with fibres has no place there. */
 export function mayTouch(touch: string, parts: readonly string[]): boolean {
+  if (letsGo(touch)) return parts.length > 0 && parts.every((p) => LETS_GO[touch]!.includes(materialOf(p) ?? ''));
   return touchFilamentDefaults.pairs.flat().includes(touch as never) && parts.length > 0 && parts.every((p) => { const m = materialOf(p); return m !== null && touchFilamentDefaults.pairs.some((pair) => (pair as readonly string[]).includes(m) && (pair as readonly string[]).includes(touch) && m !== touch); });
 }
+/**
+ * Whether it is offered for the layers these parts lie on. `ownNozzles`: each filament has a nozzle of its own: there it is what is made to come off. With one nozzle for all, or a second one for a roll
+ * outside, it is the other of two materials that hardly stick to each other.
+ */
+export const offersTouch = (touch: string, parts: readonly string[], ownNozzles: boolean): boolean => letsGo(touch) === ownNozzles && mayTouch(touch, parts);
 /** Whether these filaments are of materials that must not get into each other. */
 export const mixes = (types: readonly string[]): boolean => new Set(types.map((t) => materialOf(t) ?? t)).size > 1;
 
