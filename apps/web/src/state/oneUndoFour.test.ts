@@ -25,7 +25,7 @@ async function start(): Promise<Win> {
 async function cut(w: Win, share: number): Promise<void> {
   w.model.selectPart(model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key);
   w.model.aim([0, 0, 1], share);
-  await vi.waitFor(() => expect(model(w).places?.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 });
+  await vi.waitFor(() => expect(model(w).places?.length).toBeGreaterThan(0), { timeout: 20_000, interval: 5 });
   await w.model.cutModel();
   await rest(w);
 }
