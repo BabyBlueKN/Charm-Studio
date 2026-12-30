@@ -36,13 +36,13 @@ import { looksOf } from './looks';
 import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { SupportStage } from './SupportStage';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, stay, turnAway, turnPart, undoArrange, useSheet } from './sheet';
+import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, SHEET, stay, turnAway, turnPart, undoArrange, useSheet } from './sheet';
 import { clashWords } from './clashWords';
 import { drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
 
 /** What waits in the Inventory after saving belongs to this. */
-const SUBJECT = 'several files', FILE = 'Several files.3mf';
+const SUBJECT = SHEET, FILE = 'Several files.3mf';
 
 export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | null; failed: boolean; /** Where one came from. */ back: string }) {
   const sheet = useSheet(), printer = useSplitPrinter((s) => s.id), owned = useOwned((o) => o.list);
