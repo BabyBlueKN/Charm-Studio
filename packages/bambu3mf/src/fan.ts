@@ -5,11 +5,14 @@
  * How large things are: `fanDefaults`. NOTHING HERE HAS BEEN PRINTED.
  */
 import { boundsOf } from './hold';
+import { RedArea } from './redArea';
 import type { Mesh } from './writer';
 
 export interface FanRules {
   /** The layer height, for the empty layer; the room to walls beside it. */
   gapMm: number; besideMm: number;
+  /** Below what was painted against support nothing stands, nor nearer to it than this seen from above. More than half a wall and the steps in which places are asked for. */
+  redMm: number;
   cellMm: number; hangDeg: number; fromMm: number; leastMm2: number;
   /** The walls: ribs (one line), and the stem (two lines). Between ribs the part bridges `everyMm`. */
   ribMm: number; stemMm: number; everyMm: number;
@@ -63,10 +66,12 @@ interface Tree { walls: Wall[]; mm3: number; x: number; y: number }
 
 export class Field {
   readonly lowest: Float32Array; readonly hangs: Uint8Array;
+  /** Where nothing may stand; null where nothing is painted. */
+  readonly red: RedArea | null;
   /** What `room` said, -1 where it was not asked. */
   private readonly rooms: Float32Array;
   readonly x0: number; readonly y0: number; readonly nx: number; readonly ny: number;
-  constructor(p: Float64Array, { indices: t }: Pick<Mesh, 'indices'>, wanted: (q: number) => boolean, private readonly r: FanRules, private readonly gap: number) {
+  constructor(p: Float64Array, { indices: t }: Pick<Mesh, 'indices'>, wanted: (q: number) => boolean, private readonly r: FanRules, private readonly gap: number, red?: (q: number) => boolean) {
     const { lo, hi } = boundsOf([{ positions: p }]), c = r.cellMm;
     this.x0 = lo[0]! - 2 * c; this.y0 = lo[1]! - 2 * c;
     this.nx = Math.ceil((hi[0]! - this.x0) / c) + 3; this.ny = Math.ceil((hi[1]! - this.y0) / c) + 3;
@@ -80,6 +85,9 @@ export class Field {
       const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep && wanted(q);
       this.over(p, a, b, d, (k, h) => { const z = h - base; if (z < this.lowest[k]! - 1e-6) { this.lowest[k] = z; this.hangs[k] = Number(hang && z > r.fromMm); } });
     }
+    // Where the part is seen at all within a step, the highest of it: a stroke in a narrow gap counts as seen.
+    const seen = (x: number, y: number): number => { const i = Math.round((x - this.x0) / c), j = Math.round((y - this.y0) / c); let z = -Infinity; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) z = Math.max(z, this.lowest[(j + b) * this.nx + i + a] ?? Infinity); return z + base; };
+    this.red = red ? new RedArea({ positions: p, indices: t }, red, seen) : null;
   }
   /** Calls for each cell that a triangle covers seen from above, with its height there. */
   over(p: Float64Array, a: number, b: number, d: number, each: (k: number, z: number) => void): void {
@@ -90,7 +98,7 @@ export class Field {
       if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) each(j * this.nx + i, az + u * uz + v * vz);
     }
   }
-  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib, which comes out a little wider than drawn. */
+  /** How high a wall may reach at a point: the empty layer below the part, not at all (below 0) under what was painted against support, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib, which comes out a little wider than drawn. */
   room(x: number, y: number): number {
     const c = this.r.cellMm, i = Math.round((x - this.x0) / c), j = Math.round((y - this.y0) / c), inside = i >= 0 && j >= 0 && i < this.nx && j < this.ny, known = inside ? this.rooms[j * this.nx + i]! : -1;
     if (known !== -1) return known;
@@ -99,12 +107,14 @@ export class Field {
     return z;
   }
   private roomAt(i: number, j: number): number {
+    if (this.red?.near(this.x0 + i * this.r.cellMm, this.y0 + j * this.r.cellMm, this.r.redMm)) return -2;
     const c = this.r.cellMm, n = Math.ceil(this.r.besideMm / c), slope = Math.tan((this.r.hangDeg * Math.PI) / 180);
     let z = Infinity;
     for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
       const u = i + a, v = j + b, far = c * Math.hypot(a, b);
       if (u < 0 || v < 0 || u >= this.nx || v >= this.ny || far > this.r.besideMm + 1e-9) continue;
-      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * Math.max(0, far - this.r.ribMm / 2 - 0.1));
+      const low = this.lowest[v * this.nx + u]!;
+      z = Math.min(z, low + slope * Math.max(0, far - this.r.ribMm / 2 - 0.1));
     }
     return z - this.gap;
   }
@@ -235,12 +245,19 @@ function treesFor(f: Field, runs: readonly Run[], r: FanRules): Tree[] {
   for (let nx = least(x1 - x0); nx <= least(x1 - x0) + 2; nx++) for (let ny = least(y1 - y0); ny <= least(y1 - y0) + 2; ny++) {
     const trees: Tree[] = [];
     let missing = 0;
+    // With red in the way of one stem the ribs on its two sides get one each.
+    const add = (mine: readonly Run[], deep: number): void => {
+      const t = bestTree(f, mine, r), long = mine.reduce((s, q) => s + q.to - q.from + 1, 0);
+      if (t) return void trees.push(t);
+      if (!f.red || !deep || !mine.length) return void (missing += long);
+      const x = [Math.min(...mine.map((q) => q.from)), Math.max(...mine.map((q) => q.to))] as const, y = [Math.min(...mine.map((q) => q.y)), Math.max(...mine.map((q) => q.y))] as const, wide = x[1] - x[0] > y[1] - y[0], at = wide ? (x[0] + x[1]) / 2 : (y[0] + y[1]) / 2;
+      if ((wide ? x[1] - x[0] : y[1] - y[0]) < 1) return void (missing += long);
+      for (const low of [true, false]) add(mine.flatMap((q) => (wide ? (low ? q.from < at : q.to > at) ? [low ? { ...q, to: Math.min(q.to, at) } : { ...q, from: Math.max(q.from, at) }] : [] : q.y < at === low ? [q] : [])), deep - 1);
+    };
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx, c = y0 + ((y1 - y0) * j) / ny - 1e-6, d = y0 + ((y1 - y0) * (j + 1)) / ny - (j + 1 < ny ? 1e-6 : -1e-6);
       const mine = runs.flatMap((q) => (q.y >= c && q.y < d && q.to > a && q.from < b && Math.min(q.to, b) - Math.max(q.from, a) >= Math.min(0.5, q.to - q.from) ? [{ y: q.y, from: Math.max(q.from, a), to: Math.min(q.to, b) }] : []));
-      if (!mine.length) continue;
-      const t = bestTree(f, mine, r);
-      if (t) trees.push(t); else missing += mine.reduce((s, q) => s + q.to - q.from + 1, 0);
+      if (mine.length) add(mine, 3);
     }
     // What stays without a rib costs more than any wall.
     const sum = trees.reduce((s, t) => s + t.mm3 + r.eachMm3, 0) + 1000 * missing;
@@ -275,11 +292,11 @@ export function fanCost(f: Pick<Fan, 'mm3' | 'hangMm2' | 'footMm2'>, gramsPerCm3
   return { grams: cm3 * gramsPerCm3, minutes: cm3 * r.minPerCm3, footMm2: f.footMm2, slicer: { grams: tree * gramsPerCm3, minutes: tree * r.tree.minPerCm3, footMm2: r.tree.footMm2 } };
 }
 
-/** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. */
-export function fanFor(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, r: FanRules): Fan | null {
+/** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. `red`: the triangles that nothing may stand below. */
+export function fanFor(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, r: FanRules, red?: (q: number) => boolean): Fan | null {
   let best: Fan | null = null;
   for (const deg of wish.pullDeg === undefined ? [0, 45, 90, 135] : [wish.pullDeg]) {
-    const made = fanAlong(part, hidden, wish, deg, r);
+    const made = fanAlong(part, hidden, wish, deg, r, red);
     if (made && (!best || made.heldMm2 > 1.05 * best.heldMm2 || (made.heldMm2 > 0.95 * best.heldMm2 && made.mm3 < best.mm3))) best = made;
   }
   return best && best.heldMm2 >= r.leastHeld * best.hangMm2 ? best : null;
@@ -303,10 +320,10 @@ function reached(f: Field, p: Float64Array, t: ArrayLike<number>, hidden: ArrayL
   }
   return { held, leftMm2 };
 }
-function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: number, r: FanRules): Fan | null {
+function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: number, r: FanRules, red?: (q: number) => boolean): Fan | null {
   const cos = Math.cos((deg * Math.PI) / 180), sin = Math.sin((deg * Math.PI) / 180), src = part.positions, p = new Float64Array(src.length);
   for (let i = 0; i < p.length; i += 3) { p[i] = cos * src[i]! + sin * src[i + 1]!; p[i + 1] = cos * src[i + 1]! - sin * src[i]!; p[i + 2] = src[i + 2]!; }
-  const gap = wish.gapMm ?? r.gapMm, c = r.cellMm, f = new Field(p, part, (q) => !!hidden[q], r, gap), low = boundsOf([part]).lo[2]!;
+  const gap = wish.gapMm ?? r.gapMm, c = r.cellMm, f = new Field(p, part, (q) => !!hidden[q], r, gap, red), low = boundsOf([part]).lo[2]!;
   const spots = f.spots().filter((s) => s.length * c * c >= r.leastMm2);
   if (!spots.length) return null;
   const runs = spots.map((s) => runsOf(f, s, r));

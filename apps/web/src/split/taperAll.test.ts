@@ -16,7 +16,7 @@ vi.stubGlobal('Worker', class { of: string; constructor(url: URL) { this.of = St
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { jointKey, lockPart, modelLibrary, openKeptModel, quiet, redoModel, setAllJoints, setPegJoint, taperAllJoints, undoModel, useModel } = await import('./model');
+const { chooseJoints, jointKey, lockPart, modelLibrary, openKeptModel, quiet, redoModel, setAllJoints, setPegJoint, taperAllJoints, undoModel, useModel } = await import('./model');
 const { pegsAfter, sameNames, taperKind, taperWords, tookOffWords } = await import('./taperAll');
 const model = useModel.getState;
 
@@ -125,6 +125,17 @@ it('takes pins and holes for loose pegs off again, with one Undo for all, and sa
   const now = model().past.length;
   await taperAllJoints();
   expect([run.said, model().past.length]).toEqual([tookOffWords(0), now]);
+  // Magnets stay, unless Magnet was one of the kinds to choose from.
+  const magnet = { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 2 } } as const;
+  chooseJoints({ [key]: magnet });
+  await quiet();
+  await taperAllJoints();
+  expect(model().pegs.joints).toEqual({ [key]: magnet });
+  await taperAllJoints(true);
+  expect([run.said, model().pegs.joints ?? {}, await joints()]).toEqual([tookOffWords(1), {}, ['plain', 'plain']]);
+  undoModel();
+  expect(model().pegs.joints).toEqual({ [key]: magnet });
+  await quiet();
   // With a locked part it is about the joints, not the size.
   await open(plain);
   await lockPart(model().now.parts[0]!.key, true);

@@ -69,8 +69,8 @@ export interface PartInput {
   kind?: string;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
-  /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %: only the estimate asks. */
-  fills?: { mm3: number; over: number };
+  /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %. `to`: how full it is here, where that does not come from its density. `turnMm`: it is filled with round walls, so wide in the middle (radius); those take longer. Only the estimate asks. */
+  fills?: { mm3: number; over: number; to?: number; turnMm?: number };
   /** A part of its own that shares the object with others of its colour, not something printed with a part: only the estimate asks. */
   own?: true;
 }
@@ -99,6 +99,8 @@ export interface ProjectInput {
   /** Bambu Studio version the file claims compatibility with, e.g. "02.09.02.65". */
   bambuVersion: string;
   title?: string;
+  /** What to know about it, shown with the project. */
+  note?: string;
 }
 
 const NS =
@@ -219,6 +221,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
       meta('Application', app) +
       meta('BambuStudio:3mfVersion', '1') +
       meta('CreationDate', today) +
+      (p.note ? meta('Description', p.note) : '') +
       meta('Designer', 'Charm Studio') +
       meta('ModificationDate', today) +
       meta('Title', p.title ?? '') +

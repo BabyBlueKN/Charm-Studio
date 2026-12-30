@@ -104,6 +104,17 @@ describe('a figure with a filling that changes', () => {
     expect(helpers.every((h) => h.filament === undefined)).toBe(true);
     expect(text).not.toContain('NaN');
   });
+  it('changes time and weight only for the sparse layers in a height range', () => {
+    const sum = (fill_range?: string) => made([{ ...part('A', fill_range ? { fill_range } : undefined), ...turned([[18, 0], [18, 6]]) }],
+      { own: { layer_height: '0.2', bottom_shell_layers: '5', top_shell_layers: '5' } }).sum!;
+    const base = sum();
+    expect(sum('0-1:100%')).toEqual(base);
+    expect(sum('5-6:0%')).toEqual(base);
+    const middle = sum('1-2:100%'), mixed = sum('0-2:100%');
+    expect(middle.grams).toBeGreaterThan(base.grams);
+    expect(mixed.grams).toBeCloseTo(middle.grams, 5);
+    expect(mixed.seconds).toBeCloseTo(middle.seconds, 5);
+  });
   it('weighs more the stronger it is, and a place by hand counts as it says', () => {
     const g = (own?: FigurePart['own']): number => made([part('One', own)]).sum!.grams, [light, even, normal, strong] = [g({ fill_places: 'light' }), g(), g({ fill_places: 'normal' }), g({ fill_places: 'strong' })];
     expect(light).toBeLessThan(even);

@@ -10,12 +10,13 @@
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
-import { holdDefaults, lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
+import { firstLayerOf, ownSupportOf } from './lookDrawn';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
-/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
-export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
+/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. Against how it was drawn (`lookDrawn.ts`): `joined`, `stuck-foot`: parts, or a part and our support, are one in the first layer. `loose`: a brim that does not touch a small foot. `low-support`, `fused`: our support ends too low, or is one with its part. */
+export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring' | 'joined' | 'stuck-foot' | 'loose' | 'low-support' | 'fused';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -31,6 +32,9 @@ export interface Fault {
   places: Place[];
   /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`, `perch`: the smallest), s for a layer (`hot`). */
   much: number;
+  /** `joined` and those after it: the names of the other parts it is so with. And whether a brim joins them. */
+  others?: string[];
+  ring?: true;
   /** `falls`, `wobbles`: thin and tall, rather than on a small foot; and a brim would hold it, by our estimate. */
   thin?: boolean;
   /** `air`, `perch`: whole pieces of it begin like that, and on a small part. */
@@ -50,6 +54,8 @@ export interface LookPart {
   hidden?: Uint8Array;
   /** It was given a brim this wide, and nothing else holds it. */
   ringMm?: number;
+  /** Support of our own that is in the file with it, and its joined foot. */
+  own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number] };
 }
 export interface Looked {
   faults: Fault[];
@@ -306,6 +312,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));
   out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
+  out.push(...firstLayerOf(p, parts, who, called, lookDrawnDefaults), ...ownSupportOf(p, parts, lookDrawnDefaults));
   return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
 }
 

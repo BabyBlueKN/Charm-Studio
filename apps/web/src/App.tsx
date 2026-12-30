@@ -4,7 +4,7 @@ import { commands } from '@charm-studio/document';
 import { docStore, kernel, storage, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leavePage, startUp, wouldLose } from './state/startUp';
+import { hidePage, leavePage, startUp, wouldLose } from './state/startUp';
 import { startSharing } from './state/sharedDesigns';
 import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
 import { isCookieTab, useJoined } from './state/joined';
@@ -15,6 +15,7 @@ import { EditorStart, SplitStart } from './ui/EditorStart';
 import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
+import { RuleTestDialog } from './print/RuleTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { InventoryTab } from './inventory/InventoryTab';
@@ -56,7 +57,8 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone, ToPhone, usePhone } from './phone/Phone';
+import { Phone } from './phone/Phone';
+import { chooseLayout, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
 /** How wide the tiles are (`tiles.css`). */
@@ -123,16 +125,19 @@ export function App() {
       if (!cancelled) welcomeReady();
     })();
     const onHide = leavePage;
+    const onHidden = () => { if (document.hidden) hidePage(); };
     const onLeave = (e: BeforeUnloadEvent) => { if (wouldLose()) e.preventDefault(); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
     window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pageshow', onShow);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('beforeunload', onLeave);
       window.removeEventListener('pageshow', onShow);
     };
@@ -143,8 +148,7 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const layout = usePhone();
-  if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
+  if (usePhone()) return <Phone computer={() => chooseLayout('computer')} />;
 
   return (
     <div
@@ -184,7 +188,6 @@ export function App() {
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles || beside} />
       <StatusBar />
-      {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />
@@ -206,6 +209,7 @@ export function App() {
       <FitTestDialog />
       <CompareSplits />
       <LetGoTestDialog />
+      <RuleTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

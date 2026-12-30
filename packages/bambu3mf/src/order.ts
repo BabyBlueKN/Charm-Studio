@@ -6,7 +6,8 @@ import type { CradleSaid } from './cradle';
 import type { TinyColour } from './tinyColour';
 import { arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { FilamentSlot } from '@charm-studio/document';
+import type { FilamentSlot, SolidZone } from '@charm-studio/document';
+import { movedZones } from './solidRound';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
@@ -43,6 +44,8 @@ export interface OrderPart extends PartMesh {
   with?: readonly PartInput[];
   /** A thin sheet round the places where it stands, as it lies. */
   foot?: JoinedFoot;
+  /** Solid plastic round its threads and inserts, as it lies. */
+  solid?: readonly SolidZone[];
 }
 /** How parts with several filaments are printed. */
 export interface PrintOrder {
@@ -194,6 +197,8 @@ export interface LayOutInput {
   /** Parts whose plate gets a prime tower although they are of one filament: their support has another. */
   towered?: readonly boolean[];
   noPiece?: boolean;
+  /** Also a part that is alone on its plate keeps its piece, when it became what was asked for. */
+  keepAlone?: boolean;
   /** Parts of one filament each, on plates that were planned for them (`colourPlates`): one colour after another. The parts are turned already. The rest is laid as usual, on further plates. */
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
   /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
@@ -249,7 +254,8 @@ export function layOut(inp: LayOutInput): LaidOut {
   if (shape === 'block' || !best.ok) return best;
   // Something useful is larger than a block. It never costs a further plate, or a part its piece: there the block stays. The highest are asked first.
   const shaped = new Set<number>();
-  for (const { part } of [...best.blocks].sort((a, b) => b.size[2] - a.size[2] || a.part - b.part)) {
+  const asked = inp.keepAlone && !inp.noPiece ? inp.parts.flatMap((_, part) => (inp.usedBy[part]!.length > 1 ? [{ part, high: inp.boxes[part]!.max[2] - inp.boxes[part]!.min[2] }] : [])) : best.blocks.map((b) => ({ part: b.part, high: b.size[2] }));
+  for (const { part } of asked.sort((a, b) => b.high - a.high || a.part - b.part)) {
     const next = lay(new Set([...shaped, part]));
     if (!next.ok || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || next.blocks.find((b) => b.part === part)?.shape !== shape) continue;
     best = next;
@@ -258,7 +264,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn || coloured?.plates.some((p) => p.length > 1)) {
     const limits = { 'rod height': room.underRodMm, 'lid height': room.underLidMm, 'head clearance': room.aroundMm };
@@ -349,7 +355,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1;
       for (const m of placed) {
         const s = sizes.find((v) => v.id === m.id)!, k = first + m.plate, { min } = boxes[s.i]!;
-        if (lone(m.plate) && besideTower(s.i, area)) {
+        if (lone(m.plate) && !(keepAlone && pieces.get(s.i)?.shape === rules.shape) && besideTower(s.i, area)) {
           inCorner(s.i, k, area);
           continue;
         }
@@ -467,8 +473,13 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
     return fail(laid.why === 'piece' ? `${which} together with the purge piece. Choose another print order, or make ${one ? 'it' : 'them'} smaller.` : `${which}. Make ${one ? 'it' : 'them'} smaller first.`);
   }
   const { plateOf, meshes, extra, plates, turns, order, info } = laid;
+  // Laid anew, the zones go with their part.
+  const zones = inp.zones && new Map([...inp.zones].flatMap(([id, list]) => {
+    const from = inp.meshes.get(id)?.positions, to = meshes.get(id)?.positions;
+    return from && to ? [[id, movedZones(list, (p) => [p[0] + to[0]! - from[0]!, p[1] + to[1]! - from[1]!, p[2] + to[2]! - from[2]!])] as const] : [];
+  }));
   const r = buildBambuProject({
-    ...inp, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
+    ...inp, ...(zones && { zones }), plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
     project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
   });
   return r.ok ? { ...r, plates, turns: info, pieces: laid.pieces, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry), blocks: laid.blocks, ...(turns.size && { headMm: room.aroundMm }) }) } : r;

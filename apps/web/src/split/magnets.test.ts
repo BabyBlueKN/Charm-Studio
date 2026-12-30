@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Magnet } from '@charm-studio/mesh';
 import type { PartThen } from './assembly';
 import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
-import { jointKey, type CutStep } from './recipe';
+import { jointKey, layoutOf, type CutStep } from './recipe';
 
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
 const pocket = (part: number) => ({ part, at: [0, 0, 0] as [number, number, number], way: [0, 0, 1] as [number, number, number], diameterMm: 5.2, depthMm: 2.3, magnetAt: [0, 0, 1] as [number, number, number], mark: part ? 'hidden' as const : 'seen' as const });
 const magnets = (a: string, b: string, hold: JointMagnets['hold'], more: Partial<JointMagnets> = {}): JointMagnets => {
-  const n = { two: 2, peg: 1, one: 1, none: 0 }[hold ?? 'none'], magnet = more.magnet ?? small;
+  const n = { two: 2, peg: 1, pin: 1, one: 1, none: 0 }[hold ?? 'none'], magnet = more.magnet ?? small;
   return { between: [a, b], parts: Array.from({ length: n }, () => [a, b]), at: [0, 0, 0], pull: 2, seat: false, magnet, pairs: Array.from({ length: n }, () => ({ magnet, pockets: [pocket(0), pocket(1)], gapMm: 0.4 })), hold, why: hold ? null : 'small-face', text: hold ? '' : 'The face is too small.', ...more };
 };
 const joint = (a: string, b: string, pegs = 1, why: PegsHere['why'] = null): PegsHere => ({ between: [a, b], pegs, why });
@@ -121,6 +121,15 @@ describe('choosing magnets', () => {
     expect(back.pegs.joints).toEqual({ 'a|b': { mode: 'off' } });
     // Without magnets nothing about them is kept that was not there: pegs by hand are saved as they always were.
     expect(withJoints(base, { 'a|b': { mode: 'off' } }, layouts).pegs).toEqual({ ...base, layout: 4, joints: { 'a|b': { mode: 'off' } } });
+  });
+  it('leaves the other joints of an older split as they were laid out, and gives this one back whole', () => {
+    const pegs = { ...base, layout: 2 }, cuts = [{ part: '0' }, { part: '0.1' }] as never as CutStep[], newer = { peg: 13, magnet: 1 };
+    const one = withJoints(pegs, { '0.1.1|0.1.2': { mode: 'on' } }, newer, cuts).pegs;
+    expect(one).toEqual({ ...base, layout: 13, older: { layout: 2, cuts: ['0', '0.1'], but: ['0.1.1|0.1.2'] }, joints: { '0.1.1|0.1.2': { mode: 'on' } } });
+    expect(['0.1.1|0.1.2', '0.1.2.1|0.1.1', '0.1.1|0.2'].map((k) => layoutOf(one, k))).toEqual([13, 13, 2]);
+    const back = withJoints(one, { '0.1.1|0.1.2': null }, newer, cuts).pegs;
+    expect(back).toEqual({ ...base, layout: 13, older: { layout: 2, cuts: ['0', '0.1'] } });
+    expect(layoutOf(back, '0.1.1|0.1.2')).toBe(2);
   });
   it('for all joints leaves those that need none, those in a seat, and those set to none', () => {
     const joints = [joint('a', 'b'), joint('b', 'c', 0, 'no-room'), joint('c', 'd', 0, 'held'), joint('d', 'e', 0, 'seated'), joint('e', 'f', 0, 'off'), joint('f', 'g', 0, 'seated')];

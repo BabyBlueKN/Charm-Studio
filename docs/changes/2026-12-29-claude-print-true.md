@@ -21,5 +21,5 @@ Eleven findings of a read through Print and the plates, ten of them right as wri
 
 - New tests, each failing on the code before: `packages/bambu3mf/test/printTrue.test.ts` (the brim in the file, a kind chosen for one part of a colour, height, room, one object, nozzles), and in `apps/web` `oneJob`, `handPlaces`, `splitPrint`, `sheet` and `afterPrint`. Two tests that held the contact on the second nozzle now say the owner's decision of 2026-12-28, and so do `print-contact.spec.ts` and `print-where.spec.ts`.
 - `cut-tools.spec.ts`, "stop a hand cut", failed twice on GitHub: it held back the answers of the first two workers, and when Stop came before the first had started, that was the last cut's. Pressed at once, the old test hangs and the new one passes. The app was right.
-- Typecheck and ESLint passed. The sliced check of plain blocks is under way.
+- Typecheck and ESLint passed. Plain blocks were sliced with Bambu Studio and read from the G-code: a ring asked for is there (4.7 mm out, none before), the contact layers come from the main nozzle, and with "Where needed" none of eight blocks got a brim, from 20 x 20 x 10 to 110 x 110 x 30 mm and one of 40 x 40 x 60 mm. So the limit under which none is expected is on the safe side.
 - No part was printed.

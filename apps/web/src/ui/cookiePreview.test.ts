@@ -3,6 +3,7 @@ import type { CookiePreviewRegions } from '@charm-studio/kernel/browser';
 import { expect, it, vi } from 'vitest';
 
 vi.mock('../state/app', () => ({ kernel: {}, useApp: () => null, viewportRef: { current: null } }));
+vi.mock('../state/actions', () => ({ keepCookieInView: () => undefined }));
 vi.mock('../printing/printing', () => ({ geometryFor: () => null, usePrinting: () => null }));
 const { planNow } = await import('./cookiePreview');
 

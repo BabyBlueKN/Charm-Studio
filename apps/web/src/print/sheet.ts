@@ -74,6 +74,7 @@ export function addFiles(list: readonly File[]): Promise<void> {
         take(id, file.name, a);
         const { leftOut } = a;
         if (leftOut) set((s) => ({ problems: [...s.problems, `${file.name}: ${leftOut.join(' ')}`] }));
+        if (a.ringsLost) set((s) => ({ problems: [...s.problems, `${file.name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`] }));
       } catch (e) {
         set((s) => ({ problems: [...s.problems, `${file.name}: ${said(e)}`] }));
       }
@@ -89,6 +90,8 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
   set((s) => ({ on: true, problems: [], chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
   return true;
 }
+/** What the page with several files calls itself where the layers are kept. */
+export const SHEET = 'several files';
 export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));

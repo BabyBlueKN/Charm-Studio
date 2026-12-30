@@ -16,4 +16,6 @@
 - The 20 made-up files for the A1 and the X2D stay within 10 %, four new ones beside them.
 - 16 plates sliced with a second filament for the touching layers: on average 20 % off in weight and 22 % in time, 54 % and 36 % before. The number of changes is up to twice too high on some of them.
 - Still off: dense support under a wide flat top is laid quicker than the page says (96 for 74 minutes).
+- Measured again after the join with the other print work: every shape above says the same as before it. Contact layers (Support for PLA) on five made-up shapes: weight 6 % too low to 3 % too high; time 4 % and 18 % too short on the figure and a part tilted back, 18 % to 30 % too long on a flat top on a leg. Without this change the weight of three of them was 27 % to 33 % too low.
+- Still off after the join: a part tilted back on its foot is said 12 % too short, and a figure in eight colors 10 % too heavy (1 % without this change), as we count 334 changes for 305.
 - The slicer's own count is the measure, and some of these files were used to find the numbers. Nothing was printed.

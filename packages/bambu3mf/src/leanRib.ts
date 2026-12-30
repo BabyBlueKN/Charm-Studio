@@ -1,10 +1,11 @@
 /**
  * One thin rib beside a part that leans, against tipping over: it stands on the plate under the side the part leans to, follows its slope a little away from it, and a few small
- * nubs end AT the face. It carries nothing that hangs; that is what the ribs of `fan.ts` are for. It is one line wide and gets its stiffness from its length and from a short wall across.
+ * nubs end AT the face, and only at one that is hidden once the parts are together. It carries nothing that hangs; that is what the ribs of `fan.ts` are for. It is one line wide and gets its stiffness from its length and from a short wall across.
  * How large things are: `stayDefaults`. NOTHING HERE HAS BEEN PRINTED.
  */
 import { Field, open, Solid, type FanRules } from './fan';
 import { boundsOf } from './hold';
+import { meetsBox } from './redArea';
 import type { Mesh } from './writer';
 
 export interface LeanRules { leanMm: number; upTo: number; /** The wall starts where the slope is so much of that high. */ fromShare: number; leastHighMm: number; /** The outer edge comes down so much for a millimetre outwards. */ steep: number; finMm: number; finShare: number; footOverMm: number; footHighMm: number; nubHighMm: number; apartMm: number; most: number; tallMm: number }
@@ -34,15 +35,15 @@ function standsAt(part: Mesh, low: number): [number, number] | null {
   return s ? [x / s, y / s] : null;
 }
 
-/** The rib for a part as it is printed, or null: it does not lean, or there is no room. */
-export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules): LeanRib | null {
+/** The rib for a part as it is printed, or null: it does not lean, or there is no room. `red`: the triangles that it may not stand below. `may`: those that it may touch. */
+export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules, may: (q: number) => boolean, red?: (q: number) => boolean): LeanRib | null {
   const { lo, hi } = boundsOf([part]), low = lo[2]!, tall = hi[2]! - low, at = standsAt(part, low);
   if (!at) return null;
   const m = middleOf(part), dx = m[0] - at[0], dy = m[1] - at[1], lean = Math.hypot(dx, dy);
   if (lean < s.leanMm) return null;
   const cos = dx / lean, sin = dy / lean, src = part.positions, p = new Float64Array(src.length), c = r.cellMm;
   for (let i = 0; i < p.length; i += 3) { p[i] = cos * src[i]! + sin * src[i + 1]!; p[i + 1] = cos * src[i + 1]! - sin * src[i]!; p[i + 2] = src[i + 2]!; }
-  const f = new Field(p, part, () => false, r, r.gapMm), y = f.y0 + Math.round((cos * m[1] - sin * m[0] - f.y0) / c) * c, bx = cos * at[0] + sin * at[1], j = Math.round((y - f.y0) / c);
+  const f = new Field(p, part, () => false, r, r.gapMm, red), y = f.y0 + Math.round((cos * m[1] - sin * m[0] - f.y0) / c) * c, bx = cos * at[0] + sin * at[1], j = Math.round((y - f.y0) / c);
   const face = (i: number): number => f.lowest[j * f.nx + i] ?? Infinity, want = Math.min(s.upTo * tall, s.tallMm);
   // Up its slope. Close to where the part leaves the plate a wall would be low and of no use.
   let i0 = Math.round((bx - f.x0) / c);
@@ -52,7 +53,9 @@ export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules): LeanRib | nul
   if (top < s.leastHighMm) return null;
   // Flat at the top for the shortest line that is printed, and the wall across under its end.
   const x0 = f.x0 + i0 * c, x1 = f.x0 + i1 * c + r.leastLongMm, n = Math.round((x1 - x0) / c) + Math.ceil(top / s.steep / c), high: number[] = [];
-  for (let k = 0; k <= n; k++) { const h = Math.min(top, f.room(x0 + k * c, y), top - Math.max(0, x0 + k * c - x1) * s.steep); high.push(Math.max(s.footHighMm, h)); }
+  // Red ends it.
+  for (let k = 0; k <= n && f.room(x0 + k * c, y) >= 0; k++) { const h = Math.min(top, f.room(x0 + k * c, y), top - Math.max(0, x0 + k * c - x1) * s.steep); high.push(Math.max(s.footHighMm, h)); }
+  if (high.length < 2) return null;
   const solid = new Solid(), wall = { turned: false, at: y, thick: r.ribMm, from: x0, low: high.map(() => 0), high };
   for (const w of open(wall, r, r.ribMm)) solid.wall(w, c);
   // Across it, where it is highest: narrow at the top, wider down to the plate.
@@ -64,10 +67,14 @@ export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules): LeanRib | nul
   const o = s.footOverMm + r.ribMm / 2, foot = (a: number, h: number, b: number, H: number): void => { if (free(a, b, h, H)) solid.box(a, h, 0, b, H, s.footHighMm); };
   let from = x0;
   while (from < x1 && !free(from, x1, y - o, y + o)) from += c;
-  foot(from, y - o, x0 + n * c + s.footOverMm, y + o);
+  foot(from, y - o, x0 + (high.length - 1) * c + s.footOverMm, y + o);
   foot(x1 - o, y - half - s.footOverMm, x1 + o, y + half + s.footOverMm);
-  const nubs: [number, number, number][] = [];
-  for (let z = top - 1; z > Math.max(2, 0.3 * top) && nubs.length < s.most; z -= s.apartMm) {
+  const nubs: [number, number, number][] = [], corner = (k: number): [number, number, number] => { const o = 3 * part.indices[k]!; return [p[o]!, p[o + 1]!, p[o + 2]! - low]; };
+  /** Whether all that a nub comes to may be touched, with a little more than its own width. */
+  const good = (a: number, b: number, z: number): boolean => { const e = 0.1, lo: [number, number, number] = [a - e, y - r.ribMm / 2 - e, z - s.nubHighMm - e], hi: [number, number, number] = [b, y + r.ribMm / 2 + e, z + e]; for (let q = 0; q < part.indices.length / 3; q++) if (!may(q) && meetsBox([corner(3 * q), corner(3 * q + 1), corner(3 * q + 2)], lo, hi)) return false; return true; };
+  let by: number;
+  for (let z = top - 1; z > Math.max(2, 0.3 * top) && nubs.length < s.most; z -= by) {
+    by = s.apartMm;
     // Where the slope is at the upper edge of the nub, so that it ends there and goes nowhere into it.
     const Z = Math.ceil(z / 0.2) * 0.2;
     let a = Math.round((bx - f.x0) / c);
@@ -77,6 +84,8 @@ export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules): LeanRib | nul
     while (k < high.length && high[k]! < Z) k++;
     const X = x0 + k * c + 0.3;
     if (k >= high.length || X - x > 2 || X <= x) continue;
+    // A little lower may be a hidden face, and no red on the way.
+    if (!good(x, X, Z) || f.room(x, y) < 0 || f.room(X, y) < 0) { by = 0.5; continue; }
     solid.box(x, y - r.ribMm / 2, Z - s.nubHighMm, X, y + r.ribMm / 2, Z);
     nubs.push([x, y, Z]);
   }

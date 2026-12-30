@@ -109,5 +109,5 @@ export function fillTurns(mesh: Local, paint: HealPaint, mark: HealMark, plates:
     const r = fill(now, paint, { lines: [[middle]], to: s.first ? first : second }, plates, sizes, lines);
     if (r.ok) { now = r.mesh; mm2 += r.mm2; }
   }
-  return mm2 > 0 ? { ok: true, mesh: now, mm2 } : { ok: false, why: 'same' };
+  return now !== mesh ? { ok: true, mesh: now, mm2 } : { ok: false, why: 'same' };
 }

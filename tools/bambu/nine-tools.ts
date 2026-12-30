@@ -38,6 +38,13 @@ function block(name: string, inks: readonly number[], high: number, wide = 12): 
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = basic.colours.slice(0, 16).map((c) => slotFor(basic, c));
 const only1 = (name: string): ReturnType<typeof slotFor> => { const f = catalog.filaments.find((p) => p.name === name)!; return slotFor(f, f.colours[0]!); };
 interface Case { /** Its last filament is this one, and only touches: the layers of the support that the part lies on. */ touch?: string; count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
+/** A skirt, a neck and a head with a chin, tilted back by so many degrees and on the plate. */
+function tilted(deg: number): FigurePart {
+  const part = lathe('tilted', [[24, 0], [14, 22], [6, 45], [5, 52], [14, 56], [14, 74], [4, 80]], () => 0), p = Float64Array.from(part.positions), s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
+  let low = Infinity;
+  for (let i = 0; i < p.length; i += 3) { [p[i + 1], p[i + 2]] = [c * p[i + 1]! + s * p[i + 2]!, c * p[i + 2]! - s * p[i + 1]!]; low = Math.min(low, p[i + 2]!); }
+  return { ...part, positions: Array.from(p, (v, i) => (i % 3 === 2 ? v - low : v)), own: { tilt_foot: '1' } };
+}
 const cases: Record<string, Case> = {
   one: { count: 1, parts: [block('one', [1], 20)] },
   two: { count: 2, parts: [block('two', upTo(2), 20)] },
@@ -61,6 +68,13 @@ const cases: Record<string, Case> = {
   dollbare: { count: 1, own: { layer_height: '0.12' }, parts: [{ ...doll(), support: false }] },
   legbare: { count: 1, parts: [{ ...table(60), support: false }] },
   dollletgo: { count: 2, touch: 'Bambu Support For PLA', own: { layer_height: '0.12' }, parts: [doll()] },
+  // Fine layers from a height up: alone, painted in two colors, and beside contact layers.
+  above: { count: 1, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], () => 0), support: false, own: { fine_from: '8' } }] },
+  'above-two': { count: 2, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], (_, turn) => (turn < 0.5 ? 2 : 0)), support: false, own: { fine_from: '8' } }] },
+  'above-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [{ ...lathe('above', [[7, 0], [7, 14], [20, 14.01], [20, 24]], () => 0), own: { fine_from: '12' } }] },
+  // A figure tilted back, on the foot of our own under the face it stood on: alone, and with contact layers that must stay away from that face.
+  tilted: { count: 1, parts: [tilted(25)] },
+  'tilted-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [tilted(25)] },
   // As wide as the plate takes it.
   wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
 };
@@ -82,6 +96,11 @@ for (const [name, c] of Object.entries(cases)) {
   if (!existsSync(code)) { console.log(`${model.name}, ${name}: NOT SLICED, ${said ? `${said.return_code} ${said.error_string ?? ''}` : 'no answer'}`); continue; }
   const p = readGcode(code), text = readFileSync(code, 'utf8'), sum = (list: readonly number[]): number => list.reduce((s, v) => s + v, 0), est = r.estimate![0]!, round = (v: number): number => Math.round(v * 10) / 10;
   const by = (v: readonly number[]): string => LINE_KINDS.flatMap((n, i) => (v[i]! > 0.05 ? [`${n} ${round(v[i]!)}`] : [])).join(', ');
+  const from = Number(c.parts[0]!.own?.fine_from ?? 0);
+  if (from) {
+    const tops = [...new Set([...text.matchAll(/^; Z_HEIGHT: ([0-9.]+)/gm)].map((m) => Number(m[1])))].sort((a, b) => a - b), thick = (up: boolean): string => { const n = new Map<string, number>(); tops.forEach((z, i) => { const mm = (z - (tops[i - 1] ?? 0)).toFixed(2); if (z > from + 0.05 === up) n.set(mm, (n.get(mm) ?? 0) + 1); }); return [...n].map(([mm, k]) => `${k} of ${mm} mm`).join(', '); };
+    console.log(`  layers up to ${from} mm: ${thick(false)}; above: ${thick(true)}`);
+  }
   if (c.touch) {
     // Which filament draws the support and its top layers, and how much is left between those and the part.
     let tool = 0, feature = '', z = 0, top = 0, under = Infinity;

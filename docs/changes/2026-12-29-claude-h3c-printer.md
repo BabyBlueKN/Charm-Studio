@@ -13,5 +13,5 @@
 ### 2026-12-29 Bambu Lab H3C
 
 - Tests of the catalog, the slots, what is loaded and the sharing over two printers passed, with cases for the H3C. TypeScript, and ESLint on the changed files, passed.
-- Sliced with the installed Bambu Studio 02.09.02.65 on its command line, made-up blocks (`tools/bambu/nine-tools.ts`): 1, 2, 4, 8, 9 and 10 colors, a 0.2 mm nozzle, and a part of 320 mm. All files were taken; nothing was flushed, the tower stayed.
+- Sliced with the installed Bambu Studio 02.09.02.65 on its command line, made-up blocks (`tools/bambu/nine-tools.ts`): 1, 2, 4, 8, 9 and 10 colors, a 0.2 mm nozzle, a part of 320 mm, and parts one after another on one plate; for the P3C 1, 2 and 4 colors. All files were taken; nothing was flushed, and the tower stayed on plates printed by layer. Hours by us are 0 to 15 % over the slicer's, and 24 % over for parts one after another with purge pieces.
 - NOT TESTED: no print, and no H3C was connected.

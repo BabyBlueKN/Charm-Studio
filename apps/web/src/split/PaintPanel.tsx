@@ -23,7 +23,7 @@ import { canPaint, closePaint, finishPaint, openPaint, paintNow, setHand, useByH
 import { hasHand, isHandInk, startAgain, type FilamentCoat } from './handPaint';
 import { joinInks, joinedNow, paintedNow, setInks, splitSubject, undoJoin, useFoundInks, useInkPlan, useInks, usePaintWay } from './inkChoice';
 import { partNamed, setPaint, useModel } from './model';
-import { useSplitPrinter } from './plates';
+import { splitWayFor, useSplitPrinter, useSplitWay } from './plates';
 import { Either } from './ToolFrame';
 import type { Ink } from './worker';
 
@@ -128,6 +128,7 @@ export function PaintPanel() {
   const [kept, setKept] = useState<{ plan: InkPlan[]; inks: readonly Ink[] } | null>(null), [open, setOpen] = useState<string | null>(null), many = now.parts.length, painted = paintedNow(chosenLook, many);
   useEffect(() => { if (fresh && found?.inks?.length && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); }, [fresh, found]);
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) title.current?.focus(); }, []);
+  const { nozzleMm } = splitWayFor(catalog, printer, useSplitWay()), tooFine = paint.on ? h.fine.filter((mm) => mm < nozzleMm).length : 0;
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
   const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = slotsOf(catalog && printer ? printerById(catalog, printer) : null).length;
   const same = plan ? sameSpool(plan, left).flatMap((all) => { const l = all.filter((i) => !isHandInk(plan[i]!.hex) && !left.includes(plan[i]!.hex)); const p = plan[l[0] ?? -1], b = p && spoolFor(p); return b && l.length > 1 ? [`${l.length} colours print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
@@ -169,6 +170,8 @@ export function PaintPanel() {
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}
             </fieldset>
             {h.lost.length > 0 && <p className="hint" role="status" data-testid="paint-lost">Something you painted by hand could not be found again on {h.lost.length === 1 ? '1 part' : `${h.lost.length} parts`}. Paint it once more.</p>}
+            {!!paint.on && h.rare > 0 && <p className="hint" role="status" data-testid="paint-rare">{h.rare === 1 ? '1 tiny detail has a colour of its own that is not listed. It prints' : `${h.rare} tiny details have colours of their own that are not listed. They print`} in the nearest filament. Paint {h.rare === 1 ? 'it' : 'them'} by hand if you want another.</p>}
+            {tooFine > 0 && <p className="hint" role="status" data-testid="paint-fine">{tooFine === 1 ? '1 small detail is' : `${tooFine} small details are`} finer than a {nozzleMm} mm nozzle draws. {tooFine === 1 ? 'It stays' : 'They stay'} in the file. <HelpMark name="What happens to small details?">The program takes no detail away. The slicer may leave out what is narrower than one line. A finer nozzle shows more, or paint a detail larger by hand.</HelpMark></p>}
             {way.from === 'mine' && missing === 0 && on.length > 0 && <p className="hint" data-testid="paint-all-mine">You have a filament for {on.length === 1 ? 'its one colour' : `all ${on.length} colours`}.</p>}
             {way.from === 'mine' && <BuyList buy={buy} grams={grams} />}
             <ByHand spools={print!.spools} />

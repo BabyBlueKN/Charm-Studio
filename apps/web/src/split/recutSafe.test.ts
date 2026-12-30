@@ -241,7 +241,11 @@ describe('a model that is put away or opened again', () => {
     const tell = (): string[] => { const tints = partTints(s().now.parts); return s().now.parts.map((p) => `${p.key} ${partNamed(s(), p)} ${p.number} ${tints.get(p.key)}`); };
     // Undo shows the plan of a cut again, but not after the model was opened again: that step is left out.
     const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); if (!s().plan) all.push(tell()); } while (s().future.length) redoModel(); return all; };
-    const was = steps();
+    const all = steps();
+    // The name was a step of its own. Opened again, the name is there and that step is not, as with every choice that is no cut.
+    expect(all[1]![0]).toContain('Knob');
+    expect(all[0]![0]).not.toContain('Knob');
+    const was = all.filter((_, i) => i !== 1);
     await vi.waitFor(() => expect(s().keeping).toBe(false));
     const recipe = stored.at(-1)!;
     vi.spyOn(modelLibrary, 'open').mockResolvedValue({ data: ballObj(), fileName: 'ball.obj', card: { name: 'ball' }, recipe } as never);
@@ -251,6 +255,8 @@ describe('a model that is put away or opened again', () => {
     expect(tell()).toEqual(was[0]);
     expect(steps()).toEqual(was);
     expect(tell()).toEqual(was[0]);
+    // Undo and Redo store too: only once that is done is the stand-in for the list taken away.
+    await vi.waitFor(() => expect(s().keeping).toBe(false));
   }, 300_000);
 
   it('closed before its file was written, it is stored with the parts it had, not with some that are half cut', async () => {
@@ -467,18 +473,23 @@ describe('names, connectors and locks', () => {
 });
 
 describe('a plan that is put right', () => {
-  it('Undo does not go past a lock that was set after the correction', async () => {
+  it('Undo takes back a lock that was set after the correction first, and the correction after it', async () => {
     const [one] = await cutBall();
     reopenPlan();
     await wider(one!);
     const wide = s().plan!.items[at(one!)]!.object;
     lockPlanItem(id(one!), true);
     expect(stepPlan('back')).toBe(true);
-    expect(s().problem).toContain(`“${one}” is locked`);
-    expect(s().plan!.items[at(one!)]).toMatchObject({ object: wide, locked: true });
-    lockPlanItem(id(one!), false);
+    expect(s().plan!.items[at(one!)]!.object).toBe(wide);
+    expect(s().plan!.items[at(one!)]!.locked).toBeUndefined();
     stepPlan('back');
     expect(s().plan!.items[at(one!)]!.object).not.toBe(wide);
+    // Made again in the same order.
+    stepPlan('forth');
+    expect(s().plan!.items[at(one!)]!.object).toBe(wide);
+    expect(s().plan!.items[at(one!)]!.locked).toBeUndefined();
+    stepPlan('forth');
+    expect(s().plan!.items[at(one!)]).toMatchObject({ object: wide, locked: true });
     dropPlan();
   }, 120_000);
   it('nothing else changes the model meanwhile, and the ordinary cut does not take its place', async () => {
