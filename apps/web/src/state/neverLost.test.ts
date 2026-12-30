@@ -8,9 +8,12 @@
 import 'fake-indexeddb/auto';
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 import { IDBDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe as every, expect, it, vi } from 'vitest';
 import { parseProject, type Project } from '@charm-studio/document';
 import { SentByFetch } from './sharedAsk.testing';
+
+/** Each window loads the whole app anew and node keeps what was loaded, so all of it at once needs more memory than a process gets: the random orders run in a process of their own (neverLostOrders.test.ts). */
+const ORDERS = 'neverLostOrders' in globalThis, describe = (name: string, tests: () => void): void => { if ((name === 'any order of steps') === ORDERS) every(name, tests); };
 
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} whenIdle() { return Promise.resolve(true); } } }));
 
