@@ -62,6 +62,16 @@ describe('a purge piece to keep, for a whole figure', () => {
     expect(make('cup', 0.12)!.leastMm3).toBeGreaterThanOrEqual(R.volumeMm3);
     expect(make('cup', 0.06)).toBeNull();
   });
+  it('gives enough on the first layer of one filament again too, as the layer before may have ended in another', () => {
+    // Three boxes on each other; the one in the middle has a stripe of a second filament.
+    const box = (z: number, h: number, o: number) => ({ p: [0, 0, z, 20, 0, z, 20, 20, z, 0, 20, z, 0, 0, z + h, 20, 0, z + h, 20, 20, z + h, 0, 20, z + h], t: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].map((i) => i + o) });
+    const all = [box(0, 30, 0), box(30, 20, 8), box(50, 20, 16), box(70, 20, 24)], side = (f: number) => [1, 1, 1, 1, f, f, 1, 1, 1, 1, 1, 1];
+    const p = purgePiece({ positions: all.flatMap((b) => b.p), indices: all.flatMap((b) => b.t), paint: [1, 2, 1, 2].flatMap(side), filament: 1 }, 0.2, { ...splitterDefaults.purge, shape: 'cup' })!, mid = (p.x1 - p.x0) / 2;
+    const at = (k: number) => p.parts.map((e) => cut({ ...e.mesh, positions: Array.from(e.mesh.positions, (v, i) => v - (i % 3 === 0 ? p.x0 : i % 3 === 1 ? p.y0 : 0)) }, (k + 0.5) * H, mid)).filter((c) => c.mm2 > 1e-6).map((c) => c.mm2 * H);
+    const layers = Array.from({ length: 440 }, (_, k) => at(k)), first = layers.flatMap((l, k) => (k > 20 && l.length === 1 && layers[k - 1]!.length === 2 ? [k] : []));
+    expect(first.length).toBeGreaterThan(0);
+    for (const k of first) expect(layers[k]![0]).toBeGreaterThan(R.volumeMm3 - 0.5);
+  });
   it('stands behind or beside the part like a block, and is a block where the figure is too low', () => {
     const b = (h: number) => ({ positions: [0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 20, 0, 0, 0, h, 20, 0, h, 20, 20, h, 0, 20, h], indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], paint: [1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1], filament: 1 });
     const rules = { ...splitterDefaults.purge, shape: 'cup' as const }, high = purgePiece(b(100), 0.2, rules)!, low = purgePiece(b(20), 0.2, rules)!;

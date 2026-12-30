@@ -64,7 +64,7 @@ export function usefulPiece(shape: UsefulShape, { uses, takes, border, settings 
     const p = profile(shape, R, topMm, r), w: number[] = [], known = new Map<string, number>();
     let least = Infinity, cost = 0;
     for (let k = 0; k < count; k++) {
-      const m = Math.min(p.at(border(k)), p.at(border(k + 1))), c = rings[k]!, enough = (v: number): boolean => !takes(k) || area(m, (c - 1) * v, c * v) * high(k) >= volumeMm3, key = `${m.toFixed(1)} ${c} ${high(k).toFixed(3)}`;
+      const m = Math.min(p.at(border(k)), p.at(border(k + 1))), c = rings[k]!, enough = (v: number): boolean => !takes(k) || area(m, (c - 1) * v, c * v) * high(k) >= volumeMm3, key = `${takes(k)} ${m.toFixed(1)} ${c} ${high(k).toFixed(3)}`;
       // The innermost ring is the shortest: so wide that it takes enough.
       const v = known.get(key) ?? r.ringMm.find((v) => 2 * (m - r.waveMm - c * v) >= r.openMm && enough(v)) ?? 0;
       if (!v) { cost = Infinity; break; }

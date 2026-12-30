@@ -176,8 +176,8 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;
-  // The last of those layers may end in another filament than the layer above is printed with: that is one more change, so the piece goes on for a layer.
-  const beyond = uses[last + 1]?.size === 1 ? ++last : -1, takes = (k: number): boolean => uses[k]!.size > 1 || k === beyond;
+  // The last of those layers may end in another filament than the layer above is printed with: that is one more change, so the piece goes on for a layer. In a piece that is kept, the same goes for a layer of one filament further down.
+  const beyond = uses[last + 1]?.size === 1 ? ++last : -1, ended = (k: number): boolean => isUseful(r.shape) && k > 0 && [...uses[k - 1]!].some((f) => !uses[k]!.has(f)), takes = (k: number): boolean => uses[k]!.size > 1 || k === beyond || ended(k);
 
   // How far it must stand behind the part, or beside it, for every layer with a change.
   let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm, front = -Infinity;
