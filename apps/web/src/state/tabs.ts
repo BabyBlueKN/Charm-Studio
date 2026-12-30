@@ -15,7 +15,7 @@ import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, tellOlder, type KeptState } from './designs';
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
@@ -190,6 +190,7 @@ export async function showTab(key: number): Promise<void> {
     show(key);
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    if (d.older) tellOlder(p.designId, d.older);
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
     bringDrawingBack();

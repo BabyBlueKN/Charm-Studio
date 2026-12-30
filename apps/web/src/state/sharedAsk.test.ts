@@ -65,6 +65,21 @@ describe('sending a large design', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect([await Promise.race([end, Promise.resolve('waits')]), seen.aborted]).toEqual(['given up', true]);
   });
+  it('waits longer for the answer once all of a large one is there: 1 s for each 5 MB', async () => {
+    let sent: (() => void) | undefined, answer: (() => void) | undefined;
+    vi.stubGlobal('XMLHttpRequest', class {
+      status = 200; responseText = '{"ok":1}'; responseURL = ''; upload: { onprogress?: () => void; onload?: () => void } = {}; onload?: () => void;
+      open(): void { /* nothing goes anywhere */ }
+      setRequestHeader(): void { /* not looked at */ }
+      abort(): void { /* seen by the answer */ }
+      send(): void { sent = () => this.upload.onload?.(); answer = () => this.onload?.(); }
+    });
+    const end = ask('/save', { design: 'x'.repeat(20_000_000) }).then(() => 'answered', () => 'given up');
+    sent!();
+    await vi.advanceTimersByTimeAsync(LONG + 3500);
+    answer!();
+    expect(await end).toBe('answered');
+  });
   it('says what the folder refused, and takes no answer from another address', async () => {
     line(0, 1, { status: 409, text: '{}' });
     let end = ask('/save', design).catch((e: unknown) => e);

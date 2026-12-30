@@ -9,8 +9,8 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { hasMore, recordKey, type KeptLink, type RecoveryInfo, type RefusedCopy } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast, useApp } from './app';
-import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
-import { turnedSince, type Saved } from './tabs';
+import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same, tellOlder } from './designs';
+import { showTab, tabOfDesign, turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
 /** `safe`: My designs has it just so. `gone`: it had, and it was deleted there since. It can still be shown, but does not go back by itself. */
@@ -133,7 +133,7 @@ export async function onScreenBefore(own: RecoveryInfo | null, row: Saved | null
 /** What another device did with a design is known, or cannot be known soon (then false). When the answer comes later, it is offered. */
 async function freshened(id: string): Promise<boolean> {
   let late = false, known = false, wait: ReturnType<typeof setTimeout> | undefined;
-  const asked = outside.refresh(id).then(() => { known = true; return late ? offerNewer(id) : undefined; }).catch(() => undefined);
+  const asked = outside.refresh(id).then((older) => { known = true; if (older) return tellOlder(id, older); return late ? offerNewer(id) : undefined; }).catch(() => undefined);
   await Promise.race([asked, new Promise<void>((done) => { wait = setTimeout(() => { late = true; done(); }, modelingDefaults.otherDeviceWaitMs); })]);
   clearTimeout(wait);
   return known;
@@ -142,6 +142,19 @@ async function offerNewer(id: string): Promise<void> {
   const link = openDesignId() === id ? keptState().link : null, card = link && (await designs.read(id))?.card;
   if (!link || !card || card.version === link.version || openDesignId() !== id) return;
   toast(`“${card.name}” is newer on your other device. What you see here is the earlier one.`, 'info', 60_000, { label: 'Open the newer one', run: () => void openNewer(id) });
+}
+/** Asked for again by hand: the newer one of the folder takes the place of the earlier one, also on screen. */
+export async function tryNewer(id: string): Promise<void> {
+  try {
+    const older = await outside.bring(id);
+    if (older) return tellOlder(id, older);
+    const key = tabOfDesign(id);
+    if (key !== null) { await showTab(key); return await openNewer(id); }
+    const card = (await designs.read(id))?.card;
+    toast(card ? `“${card.name}” is the newest one now, in My designs.` : 'This design was deleted from My designs.', 'info', 7000);
+  } catch (e) {
+    toast(withDetails('This design did not open.', e), 'error', 8000);
+  }
 }
 async function openNewer(id: string): Promise<void> {
   if (openDesignId() !== id) return;

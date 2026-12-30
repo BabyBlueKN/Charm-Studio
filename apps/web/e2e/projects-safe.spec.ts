@@ -10,7 +10,7 @@ type Project = { id: string; name: string; rootIds: string[]; nodes: Record<stri
 type Cs = {
   docStore: { project: Project; load(p: Project): void };
   kernel: { whenIdle(): Promise<unknown> };
-  storage: { unsaved: boolean; error: string | null };
+  storage: { unsaved: boolean; error: string | null; saveNow(p: Project): Promise<string | null> };
   actions: { renameProject(n: string): void; saveProject(): Promise<void>; newProject(): void; openProjectFile(f: File): Promise<void> };
   commands: { addPrimitive(s: unknown, kind: string, o: object): string };
 };
@@ -66,6 +66,25 @@ test('a design of more than 256 MB is saved, opens again from its file, and is t
   });
   await expect(toasts(page).filter({ hasText: 'Opened large.wcad' })).toBeVisible();
   expect(await same()).toEqual({ parts: 4, long: true, same: true });
+  // Keeping and saving it again does not hold the page up. How long that would be: writing the same design as one text here.
+  const { held, one } = await page.evaluate(async () => {
+    const { docStore, storage, actions } = (window as unknown as W).__charmStudio, p = docStore.project;
+    await storage.saveNow(p);
+    let last = performance.now(), most = 0;
+    const beat = setInterval(() => { most = Math.max(most, performance.now() - last); last = performance.now(); }, 5);
+    await new Promise((r) => setTimeout(r, 200));
+    most = 0;
+    await storage.saveNow(p);
+    (window as unknown as W).picks.push('large.wcad');
+    await actions.saveProject();
+    await new Promise((r) => setTimeout(r, 50));
+    clearInterval(beat);
+    const t = performance.now();
+    const text = JSON.stringify(p, null, 2);
+    return { held: Math.round(most), one: text.length ? Math.round(performance.now() - t) : 0 };
+  });
+  console.log(`held up for ${held} ms; as one text ${one} ms`);
+  expect(held).toBeLessThan(one / 2);
   // Changed after it was opened, so that this state is only what the browser keeps by itself.
   await page.evaluate(() => (window as unknown as W).__charmStudio.actions.renameProject('Large 2'));
   await expect.poll(() => page.evaluate(() => { const { storage } = (window as unknown as W).__charmStudio; return [storage.unsaved, storage.error]; }), { timeout: 90_000 }).toEqual([false, null]);
