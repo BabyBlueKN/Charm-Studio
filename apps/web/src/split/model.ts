@@ -39,7 +39,7 @@ import { flatBetween, FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type Free
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
-import type { EyeJoint, FoldSizes, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import type { EyeJoint, FoldSizes, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, JointTest, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
 import { tookOffWords, pegsAfter, sameNames, taperKind, taperSteps, taperWords, type LineAsk } from './taperAll';
@@ -3176,7 +3176,12 @@ function done(part: string, busyStill = false): void {
 /** Any change to the pegs by hand lays them out the newest way (`PEG_LAYOUT`); untouched, a model keeps the pegs it was kept with. */
 export function setPegs(change: Partial<PegChoice>): void {
   if (change.on === false && pegsStay()) return;
-  set((s) => ({ pegs: { ...s.pegs, ...change, layout: PEG_LAYOUT } }));
+  const before = get().pegs, pegs = { ...before, ...change, layout: PEG_LAYOUT };
+  if (change.gapMm !== undefined) {
+    if (change.gapMm === before.gapMm && Object.keys(change).length === 1) return;
+    return pegStep(pegs, false);
+  }
+  set({ pegs });
   keep();
 }
 /** What is kept for a joint that gets this connector. `on`: the part with the pins or the taper. */
@@ -4081,7 +4086,7 @@ export function chooseTidy(to: TidyColours, lasting = true): void {
   keep();
 }
 /** The test piece for pegs, or with `magnet` the one for its pockets. */
-export async function saveTestPiece(of: { magnet: Magnet } | { eye: 'fixed' | 'turn'; ballMm: number } | { like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number } }): Promise<void> {
+export async function saveTestPiece(of: { magnet: Magnet } | { eye: 'fixed' | 'turn'; ballMm: number } | { like: JointTest }): Promise<void> {
   const me = session;
   try {
     const f = await ask((a) => ('magnet' in of ? a.magnetTest(of.magnet) : 'eye' in of ? a.eyeTest(of.ballMm, of.eye) : a.testPiece(of.like)));
@@ -5807,7 +5812,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
         // One with a flat face stays plain, but where a peg was chosen for it: then it is a loose one.
         const bare = item.connector === 'auto' || item.connector === 'peg' ? fresh.filter((p) => p !== rest && p.clean && !p.clean.connectors.length) : [];
-        if (item.connector === 'peg') for (const p of bare.filter(liesFlat)) holdWith(p.key, was, { mode: 'on', count: 1 });
+        if (item.connector === 'peg') for (const p of bare.filter(liesFlat)) holdWith(p.key, was, { mode: 'on', count: 1, ...(item.tune?.gapMm !== undefined && { gapMm: item.tune.gapMm }) });
         if (bare.some((p) => item.connector === 'peg' || !liesFlat(p))) pegged = true;
       } catch (e) {
         if (gone()) return null;
