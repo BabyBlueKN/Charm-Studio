@@ -22,7 +22,7 @@ export const platesInWords = (plates: readonly number[], names?: readonly string
   return n.length < 2 ? `Plate ${n[0]}` : run ? `Plates ${n[0]} to ${n.at(-1)}` : `Plates ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
 };
 
-export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, parted, children }: {
+export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, mainNozzle, inside, parted, children }: {
   printer: string;
   plates: readonly PlateLoad[];
   /** What the plates are called, where that is not "Plate 1" and so on. */
@@ -36,7 +36,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   /** Takes the nearest one at home for each that is not there. */
   onUseNear?: () => void;
   /** The roll outside prints only the contact of the support. */
-  contactOnly?: boolean;
+  mainNozzle?: boolean;
   /** In the group of its printer: the lists alone. */
   inside?: boolean;
   /** Painted parts are on more plates than they fill, for their colours. */
@@ -90,7 +90,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   return (
     <Group title={rolls ? 'Load these filaments' : 'What goes where'} testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
       rolls ? `These are the slots of your ${printer} and what ${from === 'printer' ? 'it says' : 'you said'} is in them. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the AMS of your ${printer} like this before you print. The numbers are those that Bambu Studio shows for this file.`,
-      outside && !contactOnly && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
+      outside && !mainNozzle && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
       twoNozzles && 'Bambu Studio chooses the nozzles for this file when it slices.',
     )}</HelpMark>}>{all}</Group>
   );
