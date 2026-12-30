@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelFormat, ModelFileError, readModel, writeBinaryStl } from '../src/index';
+import { modelFormat, ModelFileError, readModel, safeFileName, writeBinaryStl } from '../src/index';
 
 const text = (s: string): Uint8Array => new TextEncoder().encode(s);
 /** A GLB file from its description and numbers. */
@@ -201,6 +201,66 @@ describe('STL', () => {
     expect(() => readModel('a.stl', Uint8Array.from([...file, ...file.subarray(84)]))).toThrow(ModelFileError);
     expect(() => readModel('a.stl', file.subarray(0, 120))).toThrow(ModelFileError);
   });
+});
+
+describe('a file that is only partly there opens with what it has, and says what is missing', () => {
+  const facet = (z: number, points = 3): string => `facet normal 0 0 1\nouter loop\n${[`vertex 0 0 ${z}`, `vertex 1 0 ${z}`, `vertex 0 1 ${z}`].slice(0, points).join('\n')}\n`, end = 'endloop\nendfacet\n';
+  const stl = (words: string) => readModel('a.stl', text(words));
+  it('an STL in words that stops too early', () => {
+    const whole = stl(`solid a\n${facet(0)}${end}${facet(1)}${end}endsolid a\n`);
+    expect([whole.indices.length, whole.leftOut]).toEqual([6, undefined]);
+    for (const cut of [`solid a\n${facet(0)}${end}`, `solid a\n${facet(0)}${end}${facet(1, 2)}`, `solid a\n${facet(0)}${end}facet normal 0 0 1\nouter loop\nvertex 0 0 1\nvertex 1 0`]) {
+      const m = stl(cut);
+      expect([...m.positions], cut).toEqual([...POINTS]);
+      expect(m.leftOut, cut).toEqual(['This file stops too early, so some of its shape may be missing.']);
+    }
+  });
+  it('a triangle that lost a point does not take points of the next one', () => {
+    const m = stl(`solid a\n${facet(0, 2)}${end}${facet(5)}${end}${facet(6, 1)}${end}endsolid`);
+    expect([...m.positions]).toEqual([0, 0, 5, 1, 0, 5, 0, 1, 5]);
+    expect(m.leftOut).toEqual(['2 triangles in this file are damaged. They are left out, so the shape may have holes.']);
+    expect(() => stl(`solid a\n${facet(0, 2)}${end}endsolid`)).toThrow(ModelFileError);
+  });
+  it('a face of an OBJ with too few corners, and curved surfaces', () => {
+    const points = 'v 0 0 0\nv 1 0 0\nv 0 1 0\n';
+    expect(readModel('a.obj', text(`${points}f 1 2 3\nl 1 2\n`)).leftOut).toBeUndefined();
+    const m = readModel('a.obj', text(`${points}f 1 2 3\nf 1 2\n`));
+    expect([m.indices.length, m.leftOut]).toEqual([3, ['1 triangle in this file is damaged. It is left out, so the shape may have holes.']]);
+    expect(readModel('a.obj', text(`${points}f 1 2 3\ncstype bezier\nsurf 0 1 0 1 1 2 3\nend\n`)).leftOut).toEqual(['Curved surfaces in this file cannot be read and are left out. Save it as triangles to get them too.']);
+  });
+  it('a GLB whose list of triangles ends in the middle of one', () => {
+    const numbers = (count: number) => [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count, type: 'SCALAR' }];
+    const bin = Uint8Array.from([...bytesOf(POINTS), ...bytesOf(new Uint16Array([0, 1, 2, 0, 1]))]);
+    const m = readModel('a.glb', glb({ scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 10 }], accessors: numbers(5) }, bin));
+    expect([m.indices.length, m.leftOut]).toEqual([3, ['1 triangle in this file is damaged. It is left out, so the shape may have holes.']]);
+    expect(readModel('a.glb', triangle()).leftOut).toBeUndefined();
+  });
+});
+
+describe('the pictures of a GLB', () => {
+  const textured = (sampler: object | undefined, image: object) => readModel('a.glb', triangle({
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ source: 0, ...(sampler && { sampler: 0 }) }], images: [image], ...(sampler && { samplers: [sampler] }),
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 0 }, indices: 1, material: 0 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
+  }));
+  it('what the picture does past its edges', () => {
+    expect(textured({ wrapS: 33071, wrapT: 33648 }, {}).materials[0]!.edges).toEqual(['clamp', 'mirror']);
+    expect(textured({ wrapS: 33071 }, {}).materials[0]!.edges).toEqual(['clamp', 'repeat']);
+    // The usual way is not told, so that nothing changes for it.
+    for (const s of [undefined, {}, { wrapS: 10497, wrapT: 10497 }]) expect(textured(s, {}).materials[0]).not.toHaveProperty('edges');
+  });
+  it('one that is written into the file as text', () => {
+    const { mime, bytes } = textured(undefined, { uri: 'data:image/jpeg;base64,/9j/AP8=' }).pictures[0]!;
+    expect([mime, ...bytes]).toEqual(['image/jpeg', 0xff, 0xd8, 0xff, 0, 0xff]);
+    // One in another file, or broken text: none, and the shape is still there.
+    for (const uri of ['skin.png', 'data:image/png;base64,***']) expect(textured(undefined, { uri }).pictures[0]!.bytes).toHaveLength(0);
+  });
+});
+
+it('a long name is not cut in the middle of a sign, and stays the same when it is short', () => {
+  expect(safeFileName(`${'a'.repeat(99)}\u{1F600}b`, '.stl')).toBe(`${'a'.repeat(99)}.stl`);
+  expect(safeFileName(`${'a'.repeat(98)}\u{1F600}b`, '.stl')).toBe(`${'a'.repeat(98)}\u{1F600}.stl`);
+  expect(safeFileName('Café 😀/Größe', '.3mf')).toBe('Café 😀_Größe.3mf');
 });
 
 it('knows files by their ending', () => {

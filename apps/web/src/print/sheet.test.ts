@@ -116,6 +116,14 @@ describe('the list of parts from several files', () => {
     expect(now().stays[a]).toEqual({ plate: 0, file: 1 });
     holdParts([a], false);
     expect([[...now().held], [...now().full]]).toEqual([[b], []]);
+    // A plate that was closed with it takes other parts again, also after Undo.
+    stay({ [a]: { plate: 0, full: true } });
+    holdParts([a], true, true);
+    rearrange({ arrange: 'height' }, new Set([a, b]));
+    holdParts([a], false);
+    expect(now().stays[a]).toEqual({ plate: 0 });
+    undoArrange();
+    expect(now().stays[a]).toEqual({ plate: 0 });
     // Let go after another way to arrange: Undo does not hold it again.
     rearrange({ arrange: 'height' }, new Set([b]));
     holdParts([b], false);

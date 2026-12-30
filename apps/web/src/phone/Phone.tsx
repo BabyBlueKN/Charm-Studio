@@ -9,6 +9,7 @@ import { Activity, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon,
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
+import { faultOf } from '../state/faults';
 import { flowIssues } from '../state/flow';
 import { setPrefs } from '../state/workspace';
 import { ContextMenu, MenuButton } from '../ui/ContextMenu';
@@ -29,6 +30,7 @@ import { LayersChips, SaveStep } from './SaveStep';
 import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
+import { useWordsUnderWay } from '../state/textEdit';
 import { MyPrinters } from '../printers/MyPrinters';
 import { openPrinters, usePrintersOnPhone } from '../printers/open';
 import { PhonePrinters } from '../printers/PrintersTab';
@@ -77,7 +79,7 @@ function Name({ name }: { name: string }) {
 export function Phone({ computer }: { computer: () => void }) {
   const work = useWork(), { n, made, fresh } = work, saving = useSaving(), theme = useShownTheme();
   const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), redo = useApp((s) => s.canRedo);
-  const there = project.rootIds.length > 0;
+  const there = project.rootIds.length > 0, drawing = useWordsUnderWay();
   const [step, setStep] = useState<Step>(there ? 'make' : 'cookie'), [way, setWay] = useState<Way>('shape'), [tab, setTab] = useState<Tab>('size');
   const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
   const inventory = useInventory((s) => s.onPhone), printers = usePrintersOnPhone((s) => s.on), hasPrinters = usePrinters((s) => s.added);
@@ -97,7 +99,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const shownTab: Tab = fresh || (tab === 'picture' && !picture) ? 'size' : tab;
   const words = n && !n.artwork.text ? wordsOn(n) : [];
   const parts = project.rootIds.filter((id) => project.nodes[id]?.visible && project.nodes[id]?.role === 'solid');
-  const ready = !fresh && !work.busy && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !results.get(id)?.error);
+  const ready = !fresh && !work.busy && !drawing && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !faultOf(project, results, id));
   const issues = !fresh && current ? flowIssues(project, results, project.rootIds) : [];
   const name = step === 'cookie' ? null : fresh?.name ?? designName(project);
 
@@ -159,7 +161,7 @@ export function Phone({ computer }: { computer: () => void }) {
         {!fresh && <Notes notes={made?.notes ?? []} issues={issues} onLeaveOut={() => work.reading && work.ask({ reading: { ...work.reading, removeThin: true } })} />}
       </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it. To change it, open it on a computer.</p><Notes notes={[]} issues={issues} /></div>)}
       {step === 'save' && <div className="phone-panel" tabIndex={0}>
-        <SaveStep ready={ready} waiting={work.busy || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
+        <SaveStep ready={ready} waiting={work.busy || drawing || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
       </div>}
     </main>
 

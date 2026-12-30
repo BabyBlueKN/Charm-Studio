@@ -8,7 +8,7 @@ import { textDefaults } from '@charm-studio/defaults';
 import { newId } from '@charm-studio/core';
 import type { StampNode, TextNode } from '@charm-studio/document';
 import { openPage } from '../state/pages';
-import { clearTextError, editText, useTextEdit, wordsOf } from '../state/textEdit';
+import { clearTextError, editText, typing, useTextEdit, wordsOf } from '../state/textEdit';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
 import { HelpMark } from './HelpMark';
@@ -45,7 +45,7 @@ export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode
     <div className="words-fields" aria-busy={busy}>
       <Words key={n.id} id={n.id} content={t.content} locked={locked} />
       <FontField id={n.id} fontId={t.fontId} fontName={t.fontName} locked={locked} />
-      <NumberField label="Letter size" description="The height of a capital letter" value={t.capHeightMm} min={0.5} max={500} step={0.5} slider={[4, 40]} disabled={locked} testId="words-size" onCommit={(v) => void editText(n.id, { capHeightMm: v })} />
+      <NumberField label="Letter size" description="The height of a capital letter" value={t.capHeightMm} decimals={t.capHeightMm % 0.5 ? 1 : undefined} min={0.5} max={500} step={0.5} slider={[4, 40]} disabled={locked} testId="words-size" onCommit={(v) => void editText(n.id, { capHeightMm: v })} />
       <NumberField label="Spacing" description="Extra room between the letters. Below 0 they move closer." value={t.letterSpacingMm} min={-50} max={200} step={0.1} disabled={locked} testId="words-spacing" onCommit={(v) => void editText(n.id, { letterSpacingMm: v })} />
       {more && page('More…', 'More text settings')}
       <p className="hint words-state sr-only" role="status">{busy ? 'Drawing the letters…' : ''}</p>
@@ -74,7 +74,12 @@ function Words({ id, content, locked }: { id: string; content: string; locked: b
     typed.current = null;
   };
   // Another part was chosen while typing: the words still count.
-  useEffect(() => { clearTextError(id); return () => send.current(); }, [id]);
+  useEffect(() => {
+    const take = () => send.current();
+    clearTextError(id);
+    typing.add(take);
+    return () => { typing.delete(take); take(); };
+  }, [id]);
   // The design changed (these words arrived, or an undo): show it again, unless something newer was typed.
   useEffect(() => { if (typed.current === null) setDraft(null); }, [content]);
   const value = draft ?? content;

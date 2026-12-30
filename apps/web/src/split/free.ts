@@ -168,6 +168,9 @@ export async function freeNow(): Promise<void> {
     problem: r.part ? null : 'Nothing came free, so nothing was changed.',
   }));
 }
+/** What is said where little of the figure is left beside the gap; under one printed line there is nothing a printer could lay. */
+export const thinWords = ({ name, mm }: { name: string; mm: number }): string =>
+  mm < splitterDefaults.project.nozzleMm ? `${name}: too thin to print here. Try a smaller gap.` : `${name}: only ${mm.toFixed(1)} mm of the figure is left beside the gap. It may break there.`;
 export const lookBefore = (before: boolean): void => set((s) => ({ tried: s.tried && { ...s.tried, before } }));
 /** Keeps what was tried, as one step to undo. */
 export async function keepFree(): Promise<void> {

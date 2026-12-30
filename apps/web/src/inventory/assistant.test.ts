@@ -100,3 +100,8 @@ describe('grams that are proposed', () => {
     expect(() => readingOf({ kind: 'left', rows: [{ brand: 'Bambu Lab', product: 'PLA Basic', colour: 'Blue', gramsLeft: 700 }] }, cat, two)).toThrow(/several/);
   });
 });
+
+it('preserves the count when proposed grams exceed the recorded capacity', () => {
+  const [r] = readingOf({ kind: 'left', rows: [{ id: list[0]!.key, gramsLeft: 2500 }] }, cat, list).rows;
+  expect(r!.item).toMatchObject({ rolls: 2, left: 2500 });
+});
