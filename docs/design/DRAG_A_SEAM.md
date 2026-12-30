@@ -5,7 +5,7 @@ A figure is cut, and one seam runs a little beside the color line. Until now tha
 ## What the person does
 
 1. In Split, once there are parts: **Move a seam**, then the name of the part. The one that is chosen on the model is marked. The two parts are shown together, with the seam and its points on them.
-2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge for as long as the edge goes on beside it. The line always goes through the point. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
+2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge for as long as the edge goes on beside it. It never goes further than the point and back again, but where the next point lies further still. The line always goes through the point. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
 3. Let go. After a short moment (1.2 s, `splitterDefaults.seamDrag`), in which another point can be taken hold of, the joint is cut again. **Cut now** does not wait. Both parts come back. One Undo brings back both as they were.
 
 Escape or Cancel leaves everything as it is. **Take point N away** is for the point that is chosen. The numbered list of all points, for the keyboard, waits behind **Points**.
@@ -18,7 +18,7 @@ Nothing new cuts. The pieces are those of "Go over the parts" (`reopenPlan`, `re
 |---|---|
 | Show the two parts together | `reopenPlan`: the model as it was before the cut, with the plan. The cut parts wait aside |
 | Points on the seam | `editPlanLine`: `planDots` for a line, `planEdgeDots` for an area of color |
-| Drag, snap, line | `dragDot`, `edgeDot`, `redrawSeam`. While a point moves, the two stretches beside it are drawn at once through the points and laid on the skin (`ontoSkin`); the exact line follows when it rests. Where finding the way along an edge takes less than 80 ms it is shown live, otherwise when the point rests (`followed`, `followedLine`) |
+| Drag, snap, line | `dragDot`, `edgeDot`, `redrawSeam`. While a point moves, the two stretches beside it are drawn at once through the points and laid on the skin (`ontoSkin`); the exact line follows when it rests. Where finding the way along an edge takes less than 80 ms it is shown live, otherwise when the point rests (`followed`, `followedLine`). Each of the two stretches takes all of its edge, or only a share of it: the largest with which the line goes no more than 0.1 mm further than the dragged point, and does not come back within 0.8 mm of itself (`seamDrag.beyondMm`, `tongueMm`): a thinner tongue on either part could not be printed |
 | A straight cut | It stays one: `bentPlane.ts`, see below |
 | Let go | `keepPlanLine`, then `recutPlan`: the two parts are joined where they met, and cut along the new line |
 
@@ -33,6 +33,8 @@ Nothing new cuts. The pieces are those of "Go over the parts" (`reopenPlan`, `re
 **How the two parts were laid by hand** goes with them: the side that lies down, what a part is laid for, and how a dome is held (`carryOver`, also for Go over the parts). A side stays when the part still stands on at least half of what it stood on (`restsOn.ts`, `splitterDefaults.seamDrag.rest`). One that would now stand on a bump is laid like the others, and the page says so. “Printed already” does not go with them: the new parts are not printed yet.
 
 **Only looked at.** When the model goes to another tab while the points are shown, the parts come back and nothing waits. A point that was moved and not cut yet is let go, and the page says so.
+
+**Said early when it cannot be.** What the two parts are joined to does not depend on the new line. So the joining begins in a worker of its own as soon as the points are shown (`seamHeld`, `rejoinAhead`), while points are dragged. Where the parts beside the seam cannot stay as they are, the points go away and the page says so and what to do instead. Where they can, the joined body is there when the seam is cut, so the cut is that much quicker. It is the same body either way.
 
 ## Cuts that have no plan
 

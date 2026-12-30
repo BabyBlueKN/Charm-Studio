@@ -213,6 +213,14 @@ async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>)
     worker.terminate();
   }
 }
+/** A joining that was begun before it is asked for (`rejoinAhead`), and the very parts it is of. */
+let ahead: { of: readonly Mesh[]; sizes: string; made: Promise<ReturnType<typeof rejoin> | null>; end(): void } | null = null;
+function dropAhead(): void { ahead?.end(); ahead = null; }
+const gapsOf = (gaps: string[][]): { before: Mesh; left: Mesh[] }[] => gaps.map(([before, ...left]) => ({ before: part(before!), left: left.map(part) }));
+/** What a joining is of: its parts one after the other, with an end to each cut. */
+const asJoined = (gaps: string[][], sizes: RejoinSizes): string => JSON.stringify([gaps.map((g) => g.length), sizes]);
+const joinedOf = (whole: string, gaps: string[][]): Mesh[] => [part(whole), ...gaps.flatMap((g) => g.map(part))];
+const sameAhead = (of: readonly Mesh[], sizes: string): boolean => !!ahead && ahead.sizes === sizes && ahead.of.length === of.length && ahead.of.every((m, i) => m === of[i]);
 /** The workers that make supports of our own, kept while there are parts to look at: as many as are asked for at once. And what they made, by the shape of the part. */
 interface Holder { api: Comlink.Remote<PegWorkerApi>; stopped: Promise<null>; busy: boolean; end(): void }
 let holders: Holder[] = [];
@@ -2158,9 +2166,9 @@ const api = {
     return { line: Float32Array.from(past.line.flat()), over: past.over, closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm, unsure: raggedOf(seam.points, seam.closed).map(({ from, to }) => ({ from: past.now(from), to: past.now(to), ragged: true })).filter((u) => !past.over.some((o) => o.on && u.from < o.to && u.to > o.from)) };
   },
   /** The closed line of a seam that is dragged: beside the points that were moved it goes along the grooves and the borders of colours near it. */
-  async followed(key: string, dots: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
-    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }, { skin, marks } = await edgesOf(key), even = seamThrough(skin, dots, true, sizes, threadsOf(skin));
-    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, splitterDefaults.seamDrag.easeMm, splitterDefaults.seamDrag.asideMm), sizes);
+  async followed(key: string, dots: Vec3[], moved: ('no' | 'yes' | 'free')[], from?: (Vec3 | null)[]): Promise<SeamData> {
+    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }, edges = moved.includes('yes') ? await edgesOf(key) : null, skin = edges?.skin ?? seamSkinOf(key, false), even = seamThrough(skin, dots, true, sizes, threadsOf(skin));
+    const seam = !even.closed || !moved.some((m) => m !== 'no') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { marks } = edges!, { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, facing(skin), splitterDefaults.seamDrag, from), sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
@@ -2327,13 +2335,39 @@ const api = {
 
   /** The body as it was before the cuts that change, for them to be made again (`rejoin.ts`). It is called as a part made of `key`. */
   async rejoin(key: string, whole: string, gaps: string[][], sizes: RejoinSizes): Promise<{ part: PartData | null; why?: 'loose' | 'unsound' }> {
-    const engine = await ready(), r = rejoin(engine, part(whole), gaps.map(([before, ...left]) => ({ before: part(before!), left: left.map(part) })), sizes);
+    const begun = sameAhead(joinedOf(whole, gaps), asJoined(gaps, sizes)) ? await ahead!.made : null;
+    dropAhead();
+    const r = begun ?? rejoin(await ready(), part(whole), gapsOf(gaps), sizes);
     if (!r.mesh) return { part: null, why: r.why };
     dropCutter();
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d }, buffersOf(d));
   },
+
+  /**
+   * Begins the same joining in a worker of its own while a seam is still dragged, so that it is told early when it cannot be made, and is there when it is
+   * cut. Null: it can be made, or that could not be found out here; then `rejoin` finds out.
+   */
+  async rejoinAhead(whole: string, gaps: string[][], sizes: RejoinSizes): Promise<'loose' | 'unsound' | null> {
+    if (!gaps.length) return null;
+    const of = joinedOf(whole, gaps), asked = asJoined(gaps, sizes);
+    if (!sameAhead(of, asked)) {
+      dropAhead();
+      let end = (): void => undefined;
+      const made = (async () => {
+        try {
+          const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'joining' });
+          try { return await Promise.race([Comlink.wrap<PegWorkerApi>(worker).rejoined(part(whole), gapsOf(gaps), sizes), new Promise<null>((done) => { end = () => done(null); worker.onerror = end; })]); } finally { worker.terminate(); }
+        } catch { return null; }
+      })();
+      ahead = { of, sizes: asked, made, end: () => end() };
+    }
+    const r = await ahead!.made;
+    return r && !r.mesh ? r.why : null;
+  },
+  /** The seam is left: nothing is joined for it. */
+  noAhead: dropAhead,
 
   /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {

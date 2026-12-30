@@ -5,20 +5,22 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { ModelPart } from './model';
 import { ballObj } from './testBall';
 
-const made = vi.hoisted(() => ({ api: null as unknown, said: [] as string[], wrap: {} as Record<string, (real: (...a: unknown[]) => unknown, a: unknown[]) => unknown> }));
+const made = vi.hoisted(() => ({ api: null as unknown, beside: null as unknown, joined: [] as string[], said: [] as string[], wrap: {} as Record<string, (real: (...a: unknown[]) => unknown, a: unknown[]) => unknown> }));
 vi.mock('../printing/printing', () => ({ usePrinting: Object.assign(() => null, { getState: () => ({}), subscribe: () => undefined }) }));
 vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } }));
-vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+// The worker for the parts beside runs here as well; it gets copies, as it does in a browser.
+vi.mock('comlink', () => ({ expose: (a: object) => { made['make' in a ? 'beside' : 'api'] = a; }, wrap: () => new Proxy({}, { get: (_, job: string) => async (...a: unknown[]) => { made.joined.push(job); return structuredClone(await (made.beside as Record<string, (...a: unknown[]) => unknown>)[job]!(...structuredClone(a))); } }), transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
+await import('./pegs.worker');
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
 const { cutModel, cutPlan, cutPlanOf, cutRest, dotsDone, dragDot, lockPart, planParts, redoModel, resizeModel, setPlanItem, stopSplitting, undoModel, unlockParts, useModel, workerForTest } = await import('./model');
-const { allSeamJoints, cutSeam, openSeam, seamJoints } = await import('./seamDrag');
+const { allSeamJoints, cutSeam, leaveSeam, openSeam, seamJoints } = await import('./seamDrag');
 const { splitSubject } = await import('./inkChoice');
 const { changeOwn, ownOf } = await import('../printing/ownPrint');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
-beforeEach(() => { made.wrap = {}; made.said = []; vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined }); });
+beforeEach(() => { made.wrap = {}; made.said = []; made.joined = []; vi.stubGlobal('Worker', class { terminate(): void { /* it does not run apart */ } }); vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined }); });
 afterEach(() => { vi.unstubAllGlobals(); });
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key), named = (name: string): string => keys().find((q) => s().names[q] === name)!;
 async function openBall(): Promise<Asked> {
@@ -190,6 +192,42 @@ it('a crumb that the cut took off as well is joined again with both parts, but n
   expect(asked[1]).toHaveLength(1);
   expect(named('Button')).toBe(small.key);
   expect(s().now.parts.find((p) => p.key === small.key)!.volumeMm3).toBe(small.volumeMm3);
+}, 300_000);
+
+it('works out what a seam is joined to while its points are shown, once, and cuts the same as without', async () => {
+  const [one] = await cutKnobs(), before = keys(), shapes = (): string[] => s().now.parts.map((p) => `${p.key} ${p.volumeMm3} ${p.shape.positions.join().length}`), asked: unknown[] = [];
+  await moveSeam(one!);
+  expect(s()).toMatchObject({ problem: null, busy: null, plan: null });
+  expect(made.joined.filter((j) => j === 'rejoined')).toHaveLength(1);
+  const with_ = shapes();
+  undoModel();
+  await vi.waitFor(() => expect(keys()).toEqual(before));
+  // Not begun before: worked out when it is cut.
+  made.wrap.rejoinAhead = (_, a) => { asked.push(a); return null; };
+  await moveSeam(one!);
+  expect(asked).toHaveLength(1);
+  expect(made.joined.filter((j) => j === 'rejoined')).toHaveLength(1);
+  expect(shapes()).toEqual(with_);
+}, 300_000);
+
+it('says at once that a seam cannot be moved, and what to do, instead of after the cut', async () => {
+  const [one] = await cutKnobs(), before = keys(), cuts = s().now.cuts, joint = seamJoints(s()).find((j) => j.name === one)!, asked: string[] = [];
+  made.wrap.rejoin = (rejoin, a) => { asked.push('rejoin'); return rejoin(...a); };
+  made.wrap.rejoinAhead = () => 'unsound';
+  await openSeam(joint);
+  await vi.waitFor(() => expect(s().problem).not.toBeNull());
+  expect(s()).toMatchObject({ dots: null, plan: null, busy: null, problem: 'This seam cannot be moved by itself. Choose “Go over the parts” and change its line there: the other parts are cut again with it.' });
+  expect([keys(), s().now.cuts, asked]).toEqual([before, cuts, []]);
+  expect(cutPlanOf(s())!.draft).toBeUndefined();
+  // Another one beside it can be cut again with it: then it is not refused.
+  useModel.setState({ problem: null });
+  made.wrap.rejoinAhead = () => 'loose';
+  made.wrap.links = async (links, a) => { const l = (await links(...a)) as { between: [string, string] }[]; return [...l, { ...l[0]!, between: [joint.part, keys().find((k) => k !== joint.part && s().names[k] !== undefined)!] }]; };
+  await openSeam(joint);
+  await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+  expect(s().problem).toBeNull();
+  leaveSeam();
+  expect(s()).toMatchObject({ dots: null, plan: null });
 }, 300_000);
 it('a small part that the cut took off as well stays when the seam beside it is moved, and a crumb that does not come off again is told', async () => {
   const real = await openBall(), { normal, small } = await cutTips(real, 60);
