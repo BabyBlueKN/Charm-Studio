@@ -6,7 +6,7 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigureInput, type FigurePart, type FigureResult } from '@charm-studio/bambu3mf';
-import { lathe, plainShapes } from './figures';
+import { doll, lathe, plainShapes } from './figures';
 
 type Ring = [number, number];
 const none = (): number => 0;
@@ -33,7 +33,12 @@ const inColors = (parts: FigurePart[], count: number): FigurePart[] => parts.map
 /** Colors side by side on every layer, or one above another. */
 const halves = (parts: FigurePart[], count: number): FigurePart[] => parts.map((p) => { const { paint: _, ...rest } = p, n = p.indices.length / 3; return { ...rest, paint: Array.from({ length: n }, (_, t) => { const [x, y] = [0, 1].map((k) => (p.positions[3 * p.indices[3 * t]! + k]! + p.positions[3 * p.indices[3 * t + 1]! + k]! + p.positions[3 * p.indices[3 * t + 2]! + k]!) / 3) as [number, number]; return 1 + Math.min(count - 1, Math.floor((count * (Math.atan2(y, x) + Math.PI)) / (2 * Math.PI))); }) }; });
 
-export interface NumberCase { id: string; what: string; way: Omit<FigureInput, 'title' | 'catalog' | 'presets' | 'filaments'> }
+/** A top on a leg. */
+export const table = (high: number): FigurePart => of('table', [[7, 0], [7, high - 6], [20, high - 5.99], [20, high]]);
+const easy = catalog.filaments.find((p) => p.name === 'Bambu Support For PLA')!, thin = { layer_height: '0.12' };
+
+/** `letsGo`: the support touches the part with a second filament that is made to come off. */
+export interface NumberCase { id: string; what: string; letsGo?: boolean; way: Omit<FigureInput, 'title' | 'catalog' | 'presets' | 'filaments'> }
 export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-one', what: 'A1, one part', way: { printerId: 'N2S', parts: [of('ball', ball(22))] } },
   { id: 'a1-many', what: 'A1, 12 parts together', way: { printerId: 'N2S', parts: many(12, 14) } },
@@ -47,6 +52,7 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-fine-one', what: 'A1, 0.2 mm nozzle, one part', way: { printerId: 'N2S', nozzleMm: 0.2, parts: [of('ball', ball(12))] } },
   { id: 'a1-fine-many', what: 'A1, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: many(10, 7) } },
   { id: 'a1-fine-two', what: 'A1, 0.2 mm nozzle, 2 colors together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: halves(many(2, 8), 2) } },
+  { id: 'a1-figure', what: 'A1, a whole figure held up all the way', way: { printerId: 'N2S', parts: [doll()], own: thin } },
   { id: 'x2d-one', what: 'X2D, one part', way: { printerId: 'N6', parts: [of('ball', ball(22))] } },
   { id: 'x2d-many', what: 'X2D, 12 parts together', way: { printerId: 'N6', parts: many(12, 14) } },
   { id: 'x2d-by-color', what: 'X2D, 12 parts by color, 4 colors', way: { printerId: 'N6', parts: inColors(many(12, 14), 4), byColour: true } },
@@ -55,10 +61,13 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'x2d-turns', what: 'X2D, 3 colors, one part after another', way: { printerId: 'N6', parts: plainShapes().parts, inTurn: true } },
   { id: 'x2d-fine-many', what: 'X2D, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N6', nozzleMm: 0.2, parts: many(10, 7) } },
   { id: 'x2d-fine-three', what: 'X2D, 0.2 mm nozzle, 3 colors together', way: { printerId: 'N6', nozzleMm: 0.2, parts: halves(many(2, 8), 3) } },
+  { id: 'h3c-leg', what: 'H3C, a high top on a thin leg', way: { printerId: 'N10', parts: [table(60)] } },
+  { id: 'h3c-figure', what: 'H3C, a whole figure held up all the way', way: { printerId: 'N10', parts: [doll()], own: thin } },
+  { id: 'h3c-figure-easy', what: 'H3C, the same with support that is made to come off', letsGo: true, way: { printerId: 'N10', parts: [doll()], own: thin } },
 ];
 /** With `layoutOnly` nothing is written: only the numbers. */
 export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResult, { ok: true }> {
-  const r = buildFigureProject({ title: c.id, catalog, presets, filaments: slots, ...c.way, estimate: true, layoutOnly });
+  const r = buildFigureProject({ title: c.id, catalog, presets, filaments: c.letsGo ? [slots[0]!, slotFor(easy, easy.colours[0]!)] : slots.slice(0, c.way.printerId === 'N10' ? 1 : slots.length), ...(c.letsGo && { touch: 2 }), ...c.way, estimate: true, layoutOnly });
   if (!r.ok) throw new Error(`${c.id}: ${r.issues.map((i) => i.message).join(' ')}`);
   return r;
 }
