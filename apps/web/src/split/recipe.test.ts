@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -395,6 +395,12 @@ it('keeps only the connector sizes a divide names, each of its own kind, and rea
 
 // Lead review of CX-37, finding 2: a version that keeps only `on` and `gapMm` of the pegs would drop what was chosen by hand and lay the
 // pegs out otherwise without a word. Such a recipe is version 2, which that version refuses; one without a layout is laid out as before.
+// Joining two branches put this wrong once without a clash (2026-12-29): splits kept with layouts 12 to 14 would not have opened.
+it('opens a split kept with any peg layout there ever was, all but 9 and 10', () => {
+  expect(NO_LAYOUTS).toEqual([9, 10]);
+  const kept = (layout: number): unknown => ({ version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, layout } }), all = Array.from({ length: PEG_LAYOUT }, (_, i) => i + 1);
+  expect(all.filter((n) => !readRecipe(kept(n)))).toEqual([9, 10]);
+});
 it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, and reads a recipe of before with the layout of before', () => {
   expect(PEG_LAYOUT).toBe(PEG_LAYOUT_OF_MESH);
   expect(recipeVersion(undefined)).toBe(1);
