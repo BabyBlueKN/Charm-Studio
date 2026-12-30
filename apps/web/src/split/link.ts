@@ -16,7 +16,7 @@ import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
   aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, handOf, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, taperAllJoints, cutPlan, dropPlan, planWhy,
-  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, whileGoingOver, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
+  splitOff, startBase, startChoosing, startMend, startSpots, stood, undoModel, whileGoingOver, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
 import { gluedWords, hasMagnets, magnetLine } from './magnets';
@@ -351,6 +351,7 @@ async function step(a: Step): Promise<Answer> {
         break;
       }
       if (a.step === 'undo') undoModel(); else redoModel();
+      await stood();
       missed();
       // Told by the steps, not by the parts: magnets chosen for a joint are a step that changes no part.
       if (get().past.length === s.past.length) stop('Nothing was changed.');

@@ -56,8 +56,14 @@ export function goToTab(tab: AppTab): void {
   // A 3D model goes along between the tile Edit and the others of the 3D Editor, with where one looks from.
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
   const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
+  // With another design on screen, also in Cookie Cutter, it is still the model with what was done last in either: that can have been in its design.
+  const pair = !bring && was !== 'splitter' && space !== was && space !== 'cookie' && modelInView() ? tabOfModel() : null;
+  if (pair !== null && space === 'splitter') {
+    goToPlace(tab);
+    return void showTab(pair).then(() => { if (useTabs.getState().active === pair && useUiMode.getState().tab === tab && isModel()) void bringModel('splitter', null); });
+  }
   goToPlace(tab);
-  if (along) void bringModel('editor', seen);
+  if (along || (pair !== null && useTabs.getState().last.editor === pair)) void bringModel('editor', seen);
   else if (bring) void bringModel('splitter', seen);
   // A design of exact shapes is in all tiles of the 3D Editor alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
   else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
