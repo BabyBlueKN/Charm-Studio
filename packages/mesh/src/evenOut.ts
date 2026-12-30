@@ -80,9 +80,46 @@ function sameWay(m: TriMesh, tree: TriTree, at: Vec3, n: Vec3): number {
 }
 const FAR_MM = 20;
 /** The triangles that only one of two meshes has: a corner of theirs is no corner of the other, or no triangle there joins the same three. */
-function others(a: TriMesh, b: TriMesh): [number[], number[]] {
-  const ids = new Map<string, number>(), number = ({ positions: p }: TriMesh): Int32Array => Int32Array.from({ length: p.length / 3 }, (_, v) => { const key = `${p[3 * v]},${p[3 * v + 1]},${p[3 * v + 2]}`; let id = ids.get(key); if (id === undefined) ids.set(key, (id = ids.size)); return id; });
-  const [na, nb] = [number(a), number(b)], key = (x: Uint32Array, n: Int32Array, t: number): string => { const c = [n[x[3 * t]!]!, n[x[3 * t + 1]!]!, n[x[3 * t + 2]!]!], k = c.indexOf(Math.min(...c)); return `${c[k]},${c[(k + 1) % 3]},${c[(k + 2) % 3]}`; };
-  const keys = (m: TriMesh, n: Int32Array): string[] => Array.from({ length: m.indices.length / 3 }, (_, t) => key(m.indices, n, t)), [ka, kb] = [keys(a, na), keys(b, nb)], [sa, sb] = [new Set(ka), new Set(kb)];
-  return [ka.flatMap((k, t) => (sb.has(k) ? [] : [t])), kb.flatMap((k, t) => (sa.has(k) ? [] : [t]))];
+export function others(a: TriMesh, b: TriMesh): [number[], number[]] {
+  const [na, nb] = samePoints(a.positions, b.positions), ta = a.indices.length / 3, tb = b.indices.length / 3, size = tableFor(ta + tb), table = new Int32Array(size).fill(-1);
+  // Each triangle from its lowest point on, those of `a` first; the first of its kind stands in the table, and `inA`, `inB` say which of the two have it.
+  const c = new Int32Array(3 * (ta + tb)), kind = new Int32Array(ta + tb), inA = new Uint8Array(ta + tb), inB = new Uint8Array(ta + tb);
+  for (let t = 0; t < ta + tb; t++) {
+    const own = t < ta, x = own ? a.indices : b.indices, n = own ? na : nb, i = 3 * (own ? t : t - ta), p = n[x[i]!]!, q = n[x[i + 1]!]!, r = n[x[i + 2]!]!, k = p <= q && p <= r ? 0 : q <= r ? 1 : 2;
+    const u = k === 0 ? p : k === 1 ? q : r, v = k === 0 ? q : k === 1 ? r : p, w = k === 0 ? r : k === 1 ? p : q;
+    c[3 * t] = u; c[3 * t + 1] = v; c[3 * t + 2] = w;
+    let at = mixed(u, v, w) & (size - 1), o: number;
+    while ((o = table[at]!) >= 0 && (c[3 * o] !== u || c[3 * o + 1] !== v || c[3 * o + 2] !== w)) at = (at + 1) & (size - 1);
+    if (o < 0) table[at] = o = t;
+    kind[t] = o;
+    (own ? inA : inB)[o] = 1;
+  }
+  const gone: number[] = [], fresh: number[] = [];
+  for (let t = 0; t < ta; t++) if (!inB[kind[t]!]) gone.push(t);
+  for (let t = 0; t < tb; t++) if (!inA[kind[ta + t]!]) fresh.push(t);
+  return [gone, fresh];
+}
+/** The points of two meshes numbered together: the same number for the very same place. */
+function samePoints(a: Float32Array, b: Float32Array): [Int32Array, Int32Array] {
+  const na = a.length / 3, nb = b.length / 3, all = new Float32Array(a.length + b.length), size = tableFor(na + nb), table = new Int32Array(size).fill(-1), of = new Int32Array(na + nb);
+  all.set(a);
+  all.set(b, a.length);
+  // A zero below nothing is a zero.
+  for (let i = 0; i < all.length; i++) all[i]! += 0;
+  const bits = new Int32Array(all.buffer);
+  for (let v = 0; v < na + nb; v++) {
+    const x = bits[3 * v]!, y = bits[3 * v + 1]!, z = bits[3 * v + 2]!;
+    let at = mixed(x, y, z) & (size - 1), o: number;
+    while ((o = table[at]!) >= 0 && (bits[3 * o] !== x || bits[3 * o + 1] !== y || bits[3 * o + 2] !== z)) at = (at + 1) & (size - 1);
+    if (o < 0) table[at] = o = v;
+    of[v] = o;
+  }
+  return [of.subarray(0, na), of.subarray(na)];
+}
+/** Room for `n` in a table, at most half full. */
+const tableFor = (n: number): number => 2 ** Math.ceil(Math.log2(2 * n + 2));
+function mixed(a: number, b: number, c: number): number {
+  let h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b) ^ Math.imul(c, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return h ^ (h >>> 13);
 }
