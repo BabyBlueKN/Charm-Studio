@@ -312,7 +312,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const limit = clearArea(geometry, boxes[0]!.extruders).heightMm;
   for (const [i, b] of boxes.entries()) {
     const height = b.max[2] - b.min[2];
-    if (height > limit + 1e-6) return fail(`${parts[i]!.name} does not fit. It is ${Number(height.toFixed(6))} mm tall. The ${model.name} can print up to ${limit} mm tall.`);
+    if (height > limit + 1e-6) return fail(`${parts[i]!.name} does not fit. It is ${Number(height.toFixed(6))} mm tall. The ${model.name} can print up to ${limit} mm tall. Cut it smaller first.`);
   }
   const supportId = (id: string): string => `${id}-support`, supportName = (i: number): string => `${parts[i]!.name}, support`;
   const features = boxes.flatMap((b, i) => [{ b, name: parts[i]!.name }, ...(parts[i]!.beside ? [{ b: { ...b, id: supportId(b.id) }, name: supportName(i) }] : [])]).map(({ b, name }): ObjectFeatures => {
