@@ -37,6 +37,13 @@ describe('the one check before saving', () => {
     expect(of(all, 'held').rows).toEqual([]);
     expect([ask({ parts: [part('a'), b], risky: [shaky(b, 'tip')] }), ask({ parts: [b], risky: [shaky(b, 'tip')] }), ask()].map((q) => of(q, 'held').says)).toEqual(['The others hold', 'Not before it stands', 'All do']);
   });
+  it('names what may come off or is tall for its foot itself where nothing beside it does, with one button for all', () => {
+    const tall = (p: HeldPart): ShakyPart => { const q = shaky(p, 'top'); return { ...q, risk: { ...q.risk, footHelps: true } }; }, [a, b, c] = [part('a', { fine: false }), part('b', { fine: false }), part('c', { fine: false })];
+    const all = ask({ parts: [a, b, c], risky: [tall(a), tall(b)], alone: true });
+    expect(of(all, 'stands').rows).toMatchObject([{ line: 'Part a and Part b are tall for their feet and may fall over.', parts: ['a', 'b'], fix: 'foot' }]);
+    expect(of(all, 'held').rows).toMatchObject([{ line: 'Part c may come off the plate while printing.', parts: ['c'], fix: 'foot' }]);
+    expect(answersOf(ask({ parts: [a, b, c], risky: [tall(a), tall(b)] })).flatMap((q) => q.rows)).toEqual([]);
+  });
   it('offers another side first for what begins in the air, then the slicer’s support, and nothing where that is on', () => {
     const parts = [part('a', { leg: LEG }), part('b')], air = (more: Partial<Asked>) => { const { light, says, rows } = of(ask({ parts, ...more }), 'air'); return [light, says, ...rows.map((r) => [r.line, r.fix, r.parts])]; };
     expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);

@@ -88,7 +88,7 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
   known.delete(key);
   known.set(key, before);
   for (const k of known.keys()) if (known.size > 8) known.delete(k);
-  const build = (r: RunPlan, brief = true): FigureResult => buildFigureProject({ ...job, ...r.at, ...profiles, parts: r.items.map((i) => parts[i]!), arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true }) });
+  const build = (r: RunPlan, brief = true): FigureResult => buildFigureProject({ ...job, ...r.at, ...profiles, parts: r.items.map((i) => parts[i]!), arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true, measured: true }) });
   if (want === 'cost') return { runs: [], ...costOf(parts, ask, job.printerId, build, before), parts };
   const plan = layRuns(parts, ask, job.printerId, build, before);
   return { ...plan, ...(want === 'file' && { runs: plan.runs.map((r) => ({ ...r, result: build(r, false) })) }), parts };

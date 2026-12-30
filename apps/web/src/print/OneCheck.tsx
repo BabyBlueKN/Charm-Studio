@@ -10,7 +10,7 @@ import { allWords, inOrder, lightOfAll, NAMES, type Answer, type CheckFix, type 
 const ICON = { stop: CircleAlert, look: TriangleAlert, later: CircleDashed, good: CircleCheck } as const;
 /** Never by color alone. */
 const WORD: Readonly<Record<Light, string>> = { stop: 'Not good', look: 'Needs a look', later: 'Not known yet', good: 'Good' };
-const FIX: Readonly<Record<CheckFix, (n: number) => string>> = { lay: (n) => (n === 1 ? 'Find a better side' : 'Find better sides'), support: () => 'Use Bambu Studio’s support', brim: (n) => (n === 1 ? 'Add a brim' : 'Add a brim to each') };
+const FIX: Readonly<Record<CheckFix, (n: number) => string>> = { lay: (n) => (n === 1 ? 'Find a better side' : 'Find better sides'), support: () => 'Use Bambu Studio’s support', brim: (n) => (n === 1 ? 'Add a brim' : 'Add a brim to each'), foot: (n) => (n === 1 ? 'Add a joined foot' : 'Add a joined foot to each') };
 /** So many lines are said; the others are counted. */
 const FEW = 3;
 

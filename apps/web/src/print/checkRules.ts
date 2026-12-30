@@ -6,13 +6,13 @@ import { checkDefaults } from '@charm-studio/defaults';
 import type { ShownPlate } from '../printing/shownLayers';
 import { listed, type HeldPart } from './HoldCheck';
 import type { LookKind, LookRow } from './looks';
-import { stopsSave, type ShakyPart } from './standWords';
+import { markOnly, stopsSave, type ShakyPart } from './standWords';
 
 export type CheckId = 'stands' | 'held' | 'air' | 'thin' | 'first' | 'brim' | 'room' | 'cool';
 /** `stop`: a print has failed of it. `look`: it may spoil the print or a place. `later`: only the sliced layers show it. */
 export type Light = 'good' | 'look' | 'stop' | 'later';
-/** What the button does. `lay`: finds the best side for these parts. `support`: that of Bambu Studio. */
-export type CheckFix = 'lay' | 'support' | 'brim';
+/** What the button does. `lay`: finds the best side for these parts. `support`: that of Bambu Studio. `foot`: a brim and a joined foot. */
+export type CheckFix = 'lay' | 'support' | 'brim' | 'foot';
 export interface CheckRow {
   key: string;
   line: string;
@@ -47,32 +47,36 @@ export interface Asked {
   laid: (key: string) => boolean;
   /** Parts are in each other's way, or the print head would hit one: said by the button, which waits until it is put right. */
   clash: boolean;
+  /** No line beside this list names what may come off, nor what is only tall for its foot. */
+  alone?: true;
   /** What the sliced layers show; null while there are none of these choices. `whole`: of every plate. */
   layers: { seen: readonly Seen[]; whole: boolean } | null;
 }
 
 const some = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 const high = (v: number): string => (v < 1 ? 'less than 1 mm' : `${Math.round(v)} mm`);
-const names = (of: readonly HeldPart[]): string => listed(of.map((p) => p.name));
+type Named = Pick<HeldPart, 'key' | 'name'>;
+const names = (of: readonly Named[]): string => listed(of.map((p) => p.name));
 /** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`. */
 export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
 /** So small a foot came off a plate where its brim did not touch it. */
 export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
-const row = (key: string, of: readonly HeldPart[], line: string, fix?: CheckFix): CheckRow[] => (of.length ? [{ key, parts: of.map((p) => p.key), line, ...(fix && { fix }) }] : []);
+const row = (key: string, of: readonly Named[], line: string, fix?: CheckFix): CheckRow[] => (of.length ? [{ key, parts: of.map((p) => p.key), line, ...(fix && { fix }) }] : []);
 
 export function answersOf(a: Asked): Answer[] {
   const layers = (id: CheckId): CheckRow[] => a.layers?.seen.filter(({ row: r }) => OF[r.kind] === id && (r.grade > 1 || id === 'cool')).map((seen) => ({ key: `${seen.key} ${seen.row.key}`, line: `${seen.row.line}.`, parts: [], seen })) ?? [];
   /** `told`: how many are named elsewhere. */
   const answer = (id: CheckId, rows: readonly CheckRow[], good: string, bad: string | null, told = 0): Answer => { const light = rows.length || told ? 'look' : 'good'; return { id, light, says: light === 'good' ? good : bad ?? 'Seen in the layers', rows }; };
 
-  const falls = new Set(a.risky.map((p) => p.key)), loose = new Set([...a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)).map((p) => p.key), ...a.moved]), stop = a.risky.some(stopsSave), stands = answer('stands', [], a.parts.length > 1 ? `All ${a.parts.length} do` : 'It does', some(falls.size, 'part may fall over', 'parts may fall over'), falls.size);
+  const one = (of: readonly unknown[]): boolean => of.length === 1, falls = new Set(a.risky.map((p) => p.key)), weak = a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)), loose = new Set([...weak.map((p) => p.key), ...a.moved]), stop = a.risky.some(stopsSave), tall = a.alone ? a.risky.filter(markOnly) : [];
+  const stands = answer('stands', row('tall', tall, `${names(tall)} ${one(tall) ? 'is tall for its foot' : 'are tall for their feet'} and may fall over.`, 'foot'), a.parts.length > 1 ? `All ${a.parts.length} do` : 'It does', some(falls.size, 'part may fall over', 'parts may fall over'), falls.size);
   // Whether the slicer's support reaches it is seen in the layers. A thin piece on it sways with it all the same.
   const air = a.parts.filter(startsInAir), bare = a.support === 'studio' ? [] : air, slim = a.support === 'studio' ? air.filter((p) => p.stand!.leg!.slim >= checkDefaults.slimLeg) : [], fix: CheckFix | undefined = bare.some((p) => !a.laid(p.key)) ? 'lay' : a.support === 'none' ? 'support' : undefined;
-  const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length, one = (of: readonly unknown[]): boolean => of.length === 1;
+  const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length;
   const cool = layers('cool');
   return [
     stop ? { ...stands, light: 'stop' } : stands,
-    answer('held', layers('held'), falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
+    answer('held', [...row('weak', a.alone ? weak : [], `${names(weak)} may come off the plate while printing.`, 'foot'), ...layers('held')], falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
     answer('air', [
       ...row('air', bare, `${one(bare) ? `A piece of ${names(bare)} begins in the air, ${high(bare[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(bare)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`, fix),
       ...row('slim', slim, `${names(slim)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...slim.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`, slim.every((p) => a.laid(p.key)) ? undefined : 'lay'),
