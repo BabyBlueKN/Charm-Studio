@@ -407,7 +407,7 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   const before = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15 } };
   expect(readRecipe(structuredClone(before))).toEqual(before);
   // A split kept with an older layout keeps its number.
-  for (const layout of [1, 8, 11, 15]) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toEqual({ ...r, pegs: { ...r.pegs, layout } });
+  for (const layout of [1, 8, 11, 15, 16]) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toEqual({ ...r, pegs: { ...r.pegs, layout } });
   // 9, 10 and 12 to 14 belong to other work: read as another layout, the pegs would come out otherwise without a word.
   for (const layout of [0, 9, 10, 12, 13, 14, PEG_LAYOUT + 1, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
   expect(readRecipe({ ...r, version: 3 })).toBeNull();

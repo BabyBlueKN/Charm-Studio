@@ -156,6 +156,8 @@ export const splitterDefaults = {
     endGapMm: 0.4,
     /** Material that stays around a hole. */
     wallMm: 1.2,
+    /** And between two holes in one part, where a connector leans. NOT TESTED in print. */
+    betweenMm: 2,
     /** The mouth of a hole is this much wider on each side, as the first layer spreads a little. */
     mouthMm: 0.4,
     /** Colour of the pegs in the view. */

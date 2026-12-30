@@ -8,7 +8,9 @@ import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { acrossOf, axisOf, placeFrom, roundOf, seenBefore, sideOf, SKIN_MM, type Tilt } from './jointFace';
+import type { Pocket } from './magnets';
 import { snugPlace, type SnugPlace, type SnugSizes } from './snugPeg';
+import { holesBetween, wallRound, type Beneath } from './tiltRoom';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -18,6 +20,8 @@ export interface PegSizes {
   gapMm: number;
   endGapMm: number;
   wallMm: number;
+  /** Between two holes in one part, where a connector leans (layout 16). Missing: `wallMm`. */
+  betweenMm?: number;
   mouthMm: number;
   edge: number;
   /**
@@ -104,9 +108,10 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * on a small flat face the largest square peg measured as the square it is (`snugPeg.ts`), and round pins make way for the peg of a joint beside them. 11 (2026-12-27; 9 and 10 are taken by work that is not in yet):
  * a seat holds its part on what it was cut out of, not everything that lies against that part (`PegOptions.seats`), so a sleeve with a peg of its own no longer
  * leaves the arm in it without one. 15 (2026-12-29; 12 to 14 are taken by work that is not in yet): the walls of a taper all lean in alike, those of an
- * opening too, so that it always comes out again, and its gap is square to them (`leanIn.ts`). 1: none of these, the pegs of before.
+ * opening too, so that it always comes out again, and its gap is square to them (`leanIn.ts`). 16 (2026-12-29): one that leans keeps its wall to the skin and
+ * to every other hole, measured on the hole as it leans (`tiltRoom.ts`). 1: none of these, the pegs of before.
  */
-export const PEG_LAYOUT = 15;
+export const PEG_LAYOUT = 16;
 /** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
 export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
@@ -114,7 +119,7 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[]; /** The joints that a seat holds (layout 11); missing: all those of the parts in `seated`. */ seats?: readonly (readonly [number, number])[] }
+export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[]; /** Pockets for magnets, which are in the parts already. */ pockets?: readonly Pick<Pocket, 'part' | 'at' | 'way' | 'diameterMm' | 'depthMm'>[]; /** The joints that a seat holds (layout 11); missing: all those of the parts in `seated`. */ seats?: readonly (readonly [number, number])[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21), or one is locked and had none here.
@@ -160,6 +165,10 @@ const LEAST_MM2 = 3;
 const AGAINST = { share: 0.02, steep: -0.1, leaning: -0.01 };
 /** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
 const LEAN_WALLS_MM = [1, 0.84];
+/** The same from layout 16 on, in finer steps, as it is measured exactly. */
+const LESS_WALL_MM = [1.1, 1, 0.9, 0.84, 0.7, 0.55, 0.4, 0.2];
+/** Less than this of a wall outside of its part is no more than how numbers are kept, mm3. */
+const OUT_MM3 = 0.003;
 /** Pins further than this from a peg are not in its way, mm. */
 const NEAR_PINS_MM = 25;
 /** How often another place is tried when the exact check refuses one. */
@@ -332,14 +341,15 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       holes[on]!.push({ peg, solid: own(postSolid(engine, post, rootMm, sizes.edge)), add: true });
       return post;
     });
+    const pockets = (options.pockets ?? []).map((p) => ({ part: p.part, solid: own(roundOf(engine, p.at, p.way, sideOf(p.way), p.diameterMm / 2, 0, p.depthMm)) }));
     /**
      * Leans the connectors of a joint that were made upright (`had`: what was in the parts before them), all alike, as far as asked or as
-     * it goes: with a wall round them in both parts, the way together free, and no other joint of the parts in the way of it.
+     * it goes: with a wall round them in both parts and between them (from layout 16 on measured as they lean), the way together free, and no other joint of the parts in the way of it.
      */
     const lean = (contact: Contact, joint: PegJoint, was: typeof holes, { tiltDeg = 0, towardDeg = 0 }: PegOverride, sizes: PegSizes): PegJoint => {
       const list = [...(joint.posts ?? []), ...(joint.pins ?? []), ...joint.pegs, ...(joint.taper ? [joint.taper] : [])], mine = placed.find((p) => p.contact === contact);
       if (!(tiltDeg > 0) || !list.length || !mine) return joint;
-      const { parts: [a, b], faces } = contact, marks = was.map((w) => w[0]?.peg), wall = Math.min(sizes.wallMm, sizes.post?.small.wallMm ?? sizes.wallMm);
+      const { parts: [a, b], faces } = contact, marks = was.map((w) => w[0]?.peg), exact = layout >= 16 && !joint.taper, wall = Math.min(sizes.wallMm, sizes.post?.small.wallMm ?? sizes.wallMm);
       const members = parts.map((_, i) => i).filter((i) => group[i] === group[a]), upright = mine.way;
       // A wall that only just let them past upright does not when they lean: hardly any may stand in the way, if none does without the lean.
       const steep = [AGAINST.leaning, AGAINST.steep].find((s) => !against(faces, upright, s) && comesApart(members, placed, contacts, newer, s)) ?? AGAINST.steep;
@@ -352,13 +362,34 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const solids = (tilt: Tilt | undefined, wallMm: number): (Leaning | null)[] => list.map((c) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, sizes, wallMm) : looseSolids(engine, own, tilt ? swung(c, tilt) : c, sizes, [a, b], wallMm, tilt)));
       const free = (made: readonly (Leaning | null)[]): made is Leaning[] => made.every((m) => m && m.free.every((f) => inside(f.part, f.solid)));
       // Where it was made with less than a whole wall beside it upright, it keeps as much as it had.
-      const wallMm = [wall, ...LEAN_WALLS_MM.filter((w) => w < wall)].find((w) => free(solids(undefined, w)));
+      const wallMm = exact ? 0 : [wall, ...LEAN_WALLS_MM.filter((w) => w < wall)].find((w) => free(solids(undefined, w)));
+      /** What is in each part of the connectors, from its face on: their holes, and the feet of what is made onto it. */
+      const beneath = (tilt: Tilt | undefined): Beneath[] => list.flatMap((c) => {
+        const [bare, whole] = [{ ...sizes, mouthMm: 0 }, sizes].map((s) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, s, 0) : looseSolids(engine, own, tilt ? swung(c, tilt) : c, s, [a, b], 0, tilt))), way = (i: number): Vec3 => (i === b ? upright : back(upright)), at = 'face' in c ? c.face.at : c.at;
+        const cut = (i: number, solid: Manifold, from: number): Manifold => own(solid.trimByPlane(way(i), dot(at, way(i)) + from)), far = 'on' in c ? c.apartMm : (c.apartMm ?? 0) / 2;
+        return [...(bare?.holes ?? []).map(({ into, solid }, k): Beneath => ({ part: into, way: way(into), from: dot(at, way(into)) + far, bare: cut(into, solid, far), whole: cut(into, whole!.holes[k]!.solid, far) })), ...(bare?.add ? [bare.add] : []).map(({ on, solid }): Beneath => ({ part: on, way: way(on), from: dot(at, way(on)), bare: cut(on, solid, 0) }))];
+      });
+      const others = (i: number): Manifold[] => [...holes[i]!.filter((h) => !h.add).map((h) => h.solid), ...pockets.filter((p) => p.part === i).map((p) => p.solid)], betweenMm = sizes.betweenMm ?? sizes.wallMm;
+      /** How much of the wall round each is not in its part, mm3: none may be, whatever its size. */
+      const missing = (made: readonly Beneath[], wallMm: number): number[] => made.map((h) => {
+        const all = own(wallRound(engine, own, h.bare, wallMm).trimByPlane(h.way, h.from + (sizes.pin?.flatMm ?? 0) + SKIN_MM));
+        return holes[h.part]!.some((o) => meet(all, o.solid) && both(all, o.solid) > 1e-6) ? Infinity : all.volume() - nearby.get(h.part)!.reduce((v, q) => v + (meet(q, all) ? both(q, all) : 0), 0);
+      });
+      // What had less beside it upright keeps as much as it had.
+      const stood = exact ? beneath(undefined) : [];
+      let wide: { wallMm: number; out: number[] } | null = null;
+      for (const wallMm of exact ? [wall, ...LESS_WALL_MM.filter((w) => w < wall)] : []) {
+        const out = missing(stood, wallMm);
+        if (out.every((v, k) => v <= Math.max(OUT_MM3, 1e-4 * stood[k]!.bare.volume()))) { wide = { wallMm, out }; break; }
+      }
+      const had = wide && holesBetween(stood, others, betweenMm);
+      const roomAt = (tilt: Tilt): boolean => { const w = wide, made = w ? beneath(tilt) : []; return !!w && holesBetween(made, others, betweenMm).every((v, i) => v > had![i]! - 0.005) && missing(made, w.wallMm).every((v, i) => v <= OUT_MM3 + Math.max(0, w.out[i]!)); };
       const at = (tilt: Tilt): { add?: { on: number; solid: Manifold }; holes: { into: number; solid: Manifold }[] }[] | null => {
         // Out of the first part, as the joint is seen from there.
         const one = list[0]!, w = axisOf({ way: one.way, tilt }), out = 'on' in one && one.on !== a ? back(w) : w;
         if (against(faces, out, steep) || !comesApart(members, placed.map((p) => (p === mine ? { ...p, way: out } : p)), contacts, newer, steep)) return null;
-        const made = wallMm === undefined ? [null] : solids(tilt, wallMm);
-        return free(made) ? made.map(({ add, holes }) => ({ ...(add && { add }), holes })) : null;
+        const made = !exact && wallMm === undefined ? [null] : solids(tilt, wallMm ?? 0);
+        return (exact ? roomAt(tilt) && made.every((m) => m) : free(made)) ? (made as Leaning[]).map(({ add, holes }) => ({ ...(add && { add }), holes })) : null;
       };
       let deg = tiltDeg, made = at({ deg, toward: towardDeg });
       // Not as far as asked: as far as it goes, to one degree.
