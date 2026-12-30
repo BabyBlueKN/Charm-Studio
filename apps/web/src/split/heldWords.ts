@@ -6,11 +6,11 @@ import type { Joined } from './model';
 type Joint = Pick<Joined['joints'][number], 'between' | 'size' | 'why' | 'pegs' | 'built'>;
 const LIGHT_G = splitterDefaults.heldBy.lightG;
 const weight = (g: number): string => (g < LIGHT_G ? 'light' : `${g < 100 ? +g.toFixed(0) : Math.round(g / 10) * 10} g`);
-/** `len`: a length in words. `own`: it sits in a seat of its own that came with the cut, `flat`: a flat one. */
-export function whyHeld(j: Joint, len: (mm: number, digits?: number) => string, own: 'flat' | 'taper' | null = null): string | null {
+/** `len`: a length in words. `own`: it sits in a seat of its own that came with the cut, `flat`: a flat one, `ball`: an eye made into a ball. */
+export function whyHeld(j: Joint, len: (mm: number, digits?: number) => string, own: 'flat' | 'taper' | 'ball' | null = null): string | null {
   const s = j.size;
   if (!s) return null;
-  const is = `${len(s.acrossMm, 0)} wide, ${weight(s.grams)}`, held = j.built ? (j.built.kind === 'taper' ? 'a taper' : j.built.count > 1 ? `${j.built.count} pins` : j.built.kind === 'pin' ? 'a pin' : 'a peg') : j.pegs ? (j.pegs > 1 ? `${j.pegs} pegs` : 'a peg') : own === 'taper' ? 'a taper of its own' : null;
+  const is = `${len(s.acrossMm, 0)} wide, ${weight(s.grams)}`, held = j.built ? (j.built.kind === 'taper' ? 'a taper' : j.built.count > 1 ? `${j.built.count} pins` : j.built.kind === 'pin' ? 'a pin' : 'a peg') : j.pegs ? (j.pegs > 1 ? `${j.pegs} pegs` : 'a peg') : own === 'taper' ? 'a taper of its own' : own === 'ball' ? 'a ball in a hollow of its own' : null;
   if (s.flat) return held ? `${is}: small enough to glue, and it has ${held}.` : `${is}: flat and glued.`;
   if (j.why === 'plain' && !held) return `${is}: a flat face, glued. Holes for loose pegs can be added.`;
   const why = { large: 'too wide for glue alone', heavy: 'too heavy for glue alone', 'stands-out': 'it stands out far for its width', 'little-face': 'little of it touches the other part', much: 'a large share of the model' }[s.why as 'large'];
