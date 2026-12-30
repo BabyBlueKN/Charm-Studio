@@ -35,7 +35,7 @@ import { splitSubject } from '../printing/ownPrint';
 import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedChoices, onChoices, type PrintChoices } from '../printing/splitPrint';
 import { toast } from '../state/app';
 import { flushes, outstanding } from '../state/outstanding';
-import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
+import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type HandPaint, type Paint } from './handPaint';
 import { flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
@@ -3719,8 +3719,11 @@ export async function wakeSplit(id: string): Promise<boolean> {
     }
     if (!waking) throw new HandStopped();
     set({ busy: `Making “${k.name}” again…`, stoppable: false });
+    const unpainted = await paintAgain();
+    if (me !== session) return false;
     remaking = 0;
     live = await putNow();
+    if (unpainted.length) toast(`Made at another size than it was painted at, “${k.name}” has lost what was painted by hand on ${unpainted.map((n) => `“${n}”`).join(', ')}. Please paint it again.`, 'warning', 12_000);
     const clean = colourAskNow();
     if (clean) {
       const made = await ask((a) => a.cleanParts(clean, get().joined ? Object.keys(get().joined!.shapes) : []));
@@ -3741,6 +3744,17 @@ export async function wakeSplit(id: string): Promise<boolean> {
     }
   }
   return !!live;
+}
+/** Puts the paint of a kept split on the parts made again for it; gives the names of the parts where that cannot be done. The file itself (“0”) always has the same triangles. */
+async function paintAgain(): Promise<string[]> {
+  const me = session, s = get(), hand: Record<string, HandPaint> = {}, lost: string[] = [];
+  for (const [key, coat] of Object.entries(s.paint.hand ?? {})) {
+    const fits = key === '0' ? coat : await ask((a) => a.paintAgain(key, coat));
+    if (me !== session) return [];
+    if (fits) hand[key] = fits; else lost.push(key);
+  }
+  if (s.paint.hand) set((n) => ({ paint: tidyPaint({ ...n.paint, hand }) }));
+  return s.now.parts.filter((p) => lost.some((k) => p.key === k || p.key.startsWith(`${k}.`))).map((p) => partNamed(s, p));
 }
 let waking = false;
 /** Stops `wakeSplit` after the step it is at. */

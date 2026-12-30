@@ -18,7 +18,7 @@ type Job = (...a: unknown[]) => unknown;
 const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
-const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, cutWith, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, lockPart, unlockParts, slantBack, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
+const { changePaint, dropPlan, keepSplit, takeSplit, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, cutWith, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, lockPart, unlockParts, slantBack, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
 const { heldBack, otherPart, pegsAt, planAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
 const { TUNE_MOST, jointKey, readOverride, readRecipe, slantedCuts, layoutOf, PEG_LAYOUT } = await import('./recipe');
 const s = useModel.getState;
@@ -329,6 +329,26 @@ it('keeps a deleted part out of the shared model, including on reopen, and undoe
   expect(s().rest).toEqual([]);
 }, 60_000);
 
+it('a kept split made again at another size has the filament of whole parts, and says where strokes by hand could not come along', async () => {
+  await split();
+  const [stroked, whole] = keys() as [string, string], coat: FilamentCoat = { productId: 'test', colour: 'Blue', hex: '#0000ff' }, skin = (await desk().paintSkin(stroked, 1))!, count = (await desk().paintSkin(whole, 1))!.source.length;
+  changePaint({ on: true, hand: { [stroked]: packCoats<FilamentCoat>(Uint8Array.from(skin.source, (_, i) => i % 2), [coat]), [whole]: { triangles: count, coats: [coat] } } });
+  await kept();
+  await keepSplit();
+  await kept();
+  while (keys().length > 1) { undoModel(); await vi.waitFor(() => expect(s().busy).toBeNull(), { timeout: 60_000 }); }
+  dropPlan();
+  await cutWith({ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 0.55 * s().tallMm] }, at: null, seams: CLEANUP }, 0, null);
+  await resizeSplit(1.5 * tallNow({ tallMm: s().tallMm, cuts: s().now.cuts }));
+  expect(s().problem).toBeNull();
+  const said = made.said.length;
+  expect(await takeSplit(s().splits[0]!.id)).toBe(true);
+  const now = (await desk().paintSkin(whole, 1))!.source.length;
+  // Else this shows nothing.
+  expect(now).not.toBe(count);
+  expect(s().paint.hand).toEqual({ [whole]: { triangles: now, coats: [coat] } });
+  expect(made.said.slice(said).filter((t) => t.includes('painted by hand'))).toEqual([`Made at another size than it was painted at, “Split 1” has lost what was painted by hand on “${s().names[stroked]}”. Please paint it again.`]);
+}, 300_000);
 it('cancelling a second size preserves Redo, filament strokes, clean colours and the stored steps', async () => {
   await straight();
   const [key, other] = keys() as [string, string], skin = (await desk().paintSkin(key, 1))!, all = (await desk().paintSkin(other, 1))!;

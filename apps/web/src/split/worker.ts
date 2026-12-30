@@ -1435,6 +1435,12 @@ const api = {
     if (next.coats.length !== paint.coats.length) throw new Error('Some paint could not be placed at this size.');
     return next;
   },
+  /** The paint of a part that was made again without the one it was put on: a whole part has it again, strokes only on the very same triangles; null when it cannot be told where they were. */
+  paintAgain(key: string, paint: HandPaint): HandPaint | null {
+    const n = parts.get(key)?.source.length;
+    if (n === undefined || paint.triangles === n) return paint;
+    return paint.coats.every((c) => c.on === undefined) ? { ...paint, triangles: n } : null;
+  },
   /** Where these triangles of a part are, in its middle. */
   middles(key: string, triangles: number[]): Vec3[] {
     const { positions: p, indices: x } = part(key);
