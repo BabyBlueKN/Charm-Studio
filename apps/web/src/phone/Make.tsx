@@ -2,7 +2,7 @@
  * "Make it yours": the choices of the Cookie Cutter page on the computer, in a few tabs, with the same
  * parts of the page, ranges and commands. Every one has its usual value, so all of it can be skipped.
  */
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eraser, Image as ImageIcon, PaintBucket, Puzzle, Ruler, Sparkles, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react';
 import { pointInRing, type Region } from '@charm-studio/contours';
 import { handleTypes, isGluedMount, studioDefaults, takesPlateHandle, type HandleTypeId } from '@charm-studio/defaults';
@@ -152,7 +152,9 @@ export function freeSpot(n: Pick<StampNode, 'artwork'>, widthMm: number, heightM
 }
 
 export function WordsTab({ n, words, chosen, choose }: Of & { words: readonly Word[]; chosen: string | null; choose: (key: string | null) => void }) {
-  const [text, setText] = useState(''), [busy, setBusy] = useState(false);
+  const [text, setText] = useState(''), [busy, setBusy] = useState(false), leave = useRef<() => void>(() => undefined);
+  // Going on without a tap on Add: the words still count, as in a box for words everywhere else.
+  useEffect(() => () => leave.current(), []);
   if (n.artwork.text) return <>
     <TextFields n={n} locked={false} more={false} />
     <h3>Cookie shape</h3>
@@ -168,6 +170,7 @@ export function WordsTab({ n, words, chosen, choose }: Of & { words: readonly Wo
       setBusy(false);
     }
   };
+  leave.current = () => { if (!busy) void add(); };
   const w = words.find((x) => x.key === chosen) ?? words.at(-1), across = w ? w.box.max[0] - w.box.min[0] : 0;
   return <>
     <form className="phone-add" onSubmit={(e) => { e.preventDefault(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); void add(); }}>

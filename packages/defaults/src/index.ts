@@ -73,6 +73,13 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
+  /**
+   * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
+   * purpose for `runMm` in one stretch, a little under the 0.5 mm that is a fault, so that one is not missed; or, in short stretches all along it,
+   * where less than 95 % of it lies within `spreadMm` (the seams of good parts of a made-up doll: 0.49 at most). A patch of the wrong part: from `patchMm2` that
+   * shows, wider than `widthMm`. A loose piece: up to `looseMm3`; one under `leastLooseMm3`, a millimetre of the finest line (0.2 nozzle, 0.1 high), does not print.
+   */
+  cutCheck: { seamMm: 0.4, runMm: 3, spreadMm: 0.7, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1, leastLooseMm3: 0.02 },
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,
@@ -773,7 +780,12 @@ export const splitterDefaults = {
   carriedMm: 0.6,
   /**
    * Get your model ready (packages/mesh/src/ready.ts, mend.ts and loose.ts; CX-62). `mend.gapMm`: open edges this near to each other
-   * were one. `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
+   * were one; where they are of two surfaces that are not connected, `shells` leaves it to the user. `thin`: a triangle in a filled hole lower than `underMm` and more
+   * than `times` as long is a splinter, and goes into the triangle beside it where nothing turns over by that: 0.01 mm is what a model may be
+   * off by when it is saved, and half of `gapMm`. One lower than `leastMm` that has to stay is told: 0.002 mm
+   * is far more than numbers are rounded by and far less than a printer shows. Slits up to `gapMm` are closed by dividing the triangle beside
+   * them.
+   * `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
    * up to `hollowShare` of its body a leftover. `through` (through.ts): skin turned inside out up to `curlMm` long or `curlThickMm` thick is a
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
@@ -785,7 +797,7 @@ export const splitterDefaults = {
    * `mostMm`: never further than this, however rough it is, so that no real detail goes.
    */
   even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
-  ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
+  ready: { mend: { gapMm: 0.02, shells: 'ask', thin: { underMm: 0.01, times: 20, leastMm: 0.002 } }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
    * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
@@ -907,9 +919,12 @@ export const splitterDefaults = {
   /**
    * Make lighter (CX-45d): fewer triangles for the whole model before it is cut. The surface and the edges of colours may move by `moveMm`
    * at most; that this does not show in a print is an estimate, NOT TESTED in print. Colours nearer than `colour` count as one, so
-   * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed.
+   * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed. A crest or
+   * groove lower than `moveMm` could go without the surface moving too far: where its edge turns by more than `crests.deg` in a line of
+   * `crests.longMm` or more it stays in place. What is shorter is the roughness of the skin: at 100 mm tall, a figure of 740,000 triangles has so
+   * many short ones that half of it would have stayed as it is.
    */
-  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
+  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95, crests: { deg: 30, longMm: 1 } },
   /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
   /**
    * Move a part (packages/mesh/src/softMove.ts): the brush that chooses it is `wideMm` wide to begin with; the edge is as soft as `softMm`, or `softShare`
