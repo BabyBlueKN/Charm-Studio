@@ -58,6 +58,7 @@ export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './roug
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
+export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
 export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
@@ -119,12 +120,14 @@ export { goesOn, settleSeams, shapeSplit, strayBits, twoTones, type GoesOnSizes,
 export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
+export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
 export { LookPlaces } from './lookPlaces';
 export { BrushSession, brushedThrough, fineFor, fineWithin, madeFine, middleOf, type BrushHow, type BrushLimits, type BrushWhy } from './brushSession';
 export type { RebuildSizes } from './rebuild';
 export { smallGaps, type SmallGapSizes, type GapAttachment, type SmallGapResult } from './smallGaps';
+export { slit, type SlitSizes, type SlitResult } from './slit';
 export { makeTexts, showText, textAt, textSurface, TEXT_STOPS, turnFor, withTexts, type TextOn, type TextOnMade, type TextOnSizes, type TextPlace, type TextProblem, type TextShown, type TextSurface } from './textOn';
 export { textFrame } from './textOnMap';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } from './letGoPiece';

@@ -197,3 +197,35 @@ it('visiting the plates between a cut and Undo preserves the saved parts and the
   again?.();
   expect(state().lay.on).toBe(true);
 }, 60_000);
+
+it('whoever leaves the plates while the files are made gets them as the plates showed them', async () => {
+  const { layForPrint } = await import('./model');
+  await open(19);
+  const before = useModel.getState().lay, stayed = await savedFromPlates(layForPrint, false), left = await savedFromPlates(layForPrint, true);
+  expect(left).toEqual(stayed);
+  await vi.waitFor(() => expect(useModel.getState().lay).toBe(before));
+}, 100_000);
+it('coming back to the plates of the same split finds the same layers', async () => {
+  const { layForPrint } = await import('./model'), { sameOf, slicedOf } = await import('../print/layers');
+  await open(19);
+  const before = useModel.getState().lay, leave = layForPrint(), of = slicedOf(useModel.getState());
+  leave?.();
+  expect(useModel.getState().lay).toBe(before);
+  layForPrint()?.();
+  layForPrint();
+  expect(sameOf(slicedOf(useModel.getState()), of)).toBe(true);
+}, 60_000);
+/** The saved parts, saved from the plates, with the page left right after Save or not. */
+async function savedFromPlates(lay: () => (() => void) | undefined, away: boolean): Promise<number[][]> {
+  await quiet();
+  const leave = lay();
+  run.saved.length = 0;
+  const doing = saveParts();
+  if (away) leave?.();
+  await doing;
+  if (!away) leave?.();
+  return Object.entries(unzipSync(run.saved[0]!)).map(([name, bytes]) => {
+    const { positions: p } = readModel(name, bytes) as TriMesh, at = (k: number) => Array.from({ length: p.length / 3 }, (_, i) => p[3 * i + k]!), z = at(2), low = Math.min(...z), foot = at(0).filter((_, i) => z[i]! < low + 0.01);
+    return [volume({ ...(readModel(name, bytes) as TriMesh) }), Math.max(...foot) - Math.min(...foot)].map((v) => Math.round(1000 * v) / 1000);
+  });
+}
