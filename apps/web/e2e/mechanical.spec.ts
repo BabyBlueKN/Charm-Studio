@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { toEdit } from './places';
+import { toEdit, toPrint } from './places';
 import { openTools, ribbonTool } from './ribbon';
 
 const errors: string[] = [];
@@ -279,7 +279,7 @@ test('what holds a thread prints solid: said on the Print page, in its file, and
   await page.evaluate(() => void (window.__charmStudio as unknown as { actions: { exportStl(only: boolean): Promise<void> } }).actions.exportStl(false));
   await expect(page.getByText('It cannot say that the plastic round the screw hole prints solid.')).toBeVisible({ timeout: 60_000 });
 
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-solid')).toContainText('Solid plastic round 1 screw hole.', { timeout: 90_000 });
   await sound(page, 'print page');
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
