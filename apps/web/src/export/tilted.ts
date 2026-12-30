@@ -52,7 +52,7 @@ export function tiltOf({ positions, indices, hidden }: Shape, down: Vec3, layers
   const ways = Array.from({ length: T.mostDeg / T.stepDeg }, (_, k) => (k + 1) * T.stepDeg).flatMap((deg) => [deg, -deg]).map((deg) => ({ deg, down: tiltedDown(deg), then: hangs(tiltedDown(deg)) }));
   // Those that help most first, and of two that do as well the smaller tilt.
   for (const { deg, down: to, then } of ways.filter(({ then: h }) => (gains('face', h) || gains('all', h)) && h.all - now.all <= F.rise * (now.face - h.face)).sort((a, b) => worth(a.then) - worth(b.then) || Math.abs(a.deg) - Math.abs(b.deg))) {
-    const foot = tiltFootFor({ positions: laid(positions, layDown(positions, to)), indices, filament: 1 }, layers.gapMm, T, holdDefaults);
+    const foot = tiltFootFor({ positions: laid(positions, layDown(positions, to)), indices, filament: 1 }, layers.gapMm, T, holdDefaults, { deg: Math.abs(deg), on: sole.on });
     if (foot && foot.lever <= T.foot.lever) return { down: to, deg: Math.abs(deg), way: deg > 0 ? 'back' : 'forward', now, then, reachMm: foot.reachMm, lever: foot.lever };
   }
   return null;

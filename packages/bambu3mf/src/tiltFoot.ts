@@ -59,9 +59,9 @@ function weightOf({ positions: p, indices: t }: Shape): [number, number] {
   }
   return sum ? [ox + x / sum, oy + y / sum] : [ox, oy];
 }
-/** `gapMm`: the empty layers between the two. Null: it lies flat, has no flat face to stand on, or there is no room for a foot. */
-export function tiltFootFor(part: Mesh & { filament: number; paint?: ArrayLike<number>; name?: string }, gapMm: number, r: TiltRules, hold: HoldRules): TiltFoot | null {
-  const F = r.foot, { positions: p, indices: t } = part, sole = soleOf(part, r.sole);
+/** `gapMm`: the empty layers between the two. `known`: the face it stands on when it is upright, where that was looked for already. Null: it lies flat, has no flat face to stand on, or there is no room for a foot. */
+export function tiltFootFor(part: Mesh & { filament: number; paint?: ArrayLike<number>; name?: string }, gapMm: number, r: TiltRules, hold: HoldRules, known?: Pick<Sole, 'deg' | 'on'>): TiltFoot | null {
+  const F = r.foot, { positions: p, indices: t } = part, sole = known ?? soleOf(part, r.sole);
   if (!sole || sole.deg < r.sole.leastDeg || sole.deg > r.sole.mostDeg) return null;
   const { lo, hi } = boundsOf([part]), z0 = lo[2]!, high = hi[2]! - z0, h = F.cellMm, out = F.reachMm + 3 * h, x0 = lo[0]! - out, y0 = lo[1]! - out, nx = Math.ceil((hi[0]! + out - x0) / h), ny = Math.ceil((hi[1]! + out - y0) / h), size = nx * ny;
   // The lowest face over each square, and whose it is.
