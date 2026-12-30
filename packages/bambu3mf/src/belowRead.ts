@@ -19,16 +19,19 @@ export interface ReadRules {
   cellMm: number; heldMm: number; leastMm2: number;
   /** A support printed this many layers below counts as what a start in the air lies over. */
   layersBelow: number;
+  /** Too low is so many layers lower than drawn; without, two. */
+  lowLayers?: number;
 }
 export interface Spot { x: number; y: number; z: number; mm2: number }
 export interface BelowRead {
   /** Our support below the part, mm² seen from above, by the empty layers between the two: none (joined), one, two, three, more; and where none of it was printed. */
   room: { joined: number; one: number; two: number; three: number; more: number; missing: number };
-  /** Of `room.joined`, what was not meant to be. */
+  /** Of `room.joined`, what was not meant to be, and where. */
   fusedMm2: number;
+  fusedAt: Spot[];
   /** The top of our support, mm², by the layers it ends lower than drawn: as drawn, one, two, three, more. */
   low: [number, number, number, number, number];
-  /** Where it ends two layers or more too low. */
+  /** Where it ends two layers or more too low, or `lowLayers`. */
   lowAt: Spot[];
   /** What begins with nothing in the layer below it: over our support with room between, and over nothing at all. */
   onSupport: Spot[];
@@ -117,7 +120,7 @@ export function readBelow(p: Plate, d: Drawn, r: ReadRules): BelowRead {
     }
     was = now; first = false;
   }
-  const room = { joined: 0, one: 0, two: 0, three: 0, more: 0, missing: 0 }, low: BelowRead['low'] = [0, 0, 0, 0, 0], tooLow = new Uint8Array(n);
+  const room = { joined: 0, one: 0, two: 0, three: 0, more: 0, missing: 0 }, low: BelowRead['low'] = [0, 0, 0, 0, 0], tooLow = new Uint8Array(n), fused = new Uint8Array(n);
   let fusedMm2 = 0;
   /** The top of the highest layer that is cut below `z`: layers are cut in their middle. */
   const reach = (z: number): number => { let top = -1; for (const [t, h] of tops) if (t - h / 2 < z && t > top) top = t; return top; };
@@ -127,7 +130,7 @@ export function readBelow(p: Plate, d: Drawn, r: ReadRules): BelowRead {
     if (partFrom[k]! >= 0 && Number.isFinite(d.lowest[q]!)) {
       const empty = supBefore[k]! < 0 ? -1 : Math.round((partFrom[k]! - supBefore[k]!) / layer), key = empty < 0 ? 'missing' : empty <= 0 ? 'joined' : empty === 1 ? 'one' : empty === 2 ? 'two' : empty === 3 ? 'three' : 'more';
       room[key] += c * c;
-      if (key === 'joined' && !d.meant?.[q]) fusedMm2 += c * c;
+      if (key === 'joined' && !d.meant?.[q]) { fusedMm2 += c * c; fused[k] = 1; }
     }
     // The highest that was printed here or right beside it: a line lies a little off where it was drawn.
     let got = -1;
@@ -135,8 +138,9 @@ export function readBelow(p: Plate, d: Drawn, r: ReadRules): BelowRead {
     for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const a = x + u, b = y + v; if (a >= 0 && b >= 0 && a < W && b < H) got = Math.max(got, supTop[b * W + a]!); }
     const want = reach(d.top[q]!), by = want < 0 ? 0 : Math.max(0, Math.min(4, Math.round((want - Math.max(0, got)) / layer)));
     low[by]! += c * c;
-    if (by >= 2) tooLow[k] = 1;
+    if (by >= (r.lowLayers ?? 2)) tooLow[k] = 1;
   }
   const lowAt = groups(tooLow).filter((g) => g.length * c * c >= r.leastMm2).map((g) => spot(g, d.top[of[g[0]!]!]!));
-  return { room, fusedMm2, low, lowAt, onSupport, onNothing, slicerMm };
+  const fusedAt = groups(fused).filter((g) => g.length * c * c >= r.leastMm2).map((g) => spot(g, partFrom[g[0]!]!));
+  return { room, fusedMm2, fusedAt, low, lowAt, onSupport, onNothing, slicerMm };
 }
