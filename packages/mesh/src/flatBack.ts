@@ -15,9 +15,7 @@ import { read, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
-import { standsOpen } from './deepBack';
 import { MeshError, type Vec3 } from './types';
-import type { UnseenSizes } from './unseen';
 
 export interface FlatBackSizes {
   /** How far the back lies below the part, mm: the first that the rest has room for. 0: no seat, flat on flat. */
@@ -39,13 +37,6 @@ export interface FlatBackSizes {
   fillMm: number;
   /** Or this share of the part's width, where that is more: the hollow under a flower grows with it. */
   fillShare: number;
-  /** On a part wider than the owner's small one (`smallMm`), such as a glove that hangs off the body, what is filled may lie in the open, outside the model, by this share of it and no more. Under a petal it lies behind the flower. */
-  openShare?: number;
-  /**
-   * On such a wider part so much of the skin that shows, of it and of the rest beside it, may go for its back, as a share of what it covers:
-   * under a flower that is hidden, but on two things of about the same width, such as a bun on a ribbon, cut faces would lie open all round.
-   */
-  shown?: { share: number; sight: Pick<UnseenSizes, 'from' | 'gridMm' | 'behindMm'> };
   /**
    * Under the edge of a petal the wall goes in by this much for each mm down, so that it lies in the shadow from the side: the first that
    * leaves a back of `slopeShare` of the straight one. 1 is 45 degrees, the flattest that prints without support; 0 is straight down.
@@ -66,7 +57,7 @@ export interface FlatBackSizes {
   leastShare: number;
 }
 /** What was made: the way the part comes off, how deep its seat is (0: none), and how large its back is and what the part covers. */
-export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; /** How far the wall under its edge goes in for each mm down. */ slope: number; backMm2: number; footMm2: number; /** How wide it is. */ acrossMm: number }
+export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; /** How far the wall under its edge goes in for each mm down. */ slope: number; backMm2: number; footMm2: number }
 /** What is added to the cutter, for the part and for the rest with its room; and the height along `way` under which nothing is the part's. */
 export interface FlatShaft { plug: Manifold; room: Manifold; floor: number; /** The same for the hole in the rest. */ under: number; /** What the hollows under it are filled with. */ fill: Manifold | null; /** Triangles of the model on what of the rest is cut away for it: hidden behind it. */ hidden: number[]; made: FlatBack }
 
@@ -221,7 +212,8 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
     });
     const seen = keep(new engine.CrossSection(cover)), footMm2 = seen.area();
     const acrossMm = widest(cover.flat()), fillMm = Math.max(s.fillMm, s.fillShare * acrossMm);
-    if (!howHeld({ footMm2, acrossMm, highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
+    // Wider than small, what is cut and filled for it lies open beside it (a band under a bun, a glove on a body): that one tapers, then is flat.
+    if (acrossMm > small.smallMm || !howHeld({ footMm2, acrossMm, highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
     // What it covers, a little inside the edge, with round corners: the hole, with its room, stays behind the part as well.
     const inside = keep(keep(seen.offset(-s.rimMm - s.roundMm, 'Round')).offset(s.roundMm, 'Round')), rings = inside.toPolygons().map((r) => r as Ring).sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a))), outline = rings[0];
     // A ring goes round something of the rest.
@@ -268,9 +260,8 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
       if (own(beside.intersect(column)).decompose().map(own).some((q) => q.volume() > 0.05 && reachOf(q, w) > high + 0.1)) throw new MeshError('too-deep', 'Something of the rest lies over it.');
       const sunk = seatMm ? own(own(plug.trimByPlane(w, floor)).trimByPlane([-w[0], -w[1], -w[2]], -foot)) : null, sits = sunk ? own(sunk.intersect(near)).volume() / sunk.volume() : 0;
       const clean = own(plug.trimByPlane(w, floor)), fill = own(clean.intersect(shadow(floor)));
-      if (acrossMm > small.smallMm && standsOpen(fill, piece, near, s.openShare, own)) { why = 'Its back would stand in the open beside the rest.'; continue; }
       const hidden = [...new Set(read(own(beside.intersect(room)), originalId).source)].filter((t) => t >= 0);
-      return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2, acrossMm } };
+      return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };
     }
     throw new MeshError('too-deep', why);
   } finally {

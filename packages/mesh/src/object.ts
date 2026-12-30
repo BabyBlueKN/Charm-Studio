@@ -110,8 +110,6 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
             return parts.some((p) => p.chosen && parts.some((o) => !o.chosen && heldIn(engine, solid(p.mesh), solid(o.mesh), frame, null)));
           });
           if (held) throw new MeshError('held', 'Something of the rest is in its way.');
-          const { shown } = sizes, { acrossMm, footMm2 } = made[0]!;
-          if (shown && acrossMm > small.smallMm && skinGone(model, seenFrom(model, shown.sight), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), parts) > shown.share * footMm2) throw new MeshError('bad-pick', 'Its flat back would show beside it.');
           return { ...part, parts, ...made[0]! };
         } catch (e) {
           const used = backs()[0];
@@ -312,19 +310,6 @@ export function lumpOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array, 
     most = Math.max(most, mm2);
   }
   return most;
-}
-/** How much skin that shows is on none of the parts any more, mm2: cut away, or covered by what was filled. `from`: as for `lumpOf`. */
-export function skinGone({ positions: p, indices: x }: TriMesh, seen: Uint8Array, from: (t: number) => number, parts: readonly { mesh: Pick<TriMesh, 'positions' | 'indices'> & { source: ArrayLike<number> } }[]): number {
-  const was = new Map<number, { mm2: number; seenMm2: number }>();
-  for (let t = 0; t < seen.length; t++) {
-    const s = from(t), mm2 = triangleArea(p, x, t), q = was.get(s) ?? { mm2: 0, seenMm2: 0 };
-    if (s >= 0) was.set(s, { mm2: q.mm2 + mm2, seenMm2: q.seenMm2 + (seen[t] ? mm2 : 0) });
-  }
-  const now = new Map<number, number>();
-  for (const { mesh: m } of parts) for (let t = 0; t < m.source.length; t++) now.set(m.source[t]!, (now.get(m.source[t]!) ?? 0) + triangleArea(m.positions, m.indices, t));
-  let gone = 0;
-  for (const [s, { mm2, seenMm2 }] of was) if (seenMm2) gone += seenMm2 * Math.max(0, 1 - (now.get(s) ?? 0) / mm2);
-  return gone;
 }
 /** Whether what was chosen meets the rest over a face at least so wide, mm. */
 const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: number): boolean => {
