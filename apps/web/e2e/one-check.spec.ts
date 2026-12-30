@@ -1,5 +1,7 @@
 /** The one check before saving (owner, 2026-12-29): eight questions in one line, red only where a print has failed that way, and one button for each thing that can be put right. */
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { axe, reach, settle } from './reach';
 import { toPrint, toSplit } from './places';
 test.use({ actionTimeout: 30_000 });
@@ -55,6 +57,16 @@ test('a leg that begins in the air is said in one line, and one press finds the 
   await expect(page.locator('[data-check="cool"]')).toHaveAttribute('data-light', 'later');
   await whole(page);
   await shot(page, 'check-air');
+  // The samples that show whether the limits are right on this printer, and what was found with them.
+  await id(page, 'check-test').click();
+  const [piece] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'limits-save').click()]), file = strFromU8(unzipSync(readFileSync((await piece.path())!))['Metadata/model_settings.config']!);
+  expect(file).toContain('Sample 10');
+  expect(file.match(/subtype="modifier_part"/g)?.length).toBeGreaterThanOrEqual(3);
+  await id(page, 'limits-3-came').selectOption('failed');
+  await expect(id(page, 'limits-says')).toHaveText('Parts that stand on less than 3.2 mm² are red now, before it was 1.6 mm².');
+  await whole(page);
+  await shot(page, 'limits-test');
+  await id(page, 'limits-done').click();
   await expect(id(page, 'check-fix')).toHaveText('Find a better side');
   await id(page, 'check-fix').click();
   await light(page, 'good');

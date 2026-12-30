@@ -450,7 +450,19 @@ Eight questions by the button that saves (`OneCheck.tsx`, rules in `checkRules.t
 
 **Red only where a print has failed that way**, else yellow with one button that helps. A side on which nothing hangs is offered before any support. The slicer's support counts for "starts in the air" only in so far as it reaches there, which the layers show; a slim leg on it stays yellow, as it sways.
 
-**Known:** on 30 parts of one day's prints, red are exactly the three that failed (0.18, 0.36 and 1.44 mm² of first layer; the smallest that held had 1.80). **Guesses:** all else. **Open:** a print of a test piece for each question; the Cookie Cutter's page still has its own lines.
+**Known:** on 30 parts of one day's prints, red are exactly the three that failed (0.18, 0.36 and 1.44 mm² of first layer; the smallest that held had 1.80). **Guesses:** all else. **Open:** the print of the test piece below; the Cookie Cutter's page still has its own lines.
+
+**The test of the limits** (`rulePiece.ts` in packages/mesh, `ruleTest.ts`, `RuleTestDialog.tsx`, link below the eight answers): ten samples of up to 30 mm with a number, on one plate, without brim or support, about 48 min and 12 g by the estimate here. Each stands just on one side of a limit:
+
+| Sample | What it is | The limit it tests |
+|---|---|---|
+| 1, 2, 3 | a cone on 0.8, 1.5 and 3 mm² of first layer | red under 1.6 mm² |
+| 4 | the one of 0.8 mm² with a joined foot | whether that button helps |
+| 5, 6 | a leg that hangs from an arm, 0.6 and 3 mm long | a leg is named from 1 mm on |
+| 7, 8 | a neck of 4 mm under a head, as usual and with care | more walls |
+| 9, 10 | a post of 4 mm, 29 mm high, as usual and with care | slower where it is slim |
+
+The person says of each how it came out, in words (`rule-sample` in the record, for this printer and filament). What that changes (`packages/learning/src/rules.ts`): a tip that fell raises the red limit to just over its size. It is never lowered, as a small sample is kinder than a tall part. "With care" is called better beside its row when it was so next to the same shape without. Nothing is switched on by itself. **Not tested by it:** the brim that the slicer leaves off, room for the print head, time to cool, layer heights.
 
 ## Even prints for figures (W-70c, 2026-12-24)
 

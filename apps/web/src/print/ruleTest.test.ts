@@ -1,0 +1,27 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { RuleAnswer } from '@charm-studio/learning';
+import type { Risk } from '@charm-studio/bambu3mf';
+
+vi.mock('../export/client', () => ({}));
+vi.mock('../split/model', () => ({}));
+const { riskHere, RULE_SAMPLES, sampleFindings } = await import('./ruleTest');
+const all = (came: Record<number, RuleAnswer['came']>): RuleAnswer[] => RULE_SAMPLES.flatMap((s, i) => (came[i + 1] ? [{ ...s, sample: i + 1, came: came[i + 1]! }] : []));
+
+describe('what the test of the limits changes', () => {
+  it('is said in a few words', () => {
+    expect(sampleFindings([])).toEqual([]);
+    expect(sampleFindings(all({ 1: 'good', 2: 'good', 3: 'good' }))).toEqual(['All tips stood. The limit of 1.6 mm² stays, as a tall part falls sooner than a small sample.']);
+    // Not all tips are rated yet.
+    expect(sampleFindings(all({ 1: 'good', 2: 'good' }))).toEqual([]);
+    expect(sampleFindings(all({ 1: 'failed', 2: 'failed', 3: 'failed', 4: 'good' }))).toEqual(['Parts that stand on less than 3.2 mm² are red now, before it was 1.6 mm².', 'The joined foot held what fell without it.']);
+    expect(sampleFindings(all({ 7: 'rough', 8: 'good' }))).toEqual(['With care came out better. Print says so beside it.']);
+    expect(sampleFindings(all({ 7: 'good', 8: 'good', 9: 'good', 10: 'good' }))).toEqual(['With care was no better here.']);
+  });
+  it('makes a tip red that is as small as one that fell, and nothing else', () => {
+    const tip: Risk = { why: 'tip', heightMm: 40, footMm2: 6 }, bare = { areaMm2: 2.5, has: { foot: false } };
+    expect(riskHere(tip, bare, 1.6)).toBe(tip);
+    expect(riskHere(tip, bare, 3.15).failed).toBe(true);
+    expect(riskHere(tip, { ...bare, has: { foot: true } }, 3.15)).toBe(tip);
+    expect(riskHere({ ...tip, why: 'top' }, bare, 3.15).failed).toBeUndefined();
+  });
+});
