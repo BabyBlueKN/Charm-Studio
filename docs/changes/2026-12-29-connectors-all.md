@@ -19,6 +19,6 @@
 - NOT TESTED: no print, no slicing, no real figure. Independent review pending.
 - The panel of one joint is 44 px lower (760 px on a computer): the two rows for a loose peg stand as close as the others, and the line about loose pegs is short, with the rest behind its "?".
 - An eye made into a ball is called a ball in the list of joints again, not by the flat back that its cut gave it.
-- `deepBack.test.ts` (13): the filling under a lash lies in the open by 0.13 % of the eye. On a tongue 1.6 mm wide that stands up to 1.8 mm off a ball it was 8.5 mm3 (3 %), now nothing. More than 0.5 % (`openShare`), and no deep back is made.
-- `flatBack.test.ts`: the same for a shallow flat back on a bar over an open groove: 20 mm wide it gets none, 12 mm wide it is filled as before.
+- `deepBack.test.ts` (13): the filling under a lash lies in the open by 0.13 % of the eye. On a tongue 1.6 mm wide that stands up to 1.8 mm off a ball it was 8.5 mm3 (3 %), now nothing. More than 1 % (`deepInlay.openShare`), and no deep back is made.
+- `flatBack.test.ts`: the same for a shallow flat back on a bar over an open groove: with more than 0.5 % in the open (`flatBack.openShare`) a bar 20 mm wide gets none, 12 mm wide it is filled as before.
 - Measured on the saved parts of five real figures, each put back in its place: only what is filled under a part lies outside the figure before the cut. The other parts have nothing there but films without thickness, the same as in main.
