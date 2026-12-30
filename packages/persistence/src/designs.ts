@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
+import { textIn, toStore, type Stored } from './longText';
 import { withRoom, type ResultLibrary } from './results';
 import { stepOf } from './steps';
 import { parseProject, serializeProject, type Project } from '@charm-studio/document';
@@ -44,7 +45,7 @@ export interface DesignCard {
 
 interface DesignsDB extends DBSchema {
   cards: { key: string; value: DesignCard };
-  data: { key: string; value: { id: string; text: string } };
+  data: { key: string; value: { id: string; text: Stored } };
 }
 
 export class DesignLibrary {
@@ -80,15 +81,16 @@ export class DesignLibrary {
     return withRoom(this.results, () => this.write(project, card, link));
   }
   private async write(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
-    const text = serializeProject(project), step = stepOf(project);
+    const text = toStore(serializeProject(project)), step = stepOf(project);
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const cards = tx.objectStore('cards');
     const now = link ? await cards.get(link.id) : undefined;
     const apart = !!link && !!now && now.version !== link.version;
     const next = { id: link && !apart ? link.id : newId(), version: newId() };
+    // The long one first: when the browser refuses it, no card names a design that is not there.
     await Promise.all([
-      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }), ...(!apart && now?.was && { was: now.was }) }),
       tx.objectStore('data').put({ id: next.id, text }),
+      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }), ...(!apart && now?.was && { was: now.was }) }),
       tx.done,
     ]);
     return { link: { ...next, step }, apart };
@@ -102,20 +104,22 @@ export class DesignLibrary {
     const tx = (await this.db()).transaction(['cards', 'data']);
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
     await tx.done;
-    return card && data ? { project: parseProject(data.text), link: { id, version: card.version, step: 0 } } : null;
+    return card && data ? { project: parseProject(await textIn(data.text)), link: { id, version: card.version, step: 0 } } : null;
   }
 
   /** A second design that starts as this one. */
   async copy(id: string, name: string): Promise<void> {
-    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
-    const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
-    if (!card || !data) return tx.done;
-    const next = newId();
+    const at = await this.read(id);
+    if (!at) return;
+    const { card } = at, next = newId();
     delete card.copied;
     delete card.was;
+    // First: when the design cannot be read or written, no entry is made without one.
+    const text = toStore(serializeProject({ ...parseProject(at.text), id: newId(), name }));
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     await Promise.all([
+      tx.objectStore('data').put({ id: next, text }),
       tx.objectStore('cards').put({ ...card, id: next, version: newId(), name, savedAt: new Date().toISOString() }),
-      tx.objectStore('data').put({ id: next, text: serializeProject({ ...parseProject(data.text), id: newId(), name }) }),
       tx.done,
     ]);
   }
@@ -127,7 +131,7 @@ export class DesignLibrary {
     const tx = (await this.db()).transaction(['cards', 'data']);
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
     await tx.done;
-    return card && data ? { card, text: data.text } : null;
+    return card && data ? { card, text: await textIn(data.text) } : null;
   }
 
   /** The folder has this version now. */
@@ -142,26 +146,30 @@ export class DesignLibrary {
    * it was asked for, null for none. When another is here by now, a newer one came meanwhile, or it was deleted: then this answer is too late.
    */
   async take(card: DesignCard, text: string, had: string | null): Promise<void> {
-    const clean = serializeProject(parseProject(text));
+    const clean = toStore(serializeProject(parseProject(text)));
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), now = await tx.objectStore('cards').get(card.id);
     if ((now?.version ?? null) === had && (!now || now.version === now.copied)) await Promise.all([
-      tx.objectStore('cards').put({ ...card, copied: card.version }),
       tx.objectStore('data').put({ id: card.id, text: clean }),
+      tx.objectStore('cards').put({ ...card, copied: card.version }),
     ]);
     await tx.done;
   }
 
   /** The folder has another version of this design, so this one goes on as a design of its own. Null when it was changed here meanwhile. */
   async moveApart(at: KeptLink, name: string): Promise<KeptLink | null> {
+    const was = await this.read(at.id);
+    if (!was || was.card.version !== at.version) return null;
+    const text = toStore(serializeProject({ ...parseProject(was.text), id: newId(), name }));
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), cards = tx.objectStore('cards'), data = tx.objectStore('data');
-    const [card, was] = await Promise.all([cards.get(at.id), data.get(at.id)]);
-    if (!card || !was || card.version !== at.version) return tx.done.then(() => null);
+    const card = await cards.get(at.id);
+    // The same version has the same design, so what was read before is still it.
+    if (!card || card.version !== at.version) return tx.done.then(() => null);
     const next: KeptLink = { id: newId(), version: newId() };
     delete card.copied;
     // What had this version as its own has the next one now.
     const moves = [...(card.was ?? []).map((w) => (w.as === at.version ? { ...w, as: next.version } : w)), { id: at.id, version: at.version, as: next.version }].slice(-5);
     await Promise.all([
-      cards.put({ ...card, ...next, name, was: moves }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
+      data.put({ id: next.id, text }), cards.put({ ...card, ...next, name, was: moves }),
       cards.delete(at.id), data.delete(at.id), tx.done,
     ]);
     return next;

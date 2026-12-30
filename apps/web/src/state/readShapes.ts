@@ -7,11 +7,11 @@ import { coloursOf } from './modelColours';
 import { read3mf, type Shape } from './read3mf';
 
 /** `understand`: what the print settings of a 3MF say; without, they are left out. `slicer`: they are there. */
-export async function readShapes(name: string, bytes: Uint8Array, companions: readonly File[], understand?: (file: ReturnType<typeof read3mf>) => Promise<FoundSettings | null>): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null; file?: FileSize; slicer?: ReturnType<typeof read3mf>['slicer'] }> {
+export async function readShapes(name: string, bytes: Uint8Array, companions: readonly File[], understand?: (file: ReturnType<typeof read3mf>) => Promise<FoundSettings | null>): Promise<{ shapes: Shape[]; ignored: boolean; /** What of the shapes is missing, in whole sentences. */ leftOut: string[]; settings?: FoundSettings | null; file?: FileSize; slicer?: ReturnType<typeof read3mf>['slicer'] }> {
   if (/\.3mf$/i.test(name)) {
     const file = read3mf(bytes);
     const settings = (await understand?.(file)) ?? null;
-    return { shapes: file.shapes, ignored: file.ignored || (file.configured && !settings), settings, slicer: file.slicer };
+    return { shapes: file.shapes, ignored: file.ignored || (file.configured && !settings), leftOut: file.leftOut, settings, slicer: file.slicer };
   }
   const images = new Map<string, ModelPicture>();
   let mtl = '';
@@ -56,5 +56,5 @@ export async function readShapes(name: string, bytes: Uint8Array, companions: re
       shapes.push({ ...paint, name: obj.name, positions: Float32Array.from(positions), indices: local });
     }
   }
-  return { shapes, ignored, file: size };
+  return { shapes, ignored, leftOut: model.leftOut ?? [], file: size };
 }

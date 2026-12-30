@@ -4,10 +4,11 @@ import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { usePrinting } from '../printing/printing';
 import { gramsLeft } from './filaments';
 import type { Use, UsedSpool } from './needs';
-import { addRows, setRow, useStock } from './stock';
+import { addRows, setRolls, setRow, useStock } from './stock';
 import { rowOf } from './known';
 import { useApp } from '../state/app';
-import { dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
+import { useOwned } from '../printing/ownedFilaments';
+import { plannedByRow, dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -173,4 +174,24 @@ describe('saved prints that wait', () => {
     const both = await Promise.all([printed('design a'), printed('design a')]);
     expect([both.filter(Boolean).length, left(one)]).toEqual([1, [1, 900]]);
   });
+});
+
+it('keeps an empty purchase but drops it from automatic matching', async () => {
+  const r = useStock.getState().rows.find((q) => q.item.colour === one.name)!;
+  const owned = () => useOwned.getState().list.some((o) => o.productId === product.id && o.colour === one.name);
+  expect(owned()).toBe(true);
+  await setRow(r.key, { ...r.item, left: 0 }, r.item);
+  expect(left(one)).toEqual([1, 0]);
+  expect(owned()).toBe(false);
+  await setRolls({ productId: product.id, colour: one.name }, 1);
+  expect(left(one)).toEqual([1, r.item.grams]);
+  expect(owned()).toBe(true);
+});
+
+it('shares planned grams across purchases in deduction order', async () => {
+  await save('reservation', [use(one, 80)]);
+  const { rows, refs } = useStock.getState(), r = rows.find((q) => q.item.colour === one.name)!;
+  const purchases = [160, 150].map((left, i) => ({ ...r, key: String(i), item: { ...r.item, left } }));
+  const byRow = plannedByRow(purchases, new Map(purchases.map((p) => [p.key, refs.get(r.key)!])), plannedFor(useWaiting.getState().jobs, bambuCatalog));
+  expect(purchases.map((p) => byRow.get(p.key) ?? 0)).toEqual([0, 80]);
 });

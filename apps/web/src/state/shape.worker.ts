@@ -1,7 +1,7 @@
 import { matchPaint } from './meshPaint';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import { createProject, type Project } from '@charm-studio/document';
-import { MODEL_LIMITS } from '@charm-studio/io';
+import { MODEL_LIMITS, shortened } from '@charm-studio/io';
 import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { addMeshNodes, bounds } from './meshNodes';
@@ -15,7 +15,7 @@ import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
  * `size`: of all parts as they stand, in the units of the file. `unitMm`: what one of them is by the kind of the file, null when it does not say.
  * `unit`: what one is taken as, the size the 3D Splitter gives the same file. `guess`: that is not the size in the file. `fixed`: the file has true sizes.
  */
-export interface Preview { size: [number, number, number]; unitMm: number | null; unit: number; guess: boolean; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
+export interface Preview { size: [number, number, number]; unitMm: number | null; unit: number; guess: boolean; fixed: boolean; ignored: boolean; /** What of the shapes is missing, in whole sentences. */ leftOut?: string[]; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
 /** What the user chose. `settings`: use the print settings of the file, with the code that was turned on by its id. */
 export interface Choice { unit: number; fix: boolean; settings: { code: string[] } | null }
 export type Reply = { preview: Preview } | { project: Project } | { error: string } | { checked: string };
@@ -111,7 +111,7 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
   if (file.size > MODEL_LIMITS.bytes) throw Error('This file is larger than 300 MB.');
   name = file.name;
   if (companions.reduce((n,f) => n+f.size,file.size) > MODEL_LIMITS.bytes) throw Error('Choose files under 300 MB in total.');
-  const { shapes, ignored, settings, file: said } = await readShapes(name, new Uint8Array(await file.arrayBuffer()), companions, understand);
+  const { shapes, ignored, leftOut, settings, file: said } = await readShapes(name, new Uint8Array(await file.arrayBuffer()), companions, understand);
   original = shapes;
   found = settings ?? null;
   const { size } = bounds(shapes), high = said ? said.size[said.up === 'y' ? 1 : 2] : 0;
@@ -119,12 +119,12 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
   const unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, glb = /\.glb$/i.test(name);
   pending = shapes.reduce((sum,s) => sum+s.indices.length,0) > 900000;
   const health = pending ? { repairs: 0, broken: 0 } : await inspect();
-  send({ preview: { size, unitMm: !said ? 1 : glb ? said.unitMm : null, unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', fixed: !said, ignored, count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
+  send({ preview: { size, unitMm: !said ? 1 : glb ? said.unitMm : null, unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', fixed: !said, ignored, ...(leftOut.length && { leftOut }), count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
 }
 
 async function place({ unit, fix, settings }: Choice) {
   const shapes = fix ? repaired : original;
-  const project = createProject(name.slice(0,200));
+  const project = createProject(shortened(name, 200));
   const used = settings && found?.view.usable ? found : null;
   // With the filaments of the file there is nothing to match.
   const paints = used?.filaments?.length ? new Map<Shape, never>() : await matchPaint(project, shapes, owned);

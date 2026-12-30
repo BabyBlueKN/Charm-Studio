@@ -123,10 +123,10 @@ it('takes a roll of another material for the contact of the support, and none th
   setInks({ contact: roll(pla) });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
   // The second nozzle prints no part unless that was chosen for this printer, and never one of the tiny parts.
-  const only = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { printerId: 'N6', ...other })!.contactOnly;
+  const only = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { printerId: 'N6', ...other })!.mainNozzle;
   expect(only()).toBe(true);
   chooseSecondNozzle('N6', true);
-  expect([only(), only({ nozzleMm: 0.2, contactOnly: true }), only({ printerId: 'N2S' })]).toEqual([undefined, true, true]);
+  expect([only(), only({ nozzleMm: 0.2, mainNozzle: true }), only({ printerId: 'N2S' })]).toEqual([undefined, true, true]);
   chooseSecondNozzle('N6', false);
   expect(only()).toBe(true);
   setInks({ contact: null, painted: null });

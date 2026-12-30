@@ -875,7 +875,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const wide = await save();
     expect(total(wide, false)).toBeLessThan(total(joined, false));
 
-    // Undone, first the pegs and then the cut, there is nothing to join; made again they are back, also another day.
+    // Undone, first the room, then the pegs and then the cut, there is nothing to join; made again they are back, also another day.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('pegs-gap')).not.toHaveValue('0.3');
+    await expect(page.getByTestId('join-all-peg')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Control+z');
     await expect(page.getByTestId('join-all-none')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Control+z');
@@ -884,6 +887,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.keyboard.press('Control+y');
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
     await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await toSplit(page);
