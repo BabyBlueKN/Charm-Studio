@@ -3,13 +3,13 @@
 ### 2026-12-29 - Print chooses layer heights by itself, and sets back edges that must fit
 
 - **How each part prints, Layer height: Automatic.** Thin layers only where a slope is gentle and shows, up to 0.2 mm on steep walls and in faces that are hidden in a joint, for each part by its shape. Even stays the usual choice until this was printed.
-- **Edges that fit: Set back.** The first layer comes out a little wide, so a part whose hidden edge lies on the plate can jam in its joint. The file then takes 0.3 mm away from that edge in the first layer, less and less up to 0.6 mm. Edges that show stay as drawn, and so do edges that the Splitter has set back already. Where too little of the part would stand on the plate, nothing is taken away and the page names the part.
+- **Edges that fit: Set back.** The first layer comes out a little wide, so a part whose hidden edge lies on the plate can jam in its joint. The file then takes 0.3 mm away from that edge in the first layer, less and less up to 0.6 mm. Edges that show stay as drawn, and so do edges that the Splitter has set back already. Where a tip narrower than a printed line would lose its foot, such as the end of a lash, the edge stays as drawn at that place, and the page names the part. The line of the edge is smooth, without steps.
 
 ## Test results
 
 ### 2026-12-29 - Print chooses layer heights by itself, and sets back edges that must fit
 
-- `firstLayer.test.ts`: which edges count, how much is taken away at each height, sides that show, a foot that is too small, one part or all, and the order of the shapes in the object of a color. `shapeLayers.test.ts`: thin on the gentle top, thick on the wall and where nothing shows. Not seen on a print.
+- `firstLayer.test.ts`: which edges count, how much is taken away at each height, sides that show, tips of 0.2 to 0.8 mm that keep their foot (nothing in the layer above begins further than half a line beside it), a closed shape, one part or all, and the order of the shapes in the object of a color. `shapeLayers.test.ts`: thin on the gentle top, thick on the wall and where nothing shows. Not seen on a print.
 - Six real parts of figures sliced with the command line of Bambu Studio (A1, 0.4 mm nozzle, PLA Basic), layer heights and first layer read from the G-code. "Steps": share of the skin that shows with steps over 0.08 mm.
 
 | Part | 0.12 mm: time, weight, steps | Automatic | 0.08 mm |
@@ -22,4 +22,4 @@
 | Flower | 13 min, 0.3 g, 28 % | 16 min, 0.3 g, 3 % | 16 min, 0.3 g, 2.2 % |
 
 - What it gains: on the dress the look of 0.08 mm in the time of 0.12 mm. On round parts all over it is as slow as 0.08 mm, since a gentle slope shows at almost every height.
-- Edges that fit, face and eye: the outside line of the first layer ends 0.32 to 0.42 mm inside the edge, against 0 to 0.04 mm as drawn. Grid steps make it up to 0.1 mm more than the 0.3 mm asked for. The first layer of the face covers 213 instead of 223 mm², of the eye 29 instead of 39 mm²; both kept their brim. How far plastic is really pressed out was not measured.
+- Edges that fit, face and eye: the outside line of the first layer ends 0.32 to 0.42 mm inside the edge, against 0 to 0.04 mm as drawn. These slices are from before the edge became smooth: its steps made it up to 0.1 mm more than the 0.3 mm asked for. The first layer of the face covers 213 instead of 223 mm², of the eye 29 instead of 39 mm²; both kept their brim. How far plastic is really pressed out was not measured.
