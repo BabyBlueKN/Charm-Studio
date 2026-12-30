@@ -53,7 +53,7 @@ export function solidZones(p: Pick<Project, 'nodes'>, id: NodeId): SolidZone[] {
     const inside = (all: typeof nodes, ids: readonly NodeId[]): void => { for (const c of ids) if (all[c]) look(all, all[c], mat4.multiply(m, transformToMatrix(all[c].transform)), seen + 1); };
     if (n.kind === 'group') inside(nodes, n.childIds);
     // A part with a text on it is triangles, and keeps beside them what it was, with its holes.
-    const was = n.kind === 'mesh' ? n.texts?.plain.was : undefined;
+    const was = n.kind === 'mesh' ? n.texts?.plain?.was : undefined;
     if (was?.length) look(Object.fromEntries(was.map((q) => [q.id, q])), was[0], m, seen + 1);
   };
   const n = p.nodes[id];
