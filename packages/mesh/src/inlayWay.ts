@@ -21,6 +21,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { heldIn } from './cleanSplit';
 import { withSolids, type Engine } from './engine';
 import { cutInlay, type InlayCut, type InlaySizes } from './inlay';
+import { checkParts, type PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -59,6 +60,8 @@ export interface OutSizes {
    * what stands in front of some of it stays on the body though it was chosen itself, such as a lip with a hollow behind it. Missing: as any other thing.
    */
   pocket?: { openShare: number; ownInWay?: boolean; /** Before that is given up on, the hollow behind such a lip is filled, and both come out as one piece (`InlaySizes.behind`): all that is seen of it, and `pastMm` beyond its edge. */ behind?: { pastMm: number }; /** As `InlaySizes.leastWall`. */ leastWall?: { mm: number; highMm: number; layerMm: number } };
+  /** The check before printing: a wall of a pocket is made thicker only where it finds one too thin. Missing: always. */
+  check?: PartsCheckSizes;
 }
 export interface FreeWay {
   /** The way out. */
@@ -388,11 +391,17 @@ function seenOn(mesh: TriMesh, { positions: p, indices: x, source }: TriMesh & {
   return sum;
 }
 
+/** Whether the check before printing finds a place on a part that is too thin. */
+function thinIn(part: TriMesh, sizes: PartsCheckSizes): boolean {
+  const run = checkParts([{ mesh: part, ways: [] }], [], sizes);
+  for (let step = run.next(); ; step = run.next()) if (step.done) return step.value.some((f) => f.kind === 'thin');
+}
+
 /** Cuts along one way and outline, and looks the two parts over. */
 function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): AlongCut {
   // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave. Of a pocket any wall may stay
   // that lies behind another: what has to come out is what is seen in its opening, which is looked at below.
-  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, ...(ways.pocket?.behind && { behind: true }), ...(ways.pocket?.leastWall && { leastWall: ways.pocket.leastWall }), mostLeft: ways.pocket ? 1 : found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
+  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, ...(ways.pocket?.behind && { behind: true }), ...(ways.pocket?.leastWall && { leastWall: { ...ways.pocket.leastWall, ...(ways.check && { thin: (part: TriMesh) => thinIn(part, ways.check!) }) } }), mostLeft: ways.pocket ? 1 : found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
   if (cut.parts.length !== 2) throw new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
   const part = cut.parts.find((q) => q.chosen)!.mesh, body = cut.parts.find((q) => !q.chosen)!.mesh;
   // Skin that was not chosen comes with it along its rim only, where its outline was made smooth. Anywhere else, its hole came out through the body.
@@ -402,13 +411,14 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
     own.add(mesh.source ? mesh.source[t]! : t);
   }
   if (ways.pocket) {
-    // The skin of it that came along, seen along the way out, against the opening: the sum of the ways it faces, as in `seenAlong`.
+    // The skin of it that stayed on the body, seen along the way out, against the opening: the sum of the ways it faces, as in `seenAlong`. What a thicker wall covers did come along.
     const facing = (q: TriMesh, its: (t: number) => boolean): Vec3 => {
       const sum: Vec3 = [0, 0, 0], at = (t: number, k: number): Vec3 => { const i = 3 * q.indices[3 * t + k]!; return [q.positions[i]!, q.positions[i + 1]!, q.positions[i + 2]!]; };
       for (let t = 0; t < q.indices.length / 3; t++) if (its(t)) { const a = at(t, 0), b = at(t, 1), c = at(t, 2); cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]).forEach((v, k) => { sum[k]! += v / 2; }); }
       return sum;
     };
-    if (dot(facing(part, (t) => part.source[t]! >= 0 && own.has(part.source[t]!)), w) < ways.pocket.openShare * Math.hypot(...facing(mesh, (t) => chosen[t] === 1))) throw new MeshError('cut-failed', 'Cut along the way it comes out, too much of what is seen of it would stay on the body.');
+    const open = facing(mesh, (t) => chosen[t] === 1);
+    if (dot(open, w) - dot(facing(body, (t) => body.source[t]! >= 0 && own.has(body.source[t]!)), w) < ways.pocket.openShare * Math.hypot(...open)) throw new MeshError('cut-failed', 'Cut along the way it comes out, too much of what is seen of it would stay on the body.');
   }
   // What the line itself divides belongs to both sides, and is not counted.
   const whole = new Set(own);

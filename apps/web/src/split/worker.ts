@@ -984,7 +984,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
   }
   // From cleanup 29 the inside of a wide open mouth, with walls all round, comes out through its opening: cut last out of the face, it was held there.
   if (pocketsIn(cleanup)) for (const pocket of D.inlayPocket) try {
-    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, { ...D.inlayWay, ...pocket }));
+    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, { ...D.inlayWay, ...pocket, check: checkSizes() }));
   } catch (e) {
     if (isFatal(e)) throw e;
   }
