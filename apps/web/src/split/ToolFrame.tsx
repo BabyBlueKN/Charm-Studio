@@ -17,7 +17,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
 import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
@@ -181,15 +181,23 @@ function ChooseClick() {
       )}
       <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? s.plan ? 'chosen, as one part.' : 'chosen. Those that touch come off as one piece.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
       {s.picked?.box && <p className="tool-line walk-size"><PlanSize box={s.picked.box} testId="tool-size" /></p>}
-      {s.names.length > 0 && !some && (
-        <label className="tool-named">Or by name
-          <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const one = s.names[Number(e.target.value)]; if (one) pickNamed(one); }}>
-            <option value="" disabled>Choose…</option>
-            {s.names.map((n, i) => <option key={n.name} value={i}>{n.name}</option>)}
-          </select>
-        </label>
-      )}
+      {!some && <ByName busy={busy} />}
     </>
+  );
+}
+/** What can be chosen without pointing at it: what has a name on the part the tool is on, and the other parts, each with names of its own. */
+function ByName({ busy }: { busy: boolean }) {
+  const s = useCutTool(), m = useModel(), others = s.strokes.length ? [] : otherParts(s, m), here = m.now.parts.find((p) => p.key === s.part);
+  if (!s.names.length && !others.length) return null;
+  const names = s.names.map((n, i) => <option key={n.name} value={i}>{n.name}</option>);
+  return (
+    <label className="tool-named">Or by name
+      <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const v = e.target.value, one = s.names[Number(v)]; if (v.startsWith('part ')) namesOfPart(v.slice(5)); else if (one) pickNamed(one); }}>
+        <option value="" disabled>Choose…</option>
+        {others.length && here ? <optgroup label={`On ${partNamed(m, here)}`}>{names.length ? names : <option disabled>{s.looked ? 'Nothing with a name' : 'Looking it over…'}</option>}</optgroup> : names}
+        {others.length > 0 && <optgroup label="On another part">{m.now.parts.filter((p) => others.includes(p.key)).map((p) => <option key={p.key} value={`part ${p.key}`}>{partNamed(m, p)}</option>)}</optgroup>}
+      </select>
+    </label>
   );
 }
 function ChooseDraw() {
@@ -296,6 +304,7 @@ function CheckCut() {
 function DoneCut() {
   const made = useCutTool((s) => s.made)!, m = useModel(), part = m.now.parts.find((p) => p.key === made.piece), name = part ? partNamed(m, part) : '', field = useRef<HTMLInputElement>(null), [text, setText] = useState(name);
   useEffect(() => { field.current?.focus({ preventScroll: true }); field.current?.select(); }, [made]);
+  useEffect(() => setText(name), [name]);
   const keep = (): void => { if (text.trim() && text !== name) renamePart(made.piece, text); };
   return (
     <>

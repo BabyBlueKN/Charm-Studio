@@ -7,8 +7,10 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
+import { toast } from '../state/app';
+import { lockedOf } from './lockParts';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
+import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, nameFromCut, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
@@ -252,16 +254,31 @@ export function pickNamed(one: PickName): void {
     if (way) viewOfModel.view?.fit([way[0], way[1], Math.max(0, way[2]) + 0.35]);
   }).catch((e: unknown) => { set({ working: null, problem: { text: wordsOf(e) } }); });
 }
+/** Click a part goes on with another part of the model; false when that one is locked. */
+function turnTo(part: string): boolean {
+  if (partIsLocked(part)) return false;
+  clicks.past.length = clicks.future.length = 0;
+  set({ part, points: [], strokes: [], picked: null, hover: null });
+  own(() => useModel.setState({ selected: part }));
+  look(part);
+  return true;
+}
+/** The other parts that something can be chosen on by its name: those that are shown and not locked. A plan has only the one it is made for. */
+export const otherParts = (s: Pick<CutTool, 'part' | 'plan'>, m: Pick<ReturnType<typeof model>, 'now' | 'hidden' | 'locks'>): string[] => (s.plan ? [] : m.now.parts.map((p) => p.key).filter((k) => k !== s.part && !m.hidden.includes(k) && !lockedOf(m.locks, [k]).length));
+/** The names of another part, without a click on it. */
+export function namesOfPart(part: string): void {
+  const s = get();
+  if (s.kind !== 'click' || s.step !== 'choose' || model().busy || !otherParts(s, model()).includes(part)) return;
+  asked++;
+  set({ working: null, problem: null });
+  turnTo(part);
+}
 async function clicked(part: string, out: boolean, touch: () => Promise<{ triangle: number; at: Vec3 | null } | null>, anew = false): Promise<void> {
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
     set({ problem: null });
-    if (partIsLocked(part)) return;
-    clicks.past.length = clicks.future.length = 0;
-    set({ part, points: [], strokes: [], picked: null, hover: null });
-    own(() => useModel.setState({ selected: part }));
-    look(part);
+    if (!turnTo(part)) return;
   }
   if (!get().looked) set({ working: 'Looking the model over…', problem: null });
   const mine = asked, hit = await touch();
@@ -390,7 +407,7 @@ async function intoPlan(): Promise<void> {
       return void set({ working: null, problem: { text: problem ?? 'This cannot be a part of the plan.' } });
     }
     const name = picked.areas.length === 1 ? picked.areas[0]!.name : null;
-    if (name) setPlanItem(made.at, { name });
+    if (name) setPlanItem(made.at, { name }, 'withCut');
     closeTool();
     if (plan.state.walk) walkPlan(made.items[made.at]!.id);
   } catch (e) {
@@ -797,7 +814,7 @@ async function cutNow(): Promise<void> {
     rounds.push({ ...round, made: r });
     forgetSteps();
     const name = picked?.areas[0]?.name;
-    if (name) renamePart(r.piece, freeName(name, r.piece));
+    if (name) nameFromCut(r.piece, freeName(name, r.piece));
     set({ ...FRESH, step: 'done', made: r });
     // The rest is looked over meanwhile, for the next one.
     if (kind === 'click') { set({ part: r.body }); look(r.body); }
@@ -805,7 +822,13 @@ async function cutNow(): Promise<void> {
     if (!(e instanceof RefusedCut)) throw e;
     if (mine !== asked || !toolOpen()) return;
     const r = e.why;
-    if (toolStep && 'taper' in toolStep) return void (await noTaper(line, r, mine));
+    if (toolStep && 'taper' in toolStep) {
+      await noTaper(line, r, mine);
+      // Cut was pressed before the taper was tried: another connector stands there now, and nothing was cut. Not without a word.
+      const now = get(), kind = now.join?.kind;
+      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A taper has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
+      return;
+    }
     if (!r.thin && (await alongEdge(line, mine))) return;
     hidePreview(false);
     set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
@@ -850,7 +873,7 @@ function nameArea(s: CutTool, largest: string, body: string): Done {
     const far = pieces.map(near), piece = pieces[far.indexOf(Math.min(...far))];
     if (!piece || had.includes(piece.key)) continue;
     had.push(piece.key);
-    if (name) renamePart(piece.key, freeName(name, piece.key));
+    if (name) nameFromCut(piece.key, freeName(name, piece.key));
   }
   // Of a drawn line what is inside it comes first (`.1`); a larger lump may have come loose from the rest.
   const [piece = pieces.find((p) => p.key === `${s.part!}.1`)?.key ?? largest, ...others] = had;
@@ -891,7 +914,7 @@ const dotsPast = (): number => { const { dots, dotEdit } = model(); return dotEd
 export function toolSteps(s: CutTool, m: ReturnType<typeof model>): { back: boolean; forth: boolean } {
   if (m.busy) return { back: false, forth: false };
   const dots = dotSteps(m);
-  if (s.step === 'done') return { back: rounds.length > 0, forth: false };
+  if (s.step === 'done') return { back: rounds.length > 0, forth: !!m.future.at(-1)?.partChoice };
   if (s.step === 'check') return { back: true, forth: dots.forth || joins.future.length > 0 || !!again };
   return { back: (s.kind === 'click' ? clicks.past.length > 0 : dots.back) || rounds.length > 0, forth: s.kind === 'click' ? clicks.future.length > 0 : dots.forth };
 }
@@ -900,6 +923,7 @@ export function undoTool(): boolean {
   if (!s.kind) return false;
   if (model().busy) return true;
   if (s.step === 'done') {
+    if (model().past.at(-1)?.partChoice) { stepModel('past'); return true; }
     const round = rounds.pop();
     if (!round || !s.made) return true;
     const names = [s.made.piece, ...(s.made.others ?? [])].flatMap((k): [string, string][] => { const name = model().names[k]; return name ? [[k, name]] : []; });
@@ -934,7 +958,8 @@ export function redoTool(): boolean {
   const s = get();
   if (!s.kind) return false;
   if (model().busy) return true;
-  if (s.step === 'check') {
+  if (s.step === 'done' && model().future.at(-1)?.partChoice) stepModel('future');
+  else if (s.step === 'check') {
     const next = joins.future.at(-1);
     if (next && !(dotSteps(model()).forth && dotsPast() < next.dots)) {
       joins = { past: [...joins.past, { join: s.join!, dots: next.dots }], future: joins.future.slice(0, -1) };
@@ -944,7 +969,7 @@ export function redoTool(): boolean {
       const { made, names } = again, round: Round = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots, made };
       hidePreview();
       own(() => stepModel('future'));
-      for (const [key, name] of names) renamePart(key, name);
+      for (const [key, name] of names) nameFromCut(key, name);
       own(() => useModel.setState({ selected: made.piece }));
       rounds.push(round);
       forgetSteps();

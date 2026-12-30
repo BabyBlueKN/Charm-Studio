@@ -128,7 +128,7 @@ interface Given {
   colours(mesh: Mesh): Promise<Uint8Array | null>;
   engine(): Promise<Engine>;
   /** Keeps the two parts of a cut, largest first, and hands them on. */
-  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: number, way: Vec3, /** It has a taper and then a flat face. */ flat?: true): Promise<{ parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams']; seats?: SeamCutData['seats'] }>;
+  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: number, way: Vec3, /** The line that was asked for: the check after the cut measures against it. */ line: Vec3[], /** It has a taper and then a flat face. */ flat?: true): Promise<{ cutCheck?: SeamCutData['cutCheck']; parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams']; seats?: SeamCutData['seats'] }>;
   /** The numbers a new cut along a line is made with (`loopCut` of the worker), by the cleanup its seams are put right with. */
   loopSizes(fix: number): CurveCutSizes;
   /** Builds what dots on a part need; it is kept with the part. */
@@ -329,16 +329,16 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
       return { ok: true, face: r.face, plug: { positions: s.positions, indices: s.indices }, hole: null, on, best: 'part', plugMm: shape.deepMm, widthMm: r.widthMm, coverShare: s.flatMm2 / Math.max(1e-6, plan.areaMm2), needsMm3: { part: 0, body: stands === null ? null : stands + s.mm3 } };
     },
     /** Cuts along the line with a taper and a flat face (`cutTaper`). The new parts are named as after any cut. */
-    async taperCut(key: string, taper: TaperStep['taper'], fix = 0): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'seats' | 'piece' | 'plane'> & { floorMm2: number; deepMm: number }> {
+    async taperCut(key: string, taper: TaperStep['taper'], fix = 0): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'seats' | 'cutCheck' | 'piece' | 'plane'> & { floorMm2: number; deepMm: number }> {
       const e = await engine(), had = tried, made = had?.taper && had.mesh === part(key) && had.about === aboutTaper(taper) ? had.taper : null;
       tried = null;
       const cut = made ?? cutTaper(e, part(key), taper.line, taper.way, taper.on, taper.shape, taper.sizes);
       last = null;
-      const { parts, seams, seats } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix, taper.way, true);
-      return { parts, ...(seats && { seats }), ...(seams && { seams }), piece: parts.find((p) => p.side === 1)!.key, plane: cut.plane, floorMm2: cut.floorMm2, deepMm: cut.deepMm };
+      const { parts, seams, seats, cutCheck } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix, taper.way, taper.line, true);
+      return { ...(cutCheck && { cutCheck }), parts, ...(seats && { seats }), ...(seams && { seams }), piece: parts.find((p) => p.side === 1)!.key, plane: cut.plane, floorMm2: cut.floorMm2, deepMm: cut.deepMm };
     },
     /** Cuts along the line, as `cutPlug` showed it. The new parts are named as after any cut. */
-    async outlineCut(key: string, { line, way, sizes, shape, on }: OutlineStep['outline'], fix = 0): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'seats' | 'piece' | 'plane'> & { way: Vec3 }> {
+    async outlineCut(key: string, { line, way, sizes, shape, on }: OutlineStep['outline'], fix = 0): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'seats' | 'cutCheck' | 'piece' | 'plane'> & { way: Vec3 }> {
       // As it was tried just before, where it was: not worked out twice.
       const e = await engine(), had = tried, made = had?.outline && had.mesh === part(key) && had.about === JSON.stringify(['outline', line, way ?? null, sizes, shape, on ?? null]) ? had.outline : null;
       tried = null;
@@ -347,8 +347,8 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
       const cut = made ?? cutLoopPlug(e, plan as LoopPlan, shape, on ?? undefined);
       last = null;
       if (!cut.ok) throw new Error(cut.why.message);
-      const { parts, seams, seats } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix, cut.way);
-      return { parts, ...(seats && { seats }), ...(seams && { seams }), piece: parts.find((p) => p.side === 1)!.key, plane: cut.plane, way: cut.way };
+      const { parts, seams, seats, cutCheck } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix, cut.way, line);
+      return { cutCheck, parts, ...(seats && { seats }), ...(seams && { seams }), piece: parts.find((p) => p.side === 1)!.key, plane: cut.plane, way: cut.way };
     },
   };
 }

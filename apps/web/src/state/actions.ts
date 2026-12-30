@@ -53,6 +53,7 @@ import * as Comlink from 'comlink';
 import type { WayUpApi } from './wayUp.worker';
 import { lengths } from './units';
 import { keepLines } from './pictureLines';
+import { wordsSettled } from './textEdit';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -850,6 +851,7 @@ async function saveEach(files: { bytes: Uint8Array; name: string }[], type: stri
 }
 
 export async function exportStl(onlySelection: boolean): Promise<void> {
+  await wordsSettled();
   const p = project();
   try {
     const files = shapeFiles(p, onlySelection);
@@ -870,6 +872,7 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
 }
 
 export async function exportStep(onlySelection: boolean): Promise<void> {
+  await wordsSettled();
   const p = project();
   try {
     const files = shapeFiles(p, onlySelection);

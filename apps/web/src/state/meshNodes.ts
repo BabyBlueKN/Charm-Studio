@@ -1,5 +1,6 @@
 /** Opened shapes as parts of a project, each standing on its own origin. Used by the shape worker, and by the tests that open files the same way. */
 import { newId } from '@charm-studio/core';
+import { shortened } from '@charm-studio/io';
 import { identityTransform, packed, PALETTE, type MeshNode, type Project } from '@charm-studio/document';
 import { connect } from '@charm-studio/mesh';
 import { isHelper, type Shape } from './read3mf';
@@ -41,7 +42,7 @@ export function addMeshNodes(project: Project, shapes: readonly Shape[], origina
     const mesh = connect({ positions, indices: shape.indices });
     const data = mesh.indices.length === shape.indices.length ? mesh : { positions, indices: shape.indices };
     const paint = paints.get(shape);
-    const node: MeshNode = { id, kind: 'mesh', name: (shape.name || fileName).slice(0,200), parentId: null, transform,
+    const node: MeshNode = { id, kind: 'mesh', name: shortened(shape.name || fileName, 200), parentId: null, transform,
       ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: !isHelper(shape), locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
     project.nodes[id] = node;
     project.rootIds.push(id);
