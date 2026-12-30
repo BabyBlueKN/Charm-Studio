@@ -57,6 +57,25 @@ it('refuses a shape whose own pieces run into each other, and names it', () => {
   sound(joinShapes(engine, [named(both(box(10, 10, 10), box(10, 10, 10, 20, 0, 0)), 'Pair'), small], 'cut'));
   sound(joinShapes(engine, [named(both(box(10, 10, 10), invert(box(4, 4, 4, 5, 5, 5))), 'Hollow'), small], 'join'));
 });
+// Hunt of 2026-12-29: two that overlap made up for a third one that stood apart.
+it('joins only what hangs together: every part must touch the others, in whatever order and with a hole or not', () => {
+  const cube = (x: number, name: string, more: Partial<{ y: number; hole: boolean }> = {}): JoinShape => named(box(10, 10, 10, x, more.y ?? 0, 0), name, more.hole);
+  const a = cube(0, 'A'), b = cube(5, 'B'), c = cube(40, 'C');
+  for (const [first, ...rest] of [[a, b, c], [c, a, b], [a, c, b]]) expect(() => joinShapes(engine, [first!, ...rest], 'join')).toThrow('"C" does not touch the others');
+  // Two and two, and one that is only held by what a hole takes away.
+  expect(() => joinShapes(engine, [a, b, c, cube(45, 'D')], 'join')).toThrow('do not touch');
+  expect(() => joinShapes(engine, [a, b, c, cube(3, 'Hole', { hole: true })], 'join')).toThrow('"C" does not touch the others');
+  // In a row, side against side, one within another, and a hole that cuts what was joined in two.
+  expect(joinShapes(engine, [a, cube(18, 'C'), cube(9, 'B')], 'join').volumeMm3).toBeCloseTo(2800, 3);
+  expect(joinShapes(engine, [a, cube(10, 'B'), cube(20, 'C')], 'join').volumeMm3).toBeCloseTo(3000, 3);
+  expect(joinShapes(engine, [a, b, named(box(2, 2, 2, 1, 1, 1), 'Within')], 'join').volumeMm3).toBeCloseTo(1500, 3);
+  expect(joinShapes(engine, [a, b, named(box(2, 20, 20, 7, -5, -5), 'Saw', true)], 'join').volumeMm3).toBeCloseTo(1300, 3);
+  // A part may be several pieces from the start: it is enough that one of them touches, also when that one lies within the other part.
+  sound(joinShapes(engine, [named(both(box(10, 10, 10), box(10, 10, 10, 40, 0, 0)), 'Pair'), b], 'join'));
+  expect(joinShapes(engine, [a, named(both(box(2, 2, 2, 1, 1, 1), box(10, 10, 10, 40, 0, 0)), 'Pair')], 'join').volumeMm3).toBeCloseTo(2000, 3);
+  // Loose in a hollow is not joined.
+  expect(() => joinShapes(engine, [named(both(box(10, 10, 10), invert(box(6, 6, 6, 2, 2, 2))), 'Hollow'), b, named(box(2, 2, 2, 2.5, 4, 4), 'Loose')], 'join')).toThrow('"Loose" does not touch the others');
+});
 it('a surface that ran through itself before may stay so, away from the cut and across it', () => {
   // A long bar whose end was pushed back through its own side.
   const m = sphere(10, 24), positions = m.positions.slice();

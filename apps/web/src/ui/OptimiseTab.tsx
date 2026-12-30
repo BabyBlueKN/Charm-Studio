@@ -8,6 +8,7 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { commands, hasFileCode, type OptimisationSettings } from '@charm-studio/document';
 import { FEATURE_LABELS, fileInUse, printSetting, settingValueText, STRATEGIES, type PlanObject, type PlanRange, type Settings } from '@charm-studio/printopt';
 import { docStore, useApp } from '../state/app';
+import { faultyParts } from '../state/faults';
 import { planFor, runPrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { Problem } from './Problem';
@@ -80,7 +81,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
   const o = project.printing.optimisation;
   const file = project.printing.fromFile, inUse = !!fileInUse(project);
   const failed = useMemo(
-    () => project.rootIds.filter((id) => { const n = project.nodes[id]; return n && n.visible && n.role === 'solid' && results.get(id)?.error; }).map((id) => project.nodes[id]!.name),
+    () => faultyParts(project, results).map((n) => n.name),
     [project, results],
   );
   const set = (next: OptimisationSettings): void => void runPrinting('Print strategy', () => commands.setOptimisation(docStore, next));

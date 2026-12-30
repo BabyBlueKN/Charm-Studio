@@ -9,6 +9,7 @@ import { Activity, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon,
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
+import { faultOf } from '../state/faults';
 import { flowIssues } from '../state/flow';
 import { setPrefs } from '../state/workspace';
 import { ContextMenu, MenuButton } from '../ui/ContextMenu';
@@ -98,7 +99,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const shownTab: Tab = fresh || (tab === 'picture' && !picture) ? 'size' : tab;
   const words = n && !n.artwork.text ? wordsOn(n) : [];
   const parts = project.rootIds.filter((id) => project.nodes[id]?.visible && project.nodes[id]?.role === 'solid');
-  const ready = !fresh && !work.busy && !drawing && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !results.get(id)?.error);
+  const ready = !fresh && !work.busy && !drawing && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !faultOf(project, results, id));
   const issues = !fresh && current ? flowIssues(project, results, project.rootIds) : [];
   const name = step === 'cookie' ? null : fresh?.name ?? designName(project);
 

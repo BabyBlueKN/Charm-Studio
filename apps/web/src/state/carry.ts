@@ -9,6 +9,7 @@ import type { PrimitiveKind } from '@charm-studio/document';
 import { boundsOf, docStore, kernel, localBoundsOf, resultsAreCurrent, toast, useApp, viewportRef } from './app';
 import { artDrag } from './artDrag';
 import { artOwnsKeys, pieceTarget, showStamp, type ArtworkPayload } from './artwork';
+import { forgetArtWords } from './artWords';
 import { artItem, objectItem, prepare, solidItem, type Art, type CarryItem } from './carryItems';
 import { onFaceMeasured, planFor, stillThere, surfaceBehind, type Ghost2d, type PointerAt, type Where } from './carryPlan';
 import { loadLoops } from './cookieLibrary';
@@ -117,6 +118,7 @@ export async function placeCarried(e: PointerAt, where: Where, more: boolean): P
   } finally {
     placing = false;
   }
+  if (ok && item.kind === 'art' && item.payload.kind === 'text') forgetArtWords(item.payload.text);
   // Let go (Esc) while the kernel was confirming the face, or still in hand for the next one.
   if (!ok || carrying() !== item) return ok;
   // The Add panel stays open either way, for the next shape.
@@ -265,6 +267,7 @@ export async function dropAt(e: PointerAt, where: Where, what: ArtworkPayload | 
     return false;
   }
   const ok = await p.commit();
+  if (ok && item.kind === 'art' && item.payload.kind === 'text') forgetArtWords(item.payload.text);
   const stamp = ok && item.kind === 'art' ? activeStamp(docStore.project, useApp.getState().selection) : null;
   if (stamp) showStamp(stamp.id);
   return ok;
