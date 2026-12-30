@@ -226,7 +226,7 @@ const APART = 2.5;
 /** Parts that touch in less than this only meet along an edge. */
 const LEAST_MM2 = 3;
 /** Two parts come apart one way when next to nothing of their common face stands against it: its share, and how steeply; `leaning`: when their connector leans; `cut`: its share along the way that the cut between them took the one off the other. */
-const AGAINST = { share: 0.02, cut: 0.12, steep: -0.1, leaning: -0.01 };
+export const AGAINST = { share: 0.02, cut: 0.12, steep: -0.1, leaning: -0.01 };
 /** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
 const LEAN_WALLS_MM = [1, 0.84];
 /** Pins further than this from a peg are not in its way, mm. */
@@ -693,8 +693,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (after.length !== pins.length || whole(after) < 0.99 * whole(pins) || !comesApart(together, placed, contacts, sliding, undefined, seats)) return undo();
       for (const [c, m] of [[beside, now], [pinned, then]] as const) { done.set(c, m.joint); put.set(c, m.made); }
     };
-    /** The way beside that of the cut (`aside`), where no face of the joint stands against it. */
-    const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v, AGAINST.leaning)); };
+    /** The way beside that of the cut (`aside`), where the joint opens along it as it has to along that. */
+    const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v)); };
     // Once all joints are made: how one leans must leave the others a way together too.
     const leans: (() => void)[] = [];
     /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
@@ -704,10 +704,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
-      const cutWay = contact.out, lies = options.loose?.(a, b) ?? false;
+      const lies = options.loose?.(a, b) ?? false, beside = besides(contact);
+      // Where the part catches straight off, the way beside that is the one it is put on along. `straight`: there was no room for a peg that way.
+      const cutWay = beside ? (straight && typeof lies === 'object' ? [lies, back(lies)].find((w) => !against(faces, w)) : beside) ?? contact.out : contact.out;
       const byFaces = found.length ? { ...top, way: found[0]!.way } : layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
       // A flat face may lean from the way its part comes off: the walls round it then stand in the way of pegs square to it.
-      const comes = (!found.length || pulled(a, b)) && typeof lies === 'object' && (pulled(a, b) || Math.hypot(...byFaces.way) < 0.5 || against(faces, byFaces.way)) ? (straight ? undefined : besides(contact)) ?? [lies, back(lies)].find((w) => !against(faces, w)) : undefined;
+      const comes = (!found.length || pulled(a, b)) && typeof lies === 'object' && (pulled(a, b) || Math.hypot(...byFaces.way) < 0.5 || against(faces, byFaces.way)) ? (straight ? undefined : beside) ?? [lies, back(lies)].find((w) => !against(faces, w)) : undefined;
       let main = cutWay && !against(faces, cutWay, AGAINST.steep, AGAINST.cut) ? { ...top, way: cutWay } : comes ? { ...byFaces, way: comes } : byFaces;
       if (cutWay && main.way !== cutWay && !clears(a, b, main.way)) main = { ...top, way: cutWay };
       const size = Math.hypot(...main.way) < 0.5 ? undefined : heldOf(contact, main.way);
