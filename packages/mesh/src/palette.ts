@@ -4,7 +4,7 @@ import { triangleArea, weld } from './topology';
 import type { TriMesh } from './types';
 
 export interface PaletteColour { /** Red, green, blue, 0 to 255. */ rgb: [number, number, number]; /** Of the whole surface. */ share: number }
-export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array; /** Small details whose colour is nowhere else and that found no place among `most` (`Details`): each looks like the nearest of `colours` now. To be said, not to be left out in silence. */ rare?: { rgb: [number, number, number]; mm2: number }[] }
+export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array; /** Small details whose colour is nowhere else and that found no place among `most` (`Details`): each looks like the nearest of `colours` now. To be said, not to be left out in silence. */ rare?: { rgb: [number, number, number]; mm2: number }[]; /** With `Details`: the colours it was made from, for telling a small detail (`detailOn`). */ rgb?: Uint8Array }
 
 /** Colours nearer than this are one. Lightness counts half: pictures have light and shade painted in. */
 const ONE = 16;
@@ -82,7 +82,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
     of[t] = Math.max(0, place[home[binOf[t]!]!]!);
     area[of[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
   }
-  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }) };
+  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }), ...(details && { rgb }) };
 }
 
 /** Which colours lie in a few patches, and are neither too small to count nor so large that they need no care. */

@@ -57,6 +57,12 @@ describe('a small patch that is meant', () => {
     expect(made.specks).toBe(1);
     expect(areaOf(made.mesh, rgb, BLACK)).toBe(0);
   });
+  it('no part of a surface whose colour lies just between two of the list is one, but a spot as pale as the other is', () => {
+    // Two colours of the list, and a dress nearly in the middle of them: nobody sees a difference, but each triangle is counted to one or the other.
+    const TEAL: Rgb = [122, 218, 199], PALE: Rgb = [214, 226, 214], near = neighboursOf(mesh.indices, mesh.positions.length / 3), of = new Uint8Array(mesh.source.length);
+    const meant = (spot: Rgb): boolean => { const rgb = painted(mesh, (c) => (inside(c, 6, 6.6, 6, 6.6) ? spot : [171, 236, 226])), list = [...of.keys()].filter((t) => inside(middle(mesh, t), 6, 6.6, 6, 6.6)); of.fill(0); for (const t of list) of[t] = 1; return detailOn([TEAL, PALE], D.details, 1, undefined, { of, near, at: (t) => rgb.subarray(3 * t, 3 * t + 3) })({ list, is: 1, mm2: 0.36, long: 2.4, edge: new Map([[0, 2.4]]) }); };
+    expect([meant([172, 234, 225]), meant(PALE)]).toEqual([false, true]);
+  });
   it('is told by its colour and by what lies round it', () => {
     const meant = detailOn([YELLOW, BLACK, WHITE, [130, 130, 130], null], D.details), patch = (is: number, mm2: number, edge: [number, number][]): Parameters<typeof meant>[0] => ({ list: [0], is, mm2, edge: new Map(edge), long: edge.reduce((s, [, l]) => s + l, 0) });
     expect([meant(patch(1, 0.36, [[0, 2.4]])), meant(patch(1, 0.02, [[0, 0.6]])), meant(patch(3, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(0, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(1, 0.36, [[4, 2.4]]))]).toEqual([true, false, false, true, true]);
@@ -99,6 +105,16 @@ describe('a border that is made even', () => {
     const mesh = plate(12, 24, 0.2), rgb = painted(mesh, (c) => (c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D)!, now = border(made.mesh, rgb);
     expect(made.lines).toBe(1);
     expect(Math.max(...now) - Math.min(...now)).toBeLessThan(0.1);
+  });
+  it('is made even all along but at a tip that it would cut off: one place had left the whole edge of an iris in teeth', () => {
+    const tip = (c: Vec3): boolean => inside(c, 6, 8, 11.5, 12.5) && Math.abs(c[1] - 12) < 0.5 * (1 - (c[0] - 6) / 2), mesh = plate(12, 24, 0.2), rgb = painted(mesh, (c) => (tip(c) || c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D)!;
+    expect(made.lines).toBe(1);
+    const { positions: p, indices: x } = made.mesh, near = neighboursOf(x, p.length / 3), along: number[] = [];
+    made.mesh.source.forEach((_, t) => { for (let k = 0; k < 3; k++) if (shows(made.mesh, rgb, t) !== shows(made.mesh, rgb, near[3 * t + k]!)) { const v = 3 * x[3 * t + k]!, y = p[v + 1]!; if (p[v + 2]! > 4.99 && y > 2 && y < 22 && Math.abs(y - 12) > 2) along.push(p[v]!); } });
+    expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.1);
+    // The tip is all there.
+    const ends = made.mesh.source.reduce((most, _, t) => (shows(made.mesh, rgb, t) === BLACK.join() && middle(made.mesh, t)[2] > 4.99 ? Math.max(most, middle(made.mesh, t)[0]) : most), 0);
+    expect(ends).toBeGreaterThan(7.4);
   });
 });
 

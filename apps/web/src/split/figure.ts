@@ -1,6 +1,6 @@
 /** Where things are on a figure: which way it faces, its left and right, and what its areas of colour are (eyes, a mouth). Plain functions, without the worker around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cleanerOrder, sideOf, triangleArea, type ColourPart, type PartCandidate, type PullOrderSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanerOrder, edgeAlong, mostlyMade, sideOf, triangleArea, type ColourPart, type PartCandidate, type PullOrderSizes, type TriMesh, type Vec3, type WholeFigure } from '@charm-studio/mesh';
 
 type Mesh = TriMesh;
 
@@ -28,6 +28,8 @@ export function areaFacts(mesh: Mesh, areas: readonly { triangles: Uint8Array }[
     return { mid: mid.map((v) => v / (area || 1)) as Vec3, n, area };
   });
 }
+/** The lowest point and the height: of the figure a part was cut from, or of the mesh itself. */
+const frameOf = (mesh: Mesh, cut?: WholeFigure | null): [number, number] => (cut ? [cut.low[2], cut.high[2] - cut.low[2]] : heightOf(mesh));
 const heightOf = (mesh: Mesh): [number, number] => {
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < mesh.positions.length; i += 3) [lo, hi] = [Math.min(lo, mesh.positions[i]!), Math.max(hi, mesh.positions[i]!)];
@@ -51,9 +53,12 @@ export function frontFromEyes(mesh: Mesh, areas: readonly { triangles: Uint8Arra
   }
   return best?.front;
 }
-/** Names areas of colour by where they are on the figure (`frame`): two alike, side by side on the front of the upper half, are the eyes. */
-export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): void {
-  const [zLo, tall] = heightOf(mesh), F = frame.front, L: Vec3 = [-F[1], F[0], 0], c = frame.centre;
+/**
+ * Names areas of colour by where they are on the figure (`frame`): two alike, side by side on the front of the upper half, are the eyes. `cut`: the
+ * figure these are one part of, for the heights: there an eye, a mouth and a belly have to be more certain (`nameOnCut` for the rest).
+ */
+export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame, cut?: WholeFigure | null): void {
+  const [zLo, tall] = frameOf(mesh, cut), sure = splitterDefaults.pick.cut, F = frame.front, L: Vec3 = [-F[1], F[0], 0], c = frame.centre;
   // Across (to the figure's left) and forward from the middle of its body.
   const facts = areaFacts(mesh, areas).map(({ mid, n, area }) => {
     const r = [mid[0] - c[0], mid[1] - c[1]];
@@ -71,7 +76,8 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     if (Math.max(a.area, b.area) > S.pairTimes * Math.min(a.area, b.area) || Math.abs(a.mid[2] - b.mid[2]) > S.pairLevel * tall || Math.abs(a.y - b.y) > S.pairLevel * tall) continue;
     // Eyes are small, close together, and on the front of the upper half: two hands held out are not. The middle of the body is known from its
     // limbs, so roughly: near it, a pair of eyes may lie a little to one side.
-    const eyes = a.front && Math.min(a.mid[2], b.mid[2]) > zLo + tall / 2 && Math.max(a.area, b.area) < S.eyeShare * skin && Math.abs(a.x - b.x) < S.eyesApart * tall;
+    const eyes = a.front && Math.min(a.mid[2], b.mid[2]) > zLo + tall / 2 && Math.max(a.area, b.area) < S.eyeShare * skin && Math.abs(a.x - b.x) < S.eyesApart * tall
+      && !(cut && (Math.min(a.area, b.area) < sure.eyes.least * tall ** 2 || Math.min(a.y, b.y) < 0 || Math.min(a.mid[2], b.mid[2]) < zLo + sure.eyes.above * tall || Math.max(Math.abs(a.mid[2] - b.mid[2]), Math.abs(a.y - b.y)) > sure.eyes.level * tall));
     if (Math.abs(a.x + b.x) > (eyes ? S.eyesAside : S.pairAside) * Math.abs(a.x - b.x)) continue;
     // How far from a mirrored pair: not level, not of one size, not as far in front, not with the body in the middle; each up to about 1.
     const off = Math.abs(a.mid[2] - b.mid[2]) / (S.pairLevel * tall) + (Math.max(a.area, b.area) / Math.min(a.area, b.area) - 1) / (S.pairTimes - 1) + Math.abs(a.y - b.y) / (S.pairLevel * tall) + Math.abs(a.x + b.x) / (S.eyesAside * Math.abs(a.x - b.x));
@@ -94,12 +100,14 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
   let mouth = -1;
   facts.forEach((f, i) => {
     if (named.has(i) || !f.front || f.mid[2] < zLo + tall / 2 || Math.abs(f.x) > 0.15 * wide || f.area > most) return;
-    if (eyeZ.length && f.mid[2] > Math.min(...eyeZ)) return;
+    if (eyeZ.length ? f.mid[2] > Math.min(...eyeZ) : cut) return;
+    if (cut && f.area < sure.eyes.least * tall ** 2) return;
     if (mouth < 0 || f.area > facts[mouth]!.area) mouth = i;
   });
   if (mouth >= 0) { areas[mouth]!.name = 'Mouth'; named.add(mouth); }
   // A large one in the middle of the front, below the middle, is the belly, and what it goes on as under the body its underside.
-  const belly = facts.findIndex((f, i) => !named.has(i) && f.front && f.area > 0.03 * skin && f.mid[2] < zLo + 0.6 * tall && Math.abs(f.x) < 0.1 * tall);
+  const reach = cut ? partFacts(mesh, areas, F) : [], isBelly = (i: number): boolean => { const q = reach[i]; return !q || (q.mid[2] > zLo + 0.2 * tall && facts[i]!.area > sure.belly.least * tall ** 2 && q.top - q.low > sure.belly.tall * (q.left - q.right)); };
+  const belly = facts.findIndex((f, i) => !named.has(i) && f.front && f.area > 0.03 * skin && f.mid[2] < zLo + 0.6 * tall && Math.abs(f.x) < 0.1 * tall && isBelly(i));
   if (belly >= 0) {
     areas[belly]!.name = 'Belly';
     named.add(belly);
@@ -107,6 +115,53 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     if (under >= 0) { areas[under]!.name = 'Underside'; named.add(under); }
   }
   areas.forEach((a, i) => { if (!named.has(i)) a.name = `Part ${++k}`; });
+}
+/**
+ * The names of a plan of one part of a cut figure, after `nameAreas`: what is not known for sure has its colour and its place on that part, as in
+ * Click a part (`pickModel`). `near`: the triangle beyond each side of each; `rgb`: the colour of a triangle, null where a cut went.
+ */
+export function nameOnCut(mesh: Mesh, list: PartCandidate[], front: Vec3, cut: WholeFigure, near: ArrayLike<number>, rgb: (t: number) => readonly [number, number, number] | null): void {
+  const S = splitterDefaults.pick.cut, tall = cut.high[2] - cut.low[2], facts = partFacts(mesh, list, front), eyes = list.filter((c) => / eye$/.test(c.name)).map((c) => ({ on: c.triangles, all: Array.from(c.triangles.keys()).filter((t) => c.triangles[t]), of: c }));
+  list.forEach((c, i) => {
+    const q = facts[i]!, side = /^(Left|Right) leg$/.exec(c.name)?.[1];
+    if (side && q.top < cut.low[2] + S.leg.foot * tall) c.name = `${side} foot`;
+    // A head has its eyes in it, and claws are at the end of a leg.
+    else if (c.name.startsWith('Shell') || (c.name === 'Head' && !(eyes.length && eyes.every(({ all }) => c.triangles[all[0]!]))) || (/claw/i.test(c.name) && q.mid[2] > cut.low[2] + S.leg.end * tall)) c.name = 'Part';
+  });
+  const face = !eyes.length ? undefined : list.map((c, i) => ({ c, mm2: Math.hypot(facts[i]!.top - facts[i]!.low, facts[i]!.left - facts[i]!.right) })).filter(({ c }) => c.kind === 'colour' && /^Part/.test(c.name) && eyes.every(({ on, all }) => edgeAlong(near, all, (t) => !!on[t], (t) => !!c.triangles[t]) > 0.5)).sort((a, b) => a.mm2 - b.mm2)[0];
+  if (face) face.c.name = 'Face';
+  // The holes that eyes came out of tell the face too, but are no eyes.
+  for (const { all, of } of eyes) if (mostlyMade(mesh, all)) of.name = 'Part';
+  const unsure = list.filter((c) => /^Part/.test(c.name));
+  plainNames(mesh, unsure, front, rgb).forEach((name, i) => { unsure[i]!.name = name; });
+}
+/**
+ * One name for one thing: what Click a part found as well is called what it is there (`known`, null for what it did not find), and the others
+ * keep their own names, each once. The two have to agree on a belly or claws: the front of a bodice and the toe of a shoe look like them.
+ */
+export function nameAsClicked(mesh: Mesh, list: { name: string; triangles?: Uint8Array }[], known: readonly (string | null)[], front: Vec3, rgb: (t: number) => readonly [number, number, number] | null): void {
+  const unsure = list.filter((c, i) => c.triangles && !known[i] && /^(Belly|Underside)$|claw/i.test(c.name)) as { name: string; triangles: Uint8Array }[];
+  plainNames(mesh, unsure, front, rgb).forEach((name, i) => { unsure[i]!.name = name; });
+  const had = new Set<string>();
+  // Those it has come first, and keep theirs.
+  for (const i of list.map((_, k) => k).sort((a, b) => Number(!known[a]) - Number(!known[b]) || a - b)) {
+    const first = known[i] ?? list[i]!.name, stem = first.replace(/(, .*) \d+$/, '$1');
+    let name = first;
+    for (let k = 2; had.has(name); k++) name = `${stem} ${k}`;
+    had.add((list[i]!.name = name));
+  }
+}
+/** What nobody can name for sure, by its colour and its place on this mesh: "Orange, left". Without colours: "Part, left". */
+export function plainNames(mesh: Mesh, areas: readonly { triangles: Uint8Array }[], front: Vec3, rgb: ((t: number) => readonly [number, number, number] | null) | null): string[] {
+  if (!areas.length) return [];
+  const n = mesh.indices.length / 3, [all, ...facts] = partFacts(mesh, [{ triangles: new Uint8Array(n).fill(1) }, ...areas], front) as [PartFacts, ...PartFacts[]];
+  return facts.map((q, i) => {
+    const sum: Vec3 = [0, 0, 0];
+    let many = 0;
+    if (rgb) areas[i]!.triangles.forEach((v, t) => { const c = v ? rgb(t) : null; if (c) { const mm2 = triangleArea(mesh.positions, mesh.indices, t); many += mm2; for (let k = 0; k < 3; k++) sum[k]! += mm2 * c[k]!; } });
+    const ahead = (q.mid[0] - all.mid[0]) * front[0] + (q.mid[1] - all.mid[1]) * front[1];
+    return `${many ? colourWord(sum.map((v) => v / many) as Vec3) : 'Part'}, ${placeWord((q.left + q.right - all.left - all.right) / (all.left - all.right || 1), (q.mid[2] - all.low) / (all.top - all.low || 1), ahead)}`;
+  });
 }
 
 type Placed = { z: number; x: number; y: number; area: number; top: number; low: number; left: number; right: number };
@@ -186,6 +241,8 @@ export function colourWord([r, g, b]: readonly [number, number, number]): string
   return 'Pink';
 }
 
+/** Where on a part something lies, in one word: `x`: how far to its left, in times half its width; `height`: 0 at its bottom, 1 at its top. */
+export const placeWord = (x: number, height: number, ahead: number): string => (Math.abs(x) > 0.3 ? (x > 0 ? 'left' : 'right') : height > 0.75 ? 'top' : height < 0.2 ? 'bottom' : ahead < 0 ? 'back' : 'front');
 /** Where the skin of a part lies: its middle, the way it faces (not of length 1), how high and low it goes, and how far to the figure's left and right. */
 export interface PartFacts { mid: Vec3; n: Vec3; top: number; low: number; left: number; right: number }
 export function partFacts(mesh: Mesh, parts: readonly { triangles: Uint8Array }[], F: Vec3): PartFacts[] {
@@ -201,11 +258,12 @@ export interface ShapeNames { facts: readonly PartFacts[]; sure: readonly string
 /**
  * The parts of a figure of several large colours (`colourParts`) in the words a person would use, where shape, place and neighbours tell
  * surely what a part is: eyes, the face they are in, hair round that face, arms in the colour of the face, sleeves over them. Anything else
- * has its colour and its place: "Yellow, back". No two have the same name.
+ * has its colour and its place: "Yellow, back". No two have the same name. `cut`: the figure these are one part of, for heights and sides; only
+ * where a face is told for sure has anything more than a colour and a place then.
  */
-export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangles' | 'kind' | 'areaMm2' | 'colour' | 'beside' | 'openings'>[], colours: readonly (readonly [number, number, number])[], { front }: Pick<Frame, 'front'>, byShape?: ShapeNames): string[] {
+export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangles' | 'kind' | 'areaMm2' | 'colour' | 'beside' | 'openings'>[], colours: readonly (readonly [number, number, number])[], { front, cut }: Pick<Frame, 'front'> & { cut?: WholeFigure | null }, byShape?: ShapeNames): string[] {
   // Left and right of the body, the largest part: a braid or a tail to one side moves the middle of the whole.
-  const [zLo, tall] = heightOf(mesh), F = front, L: Vec3 = [-F[1], F[0], 0], known = byShape?.facts ?? partFacts(mesh, parts, front), c = known[0]!.mid, names: string[] = parts.map(() => ''), all = parts.reduce((s, q) => s + q.areaMm2, 0), cl = c[0] * L[0] + c[1] * L[1];
+  const [zLo, tall] = frameOf(mesh, cut), F = front, L: Vec3 = [-F[1], F[0], 0], known = byShape?.facts ?? partFacts(mesh, parts, front), c = cut?.centre ?? known[0]!.mid, names: string[] = parts.map(() => ''), all = parts.reduce((s, q) => s + q.areaMm2, 0), cl = c[0] * L[0] + c[1] * L[1];
   const facts = known.map(({ mid, n, top, low, left, right }, i) => {
     const r = [mid[0] - c[0], mid[1] - c[1]], long = Math.hypot(...n) || 1;
     return { z: mid[2], x: r[0]! * L[0] + r[1]! * L[1], y: r[0]! * F[0] + r[1]! * F[1], ahead: (n[0] * F[0] + n[1] * F[1]) / long, area: parts[i]!.areaMm2, top, low, left: left - cl, right: right - cl };
@@ -220,7 +278,8 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
   for (let i = 1; i < parts.length && face < 0; i++) for (let j = i + 1; j < parts.length && face < 0; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (a.area + b.area > 0.06 * all || !mirrored(i, j) || Math.min(a.z, b.z) < zLo + tall / 2 || Math.min(a.ahead, b.ahead) < 0.5) continue;
-    for (const [k, l] of parts[i]!.beside) if (k && l > 0.6 * line(i) && (parts[j]!.beside.get(k) ?? 0) > 0.6 * line(j)) { face = k; names[i] = `${side(i)} eye`; names[j] = `${side(j)} eye`; }
+    // On the front of it: two earrings are not.
+    for (const [k, l] of parts[i]!.beside) if (k && facts[k]!.y < Math.min(a.y, b.y) && l > 0.6 * line(i) && (parts[j]!.beside.get(k) ?? 0) > 0.6 * line(j)) { face = k; names[i] = `${side(i)} eye`; names[j] = `${side(j)} eye`; }
   }
   if (face < 0) {
     // Eyes too small to be parts: the largest part high up in front that something else goes round.
@@ -229,6 +288,8 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
     const round = facts.map((_, i) => i).filter((i) => i && parts[i]!.kind === 'small' && facts[i]!.z > zLo + 0.6 * tall && facts[i]!.ahead > 0.5 && Math.abs(facts[i]!.x) < 0.12 * tall).flatMap((i) => [...parts[i]!.beside].filter(([k, l]) => k && l > 0.6 * line(i) && parts[k]!.kind === 'large' && [...parts[k]!.beside.keys()].some((o) => facts[o]!.top > facts[k]!.top)).map(([k]) => k));
     face = best ?? round.sort((a, b) => facts[b]!.area - facts[a]!.area)[0] ?? -1;
   }
+  const sure = splitterDefaults.pick.cut.face, head = facts[face];
+  if (cut && head && (head.top < zLo + sure.top * tall || head.z < zLo + sure.mid * tall)) { names.fill(''); face = -1; }
   if (face > 0) {
     const f = facts[face]!, skin = parts[face]!.colour;
     // Hair goes over the face and down beside or behind it; a hat only sits on top.
@@ -243,7 +304,7 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
       const q = facts[i]!, wide = q.left > 0.03 * tall && q.right < -0.03 * tall, low = q.top < zLo + 0.45 * tall && q.low < zLo + 0.2 * tall;
       const openings = parts[i]!.openings;
       if (openings) names[i] = openings > 1 || wide ? 'Arms' : `${side(i)} arm`;
-      else if (q.top > f.low - 0.06 * tall && Math.abs(q.x) < 0.03 * tall && q.left - q.right < 0.8 * (f.left - f.right)) names[i] = 'Neck';
+      else if (q.top > f.low - 0.06 * tall && Math.abs(q.x) < 0.03 * tall && q.left - q.right < 0.8 * (f.left - f.right) && q.y < f.y + 0.02 * tall) names[i] = 'Neck'; // Not before the face: light on a flower held in front of it.
       else if (parts[i]!.kind !== 'small') names[i] = wide ? (low ? 'Legs' : 'Arms') : Math.abs(q.x) > 0.03 * tall ? `${side(i)} ${low ? 'leg' : 'arm'}` : '';
     }
     // A sleeve lies on the arm or right above it, to one side.
@@ -282,13 +343,14 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
   }
   // Two layers of a skirt are told apart by a number.
   names.forEach((n, i) => { const had = n ? names.slice(0, i).filter((o) => o === n || o.startsWith(`${n} `) && /^\d+$/.test(o.slice(n.length + 1))).length : 0; if (had) names[i] = `${n} ${had + 1}`; });
-  // The rest by colour and place, the largest first.
+  // The rest by colour and place, the largest first: on a part that was cut, by the place on that part.
+  const [bottom, own] = heightOf(mesh), from = facts.reduce((a, q) => Math.max(a, q.left), -Infinity), to = facts.reduce((a, q) => Math.min(a, q.right), Infinity);
   const taken = new Map<string, number>();
   for (const n of names) if (n) taken.set(n, (taken.get(n) ?? 0) + 1);
   return names.map((name, i) => {
-    if (name || !i) return name;
+    if (name || (!i && !cut)) return name;
     const q = facts[i]!, across = (facts[0]!.left - facts[0]!.right) / 2 || 1, height = (q.z - zLo) / tall;
-    const place = Math.abs(q.x) > 0.3 * across ? (q.x > 0 ? 'left' : 'right') : height > 0.75 ? 'top' : height < 0.2 ? 'bottom' : q.y < 0 ? 'back' : 'front';
+    const place = cut ? placeWord((q.left + q.right - from - to) / (from - to || 1), (q.z - bottom) / (own || 1), q.y) : placeWord(q.x / across, height, q.y);
     const base = `${parts[i]!.colour >= 0 ? colourWord(colours[parts[i]!.colour]!) : 'Part'}, ${place}`, had = (taken.get(base) ?? 0) + 1;
     taken.set(base, had);
     return had > 1 ? `${base} ${had}` : base;

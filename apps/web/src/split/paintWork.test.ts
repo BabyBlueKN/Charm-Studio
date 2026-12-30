@@ -35,6 +35,19 @@ describe('the filament of every triangle', () => {
     expect(spot(at([20, 20, 20], 0.05))).toEqual([2, 2, 2, 2]);
     expect(spot(at([10, 5, 245], 0.35))).toEqual([2, 2, 2, 2]);
   });
+  it('keeps a black dot of 0.4 mm that touches the face of a cut, which has no colour in the file (CX-86)', () => {
+    const YELLOW = [250, 210, 60], BLACK = [20, 20, 20], cut = strip(true), mesh = { ...cut, positions: cut.positions.map((v) => v * 0.2) }, dot = (t: number): boolean => t === 74 || t === 75;
+    const kinds = { of: some(dot), colours: [{ rgb: YELLOW }, { rgb: BLACK }], rgb: Uint8Array.from(Array.from({ length: 2 * n }, (_, t) => (dot(t) ? BLACK : YELLOW)).flat()) } as unknown as Palette, from = { palette: kinds, filamentOf: [1, 2], coat: null };
+    // The strip ends in the cut face, 0.32 mm2 of it: more than what counts as small here.
+    const r = filamentsOn(mesh, from, true, 0.3);
+    expect([...r.paint!.slice(72)]).toEqual([1, 1, 2, 2, 1, 1, 1, 1]);
+    expect(r.fine).toEqual([expect.closeTo(0.4, 2)]);
+    // In the yellow of the skin beside it, it is none, at a cut or not.
+    const same = { ...from, palette: { ...kinds, rgb: Uint8Array.from(Array.from({ length: 2 * n }, () => YELLOW).flat()) } };
+    expect([...filamentsOn(mesh, same, true, 0.3).paint!.slice(72)]).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    // And a bit of a cut face is no detail to tell of.
+    expect(filamentsOn(mesh, from, true, 0.4).fine).toEqual([expect.closeTo(0.4, 2)]);
+  });
   it('keeps a small patch painted by hand, while a hair of a colour of the file takes the one round it', () => {
     const spotted = { ...palette, of: palette.of.map((v, t) => (t === 60 || t === 61 ? 0 : v)) } as Palette, r = filamentsOn({ ...strip(), positions: strip().positions.map((v) => v / 20) }, { palette: spotted, filamentOf: [1, 2], coat: { of: some((t) => t === 70), to: [3] } }, true, 5);
     expect(r.paint![60]).toBe(2);
