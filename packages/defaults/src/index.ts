@@ -93,6 +93,9 @@ export const workspaceDefaults = {
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
+/** The walls of a pocket that comes out through its opening (`inlayPocket`): one line of a 0.4 mm nozzle, and thinner than that no higher than two layers. */
+const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
+
 export const splitterDefaults = {
   /**
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
@@ -491,7 +494,7 @@ export const splitterDefaults = {
    */
   shapeParts: {
     on: true,
-    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
     goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
     face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
@@ -724,6 +727,8 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /** An inlay smaller than this that would leave or take more than that is tried again with its outline followed in steps of `stepMm` (cleanup 29). NOT TESTED in print. */
+  inlayTiny: { mostMm2: 20, stepMm: 0.15 },
   /**
    * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
    * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
@@ -994,6 +999,23 @@ export const splitterDefaults = {
    * a hole through the body. NOT TESTED in print.
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
+  /**
+   * And from cleanup 29 for what cannot come out so either: the inside of a wide open mouth, a pocket whose walls face each other. Its way
+   * out is that of its opening, or leaned from it by no more than `mostTiltDeg`, and what lies behind the lips stays on the body, where it is not
+   * seen from in front: at least `openShare` of the opening has to come out. The gap to what hangs over it is that of the inlay itself, so
+   * none is kept clear besides at first, and it is looked at from nearer places, `spaceMm`: a mouth is 5 mm wide, and a rim of it left on the
+   * face would show. A lip in the colour of the mouth with a hollow behind it would come
+   * loose as a piece of its own: then, with `behind`, that hollow is filled, and all that is seen comes out in one piece, with `pastMm` round it.
+   * Where that cannot be cut either, with `ownInWay`, the lip stays on the face, and less of the opening comes out. Where the check
+   * before printing finds a wall too thin, those along the edge become one line wide, inward, and others end there (`leastWall`, seen in layers of `layerMm`). NOT TESTED in print.
+   */
+  inlayPocket: [
+    { pocket: { openShare: 0.75, ownInWay: false, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.75, ownInWay: false, behind: { pastMm: 0.2 }, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.5, ownInWay: true, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+  ],
+  /** From this share of the opening of a mouth on it is said that some of it stayed on the face in its colour: a mouth is 25 to 60 mm2, too small for `byHand.saidMm2`. */
+  pocketSaidShare: 0.05,
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
