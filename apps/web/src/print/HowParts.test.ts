@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
 import type { layerTimes } from './costs';
 import { HowParts, useHow } from './HowParts';
+import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
 import type { PlatesShown } from './plates';
 
@@ -23,7 +24,7 @@ vi.mock('react/jsx-dev-runtime', async (load) => {
   } };
 });
 
-function page(loose = false, layers: ReturnType<typeof layerTimes> = null) {
+function page(loose = false, over: readonly Over[] = [], shared: string | null = null, layers: ReturnType<typeof layerTimes> = null) {
   reset = least = undefined;
   const ids = ['a', 'b', 'c', 'd'], parts = ids.map((id) => ({ id, name: id }));
   const own: OwnChanges = { all: { fill_places: 'strong' }, parts: {
@@ -40,8 +41,8 @@ function page(loose = false, layers: ReturnType<typeof layerTimes> = null) {
     })),
   } as unknown as PlatesShown;
   function Page() {
-    const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: false });
-    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, even: [], whyEven: null, together: null, layers, before: undefined, after: undefined, colorOf: () => null });
+    const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: !!shared });
+    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, over, shared, even: [], whyEven: null, together: null, layers, before: undefined, after: undefined, colorOf: () => null });
   }
   const html = renderToStaticMarkup(createElement(Page));
   return { html, h, setAll };
@@ -68,9 +69,19 @@ it('keeps warnings but offers no moves on plates with loose objects', () => {
   expect(html.includes('data-testid="how-grip"')).toBe(false);
 });
 it('says what variable layers take before they are on, and chooses the fastest ones for the part in one press', () => {
-  const { html, setAll, h } = page(false, { words: 'Variable: ≈ 1 h 50 min more, or ≈ 10 min more at “Faster”.', place: 100 });
+  const { html, setAll, h } = page(false, [], null, { words: 'Variable: ≈ 1 h 50 min more, or ≈ 10 min more at “Faster”.', place: 100 });
   expect(html).toContain('or ≈ 10 min more at “Faster”.');
   least!();
   expect(setAll.mock.calls).toEqual([[{ ...h.wanted, parts: { ...h.wanted.parts, a: { ...h.wanted.parts.a, follow_layers: '1', follow_fine: '100' } } }]]);
-  expect(page(false, { words: 'Variable: hardly any more time.', place: null }).html).not.toContain('how-layer-least');
+  expect(page(false, [], null, { words: 'Variable: hardly any more time.', place: null }).html).not.toContain('how-layer-least');
+});
+it('says of a part that is too low for its own filling what became of it', () => {
+  const out = page(false, [{ key: 'a', highMm: 4, out: true }]), cut = page(false, [{ key: 'a', highMm: 8.2, out: false }]);
+  expect(out.html).toContain('a is 4.0 mm high. Its own filling from 5 to 10 mm begins above that, so it is not in the print.');
+  expect(cut.html).toContain('a is 8.2 mm high. Its own filling from 5 to 10 mm ends at its top.');
+  expect(cut.html).toContain('Set it to 8 mm');
+  expect(page().html).not.toContain('how-over');
+});
+it('says what becomes of a print order of one’s own when the parts are shared', () => {
+  expect(page(false, [], 'Your own print order counts in both files.').html).toContain('Your own print order counts in both files.');
 });

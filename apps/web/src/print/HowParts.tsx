@@ -13,6 +13,7 @@ import { listed } from '../split/goals';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { css, fullAt, layerColors, rampCss } from './bands';
 import { changeNote, costNote, type layerTimes } from './costs';
+import type { Over } from './laidNow';
 import { Group, Pick, Segments } from './parts';
 import type { PlatePart, PlatesShown, PrintPlate } from './plates';
 import { Row, startOf, valueOf, type SettingsHost } from './SettingRows';
@@ -205,7 +206,7 @@ const withLayers = (own: SettingsHost['wanted'], part: string | null, place: num
 };
 type Level = keyof typeof fillPlaceDefaults.levels;
 /** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
-export function HowParts({ h, how, parts, layers, before, after, even, whyEven, colorOf, together }: { together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
+export function HowParts({ h, how, parts, layers, before, after, even, whyEven, colorOf, together, over = [], shared }: { /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
   const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
   const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
@@ -233,6 +234,12 @@ export function HowParts({ h, how, parts, layers, before, after, even, whyEven, 
         <summary>Filling between two heights</summary>
         {apart ? <p className="print-hint" data-testid="how-apart">First take away the check mark at “Share the parts over two printers”: the place is chosen on the part as it lies on the plate. It stays when you share them again.</p> : place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint">Choose one part first: click it on the plate, or choose it above.</p>}
       </details>
+      {over.map((o) => {
+        const range = fillRange(h.own.parts[o.key]?.fill_range), name = parts.find((p) => p.id === o.key)?.name, D = fillPlaceDefaults.own, top = Math.floor(o.highMm / D.stepMm) * D.stepMm;
+        if (!range || !name) return null;
+        return <p key={o.key} className="print-hint" role="status" data-testid="how-over">{name} is {mm(o.highMm)} high. Its own filling from {range.from} to {range.to} mm {o.out ? 'begins above that, so it is not in the print' : 'ends at its top'}. {o.out || top - range.from < D.leastMm ? <button type="button" className="link-btn" disabled={h.disabled} onClick={() => h.change(o.key, 'fill_range', null)}>Remove</button> : <button type="button" className="link-btn" disabled={h.disabled} onClick={() => h.change(o.key, 'fill_range', `${range.from}-${top}:${range.percent}%`)}>Set it to {top} mm</button>}</p>;
+      })}
+      {apart && shared && <p className="print-hint" role="status" data-testid="how-shared-order">{shared}</p>}
       {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
       {others.length > 0 && <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p>}
       {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: parts of several colors that share a tower need the same ones.`}</p>}

@@ -298,10 +298,10 @@ function RunView({ run }: { run: Run }) {
               </li>
             ))}
           </ol>
-          {run.needs === 'computer' && on && <section className="gen-needs" data-testid="generate-needs">
+          {run.needs === 'computer' && run.approval && on && <section className="gen-needs" data-testid="generate-needs">
             <p>Ask Claude Code or Codex to start the computer. It names the price first and waits for your yes. <HelpMark name="Why not by itself?">{helpLines('Only your signed-in RunPod connection can start a computer, and the app has no key for it.', 'As soon as the computer is there, this goes on by itself.')}</HelpMark></p>
             <p className="gen-note" data-testid="generate-holds">Say yes there only to a price and an amount that you see. <HelpMark name="What does the app hold to?">{helpLines('From when the computer is connected the app counts its cost, and has it removed before your amount is used up. The computer keeps to that by itself too, also with the app closed.', 'The app does not start the computer. It cannot check which price you were told, that you said yes, or what else is running at RunPod.')}</HelpMark></p>
-            <button type="button" className="btn btn-primary" onClick={() => copy(computerRequest(left(run), run.id))} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
+            <button type="button" className="btn btn-primary" onClick={() => copy(computerRequest(left(run), run.id, run.approval!))} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
           </section>}
           {run.needs === 'other' && on && <section className="gen-needs" role="status" data-testid="generate-needs-other">
             <p>A graphics computer is on for another model, and only one is rented at a time. This goes on when that one is gone. <HelpMark name="Which one is it?">{helpLines('It was asked for by another model on this list, on your phone, or on another computer.', 'Stop this one to see what it costs, and to remove it.')}</HelpMark></p>

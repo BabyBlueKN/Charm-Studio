@@ -32,6 +32,8 @@ export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, s
  * is a manufacturing dimension, and none is stored in a project.
  */
 export const workspaceDefaults = {
+  /** The short clip of a tool (W-77): how long the pointer rests on its button before it comes, how wide it is (the next where there is no room), and how often it plays before it rests. */
+  clips: { waitMs: 350, widthsPx: [288, 224, 176] as const, plays: 3 },
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
@@ -449,9 +451,14 @@ export const splitterDefaults = {
    * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.
    * `differFull`: colours so far apart (Lab) make a border in full; softer ones, as of a blush on a cheek, draw the line less.
    * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
-   * on a planned cut, since an outline has more bends than a joint. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
+   * on a planned cut, since an outline has more bends than a joint. `takenMm`: a second edge that is taken gets a dot every so far. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
-  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 } },
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
+  /**
+   * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
+   * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
+   */
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, joinedShare: 0.25, stepMm: 0.4, crumbShare: 0.02, reachShare: 0.4 },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
@@ -1764,8 +1771,11 @@ export const printEstimateDefaults = {
  * whole time, as both sides of it are estimates; `slicedShare` where one side is the figure of the slicer. It never takes more than `moreGrams` more.
  * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
  * most `tallTimes` as high as that is wide (its root), and marks at most `marksMm2` more of the skin that shows. NOT TESTED in print.
+ * `aways`: how many colors are tried on a plate of their own, those on the fewest parts first. `most`: one part is named when so much of the time for all changes is for it.
+ * `sameMm3`: that much more support counts as the same. `named`: so many parts are listed with their changes, the others are counted.
+ * `band`: a height is named when `bandShare` of that time lies in `bandOfHeight` of it, in a part of at least `leastMm`. Choices of words, not measured.
  */
-export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, contactMm2: 60, tallTimes: 5, marksMm2: 10 } as const;
+export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, shown: 2, contactMm2: 60, tallTimes: 5, marksMm2: 10, sameMm3: 0.5, aways: 3, named: 6, most: 0.6, band: { bandShare: 0.7, bandOfHeight: 0.4, leastMm: 8 } } as const;
 
 /**
  * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
@@ -1860,6 +1870,12 @@ export const standDefaults = {
 export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
 
 /**
+ * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
+ * a rounded end. Chosen for speed, NOT TO FIT the prints that failed: measured finer, the two slimmest legs of that plate change places. NOT PROVEN BY A PRINT.
+ */
+export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastMm: 1, /** So many parts are named; the others are folded away. */ named: 2 } as const;
+
+/**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
  * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
  * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
@@ -1894,6 +1910,8 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  */
 export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
+/** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
+export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
 export const arrangeDefaults = { heightsMm: [12, 30], smallMm: secondNozzleDefaults.smallPartMm } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;

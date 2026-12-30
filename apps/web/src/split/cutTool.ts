@@ -6,12 +6,12 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
+import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
-import type { CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
+import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
 import type { SeamData } from './worker';
 
 export type ToolKind = 'click' | 'draw' | 'straight';
@@ -23,11 +23,12 @@ export type ToolAct = 'add' | 'brush' | 'out';
 /** `by`: chosen by hand, so it stays when the line changes. */
 export interface ToolJoin { kind: JoinKind; on: 'part' | 'body'; tune: Tune; shape: PlugShape; by: boolean }
 /** What is in the way, in words. `at`: where, marked on the model. `fix`: what a button can do about it. */
-export interface ToolProblem { text: string; at?: Vec3[]; fix?: 'flat' | 'draw' | 'both' }
+export interface ToolProblem { text: string; at?: Vec3[]; fix?: 'flat' | 'draw' | 'both' | 'front' }
 /** `others`: further pieces that came off in the same cut. */
 interface Done { piece: string; body: string; others?: string[] }
 /** `text`: the chosen skin as it is kept (`packChoice`). `hold`: the parts get a connector where one has room. */
-export interface ToolArea { text: string; shape: PickShape | null; hold: boolean }
+/** `front`: the line goes behind this, which is grown together with the part. */
+export interface ToolArea { text: string; shape: PickShape | null; hold: boolean; front?: { text: string; shape: PickShape } }
 interface CutTool {
   kind: ToolKind | null;
   step: ToolStep;
@@ -332,7 +333,7 @@ export async function sizeArea(size: number): Promise<void> {
 export const sizeDone = (): void => { const end = (): void => { if (resizing) setTimeout(end, 30); else sized = null; }; end(); };
 
 /** A stroke of the brush on the model; false: not this tool's. */
-export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
+export function toolStroke(part: string, eye: Vec3, ways: Vec3[], /** What Look inside cuts away. */ cut?: CutAway): boolean {
   const s = get();
   if (s.kind !== 'click' || !s.brush) return false;
   if (s.step !== 'choose') return true;
@@ -343,7 +344,7 @@ export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
     if (now.kind !== 'click' || now.step !== 'choose' || model().busy) return;
     if (part !== now.part) return void set({ problem: { text: 'Paint on the part you are working on.' } });
     if (!now.looked) set({ working: 'Looking the model over…', problem: null });
-    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle }) as Promise<Hand | null>);
+    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle, cut }) as Promise<Hand | null>);
     if (get().points !== points || get().strokes !== strokes) return void set({ working: null });
     if (!hand) return void set({ working: null, problem: { text: add ? 'That stroke missed the model.' : 'Nothing would be left of it. Click another part instead.' } });
     await choose({ points, strokes: [...strokes, hand] });
@@ -429,10 +430,45 @@ async function checkStraight(): Promise<void> {
 /** The line through the dots is there, or changed. */
 function checkSeam(): void {
   const { dots } = model();
-  if (dots?.seam?.closed) void plan(lineOf(dots.seam));
+  if (!dots?.seam?.closed) return;
+  const line = lineOf(dots.seam), legs = dots.seam.over?.filter((o) => o.on).map((o) => o.leg) ?? [];
+  void (legs.length ? planBehind(line, dots.points, legs) : plan(line));
+}
+const WHY_BEHIND = {
+  front: 'The app cannot tell where the thing in the way ends. Draw around that first and take it off, then draw this line again.',
+  pieces: 'It cannot be cut behind it: one side would fall into pieces. Take the part in front off first, then draw this line again.',
+} as const;
+/** What stands in the way of the line as it is now, to take off first. */
+let inFront: { text: string; shape: PickShape } | null = null;
+/** Behind something that is grown together with the part the cut goes along the whole edge of the skin beside it. */
+async function planBehind(line: Vec3[], dots: Vec3[], legs: number[]): Promise<void> {
+  const { part } = get(), mine = ++asked;
+  if (!part) return;
+  hidePreview();
+  set({ working: 'Working out the cut…', problem: null, line, area: null, cut: null, plug: null, tried: false, smaller: false });
+  try {
+    const r = await askModel((a) => a.areaBehind(part, dots, legs) as Promise<AreaBehind>);
+    if (mine !== asked) return;
+    // Nothing in the way any more: over the skin all the way, not through the inside as it was shown.
+    if (!r.ok && r.why === 'nothing') return void plan(r.line.map(rounded));
+    inFront = r.front;
+    if (!r.ok) return set({ working: null, problem: { text: WHY_BEHIND[r.why as keyof typeof WHY_BEHIND], ...(r.front && { fix: 'front' as const }) } });
+    set({ working: null, area: { text: r.text, shape: r.shape, front: r.front, hold: !(get().join?.by && get().join?.kind === 'none') } });
+  } catch (e) {
+    if (mine === asked) set({ working: null, problem: { text: wordsOf(e) } });
+  }
+}
+/** Takes off what stands in the way, whole: the line goes, and is drawn again after that. */
+export function takeFront(): void {
+  const front = inFront;
+  if (!front || !get().part) return;
+  asked++;
+  own(() => clearWork({ selected: get().part! }));
+  set({ working: null, problem: null, line: null, cut: null, plug: null, area: { ...front, hold: true } });
 }
 /** To a thousandth of a millimetre: as it is kept. */
-const lineOf = ({ line }: SeamData): Vec3[] => Array.from({ length: line.length / 3 }, (_, i) => [0, 1, 2].map((k) => Math.round(1000 * line[3 * i + k]!) / 1000) as Vec3);
+const rounded = (q: Vec3): Vec3 => q.map((v) => Math.round(1000 * v) / 1000) as Vec3;
+const lineOf = ({ line }: SeamData): Vec3[] => Array.from({ length: line.length / 3 }, (_, i) => rounded([line[3 * i]!, line[3 * i + 1]!, line[3 * i + 2]!]));
 /** Whether a flat cut can take the place of the line. */
 const canFlatten = (): boolean => { const seam = model().dots?.seam; return !!seam?.plane && !seam.flat; };
 async function plan(line: Vec3[]): Promise<void> {
@@ -761,7 +797,12 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
       if (!toolOpen()) return;
       if (r) break;
     }
-    if (!r || 'places' in r) return backTo(round, model().problem ?? 'The cut could not be made. Choose a little more or less.');
+    if (!r || 'places' in r) {
+      const why = model().problem;
+      backTo(round, why ?? 'The cut could not be made. Choose a little more or less.');
+      if (area.front) set({ problem: { text: 'It cannot be cut cleanly behind it. Take the part in front off first, then draw this line again.', fix: 'front' } });
+      return;
+    }
     hidePreview();
     const made = nameArea(s, r.piece, r.body);
     rounds.push({ ...round, made });
