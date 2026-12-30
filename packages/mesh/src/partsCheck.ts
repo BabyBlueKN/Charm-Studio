@@ -20,7 +20,7 @@
  *   A part with a peg has only the way of the peg; one without may come out any way there is. Asked for (`aside`), ways a few
  *   degrees round the planned one are tried last: a braid whose end lies beside the body is led past it so by hand.
  */
-import type { Peg } from './pegs';
+import { AGAINST, type Peg } from './pegs';
 import { checkSeams, type SeamSizes } from './seamCheck';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -42,8 +42,8 @@ export interface PartsCheckSizes {
   /** What stands in the way by less than this gives way or is sanded off, mm; and the least size of what is in the way, mm2, seen along the way. */
   snagMm: number;
   snagLeastMm2: number;
-  /** Ways round the planned one, tried last. Only for parts with nothing built in, as that would lead them straight: rings this many degrees from it, the nearest first, and how far apart on a ring, degrees. The limits are the same. Missing: none. */
-  aside?: { deg: readonly number[]; apartDeg: number };
+  /** Ways round the planned one, tried last. Only for parts with nothing built in, as that would lead them straight: rings this many degrees from it, the nearest first, and how far apart on a ring, degrees. The limits are the same. Of those that are free, the one that rubs least, where that is by more than `lessMm2`; else the nearest. Missing: none. */
+  aside?: { deg: readonly number[]; apartDeg: number; lessMm2: number };
   /** Faces of a cut this near to each other meet, mm: more than the widest room a cut leaves between two parts. */
   nearMm: number;
   /** A part counts as out when what meets is this far clear of each other, mm. */
@@ -507,6 +507,23 @@ class Assembly {
     const own = this.ways[a]![0], other = near.map(({ b }) => this.ways[b]![0]).find((w) => w);
     return own ? unit(own) : other ? unit(back(other)) : null;
   }
+  /** How much gets in the way, mm2, of either side of the two that rub most: what `holds` looks at, up to its limit. */
+  rubs(a: number, rest: readonly number[], way: Vec3): number {
+    const far = this.far(a, rest, way), p = this.parts[a]!, { snagMm, snagLeastMm2 } = this.sizes;
+    let most = 0;
+    for (const b of rest) for (const [m, n, w] of [[p, this.parts[b]!, way], [this.parts[b]!, p, back(way)]] as const) if ((most = Math.max(most, runsInto(m, n, w, far, snagMm, snagLeastMm2).area)) >= snagLeastMm2) return most;
+    return most;
+  }
+  /** Whether the joint opens along `way`, as a loose peg along it needs: the same as `pegs.ts` asks for. */
+  opens(a: number, rest: readonly number[], way: Vec3): boolean {
+    const { few } = this.parts[a]!;
+    let bad = 0, all = 0;
+    for (const b of rest) for (const i of this.matesOf(a, b)?.mine[0] ?? []) {
+      all += few.area[i]!;
+      if (dot(faceAt(few, i), way) > -AGAINST.steep) bad += few.area[i]!;
+    }
+    return bad <= AGAINST.share * all;
+  }
   /** The ways to try for taking `a` out of `rest`: as planned, then straight off its faces; without a peg also the best of all others. */
   waysFor(a: number, rest: readonly number[]): Vec3[] {
     const out: Vec3[] = [], add = (w: Vec3 | null): void => { if (w && !out.some((o) => dot(o, w) > SAME_WAY)) out.push(w); };
@@ -547,6 +564,24 @@ function* asideOf(A: Assembly, left: number[], sizes: PartsCheckSizes['aside'], 
     }
   }
   return null;
+}
+
+/**
+ * The way `a` comes off `rest` most easily, of the planned one and those round it: one that rubs clearly less than the others, and of those
+ * about the same the nearest. Ways along which the joint does not open count only where there is no other. Null when none of them is free.
+ */
+function easiest(A: Assembly, a: number, rest: readonly number[], aside: NonNullable<PartsCheckSizes['aside']>): { way: Vec3; deg: number } | null {
+  const planned = A.planned(a, rest);
+  if (!planned) return null;
+  const free: { way: Vec3; deg: number; mm2: number; opens: boolean }[] = [];
+  for (const w of [{ way: planned, deg: 0 }, ...roundWay(planned, aside)]) {
+    const mm2 = A.rubs(a, rest, w.way);
+    // Straight is easy enough: nothing round it can be clearly better.
+    if (!w.deg && mm2 <= aside.lessMm2) return w;
+    if (mm2 < A.sizes.snagLeastMm2) free.push({ ...w, mm2, opens: A.opens(a, rest, w.way) });
+  }
+  const of = free.some((w) => w.opens) ? free.filter((w) => w.opens) : free, least = of.reduce((s, w) => Math.min(s, w.mm2), Infinity);
+  return of.filter((w) => w.mm2 <= least + aside.lessMm2).sort((x, y) => x.deg - y.deg || x.mm2 - y.mm2)[0] ?? null;
 }
 
 /** What stays together however it is pulled, as sets of parts. */
@@ -645,7 +680,7 @@ function wholePlace({ points, box }: Part, q: Points, size: number, list: readon
 /** Whether one part cannot be taken off the others, in whatever order they go: only that of all `checkParts` looks for. Pegs that are not made yet are not known. */
 export const lockedIn = (given: readonly CheckedPart[], one: number, sizes: PartsCheckSizes): boolean => takenOff(given, one, sizes) === null;
 /**
- * The same, with the way it comes off: `deg` is how far that leans from the way its cut was planned with. Null when it is locked in. A part
+ * The same, with the way it comes off, with `aside` the easiest one (`easiest`): `deg` is how far that leans from the way its cut was planned with. Null when it is locked in. A part
  * that all others came off of, or that goes only with others, has the way of the last that left it, turned round, or none.
  */
 export function takenOff(given: readonly CheckedPart[], one: number, sizes: PartsCheckSizes): { way: Vec3 | null; deg: number } | null {
@@ -653,7 +688,7 @@ export function takenOff(given: readonly CheckedPart[], one: number, sizes: Part
   const all = parts.map((_, i) => i), A = new Assembly(parts, given.map((q) => q.ways), [], sizes), g = stuckIn(A, all, () => stage);
   for (let r = g.next(); ; r = g.next()) if (r.done) {
     if (r.value.some((set) => set.includes(one))) return null;
-    const own = A.gone.get(one)?.way, other = [...A.gone].filter(([a, { rest }]) => rest.includes(one) && A.matesOf(a, one)).at(-1)?.[1].way, way = own ?? (other ? back(other) : null), planned = way && A.planned(one, all.filter((i) => i !== one));
+    const own = A.gone.get(one), last = own ? ([one, own] as const) : [...A.gone].filter(([a, { rest }]) => rest.includes(one) && A.matesOf(a, one)).at(-1), best = last && ((sizes.aside && easiest(A, last[0], last[1].rest, sizes.aside)?.way) ?? last[1].way), way = best ? (own ? best : back(best)) : null, planned = way && A.planned(one, all.filter((i) => i !== one));
     return { way, deg: way && planned ? (Math.acos(Math.min(1, Math.max(-1, dot(way, planned)))) * 180) / Math.PI : 0 };
   }
 }

@@ -969,7 +969,7 @@ function plugSizes(cleanup: number, by?: { share: number; deepMm: number }): Plu
  * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before. `entire`: along all that is seen of
  * it from in front (`InlaySizes.whole`), an eye with its lashes, or not at all.
  */
-function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane, entire = false, grow = 1, deep: false | 'flat' | 'lean' = false): (InlayCut & { clean: PartClean; /** Which of its lines it was cut along, where there was a choice. */ from?: { mesh: Mesh; on: Uint8Array } }) | null {
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane, entire = false, grow = 1, deep: false | 'flat' | 'lean' = false): (InlayCut & { clean: PartClean }) | null {
   const D = splitterDefaults, small = smallOn(mesh, on), sizes = { ...D.inlay, depthsMm: D.inlay.depthsMm.map((d) => d * grow), gapMm, ledgeMm: D.clean.sizes.ledgeMm, ...(entire && { whole: D.wholeMark.outline }), ...(deep && { deep: { ...D.deepInlay, ...(deep === 'lean' && { lean: D.leanBack }), ...(gapMm !== D.pegs.gapMm && { gapMm }) } }) }, mostAstray = D.inlayAstray;
   const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
     const down = (cut.deep?.up ?? cut.way).map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share, ...(cut.deep && { holeMm: cut.depthMm + D.deepInlay.endGapMm, flat: 'deep' as const, ...(cut.deep.short && { short: true }), ...(cut.deep.leanDeg && { leanDeg: cut.deep.leanDeg }) }) };
@@ -1014,7 +1014,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * A small part with a flat back (`cutFlatBack`; cleanup 27), or how it is cut without that (`inlay`), whichever prints better: compared are
  * what of it lies on the plate and the support it needs, as `wayOf` finds them for the size it has. Null: it is no small part, or no flat back can be made.
  */
-function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, inlay: ReturnType<typeof inlayOf>, onStage?: (stage: ObjectStage, attempt: number) => void): typeof inlay {
+function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, inlay: ReturnType<typeof inlayOf>, onStage?: (stage: ObjectStage, attempt: number) => void): (NonNullable<typeof inlay> & { /** What the flat back was cut from: the part with its smooth edge, or as it was. */ cutOf?: { mesh: Mesh; on: Uint8Array } }) | null {
   const { heldBy, flatBack, flatEnough: { enough, littleMm3, sits }, wayUp, cutCrumbs: crumbs } = splitterDefaults;
   const printed = (mesh: Mesh, way: Vec3): { contactMm2: number; supportMm3: number } => wayOf(mesh, way.map((v) => -v) as Vec3, wayUp);
   if (inlay?.deep && inlay.clean.supportMm3 === 0) return inlay;
@@ -1035,7 +1035,7 @@ function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       const now = printed(parts[0]!.mesh as Mesh, cut.way);
       if (was && (now.supportMm3 > was.supportMm3 + littleMm3 || (now.supportMm3 > was.supportMm3 - littleMm3 && now.contactMm2 <= was.contactMm2))) return inlay;
       const seat = cut.seatMm > 0 && cut.sits >= sits;
-      return { ...cut, parts, from: { mesh, on }, areaMm2: cut.backMm2, depthMm: cut.seatMm, share: cut.backMm2 / cut.footMm2, clean: { filled: false, connectors: [{ kind: 'seat', areaMm2: cut.backMm2, depthMm: cut.seatMm, holeMm: cut.seatMm + flatBack.endGapMm, share: cut.backMm2 / cut.footMm2, flat: seat ? 'seat' : 'glue' }], why: null, supportMm3: now.supportMm3, down: cut.way.map((v) => -v) as Vec3 } };
+      return { ...cut, cutOf: { mesh, on }, parts, areaMm2: cut.backMm2, depthMm: cut.seatMm, share: cut.backMm2 / cut.footMm2, clean: { filled: false, connectors: [{ kind: 'seat', areaMm2: cut.backMm2, depthMm: cut.seatMm, holeMm: cut.seatMm + flatBack.endGapMm, share: cut.backMm2 / cut.footMm2, flat: seat ? 'seat' : 'glue' }], why: null, supportMm3: now.supportMm3, down: cut.way.map((v) => -v) as Vec3 } };
     } catch (e) {
       if (isFatal(e)) throw e;
       // Along its other line there is no more room behind it either.
@@ -1677,7 +1677,7 @@ const api = {
     const cutIn = seats && inlaysIn(clean.cleanup) ? marked || inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end, false, grow, deep) : null;
     // An eye keeps its own seat. Anything else that is small gets a flat back, where that prints better: also a flower whose colour ends where
     // an eye's would, for which there is no such seat.
-    const inlay = straight && clean.kind === 'auto' && (!mark || !cutIn) && flatsIn(clean.cleanup) ? flatOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, cutIn, onStage) : cutIn;
+    const inlay: ReturnType<typeof flatOf> = straight && clean.kind === 'auto' && (!mark || !cutIn) && flatsIn(clean.cleanup) ? flatOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, cutIn, onStage) : cutIn;
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array; smoothed?: boolean } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
@@ -1704,12 +1704,12 @@ const api = {
       });
       // Something small that is pressed in keeps its room all over, as it was; a large one, and all that comes straight off, gets it behind the seam.
       const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.chosen })), inlay && (smallOn(from.mesh, from.on) || clean!.stand) ? 0 : clean!.cleanup, { way: whole.way, keep: pulled?.keep ?? [], ...(pulled?.flat && { flat: true as const }) });
-      const cutAlong = pulled?.from ?? inlay?.from, smoothed = !!even?.smoothed && !marked && (!cutAlong || cutAlong.mesh === even.mesh);
+      const flat = inlay?.cutOf, edge = pulled?.from ?? flat, smoothed = !!even?.smoothed && !marked && (!edge || edge.mesh === even.mesh);
       const fallbacks = [...(whole.fallbacks ?? [])];
-      if (even && !marked && !smoothed) fallbacks.push(cutAlong && even.even && cutAlong.mesh !== even.mesh ? 'The smooth edge caught. The original edge was used.' : 'The edge kept its original steps.');
+      if (even && !marked && !smoothed) fallbacks.push(edge && even.even && edge.mesh !== even.mesh ? 'The smooth edge caught. The original edge was used.' : 'The edge kept its original steps.');
       // An eye is cut along all that is seen of it from in front, with its rim and its lashes: held against that outline, seen the same way.
       // What came out under a lip was cut along what can be seen of it that way: the rest stays behind the lip on purpose.
-      const outline = inlay?.outline, seenAs = outline && { outline, way: whole.way }, asked = marked ? { mesh, on: mark!.on, ...(seenAs && { within: seenAs }) } : { mesh: (cutAlong ?? from).mesh, on: (cutAlong ?? from).on, ...(seenAs && { under: seenAs }) };
+      const outline = inlay?.outline, seenAs = outline && { outline, way: whole.way }, asked = marked ? { mesh, on: mark!.on, ...(seenAs && { within: seenAs }) } : { mesh: (flat ?? from).mesh, on: (flat ?? from).on, ...(seenAs && { under: seenAs }) };
       const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...(outline && { along: whole.way, line: outline }), smoothed, fallbacks });
       return Comlink.transfer({ cutCheck, seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }

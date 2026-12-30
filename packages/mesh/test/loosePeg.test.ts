@@ -407,6 +407,30 @@ describe('two or three loose pegs in one joint', () => {
   it('is one when one was asked for', () => { expect(many(block(), 1).joint.pegs).toHaveLength(1); });
 });
 
+describe('a part that catches straight off', () => {
+  // `apart`: the way the model says the cut took it; `aside`: the free way beside it. Whichever of the two the model gives as the way of the cut, the pegs go along the free one.
+  const tilted = (deg: number): Vec3 => [Math.sin((deg * Math.PI) / 180), 0, Math.cos((deg * Math.PI) / 180)], Z: Vec3 = [0, 0, 1], of = (w: Vec3, apart?: Vec3): PegOptions => ({ loose: () => Z, pulled: () => true, aside: () => w, ...(apart && { apart: () => apart }) });
+  it.each([6, 12])('has its loose pegs along the way beside that, %i degrees, in every layout and whatever the way of the cut is given as', (deg) => {
+    const w = tilted(deg), given = cutAtPlane(engine, meshOf(engine.Manifold.cube([48, 48, 48], true)), { normal: Z, point: [0, 0, 2] }).parts.map((p) => p.mesh as Local);
+    for (const layout of [11, 12, 13]) for (const apart of layout < 13 ? [undefined] : [undefined, Z, w, w.map((v) => -v) as Vec3]) for (const count of [1, 2] as const) {
+      const { joints: [j], parts } = pegParts(engine, given, sizes, [], { layout, ...of(w, apart), joints: () => ({ mode: 'on', count, loose: true }) });
+      expect(j!.pegs, `layout ${layout}, ${String(apart)}`).toHaveLength(count);
+      for (const p of j!.pegs) expect(Math.abs(p.way[0] * w[0] + p.way[2] * w[2])).toBeCloseTo(1, 6);
+      for (const p of parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    }
+  });
+  it('has them straight where there is no room for one along the way beside it', () => {
+    // A thin bar: only a piece of filament fits, and one that leans 30 degrees comes out at the side.
+    const w = tilted(30), given = bar(4.8, 4.8), straight = pegParts(engine, given, sizes, [], { loose: () => Z, pulled: () => true, apart: () => Z, joints: () => ({ mode: 'on', loose: true }) }).joints[0]!;
+    expect(straight.pegs.length).toBe(1);
+    for (const apart of [Z, w]) {
+      const j = pegParts(engine, given, sizes, [], { ...of(w, apart), joints: () => ({ mode: 'on', loose: true }) }).joints[0]!;
+      expect(j.pegs, String(apart)).toHaveLength(1);
+      expect(Math.abs(j.pegs[0]!.way[2]), String(apart)).toBeCloseTo(1, 6);
+    }
+  });
+});
+
 describe('one more cut in a split that was kept before', () => {
   // A foot, and a smaller block on it that is then cut across: only the joint of its two pieces is new.
   const foot = (): Local => cutOn(engine.Manifold.cube([40, 30, 100], true).translate([0, 0, -50]), level), top = (): Manifold => engine.Manifold.cube([40, 30, 80], true).translate([0, 0, 40]);
