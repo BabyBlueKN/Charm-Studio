@@ -878,8 +878,8 @@ export const splitterDefaults = {
       stripMm: 1.3, footFrom: 4,
       pot: { leastMm: 12, acrossMm: [36, 44, 52, 60], openMm: 26, floorMm: 1.2 },
       stand: { leastMm: 15, wideMm: 30, deepMm: 20, mostTimes: 2, slotMm: [1.4, 2.6] as const, slotDeepMm: 12, leanDeg: 15 },
-      /** For whole figures in place of the prime tower: a pencil cup, a castle, a plant pot (packages/bambu3mf/src/usefulPiece.ts). `volumeMm3`: of each filament on a layer with a change; the tower of the H3C takes 36 to 41 in sliced files. NOT TESTED in print. */
-      useful: { leastMm: 40, radiusMm: [30, 33, 36, 39, 42, 45, 48], openMm: 40, volumeMm3: 42, ringMm: [0.86, 0.95, 1.05, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.3, 2.6], floorMm: 1, bandMm: 8, points: 64, waves: 8, waveMm: 1, castle: { baseMm: 5, baseHighMm: 9, topMm: 3.5, topHighMm: 9, merlons: 8, merlonMm: 7, merlonThickMm: 2.6 }, narrow: 0.2 },
+      /** For whole figures in place of the prime tower: a pencil cup, a castle, a plant pot (packages/bambu3mf/src/usefulPiece.ts). `volumeMm3`: of each filament on a layer with a change; the lines of the slicer make about 40 of it, and the tower of the H3C takes 34 to 44 in sliced files. NOT TESTED in print. */
+      useful: { leastMm: 40, radiusMm: [30, 33, 36, 39, 42, 45, 48], openMm: 40, volumeMm3: 46, ringMm: [0.86, 0.95, 1.05, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.3, 2.6], floorMm: 1, bandMm: 8, points: 64, waves: 8, waveMm: 1, castle: { baseMm: 5, baseHighMm: 9, topMm: 3.5, topHighMm: 9, merlons: 8, merlonMm: 7, merlonThickMm: 2.6 }, narrow: 0.2 },
     },
   },
   /**
