@@ -39,7 +39,7 @@ describe('what a phone hands over', () => {
 
   it('says in plain words what is not a picture', async () => {
     await expect(readPicture(new File([bytes('%PDF-1.7')], 'letter.pdf'))).rejects.toThrow('This file is not a picture.');
-    await expect(readPicture(new File([bytes('solid bear')], 'bear.stl'))).rejects.toThrow('3D models open on a computer.');
+    await expect(readPicture(new File([bytes('solid bear')], 'bear.stl'))).rejects.toThrow('Open it under Designs');
   });
 
   it('leaves a drawing in lines as it is, with a name the tracer knows', async () => {

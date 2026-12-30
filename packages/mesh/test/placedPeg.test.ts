@@ -12,7 +12,8 @@ let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
 type Local = TriMesh & { source: Int32Array };
-const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
+/** Made with the part, as before cleanup 28. */
+const SIZES: CleanSizes = { cleanup: 20, fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
 const meshOf = (s: Manifold): Local => {
   const q = s.refineToLength(1.5).getMesh();
   return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -154,6 +155,22 @@ describe('a peg where the rest has room', () => {
     pegsOf(now, was).forEach((q, i) => expect(Math.hypot(q[0], q[1] - at[i]!)).toBeLessThan(1));
     expect(pegsOf(now, was)).toHaveLength(at.length);
     expect(inTheWay(now)).toBeLessThan(0.01);
+  });
+
+  it('from cleanup 28 is not made with the part: it says where one fits, at the same place, for a loose one or one that prints well', () => {
+    const m = foot(4), was = split(m, { cleanup: 6 }), made = split(m), now = split(m, { cleanup: 28 }), [c] = now.parts[0]!.connectors;
+    expect(now.parts[0]).toMatchObject({ why: null });
+    expect(c).toMatchObject({ kind: 'peg' });
+    expect(c!.placed).toBeUndefined();
+    expect(c!.places).toHaveLength(1);
+    const [q] = c!.places!, old = pegsOf(made, was)[0]!;
+    expect(Math.hypot(q!.at[0] - old[0], q!.at[1] - old[1])).toBeLessThan(1);
+    // Out of the rest (the leg above) into the sole below it.
+    expect(q!.way[2]).toBeCloseTo(-1, 3);
+    expect(q!.asked).toBeUndefined();
+    expect(split(m, { cleanup: 28, kind: 'peg' }).parts[0]!.connectors[0]!.places![0]).toMatchObject({ asked: true });
+    // Nothing stands on the sole and nothing is taken out of the leg.
+    for (const [i, p] of now.parts.entries()) expect(p.volumeMm3).toBeCloseTo(was.parts[i]!.volumeMm3, 1);
   });
 
   it('a splinter that hooks into the rest is given up, so that the sole comes out; a part of it that holds it is not', () => {

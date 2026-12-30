@@ -148,7 +148,7 @@ export function wordsOn(n: StampNode): Word[] {
 export function WordsStage({ n, words, chosen, choose }: { n: StampNode; words: readonly Word[]; chosen: string | null; choose: (key: string) => void }) {
   const { detail, silhouette } = n.artwork, art = useMemo(() => ({ detail, silhouette }), [detail, silhouette]);
   const outline = useCookieOutline(art, n.settings), box = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ key: string; from: [number, number]; by: [number, number] } | null>(null);
+  const [drag, setDrag] = useState<{ finger: number; key: string; from: [number, number]; by: [number, number] } | null>(null);
   /** Where a finger is, in millimetres of the picture (y up). */
   const at = (e: React.PointerEvent): [number, number] | null => {
     const m = box.current?.querySelector<SVGSVGElement>('svg')?.getScreenCTM()?.inverse();
@@ -162,20 +162,23 @@ export function WordsStage({ n, words, chosen, choose }: { n: StampNode; words: 
   return <div className="phone-stage">
     <div ref={box} className="phone-picture phone-words" data-testid="phone-words-stage"
       onPointerDown={(e) => {
+        // The word stays with the finger that took it; another one does nothing.
+        if (drag) return;
         const p = at(e), w = p && [...words].reverse().find(({ box: b }) => p[0] > b.min[0] - near && p[0] < b.max[0] + near && p[1] > b.min[1] - near && p[1] < b.max[1] + near);
         if (!w) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         choose(w.key);
-        setDrag({ key: w.key, from: p, by: [0, 0] });
+        setDrag({ finger: e.pointerId, key: w.key, from: p, by: [0, 0] });
       }}
-      onPointerMove={(e) => { const p = drag && at(e); if (p) setDrag({ ...drag, by: [p[0] - drag.from[0], p[1] - drag.from[1]] }); }}
+      onPointerMove={(e) => { const p = drag?.finger === e.pointerId && at(e); if (p) setDrag({ ...drag, by: [p[0] - drag.from[0], p[1] - drag.from[1]] }); }}
       onPointerUp={(e) => {
+        if (drag?.finger !== e.pointerId) return;
         // Where the finger was lifted, not where it was last drawn: a quick one is ahead of the page.
         const w = words.find((x) => x.key === drag?.key), p = drag && at(e), by: [number, number] | null = drag && (p ? [p[0] - drag.from[0], p[1] - drag.from[1]] : drag.by);
         if (w && by && Math.hypot(...by) > 0.3) movePieces(n.id, w.ids, ...by);
         setDrag(null);
       }}
-      onPointerCancel={() => setDrag(null)}>
+      onPointerCancel={(e) => { if (drag?.finger === e.pointerId) setDrag(null); }}>
       <CookiePicture art={n.artwork.detail} outline={outline ?? []} label={`${n.name} from above`} testId="phone-cookie">
         {words.map((w) => { const by = drag?.key === w.key ? drag.by : [0, 0]; return <rect key={w.key} className={`phone-word${w.key === chosen ? ' on' : ''}`} rx={1.5} x={w.box.min[0] - 1.5 + by[0]!} y={-w.box.max[1] - 1.5 - by[1]!} width={w.box.max[0] - w.box.min[0] + 3} height={w.box.max[1] - w.box.min[1] + 3} strokeWidth={all ? (all.x1 - all.x0) / 140 : 0.5} />; })}
         {drag && <path className="cp-art phone-held" d={letters} transform={`translate(${drag.by[0]} ${-drag.by[1]})`} />}

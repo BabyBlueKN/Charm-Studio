@@ -3,7 +3,7 @@
  "source": {
   "app": "Bambu Studio",
   "profilesVersion": "02.09.00.89",
-  "extractedAt": "2026-12-15",
+  "extractedAt": "2026-12-30",
   "licence": "Values read from Bambu Studio system profiles (AGPL-3.0); see THIRD_PARTY_LICENSES"
  },
  "nozzleHrc": {
@@ -1500,6 +1500,12 @@
      "printableHeightMm": 325
     }
    ],
+   "tools": {
+    "count": 9,
+    "flexibleOnly": [
+     8
+    ]
+   },
    "nozzleTempMaxC": 350,
    "bedTempMaxC": 120,
    "amsType": "AMS",
@@ -2287,6 +2293,10 @@
      "printableHeightMm": 260
     }
    ],
+   "tools": {
+    "count": 7,
+    "flexibleOnly": []
+   },
    "nozzleTempMaxC": 300,
    "bedTempMaxC": 110,
    "amsType": "AMS",

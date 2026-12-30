@@ -15,6 +15,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { exportBambu, savesHandles, savesShapesOnly } from '../printing/printing';
 import { glueStep } from '../ui/SimpleExport';
 import { HelpMark } from '../ui/HelpMark';
+import { AtComputer } from '../ui/Tap';
 import { wasSaved } from './cookie';
 
 type Kind = 'print' | 'stl' | 'design';
@@ -26,9 +27,13 @@ const listed = (words: readonly string[]) => (words.length < 2 ? words[0] ?? '' 
 /** `made`: the very file whose layers were looked at, when there is one. */
 async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
   await wordsSettled();
-  let saved: string[] | null = null;
+  let saved: string[] | null = null, project = docStore.project;
   const files = await collectFiles(async () => {
-    if (kind === 'print') saved = made ? await saveMade(made) : await exportBambu();
+    if (kind === 'print') {
+      const got = made ? { files: await saveMade(made), of: made.of ?? project } : await exportBambu();
+      // As it was when the file was made: what was changed since is not in it.
+      if (got) ({ files: saved, of: project } = got);
+    }
     else if (kind === 'stl') await A.exportStl(false);
     // Not named JSON: a phone may put that at the end of the file's name.
     else downloadBytes(new TextEncoder().encode(serializeProject(docStore.project)), safeFileName(fileNameFor(docStore.project), FILE_EXTENSION));
@@ -36,7 +41,7 @@ async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
   // Those messages say that it is saved. Here that comes next.
   useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success' && t.kind !== 'info') }));
   if (!files.length || (kind === 'print' && !saved)) return null;
-  const project = docStore.project, names = files.map((f) => f.name);
+  const names = files.map((f) => f.name);
   const steps = kind === 'print'
     ? nextSteps(listed(names), { ...(project.printing.apart && !savesHandles(project) ? { apart: names } : {}), shapesOnly: savesShapesOnly(project), handlesOnly: savesHandles(project), ...glueStep(project) })
     : kind === 'stl'
@@ -100,6 +105,6 @@ export function FileReady({ ready, bar }: { ready: Ready; /** Where its buttons 
     <p role="status">{kept === ready ? `Look in Downloads. On an iPhone that is in the Files app.${sends ? '' : ` Send ${one ? 'it' : 'them'} to your computer from there.`}` : ''}</p>
     {sends && kept !== ready && <p className="phone-line">{PRIVATE.test(location.hostname) ? <>Choose Tailscale, then your computer <HelpMark name="How does it get to my computer?">The phone asks how to send it. With Tailscale it arrives in the Downloads folder of your computer. Mail works too.</HelpMark></> : 'The phone asks how to send it, for example by mail.'}</p>}
     <h3>Then, on your computer</h3>
-    <ol>{ready.steps.map((s) => <li key={s.title}><strong>{s.title}</strong> <HelpMark name={`${s.title}: how?`}>{s.body}</HelpMark></li>)}</ol>
+    <ol>{ready.steps.map((s) => <li key={s.title}><strong>{s.title}</strong> <HelpMark name={`${s.title}: how?`}><AtComputer>{s.body}</AtComputer></HelpMark></li>)}</ol>
   </>;
 }

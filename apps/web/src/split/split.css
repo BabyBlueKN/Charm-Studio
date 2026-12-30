@@ -144,6 +144,12 @@
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
+/* A few words to choose from: as wide as they are, beside a label that is no wider than it is. */
+.field.peg-choice { grid-template-columns: auto minmax(0, 1fr); }
+.peg-choice .segmented { flex-wrap: wrap; }
+.peg-choice .segmented button { flex: 1 0 auto; }
+.peg-way { display: flex; align-items: center; gap: 6px; }
+.peg-way .segmented { flex: 1; }
 /* Magnets (CX-47): what holds a joint, the sizes with whether they fit, the warning, and joints that glue holds all the same. */
 .magnet-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0; }
 .magnet-sizes button { min-height: 36px; padding: 4px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
@@ -152,8 +158,7 @@
 .magnet-sizes button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .magnet-sizes button.none { border-style: dashed; }
 .magnet-sizes button:disabled { opacity: 0.6; cursor: default; }
-.magnet-all { margin: 0 0 10px; padding: 0 10px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.magnet-all > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.magnet-all { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .magnet-all svg, .magnet-safety svg, .magnet-glued svg, .magnet-warning svg { flex: none; width: 16px; height: 16px; }
 .magnet-all .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0; }
 .magnet-own { display: grid; gap: 4px; }
@@ -184,11 +189,13 @@
 .joint-drawing .joint-upper { fill: var(--accent); opacity: 0.35; }
 .joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
 .joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
-.connector-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
+/* Side by side as long as the longest name fits; with large letters they go on in a second row. */
+/* Each name on one line; with large letters they go on in a second row. */
+.connector-pictures { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; font-size: var(--fs-md); }
 .connector-pictures.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .connector-pictures .turns { fill: none; stroke: var(--sec, var(--accent)); stroke-width: 2; stroke-linecap: round; }
 .eye-choice { display: grid; gap: 4px; padding-bottom: 6px; }
-.connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.connector-pictures button { flex: 1 1 auto; white-space: nowrap; display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .connector-pictures button:disabled { opacity: 0.6; cursor: default; }
 .connector-pictures .above { fill: var(--text-2); fill-opacity: 0.55; }
@@ -198,7 +205,9 @@
 .plan-join { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; font-size: var(--fs-md); }
 .plan-join svg { width: 14px; height: 14px; }
 .taper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
-.pin-count { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pin-count { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+/* The kinds of round pin, on one line under their name. */
+.field.pin-kinds { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .pin-count .btn { min-height: 32px; margin: 0; }
 .pin-count .btn.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); background: var(--panel); color: var(--text); font-weight: 600; }
 .more-options { margin: 2px 0 8px; }
@@ -209,7 +218,7 @@
 .more-options .btn svg { width: 16px; height: 16px; }
 
 /* Get your model ready (CX-62). Its buttons grow with their words. */
-.ready-jobs, .ready-report ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ready-jobs, .ready-report ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .ready-jobs li { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--sp-2); }
 .ready-jobs .btn { height: auto; min-height: 40px; padding-block: 5px; }
 .ready-job { flex: 1 1 150px; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
@@ -238,7 +247,7 @@
 .side-steps button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 0 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .side-steps button[aria-selected='true'] { border-color: var(--accent); background: var(--panel); color: var(--accent); font-weight: 600; }
 .side-steps svg { width: 14px; height: 14px; color: var(--warn-text); }
-.model-side > .side-scroll { flex: 1; min-height: 0; padding: 2px var(--sp-2) var(--sp-2); overflow-y: auto; }
+.model-side > .side-scroll { flex: 1; min-height: 0; padding: 2px var(--sp-2) 4px; overflow-y: auto; }
 .side-step { display: grid; gap: 6px; }
 .side-step[hidden] { display: none; }
 .side-scroll > .model-warning { margin-bottom: 6px; padding: 6px 8px; border-width: 1px; font-size: var(--fs-sm); }
@@ -262,16 +271,21 @@
 .model-side .btn-main { min-height: 32px; margin: 2px 0; }
 /* The button that does it stays in sight while its list is long. */
 .model-side .btn-primary.btn-main { position: sticky; bottom: -7px; z-index: 1; }
+/* Over a list of things to tick it has a strip above it that takes the clicks and does nothing with them. */
+.model-side .main-foot { position: sticky; bottom: -7px; z-index: 1; padding-top: 8px; background: var(--sec-bg, var(--panel)); }
+.model-side .main-foot > .btn-main { position: static; }
 .model-side .split-ways { display: flex; flex-wrap: wrap; }
 .model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .model-side .cut-slider { height: 26px; margin: 0; }
+/* Five in one row; with larger letters they go on in a second one. */
 .model-side .connector-pictures { margin: 2px 0; }
-.model-side .connector-pictures button { min-height: 54px; padding: 3px 2px; font-size: var(--fs-xs); }
-.model-side .connector-pictures svg { width: 38px; height: 32px; }
+.model-side .connector-pictures button { min-height: 54px; padding: 3px 1px; font-size: var(--fs-xs); }
+.model-side .connector-pictures svg { width: 32px; height: 27px; }
 .model-side .peg-joints { margin: 4px 0; }
 .model-side .peg-joint { min-height: 32px; padding: 2px 8px; align-content: center; }
 .model-side .peg-joint span { font-size: var(--fs-sm); }
 .model-side .peg-panel { gap: 2px; padding: 0 8px 6px; }
+.model-side .peg-panel :is(.peg-choice, .peg-choice .segmented, .peg-way .segmented) { margin: 0; }
 .model-side .taper-sliders { display: grid; gap: 0; }
 .model-side .taper-row { gap: 2px; }
 .model-side .taper-row .icon-btn { width: 28px; height: 28px; }
@@ -302,6 +316,7 @@
 .model-side .ready-jobs { gap: 4px; }
 .model-side .ready-jobs li { flex-wrap: nowrap; gap: 4px; }
 .model-side .ready-jobs .btn { min-height: 32px; padding-block: 2px; }
+.model-side .ready-job { white-space: normal; }
 .model-side .ready-job > span { display: flex; justify-content: space-between; gap: 8px; }
 .model-side .ready-job small { font-size: var(--fs-xs); }
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
@@ -316,6 +331,8 @@
 .model-side .plan-list li > .help { flex: none; }
 .model-side .taper-row .help { margin-block: -2px; }
 .model-side .taper-row .field.has-slider { grid-template-columns: max-content minmax(36px, 1fr) max(78px, 7.8ch); }
+/* Short names: the room is for the slider, which was 20 px long. */
+.model-side .taper-sliders .taper-row .field.has-slider > .field-label { min-width: 84px; }
 .model-side .magnet-safety { font-size: var(--fs-xs); }
 .model-side .magnet-sizes button { min-height: 36px; padding: 2px; font-size: var(--fs-sm); }
 .model-side .magnet-sizes small { font-size: var(--fs-xs); }
@@ -336,6 +353,7 @@
 .touch-colour.on { border-color: var(--accent); }
 .touch-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
+.strays h4 { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 6px; font-size: var(--fs-md); }
 .plan-count { flex-wrap: nowrap; white-space: nowrap; }
 .plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
@@ -354,7 +372,7 @@
 .plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
 .which-parts .segmented { flex: 1; min-width: 0; margin: 0; }
-.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.model-side .simple-line.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
 .plan-colours ul { list-style: none; margin: 0; padding: 0; }
 .plan-colours li { margin: 0 0 8px; }
 .plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -373,6 +391,9 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; min-height: 24px; }
+/* The one question before connectors are chosen: how tall it will be printed. */
+.height-ask { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.height-ask.asked { box-shadow: inset 3px 0 0 var(--accent); }
 
 /* Paint with filaments. */
 .side-steps-body[hidden] { display: none; }
@@ -484,17 +505,17 @@
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
   .model-split .model-side { border-top: 1px solid var(--border); border-left: 0; }
-  .model-split .six-views { display: none; }
-  /* Room to scroll past the button to the phone page. */
-  .model-split .side-scroll { padding-bottom: 60px; }
-  .model-split .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
-  .model-split .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
-  .model-split .model-foot { inset: auto 4px 58px; }
+  .model-view > .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .model-view > .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
+  .model-split .model-foot { inset: auto 4px 58px; justify-content: flex-start; }
+  /* What the app is doing, with its Cancel, is never under the cube. */
+  .model-note { z-index: 5; }
+  .with-tiles .model-view:not(:has(> .tool-rail-3d)) > .model-foot { bottom: 4px; }
   .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
   .model-split .tool-about { display: none; }
-  /* Saving is in the step Print too. */
-  .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
 }
+/* A phone on its side: the row of tools slides up and down in what height there is. */
+@media (max-height: 500px) and (min-width: 641px) { .model-view > .tool-rail-3d { max-height: calc(100% - 2 * var(--sp-3)); overflow-y: auto; } }
 /* Move a seam: the parts to choose from, and the points of the one that was chosen. */
 .seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .seam-list li:has(small) { flex-basis: 100%; }

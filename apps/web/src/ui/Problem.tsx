@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { plainMessage } from '../state/wording';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 const ICON = { error: CircleAlert, warning: TriangleAlert, info: Info } as const;
 
@@ -14,7 +15,7 @@ export function Problem({ severity, message, children, testId }: { severity: 'in
     <div className={`issue problem issue-${severity}`} data-testid={testId}>
       <Icon size={16} aria-hidden="true" />
       <div>
-        <span>{L.text(text)}</span>
+        <span><Tap>{L.text(text)}</Tap></span>
         {details && <Details text={L.text(details)} />}
         {children && <div className="problem-fix">{children}</div>}
       </div>

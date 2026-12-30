@@ -5,7 +5,7 @@ import {
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { keyLabel, useKeyLabels } from '../state/keyBindings';
+import { useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { useJoined } from '../state/joined';
@@ -18,9 +18,11 @@ import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { InsideMenu, useInside } from './LookInside';
-import { MenuButton } from './ContextMenu';
+import { MenuButton, type MenuEntries } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { EditorBar } from './EditorBar';
+import { fileEntries, MORE, MoreMenu, needsMore } from './MoreMenu';
+import { useOnPhone } from '../state/phoneLayout';
 import { undoFiles, useFilesShown, useFilesUndo } from './filesShown';
 import { createEntries } from './partMenus';
 import { useSystemDark } from './theme';
@@ -50,11 +52,24 @@ export function ViewSwitch() {
   );
 }
 
+/** The same views under More, where the bar has no room for them. */
+const viewEntries = (): MenuEntries => VIEWS.map((v) => ({ label: v.view === 'split' ? 'Both' : v.label, hint: v.plain, icon: { '3d': Box, '2d': SquareDashedMousePointer, split: Columns2 }[v.view], checked: useWorkspace.getState().view === v.view, testId: `more-view-${v.view}`, run: () => setPrefs({ view: v.view }) }));
+
 export const Gear = () => <Btn title="Settings" onClick={() => openSettings()} testId="open-settings"><Settings /></Btn>;
 /** Light or dark in one click, in every tab. "Automatic" is in the settings. */
 export function ThemeSwitch() {
   const dark = resolveTheme(useWorkspace((s) => s.theme), useSystemDark()) === 'dark';
   return <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>;
+}
+
+/** Help, the theme and the settings, at the end of every bar that has room for them; else they are under More. */
+export function HelpAndSettings() {
+  const { tip } = useKeyLabels();
+  return <>
+    <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+    <ThemeSwitch />
+    <Gear />
+  </>;
 }
 
 export function Toolbar() {
@@ -79,25 +94,21 @@ function SimpleToolbar() {
   const welcome = useWelcome(), drawing = usePage() === 'draw';
   const shows = place === 'cookie';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(6, `${empty} ${welcome} ${drawing} ${shows}`);
+  const [ref, step] = useFit<HTMLElement>(MORE.views, `${empty} ${welcome} ${drawing} ${shows}`), phone = useOnPhone();
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
-      <AppTabs />
-      <div className="tb-group">
+      <AppTabs few={step >= MORE.tabs} />
+      <div className="tb-group tb-file">
         {step < 2 ? (
           <>
             <Btn title={newTitle} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
             <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
             <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
           </>
-        ) : (
-          <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={() => [
-            { label: 'New', hint: 'This design stays open in its tab', icon: FilePlus, keys: keyLabel('newProject'), testId: 'new-project', run: () => A.newProject() },
-            { label: 'My designs', hint: 'Open one again, or a file', icon: FolderOpen, keys: keyLabel('open'), testId: 'open', run: () => openPage('designs') },
-            { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
-          ]} />
+        ) : step < MORE.some && (
+          <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={fileEntries} />
         )}
         {input}
       </div>
@@ -109,17 +120,16 @@ function SimpleToolbar() {
       </div>
       <div className="tb-spacer" />
       {/* Switching views changes nothing where no design is shown. */}
-      {!welcome && !drawing && shows && <ViewSwitch />}
+      {!welcome && !drawing && shows && step < MORE.views && <ViewSwitch />}
       <div className="tb-spacer" />
       <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />
       {!empty && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
-          <Download aria-hidden /> Save for printing
+          <Download aria-hidden /> Save<span className={step < MORE.main ? undefined : 'sr-only'}> for printing</span>
         </button>
       )}
-      <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
-      <ThemeSwitch />
-      <Gear />
+      <MoreMenu step={step} file={fileEntries} views={!welcome && !drawing && shows ? viewEntries : undefined} />
+      {!needsMore(step, phone) && <HelpAndSettings />}
     </header>
   );
 }
@@ -131,20 +141,19 @@ function PrintToolbar() {
   const files = useFilesShown(), arranged = useFilesUndo(), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
   // View comes once a model is on the plate: the bar then has to fit anew.
   const inside = useInside((s) => s.ready);
-  const [ref, step] = useFit<HTMLElement>(6, `print ${print && inside}`);
+  const [ref, step] = useFit<HTMLElement>(MORE.views, `print ${print && inside}`), phone = useOnPhone();
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
-      <AppTabs />
-      {print && <InsideMenu />}
+      <AppTabs few={step >= MORE.tabs} />
+      {print && step < MORE.some && <InsideMenu />}
       {print && <div className="tb-group">
         <Btn title={tip(files ? 'Arrange them as before' : 'Undo the last change', 'undo')} onClick={files ? undoFiles : A.undo} disabled={files ? !arranged : !canUndo} testId="undo"><Undo2 /></Btn>
         <Btn title={tip('Redo it', 'redo')} onClick={A.redo} disabled={files || !canRedo} testId="redo"><Redo2 /></Btn>
       </div>}
       <div className="tb-spacer" />
-      <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
-      <ThemeSwitch />
-      <Gear />
+      <MoreMenu step={step} inside={print} />
+      {!needsMore(step, phone) && <HelpAndSettings />}
     </header>
   );
 }

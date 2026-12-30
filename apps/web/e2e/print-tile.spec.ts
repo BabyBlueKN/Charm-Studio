@@ -154,11 +154,8 @@ test('a narrow window: the plate, the settings and the button to save are all th
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // Nothing lies over it.
   await id(page, 'print-save').click({ trial: true });
-  // The way back to the phone layout is there too, below the page and over nothing of it.
-  const way = (await page.locator('.to-phone').boundingBox())!, below = (await page.locator('.print-side').boundingBox())!;
-  expect(way.y).toBeGreaterThanOrEqual(below.y + below.height - 0.5);
-  expect(way.y + way.height).toBeLessThanOrEqual(844);
-  await page.locator('.to-phone').click({ trial: true });
+  // The way back to the phone layout is under More, in every tile.
   await tile(page, 'edit');
-  await expect(page.locator('.to-phone')).toBeVisible();
+  await id(page, 'more-menu').click();
+  await expect(id(page, 'to-phone')).toBeVisible();
 });

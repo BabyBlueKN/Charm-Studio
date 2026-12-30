@@ -1,6 +1,8 @@
 /** "Position for me" at the top of Print (owner, 2026-12-29): one press lays every part, one Undo takes it back, and what a person laid by hand stays until it is asked for too. */
+import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { reach, settle } from './reach';
+import { axe, reach, settle } from './reach';
 import { side } from './side';
 import { toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
@@ -93,4 +95,56 @@ test('one press lays all parts, one Undo takes it back, and a part laid by hand 
   await id(page, 'pose-help').click();
   await expect(id(page, 'help-text')).toContainText('not proven by a print');
   await expect(id(page, 'help-text')).toContainText('The support of Bambu Studio is not counted');
+});
+/** A figure in one color: a round skirt that stands on a flat bottom, a neck, and a head with a chin that leans out to the front. Up is Y in the file, and the front looks to +Z. */
+function doll(): string {
+  const n = 48, levels = [[0, 30, 30, 0], [50, 12, 12, 0], [62, 7, 7, 0], [72, 7, 7, 0], [77, 9, 14, 6], [92, 9, 14, 6], [100, 6, 8, 5]] as const, v = ['v 0 0 0 0.95 0.95 0.95', 'v 0 100 5 0.95 0.95 0.95'], f: string[] = [], at = (k: number, j: number): number => 3 + n * k + (j % n);
+  for (const [z, rx, ry, c] of levels) for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; v.push(`v ${(rx * Math.cos(a)).toFixed(4)} ${z} ${(c - ry * Math.sin(a)).toFixed(4)} 0.95 0.95 0.95`); }
+  for (let j = 0; j < n; j++) {
+    f.push(`f 1 ${at(0, j + 1)} ${at(0, j)}`, `f 2 ${at(levels.length - 1, j)} ${at(levels.length - 1, j + 1)}`);
+    for (let k = 0; k + 1 < levels.length; k++) f.push(`f ${at(k, j)} ${at(k, j + 1)} ${at(k + 1, j + 1)}`, `f ${at(k, j)} ${at(k + 1, j + 1)} ${at(k + 1, j)}`);
+  }
+  return [...v, ...f].join('\n');
+}
+/** What the file says of its parts. */
+async function parts(page: Page): Promise<string> {
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  return strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+}
+test('a whole figure whose chin hangs is offered a tilt with a wide foot under it, and one press stands it up again', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(doll()) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('100');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  await press(page, 'pose-all');
+  // Never by itself: it stands upright, and the tilt is a button.
+  const tilt = id(page, 'pose-tilt'), line = id(page, 'pose-part');
+  await expect(tilt).toHaveText(/^Tilt back \d+°$/);
+  await expect(line).toContainText('Upright');
+  await expect(id(page, 'pose-tilt-words')).toContainText(/^Tilted back \d+°, (almost nothing|about \d+ % as much) hangs.* It then stands on a wide foot\./);
+  await tilt.click();
+  await laid(page);
+  await expect(line).toHaveAttribute('data-stands', 'tilted');
+  await expect(line).toContainText('Not proven by a print.');
+  await expect(tilt).toHaveCount(0);
+  await shot(page, 'pose-tilted');
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const file = await parts(page);
+  expect(file).toMatch(/value="[^"]+, foot"/);
+  expect(file).toContain('key="brim_type" value="no_brim"');
+  await id(page, 'pose-upright').click();
+  await laid(page);
+  await expect(tilt).toBeVisible();
+  await expect(line).toContainText('Upright');
+  expect(await parts(page)).not.toMatch(/value="[^"]+, foot"/);
 });

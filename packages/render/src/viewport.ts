@@ -959,6 +959,7 @@ export class Viewport {
   /**
    * Edit marks drawn over the model (always on top): polylines and points in world space, for an
    * edit in progress such as the part of an artwork line a cut will remove. Empty clears them.
+   * Points in a colour of their `own` point something out and are larger.
    */
   setMarks(lines: readonly (readonly Vec3[])[], points: readonly Vec3[] = [], own?: string): void {
     const colour = own ?? this.colours.marks;
@@ -984,7 +985,7 @@ export class Viewport {
       if (points.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
-        const dots = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: 9, sizeAttenuation: false })));
+        const dots = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: own ? 15 : 9, sizeAttenuation: false })));
         dots.renderOrder = 12;
         g.add(dots);
       }
@@ -1433,6 +1434,13 @@ export class Viewport {
   /** Number of cookie previews shown (tests). */
   cookieCount(): number {
     return this.cookieKeys.size;
+  }
+
+  /** The room the cookie previews take, or null when none is shown. */
+  cookieBox(): { min: Vec3; max: Vec3 } | null {
+    const box = new THREE.Box3();
+    for (const g of this.cookieKeys.values()) box.union(new THREE.Box3().setFromObject(g));
+    return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
   }
 
   /** Replace the display-only cookie previews. Unchanged keys keep their meshes. */
@@ -1891,17 +1899,28 @@ export class Viewport {
     let down: { x: number; y: number; ev: PointerEvent } | null = null;
     el.addEventListener('pointerleave', () => this.onHover(null));
     let marquee: HTMLDivElement | null = null;
+    const drop = (): void => {
+      down = null;
+      marquee?.remove();
+      marquee = null;
+    };
     el.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;
+      // A second finger, or a hand beside the pen: whatever the first one began is given up.
+      if (down) return drop();
+      if (!ev.isPrimary || ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;
       down = { x: ev.clientX, y: ev.clientY, ev };
     });
+    for (const what of ['pointercancel', 'lostpointercapture'] as const) el.addEventListener(what, (ev) => { if (ev.pointerId === down?.ev.pointerId) drop(); });
     el.addEventListener('pointermove', (ev) => {
       if (!down) {
         if (ev.buttons === 0) this.onHover(this.pick(ev));
         return;
       }
+      if (ev.pointerId !== down.ev.pointerId) return;
       const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
       if (!marquee && Math.hypot(dx, dy) > 5) {
+        // A finger turns the view.
+        if (ev.pointerType === 'touch') return drop();
         marquee = document.createElement('div');
         marquee.className = 'viewport-marquee';
         this.container.appendChild(marquee);
@@ -1916,7 +1935,7 @@ export class Viewport {
       }
     });
     el.addEventListener('pointerup', (ev) => {
-      if (!down || ev.button !== 0) return;
+      if (!down || ev.button !== 0 || ev.pointerId !== down.ev.pointerId) return;
       const start = down;
       down = null;
       if (marquee) {

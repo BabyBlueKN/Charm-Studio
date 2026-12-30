@@ -13,6 +13,7 @@ import { shownStep, toStored, useLengths } from '../state/units';
 import { problemWords } from './FlowBar';
 import { SnapSettings } from './SnapSettings';
 import { piecesBounds } from '../state/design';
+import { useOnPhone } from '../state/phoneLayout';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
 import { useHasStamp, useShownView } from '../state/shownView';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
@@ -20,10 +21,10 @@ import { PLACE_MODES, type PlaceMode } from '../state/placement';
 /** Everything the status bar says to someone who is not technical. */
 /** A 3D model in view: how it is kept, and how large it is. */
 function ModelStatus() {
-  const kept = useModel((s) => !!s.id && !s.unsaved), keeping = useModel((s) => s.keeping), unsaved = useModel((s) => s.unsaved), triangles = useModel((s) => s.info?.triangles);
+  const phone = useOnPhone(), kept = useModel((s) => !!s.id && !s.unsaved), keeping = useModel((s) => s.keeping), unsaved = useModel((s) => s.unsaved), triangles = useModel((s) => s.info?.triangles);
   return (
     <footer className="statusbar simple" aria-label="Status">
-      {kept && <span className="sb-item" data-testid={keeping ? 'model-keeping' : 'model-kept'}><CloudCheck aria-hidden /> {keeping ? 'Saving…' : 'Kept on this computer'}</span>}
+      {kept && <span className="sb-item" data-testid={keeping ? 'model-keeping' : 'model-kept'}><CloudCheck aria-hidden /> {keeping ? 'Saving…' : phone ? 'Kept on this phone' : 'Kept on this computer'}</span>}
       {unsaved && <span className="sb-item" data-testid="model-unsaved"><AlertTriangle aria-hidden /> Not kept in this browser</span>}
       {triangles && <span className="sb-item">{triangles.toLocaleString()} triangles</span>}
     </footer>
@@ -91,7 +92,7 @@ function FullStatus() {
   // Exact measurements are shown only when they describe the current document state.
   const current = useApp((s) => s.resultsProject === s.project);
   const mesh = useApp(s => s.project.rootIds.some(id => s.project.nodes[id]?.kind === 'mesh'));
-  const errors = [...results.values()].filter((r) => r.error);
+  const errors = [...results.values()].filter((r) => r.error || r.issues?.some((i) => i.severity === 'error'));
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
   const view = useShownView(), stamped = useHasStamp();

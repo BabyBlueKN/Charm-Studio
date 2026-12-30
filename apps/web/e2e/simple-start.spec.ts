@@ -62,11 +62,13 @@ async function madeSet(page: Page) {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore.project.rootIds.length), { timeout: 60_000 }).toBeGreaterThan(0);
   return page.evaluate(async () => {
     const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, Node> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, { error?: string; bounds?: { min: number[]; max: number[] } | null }> } } } }).__charmStudio;
-    const p = cs.docStore.project;
-    for (let i = 0; i < 600; i++) {
+    // Until every part is made and nothing has changed since: a part can still get its place after it is first made.
+    let p = cs.docStore.project, results = cs.useApp.getState().results;
+    for (let i = 0, still = 0; i < 600 && still < 5; i++) {
       await cs.kernel.whenIdle();
-      const r = cs.useApp.getState().results;
-      if (p.rootIds.every((id) => !p.nodes[id]!.visible || r.has(id))) break;
+      const now = cs.docStore.project, r = cs.useApp.getState().results;
+      still = now === p && r === results && now.rootIds.every((id) => !now.nodes[id]!.visible || r.has(id)) ? still + 1 : 0;
+      p = now; results = r;
       await new Promise((ok) => setTimeout(ok, 100));
     }
     return p.rootIds.map((id) => {
@@ -284,7 +286,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await page.route('**/__charm_redraw', (r) => {
     const body = r.request().postDataJSON() as { action: string };
     if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'test' } }); }
-    return r.fulfill({ json: { state: 'done', failed: [], items: [{ name: 'goat', image: readFileSync(fixture('goat.png')).toString('base64'), angle: 0, saved: '', report: { rounds: 1, checked: true, pass: true, hard: [], soft: [] } }] } });
+    return r.fulfill({ json: { state: 'done', failed: [], items: [{ name: 'goat', image: readFileSync(fixture('goat.png')).toString('base64'), angle: 0, report: { rounds: 1, checked: true, pass: true, hard: [], soft: [] } }] } });
   });
   await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
   await start(page, 'simple', 'picture');
@@ -352,7 +354,7 @@ test('photo helpers remember the choice, disclose the recipient and use the only
     if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'fake' } }); }
     if (body.action === 'finish') {
       finished = body;
-      return r.fulfill({ json: { saved: 'redraws/one.png', report: { rounds: 1, checked: false, measured: true, ...result } } });
+      return r.fulfill({ json: { name: '', image: '', angle: 0, report: { rounds: 1, checked: false, measured: true, ...result } } });
     }
     return r.fulfill({ json: { state: 'done', svg: 'Here it is\n<svg viewBox="0 0 100 100"><defs><clipPath id="c"><rect x="-50" y="-50" width="100" height="100"/></clipPath></defs><g clip-path="url(#c)" transform="translate(50 50)"><circle r="40" fill="none" stroke="black" stroke-width="2"/><path d="M0 0 L10 10" stroke="black"/></g></svg>' } });
   });
@@ -381,7 +383,6 @@ test('photo helpers remember the choice, disclose the recipient and use the only
   // The picture made here goes back to be kept and measured, and the page says what came of it.
   expect(finished).toMatchObject({ job: 'fake', image: expect.stringMatching(/^iVBORw0KGgo/) });
   await expect(page.getByTestId('redraw-report')).toContainText('Two lines are too close.');
-  await expect(page.getByTestId('redraw-item')).toContainText('Saved as redraws/one.png');
   expect(await img.evaluate(async el => {
     const image = el as HTMLImageElement;
     await image.decode();

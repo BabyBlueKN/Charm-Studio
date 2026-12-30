@@ -14,8 +14,9 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, fanFor, leanRibFor, WEAK, type Fan, type FigurePart, type Mesh, type LeanRib } from '@charm-studio/bambu3mf';
-import { fanDefaults, stayDefaults } from '@charm-studio/defaults';
+import { fanDefaults, letGoDefaults, stayDefaults } from '@charm-studio/defaults';
 import { letGoPiece, loadEngine } from '@charm-studio/mesh';
+import { samplePart } from '../../apps/web/src/print/samplePart';
 
 const arg = (name: string, or: string): string => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), only = arg('--only', '').split(',').filter(Boolean), out = resolve('tools/bambu/out/fan');
@@ -145,9 +146,9 @@ function insideOf({ positions: p, indices: t }: Mesh): (x: number, y: number, z:
   };
 }
 
-const samples = letGoPiece(engine), piece = arg('--piece', '');
+const samples = letGoPiece(engine, letGoDefaults), piece = arg('--piece', '');
 if (piece) {
-  const make = (layoutOnly: boolean): ReturnType<typeof buildFigureProject> => buildFigureProject({ title: 'Support test', catalog, presets, printerId, filaments, layoutOnly, parts: samples.map((q) => ({ name: `Sample ${q.number}`, filament: 1, positions: q.positions, indices: q.indices, ...(q.way !== 'tree' && { hidden: q.hidden, fanAnyway: true as const, own: { own_cradle: q.way === 'gap' ? '2' : '3' } }) })) }), r = make(false), laid = make(true);
+  const make = (layoutOnly: boolean): ReturnType<typeof buildFigureProject> => buildFigureProject({ title: 'Support test', catalog, presets, printerId, filaments, layoutOnly, own: { layer_height: String(letGoDefaults.layerMm) }, parts: samples.map(samplePart) }), r = make(false), laid = make(true);
   if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
   writeFileSync(piece, r.bytes);
   const dir = join(out, 'piece'), sliced = join(dir, 'sliced.3mf');
@@ -162,7 +163,7 @@ const made: Record<string, () => Made> = Object.fromEntries(Object.entries(shape
 if (process.argv.includes('--samples')) for (const q of samples.filter((v, i) => samples.findIndex((w) => w.shape === v.shape) === i)) made[`test-${q.shape}`] = () => ({ positions: Float64Array.from(q.positions), indices: q.indices, hidden: q.hidden });
 if (!piece) for (const [name, make] of Object.entries(made)) {
   if (only.length && !only.includes(name)) continue;
-  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: fanDefaults.points }, fanDefaults), stay = leanRibFor(m, fanDefaults, stayDefaults);
+  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: fanDefaults.points }, fanDefaults), stay = leanRibFor(m, fanDefaults, stayDefaults, (q) => !!m.hidden[q]);
   const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan'), sayStay = (s: LeanRib | null): string => (s ? `; stay ${((s.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${s.nubs.length} nubs, ${s.footMm2.toFixed(0)} mm² of the plate, ${s.highMm.toFixed(0)} mm high` : '');
   console.log(`${name} (${(performance.now() - t0).toFixed(0)} ms): ${say(gap)}; ${say(held)}${sayStay(stay)}`);
   if (process.argv.includes('--draw')) { mkdirSync(out, { recursive: true }); const own = gap ?? stay; if (own) writeFileSync(join(out, `${name}.json`), JSON.stringify({ part: { p: [...m.positions], t: [...m.indices] }, fan: { p: [...(own.mesh.positions as Float64Array)], t: [...(own.mesh.indices as Uint32Array)] } })); continue; }

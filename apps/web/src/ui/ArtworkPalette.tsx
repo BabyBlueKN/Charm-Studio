@@ -14,6 +14,9 @@ import { useSimple } from '../state/uiMode';
 import { ART_SHAPE_MIME, ART_TEXT_MIME } from './ArtworkView';
 import { setArtDrag, shapeDrag } from '../state/artDrag';
 import { artItem, clickToCarry } from '../state/carry';
+import { useKept } from '../state/kept';
+import { ART_WORDS, forgetArtWords } from '../state/artWords';
+import { Tap } from './Tap';
 
 /** The shapes people ask for first; the rest are one click away in simple mode. */
 const FIRST: readonly CookieShape[] = ['heart', 'star', 'circle', 'cloud', 'egg', 'gingerbread'];
@@ -29,7 +32,8 @@ function ShapeIcon({ id, size = 22 }: { id: CookieShape; size?: number }) {
 
 export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
-  const [text, setText] = useState('');
+  // Typed and not on the stamp yet: still here when the window was closed in between.
+  const [text, setText] = useKept(ART_WORDS, () => '');
   const simple = useSimple();
   const [all, setAll] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -37,14 +41,14 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const pictureClick = useRef(0);
   const add = (what: ArtworkPayload) => {
     if (!stamp) return toast('Select a stamp first, or drag the artwork onto one.', 'info');
-    void addArtwork(stamp.id, what, artworkCentre(stamp));
+    void addArtwork(stamp.id, what, artworkCentre(stamp)).then((there) => { if (there && what.kind === 'text') forgetArtWords(what.text); });
     onAdded?.();
   };
   const list = !simple ? COOKIE_SHAPES : all ? SIMPLE_ORDER : SIMPLE_ORDER.slice(0, FIRST.length);
   return (
     <>
       <h2 className="panel-title" title="Raised artwork for a stamp: drag onto the stamp, or click to add to the selected one">{simple ? `Put on ${stamp ? stamp.name : 'a stamp'}` : 'Stamp artwork'}</h2>
-      {simple && <p className="add-hint">Click one, then click where it should go.</p>}
+      {simple && <p className="add-hint"><Tap>Click one, then click where it should go.</Tap></p>}
       <div className="library-grid art-palette" data-testid="art-palette">
         {list.map((s) => (
           <button

@@ -43,6 +43,7 @@ import { openPage } from '../state/pages';
 import { useSimple } from '../state/uiMode';
 import { openAddPanel } from './Library';
 import { pieceName } from './simpleParts';
+import { twoFingers, type Dot } from './twoFingers';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { ART_LIBRARY_MIME } from '../state/cookieLibrary';
 import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCutPoint, startLineCut } from '../state/lineCut';
@@ -53,6 +54,7 @@ import { useViewRoom } from './viewRoom';
 import { rulerScale } from './rulerScale';
 import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
 export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
@@ -127,7 +129,7 @@ function EmptyArtwork({ stamps }: { stamps: StampNode[] }) {
     return (
       <div className="art-view art-empty" data-testid="artwork-view">
         <p className="art-empty-title">{hasStamps ? 'Which picture do you want to edit?' : 'No picture yet'}</p>
-        <p className="hint">{hasStamps ? 'Click a stamp in the list on the right.' : 'Make a cookie first. Its picture is then edited here.'}</p>
+        <p className="hint"><Tap>{hasStamps ? 'Click a stamp in the list on the right.' : 'Make a cookie first. Its picture is then edited here.'}</Tap></p>
         {!hasStamps && (
           <div className="button-row">
             <button type="button" className="btn btn-primary" onClick={() => openPage('studio')}><Cookie aria-hidden /> Pick a shape</button>
@@ -336,6 +338,47 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     setDragBoth(null);
     if (own && svg.current?.hasPointerCapture(own.pointer)) svg.current.releasePointerCapture(own.pointer);
   };
+  /** The fingers on the view, from its middle in pixels. Two of them move and zoom it; what the first one began is then given up. */
+  const fingers = useRef(new Map<number, Dot>()), pinch = useRef<{ ids: readonly [number, number]; from: readonly [Dot, Dot]; view: View } | null>(null);
+  /** What the press of the first finger chose, to take back, and what it does once it is lifted without a second one. */
+  const press = useRef<{ takeBack: () => void; at: Dot; act?: () => void } | null>(null);
+  const fromMiddle = (ev: React.PointerEvent): Dot => { const r = svg.current!.getBoundingClientRect(); return [ev.clientX - r.left - r.width / 2, ev.clientY - r.top - r.height / 2]; };
+  /** A change that a mouse makes with its press. A finger makes it when it is lifted: until then it can be the first of two. */
+  const onPress = (ev: React.PointerEvent, act: () => void) => {
+    if (ev.pointerType !== 'touch' || !press.current) return act();
+    press.current.act = act;
+    svg.current!.setPointerCapture(ev.pointerId); // where it is lifted counts, wherever that is
+  };
+  /** True when the press is taken care of: it is a second finger. */
+  const fingerDown = (ev: React.PointerEvent): boolean => {
+    const down = fingers.current;
+    if (ev.isPrimary) { down.clear(); pinch.current = null; }
+    // A hand on the glass while a mouse or a pen is at work.
+    if (gesture.current && !down.has(gesture.current.pointer)) return true;
+    down.set(ev.pointerId, fromMiddle(ev));
+    if (down.size === 1) {
+      const pieceSel = useWorkspace.getState().pieceSel, points = pointPick;
+      press.current = { at: fromMiddle(ev), takeBack: () => { useWorkspace.setState({ pieceSel }); setPointPick(points); } };
+      return false;
+    }
+    if (dragRef.current) endGesture();
+    for (const finger of down.keys()) svg.current!.setPointerCapture(finger);
+    press.current?.takeBack();
+    press.current = null;
+    const [a, b] = [...down];
+    if (!pinch.current && a && b && view) pinch.current = { ids: [a[0], b[0]], from: [a[1], b[1]], view };
+    return true;
+  };
+  const fingerMove = (ev: React.PointerEvent) => {
+    const down = fingers.current, p = pinch.current;
+    if (!down.has(ev.pointerId)) return;
+    down.set(ev.pointerId, fromMiddle(ev));
+    if (p?.ids.includes(ev.pointerId)) setView(twoFingers(p.view, p.from, [down.get(p.ids[0])!, down.get(p.ids[1])!], workspaceDefaults.zoomRangePxPerMm));
+  };
+  const fingerUp = (ev: React.PointerEvent) => {
+    fingers.current.delete(ev.pointerId);
+    if (pinch.current?.ids.includes(ev.pointerId)) pinch.current = null;
+  };
   /** True when the document changed under an edit gesture (undo, another panel): it is abandoned. */
   const stale = (g: Drag) => g.kind !== 'pan' && g.kind !== 'box' && gesture.current?.project !== docStore.project;
   /** Cancellation or capture loss ends the gesture only when it comes from the pointer that owns it. */
@@ -406,6 +449,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
 
   const onPointerDown = (ev: React.PointerEvent) => {
+    if (ev.pointerType === 'touch' && fingerDown(ev)) return;
     // One gesture at a time: a second pointer never takes over a drag in progress.
     if (!view || dragRef.current || ev.button > 2) return;
     rightClick.down(ev);
@@ -420,7 +464,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       // Cutting: a click picks a point on the line (snapped onto it); a click far from it does nothing.
       endGesture();
       const reach = (cutLine?.kind === 'stroke' ? cutLine.widthMm / 2 : 0) + workspaceDefaults.guideSnapPx * 2 / view.s;
-      if (!locked && !putCutPoint(d, cut, at, undefined, reach)) toast('Click on the line to pick a point.', 'info');
+      onPress(ev, () => { if (!locked && !putCutPoint(d, cut, at, undefined, reach)) toast('Click on the line to pick a point.', 'info'); });
       return;
     }
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -449,7 +493,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             setPointPick({ piece: target.id, ids: [id], pinned: [id, ...anchors] });
             return;
           }
-          return savePoints({ kind: 'add', ring: hit.ring, after: hit.pos.seg, at: [hit.point[0], hit.point[1]], id: newId('p') });
+          return onPress(ev, () => savePoints({ kind: 'add', ring: hit.ring, after: hit.pos.seg, at: [hit.point[0], hit.point[1]], id: newId('p') }));
         }
       }
       const id = pieceAt(ev);
@@ -497,6 +541,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   const onPointerMove = (ev: React.PointerEvent) => {
     if (!view) return;
+    fingerMove(ev);
     const at = toMm(ev);
     useWorkspace.setState({ cursorMm: at });
     const g = dragRef.current;
@@ -545,6 +590,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
 
   const onPointerUp = (ev: React.PointerEvent) => {
+    const first = fingers.current.has(ev.pointerId) ? press.current : null;
+    if (first) press.current = null;
+    fingerUp(ev);
+    // Not when the finger went somewhere else first.
+    if (first?.act && Math.hypot(fromMiddle(ev)[0] - first.at[0], fromMiddle(ev)[1] - first.at[1]) <= workspaceDefaults.tapPx) return first.act();
     const g = dragRef.current;
     const own = gesture.current;
     if (!g || !own || own.pointer !== ev.pointerId) return;
@@ -787,7 +837,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDoubleClick={onDoubleClick}
-        onPointerCancel={dropPointer}
+        onPointerCancel={(ev) => { if (fingers.current.has(ev.pointerId)) press.current = null; fingerUp(ev); dropPointer(ev); }}
         onLostPointerCapture={dropPointer}
         onPointerLeave={() => useWorkspace.setState({ cursorMm: null })}
       >
@@ -911,7 +961,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       {d && (tool === 'cut' || tool === 'points') && (
         <div className="art-tip" data-testid="artwork-tip">
           {tool === 'points' && selected.length > 0 && <button className="btn btn-small" type="button" onClick={() => { svg.current?.focus(); savePoints({ kind: 'delete', ids: selected }); }}>Delete {selected.length === 1 ? 'point' : 'points'}</button>}
-          <span>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : 'Draw a line across a piece. Then click the part you do not want.'}</span>
+          <span><Tap>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : 'Draw a line across a piece. Then click the part you do not want.'}</Tap></span>
         </div>
       )}
 
@@ -936,7 +986,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           style={{ left: Math.min(Math.max(contextLeft, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(contextLeft, contextRight - contextWidth)), top: Math.max(contextTop, room?.top ?? 0) }}>
           {cut ? (
             <>
-              <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
+              <span className="art-cut-hint" data-testid="artwork-cut-hint"><Tap>{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</Tap></span>
               <button type="button" className="btn btn-small btn-primary" disabled={locked || !span} title={tip('Delete the highlighted part', 'cutApply')} data-testid="artwork-cut-apply" onClick={() => void applyLineCut(stamp, cut)}>
                 <Scissors size={14} /> Delete part
               </button>

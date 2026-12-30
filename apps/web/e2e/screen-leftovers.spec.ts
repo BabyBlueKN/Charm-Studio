@@ -194,14 +194,18 @@ for (const theme of ['light', 'dark'] as const) {
     expect((await view()).mm).toBeCloseTo(start.mm, 1);
     await shot(page, `home-${theme}`);
     await page.evaluate(() => (window as unknown as W).__charmStudio.actions.setSelection([]));
-    // The middle of the view is the gap between the stamp and the cutter: the nearest part to its left.
+    // The parts and the finished cookie share the view, so its middle may be a gap: the nearest spot to it that is well on a part.
     const on = await page.evaluate(([x, y]) => {
       const vp = (window as unknown as { __charmStudio: { viewport: { pick(at: { clientX: number; clientY: number }, exact: boolean): unknown } } }).__charmStudio.viewport;
-      for (let dx = 0; dx < 300; dx += 5) if (vp.pick({ clientX: x! - dx, clientY: y! }, true) && vp.pick({ clientX: x! - dx - 5, clientY: y! }, true)) return x! - dx - 3;
-      return null;
+      const hit = (cx: number, cy: number) => !!vp.pick({ clientX: cx, clientY: cy }, true);
+      const spots: [number, number][] = [];
+      for (let dx = -300; dx <= 300; dx += 10) for (let dy = -200; dy <= 200; dy += 10) spots.push([dx, dy]);
+      spots.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+      const at = spots.map(([dx, dy]) => [x! + dx, y! + dy] as const).find(([cx, cy]) => [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]].every(([ex, ey]) => hit(cx + ex!, cy + ey!)));
+      return at ?? null;
     }, [...mid]);
     expect(on).not.toBeNull();
-    await page.mouse.click(on!, mid[1]);
+    await page.mouse.click(on![0], on![1]);
     await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.useApp.getState().selection.length)).toBe(1);
 
     // Every corner keeps the cube inside the view and clear of the other things in it.

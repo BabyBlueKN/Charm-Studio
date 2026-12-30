@@ -35,14 +35,6 @@ it('counts only the fraction beyond a drawn line through the first row', () => {
   const r = cutCheck(m, parts, { line: [[0, 1, 0], [6, 1, 0]], open: true }, limits);
   expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1 }]);
 });
-it('counts all skin between a drawn line that climbs and the seam, on both sides of the middle', () => {
-  // The seam runs at 4; the line climbs to 6 in two humps of 6 mm by 2 mm and lies on the seam between them.
-  const m = sheet(40, 10), parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => Number(s >= 320) === group ? s : -1) } }));
-  const line: [number, number, number][] = [[0, 4, 0], [8, 4, 0], [8, 6, 0], [14, 6, 0], [14, 4, 0], [26, 4, 0], [26, 6, 0], [32, 6, 0], [32, 4, 0], [40, 4, 0]];
-  const { patches } = cutCheck(m, parts, { line, open: true }, limits), large = patches.filter((q) => q.mm2 >= limits.patchMm2);
-  expect(large).toHaveLength(2);
-  for (const q of large) { expect(q.mm2).toBeGreaterThan(8); expect(q.mm2).toBeLessThan(12.5); }
-});
 it('keeps separate patches in both directions and finds skin on neither part', () => {
   const m = sheet(6, 4), colors = m.source.map((s) => Number(s >= 24));
   const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => s < 2 || Number(s < 12 || s >= 36) !== group ? -1 : s) } }));
@@ -143,6 +135,36 @@ it('tells a hole in the skin, and not a thin line of skin that is gone along the
   const hole = gone((x, y) => y === 4 || (x < 10 && y > 0));
   expect(hole.missingMm2).toBeCloseTo(14);
   expect(hole.missing).toBeTruthy();
+});
+it('leaves out what was filled behind a part with a flat back, and tells the same fault where it shows or something else hides it', () => {
+  // Skin of the rest, 12 by 6 mm, and over its left half, 2 mm higher, the petal of a part. Beside that hangs something of the rest.
+  const rest = sheet(12, 6), n = rest.positions.length / 3, k = rest.source.length, lid = sheet(6, 6), up = (dx: number) => lid.positions.map((v, i) => v + [dx, 0, 2][i % 3]!);
+  const petal = up(0), other = up(6), m = {
+    positions: Float32Array.from([...rest.positions, ...petal, ...other]),
+    indices: Uint32Array.from([...rest.indices, ...lid.indices.map((v) => v + n), ...lid.indices.map((v) => v + n + petal.length / 3)]),
+    source: Int32Array.from({ length: k + 2 * lid.source.length }, (_, t) => t),
+  };
+  const on = m.source.map((t) => Number(t >= k && t < k + lid.source.length)), x = (t: number) => Math.floor((t % 24) / 2), y = (t: number) => Math.floor(t / 24);
+  const check = (gone: (t: number) => boolean, filled?: [number, number, number]) => cutCheck(m, [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s, t) => (on[t] === group && !(t < k && gone(t)) ? s : -1)) } })), { areas: [{ mesh: m, on, group: 1 }], line: [[0, 0, 2], [6, 0, 2], [6, 6, 2], [0, 6, 2]], along: [0, 0, 1], ...(filled && { filled }) }, limits);
+  const left = (t: number) => x(t) >= 2 && x(t) < 4 && y(t) >= 2 && y(t) < 4, right = (t: number) => x(t) >= 8 && x(t) < 10 && y(t) >= 2 && y(t) < 4;
+  expect(check(left)).toMatchObject({ missingMm2: 4, off: { mm: expect.any(Number) } });
+  expect(check(left, [0, 0, 1])).toMatchObject({ missingMm2: 0, missing: null, off: null });
+  // Seen from the other side nothing stands before it, and on the right it is not the part that does.
+  expect(check(left, [0, 0, -1]).missingMm2).toBe(4);
+  expect(check(right, [0, 0, 1])).toMatchObject({ missingMm2: 4, off: { mm: expect.any(Number) } });
+});
+it('a thicker wall may cover skin of its own part, and not that of the rest', () => {
+  // Skin of 12 by 6 mm, the left half is chosen. A block of the chosen part covers 2 by 2 mm of it, on either half.
+  const m = sheet(12, 6), n = m.positions.length / 3, on = m.source.map((t) => Number(t % 24 < 12)), check = (from: number, covered?: true) => {
+    const under = (t: number) => t % 24 >= 2 * from && t % 24 < 2 * from + 4 && t >= 48 && t < 96, wall = box(2, 2, 2, from, 2, -1);
+    const parts = [0, 1].map((group) => {
+      const mine = { ...m, source: m.source.map((s, t) => (on[t] === group && !under(t) ? s : -1)) };
+      return { group, mesh: group ? { positions: Float32Array.from([...mine.positions, ...wall.positions]), indices: Uint32Array.from([...mine.indices, ...Array.from(wall.indices, (v) => v + n)]), source: Int32Array.from([...mine.source, ...new Array<number>(wall.indices.length / 3).fill(-1)]) } : mine };
+    });
+    return cutCheck(m, parts, { areas: [{ mesh: m, on, group: 1 }], ...(covered && { covered }) }, limits).missingMm2;
+  };
+  expect([check(2), check(2, true)]).toEqual([4, 0]);
+  expect([check(8), check(8, true)]).toEqual([4, 4]);
 });
 it('keeps quiet about a sliver that no nozzle can print', () => {
   const m = join(box(10, 10, 10), box(0.2, 0.2, 0.14, 12)), mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };

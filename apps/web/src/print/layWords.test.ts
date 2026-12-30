@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, lieWords, lightOf, sideWords, troubleWords } from './layWords';
+import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -17,6 +17,12 @@ describe('Position for me in words', () => {
     expect(say('held', 'foot').light).toBe('yellow');
     expect(say('falls', 'foot').light).toBe('red');
     expect(say('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
+  });
+  it('says of contact layers what they are for, and does not call it good', () => {
+    const on = (l: Partial<Lying>) => lightOf(lying(l), 'contact');
+    expect([on({ seenMm2: 140 }), on({ stands: 'held', air: air(2) })]).toEqual([{ light: 'yellow', word: 'On contact layers' }, { light: 'yellow', word: 'On contact layers' }]);
+    expect([on({}).word, on({ stands: 'falls', why: 'neck' }).word]).toEqual(['Good', 'May fall over']);
+    expect([lying(), lying({ seenMm2: 140 }), lying({ stands: 'held' }), lying({ stands: 'falls', seenMm2: 500 })].map(wantsContact)).toEqual([false, true, true, false]);
   });
   it('names the side that is down as on the figure', () => {
     expect(([[0, 0, -1], [0, 0, 1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0.7, -0.7], [0.5, 0, 0.85]] as const).map((d) => sideWords(d))).toEqual(['Upright', 'Upside down', 'Lies on its back', 'Lies on its front', 'Lies on its side', 'Tilted', 'Tilted, upside down']);
@@ -36,6 +42,14 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
+  });
+  it('says what a tilt gives and what it stands on, and calls it not proven', () => {
+    const say = (face: [number, number], all: [number, number], way: 'back' | 'forward' = 'back') => tiltWords({ deg: 25, way, now: { face: face[0], all: all[0] }, then: { face: face[1], all: all[1] } });
+    expect(say([160, 0], [400, 240])).toEqual({ offer: 'Tilted back 25°, almost nothing hangs at its face. It then stands on a wide foot.', now: 'Back 25°, almost nothing hangs at its face', stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.' });
+    expect(say([160, 64], [400, 430]).now).toBe('Back 25°, about 40 % as much hangs at its face, a little more elsewhere');
+    // Where the whole figure gains more than its face, that is what is said.
+    expect(say([0, 0], [300, 150], 'forward').now).toBe('Forward 25°, about 50 % as much hangs');
+    expect(say([90, 80], [300, 150], 'forward').now).toBe('Forward 25°, about 50 % as much hangs');
   });
   it('says what was done', () => {
     const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });

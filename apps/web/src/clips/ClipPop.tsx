@@ -11,6 +11,7 @@ import { clipOf, toolAt, TOOLS, type ToolName } from './catalogue';
 import { placeClip, type Box } from './place';
 import { isSeen, setSeen } from './seen';
 import { ToolClip } from './ToolClip';
+import { Tap } from '../ui/Tap';
 
 const { waitMs, widthsPx } = workspaceDefaults.clips;
 /** The place of the model on the screen, told by the view that shows it. */
@@ -89,7 +90,7 @@ export function ClipPop() {
   return (
     <div ref={pop} className="clip-pop" aria-hidden="true" data-testid="clip-pop" style={at ? { left: at.left, top: at.top, width: widthsPx[at.size] } : { visibility: 'hidden' }}>
       <ToolClip of={shown.name} onEnd={() => { setSeen(shown.name); if (shown.chosen) setShown(null); }} />
-      <p><strong>{name}</strong> {about}</p>
+      <p><Tap><strong>{name}</strong> {about}</Tap></p>
     </div>
   );
 }

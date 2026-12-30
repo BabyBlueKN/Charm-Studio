@@ -52,7 +52,7 @@ export class Painting {
 }
 
 /** A part for the file with what was painted on it. `off`: it gets none from the slicer by itself, only where it was painted green; our own support stays. */
-export function withPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support' | 'noSlicer'>>(part: T, marks: Marks | undefined, off: boolean): T {
+export function withPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support' | 'noSlicer' | 'asked'>>(part: T, marks: Marks | undefined, off: boolean): T {
   const asks = !!marks?.size && asksSupport(marks);
-  return { ...part, ...(off && !asks && { noSlicer: true as const }), ...(marks?.size && (!off || asks) && { marks: new Map([...(part.marks ?? []), ['paint_supports', off ? onlyPainted(marks, part.indices.length / 3) : marks]]) }) };
+  return { ...part, ...(off && !asks && { noSlicer: true as const }), ...(off && marks?.size && { asked: marks }), ...(marks?.size && (!off || asks) && { marks: new Map([...(part.marks ?? []), ['paint_supports', off ? onlyPainted(marks, part.indices.length / 3) : marks]]) }) };
 }

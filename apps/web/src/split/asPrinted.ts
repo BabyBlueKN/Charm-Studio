@@ -32,7 +32,7 @@ export function useAsPrinted(): AsPrinted | null {
       for (const p of r.parts) for (const f of p.of) used.add(f);
       for (const f of [...used]) if (f > print.spools.length) used.delete(f);
       setLook({ parts: r.parts, pegs: r.pegs, what: what!, filaments });
-      useByHand.setState({ lost: r.lost, used: used.size, making: false });
+      useByHand.setState({ lost: r.lost, fine: r.fine, rare: r.rare, used: used.size, making: false });
     }, () => { if (!gone) useByHand.setState({ making: false }); }); // changed meanwhile: it is asked again
     return () => { gone = true; };
   }, [on, what, now, joined, painted, hand, tidy]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -7,6 +7,7 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { askedFor, closeFree, findTouching, freeNow, joinFree, keepFree, lookBefore, openFree, putBack, questionShown, sayYes, setGap, thinWords, tickFree, useFree } from './free';
 import { useModel } from './model';
+import { Tap } from '../ui/Tap';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -47,10 +48,10 @@ export function FreePanel() {
   }
   return (
     <>
-      <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="free-says">
+      <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="free-says"><Tap>
         {f.problem ?? (f.finding ? 'Looking at the model…' : toJoin ? (guess ? `Is “${toJoin.name}” joined where the model lights up? If not, click where it stays joined.` : `Click where “${toJoin.name}” stays joined.`) : items.length ? 'Click more on the model, or tick them here.' : f.found ? 'Nothing was found that touches.' : 'Click what should come free.')}{' '}
         <HelpMark name="How do I use it?">What a click takes lights up. “Find them for me” lists what lies against something else; have a look and tick what you want. A pin asks where the part stays joined: click that place, such as the shoulder. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.</HelpMark>
-      </p>
+      </Tap></p>
       {guess && !f.finding && <button type="button" className="btn btn-main" disabled={blocked} data-testid="free-yes" onClick={sayYes}><Pin aria-hidden /> Yes, joined there</button>}
       {items.length > 0 && (
         <ul className="free-list" aria-label="What to free">

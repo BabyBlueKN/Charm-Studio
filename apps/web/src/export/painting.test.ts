@@ -33,7 +33,8 @@ describe('painting the support of a part', () => {
     const seam: Marks = new Map([[3, '4']]), own = { indices, marks: new Map([['paint_seam', seam]]) };
     expect([...withPainted(own, new Map([[1, '8']]), false).marks!.keys()]).toEqual(['paint_seam', 'paint_supports']);
     expect(withPainted(own, undefined, false)).toEqual(own);
-    expect(withPainted(own, new Map([[1, '8']]), true)).toEqual({ ...own, noSlicer: true });
+    expect(withPainted(own, new Map([[1, '8']]), true)).toEqual({ ...own, noSlicer: true, asked: new Map([[1, '8']]) });
+    expect(withPainted<Parameters<typeof withPainted>[0]>(own, new Map([[1, '4']]), true).asked).toEqual(new Map([[1, '4']]));
     expect(withPainted(own, new Map([[1, '4']]), true).marks!.get('paint_supports')!.size).toBe(12);
   });
 });

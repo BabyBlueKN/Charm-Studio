@@ -48,7 +48,7 @@ export function tracedSize(width: number, height: number): [number, number] {
 
 const UNREAD = {
   heic: 'This phone cannot read this photo here (it is a HEIC file). Take a screenshot of the photo, then choose the screenshot.',
-  model: 'This is a 3D model, not a picture. 3D models open on a computer.',
+  model: 'This is a 3D model, not a picture. Open it under Designs, with “Open a file”.',
   other: 'This file is not a picture. Choose a photo or a drawing.',
   picture: 'This picture could not be read. Take a screenshot of it, then choose the screenshot.',
 };

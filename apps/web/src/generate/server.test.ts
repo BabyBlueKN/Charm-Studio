@@ -4,29 +4,40 @@ import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { chatCommand } from '../../chatServer';
 import { generateBridge } from '../../generateServer';
 import { standIn, type StandIn } from '../../../../tools/fixtures/image-to-3d-stand-in.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'charm-generate-test-')), settings = join(dir, 'computer.json'), log = join(dir, 'codex.log'), secret = 's'.repeat(40);
 const box = readFileSync(new URL('../../../../tools/fixtures/image-to-3d-box.glb', import.meta.url));
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', front = { data: png, type: 'image/png' };
-const env = { CHARM_I23D_SETTINGS: process.env.CHARM_I23D_SETTINGS, CHARM_CODEX: process.env.CHARM_CODEX };
+const changed = { CHARM_I23D_SETTINGS: settings, CHARM_CODEX: join(dir, 'codex.js'), CODEX_HOME: join(dir, 'codex-home'), CHARM_MCP_TOKEN: 'private-1', OPENAI_API_KEY: 'private-2' };
+const env = Object.fromEntries(Object.keys(changed).map((k) => [k, process.env[k]]));
+/** What the stand-in for Codex answers. In a file: nothing of the surroundings of this server reaches it. */
+const answers = join(dir, 'answers.txt'), pretend = (said: string) => writeFileSync(answers, said);
+const calls = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => { const { mode, pictures } = JSON.parse(l); return { mode, pictures }; });
 let server: Server, url = '', computer: StandIn | null = null;
 
 beforeAll(async () => {
-  // Draws by copying the picture; the check answers what CHARM_FAKE_CHECK says.
+  // Draws by copying the picture; the check answers what was told with `pretend`.
   writeFileSync(join(dir, 'codex.js'), `
-    const fs = require('node:fs'), a = process.argv; let input = '';
+    const fs = require('node:fs'), path = require('node:path'), a = process.argv; let input = '';
     process.stdin.on('data', (d) => { input += d; }).on('end', () => {
-      const pictures = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : [])), out = (input.match(/as (new-\\w+\\.png)/) || [])[1];
-      fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: a[a.indexOf('-s') + 1], pictures }) + '\\n');
+      const pictures = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : [])), how = fs.readFileSync(${JSON.stringify(answers)}, 'utf8');
+      const draws = !a.includes('--output-schema');
+      const keepPicture = (b) => {
+        const id = '01a2c4db-04fa-78e0-8263-' + String(process.pid).padStart(12, '0'), folder = path.join(process.env.CODEX_HOME, 'generated_images', id);
+        console.log(JSON.stringify({ type: 'thread.started', thread_id: id }));
+        fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'exec-1.png'), b);
+      };
+      fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: draws ? 'draw' : 'check', pictures, args: a.slice(2), env: process.env }) + '\\n');
       if (!pictures.every((p) => fs.existsSync(p))) process.exit(4);
-      if (process.env.CHARM_FAKE_CHECK === 'slow') return setTimeout(() => undefined, 60000);
-      if (process.env.CHARM_FAKE_CHECK === 'limit') { process.stderr.write('usage limit reached'); process.exit(1); }
-      if (out) fs.copyFileSync(pictures[0], out); else fs.writeFileSync(a[a.indexOf('-o') + 1], process.env.CHARM_FAKE_CHECK);
+      if (how === 'slow') return setTimeout(() => undefined, 60000);
+      if (how === 'limit') { process.stderr.write('usage limit reached'); process.exit(1); }
+      if (draws) keepPicture(fs.readFileSync(pictures[0])); else fs.writeFileSync(a[a.indexOf('-o') + 1], how);
     });`);
-  Object.assign(process.env, { CHARM_I23D_SETTINGS: settings, CHARM_CODEX: join(dir, 'codex.js') });
+  Object.assign(process.env, changed);
   const bridge = generateBridge(secret, () => true);
   server = createServer((req, res) => void bridge(req as never, res as never, () => undefined));
   await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
@@ -36,7 +47,6 @@ afterEach(async () => { await computer?.end(); computer = null; rmSync(settings,
 afterAll(() => {
   server.close();
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  delete process.env.CHARM_FAKE_CHECK;
   rmSync(dir, { recursive: true, force: true });
 });
 const rent = async (o: Partial<Parameters<typeof standIn>[0]> = {}, change: object = {}): Promise<StandIn> => {
@@ -313,33 +323,53 @@ let numbers = 0;
 const number = (): string => (++numbers).toString(16).padStart(32, '0');
 const drawn = async (drawing: string) => { for (;;) { const d = await ask('drawn', { drawing }); if (d.state !== 'working') return d; await new Promise((go) => setTimeout(go, 50)); } };
 it('has the pictures changed by the wishes and looked at, and uses only those that fit', async () => {
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['front'], done: [true, false], unsure: ['The back of the shoes'] });
+  pretend(JSON.stringify({ fits: ['front'], done: [true, false], unsure: ['The back of the shoes'] }));
   const { drawing } = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
   expect(await drawn(drawing)).toMatchObject({ state: 'done', pictures: { front: png }, wishes: [true, false], unsure: ['The back of the shoes'] });
   // The back is drawn beside the new front, so that both show the same figure; the check may write nothing.
-  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([
-    { mode: 'workspace-write', pictures: ['front.png'] }, { mode: 'workspace-write', pictures: ['back.png', 'new-front.png'] }, { mode: 'read-only', pictures: ['front.png', 'new-front.png', 'back.png', 'new-back.png'] },
+  expect(calls()).toEqual([
+    { mode: 'draw', pictures: ['front.png'] }, { mode: 'draw', pictures: ['back.png', 'new-front.png'] }, { mode: 'check', pictures: ['front.png', 'new-front.png', 'back.png', 'new-back.png'] },
   ]);
+  // Words inside a picture can use nothing: each step is as locked as the chat, and no secret of this server goes with it.
+  const locked = chatCommand('Codex').args.slice(chatCommand('Codex').args.indexOf('exec'), -1);
+  for (const l of readFileSync(log, 'utf8').trim().split('\n')) {
+    const { args, env: around } = JSON.parse(l) as { args: string[]; env: Record<string, string> };
+    expect(args.slice(0, locked.length)).toEqual(locked);
+    expect(args.join(' ')).not.toMatch(/workspace-write|danger|--add-dir/);
+    expect(Object.entries(around).filter(([k, v]) => k.startsWith('CHARM_') || /private-/.test(v))).toEqual([]);
+  }
+  expect(readdirSync(join(dir, 'codex-home', 'generated_images'))).toEqual([]);
+  // Its folder goes a moment after the pictures are ready.
+  await vi.waitFor(() => expect(readdirSync(tmpdir()).filter((f) => f.startsWith(`charm-generate-${process.pid}-`))).toEqual([]), { timeout: 5000 });
   // Another figure at the front: none is used, and no wish counts.
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['back'], done: [true, true], unsure: [] });
+  pretend(JSON.stringify({ fits: ['back'], done: [true, true], unsure: [] }));
   const other = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
   expect(await drawn(other.drawing)).toMatchObject({ state: 'done', pictures: {}, wishes: [false, false] });
 });
 
+it('says that it did not work when no folder for the pictures can be made, and the server goes on', async () => {
+  const names = ['TEMP', 'TMP', 'TMPDIR'] as const, before = names.map((n) => process.env[n]);
+  for (const n of names) process.env[n] = join(dir, 'not', 'there');
+  try {
+    const { drawing } = await ask('figure', { drawing: number(), pictures: { front } });
+    expect(await drawn(drawing)).toMatchObject({ state: 'failed', error: 'They could not be looked at.' });
+  } finally { names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; }); }
+});
+
 it('has the pictures looked at before anything is rented, and draws nothing for it', async () => {
   const answer = { pictures: [{ from: 'front', figures: 1, whole: true }, { from: 'front', figures: 1, whole: true }], same: true, about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], hidden: [] };
-  process.env.CHARM_FAKE_CHECK = JSON.stringify(answer);
+  pretend(JSON.stringify(answer));
   const { drawing } = await ask('figure', { drawing: number(), pictures: { front, back: front } });
   expect(await drawn(drawing)).toMatchObject({ state: 'done', figure: { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], trouble: 'The picture of the back seems to show it from the front.' } });
-  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'back.png'] }]);
-  process.env.CHARM_FAKE_CHECK = 'a bear';
+  expect(calls()).toEqual([{ mode: 'check', pictures: ['front.png', 'back.png'] }]);
+  pretend('a bear');
   expect(await drawn((await ask('figure', { drawing: number(), pictures: { front } })).drawing)).toMatchObject({ state: 'failed' });
   expect((await ask('figure', { drawing: number(), pictures: { back: front } })).code).toBe(400);
 });
 
 it('looks for the parts on the finished model, also without wishes', async () => {
   const seen = { data: png, type: 'image/jpeg' };
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [], parts: ['yes', 'no'], unsure: [] });
+  pretend(JSON.stringify({ done: [], parts: ['yes', 'no'], unsure: [] }));
   const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts: ['brown body', 'red scarf'] });
   expect(await drawn(drawing)).toMatchObject({ state: 'done', wishes: [], parts: [true, false] });
   for (const parts of [Array(13).fill('arm'), ['x'.repeat(200)], [7]]) expect((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts })).code).toBe(400);
@@ -347,22 +377,22 @@ it('looks for the parts on the finished model, also without wishes', async () =>
 
 it('has the finished model looked at beside the pictures, and draws nothing for it', async () => {
   const seen = { data: png, type: 'image/jpeg' }, wishes = ['white shoes', 'no hat'];
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [true, false], unsure: ['One hand is missing'] });
+  pretend(JSON.stringify({ done: [true, false], unsure: ['One hand is missing'] }));
   const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen, back: seen }, wishes });
   const answer = await drawn(drawing);
   expect(answer).toMatchObject({ state: 'done', wishes: [true, false], unsure: ['One hand is missing'] });
   expect(answer).not.toHaveProperty('pictures');
-  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'model-front.jpg', 'model-back.jpg'] }]);
+  expect(calls()).toEqual([{ mode: 'check', pictures: ['front.png', 'model-front.jpg', 'model-back.jpg'] }]);
   // No answer in the form that was asked for is said, and never counts as done.
-  process.env.CHARM_FAKE_CHECK = 'looks good';
+  pretend('looks good');
   expect(await drawn((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes })).drawing)).toMatchObject({ state: 'failed' });
   expect((await ask('look', { drawing: number(), pictures: { front }, model: {}, wishes })).code).toBe(400);
 });
 
 it('says when the allowance is used up, and can be stopped', async () => {
-  process.env.CHARM_FAKE_CHECK = 'limit';
+  pretend('limit');
   expect(await drawn((await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] })).drawing)).toMatchObject({ state: 'failed', error: 'The ChatGPT allowance is used up for now.' });
-  process.env.CHARM_FAKE_CHECK = 'slow';
+  pretend('slow');
   const { drawing } = await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] });
   expect((await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] })).code).toBe(409);
   expect(await ask('drawn', { drawing, stop: true })).toMatchObject({ state: 'gone' });
@@ -373,7 +403,7 @@ it('says when the allowance is used up, and can be stopped', async () => {
   expect(await ask('drawn', { drawing: late })).toMatchObject({ state: 'gone' });
   expect(readFileSync(log, 'utf8')).toBe(before);
   // The next one can begin as soon as that one has ended.
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['front'], done: [true], unsure: [] });
+  pretend(JSON.stringify({ fits: ['front'], done: [true], unsure: [] }));
   for (let i = 0; ; i++) {
     const next = await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] });
     if (next.code === 200) { expect(await drawn(next.drawing)).toMatchObject({ state: 'done' }); break; }
