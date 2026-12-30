@@ -35,7 +35,7 @@ it('the cut made once more is kept only when it is no worse in any measure and b
 });
 
 it('where the first way leaves much skin on the wrong side the next ways that pass are cut too, and the one that leaves the least is cut once more', () => {
-  const much = others.wrongMm2 + 4, ways = [cut(3, { wrongMm2: much }), cut(5, { wrongMm2: much - 3 }), cut(1, { wrongMm2: much - 1 }), cut(2, { wrongMm2: 0 })], { kept, asks } = choose(ways);
+  const much = others.wrongMm2 + 4, less = others.clearMm2 + 1, ways = [cut(3, { wrongMm2: much }), cut(5, { wrongMm2: much - less }), cut(1, { wrongMm2: much - 1 }), cut(2, { wrongMm2: 0 })], { kept, asks } = choose(ways);
   // Each further way is asked for without the ways that are known, and no more than a few of them.
   expect(asks.slice(0, others.most)).toEqual([{ notWays: [3] }, { notWays: [3, 5] }].slice(0, others.most));
   expect(asks).toHaveLength(others.most + 1);
@@ -48,6 +48,17 @@ it('where the first way leaves much skin on the wrong side the next ways that pa
   const alone = choose([ways[0]!]);
   expect(alone.asks).toEqual([{ notWays: [3] }, { onlyWay: 3, jumpMm }]);
   expect(alone.kept).toBe(ways[0]);
+});
+
+it('a further way that leaves only a little less skin on the wrong side does not take the place of the way found first', () => {
+  const much = others.wrongMm2 + 4, first = cut(0, { wrongMm2: much }), near = cut(1, { wrongMm2: much - 0.5 * others.clearMm2 }), clear = cut(2, { wrongMm2: much - 1.5 * others.clearMm2 });
+  // A near tie: the first way stays, and is the one cut once more. Fails without the margin: the second way was taken for one square millimetre.
+  const tie = choose([first, near]);
+  expect(tie.kept).toBe(first);
+  expect(tie.asks.at(-1)).toEqual({ onlyWay: 0, jumpMm });
+  // Clearly less: taken, also when it comes after a near tie.
+  expect(choose([first, clear]).kept).toBe(clear);
+  expect(choose([first, near, clear]).kept).toBe(clear);
 });
 
 it('a way with a peg built in is never taken before one with a flat face, however little skin it leaves on the wrong side', () => {
