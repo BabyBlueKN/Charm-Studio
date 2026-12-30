@@ -51,3 +51,4 @@ Seams of rings (a rim round a shell). Two seams at once. A seam that should go r
 - A new height scales the plane, the places and the line of a moved straight cut in the kept plan (`itemAt`) as among the steps (`stepAt`).
 - What is kept beside the model by the names of parts goes from the old name to the new one, and back with Undo (`partHeirs.ts`). So far these are the settings of a part in Print.
 - A cut by hand has two parts. Any other piece of `strayPiece.leastMm3` or more is named "Loose piece" and told, as after a plan.
+- A piece of the same cut under 0.1 mm³, without a name or a lock, is a crumb (`seamDrag.crumbMm3`): it is joined again with the two parts before the new cut (`handPlan`). One with a name or a lock stays; the bent flat cut is then not possible, and the cut goes along the line with the usual play. Any larger piece is a part and stays. When a crumb does not come off again, the message says so.
