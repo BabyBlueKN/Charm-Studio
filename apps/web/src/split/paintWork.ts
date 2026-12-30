@@ -2,7 +2,7 @@
  * The filament of every triangle of a part: that of its colour in the file, and over it what was put on by hand. One way for the project, the
  * picture "As printed" and the list of colours, so that they cannot say different things. Runs in the worker of the model.
  */
-import { alongOrder, carryCoats, coatsOn, likeOf, neighboursOf, packCoats, sameColourArea, triangleArea, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
+import { alongOrder, carryCoats, coatsOn, detailOn, likeOf, neighboursOf, packCoats, sameColourArea, triangleArea, detailWidth, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { MOST_COATS, spoolId, type FilamentCoat, type HandInk, type HandNow, type HandPaint } from './handPaint';
 
@@ -54,11 +54,12 @@ export function coatsOnto(to: readonly Mesh[], from: readonly { mesh: Mesh; coat
   let v = 0, i = 0;
   const starts = to.map((m) => { const start = i / 3; positions.set(m.positions, v); m.indices.forEach((k, n) => { indices[i + n] = k + v / 3; }); source.set(m.source, start); v += m.positions.length; i += m.indices.length; return start; });
   // However far the seam was smoothed: all of this skin comes from there.
-  const of = carryCoats(old, { positions, indices, source }, Infinity);
+  const same = new Uint8Array(source.length), of = carryCoats(old, { positions, indices, source }, Infinity, same);
   return to.map((m, k) => {
     // 255: a face of a cut, for `withoutSpecks`.
     const kinds = of.slice(starts[k]!, starts[k]! + m.source.length).map((c, t) => (m.source[t] === -1 ? 255 : c));
-    withoutSpecks(m, kinds, splitterDefaults.filaments.paint.sliverMm2);
+    // Only bits that the cut itself made: a triangle that was there just so keeps what was put on it, however small.
+    withoutSpecks(m, kinds, splitterDefaults.filaments.paint.sliverMm2, 0, ({ list }) => list.some((t) => same[starts[k]! + t]));
     return packCoats<FilamentCoat>(kinds.map((c) => (c === 255 ? 0 : c)), coats);
   });
 }
@@ -102,15 +103,19 @@ export function inkOn(mesh: Mesh, from: Filaments): Uint8Array {
 }
 /**
  * The filament of each triangle, from 1, and the one that covers most of the part (`filament`, on `mm2` of it). `painted` false: only the latter.
- * Patches too small to print take the colour round them, but never one that was put on by hand.
+ * Patches smaller than `leastMm2` take the colour round them, but never one that was put on by hand, nor a small detail that is meant (`detailOn`), however
+ * fine: those stay in the file. `fine`: how wide each of these is, mm, as a nozzle may be too wide for it, and that has to be said.
  */
-export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null } {
+export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null; fine: number[] } {
   const { own: paint, by, filament, mm2, hand } = given(mesh, from);
-  if (!painted) return { filament, mm2, paint: null };
+  if (!painted) return { filament, mm2, paint: null, fine: [] };
   paint.forEach((f, t) => { if (!f) paint[t] = filament; });
-  withoutSpecks(mesh, paint, leastMm2);
+  // Each filament by the largest colour of the model that it was given to.
+  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = detailOn(known, splitterDefaults.colourLines.details), of = new Map<number, number>();
+  // It may be looked at in several rounds: once by one of its triangles.
+  withoutSpecks(mesh, paint, leastMm2, 0, (patch) => { const stays = meant(patch); if (stays) of.set(patch.list[0]!, detailWidth(patch.mm2, patch.long)); return stays; });
   if (hand) paint.forEach((_, t) => { const f = mesh.source[t] === -1 ? 0 : by(t); if (f) paint[t] = f; });
-  return { filament, mm2, paint };
+  return { filament, mm2, paint, fine: [...of.values()] };
 }
 
 /** How much of the surface of each part each colour has, with those put on by hand: as `coloursOfPart`, and the area it is measured by. */

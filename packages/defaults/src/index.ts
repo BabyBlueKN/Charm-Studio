@@ -706,7 +706,11 @@ export const splitterDefaults = {
      */
     grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 },
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
-    sameShade: 0.6 },
+    sameShade: 0.6,
+    /** Small patches that are meant (packages/mesh/src/smallDetails.ts explains each; CX-86; owner, 2026-12-29). */
+    details: { seenMm2: 0.04, together: 2, far: 22, between: 0.2, offWay: 40 },
+    /** No line lies further from where it was painted than this, or on triangles over 0.4 mm than one of them, looked at both ways at the end. A border of 1 mm steps on fine triangles had moved by 0.3 mm. */
+    hold: { offMm: 0.2, ofSide: 1 } },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more
@@ -717,6 +721,8 @@ export const splitterDefaults = {
    */
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
+  /** Small spots that Fix colours leaves, offered to be cleaned by a click (packages/mesh/src/smallSpots.ts). Partners, such as two eyes: as in `strays`. */
+  smallSpots: { twinMm: 3, twinTimes: 1.6, same: 12, most: 12 },
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
   /**
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
@@ -855,7 +861,7 @@ export const splitterDefaults = {
      * foams or is no filament for figures. `details`: a small solid spot of its own colour, as the middle of a flower, outlasts shade (`Details` in palette.ts). `carryMm`: paint goes on to skin that a cut or a repair moved at most so far. `clear`: how much of
      * the light a see-through one lets pass in the view. All judged on a screen, NOT TESTED on prints.
      */
-    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, /** Kinds that are never picked by themselves, also when nothing else is at home (owner, 2026-12-28). */ byHand: ['PETG'] as readonly string[], alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, hueCosts: 0.12, lineCosts: 1.5, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
+    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { seenMm2: 0.04, least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, /** Kinds that are never picked by themselves, also when nothing else is at home (owner, 2026-12-28). */ byHand: ['PETG'] as readonly string[], alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, hueCosts: 0.12, lineCosts: 1.5, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.

@@ -40,6 +40,10 @@ interface HandState {
   original: boolean;
   /** Parts on which something painted by hand could not be found again. */
   lost: readonly string[];
+  /** How wide each small detail in its own filament is, mm. */
+  fine: readonly number[];
+  /** So many details have a colour that is too rare for the list. */
+  rare: number;
   /** The filaments that the parts really take, by their places in what is printed. */
   used: number | null;
   /** The filaments of the view are being worked out. */
@@ -47,7 +51,7 @@ interface HandState {
   /** What the view shows in filaments now; another object after every change. */
   shown: object | null;
 }
-const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, ending: false, failed: 0, missing: 0, problem: null, original: false, lost: [], used: null, making: false, shown: null };
+const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, ending: false, failed: 0, missing: 0, problem: null, original: false, lost: [], fine: [], rare: 0, used: null, making: false, shown: null };
 export const useByHand = create<HandState>(() => CLOSED);
 const { getState: get, setState: set } = useByHand;
 

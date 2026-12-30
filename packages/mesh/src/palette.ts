@@ -4,7 +4,7 @@ import { triangleArea } from './topology';
 import type { TriMesh } from './types';
 
 export interface PaletteColour { /** Red, green, blue, 0 to 255. */ rgb: [number, number, number]; /** Of the whole surface. */ share: number }
-export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array }
+export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array; /** Small details whose colour is nowhere else and that were too small to count (`Details`): each looks like the nearest of `colours` now. To be said, not to be left out in silence. */ rare?: { rgb: [number, number, number]; mm2: number }[] }
 
 /** Colours nearer than this are one. Lightness counts half: pictures have light and shade painted in. */
 const ONE = 16;
@@ -19,7 +19,7 @@ export interface Whites { light: number; grey: number; coloured: number; /** Fro
  * largest patches, and it is at least `far` from every other colour there still is. It counts from `least` of the surface on, and is given up only
  * once no other colour under `under` of the surface is left, so it never costs a large one.
  */
-export interface Details { least: number; solid: number; patches: number; far: number; under: number }
+export interface Details { /** Of one smaller than `least`, but not than this, mm2, it is told (`rare`). */ seenMm2?: number; least: number; solid: number; patches: number; far: number; under: number }
 
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
 export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE, whites: Whites | null = null, details: Details | null = null): Palette {
@@ -59,7 +59,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
       groups.push({ w: me.w, sum: me.sum.slice() });
     }
   }
-  const solid = details ? solidOf(mesh, Uint16Array.from(binOf, (b) => home[b]!), groups.map((g) => g.w), all, details) : null;
+  const labels = details && Uint16Array.from(binOf, (b) => home[b]!), sizes = groups.map((g) => g.w), solid = details ? solidOf(mesh, labels!, sizes, all, details) : null;
   const detail = (g: number, among: readonly number[]): boolean => !!solid?.[g] && far(groups[g]!, groups[nearest(groups[g]!, among.filter((o) => o !== g))]!) >= details!.far;
   const to = groups.map((_, i) => i);
   let left = to.slice();
@@ -75,12 +75,14 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
   }
   const end = (g: number): number => (to[g] === g ? g : end(to[g]!));
   left.sort((a, b) => groups[b]!.w - groups[a]!.w);
+  const tiny = details?.seenMm2 && all ? solidOf(mesh, labels!, sizes, all, { ...details, least: details.seenMm2 / all, under: details.least }) : null;
+  const rare = tiny && groups.flatMap((g, i) => (tiny[i] && !left.includes(i) && far(g, groups[nearest(g, left)]!) >= details!.far ? [{ rgb: [3, 4, 5].map((k) => Math.round(g.sum[k]! / g.w)) as [number, number, number], mm2: g.w }] : []));
   const place = groups.map((_, g) => left.indexOf(end(g))), of = new Uint8Array(n), area = new Float64Array(left.length);
   for (let t = 0; t < n; t++) {
     of[t] = Math.max(0, place[home[binOf[t]!]!]!);
     area[of[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
   }
-  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of };
+  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }) };
 }
 
 /** Which colours lie in a few patches, and are neither too small to count nor so large that they need no care. */
@@ -114,11 +116,14 @@ export function coloursOfPart(mesh: TriMesh, like: (t: number) => number, { colo
 }
 
 const NO_PAINT = 255;
+/** A patch too small or too thin, as `withoutSpecks` finds it. `edge`: how much of its outline each other colour has, mm; `long`: all of it, the edge of a cut too. */
+export interface SmallPatch { list: readonly number[]; is: number; mm2: number; edge: ReadonlyMap<number, number>; long: number }
 /**
  * Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per
  * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
+ * `stays`: whether such a patch is meant, and keeps its colour (smallDetails.ts).
  */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0): Uint8Array {
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean): Uint8Array {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
@@ -146,14 +151,18 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
       if (area < leastMm2 || 2 * area < widthMm * perimeter) small.push({ area, list });
     }
     let changed = false;
-    for (const { list } of small.sort((a, b) => a.area - b.area)) {
+    for (const { area, list } of small.sort((a, b) => a.area - b.area)) {
       const was = paint[list[0]!]!, edge = new Map<number, number>();
+      let long = 0;
       for (const t of list) for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
-        if (o >= 0 && paint[o] !== was && paint[o] !== NO_PAINT) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + side(3 * t + k));
+        if (o >= 0 && paint[o] === was) continue;
+        const l = side(3 * t + k);
+        long += l;
+        if (o >= 0 && paint[o] !== NO_PAINT) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + l);
       }
       const to = [...edge].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-      if (!to) continue; // a piece of its own
+      if (!to || stays?.({ list, is: was, mm2: area, edge, long })) continue; // a piece of its own, or one that is meant
       for (const t of list) paint[t] = to[0];
       changed = true;
     }

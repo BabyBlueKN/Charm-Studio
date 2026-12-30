@@ -74,3 +74,27 @@ it('offers a small part in one colour, with a picture of before and after, and m
   const { part } = await api.touch('0', [offer!.mark], sizes);
   expect(await api.touchStrays(part!.key, sizes, D.strays, D.faults, D.oneColour)).toEqual([]);
 }, 60_000);
+
+it('offers a small dark button, does not take two eyes for spots, and a Fill that changes nothing says so (CX-86)', async () => {
+  const points: string[] = [], faces: string[] = [], { positions: p, indices: x } = connect(sphere(R, 120)), button = spot(1, 0.6), eyes = [spot(3, 0.3), spot(3.3, 0.3)];
+  for (let t = 0; t < x.length / 3; t++) {
+    const q = [0, 1, 2].map((k) => [0, 1, 2].map((a) => p[3 * x[3 * t + k]! + a]!) as Vec3), c = [0, 1, 2].map((a) => (q[0]![a]! + q[1]![a]! + q[2]![a]!) / 3) as Vec3, rgb = c[2] < -18 || [...eyes, button].some((s, i) => off(c, s) < (i < 2 ? 0.35 : 0.5)) ? [20, 20, 20] : [250, 210, 60];
+    for (const v of q) points.push(`v ${v.join(' ')} ${rgb.map((k) => k / 255).join(' ')}`);
+    faces.push(`f ${3 * t + 1} ${3 * t + 2} ${3 * t + 3}`);
+  }
+  await api.open('spots.obj', new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const { dotMm2, thinMm, details } = D.colourLines, spots = { dotMm2: 2, thinMm, details, ...D.smallSpots }, found = (await api.touchStrays('0', sizes, D.strays, D.faults, D.oneColour, spots)).filter((s) => s.is === 'small');
+  expect(dotMm2).toBe(0.5);
+  expect(found).toHaveLength(1);
+  expect([found[0]!.hex, found[0]!.to]).toEqual(['#141414', '#fad23c']);
+  expect(off(button, found[0]!.at)).toBeLessThan(0.6);
+  expect(found[0]!.part!.before.data).not.toEqual(found[0]!.part!.after.data);
+  const { part } = await api.touch('0', [found[0]!.mark], sizes);
+  expect((await api.touchStrays(part!.key, sizes, D.strays, D.faults, D.oneColour, spots)).filter((s) => s.is === 'small')).toEqual([]);
+  // Yellow on yellow: a click says so, and one that a design was kept with is made again as it was.
+  const mark = { lines: [[spot(5, 0.2)]], fill: D.fill.depthsMm[D.fill.usual]!, to: 0 } as Parameters<typeof api.touch>[1][number];
+  expect(await api.touch('0', [mark], sizes, undefined, undefined, true)).toMatchObject({ part: null, why: 'same' });
+  expect((await api.touch('0', [mark], sizes)).part).not.toBeNull();
+}, 60_000);
