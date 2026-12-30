@@ -124,7 +124,8 @@ export interface Ways { now: Shown; joined: Joined | null; /** Laid on a flat si
 export interface PartHolds { tilt?: Tilted & { problem?: string }; /** A dome on its edge with a brace. */ brace?: Tilted & { problem?: string }; /** Whether it stands as it is turned, and as it stands when it is left so. */ turned?: Steady & { problem?: string }; stays?: Steady & { problem?: string }; /** How it lies to look best, to be simple and to be strong. `null`: that could not be worked out, `goalProblem` says why. */ goals?: Goals | null; goalProblem?: string }
 /** `with`: its mirror image, laid with it. 'lean': the support of a part that leans for a purpose. */
 type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goals' | 'lean'; with?: string };
-type PartChoice = Pick<ModelState, 'names'> | Pick<ModelState, 'hollow'> | Pick<ModelState, 'lay'>;
+/** `named`: only the name of that part, so that names given to others since stay. */
+type PartChoice = { named: string; name: string } | Pick<ModelState, 'hollow'> | Pick<ModelState, 'lay'>;
 /**
  * `choices`, of a step back or forth that is no cut but magnets chosen or taken away: what these joints get when it is taken (null: automatic).
  * `pegs`, of a step that changed what is chosen for the joints: all of it on the other side of the step, and on this one. As long as nothing
@@ -4146,14 +4147,15 @@ function withAll(now: PegChoice, step: Shown['pegs']): PegChoice {
 }
 /** A user choice changes one setting without rebuilding the cut or changing selection. */
 function beforeChoice(s: ModelState, choice: PartChoice): PartChoice {
-  if ('names' in choice) return { names: s.names };
+  if ('named' in choice) return { named: choice.named, name: s.names[choice.named] ?? '' };
   if ('hollow' in choice) return { hollow: s.hollow };
   return { lay: s.lay };
 }
+const chosenNow = (choice: PartChoice): Partial<ModelState> => ('named' in choice ? { names: renamed(choice.named, choice.name) ?? get().names } : { ...choice, ...('lay' in choice && !choice.lay.on && { onPlate: false }) });
 function choosePart(choice: PartChoice): void {
   const s = get();
   dropFuture();
-  set({ ...choice, ...('lay' in choice && !choice.lay.on && { onPlate: false }), past: [...s.past, { ...s.now, partChoice: beforeChoice(s, choice) }], future: [] });
+  set({ ...chosenNow(choice), past: [...s.past, { ...s.now, partChoice: beforeChoice(s, choice) }], future: [] });
   keep();
 }
 function step(from: 'past' | 'future', anyway = false): void {
@@ -4175,7 +4177,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   if (back.partChoice) {
     const choice = back.partChoice;
     (from === 'past' ? future : past).push({ ...s.now, partChoice: beforeChoice(s, choice) });
-    set({ ...choice, ...('lay' in choice && !choice.lay.on && { onPlate: false }), past, future });
+    set({ ...chosenNow(choice), past, future });
     keep();
     return;
   }
@@ -4243,10 +4245,9 @@ const takeBack = (): void => step('past', true);
 export const redoModel = (): void => void (overModel.redo?.() || (get().dots ? redoDots() : stepPlan('forth') || step('future')));
 
 export function renamePart(key: string, name: string): void {
-  const names = renamed(key, name);
-  if (names) choosePart({ names });
+  if (renamed(key, name)) choosePart({ named: key, name });
 }
-/** A cut already has its own step, including any names assigned while making it. */
+/** A name that is no step of its own: given by a cut, which is one already, or brought from Edit, where it was one. */
 export function nameFromCut(key: string, name: string): void {
   const names = renamed(key, name);
   if (names) { set({ names }); keep(); }
@@ -5642,7 +5643,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     if (mine) { asOne(operation!.kept); endOperation(); }
     const still = plan.items.flatMap((i) => open.get(i.id) ?? onto?.cut.open?.filter((o) => o.id === i.id && !onto.ids.includes(o.id)) ?? []);
     // Gone on with after Stop, the model from before is that of the first part that was cut, not the one that was half cut.
-    const cut: PlanCut = { plan: { ...plan, walk: undefined }, before: onto?.cut.before ?? s.now, steps: log, stopped: !!why, order, ...(onto?.cut.again && { again: true as const }), ...(still.length > 0 && { open: still }), ...(!!why && { rough: true as const }) };
+    // What was chosen in the plan is part of this one step: taken back, the plan is there with all of it, and the next step is the one before the plan.
+    const { back: _b, forth: _f, ...planCut } = plan, cut: PlanCut = { plan: { ...planCut, walk: undefined }, before: onto?.cut.before ?? s.now, steps: log, stopped: !!why, order, ...(onto?.cut.again && { again: true as const }), ...(still.length > 0 && { open: still }), ...(!!why && { rough: true as const }) };
     cutsOf.set(get().now.parts, cut);
     set((n) => ({ cutPlans: n.cutPlans + 1 }));
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;

@@ -67,7 +67,9 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await expect(id(page, 'walk-count')).toHaveText(seen);
   await goTo(page, 'Hair');
   await shot(page, 'hair');
+  // A name is taken once the field is left or Enter is pressed: one step, not one for each letter.
   await id(page, 'walk-name').fill('Long hair');
+  await id(page, 'walk-name').press('Enter');
   const of = async (name: string) => (await items(page)).find((i) => i.name === name)!, hair = async () => (await of('Long hair')).object, was = await hair();
 
   // The edge out by a slider, back to nothing, and by one step of Undo.

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { undoModel, redoModel, BODY, betweenChosen, leaveBetween, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { nameFromCut, renamePart, undoModel, redoModel, BODY, betweenChosen, leaveBetween, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
 import { PlanName } from './PlanName';
 import { keepTune } from './joinView';
 import { toast } from '../state/app';
@@ -281,4 +281,16 @@ it.each([false, true])('keeps a name draft out of history until blur (walk %s)',
   expect(names()[0]).toBe(item.name);
   redoModel();
   expect(names()[0]).toBe('West');
+});
+it('takes back only the name that was changed, not one that a part got since without a step', () => {
+  useModel.setState({ plan: null, names: { '0': 'Doll' } });
+  renamePart('0', 'Figure');
+  nameFromCut('0.1', 'Sleeve');
+  undoModel();
+  expect(s().names).toEqual({ '0': 'Doll', '0.1': 'Sleeve' });
+  redoModel();
+  expect(s().names).toEqual({ '0': 'Figure', '0.1': 'Sleeve' });
+  renamePart('0', '');
+  undoModel();
+  expect(s().names['0']).toBe('Figure');
 });

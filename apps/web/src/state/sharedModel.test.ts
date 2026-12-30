@@ -878,6 +878,18 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     w.model.renamePart(model(w).now.parts[0]!.key, 'Bump');
     await vi.waitFor(() => expect(asks()).toBe(false), { timeout: 20_000, interval: 5 });
   }, 60_000);
+  it('a name given to a part in Edit is a step of Edit: Undo here takes back the cut, and the name stays', async () => {
+    const w = await block();
+    await cut(w, 0.5);
+    await go(w, 'editor');
+    w.doc.commands.rename(w.app.docStore, doc(w).rootIds[0]!, 'Mine');
+    await go(w, 'splitter');
+    expect(Object.values(model(w).names)).toContain('Mine');
+    expect([model(w).past.length, model(w).now.parts.length]).toEqual([1, 2]);
+    w.model.undoModel();
+    await rest(w);
+    expect(model(w).now.parts).toHaveLength(1);
+  }, 60_000);
   it('the browser asks when the last cut was undone and that could not be kept, and not when it is as it was stored', async () => {
     const w = await block(), asks = (): boolean => w.outstanding.some((f) => f()), { put } = IDBObjectStore.prototype;
     const settled = (): Promise<void> => vi.waitFor(() => expect(model(w)).toMatchObject({ busy: null, keeping: false, unsaved: true }), { timeout: 20_000, interval: 5 });
