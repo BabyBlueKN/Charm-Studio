@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { waysApart, pegWayOf, inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { ownOf, setOwn, splitSubject } from '../printing/ownPrint';
 import { leaveOut, leftOutOf } from '../printing/printedAlready';
 import { piecesOf, putPiece } from '../printing/purgePlaces';
@@ -381,6 +381,22 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(await run(false)).toEqual({ asked: [undefined], looked: [['0.1', '0.2']], forgotten: [], parts: 2, kept: undefined });
     expect(await run(true)).toEqual({ asked: [undefined, true], looked: [['0.1', '0.2']], forgotten: [], parts: 3, kept: true });
   });
+  it('moves a part apart along the way it really comes off, where it catches along that of the cut', async () => {
+    const run = async (aside?: [number, number, number]): Promise<readonly number[]> => {
+      open();
+      const clean = { filled: false, connectors: [], why: 'apart', supportMm3: null, way: [0, 0, 1], ...(aside && { aside }) };
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, prepare: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
+        cutOut: async (key: string) => ({ parts: [{ ...data(`${key}.1`), chosen: true, out: [0, 0, 1], clean }, { ...data(`${key}.2`), volumeMm3: 3000, chosen: false }], blocked: false }), noPegs: async () => undefined, locked: async () => false,
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Neck', object: 'Neck', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+      await cutPlan();
+      const { way } = now().now.parts.find((p) => p.key === '0.1')!, l = Math.hypot(...way);
+      return way.map((v) => +(v / l).toFixed(6));
+    };
+    expect(await run()).toEqual([0, 0, 1]);
+    expect(await run([0.6, 0, 0.8])).toEqual([0.6, 0, 0.8]);
+  });
   it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
     const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {
       open();
@@ -566,9 +582,18 @@ describe('check before printing', () => {
     expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
     expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
     expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
-    // Where it catches along that and a way beside it is free, that one comes next, in the direction the part went.
-    const flat = { ...part('0.1', [3, 0, 0]), flats: [{ cut: '0', way: [1, 0, 0] as [number, number, number], aside: [-0.9, 0, -0.1] as [number, number, number] }] };
-    expect(plannedWays({ past: [at.past[0]!], now: { parts: [flat, part('0.2')], cuts: [] } }, '0.1')).toEqual([[3, 0, 0], [0.9, -0, 0.1]]);
+  });
+  it('a part that catches straight off is shown apart along the way beside it, or along its loose pegs where these go another way', () => {
+    const aside: [number, number, number] = [0.8, 0, 0.6], flats = [{ cut: '0', way: [1, 0, 0] as [number, number, number], aside }];
+    const off = { ...part('0.1', [8, 0, 6]), flats }, now = { parts: [off, { ...part('0.2'), flats }], cuts: [] };
+    const held = (way: [number, number, number]) => ({ now, joints: [{ between: ['0.1', '0.2'], pegs: 1, made: { way } }] }) as unknown as Parameters<typeof waysApart>[1];
+    expect(waysApart(now, null).get('0.1')).toEqual([8, 0, 6]);
+    expect(waysApart(now, held([-0.8, 0, -0.6])).get('0.1')).toEqual([8, 0, 6]);
+    expect([pegWayOf(now, held([1, 0, 0]), off), pegWayOf(now, null, off)]).toEqual([[1, 0, 0], null]);
+    // As far apart as before, along the peg.
+    const led = waysApart(now, held([-1, 0, 0])), [x, y, z] = led.get('0.1')!.map((v, k) => v - led.get('0.2')![k]!) as [number, number, number];
+    expect(x).toBeCloseTo(12.5);
+    expect([y, z].every((v) => Math.abs(v) < 1e-9)).toBe(true);
   });
   it('asks for all parts with those ways, marks what was found, and turns to one on a click', async () => {
     const { asked } = checker(async () => [fault(0, '0.1.2'), fault(1, '0.2')]);

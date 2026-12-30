@@ -35,7 +35,7 @@ import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedCho
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
+import { FLAT_NOW, partedAt, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
@@ -47,7 +47,7 @@ import { handJoints, type HandJoint } from './seamPlan';
 import { restsStill } from './restsOn';
 import { bentLine, liveLine, seamMoved, splicedLine } from './seamMove';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
-import { cleanWords, ownSeats, type Sits, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { SAME_PULL, cleanWords, ownSeats, type Sits, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg, type PartThen } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
@@ -2353,7 +2353,7 @@ export const triedNow = (s: ModelState): Tried | null => (s.tried?.now === s.now
 const inColors = (t: Tried, { paint, tidyColours: tidy }: Pick<ModelState, 'paint' | 'tidyColours'>): Tried | null => (t.paint === paint && t.tidy === tidy ? t : t.faults.some((f) => f.kind === 'leftover') ? null : { ...t, colors: false, paint, tidy });
 /**
  * The ways out that the cuts of a part were planned with, its last cut first. A part goes apart from where it was cut off, and that goes
- * apart as well: only what each cut added is a way out. Where the part catches along that, the one beside it that is free comes next (`FlatCut.aside`).
+ * apart as well: only what each cut added is a way out. Where the part catches along the way of the cut it moves the way beside it that is free (`FlatCut.aside`).
  */
 export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key: string): Vec3[] {
   const all = new Map([...past, now].flatMap((s) => s.parts.map((p) => [p.key, p] as const))), out: Vec3[] = [];
@@ -2361,8 +2361,7 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
     up = k.slice(0, k.lastIndexOf('.'));
     const to = all.get(k), from = all.get(up), way = to && from && (to.way.map((v, i) => v - from.way[i]!) as Vec3);
     if (!way || Math.hypot(...way) <= 1e-6) continue;
-    const aside = to.flats?.find((f) => f.cut === up)?.aside;
-    out.push(way, ...(aside ? [dot(aside, way) < 0 ? (aside.map((v) => -v) as Vec3) : aside] : []));
+    out.push(way);
   }
   return out;
 }
@@ -2769,10 +2768,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, colours: colours?.[k.index] })))}`;
       warn = true;
     }
-    // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
+    // An object comes out the way it was set in, or where it catches along that, the way beside it that is free. The largest piece of the rest stays; what else came loose goes away from it.
     const base = parts.find((p) => !p.chosen) ?? parts[0]!; // nothing is left of it when only a lump of the inside stayed
     made = parts.map((d) => {
-      const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
+      const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && (d.clean?.aside ?? d.out)) || (away.map((v) => v / far) as Vec3);
       const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + goFor(d, out, go, whole) * out[k]!) as Vec3), ++next);
       return d.chosen && d.clean ? { ...p, clean: d.clean, ...(holdsItself(d.clean) && { sits: { as: d.key, from: step.part } }) } : p;
     });
@@ -4277,8 +4276,21 @@ async function savePartsNow(only?: string): Promise<void> {
   }
 }
 
+/** How the second part of a joint goes off the first along its connector, where that is not the way it would move: `square`, turned to `axis`. */
+function leanOf(now: Shown, { between, made, pegs }: Joined['joints'][number]): { between: [string, string]; square?: Vec3; axis: Vec3 } | null {
+  if (made?.axis) return { between: [made.on, made.into], ...(made.way && { square: made.way }), axis: made.axis };
+  // Its loose pegs may have had to go the way of the cut after all: then it moves along them.
+  const cut = partedAt(...between), square = pegs && made?.way ? now.parts.find((p) => between.includes(p.key))?.flats?.find((f) => f.cut === cut)?.aside : undefined;
+  if (!square || Math.abs(dot(square, made!.way!)) > SAME_PULL) return null;
+  return { between, square, axis: dot(square, made!.way!) < 0 ? (made!.way!.map((v) => -v) as Vec3) : made!.way! };
+}
 /** The ways the parts move apart: along their connectors, where these lean. */
-export const waysApart = (now: Shown, joined: Joined | null): Map<string, Vec3> => slantedWays(new Map(now.parts.map((p) => [p.key, p.way])), (joined?.now === now ? joined.joints : []).map(({ between, made }) => ({ between: made?.axis ? [made.on, made.into] as [string, string] : between, ...(made?.axis && made.way && { square: made.way, axis: made.axis }) })));
+export const waysApart = (now: Shown, joined: Joined | null): Map<string, Vec3> => slantedWays(new Map(now.parts.map((p) => [p.key, p.way])), (joined?.now === now ? joined.joints : []).map((j) => leanOf(now, j) ?? { between: j.between }));
+/** The way of the loose pegs that hold a part to what it was cut out of, if there are any. */
+export const pegWayOf = (now: Shown, joined: Joined | null, part: ModelPart): Vec3 | null => {
+  const at = part.key.slice(0, part.key.lastIndexOf('.')), j = joined?.now === now ? joined.joints.find((q) => q.pegs > 0 && q.between.includes(part.key) && partedAt(...q.between) === at) : undefined;
+  return j?.made?.axis ?? j?.made?.way ?? null;
+};
 /** What the assembly sheet is made of, once the pegs are worked out. Null when the model was closed meanwhile. */
 export function sheetInput(): Promise<SheetInput | null> { return whileMade(sheetInputNow); }
 async function sheetInputNow(): Promise<SheetInput | null> {

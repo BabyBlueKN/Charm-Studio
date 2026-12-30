@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf, tapered } from './clean';
+import { cleanWords, colourName, connectorLine, pullWords, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf, tapered } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -25,6 +25,11 @@ describe('words for a clean split', () => {
     // Pegs put where the body has room: how many, and never that it stands on them.
     const peg = { kind: 'peg' as const, areaMm2: 65, depthMm: 4, holeMm: 4.4, share: 0.03 };
     expect(connectorLine({ filled: false, connectors: [], why: 'apart', supportMm3: null })).toBe('Flat face, no peg: glue it, or add holes for loose pegs under Connectors');
+    // One that catches straight off tells the way of the hand; not where a loose peg leads it another way, and not one that goes straight.
+    const flat = { filled: false, connectors: [], why: 'apart' as const, supportMm3: null, way: [0, 1, 0] as [number, number, number] }, aside = [0, 0.8, 0.6] as [number, number, number];
+    expect(pullWords({ ...flat, aside }, 'Hair')).toBe('Pull Hair off a little to the side, the way it moves apart here.');
+    expect(pullWords({ ...flat, aside }, 'Hair', [0, -0.8, -0.6])).not.toBeNull();
+    expect([pullWords({ ...flat, aside }, 'Hair', [0, 1, 0]), pullWords(flat, 'Hair'), pullWords(undefined, 'Hair')]).toEqual([null, null, null]);
     expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null })).toBe('2 pegs to hold it in place · support not estimated');
     expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 1 }], why: null, supportMm3: null })).toBe('Peg to hold it in place · support not estimated');
     expect(cleanWords([{ filled: false, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got 2 pegs to hold it in place.');

@@ -38,6 +38,15 @@ export function connectorLine(c: PartClean): string {
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}${c.seat ? ' · flat seat' : ''}`;
 }
 
+/** One sentence for a part that does not come straight off its flat face, so the hand goes the way it moves apart on the screen. `peg`: the way of its loose peg, which leads it. Null: straight off. */
+export function pullWords(c: PartClean | undefined, name: string, peg?: readonly number[] | null): string | null {
+  const w = c?.aside;
+  if (!w || (peg && Math.abs(w[0] * peg[0]! + w[1] * peg[1]! + w[2] * peg[2]!) < SAME_PULL)) return null;
+  return `Pull ${name} off a little to the side, the way it moves apart here.`;
+}
+/** Two ways this near to each other are one to the hand: the cosine of 1 degree. */
+export const SAME_PULL = Math.cos(Math.PI / 180);
+
 /** How far it is, in words: a pass joins triangles and then measures; places that moved too far are left alone in the next one. */
 export const lighterStage = (pass: number, stage: 'joining' | 'measuring' | 'checking'): string => `Making it lighter, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage]}…`;
 /** What Make lighter did: the triangles before and after, and how far the surface moved as it was measured. */

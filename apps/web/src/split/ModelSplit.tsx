@@ -19,7 +19,7 @@ import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
-  overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
+  overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, pegWayOf, type ModelPart, holdAsked,
 } from './model';
 import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
@@ -71,7 +71,7 @@ import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import { foundBehind, holdBehind, stopBehind, viewOfBehind } from './lookBehind';
 
-import { colourName, connectorLine, groupWords } from './clean';
+import { colourName, connectorLine, groupWords, pullWords } from './clean';
 import { partTints } from './apart';
 import { quickItems, quickPieceOf, quickShown } from './quick';
 import './split.css';
@@ -736,7 +736,7 @@ function PartsList() {
   return (
       <ul className="model-parts" data-testid="model-parts" aria-label={`${parts.length} parts`} ref={list}>
         {parts.map((p) => {
-          const name = partNamed(s, p), hidden = s.hidden.includes(p.key);
+          const name = partNamed(s, p), hidden = s.hidden.includes(p.key), pull = p.key === s.selected ? pullWords(p.clean, name, pegWayOf(s.now, s.joined, p)) : null;
           return (
             <li key={p.key} className={`${p.key === s.selected ? 'on' : ''}${hidden ? ' hidden-part' : ''}`}>
               {renaming === p.key ? (
@@ -754,6 +754,7 @@ function PartsList() {
                   <PartDots of={p.key} />
                   <small><PlanSize box={finishedBox(s.joined?.now === s.now ? s.joined : null, p)} about={false} testId="part-size" /></small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
+                  {pull && <small data-testid="part-pull">{pull}</small>}
                 </button>
               )}
               <OneColour of={p.key} name={name} />
