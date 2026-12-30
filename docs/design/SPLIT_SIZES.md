@@ -113,6 +113,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | What one side of a cut gains, the other loses | within 0.001 mm3 | no overlap, no new gap | `worker.seams.test.ts` |
 | Room at a straight side of a connector | asked, within 0.002 mm, nowhere less; nowhere 0.02 more | the gap that is set is the gap that is there | `exactSizes.test.ts` |
 | Room square to a leaning wall (taper) | at least 0.87 of asked; usual within 4 % | set level by design; 13 % of 0.15 is 0.02 mm, under what a printer shows | `exactSizes.test.ts` |
+| Wall beside a hole that leans | 1.2 to every side of the part, 2 to the next hole, within 0.03; what had less upright keeps that | since peg layout 16; measured on the hole as it leans, without its wider mouth for the skin | `tiltWalls.test.ts` |
 | Room at the end of a connector | never less than at the sides; usual at least 0.96 of the end room | a connector must never bottom out before the faces meet | `exactSizes.test.ts` |
 | Parts running into each other at a connector | under 0.001 mm3 | | `exactSizes.test.ts` |
 | Wall of a hollow part | asked - 0.02 to asked + 0.25 mm | never thinner; thicker only by the cell it is worked out in | `exactSizes.test.ts` |
