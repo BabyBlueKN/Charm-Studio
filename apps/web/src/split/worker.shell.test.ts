@@ -106,7 +106,7 @@ it('leads the line on in the groove behind the head, and the cut then follows it
   const farthest = Math.max(...shell().edge!.loop.map((q) => Math.min(...keptLine[0].map((p) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
   expect(farthest).toBeGreaterThan(1);
   // As the page makes a new cut: without the last number it is the cutter of the oldest kept splits.
-  const strays = async (...line: [Vec3[], Vec3]) => (await api.loopCut('0', ...line, true, null, null, CLEANUP)).cutCheck!.off?.lengthMm ?? 0;
+  const strays = async (...line: [Vec3[], Vec3]) => (await api.loopCut('0', ...line, true, null, null, CLEANUP, true)).cutCheck!.off?.lengthMm ?? 0;
   expect(await strays(...keptLine)).toBeGreaterThan(3 * splitterDefaults.cutCheck.runMm);
   expect(await strays(shell().edge!.loop, shell().edge!.way)).toBeLessThan(splitterDefaults.cutCheck.runMm);
 }, 60_000);
@@ -114,7 +114,7 @@ it('leaves the rim of the shell thick beside the neck, and a split kept before w
   // How thick the shell is a little behind its seam, from the top of its bead down to the cut, all along the neck. A picture has no cut faces, so of the solid that was checked.
   const thick = async (cleanup: number): Promise<number[]> => {
     vi.mocked(cutCheck).mockClear();
-    await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, cleanup);
+    await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, cleanup, shell().edge!.shell);
     const top = (p: ArrayLike<number>): number => { let most = -Infinity; for (let i = 1; i < p.length; i += 3) most = Math.max(most, p[i]!); return most; };
     const { mesh } = vi.mocked(cutCheck).mock.calls[0]![1].reduce((a, b) => (top(a.mesh.positions) < top(b.mesh.positions) ? a : b));
     const tree = new TriTree(mesh.positions, mesh.indices);
@@ -133,11 +133,22 @@ it('makes a split kept with its line in the groove again exactly as it was', () 
   for (const p of kept) h.update(p.box).update(p.positions);
   expect([line, kept.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });
+it('makes the splits kept just before the thicker rim again exactly as they were, inside as well', async () => {
+  // Of the solids that were checked, every point and triangle: a picture has no cut faces. The number is what main gave (a7b6cb96d, cleanup 29).
+  const made = async (cleanup: number): Promise<string> => {
+    vi.mocked(cutCheck).mockClear();
+    await api.loopCut('0', ...keptLine, true, null, null, cleanup, true);
+    const h = createHash('sha256');
+    for (const { mesh } of vi.mocked(cutCheck).mock.calls[0]![1]) h.update(Float32Array.from(mesh.positions)).update(Uint32Array.from(mesh.indices));
+    return h.digest('hex').slice(0, 16);
+  };
+  expect([await made(29), await made(30)]).toEqual(['90aba3e1bac63a09', '90aba3e1bac63a09']);
+}, 120_000);
 
 it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {
   // loopCut keeps the original part, so reuse the checked shell and its plan.
   const { edge } = shell();
-  const now = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, CLEANUP)).parts!);
+  const now = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, CLEANUP, edge!.shell)).parts!);
   expect(now).toHaveLength(2);
   expect(beforeCleanCut).toHaveLength(now.length);
   now.forEach((v, i) => expect(Math.abs(v / beforeCleanCut[i]! - 1)).toBeLessThan(0.001));

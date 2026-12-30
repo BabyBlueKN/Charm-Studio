@@ -946,7 +946,7 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; /** Of a line through a groove: what to cut along instead when the seam strays from `loop`, or it cannot be cut, the best first. */ others?: Vec3[][]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
+  edge?: { loop: Vec3[]; /** Of a line through a groove: what to cut along instead when the seam strays from `loop`, or it cannot be cut, the best first. */ others?: Vec3[][]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** That line is a shell's: its rim is left thick (`edgeCut.shallow`). */ shell?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
   /**
    * Of a shell cut along its rim: the other line its seam can follow, where the rim is widest, when much less of what shows then rests on support
    * (`clearRim`). `object`: the shell with its seam there. With the seam in the groove, and there: finished surface of the shell that rests
@@ -2335,18 +2335,18 @@ const api = {
   /**
    * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
    * off toward `way`, with a flat floor across it behind the line. `rim`: the line is the rim of a shell, and the cut goes on outward
-   * through the groove it lies in. `foot`: what the part has inside these points and joined to the piece, the root of a tail, comes off
+   * through the groove it lies in; a limb in a groove has it too, and only that of a `shell` is left thicker. `foot`: what the part has inside these points and joined to the piece, the root of a tail, comes off
    * with the piece. The new parts are named as after any cut.
    */
-  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = 0): Promise<SeamCutData> {
+  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = 0, shell = false): Promise<SeamCutData> {
     // A new cut of the splitting tools was tried just before (`cutTry`): it is not worked out twice.
     const engine = await ready(), along = (groove: Parameters<typeof cutAlongLoop>[6]) => cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, groove, foot, footStop);
     // Some shells have no room for the clean cut through the groove: then the cut that was made before it, not none.
     const reasons: string[] = [];
     const alongLoop: typeof along = (groove) => {
       if (!rim || !cleanIn(fix)) return along(groove);
-      // The rim of a shell thick beside a neck, where that can be cut. Not a limb with its root under the rim: the wall further in left more of the shell on a tail.
-      if (rimsIn(fix) && !foot) try { return along({ ...groove!, shallow: splitterDefaults.edgeCut.shallow }); } catch (e) { if (isFatal(e) || !(e instanceof MeshError)) throw e; }
+      // The rim of a shell thick beside a neck, where that can be cut. Not a limb: it stands on its flat face, and the wall further in takes from that.
+      if (shell && rimsIn(fix)) try { return along({ ...groove!, shallow: splitterDefaults.edgeCut.shallow }); } catch (e) { if (isFatal(e) || !(e instanceof MeshError)) throw e; }
       try {
         return along(groove);
       } catch (e) {
@@ -2961,7 +2961,7 @@ const api = {
         if (loop) {
           // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
           const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
-          edges.set(cut.triangles, { ...inGroove(loop, off.way), way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
+          edges.set(cut.triangles, { ...inGroove(loop, off.way), way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true, shell: true });
           // What of the rim curls under rests on support: the seam can go to the line where the rim is widest instead, and that strip stays
           // on the body. It is offered beside the groove (lead, 2026-12-22: a seam in a groove is harder to see).
           const clear = clearRim(mesh, rim, off.way, { ...D.wayUp, ...D.layWay }, { ...E.clear, smoothMm: E.smoothMm }, gone, near), widest = clear && edgeLoop(mesh, clear.on, { ...E, outMm: 0 }, gone, hollow, near);

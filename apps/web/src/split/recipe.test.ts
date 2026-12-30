@@ -195,6 +195,11 @@ it('reads back a cut along a line that was worked out, and refuses one without a
   const rim = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true } }] };
   expect(readRecipe(structuredClone(rim))).toEqual(rim);
   expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: 'yes' } }] })).toBeNull();
+  // From cleanup 31 on it says that it is a shell's, whose rim is left thicker; one kept before says nothing, and is read as it is.
+  const shell = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, shell: true } }] };
+  expect(readRecipe(structuredClone(shell))).toEqual(shell);
+  expect('shell' in (readRecipe(structuredClone(rim))!.cuts[0] as unknown as typeof rim.cuts[0]).loop).toBe(false);
+  expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, shell: 'yes' } }] })).toBeNull();
   // A limb with its root beyond the line: points round the root, kept with the cleanup it came with.
   const foot = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: points.slice(0, 5) }, cleanup: CLEANUP }] };
   expect(readRecipe(structuredClone(foot))).toEqual(foot);
@@ -460,6 +465,7 @@ it('keeps a foot only with cleanup 5 or later, refuses one below it and says why
   // A new cut with a foot is kept with the cleanup of now beside it; one without a foot with none, as before.
   expect(loopStep('0', { loop: points, way: [0, 0, 1], rim: true, foot: feet })).toEqual({ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: feet }, cleanup: CLEANUP });
   expect(loopStep('0', { loop: points, way: [0, 0, 1], rim: true })).toEqual({ part: '0', loop: { points, way: [0, 0, 1], rim: true } });
+  expect(loopStep('0', { loop: points, way: [0, 0, 1], rim: true, shell: true })).toEqual({ part: '0', loop: { points, way: [0, 0, 1], rim: true, shell: true } });
   expect(loopStep('0', { loop: points, way: [0, 0, 1] })).toEqual({ part: '0', loop: { points, way: [0, 0, 1] } });
   const withFoot = (cleanup?: unknown) => ({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: feet }, ...(cleanup !== undefined && { cleanup }) }] });
   expect(readRecipe(withFoot(5))).toEqual(withFoot(5));
