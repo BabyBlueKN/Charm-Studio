@@ -83,7 +83,7 @@ export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Ui
 const like = (s: number): number => Math.max(s, likeOf(s));
 /** Whether a small patch of `paint` is meant, by the colours its values stand for and by those the file has there. */
 const meantOn = (mesh: Mesh, paint: Uint8Array, colours: Parameters<typeof detailOn>[0], { rgb }: Palette): ReturnType<typeof detailOn> =>
-  detailOn(colours, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint), rgb && { of: paint, near: neighboursOf(mesh.indices, mesh.positions.length / 3), at: (t) => { const s = 3 * like(mesh.source[t]!); return rgb.subarray(s, s + 3); } });
+  detailOn(colours, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint), rgb && { of: paint, near: neighboursOf(mesh.indices, mesh.positions.length / 3), at: (t) => { const s = 3 * like(mesh.source[t]!); return s < 0 ? null : rgb.subarray(s, s + 3); } });
 /** The filaments of the few colours of the model (`filamentOf`, 0: none) and of the coats. */
 export interface Filaments { palette: Palette; filamentOf: readonly number[]; coat?: { of: Uint8Array; to: readonly number[] } | null }
 /** Skin whose color has no filament takes the one round it, and never just the one that covers most: a leftover on a sleeve is no spot of the dress. */
