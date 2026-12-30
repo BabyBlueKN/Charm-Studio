@@ -29,7 +29,8 @@ stepTime.now = () => count;
 useModel.subscribe((s, was) => {
   // Opened again: these are as old as they were then, not newer than what was done in Edit since.
   if (stepTime.of !== null) { for (const p of s.past) if (!when.has(p)) when.set(p, stepTime.of); }
-  else if (s.past !== was.past && s.past.length >= was.past.length && s.past.at(-1) !== was.past.at(-1)) {
+  // A piece taken from a kept split shows that split anew, so it has fewer steps than before, and this one is still new.
+  else if (s.past !== was.past && s.past.at(-1) !== was.past.at(-1) && (s.past.length >= was.past.length || (!!s.past.at(-1)?.split && !when.has(s.past.at(-1)!)))) {
     mark(s.past.at(-1));
     if (handingOver.now) carried.add(s.past.at(-1)!);
     else if (!working && !onTheWay() && !s.future.length) { newest = count; nothingAhead(); }

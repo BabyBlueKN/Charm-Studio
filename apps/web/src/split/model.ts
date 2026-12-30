@@ -2910,11 +2910,8 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     if (me !== session) return null;
     // Also when it was ready just as it was stopped.
     if (!r || (!again && !stopping)) {
-      if (r) {
-        // It took the name of a part that Redo may still hold, so there is nothing to redo any more, as after any step.
-        void ask((a) => a.forget([r.part.key])).catch(() => undefined);
-        set({ future: [] });
-      }
+      // It took the name of a part that Redo may still hold: that one gets it back.
+      if (r) await ask((a) => a.takeBack(r.part.key));
       throw new Stopped();
     }
     stored = { ...step, lighten: { ...step.lighten, done: r.done } };
@@ -2925,10 +2922,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const r = await ask((a) => a.makeReady(step.part, step.ready, again ? undefined : stage));
     if (me !== session) return null;
     if (!r || (!again && !stopping)) {
-      if (r?.part) {
-        void ask((a) => a.forget([r.part!.key])).catch(() => undefined);
-        set({ future: [] });
-      }
+      if (r?.part) await ask((a) => a.takeBack(r.part!.key));
       throw new Stopped();
     }
     if (!r.part) throw new Unchanged(r.done.left ? 'This could not be done to this model without harm, so nothing was changed.' : 'There was nothing to change.');
