@@ -1,16 +1,17 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), the Inventory (W-71), and the Printers where there are some (W-85). Print is in both workspaces (`PrintPlace`). */
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { fileInUse } from '@charm-studio/printopt';
+import { fileInUse, isUnchanged } from '@charm-studio/printopt';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { docStore, viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
-import { designOfModel, isModel, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
+import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { useJoined } from '../state/joined';
 import { modelInView, showModel, useModel, viewOfModel } from '../split/model';
 import { goToStep, useSide } from '../split/side';
+import { designSubject, ownOf } from '../printing/ownPrint';
 import { lookForPrinters, usePrinters } from '../printers/printers';
 import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, isJoined, PRINTERS_TAB, sameTab, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
@@ -41,18 +42,33 @@ export async function showOpenModel(): Promise<void> {
   goToPlace('splitter');
   if (isModel()) await bringModel('splitter', null);
 }
-/** Whether the design on screen in Edit is printed as the 3D model that the other tiles show. With print settings that came in its file it is printed with those. */
-export const printsAsModel = (): boolean => isModel() && !fileInUse(docStore.project);
-/** It is still on its way to Edit: nothing was changed there yet. */
+/**
+ * Whether the design on screen in Edit is printed as the 3D model that the other tiles show: one model or the parts of one split model, and nothing
+ * beside it, which would become one piece with it. With print settings of its own, from its file or chosen for it or a part, it is printed with those.
+ * Without colours it is always printed as the design: the page for the model makes its file from them.
+ */
+async function printsAsModel(): Promise<boolean> {
+  const p = docStore.project, seen = p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible);
+  if (!isModel(p) || fileInUse(p) || !isUnchanged(ownOf(designSubject(p))) || seen.some((n) => (n.support ?? 'off') !== 'off' || n.brim || n.seam || n.ironing)) return false;
+  if (designOfModel()?.project === p.id && !colored()) return false;
+  return seen.length === 1 || onlySplitParts(p);
+}
+const colored = (): boolean => !!useModel.getState().info?.coloured;
+/** The model is still on its way to Edit. */
 const comesToEdit = (): boolean => onTheWay() && !isModel() && useModel.getState().phase !== 'none';
 /**
- * Print, for a 3D model on screen in Edit: it comes to the other tiles first, with what was changed in Edit. So its parts, the printer, the
- * nozzle and the filaments are the same as from there. If it cannot come, which was said then, the design itself is printed.
+ * Print, for a design with a 3D model on screen in Edit. When it is that model alone, it comes to the other tiles first, with what was changed
+ * in Edit: so its parts, the printer, the nozzle and the filaments are the same as from there. If it cannot come, which was said then, or has no colours, the design is printed.
  */
 export async function printFromEdit(): Promise<void> {
-  const { id } = docStore.project, key = useTabs.getState().active, seen = viewportRef.current?.cameraView() ?? null, here = (): boolean => useUiMode.getState().tab === 'splitter' && useSide.getState().step === 'save';
+  const { tab } = useUiMode.getState();
+  if (onTheWay()) await arrived();
+  const { id } = docStore.project, asModel = await printsAsModel();
+  if (useUiMode.getState().tab !== tab || docStore.project.id !== id) return;
+  const key = useTabs.getState().active, seen = viewportRef.current?.cameraView() ?? null, here = (): boolean => useUiMode.getState().tab === 'splitter' && useSide.getState().step === 'save';
   leaveDrawing();
   closePages();
+  if (!asModel) return goToPlace('print');
   // A new opening of the model starts at the tile that is wished for.
   useSide.setState({ wish: 'save' });
   goToStep('save');
@@ -60,7 +76,7 @@ export async function printFromEdit(): Promise<void> {
   await bringModel('splitter', seen);
   useSide.setState((s) => (s.wish === 'save' ? { wish: null } : s));
   if (!here()) return;
-  if (!modelInView() || designOfModel()?.project !== id) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
+  if (!modelInView() || designOfModel()?.project !== id || !colored()) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
   goToPlace('print');
 }
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
@@ -69,11 +85,7 @@ export function goToTab(tab: AppTab): void {
   if (from === tab) return;
   // The print page shows what is in this workspace, and the inventory leads back to it: nothing is opened or put away.
   if (isBeside(tab)) {
-    if (tab === 'print' && from === 'editor' && printsAsModel()) return void printFromEdit();
-    if (tab === 'print' && from === 'editor' && comesToEdit()) {
-      goToPlace('splitter');
-      showModel();
-    }
+    if (tab === 'print' && from === 'editor' && (isModel() || comesToEdit())) return void printFromEdit();
     leaveDrawing();
     closePages();
     return goToPlace(tab);

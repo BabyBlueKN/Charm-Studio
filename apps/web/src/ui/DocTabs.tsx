@@ -11,7 +11,7 @@ import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab }
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { openSheet, useSheet } from '../print/sheet';
-import { bringModel, goToTab, printFromEdit, printsAsModel, showOpenModel } from './AppTabs';
+import { bringModel, goToTab, printFromEdit, showOpenModel } from './AppTabs';
 import { CookieView, EditView, PrintView } from './EditorBar';
 import { showMenu } from './ContextMenu';
 import { hideFiles, useFilesShown } from './filesShown';
@@ -51,7 +51,7 @@ export function DocTabs() {
     // A 3D model that was only in Edit so far comes to the tile that is open.
     void showTab(key).then(() => {
       if (useTabs.getState().active !== key) return;
-      if (printing) { if (inEditor(space) && printsAsModel()) void printFromEdit(); } else if (space === 'splitter' && isModel()) void bringModel('splitter', null);
+      if (printing) { if (inEditor(space) && isModel()) void printFromEdit(); } else if (space === 'splitter' && isModel()) void bringModel('splitter', null);
     });
   };
   /** Both go, or the other one would come up in its place. */
