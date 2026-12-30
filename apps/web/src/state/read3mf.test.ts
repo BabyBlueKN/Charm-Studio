@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { read3mf } from './read3mf';
 
 function file(contents: string) {
@@ -68,4 +68,28 @@ test('a Bambu file in one filament with nothing painted opens without colours, a
 test('a Bambu file with parts in two filaments keeps each part\'s filament colour', () => {
   const { shapes } = read3mf(bambu({ 1: 1, 2: 2 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
   expect(shapes.map((s) => [...s.rgb!])).toEqual([[255, 255, 255], [255, 0, 0]]);
+});
+
+describe('files from elsewhere (brief 73)', () => {
+  const MESH = '<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>';
+  const model = (objects: string, items: string): string => `<model><resources>${objects}</resources><build>${items}</build></model>`;
+  const pack = (files: Record<string, string>) => read3mf(zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)]))));
+  test('an object without a shape is left out and named', () => {
+    const { shapes, leftOut } = pack({ '3D/3dmodel.model': model(`<object id="1" name="Body">${MESH}</object><object id="2" name="Arm"><mesh/></object>`, '<item objectid="1"/><item objectid="2"/>') });
+    expect([shapes.map((s) => s.name), leftOut]).toEqual([['Body'], ['1 part of this file has no shape in it and is left out: Arm.']]);
+    expect(pack({ '3D/3dmodel.model': model(`<object id="1">${MESH}</object>`, '<item objectid="1"/><item objectid="1"/>') }).leftOut).toEqual([]);
+    expect(() => pack({ '3D/3dmodel.model': model('<object id="2" name="Arm"><mesh/></object>', '<item objectid="2"/>') })).toThrow('There is no 3D shape in this file.');
+  });
+  test('a part of the file that stops too early, and shapes of a kind that cannot be read', () => {
+    const main = model('<object id="1"><components><component objectid="5" p:path="/3D/a.model"/></components></object>', '<item objectid="1"/>');
+    expect(pack({ '3D/3dmodel.model': main, '3D/a.model': `<model><resources><object id="5">${MESH}` }).leftOut).toEqual(['This file stops too early, so some of its shape may be missing.']);
+    expect(pack({ '3D/3dmodel.model': model(`<object id="1">${MESH.replace('</mesh>', '<b:beamlattice radius="1"><b:beams/></b:beamlattice></mesh>')}</object>`, '<item objectid="1"/>') }).leftOut).toEqual(['Thin bars (a beam lattice) in this file cannot be read and are left out.']);
+  });
+  test('names with accents, emoji and signs, and a part in a file with such a name', () => {
+    expect(pack({ '3D/3dmodel.model': model(`<object id="1" name="Caf&#233;/&#x1F600; &lt;Tom &amp; &quot;Jo&quot;&gt; &amp;lt;">${MESH}</object>`, '<item objectid="1"/>') }).shapes[0]!.name).toBe('Café/😀 <Tom & "Jo"> &lt;');
+    for (const [inZip, said] of [['3D/Café #1.model', '/3D/Café #1.model'], ['3D/Caf%C3%A9 %231.model', '/3D/Caf%C3%A9%20%231.model'], ['3D/Tom & Jo.model', '/3D/Tom &amp; Jo.model'], ['3D/100%.model', '100%.model']] as const) {
+      const main = model(`<object id="1"><components><component objectid="5" p:path="${said}"/></components></object>`, '<item objectid="1"/>');
+      expect(pack({ '3D/3dmodel.model': main, [inZip]: model(`<object id="5" name="Ear">${MESH}</object>`, '') }).shapes.map((s) => s.name), inZip).toEqual(['Ear']);
+    }
+  });
 });

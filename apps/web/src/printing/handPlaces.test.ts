@@ -32,6 +32,14 @@ describe('plates by hand', () => {
     putPlates('model 1', holdThese(platesOfHand('model 1'), now, none, ['a'], false));
     expect(platesOfHand('model 1')).toBeNull();
   });
+  it('keeps the place of a part that is left out for a while, held or moved, until it is put somewhere else', () => {
+    const { a, ...without } = now, held = holdThese(null, now, none, ['a'], true), later = partTo(held, without, none, 'b', { file: 0, plate: 1 });
+    expect(later.held).toEqual(['a']);
+    expect(later.parts.a).toEqual({ ...a, by: 'app' });
+    expect(partBy(partTo(null, now, none, 'a', { file: 0, plate: 1 }), without, none, 'b', [1, 1]).parts.a).toEqual({ file: 0, plate: 1, by: 'plate' });
+    // One the app put there finds its place by itself when it is back.
+    expect(partTo(partTo(null, now, none, 'c', { file: 0, plate: 0 }), without, none, 'b', { file: 0, plate: 1 }).parts).not.toHaveProperty('a');
+  });
   it('forgets parts of another cut, and what was put for them', () => {
     putPlates('model 1', partTo(partTo(null, now, none, 'a', { file: 0, plate: 1 }), now, none, 'c', { file: 0, plate: 0 }));
     forgetPlaces('model 1', (k) => k === 'a');

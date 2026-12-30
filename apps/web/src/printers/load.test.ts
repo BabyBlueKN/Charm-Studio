@@ -178,3 +178,7 @@ describe('what a person says is loaded', () => {
     expect([readSaid(null), readSaid('['), readSaid('[1]')]).toEqual([{}, {}, {}]);
   });
 });
+
+it('distinguishes plain material from a composite even with a partial line', () => {
+  expect(sameRoll({ name: 'Bambu PLA-CF', hex: '#000000' }, roll(1, '#000000', 'PLA'))).toBe(false);
+});

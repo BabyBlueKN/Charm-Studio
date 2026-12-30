@@ -327,7 +327,7 @@ function* placesOf(part: Part, thick: Map<number, number>, thinMm: number, thinR
   return out.sort((a, b) => b.areaMm2 - a.areaMm2);
 }
 /** The value that half of the weight lies under, or another share of it. */
-function middle(list: [number, number][], share = 0.5): number {
+export function middle(list: [number, number][], share = 0.5): number {
   const all = list.reduce((s, [, w]) => s + w, 0);
   let sum = 0;
   for (const [v, w] of list.sort((a, b) => a[0] - b[0])) if ((sum += w) >= share * all) return v;
