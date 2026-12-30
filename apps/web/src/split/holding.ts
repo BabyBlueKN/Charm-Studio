@@ -3,7 +3,7 @@
  * so it is tested without a worker; pegs.worker.ts runs it, as it takes seconds. NOTHING HERE HAS BEEN PRINTED.
  */
 import { braceDefaults, goalWayDefaults, leaningDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { goalWays, braceFor, HANGING_CELL_MM as CELL_MM, hanging, hiddenSide, holdLeaning, laid, laidWith, layDown, looksBetter, looksCount, newFaces, restsHidden, shellLook, shellWay, showing, steady, thinnest, turnedTo, turnTo, uprightWay, type Engine, type GoalWay, type LaidWith, type ShellSupport, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { goalWays, braceFor, HANGING_CELL_MM as CELL_MM, hanging, hiddenSide, holdLeaning, laid, laidWith, layDown, looksBetter, looksCount, newFaces, restsHidden, shellLook, shellWay, showing, standing, steady, thinnest, turnedTo, turnTo, uprightWay, type Engine, type GoalWay, type LaidWith, type ShellSupport, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { Goal, GoalCost } from './goals';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -51,6 +51,8 @@ export interface Steady {
   under?: true;
   /** As it lies now: whether it stands, and from what height on it does not. */
   now: Pick<Standing, 'verdict' | 'why' | 'atMm'>;
+  /** As it stands in the model, when it would not stand like that and was laid on another side already, where it does. */
+  before?: Pick<Standing, 'verdict' | 'why' | 'atMm'>;
   /** The rest only when something is to be done. `down`: what points to the plate; `lay`: where it lies, with its props; `way`: the support it needs then. */
   down?: Vec3;
   lay?: Lay;
@@ -67,6 +69,10 @@ const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: spli
 export function steadyPart(engine: Engine, part: Mesh, plain: Mesh | null, lay: Lay, mayTurn: boolean): { data: Steady; mesh: Mesh | null } {
   const lies: Mesh = { ...part, positions: laid(part.positions, lay) }, r = steady(engine, lies, STAND, WAY, mayTurn ? propDefaults.way : { ...propDefaults.way, tries: 0 }, PROPS, plain && newFaces(part, plain), mayTurn ? undefined : 0);
   const { verdict, why, atMm } = r.now.stands, props = r.made?.props ?? [], data: Steady = { what: r.what, now: { verdict, why, atMm }, props: props.length, seen: props.filter((p) => !p.hidden).length, grams: r.made?.grams ?? 0, brimMm: r.made?.brimMm ?? 0 };
+  if (r.what === 'nothing' && mayTurn && lay.turn[2][2] < 1 - 1e-6) {
+    const as = standing(part, STAND);
+    if (as.verdict !== 'stands') data.before = { verdict: as.verdict, why: as.why, atMm: as.atMm };
+  }
   if (r.what === 'nothing' || r.what === 'none') return { data, mesh: null };
   const more = turnTo(r.down), turn = more.map((row) => [0, 1, 2].map((k) => row.reduce((sum, v, j) => sum + v * lay.turn[j]![k]!, 0))) as [Vec3, Vec3, Vec3], down = turn[2].map((v) => -v) as Vec3;
   if (!props.length) return { data: { ...data, down, way: r.way, lay: r.down[2] < -0.999999 ? lay : layDown(part.positions, down) }, mesh: null };

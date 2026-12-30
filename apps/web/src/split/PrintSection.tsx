@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
+import { laidThere, BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
 import { KeepCut } from './KeepCut';
 import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
@@ -22,6 +22,8 @@ import { useSeamDrag } from './seamDrag';
 import { WalkPanel } from './WalkPanel';
 import { openWalk, walkCut } from './walk';
 import type { Steady } from './holding';
+import { splitSubject } from '../printing/ownPrint';
+import { useLeftOut } from '../printing/printedAlready';
 import { braceNotes, domeOptions, gramsOf, HARD_TO_CLEAN, SMALL_KEPT, standsWords, tiltNotes, TOO_SMALL, tooSmallForOurs } from './holdWords';
 import type { WayUp } from '@charm-studio/mesh';
 import { GOAL_NAMES } from './goals';
@@ -207,7 +209,7 @@ function TiltChoice({ of, name, small }: { of: string; name: string; small: bool
 }
 
 export function PrintSection() {
-  const L = useLengths(), s = useModel(), { lay, now, busy, health, onPlate, wayProblem } = s, catalog = usePrinting((p) => p.catalog), printer = useSplitPrinter((p) => p.id);
+  const L = useLengths(), s = useModel(), { lay, now, busy, health, onPlate, wayProblem } = s, catalog = usePrinting((p) => p.catalog), printer = useSplitPrinter((p) => p.id), aside = useLeftOut(splitSubject(s.id));
   if (health && !health.ready) return null;
   const plate = plateOf(catalog, printer), ways = waysNow(s), list = ways ? now.parts.flatMap((p) => {
     const w = ways.parts[p.key];
@@ -221,7 +223,7 @@ export function PrintSection() {
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
   const ours = withOurs(lay.props), needy = list.filter((p) => p.stands?.lay && p.stands.what !== 'own' && (p.may || !needsOurs(p.stands))), wobbly = list.filter((p) => p.stands?.what === 'prop'), propsMade = list.filter((p) => p.own && !p.tilt && p.stands?.what !== 'own'), holds = (h: Pick<Steady, 'what'>, may: boolean): boolean => may || (!!lay.props && !needsOurs(h)), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
   return (
-    <Section kind="shape" icon={Layers} title="On the plate" id="model-print" one="save" defaultOpen={false} hint={lay.on ? 'Turned the best way up' : 'As they are'} help={helpLines(`Turning looks at every way ${now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.`, `The support is an estimate: it counts the space under surfaces that lean over more than ${splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.`)}>
+    <Section kind="shape" icon={Layers} title="On the plate" id="model-print" one="save" defaultOpen={false} hint={lay.on ? 'Turned the best way up' : laidThere(s) && !aside.stand ? 'Turned on Plates' : 'As they are'} help={helpLines(`Turning looks at every way ${now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.`, `The support is an estimate: it counts the space under surfaces that lean over more than ${splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.`)}>
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
       {lay.on && (
         <>
