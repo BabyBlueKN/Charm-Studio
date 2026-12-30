@@ -95,7 +95,7 @@ describe('closed while the last change is still being kept', () => {
   it('is not asked about when the model is deleted from the list', async () => {
     const w = await start();
     noRoom();
-    try { await cut(w, 0.5, () => w.model.closeModel(true)); } finally { room(); }
+    try { await cut(w, 0.5, () => w.model.closeDeleted()); } finally { room(); }
     expect([asked, model(w).phase]).toEqual([[], 'none']);
   });
 });

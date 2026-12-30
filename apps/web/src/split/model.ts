@@ -1135,14 +1135,16 @@ function giveUp(): void {
   if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();
 }
 let closing: Promise<void> | null = null;
-/** Closes the model in view, at once unless its last change is still being kept: when that fails, it is asked first. `gone`: it was deleted, so there is nothing to ask. */
-export async function closeModel(gone = false): Promise<void> {
-  if (!gone && beingKept()) return (closing ??= beenKept().then((same) => { if (same) closeNow(); }).finally(() => { closing = null; }));
-  closeNow(gone);
+/** Closes the model in view, at once unless its last change is still being kept: when that fails, it is asked first. */
+export async function closeModel(): Promise<void> {
+  if (beingKept()) return (closing ??= beenKept().then((same) => { if (same) closeNow(); }).finally(() => { closing = null; }));
+  closeNow();
 }
-function closeNow(gone = false): void {
-  if (gone || get().phase !== 'open' || mayLose()) giveUp();
+function closeNow(): void {
+  if (get().phase !== 'open' || mayLose()) giveUp();
 }
+/** Closes it because it is deleted from the list: there is nothing left to ask about. */
+export const closeDeleted = (): void => giveUp();
 /** Puts a design in view. The model stays open in its tab. */
 export const leaveModel = (): void => set({ inView: false });
 export const showModel = (): void => set({ inView: true });
