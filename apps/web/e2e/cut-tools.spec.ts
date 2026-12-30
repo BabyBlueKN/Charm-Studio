@@ -530,14 +530,14 @@ test('a part put right before it is cut: smaller and larger, the brush, what sta
 });
 
 test('stop a hand cut by button and Escape, then cut again', async ({ page }) => {
-  // Hold the first two worker replies so even a fast cut stays in flight until Stop.
+  // Hold what the cuts answer until both were stopped, so even a fast cut stays in flight. Not by counting workers: Stop may come before one has started.
   await page.addInitScript(() => {
-    let left = 2;
+    (window as unknown as { holdCuts: boolean }).holdCuts = true;
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
-        if (options?.name === 'hand-cut' && left-- > 0) this.addEventListener('message', (e) => {
-          if (e.data?.value?.parts) e.stopImmediatePropagation();
+        if (options?.name === 'hand-cut') this.addEventListener('message', (e) => {
+          if ((window as unknown as { holdCuts: boolean }).holdCuts && e.data?.value?.parts) e.stopImmediatePropagation();
         });
       }
     };
@@ -566,6 +566,7 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
   }
   await id(page, 'tool-join-pin').click();
   await checked(page);
+  await page.evaluate(() => { (window as unknown as { holdCuts: boolean }).holdCuts = false; });
   const start = Date.now();
   await id(page, 'tool-go').click();
   await expect(id(page, 'tool-name')).toBeVisible();
