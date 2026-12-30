@@ -70,7 +70,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
   const shown = plates.shown.plates, layered = kept && !stale ? shown.filter((p) => kept.plates.has(p.key)) : [], plate = layered.find((p) => p.key === key) ?? layered[0], layers = plate && kept!.plates.get(plate.key);
   const looks = layers ? looksOf(layers) : [], worst = looks[0];
   const canSlice = there === true && sliced.none === undefined, sizes = printer && [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ');
-  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: shown.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p.parts, plates.shown) })) }, { mostLines: PHONE_LINES }); };
+  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: shown.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p, plates.shown) })) }, { mostLines: PHONE_LINES }); };
   const said = new Set(issues.map((i) => i.message)), more = wrong.filter((i) => i.severity === 'error' && !said.has(i.message));
 
   const close = (): void => {

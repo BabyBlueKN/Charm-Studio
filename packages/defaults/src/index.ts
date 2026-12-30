@@ -2551,6 +2551,16 @@ export const ballDefaults = {
 } as const;
 
 /**
+ * What the sliced layers say against how things were drawn (apps/web/src/printing/lookDrawn.ts): starting values.
+ * - `touchMm`: two lines are one when their edges are at most this far apart. Measured in sliced files: a brim that touches has nothing between, the usual one 0.15 mm, one with the gap taken
+ *   away but the first layer drawn in 0.05 mm. `atMm`, `cellMm`: the drawn shapes are looked at there, on squares of this size.
+ * - A foot of at most `smallFootMm2` with a brim within `brimNearMm` of at least `brimRound` of its outline, that touches less than `brimOn` of that, may come off: on the plate where small parts did
+ *   (2026-12-27) 52 of 59 such feet had 1 to 10.4 mm². On one that printed fine (2026-12-28) the smallest had 19 mm². The limit lies between; which of the small ones came off is not known.
+ * - Our support counts where it ends at most `carriesMm` below its part; less than `meantLayers` of a layer between them as drawn is meant to touch. Places under `placeMm2` are not named.
+ *   Too low is `lowLayers` layers: two were only the crests of a lid, one line wide, on a test plate of 24 supports; three were the short stretches of thin walls that the slicer had left out.
+ */
+export const lookDrawnDefaults = { touchMm: 0.02, atMm: 0.1, cellMm: 0.2, smallFootMm2: 12, brimNearMm: 0.6, brimRound: 0.3, brimOn: 0.3, readMm: 0.2, intoMm: 0.3, carriesMm: 1, meantLayers: 0.5, placeMm2: 0.5, lowLayers: 3 } as const;
+/**
  * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
  * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files
  * (docs/design/PRINT_WORKSPACE.md) and NOT TESTED in print. Rather too few than too many: a list that cries wolf is not read.
