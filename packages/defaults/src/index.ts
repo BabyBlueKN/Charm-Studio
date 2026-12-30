@@ -1601,6 +1601,12 @@ export const textDefaults = {
   flatteningMm: 0.005,
   /** Growth per step when thickening thin strokes of text (mm per side; coarser than artwork, for speed on script fonts). */
   thickenStepMm: 0.1,
+  /** Capitals from this height stay readable when thin strokes grow, also where a few stay thin; smaller ones run together (mm). [Interp: looked at on screen, not printed] */
+  thickenReadableMm: 6,
+  /** A cookie with words that is wider than this is said to be large, with the way to more lines (mm). [Interp] */
+  largeCookieMm: 110,
+  /** Its longest line is then made this much shorter than the width alone asks for: more lines need a wider shape around them. */
+  largeCookieRoom: 0.9,
   /** Curved text: default arc radius (mm). */
   curveRadiusMm: 40,
   /** Hard limits for hostile input. */

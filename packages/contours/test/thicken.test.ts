@@ -169,6 +169,11 @@ describe('intelligent thickening', () => {
     expect(countHoles(r.regions)).toBe(0);
   });
 
+  it('a pin hole is filled also when the least gap was set to 0', () => {
+    const loop = difference([annulus(0, 0, 0.3, 0.5)], [rect(0, -0.05, 1, 0.05)]);
+    expect(countHoles(thicken(loop, { minFeatureWidthMm: 0.5, minGapMm: 0, stepMm: 0.05 }).regions)).toBe(0);
+  });
+
   it('reports when growth at the outer edge makes the design larger than drawn (review finding)', () => {
     const a = [rect(0, 0, 10, 0.4)]; // a 0.4 mm strip: its width is the design's outer dimension
     const r = thicken(a, opts);

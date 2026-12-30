@@ -3,7 +3,7 @@ import { commands, createProject, DocumentStore, type Project } from '@charm-stu
 import { stepOf, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useApp } from './app';
-import { designs } from './designs';
+import { designName, designs, entryWith } from './designs';
 import { newest, onScreenBefore } from './newest';
 import type { Saved } from './tabs';
 
@@ -106,4 +106,11 @@ it('a plate that was empty stays empty, and what is only in the snapshot is kept
   expect(await widths()).toEqual([10, 50]);
   expect(await onScreenBefore(null, row(link.id, at(0), { empty: true }))).toBeNull();
   expect(await onScreenBefore(null, null)).toBeNull();
+});
+it('finds a design of several names that was kept under the first of them', async () => {
+  const s = new DocumentStore(createProject()), art = [{ outer: [[0, 0], [20, 0], [20, 10], [0, 10]] as [number, number][], holes: [] }];
+  for (const name of ['Lily', 'Noah']) commands.addCookieSet(s, { name, artwork: { detail: art, silhouette: art, source: null } });
+  expect(designName(s.project)).not.toBe('Lily');
+  const { link } = await designs.keep(s.project, { name: 'Lily', about: '', picture: null }, null);
+  expect((await entryWith(s.project))?.id).toBe(link.id);
 });

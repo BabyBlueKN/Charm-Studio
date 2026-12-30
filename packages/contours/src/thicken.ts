@@ -73,6 +73,8 @@ export interface ThickenResult {
 
 /** Margin by which protected space retreats from a detail's own edge, so growth and edge overlap (no hairline slivers). */
 const SEAM = 0.001;
+/** A pocket under one printed line is filled whatever the least gap is: a wall is two lines wide (mm). */
+const LINE = contourDefaults.minFeatureWidthMm / 2;
 /**
  * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
  * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
@@ -335,7 +337,7 @@ function closesHole(r: Region[], f: Region): boolean {
  * The pockets that growth sealed off: new holes without room for full lines round them and `gap` between those.
  * A new hole with that room stays open. An O drawn as a loop with a small slit is closed by growth, and must not become a blot.
  */
-const sealedPockets = (r: Region[], a: Region[], gap: number, w: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -w - Math.max(gap, SEAM) / 2, FIND_TOL).length);
+const sealedPockets = (r: Region[], a: Region[], gap: number, w: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -w - Math.max(gap, LINE) / 2, FIND_TOL).length);
 
 /**
  * The lines round a new hole that stays open get the least width too: where growth closed a slit, the bridge over it
@@ -349,7 +351,7 @@ function firmHoles(r: Region[], a: Region[], w: number, gap: number, step: numbe
     const thin = (x: Region[]): boolean => touching(thinOf(intersection(x, wide), w, FIND_TOL), round, 1e-9).length > 0;
     if (!thin(r)) continue;
     let made: Region[] | null = null;
-    for (let d = step; d <= w && offset([h], -d - Math.max(gap, SEAM) / 2, FIND_TOL).length; d += step) {
+    for (let d = step; d <= w && offset([h], -d - Math.max(gap, LINE) / 2, FIND_TOL).length; d += step) {
       const grown = difference([h], offset([h], -d, FIND_TOL));
       if (within.length && totalArea(intersection(offset(grown, Math.max(gap, SEAM)), within)) > 1e-9) break;
       const next = union(r, offset(grown, 0.001));
