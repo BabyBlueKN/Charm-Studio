@@ -27,7 +27,7 @@ test.afterEach(async () => {
   await computer?.end();
   computer = null;
   rmSync(settings, { force: true });
-  rmSync(settings.replace(/\.json$/, '-over'), { recursive: true, force: true });
+  for (const of of ['over', 'asked', 'used']) rmSync(settings.replace(/\.json$/, `-${of}`), { recursive: true, force: true });
   expect(errors, 'console errors').toEqual([]);
 });
 const record = (more: object = {}): void => writeFileSync(settings, JSON.stringify({ ...computer!.settings, ...(asking && { run: asking }), ...more }));
@@ -169,7 +169,8 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   const request = await page.evaluate(() => (window as { copied?: string }).copied ?? '');
   expect(request).toMatch(/It may cost at most \$0\.4\d in all/);
   expect(request).not.toContain('$0.50');
-  expect(request).toContain(`--for ${asking}`);
+  // One yes is one computer: the request has a number that counts once.
+  expect(request).toMatch(new RegExp(`--for ${asking} --approval [a-z0-9]{12}\\.`));
   await look(page, 'needs');
   await rent({ workMs: 1000 });
   // As soon as the model is here it opens, and says that it did.

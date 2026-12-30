@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
 import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openShapes } from '../state/actions';
-import { openFiles } from './openFiles';
-import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
+import { openFiles, pictureFile } from './openFiles';
+import { useJoined } from '../state/joined';
+import { COMPANION_FILE, isPicture, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
 import type { Choice, Preview, Reply } from '../state/shape.worker';
@@ -16,7 +17,7 @@ import { geometryFor, usePrinting } from '../printing/printing';
 import { fitsHow } from '../split/plates';
 import { useLengths, type Lengths } from '../state/units';
 import { NumberField } from './NumberField';
-import { EDITOR_NAME } from '../state/uiMode';
+import { EDITOR_NAME, isJoined } from '../state/uiMode';
 
 /** The plate a new design starts with. */
 const usePlate = () => { const catalog = usePrinting((s) => s.catalog); return useMemo(() => geometryFor(createProject(), catalog), [catalog]); };
@@ -122,6 +123,8 @@ export function OpenShapes() {
     const stray = (e: DragEvent) => {
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return;
       e.preventDefault();
+      const file = e.dataTransfer.files[0]!;
+      if (isJoined() && isPicture(file)) return pictureFile(file);
       toast(`This file cannot be opened here. ${EDITOR_NAME} opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.`, 'warning');
     };
     window.addEventListener('open-shapes', pick);
@@ -145,12 +148,12 @@ export function OpenShapes() {
     repaired.current = fix;
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
-  const L = useLengths(), plate = usePlate();
+  const L = useLengths(), plate = usePlate(), joined = useJoined();
   // Something without a height, such as a flat sheet, goes by its longest side.
   const size = (preview?.size.map((v) => v * unit) ?? [0, 0, 0]) as Vec3, long = Math.max(...size), side = size[2] > 0 ? size[2] : long;
   const own = preview && preview.size.map((v) => v * (preview.unitMm ?? 1)) as Vec3;
   const ask = !!preview && !preview.fixed && (preview.unitMm === null || preview.guess || !fitsHow(own!, { name: '', ...plate }));
-  return <>{over && <p className="shape-drop" role="status" data-testid="drop-3d">Drop your 3D file here</p>}<dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
+  return <>{over && <p className="shape-drop" role="status" data-testid="drop-3d">{joined ? 'Drop your file here' : 'Drop your 3D file here'}</p>}<dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
     <h2 id="shape-title">Open 3D shapes</h2>
     {exact ? <ExactPreview {...exact.file} plate={plate} /> : !preview ? <p role="status">Reading shapes…</p> : <>
       <p data-testid="shape-size">{preview.count} {preview.count === 1 ? 'part' : 'parts'} · {L.size(size, 2)}</p>

@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -11,6 +11,7 @@ import { outsideNozzle } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type Joining, type Values } from './byColour';
+import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
@@ -19,6 +20,7 @@ import { leanRibFor, type LeanRib } from './leanRib';
 import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
 import { safetyOf, type Risk } from './safe';
+import { inAir, passesOf, type InAir } from './danger';
 import { clearArea, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
@@ -64,13 +66,21 @@ export interface FigureInput extends FigureWay {
   shape?: PieceShape;
   /** One after another, but without purge pieces. */
   noPiece?: boolean;
+  /** On a plate where the printer would hit a part in the order that was chosen (`print_turn`), the usual order counts, and `usualOrder` says so: the order was chosen on other plates. Without, there is no file. */
+  turnsWhereFree?: boolean;
+  /** Printed together: the parts that have this one of `filaments` beside others get plates of their own (W-70d). */
+  away?: number;
+  /** Each part is measured for how it stands, to be kept with the file; takes about half a second for a large one. */
+  measured?: boolean;
   /** As in `BambuExportInput`. */
   layoutOnly?: boolean;
   estimate?: boolean;
   /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
   needPost?: boolean;
 }
-export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[] });
+export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[]; /** The plates that go in the usual order after all, from 0: see `turnsWhereFree`. */ usualOrder?: number[]; /** Places by hand (`fill_range`) that reach over the top of their part. */ over?: OverTop[] });
+/** A place by hand on a part that is lower than that by now: it ends at the top, or, where it begins above that, is not there at all (`out`). */
+export interface OverTop { part: number; highMm: number; out: boolean }
 
 const fail = (message: string): FigureResult => ({ ok: false, issues: [{ severity: 'error', message }] });
 
@@ -205,6 +215,14 @@ function riskNow(p: FigurePart, has: Hold['has']): Risk | null {
   if (!known.has(key)) known.set(key, safetyOf(all, has, holdDefaults, safeDefaults));
   return known.get(key)!;
 }
+const airs = new WeakMap<object, Map<number, InAir>>();
+/** What of it starts in the air. Our own support counts, as it is a body in the file. */
+function airNow(p: FigurePart): InAir {
+  const all = printedWith({ ...p, foot: undefined }), key = all.reduce((n, m) => n + m.indices.length, 0), known = airs.get(p.positions) ?? new Map<number, InAir>();
+  airs.set(p.positions, known);
+  if (!known.has(key)) known.set(key, inAir(all, dangerDefaults));
+  return known.get(key)!;
+}
 function standOf(p: FigurePart): Hold {
   let known = stands.get(p.positions);
   if (!known) stands.set(p.positions, (known = holdOf([p], { brimMm: 0, foot: false }, holdDefaults)));
@@ -246,7 +264,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
   }
 }
 /** `even`: parts whose layers stay even. `crowded`: others that share a plate with the contact filament. */
-function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, contactOnly, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
+function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, contactOnly, purgeMm3, shape, noPiece, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   // A test piece prints as it was made.
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
@@ -354,7 +372,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const highOf = (of: readonly number[]): number => { const key = [...of].sort((a, b) => a - b).join(); if (!known.has(key)) known.set(key, layered(of.map((k) => one[k]!), (i) => tall[i]!).high); return known.get(key)!; };
     const groups = platemates(one.map((i, k) => ({ filament: items[k]!.filament, heightMm: items[k]!.heightMm, longMm: Math.max(...sizesOf(list[i]!.positions)), from: list[i]!.from })), arrange, arrangeDefaults);
     // What stays is told from the middle of the plate.
-    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : withoutClash(platesApart(items, groups, space, room, loaded, byColourDefaults, highOf));
+    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some((s) => s?.by) ? platesByHand(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : withoutClash(platesApart(items, groups, space, room, loaded, byColourDefaults, highOf));
     return r.plates ? { plates: r.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: one[m.part]! })))), ...(r.clashes.length && { clashes: r.clashes.map((c) => ({ ...c, parts: [one[c.parts[0]]!, one[c.parts[1]]!] as [number, number] })) }) } : { plates: null, large: r.large.map((k) => one[k]!) };
   };
   const tooLarge = (names: readonly string[]): FigureResult => fail(`${names.join(', ')} ${names.length === 1 ? 'does' : 'do'} not fit on the plate of the ${model.name}. Cut ${names.length === 1 ? 'it' : 'them'} smaller first.`);
@@ -362,7 +380,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const stood = posted ? withPosts : footed, planned = byColour ? colours(stood) : null;
     if (planned && !planned.plates) return tooLarge(planned.large.map((i) => parts[i]!.name));
     const spins = new Map(planned?.plates?.flat(2).map((m) => [m.part, m.spin]) ?? []), turned = stood.map((p, i) => spun(p, spins.get(i) ?? 0));
-    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), loads });
+    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(away && { away }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(unknownClearance(model.name));
@@ -378,6 +396,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const profiles = new Map(boxes.flatMap(({ id }, i) => { const s = shapedOf(i); return s ? [[id, endAt(s.profile, highOf(id))] as const] : []; }));
     // Helper shapes with a filling of their own, where a part is weak. They go with their part, also into the object of its colour.
     const dense = turned.map((p, i) => densely(stood[i]!, way.own, spins.get(i) ?? 0, p)), full = boxes.map(({ id }) => Number.parseFloat(String([plan.objects.find((o) => o.id === id)?.settings.sparse_infill_density ?? plan.globalSettings.sparse_infill_density ?? plan.process.settings.sparse_infill_density ?? 15].flat()[0])));
+    const over = turned.flatMap((p, i): OverTop[] => { const r = fillRange(stood[i]!.own?.fill_range); if (!r) return []; const { lo, hi } = boundsOf([p]), highMm = hi[2]! - lo[2]!; return r.to > highMm + 0.01 ? [{ part: i, highMm, out: !dense[i]!.some((d) => 'own' in d) }] : []; });
     dense.forEach((list, i) => {
       const { id } = boxes[i]!, p = turned[i]!, by = [0, 1, 2].map((k) => meshes.get(id)!.positions[k]! - p.positions[k]!), made = list.flatMap(({ lo, hi, mm3, percent }): PartInput[] => {
         const m = prismIn(p, { lo, hi });
@@ -394,11 +413,11 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       plateOf.set(other, plateOf.get(id)!);
       nameOf.set(other, { name: supportName(i), filament: p.filament });
     });
-    const places = layoutOnly && placesOf(turned, around, laid, geometry).map((p, i) => ({ ...p, ...(spins.get(i) && { spin: spins.get(i)! }) }));
+    const places = layoutOnly && placesOf(turned, around, laid, geometry).map((p, i) => ({ ...p, ...(spins.get(i) && { spin: spins.get(i)! }), ...(spins.has(i) && { mid: ([0, 1] as const).map((k) => (around[i]!.min[k]! + around[i]!.max[k]!) / 2 + p.by[k]!) as [number, number] }) }));
     // All parts of a filament on a plate become one object, each a volume of it with its name.
     const at = new Map(boxes.map((b, i) => [b.id, i])), turnOf = (ids: readonly string[]): number | null => { const all = ids.flatMap((id) => Number(parts[at.get(id)!]!.own?.print_turn) || []); return all.length ? Math.min(...all) : null; };
     /** Those of a plate in the order that was chosen, where they are printed one after another. */
-    const inOrder = <T,>(list: readonly T[], of: (one: T) => readonly string[]): readonly T[] => (list.some((o) => turnOf(of(o)) !== null) ? plates.flatMap((_, k) => { const here = list.filter((o) => plateOf.get(of(o)[0]!) === k); return laid.turns.has(k) ? byTurns(here, (o) => turnOf(of(o))) : here; }) : list);
+    const inOrder = <T,>(list: readonly T[], of: (one: T) => readonly string[], not: ReadonlySet<number>): readonly T[] => (list.some((o) => turnOf(of(o)) !== null) ? plates.flatMap((_, k) => { const here = list.filter((o) => plateOf.get(of(o)[0]!) === k); return laid.turns.has(k) && !not.has(k) ? byTurns(here, (o) => turnOf(of(o))) : here; }) : list);
     const groups = laid.joined ?? [];
     const layering = new Map(boxes.flatMap(({ id }, i) => (profiles.has(id) ? [[i, profiles.get(id)!] as const] : [])));
     for (const group of groups) {
@@ -418,8 +437,16 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     };
     const placed = new Map(groups.map((g) => [g, stand(g)]));
     const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
-    const joined = inOrder(sorted, (g) => g), sequence = inOrder(order, (id) => [id]);
-    const standing = joined.length ? joined.map((g) => placed.get(g)!) : sequence.filter((id) => turns.has(plateOf.get(id)!)).map((id) => stand([id]));
+    const usual = new Set<number>(), inTurns = () => {
+      const joined = inOrder(sorted, (g) => g, usual), sequence = inOrder(order, (id) => [id], usual);
+      return { joined, sequence, standing: joined.length ? joined.map((g) => placed.get(g)!) : sequence.filter((id) => turns.has(plateOf.get(id)!)).map((id) => stand([id])) };
+    };
+    let asked = inTurns();
+    if (turnsWhereFree) {
+      for (const k of plates.keys()) { const here = asked.standing.filter((o) => o.plate === k); if (here.some((o) => turnOf(o.parts.map((i) => boxes[i]!.id)) !== null) && turnClashes(here, room).length) usual.add(k); }
+      if (usual.size) asked = inTurns();
+    }
+    const { joined, sequence, standing } = asked;
     const volumeNames = new Map<string, string>(), mainOf = new Map(parts.map((_, i) => [boxes[i]!.id, main[i]!.map(numberOf)])), changed = new Map<string, Pick<(typeof plan.objects)[number], 'settings' | 'partSettings'>>();
     // A look at the plates shows what is wrong with an order; a file with it is not made.
     if (!layoutOnly) for (const [k] of plates.entries()) {
@@ -445,7 +472,13 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan: objectPlan, geometry, plateOf, ...(volumeNames.size && { volumeNames }), meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), ...(note && { note }), chooseOutside: true, ...(contactOnly ? { outsideContactOnly: true } : { mainOnly: mainOf }),
     });
-    return result.ok ? { ...result, ...(crowded.length > 0 && { crowded }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), hasOf(p), holdDefaults, p.support !== false && !p.with)), ...(laid.parted && { parted: true as const }), ...(places && { places, risks: footed.map((p) => riskNow(p, hasOf(p))), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => (given[i]!.noSlicer ? { ...o.said, alone: true as const } : o.said)), tiny: given.map(tinyOf), ...(parts.some((p) => wantsShape(p, way.own)) && { even: parts.flatMap((p, i) => (wantsShape(p, way.own) && !shapedOf(i) ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    if (!result.ok) return result;
+    const holds = footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), hasOf(p), holdDefaults, p.support !== false && !p.with)), risks = places ? footed.map((p) => riskNow(p, hasOf(p))) : null;
+    // On a plate that is printed one after another, only the parts of one object go up together.
+    const passes = passesOf(boxes.map(({ id }, i) => ({ group: `${plateOf.get(id)} ${turns.has(plateOf.get(id)!) ? joined.findIndex((g) => g.includes(id)) + 1 || id : ''}`, heightMm: holds[i]!.heightMm, layers: layersOf(i) })));
+    // Each cause by its part, as they were given.
+    const partOf = (object: number): number => at.get((ids[object] ?? '').replace(/-support$/, '')) ?? -1;
+    return { ...result, ...(result.estimate && { estimate: result.estimate.map((e) => ({ ...e, causes: e.causes.map((c) => ({ ...c, object: partOf(c.object) })) })) }), ...(crowded.length > 0 && { crowded }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(usual.size && { usualOrder: [...usual] }), ...(over.length && { over }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds, ...((measured || risks) && { stands: holds.map((h, i) => (!measured && h.need === 'ok' && !risks?.[i] ? null : { ...airNow(footed[i]!), lever: h.lever, passes: passes[i]! })) }), ...(laid.parted && { parted: true as const }), ...(places && { places, risks: risks!, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => (given[i]!.noSlicer ? { ...o.said, alone: true as const } : o.said)), tiny: given.map(tinyOf), ...(parts.some((p) => wantsShape(p, way.own)) && { even: parts.flatMap((p, i) => (wantsShape(p, way.own) && !shapedOf(i) ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) };
   };
   const saved = (posted: boolean): FigureResult & { crowded?: number[] } => {
     const together = build(!!apart && !inTurn, posted);

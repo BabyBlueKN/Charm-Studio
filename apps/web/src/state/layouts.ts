@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { parsePrefs, setPrefs, useWorkspace, type WorkspacePrefs } from './workspace';
 
-export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap' | 'units' | 'flatView' | 'cubeCorner' | 'cookieOnHover' | 'rulers' | 'clips'>;
+export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap' | 'units' | 'flatView' | 'cubeCorner' | 'cookieOnHover' | 'rulers' | 'joined' | 'clips'>;
 export interface SavedLayout { name: string; arrangement: Arrangement }
 
 export const LAYOUTS_STORAGE_KEY = 'charm-studio:layouts';

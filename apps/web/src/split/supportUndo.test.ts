@@ -92,6 +92,30 @@ it('small necks instead of touching are kept with the model, one step to undo, a
   useModel.setState({ phase: 'open', lay: { on: true, stay: [] } });
   expect(useInks.getState().touch).toBe(true);
 });
+it('ours instead of the support of Bambu Studio is one step, and Undo gives that support back too', async () => {
+  await start({ props: false, tilt: {} });
+  const both = () => [useInks.getState().noSupport, now().lay.props, now().past.length];
+  withoutOurs(false);
+  expect(both()).toEqual([false, false, 1]);
+  // As SplitPrint does for "Ours".
+  chooseHold({ on: true, props: 'large', slicer: false, tilt: {} });
+  setInks({ noSupport: true });
+  expect(both()).toEqual([true, 'large', 2]);
+  undoModel();
+  expect(both()).toEqual([false, false, 1]);
+  redoModel();
+  expect(both()).toEqual([true, 'large', 2]);
+  undoModel();
+  // None: a step too.
+  withoutOurs(true);
+  expect(both()).toEqual([true, false, 2]);
+  undoModel();
+  undoModel();
+  expect(both()).toEqual([true, false, 0]);
+  // Never saved: opened again, Bambu Studio makes none.
+  setInks({ noSupport: false });
+  expect(layKept(now().lay)).not.toHaveProperty('slicer');
+});
 it('ours is told by the design alone, and support of the slicer is never on by itself', () => {
   const lay = { on: true, stay: [] };
   expect(useInks.getInitialState().noSupport).toBe(true);

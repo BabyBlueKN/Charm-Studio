@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
@@ -1039,7 +1039,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await start(page, theme);
     await open(page, 'balls.obj', Buffer.from(ballsObj()));
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     // Between the balls the colours of the points run into each other: those few are left out.
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
@@ -1113,7 +1113,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await toSplit(page);
     await page.getByRole('button', { name: /balls/ }).first().click();
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     // The kind of filament is kept with the design; any kind again.
     await expect(page.getByTestId('inks-finish')).toHaveValue(product.includes('Matte') ? 'Silk' : 'Matte');
     await page.getByTestId('inks-finish').selectOption('');
@@ -1967,7 +1967,7 @@ test('a split by colour is reviewed before it is made: a colour left on the body
 });
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`See inside: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
+  test(`See through: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
@@ -1982,7 +1982,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const button = page.getByTestId('see-inside');
     // Off to begin with, also with one part, and in plain words.
     await expect(button).toHaveAttribute('aria-pressed', 'false');
-    await expect(button).toHaveAccessibleName('See inside');
+    await expect(button).toHaveAccessibleName('See through');
     if (dev) expect(await seeing()).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
 
     // A planned straight cut: its two places are drawn over the faded model.
@@ -2011,7 +2011,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }
     await page.getByTestId('apart').fill('40');
     await page.waitForTimeout(300);
-    // All three controls of the bar (Together–Apart, See inside, Colour by part) fit inside the view, also at 1024 px.
+    // All three controls of the bar (Together–Apart, See through, Colour by part) fit inside the view, also at 1024 px.
     await expect(page.locator('.model-bar .btn')).toHaveCount(2);
     const [bar, view] = [(await page.locator('.model-bar').boundingBox())!, (await page.getByTestId('parts-view').boundingBox())!];
     expect(bar.x).toBeGreaterThanOrEqual(view.x);
@@ -2326,7 +2326,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.getByTestId('undo').click();
   await expect(list).toHaveCount(3);
 
-  // From the back: with See inside a dot is seen through the ball, and a click there takes hold of it.
+  // From the back: with See through a dot is seen through the ball, and a click there takes hold of it.
   await dot(1).click();
   await canvas.focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press('ArrowLeft');
@@ -2550,7 +2550,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
   await side(page, 'save', 'model-filaments');
-  await page.getByTestId('inks-start').click();
+  await checkColours(page);
   await page.getByTestId('project-printer').selectOption('N2S');
   // One colour for each part needs no choice.
   await expect(page.getByTestId('project-order')).toHaveCount(0);
@@ -2581,7 +2581,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.reload();
   await page.getByRole('button', { name: /balls/ }).first().click();
   await side(page, 'save', 'model-filaments');
-  await page.getByTestId('inks-start').click();
+  await checkColours(page);
   await page.getByTestId('project-colours').selectOption('painted');
   await expect(page.getByTestId('project-purge')).toHaveValue('small');
 });

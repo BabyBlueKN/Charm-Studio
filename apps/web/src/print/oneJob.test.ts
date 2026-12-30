@@ -19,6 +19,10 @@ it('leaves out what is printed already, and the loose pegs unless they are asked
   expect(wayOf(job({ keys: ['b', 'gone'], pegs: true }), '7', ['a', 'b', 'c'])).toMatchObject({ byColour: true, plain: true, skip: [1, 3] });
   expect(wayOf(job({ keys: [], pegs: false }), '7', ['a', 'b', 'c'])).not.toHaveProperty('skip');
 });
+it('takes along where parts stay, the loose pegs after the parts', () => {
+  const job = { catalog: {}, printerId: 'N2S', filaments: [], byColour: true, stays: { b: { plate: 1, by: 'plate' }, 'loose pegs': { plate: 0 } } } as unknown as PrintJob;
+  expect(wayOf(job, '7', ['a', 'b']).stays).toEqual([undefined, { plate: 1, by: 'plate' }, { plate: 0 }]);
+});
 it('names the parts of a share by their place among all parts', () => {
   const shape = { positions: new Float32Array([0, 0, 2]), normals: new Float32Array(3), indices: new Uint32Array(0), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
   const look = { ok: true, issues: [], plates: [[1]], parts: [{ name: 'B', plate: 0, by: [1, 2, 0], shape, tint: '#ffffff' }], blocks: [], posts: [], feet: [], holds: [], cradles: [], tiny: [], given: [1] } as unknown as FigureLook & { ok: true };
