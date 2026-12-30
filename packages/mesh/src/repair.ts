@@ -10,6 +10,7 @@ import { carried, type CarrySizes } from './carry';
 import { closeOver, onePlace, type RebuildSizes } from './rebuild';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
+import { PointTree } from './nearPoint';
 import { toTriangle, TriTree } from './tree';
 import { likeOf, madeLike, MeshError, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
@@ -847,6 +848,7 @@ class Patch {
       old.push({ s, at });
     });
     if (!old.length) return made.map(() => 0);
+    let all: PointTree | null = null;
     return made.map((f) => {
       const at = [0, 1, 2].map((k) => (this.p[3 * f[0] + k]! + this.p[3 * f[1] + k]! + this.p[3 * f[2] + k]!) / 3), home = at.map((v) => Math.floor(v / cell));
       let best = -1, least = Infinity;
@@ -856,7 +858,7 @@ class Patch {
       };
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) grid.get([home[0]! + a, home[1]! + b, home[2]! + c].join())?.forEach(look);
       // Under a bump that went there is nothing near: then all of them.
-      if (least > cell) old.forEach((_, i) => look(i));
+      if (least > cell) best = (all ??= new PointTree(old.map((o) => o.at))).nearest(at, [best, least]);
       return old[best]!.s;
     });
   }

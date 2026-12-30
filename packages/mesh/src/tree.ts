@@ -14,13 +14,14 @@ export class TriTree {
   ) {
     const count = idx.length / 3;
     const box = new Float32Array(count * 6);
+    // The middles lie in the order of the slots and move with them, so that a pass over a node reads one stretch of memory.
     const mid = new Float32Array(count * 3);
     const order = (this.order = new Uint32Array(count));
     for (let t = 0; t < count; t++) {
       order[t] = t;
-      const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!;
+      const i = 3 * idx[3 * t]!, j = 3 * idx[3 * t + 1]!, l = 3 * idx[3 * t + 2]!;
       for (let k = 0; k < 3; k++) {
-        const p = pos[a + k]!, q = pos[b + k]!, r = pos[c + k]!;
+        const p = pos[i + k]!, q = pos[j + k]!, r = pos[l + k]!;
         const lo = Math.min(p, q, r), hi = Math.max(p, q, r);
         box[6 * t + k] = lo;
         box[6 * t + 3 + k] = hi;
@@ -31,45 +32,62 @@ export class TriTree {
     const bounds = new Float32Array(max * 6);
     const a = new Int32Array(max), n = new Int32Array(max);
     let nodes = 1;
+    // Node, first slot, end.
     const work: number[] = [0, 0, count];
     while (work.length) {
       const end = work.pop()!, start = work.pop()!, node = work.pop()!;
-      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-      let u0 = Infinity, v0 = Infinity, w0 = Infinity, u1 = -Infinity, v1 = -Infinity, w1 = -Infinity;
-      // Written out for each axis: a large model has a quarter of a million of these.
-      for (let i = start; i < end; i++) {
-        const t = 3 * order[i]!, o = 2 * t, u = mid[t]!, v = mid[t + 1]!, w = mid[t + 2]!;
-        x0 = Math.min(x0, box[o]!); y0 = Math.min(y0, box[o + 1]!); z0 = Math.min(z0, box[o + 2]!);
-        x1 = Math.max(x1, box[o + 3]!); y1 = Math.max(y1, box[o + 4]!); z1 = Math.max(z1, box[o + 5]!);
-        u0 = Math.min(u0, u); v0 = Math.min(v0, v); w0 = Math.min(w0, w);
-        u1 = Math.max(u1, u); v1 = Math.max(v1, v); w1 = Math.max(w1, w);
-      }
-      const o = 6 * node;
-      bounds[o] = x0; bounds[o + 1] = y0; bounds[o + 2] = z0;
-      bounds[o + 3] = x1; bounds[o + 4] = y1; bounds[o + 5] = z1;
       if (end - start <= LEAF) {
         a[node] = start;
         n[node] = end - start;
         continue;
       }
-      let axis = 0, from = u0, to = u1;
-      if (v1 - v0 > to - from) { axis = 1; from = v0; to = v1; }
-      if (w1 - w0 > to - from) { axis = 2; from = w0; to = w1; }
-      const cut = (from + to) / 2;
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = 3 * start, e = 3 * end; i < e; i += 3) {
+        const x = mid[i]!, y = mid[i + 1]!, z = mid[i + 2]!;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      let axis = 0, wide = x1 - x0, cut = (x0 + x1) / 2;
+      if (y1 - y0 > wide) [axis, wide, cut] = [1, y1 - y0, (y0 + y1) / 2];
+      if (z1 - z0 > wide) [axis, cut] = [2, (z0 + z1) / 2];
       let i = start, j = end;
       while (i < j) {
-        if (mid[3 * order[i]! + axis]! < cut) i++;
+        if (mid[3 * i + axis]! < cut) i++;
         else {
           j--;
           const s = order[i]!;
           order[i] = order[j]!;
           order[j] = s;
+          for (let k = 0; k < 3; k++) {
+            const m = mid[3 * i + k]!;
+            mid[3 * i + k] = mid[3 * j + k]!;
+            mid[3 * j + k] = m;
+          }
         }
       }
       if (i === start || i === end) i = (start + end) >> 1; // all centres equal
       a[node] = nodes;
       work.push(nodes, start, i, nodes + 1, i, end);
       nodes += 2;
+    }
+    // From the leaves up: the halves of a node come after it.
+    for (let node = nodes - 1; node >= 0; node--) for (let k = 0; k < 3; k++) {
+      let lo = Infinity, hi = -Infinity;
+      if (n[node] || !count) for (let i = a[node]!, e = i + n[node]!; i < e; i++) {
+        lo = Math.min(lo, box[6 * order[i]! + k]!);
+        hi = Math.max(hi, box[6 * order[i]! + 3 + k]!);
+      }
+      else {
+        const l = 6 * a[node]! + k;
+        lo = Math.min(bounds[l]!, bounds[l + 6]!);
+        hi = Math.max(bounds[l + 3]!, bounds[l + 9]!);
+      }
+      bounds[6 * node + k] = lo;
+      bounds[6 * node + 3 + k] = hi;
     }
     this.bounds = bounds.slice(0, nodes * 6);
     this.a = a.slice(0, nodes);

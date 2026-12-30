@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, inRegion, jointPicks, loadEngine, madeLike, packChoice, regionsAt, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, inRegion, jointPicks, loadEngine, madeLike, packChoice, regionsAt, regionTree, shownGroups, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -339,4 +339,19 @@ it('keeps the body the largest when a colour goes with another to stay within th
   for (const a of area.slice(1)) expect(a).toBeLessThanOrEqual(area[0]!);
   // Red is as it was painted: nothing of the magenta band is in it.
   expect(area[groups.findIndex((g) => g.rgb[0] === RED[0] && g.rgb[2] === RED[2])]!).toBeLessThan(1600);
+});
+
+it('shows each colour on the triangles its choice reads back as, on a part as opened, one that was cut and one with repaired places', () => {
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6), look = (x: number, y: number, z: number): number[] => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : z > 10 ? RED : z < -10 ? GREEN : BLUE);
+  const opened = painted(96, look), cut = painted(96, look, (x, y, z) => y < 0 && x > 8 && Math.abs(z - 6) < 0.5), kinds: number[] = [];
+  const mended = { ...cut.mesh, source: cut.mesh.source.map((s, t) => (s >= 0 && cut.at(t)[1] > 5 ? madeLike(s) : s)) };
+  for (const [mesh, rgb] of [[opened.mesh, opened.rgb], [cut.mesh, cut.rgb], [mended, cut.rgb]] as const) for (const sizes of [undefined, SIZES]) {
+    const { groups, masks } = shownGroups(mesh, rgb, 6, 2, 0.4, sizes);
+    expect(masks).toHaveLength(groups.length);
+    groups.forEach((g, i) => expect(masks[i]).toEqual(unpackChoice(mesh, g.object)));
+    expect(colourGroups(mesh, rgb, 6, 2, 0.4, sizes)).toEqual(groups);
+    kinds.push(groups.length);
+  }
+  // Three colours and the eye, or the eye in its two colours.
+  expect(kinds).toEqual([5, 4, 5, 4, 5, 4]);
 });
