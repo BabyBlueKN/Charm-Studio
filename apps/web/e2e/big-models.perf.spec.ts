@@ -22,20 +22,23 @@ test.skip(!process.env.CHARM_BIG, 'Only with CHARM_BIG=0.3,1,2: it takes minutes
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 }, trace: 'off' });
 
 interface Watch { start: number; seen: number; free: number; calls: { path: string; at: number; ms: number }[]; stuck: { at: number; ms: number }[]; turn(ms: number): Promise<{ fps: number; worst: number }> }
-type W = { __watch: Watch; __charmStudio: { splitter: { held(): { parts: number } | null }; cutTool: { getState(): { hover: unknown } } } };
+type W = { __watch: Watch; __charmStudio: { splitter: { held(): { parts: number } | null }; cutTool: { getState(): { hover: unknown; working: string | null; points: unknown[] } } } };
 
 async function watch(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as W, open = new Map<string, { path: string; at: number }>(), me: Watch = (w.__watch = {
       start: 0, seen: 0, free: 0, calls: [], stuck: [],
-      /** Turns the model a little with every picture for so long: how many pictures there are in a second, and the longest wait for one. */
+      /** Turns the model a little with every picture for so long, and back again: how many pictures there are in a second, and the longest wait for one. */
       async turn(ms) {
         const { viewOfModel } = await import(/* @vite-ignore */ '/src/split/model.ts' as string) as typeof import('../src/split/model'), gaps: number[] = [];
+        let turned = 0;
         await new Promise<void>((done) => {
           let last = 0;
-          const first = performance.now(), step = (now: number): void => { if (last) gaps.push(now - last); last = now; viewOfModel.view?.orbitBy(6, 0); if (performance.now() - first < ms) requestAnimationFrame(step); else done(); };
+          const first = performance.now(), step = (now: number): void => { if (last) gaps.push(now - last); last = now; viewOfModel.view?.orbitBy(6, 0); turned += 6; if (performance.now() - first < ms) requestAnimationFrame(step); else done(); };
           requestAnimationFrame(step);
         });
+        // How far it went depends on the load, and from some sides the click would land beside the model.
+        viewOfModel.view?.orbitBy(-turned, 0);
         return { fps: (1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0), worst: Math.max(...gaps) };
       },
     });
@@ -115,6 +118,7 @@ for (const [name, path] of FILES.length ? FILES.map((f, i) => [`file ${i + 1}`, 
   const box = (await page.getByTestId('parts-view').boundingBox())!;
   await page.waitForTimeout(300);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.38);
+  await expect.poll(() => page.evaluate(() => { const t = (window as unknown as W).__charmStudio.cutTool.getState(); return !!t.working || t.points.length > 0; }), { message: 'the click met the model', timeout: 20_000 }).toBe(true);
   const answer = page.locator('[data-testid="tool-chosen"], [data-testid="tool-problem"]').filter({ hasNotText: 'Nothing is chosen' }).filter({ hasText: /\w/ }).first();
   await expect(answer).toBeVisible({ timeout: LONG });
   const found = await page.evaluate(() => performance.now()), said = await answer.innerText(), clicked = await memory(page), percent = busy();
