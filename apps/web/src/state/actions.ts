@@ -10,11 +10,11 @@ import {
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
+  checkLength,
   MAX_PROJECT_CHARS,
   primitiveDefs,
   profileSize,
   rootOf,
-  serializeProject,
   topLevelSelection,
   transformToMatrix,
   worldMatrix,
@@ -37,10 +37,12 @@ import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
+import { isLong } from '@charm-studio/persistence';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import { designName, keepBeforeLeaving, openedDesign, readDesign } from './designs';
+import { designName, keepBeforeLeaving, openedDesign, readDesign, tellOlder } from './designs';
+import { textOf } from './longTexts';
 import { keepLeftovers, newest, type Opened } from './newest';
 import { clearWhenKept, fileOfTab, linkFile, loadEmpty, notSavedInTab, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, sameFile, savedInTab, saveTabs, showDesign, useTabs, whoseFile, withOwnId } from './tabs';
 import { isJoined, useUiMode } from './uiMode';
@@ -595,6 +597,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
     for (const id of ids) {
       const d = await readDesign(id);
       if (!d) throw new Error('One of these designs is not here any more.');
+      if (d.older) tellOlder(id, d.older);
       list.push(d.project);
     }
     const all = joinDesigns(list, `${list.length} designs together`);
@@ -689,8 +692,11 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
     return null;
   };
   try {
-    // Before a file is chosen or touched: a design that could not be opened again is not saved.
-    let text = serializeProject(p);
+    // Before a file is chosen, which empties it: a design that could not be opened again is not saved. A large one is written while the person chooses.
+    checkLength(p);
+    let text = textOf(p);
+    text.catch(() => undefined);
+    if (!isLong(p)) await text;
     let handle = own;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
@@ -704,8 +710,9 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
     // Asked for the place first: a browser opens that window only right after the click. Then words that were just typed are drawn.
     await wordsSettled();
     if (docStore.loadEpoch === epoch) {
-      ({ p, revision } = toSave());
-      text = serializeProject(p);
+      const now = toSave();
+      revision = now.revision;
+      if (now.p !== p) { p = now.p; text = textOf(p); text.catch(() => undefined); }
     }
     if (handle) {
       if (theirs && !confirm(`“${handle.name}” is the file of “${theirs.name}”, which is open in another tab. Save “${designName(p)}” over it?`)) {
@@ -713,14 +720,16 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
         if (lost) toast(`Nothing was saved. ${lost}`, 'error', 15_000); else toast('Nothing was saved. Save again and choose another name.', 'info', 7000);
         return;
       }
-      const w = await handle.createWritable();
-      await w.write(new Blob([text], { type: 'application/json' }));
+      // Whole before the file is touched.
+      const whole = await text, w = await handle.createWritable();
+      await w.write(new Blob([whole], { type: 'application/json' }));
       await w.close();
       // The next save of the other design must not take it back.
       theirs?.letGo();
       chosen = null;
     } else {
-      downloadBytes(new TextEncoder().encode(text), name, 'application/json');
+      const whole = await text;
+      downloadBytes(typeof whole === 'string' ? new TextEncoder().encode(whole) : new Uint8Array(await whole.arrayBuffer()), name, 'application/json');
     }
     const savedAs = handle?.name ?? name;
     if (docStore.loadEpoch !== epoch) {
@@ -822,6 +831,7 @@ export async function openDesign(id: string): Promise<void> {
     roomForDesign();
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    if (d.older) tellOlder(id, d.older);
     // The row of tabs was written before this one had its entry.
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
