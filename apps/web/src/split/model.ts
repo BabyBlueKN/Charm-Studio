@@ -33,7 +33,7 @@ import { PEGS } from '../printing/handPlaces';
 import { splitSubject } from '../printing/ownPrint';
 import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedChoices, onChoices, type PrintChoices } from '../printing/splitPrint';
 import { toast } from '../state/app';
-import { outstanding } from '../state/outstanding';
+import { flushes, outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
 import { flatBetween, FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -562,6 +562,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   const open = get();
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
+    keepPlan();
     if (!mayLose()) return;
     before = { desk: desk!, session, state: open, source, opening, resizeFile, good: goodOf(session) };
   } else {
@@ -638,7 +639,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         together(r.cuts.slice(0, i + 1));
         const after = r.cuts.length - i - 1;
         held = { session: me, at: i, made: step.made };
-        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}${too}` });
+        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut removes it.' : `The ${after} cuts after it are kept for now; making a new cut removes them.`}${too}` });
         placeSoon();
         return layLater();
       }
@@ -1189,6 +1190,7 @@ function giveUp(): void {
   if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();
 }
 export function closeModel(): void {
+  if (get().phase === 'open') keepPlan();
   if (get().phase !== 'open' || mayLose()) giveUp();
 }
 /** Puts a design in view. The model stays open in its tab. */
@@ -3481,7 +3483,7 @@ export async function wakeSplit(id: string): Promise<boolean> {
     if (me !== session) return false;
     remaking = me;
     const mark = way.indexOf(first), { cuts: _, ...bare } = first;
-    set({ ...IDLE, busy: `Making “${k.name}” again…`, stoppable: true, now: { ...bare, cuts: first.cuts }, past: way.slice(0, mark), future: [], names: r.names, pegs: { layout: 1, on: false, gapMm: s.pegs.gapMm, ...r.pegs }, hollow: r.hollow ?? {}, locks: r.locks ?? {}, tidyColours: r.clean ?? { on: false, one: [] }, lay: r.lay ?? { on: false, stay: [] }, hidden: [], joined: null, ways: null, holds: null, tried: null, selected: null });
+    set({ ...IDLE, busy: `Making “${k.name}” again…`, stoppable: true, now: { ...bare, cuts: first.cuts }, past: way.slice(0, mark), future: [], names: r.names, paint: tidyPaint({ ...s.paint, hand: r.paint?.hand }), pegs: { layout: 1, on: false, gapMm: s.pegs.gapMm, ...r.pegs }, hollow: r.hollow ?? {}, locks: r.locks ?? {}, tidyColours: r.clean ?? { on: false, one: [] }, lay: r.lay ?? { on: false, stay: [] }, hidden: [], joined: null, ways: null, holds: null, tried: null, selected: null });
     waking = true;
     for (const [i, step] of r.cuts.entries()) {
       if (i < first.cuts.length) continue;
@@ -4227,9 +4229,9 @@ function step(from: 'past' | 'future', anyway = false): void {
     const gone = s.now.parts.map((p) => p.key).filter((k) => ![to, ...past].some((f) => f.parts.some((p) => p.key === k)));
     ask((a) => a.forget(gone)).catch(() => undefined);
   } else (from === 'past' ? future : past).push(whole || tidy ? { ...s.now, of: s.now, ...(whole && { pegs: { there: s.pegs, here: whole } }), ...(tidy && { colours: { there: s.tidyColours, here: tidy } }) } : s.now);
-  // The rest of a plan goes and comes with the part of it that is there: alone, that would be stored as half a plan.
+  // What waits behind a cut goes and comes with it: the rest of a plan, which alone would be stored as half a plan, and cuts that wait as it came out otherwise.
   const other = from === 'past' ? future : past, left = other.at(-1);
-  if (s.rest[0]?.withLast && left && !s.staged) other[other.length - 1] = { ...left, rest: s.rest };
+  if (s.rest.length && left && !s.staged) other[other.length - 1] = { ...left, rest: s.rest };
   asked++;
   // Back before the cut of a plan: the plan is there again, with all that was grouped, named and drawn in it, and with what was made smooth for it.
   const planned = from === 'past' && !anyway ? planBefore(s.now, to) : null, cutThen = from === 'future' && s.plan ? cutsOf.get(to.parts) : undefined;
@@ -4737,12 +4739,21 @@ async function planBack(saved: SavedPlan): Promise<void> {
 }
 /** A change of the plan is kept soon after, not each letter of a name. */
 let planKept = 0;
+/** Whose plan was changed and is not kept yet: the page may close, or the model make way for another, before the time is over. */
+let planLate: number | null = null;
+function keepPlan(): void {
+  clearTimeout(planKept);
+  if (planLate !== session || get().phase !== 'open' || remaking === session) planLate = null;
+  else if (!get().busy) { planLate = null; keep(); }
+}
+flushes.push(keepPlan);
+outstanding.push(() => planLate === session && get().phase === 'open' && changed(get(), session, goodOf(session)));
 useModel.subscribe((s, was) => {
   const a = s.plan, b = was.plan;
   if (s.phase !== 'open' || !s.id || s.id !== was.id || a === b || a?.cut || b?.cut || (a && b && a.items === b.items && a.gaps === b.gaps && a.plug === b.plug && a.part === b.part)) return;
   clearTimeout(planKept);
-  const me = session;
-  const soon = (): void => { planKept = window.setTimeout(() => { if (me !== session || get().phase !== 'open' || remaking === me) return; if (get().busy) soon(); else keep(); }, splitterDefaults.planGroup.keepAfterMs); };
+  planLate = session;
+  const soon = (): void => { planKept = window.setTimeout(() => { keepPlan(); if (planLate !== null) soon(); }, splitterDefaults.planGroup.keepAfterMs); };
   soon();
 });
 

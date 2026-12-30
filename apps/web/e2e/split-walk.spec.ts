@@ -284,3 +284,29 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await id(page, 'walk-leave').click();
   await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
 });
+
+test('a name just given in the plan is not lost when the window is closed at once', async ({ page, context }) => {
+  await plan(page);
+  await id(page, 'plan-walk').click();
+  await settled(page);
+  await goTo(page, 'Hair');
+  const kept = () => page.evaluate(async () => { const { useModel, modelLibrary } = await import('/src/split/model.ts' as string), { id: which, keeping } = useModel.getState(); return keeping ? null : ((await modelLibrary.open(which)).recipe.plan?.items ?? []).map((i: { name: string }) => i.name); });
+  await expect.poll(kept).toContain('Hair');
+  await id(page, 'walk-name').fill('Long hair');
+  await id(page, 'walk-name').press('Enter');
+  const asked = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect.poll(kept).toContain('Long hair');
+  // Now it is kept, so the window closes without a question, and the name is there when the model is opened again.
+  const again = await context.newPage();
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => context.pages().length).toBe(1);
+  await again.goto('/');
+  await toSplit(again);
+  await id(again, 'kept-model').first().click();
+  await expect(id(again, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  await expect.poll(async () => (await items(again)).map((i: { name: string }) => i.name)).toContain('Long hair');
+});
