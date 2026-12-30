@@ -1557,7 +1557,7 @@ function wayFrom(mesh: Local, inside: (m: TriMesh, t: number) => boolean): Vec3 
  * without size goes: triangles with two corners at one place, and pairs of triangles that lie back to back on the same three points.
  * `caps`: triangles without size along a seam go too, where the part is not closed otherwise (`uncapped`; cleanup 2).
  */
-function stitch(mesh: Local, caps: boolean): Local {
+export function stitch(mesh: Local, caps: boolean): Local {
   const { positions: p, indices: x, source } = mesh, at = new Map<string, number>(), id = new Uint32Array(p.length / 3), points: number[] = [];
   for (let i = 0; i < id.length; i++) {
     const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
@@ -1702,10 +1702,23 @@ function uncapped(mesh: Local): Local | null {
       put(from.length - 1);
     }
   }
-  const keep = from.flatMap((_, t) => (alive[t] ? [t] : [])), made = { positions: p, indices: Uint32Array.from(keep.flatMap((t) => x.slice(3 * t, 3 * t + 3))), source: Int32Array.from(keep, (t) => from[t]!) };
+  const made = survivingFaces(p, x, from, alive);
   if (!sealed(made)) return null;
   const [were, space] = hollowsOf(mesh), [are, left] = hollowsOf(made);
   return are >= were && left <= (1 - SAME) * space ? made : null;
+}
+
+export function survivingFaces(positions: Float32Array, x: number[], from: number[], alive: boolean[]): Local {
+  let count = 0;
+  for (let t = 0; t < from.length; t++) if (alive[t]) count++;
+  const indices = new Uint32Array(3 * count), source = new Int32Array(count);
+  let i = 0;
+  for (let t = 0; t < from.length; t++) {
+    if (!alive[t]) continue;
+    for (let k = 0; k < 3; k++) indices[3 * i + k] = x[3 * t + k]!;
+    source[i++] = from[t]!;
+  }
+  return { positions, indices, source };
 }
 
 /** The hollows of a part that are meant to stay (`HOLLOW_MM3`): how many, and their space together (below zero), mm3. */
@@ -1728,12 +1741,12 @@ export function sealed(mesh: TriMesh): boolean {
  * Where `from` is none itself, a part that this does not close stays as it was cut.
  */
 export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: readonly P[]): P[] | null {
-  const strict = sealed(from), made = parts.map((p) => {
+  const made = parts.map((p) => {
     if (sealed(p.mesh)) return p;
     const mesh = stitch(p.mesh, false);
     return sealed(mesh) ? { ...p, mesh } : null;
   });
-  return strict && made.includes(null) ? null : made.map((p, i) => p ?? parts[i]!);
+  return made.includes(null) && sealed(from) ? null : made.map((p, i) => p ?? parts[i]!);
 }
 
 /**

@@ -62,6 +62,21 @@ export function findBodies(mesh: TriMesh, { shell, shells }: Edges): Bodies {
 export function pick(mesh: TriMesh, shell: Int32Array, wanted: readonly number[], flip = false): TriMesh & { source: Int32Array } {
   const want = new Set(wanted), source: number[] = [];
   for (let t = 0; t < shell.length; t++) if (want.has(shell[t]!)) source.push(t);
+  return pickTriangles(mesh, source, flip);
+}
+
+/** findBodies assigns each shell to at most one body. Preserve face order across hollow shells. */
+export function pickBodies(mesh: TriMesh, shell: Int32Array, bodies: number[][]) {
+  if (bodies.length <= 1) return bodies.map((wanted) => pick(mesh, shell, wanted));
+  const buckets = bodies.map((): number[] => []), byShell: number[][] = [];
+  bodies.forEach((wanted, i) => {
+    for (const s of wanted) byShell[s] = buckets[i]!;
+  });
+  for (let t = 0; t < shell.length; t++) byShell[shell[t]!]?.push(t);
+  return buckets.map((source) => pickTriangles(mesh, source, false));
+}
+
+function pickTriangles(mesh: TriMesh, source: number[], flip: boolean) {
   const remap = new Int32Array(mesh.positions.length / 3).fill(-1), indices = new Uint32Array(source.length * 3), used: number[] = [];
   source.forEach((t, i) => {
     for (let k = 0; k < 3; k++) {
