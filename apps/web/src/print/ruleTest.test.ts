@@ -4,6 +4,9 @@ import type { Risk } from '@charm-studio/bambu3mf';
 
 vi.mock('../export/client', () => ({}));
 vi.mock('../split/model', () => ({}));
+vi.mock('../state/app', () => ({ toast: () => {} }));
+vi.mock('../printing/madeFiles', () => ({}));
+vi.mock('../state/learning', () => ({}));
 const { riskHere, RULE_SAMPLES, sampleFindings } = await import('./ruleTest');
 const all = (came: Record<number, RuleAnswer['came']>): RuleAnswer[] => RULE_SAMPLES.flatMap((s, i) => (came[i + 1] ? [{ ...s, sample: i + 1, came: came[i + 1]! }] : []));
 
