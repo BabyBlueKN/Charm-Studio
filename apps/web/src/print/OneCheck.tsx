@@ -5,6 +5,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { useLengths } from '../state/units';
 import { ShowPart } from './HoldCheck';
 import { useLookFixes, type PostFix } from './lookFixes';
+import { openRuleTest } from './ruleTest';
 import { allWords, inOrder, lightOfAll, NAMES, type Answer, type CheckFix, type CheckRow, type Light } from './checkRules';
 
 const ICON = { stop: CircleAlert, look: TriangleAlert, later: CircleDashed, good: CircleCheck } as const;
@@ -40,6 +41,7 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
         )}</HelpMark>
       </div>
       {open && <ul className="one-check-list" data-testid="check-list">{all.map((a) => { const Mark = ICON[a.light]; return <li key={a.id} data-check={a.id} data-light={a.light}><Mark role="img" aria-label={WORD[a.light]} /><span>{NAMES[a.id]}</span><em>{a.says}</em></li>; })}</ul>}
+      {open && <button type="button" className="link-btn one-check-test" data-testid="check-test" onClick={openRuleTest}>Test the limits on your printer</button>}
       {children}
       {rows.length > 0 && <ul className="one-check-rows">{rows.slice(0, FEW).map((r) => (
         <li key={r.key} data-testid="check-row"><TriangleAlert aria-hidden /><span>{L.text(r.line)} <span>{button(r)}{show && r.parts.length === 1 && <button type="button" className="link-btn" data-testid="check-show" onClick={() => show(idOf(r.parts[0]!))}>Show it</button>}</span></span></li>

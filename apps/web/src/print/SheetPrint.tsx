@@ -8,6 +8,7 @@ import { sheetFileInWorker, sheetPaintCostInWorker, sheetPaintEndInWorker, sheet
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import { useOwned } from '../printing/ownedFilaments';
 import { nearness, spoolFor } from '../printing/spools';
+import { riskHere, tipLimitFor } from './ruleTest';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { SPLIT_PROFILES, choosePrinter, chooseSplitWay, useSplitPrinter } from '../split/plates';
 import { fileFacts } from '../split/fileFacts';
@@ -112,7 +113,9 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   // How each part prints, once for each, however many of it there are: the one that stands worst.
   const lying = [...(ready ? seen!.runs : []).flatMap((r) => { const { look } = r; return look.ok ? look.holds.flatMap((hold, k): (HeldPart & { risk: Risk | null })[] => { const i = r.items[k], item = i === undefined ? undefined : seenItems[i]; return item ? [{ key: item.id, part: String(i), name: parts.get(item.id)?.name ?? 'A part', hold, feet: true, stand: look.stands[k] ?? null, risk: look.risks[k] ?? null }] : []; }) : []; })
     .reduce((m, q) => { const was = m.get(q.key); return was && (was.risk || !q.risk) ? m : m.set(q.key, q); }, new Map<string, HeldPart & { risk: Risk | null }>()).values()];
-  const risky = worstFirst(lying.flatMap(({ risk, ...q }): ShakyPart[] => (risk ? [{ key: q.key, part: q.part, name: q.name, risk, stand: q.stand }] : [])));
+  // Stricter where a tip fell in the test of the limits.
+  const tipMm2 = tipLimitFor(catalog, printer, p.to.spools.map((q) => q.productId));
+  const risky = worstFirst(lying.flatMap(({ risk, ...q }): ShakyPart[] => (risk ? [{ key: q.key, part: q.part, name: q.name, risk: riskHere(risk, q.hold, tipMm2), stand: q.stand }] : [])));
   const kept = useLayers((l) => l.kept), sliced = kept && sameOf(p.of, kept.of) ? kept : null, answers = answersOf({
     parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: (id) => parts.get(id)?.flat !== false, clash: wrong.length > 0, alone: true,
     layers: sliced && { seen: [...sliced.plates].flatMap(([key, plate]) => looksOf(plate).map((row) => ({ row, plate, key }))), whole: !!shown?.plates.every((q) => sliced.plates.has(q.key)) },
