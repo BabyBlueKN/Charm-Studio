@@ -18,4 +18,5 @@
 - Against the server code of before, the new tests fail, among them the ended redraw, the server error without a temporary folder (an unhandled error, then no answer) and the path in the answer.
 - Unit tests of the touched files: 71 passed, 1 skipped (the check of the installed Codex, not found in time on a busy PC; it passed when run again).
 - Once with the real Codex 0.180 and words only, no picture sent: locked like this it drew a circle of 1254 x 1254 points, which was taken, and answered with the angle.
-- Not tried: a real photo with the locked Codex, so that it uses an attached picture as the pattern is open. Self-review only.
+- One whole redraw with the real Codex and a picture made in code for this (a snail with a square hat on its shell, three stripes, one antenna shorter; the request named none of it): the first drawing already shows all of that in the same places and proportions, so the locked Codex uses the attached picture. Two rounds, 2 min 23 s, passed the check; nothing stayed in the temporary folder or in Codex's.
+- Not tried with the real Codex: Generate with wishes, and a second attached picture. Self-review only.
