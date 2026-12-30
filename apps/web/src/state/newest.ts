@@ -149,8 +149,15 @@ export async function tryNewer(id: string): Promise<void> {
     const older = await outside.bring(id);
     if (older) return tellOlder(id, older);
     const key = tabOfDesign(id);
-    if (key !== null) { await showTab(key); return await openNewer(id); }
-    const card = (await designs.read(id))?.card;
+    if (key !== null) await showTab(key);
+    const card = (await designs.read(id))?.card, link = openDesignId() === id ? keptState().link : null;
+    if (card && card.version !== card.copied) {
+      // Changed here since: then nothing was asked for. The next round puts both in My designs.
+      outside.kept();
+      return toast(`“${card.name}” was changed here, so it stays as it is. The newer one comes beside it in My designs once your computer can be reached.`, 'info', 9000);
+    }
+    // Only another version is loaded: the same one again would take the steps for Undo away.
+    if (card && link && card.version !== link.version) return await openNewer(id);
     toast(card ? `“${card.name}” is the newest one now, in My designs.` : 'This design was deleted from My designs.', 'info', 7000);
   } catch (e) {
     toast(withDetails('This design did not open.', e), 'error', 8000);
