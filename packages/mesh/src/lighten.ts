@@ -36,8 +36,11 @@ export interface LightenSizes {
   colour: number;
   /** Not worth it when more than this share of the triangles would stay. */
   mostLeft: number;
-  /** An edge that turns by more than this, degrees, is a crest or a groove, and stays in its place even where it is lower than `moveMm`. Missing: none is looked for. */
-  sharpDeg?: number;
+  /**
+   * Edges that turn by more than `deg` and go on in a line of `longMm` or more are a crest or a groove, and stay in their place even where they
+   * are lower than `moveMm`. Shorter ones are the roughness of the skin. Missing: none is looked for.
+   */
+  crests?: { deg: number; longMm: number };
   /** A step made before, made again: with exactly this, and taken only when it gives the same `print`. The checks were made then. */
   again?: { toleranceMm: number; frozen: string; print: string; movedMm: number };
 }
@@ -79,6 +82,8 @@ const MANY = 0.01;
 const AROUND = 15;
 /** What stands out by a smaller share of `moveMm` than this is no crest but the rounding of numbers or a scratch: it may go. */
 const CREST = 0.1;
+/** A line goes on where it turns by 30° or less. */
+const STRAIGHT = Math.cos(Math.PI / 6);
 /** A colour with no more triangles than this is left alone with what is around it. */
 const SPECK = 1000;
 /** A colour may gain or lose this share of its area, and what moving its edge by `moveMm` explains. */
@@ -100,7 +105,7 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
     if (!frozen[t] && toTriangle(p, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, a, b, c) <= r * r) freeze(t);
   });
   // Of a step made again they are among `frozen` already.
-  if (!again && sizes.sharpDeg !== undefined) for (const q of lowCrests(mesh, sizes.sharpDeg, moveMm)) around(...q, AROUND * moveMm);
+  if (!again && sizes.crests) for (const q of lowCrests(mesh, sizes.crests, moveMm)) around(...q, AROUND * moveMm);
   let known: Known | undefined;
   let model: { closed: boolean; area: Map<number, number>; rim: Rims; health: MeshHealth } | undefined, crossed: TriTree | undefined;
 
@@ -194,27 +199,52 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
  * further than it may. What stands out further than that it keeps by itself. How far one stands out is measured across it, from the line
  * between the far corners of its two triangles.
  */
-function lowCrests({ positions: p, indices: x }: Local, sharpDeg: number, moveMm: number): Vec3[] {
-  const near = neighboursOf(x, p.length / 3), flat = Math.cos((sharpDeg * Math.PI) / 180), out: Vec3[] = [], step = (AROUND * moveMm) / 2;
+function lowCrests({ positions: p, indices: x }: Local, { deg, longMm }: NonNullable<LightenSizes['crests']>, moveMm: number): Vec3[] {
+  const near = neighboursOf(x, p.length / 3), flat = Math.cos((deg * Math.PI) / 180), low: { a: number; b: number; long: number; out: boolean }[] = [], step = (AROUND * moveMm) / 2;
+  // Which way each triangle faces, with a length of 1. Numbers only, as every edge of the model is looked at.
+  const way = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i += 3) {
+    const a = 3 * x[i]!, b = 3 * x[i + 1]!, c = 3 * x[i + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    way[i] = nx / l;
+    way[i + 1] = ny / l;
+    way[i + 2] = nz / l;
+  }
   /** The way across an edge to the far corner of its triangle, and how far that is. */
   const across = (a: number, b: number, c: number): [number, number, number, number] => {
     const e = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), f = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), l = e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2, along = l ? (e[0]! * f[0]! + e[1]! * f[1]! + e[2]! * f[2]!) / l : 0, w = f.map((v, k) => v - along * e[k]!) as Vec3;
     return [...w, Math.hypot(...w)];
   };
   for (let i = 0; i < x.length; i++) {
-    const o = near[i]!, t = Math.floor(i / 3);
-    if (o <= t) continue;
+    const o = near[i]!, t = (i / 3) | 0;
+    if (o <= t || way[3 * t]! * way[3 * o]! + way[3 * t + 1]! * way[3 * o + 1]! + way[3 * t + 2]! * way[3 * o + 2]! >= flat) continue;
     const a = 3 * x[i]!, b = 3 * x[i % 3 === 2 ? i - 2 : i + 1]!, far = [0, 1, 2].map((k) => 3 * x[3 * o + k]!).find((v) => v !== a && v !== b);
     if (far === undefined) continue;
     const u = across(a, b, 3 * x[i - (i % 3) + ((i + 2) % 3)]!), v = across(a, b, far);
-    // Flat is when the two ways are opposite.
-    if (!(u[3] > 0 && v[3] > 0) || -(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) >= flat * u[3] * v[3]) continue;
+    if (!(u[3] > 0 && v[3] > 0)) continue;
     const high = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / (Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) || 1);
     if (high >= moveMm || high <= CREST * moveMm) continue;
-    const long = Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), many = Math.ceil(long / step);
-    for (let j = 0; j <= many; j++) out.push([0, 1, 2].map((k) => p[a + k]! + (many ? j / many : 0) * (p[b + k]! - p[a + k]!)) as Vec3);
+    const turn = way[3 * t]! * v[0] + way[3 * t + 1]! * v[1] + way[3 * t + 2]! * v[2];
+    low.push({ a, b, long: Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), out: turn < 0 });
   }
-  return out;
+  // Which edges are one line: at each point the two that go on straightest, both standing out or both going in.
+  const at = new Map<number, number[]>(), line = low.map((_, i) => i), root = (i: number): number => { while (line[i] !== i) i = line[i] = line[line[i]!]!; return i; };
+  low.forEach(({ a, b }, i) => { for (const v of [a, b]) { const l = at.get(v); if (l) l.push(i); else at.set(v, [i]); } });
+  for (const [v, list] of at) for (const out of [true, false]) {
+    let best = -1, pair: [number, number] | undefined;
+    const from = list.filter((i) => low[i]!.out === out).map((i) => { const { a, b, long } = low[i]!, o = a === v ? b : a; return { i, to: [0, 1, 2].map((k) => (p[o + k]! - p[v + k]!) / long) as Vec3 }; });
+    for (let j = 1; j < from.length; j++) for (let k = 0; k < j; k++) {
+      const [u, w] = [from[j]!, from[k]!], on = -(u.to[0] * w.to[0] + u.to[1] * w.to[1] + u.to[2] * w.to[2]);
+      if (on > best) [best, pair] = [on, [u.i, w.i]];
+    }
+    if (pair && best >= STRAIGHT) line[root(pair[0])] = root(pair[1]);
+  }
+  const length = new Float64Array(low.length);
+  low.forEach(({ long }, i) => { length[root(i)]! += long; });
+  return low.flatMap(({ a, b, long }, i) => {
+    const many = length[root(i)]! < longMm ? -1 : Math.ceil(long / step);
+    return Array.from({ length: many + 1 }, (_, j) => [0, 1, 2].map((k) => p[a + k]! + (many ? j / many : 0) * (p[b + k]! - p[a + k]!)) as Vec3);
+  });
 }
 /** The points of the shells that came off: where several lie on one shell of the model, all but the largest. */
 function loosePieces({ positions: p, indices: x }: Local, mesh: Local, tree: TriTree): number[] {

@@ -900,9 +900,11 @@ export const splitterDefaults = {
    * Make lighter (CX-45d): fewer triangles for the whole model before it is cut. The surface and the edges of colours may move by `moveMm`
    * at most; that this does not show in a print is an estimate, NOT TESTED in print. Colours nearer than `colour` count as one, so
    * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed. A crest or
-   * groove lower than `moveMm` could go without the surface moving too far: where its edge turns by more than `sharpDeg` it stays in place.
+   * groove lower than `moveMm` could go without the surface moving too far: where its edge turns by more than `crests.deg` in a line of
+   * `crests.longMm` or more it stays in place. What is shorter is the roughness of the skin: at 100 mm tall, a figure of 740,000 triangles has so
+   * many short ones that half of it would have stayed as it is.
    */
-  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95, sharpDeg: 30 },
+  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95, crests: { deg: 30, longMm: 1 } },
   /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
   /**
    * Move a part (packages/mesh/src/softMove.ts): the brush that chooses it is `wideMm` wide to begin with; the edge is as soft as `softMm`, or `softShare`

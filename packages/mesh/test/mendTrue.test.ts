@@ -146,14 +146,21 @@ describe('simplifying', () => {
     expect(again.health.volumeMm3).toBe(r.health.volumeMm3);
   });
   it('lost most of it before, and a step kept then is made again as it was', () => {
-    const { sharpDeg: _, ...old } = D.lighten, m = ridged(0.015, 0.01, 1), r = lighten(engine, m, null, old), top = (l: TriMesh): number => Math.max(...l.positions.filter((_, i) => i % 3 === 2));
+    const { crests: _, ...old } = D.lighten, m = ridged(0.015, 0.01, 1), r = lighten(engine, m, null, old), top = (l: TriMesh): number => Math.max(...l.positions.filter((_, i) => i % 3 === 2));
     expect(top(r.mesh!)).toBeLessThan(10.007);
     const { toleranceMm, frozen, print, movedMm } = r;
     expect(lighten(engine, m, null, { ...D.lighten, again: { toleranceMm, frozen, print, movedMm } }).mesh).toEqual(r.mesh);
   });
   it('takes no fewer triangles away where there is nothing so low', () => {
-    const { sharpDeg: _, ...old } = D.lighten;
+    const { crests: _, ...old } = D.lighten;
     for (const m of [connect(sphere(20, 100)), ridged(0.5, 0.3, 20)]) expect(lighten(engine, m, null, D.lighten).mesh).toEqual(lighten(engine, m, null, old).mesh);
+  });
+  it('does not take the roughness of a fine skin for ridges', () => {
+    // Up to 0.01 mm up and down on triangles 0.05 mm wide: sharp and low nearly everywhere, but nowhere in a line.
+    const { crests: _, ...old } = D.lighten, ball = connect(sphere(3, 180)), n = ball.positions.length / 3, high = Float32Array.from({ length: n }, (_, v) => 1 + (0.01 / 3) * Math.sin(12.9898 * v + 78.233 * ((v * v) % 97)));
+    const m: Local = { ...ball, positions: ball.positions.map((q, i) => q * high[Math.floor(i / 3)]!) }, was = lighten(engine, m, null, old), r = lighten(engine, m, null, D.lighten);
+    expect(was.reason).toBeUndefined();
+    expect(r.after).toBeLessThan(1.15 * was.after);
   });
   it('tells the volume of the triangles that are there now', () => {
     const m = connect(ring(20, 5, 240, 120)), r = makeReady(engine, m, null, ['simplify'], sizes);

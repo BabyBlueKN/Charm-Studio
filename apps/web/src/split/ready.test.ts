@@ -129,7 +129,7 @@ describe('the version of the step', () => {
     expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).not.toContain('undefined');
   });
   it('one from before low ridges, splinters and near surfaces were looked for is read as it was, and a choice is kept', () => {
-    const { mend, simplify: light, ...rest } = readySizes(), { sharpDeg: _d, ...plain } = light as typeof light & { sharpDeg: number }, repair = { holes: 1, doubled: 0, turned: 0, joined: 0 };
+    const { mend, simplify: light, ...rest } = readySizes(), { crests: _d, ...plain } = light as typeof light & { crests: object }, repair = { holes: 1, doubled: 0, turned: 0, joined: 0 };
     const old = step({ repair, simplify }, { sizes: { ...rest, mend: { gapMm: mend.gapMm }, simplify: plain } }), now = step({ repair, simplify });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);

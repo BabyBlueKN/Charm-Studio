@@ -5,15 +5,15 @@
 - **Two open surfaces that nearly touch are no longer joined without a word.** Open edges within 0.02 mm of each other became one, also where they were of two surfaces that are not connected: two open boxes 0.015 mm apart came out as one closed body, reported as ready. Whether that is one surface with a crack or two walls cannot be told from the triangles. Repair now leaves such a model as it is and says so (`MendFinding`), Prepare shows where in red and asks: "Join them" or "Keep them apart". The choice is kept with the step. Cracks within one surface are closed by themselves, as before. Edges are compared along their length, so it is also seen where the points of the two are not across from each other.
 - **No splinters where a hole was filled** (`packages/mesh/src/thinPatch.ts`). An opening 10 mm long and 0.001 mm high was covered with a triangle 10,000 times as long as it is high. Now the triangle beside a slit is divided at the points across from it, and the slit is gone: no point moves, and each piece keeps its colour. Splinters left in the filling of a wider hole go into the triangle beside them in the same way. Where one lower than 0.002 mm has to stay, the model is left as it is and Prepare says that the hole is too thin to be filled cleanly.
 - The cause of most of the tangled skin at such slits: points of the two edges that were joined got a copy each when the surfaces were turned alike, so the crack stayed open by numbers and was filled with triangles without height. They are one point again now.
-- **Low ridges and grooves keep their height when a model is simplified.** Simplify may move the surface by 0.02 mm, so a crisp ridge lower than that could go. An edge that turns by more than 30° and stands out, or goes in, by less than 0.02 mm now stays in its place, with what is around it.
+- **Low ridges and grooves keep their height when a model is simplified.** Simplify may move the surface by 0.02 mm, so a crisp ridge lower than that could go. Edges that turn by more than 30°, stand out or go in by less than 0.02 mm and go on in a line of 1 mm or more now stay in their place, with what is around them. Shorter ones are the roughness of the skin and may go; so may a single low point.
 - **The volume told after Simplify is that of the simplified model**, not the one from before, as are the other results of its check.
-- Limits: `splitterDefaults.ready.mend.thin` (`underMm` 0.01, `times` 20, `leastMm` 0.002), `ready.mend.shells` 'ask', `lighten.sharpDeg` 30. Steps kept before lack them, are read as they are and are made again as they were.
+- Limits: `splitterDefaults.ready.mend.thin` (`underMm` 0.01, `times` 20, `leastMm` 0.002), `ready.mend.shells` 'ask', `lighten.crests` (`deg` 30, `longMm` 1). Steps kept before lack them, are read as they are and are made again as they were.
 
 ## Test results
 
 ### 2026-12-29 - Repair and Simplify against what they did before
 
-Models made from triangles in the tests (`packages/mesh/test/mendTrue.test.ts`, 18 tests; `mend` and `lighten` without the new sizes are what they were before).
+Models made from triangles in the tests (`packages/mesh/test/mendTrue.test.ts`, 19 tests; `mend` and `lighten` without the new sizes are what they were before).
 
 | Case | Before | Now |
 |---|---|---|
@@ -25,4 +25,5 @@ Models made from triangles in the tests (`packages/mesh/test/mendTrue.test.ts`, 
 
 - 60 models (balls, boxes, rings) with up to 25 slits each, the two edges with other points. 40 with points up to 0.01 mm off the line: all came out ready, with 3 crossings of the surface with itself (before: 776) and 1 splinter under 0.002 mm (before: 941). 20 with points up to 0.02 mm off to each side, so wider in places than what counts as a crack: 14 were repaired and 6 left as they were with `thin-patch`; before, all 20 were called ready, with 503 crossings. This was measured with a script, not a test that stays.
 - `ready.test.ts`: the way through the tube in one test lay in its corner, with two walls in the same place; it now lies in the middle, as the test says.
-- Not run on this computer: the complete typecheck, the whole test suite and the browser tests (left to the pull request's run), and the time at 600,000 triangles. TypeScript over the changed files, ESLint on them and 18 + 17 tests passed.
+- Time of the processor on a two-coloured ring of 600,000 triangles, old and new in turn, Node 26.15.1, on a computer with other work: repair of a model with 3 holes 14.0 and 15.4 s before, 15.6, 15.7 and 16.0 s now (about 7 % more, without the first look at the model, which is the same); simplifying 13.2, 13.3, 13.9 and 14.0 s before, 13.9 s now, with the same triangles.
+- Six real figures 100 mm high, 526,000 to 1,109,000 triangles: without the least length of a line, 36 to 52 % of their triangles would have counted as beside a ridge and stayed. With 1 mm it is 0.08 % and 0.00 % on the two that were measured again. Only the search was run on them, not all of Simplify. None of the six needs the repair.
