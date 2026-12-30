@@ -57,13 +57,13 @@ for (const [name, c] of Object.entries(cases)) {
 }
 /** Every change, from the tool command on: what is printed first, and how much before the figure. */
 function read(text: string, box: { x0: number; y0: number; x1: number; y1: number } | null): string {
-  let x = 0, y = 0, z = 0, kind = '', tool = -1, layer = 0, open = false, before = 0, changes = 0;
-  const first: Record<string, number> = {}, mm3: number[] = [], bad: string[] = [], grams = { piece: 0, tower: 0, figure: 0 }, stood = [Infinity, Infinity, -Infinity, -Infinity, 0], seconds = /total estimated time: (.*)/.exec(text)?.[1] ?? '?', weight = /total filament weight \[g\] : (.*)/.exec(text)?.[1]?.split(',').reduce((n, v) => n + Number(v), 0) ?? 0;
+  let x = 0, y = 0, z = 0, kind = '', tool = -1, layer = 0, open = false, before = 0, own = 0, changes = 0, onlyPiece = 0;
+  const first: Record<string, number> = {}, mm3: number[] = [], inPiece: number[] = [], bad: string[] = [], grams = { piece: 0, tower: 0, figure: 0 }, stood = [Infinity, Infinity, -Infinity, -Infinity, 0], seconds = /total estimated time: (.*)/.exec(text)?.[1] ?? '?', weight = /total filament weight \[g\] : (.*)/.exec(text)?.[1]?.split(',').reduce((n, v) => n + Number(v), 0) ?? 0;
   for (const l of text.split('\n')) {
     if (l.startsWith('; FEATURE:')) { kind = l.slice(11).trim(); continue; }
     if (l.startsWith('; CHANGE_LAYER')) { layer++; continue; }
     const t = /^T(\d+)\s*(;|$)/.exec(l);
-    if (t && Number(t[1]) < 32) { if (tool >= 0 && Number(t[1]) !== tool) { if (open) bad.push(`layer ${layer}: ${tool} printed nothing`); changes++; open = true; before = 0; } tool = Number(t[1]); continue; }
+    if (t && Number(t[1]) < 32) { if (tool >= 0 && Number(t[1]) !== tool) { if (open && before) onlyPiece++; else if (open) bad.push(`layer ${layer}: ${tool} printed nothing`); changes++; open = true; before = own = 0; } tool = Number(t[1]); continue; }
     if (!/^G[123] /.test(l)) continue;
     const X = / X([-0-9.]+)/.exec(l), Y = / Y([-0-9.]+)/.exec(l), Z = / Z([-0-9.]+)/.exec(l), E = / E([-0-9.]+)/.exec(l), wasX = x, wasY = y;
     if (X) x = Number(X[1]);
@@ -75,8 +75,9 @@ function read(text: string, box: { x0: number; y0: number; x1: number; y1: numbe
     if (where === 'tower') { stood[0] = Math.min(stood[0]!, x); stood[1] = Math.min(stood[1]!, y); stood[2] = Math.max(stood[2]!, x); stood[3] = Math.max(stood[3]!, y); stood[4] = Math.max(stood[4]!, z); }
     if (!open) continue;
     if (!before) first[where] = (first[where] ?? 0) + 1;
-    if (where === 'figure') { mm3.push(before); if (before < 40) bad.push(`layer ${layer} z ${z.toFixed(2)} tool ${tool}: ${before.toFixed(1)} mm3 before ${kind}`); open = false; } else before += much;
+    if (where === 'figure') { mm3.push(before); if (box) inPiece.push(own); if (before < 40) bad.push(`layer ${layer} z ${z.toFixed(2)} tool ${tool}: ${before.toFixed(1)} mm3 before ${kind}`); open = false; } else { before += much; if (where === 'piece') own += much; }
   }
   mm3.sort((a, b) => a - b);
-  return `${seconds}, ${weight.toFixed(1)} g (figure ${grams.figure.toFixed(1)}, piece ${grams.piece.toFixed(1)}, tower ${grams.tower.toFixed(1)}); ${changes} changes, first after each: ${JSON.stringify(first)}; mm3 before the figure: least ${mm3[0]?.toFixed(1) ?? '-'}, middle ${mm3[mm3.length >> 1]?.toFixed(1) ?? '-'}; under 40 mm3: ${bad.length}${stood[4] ? `; tower ${stood.map((v) => v.toFixed(0)).join(' ')}` : ''}${bad.length ? `\n    ${bad.slice(0, 8).join('\n    ')}` : ''}`;
+  inPiece.sort((a, b) => a - b);
+  return `${seconds}, ${weight.toFixed(1)} g (figure ${grams.figure.toFixed(1)}, piece ${grams.piece.toFixed(1)}, tower ${grams.tower.toFixed(1)}); ${changes} changes, first after each: ${JSON.stringify(first)}; mm3 before the figure: least ${mm3[0]?.toFixed(1) ?? '-'}, middle ${mm3[mm3.length >> 1]?.toFixed(1) ?? '-'}${box ? `, of it in the piece: least ${inPiece[0]?.toFixed(1) ?? '-'}, middle ${inPiece[inPiece.length >> 1]?.toFixed(1) ?? '-'}, under the 34 of the usual tower ${inPiece.filter((v) => v < 34.2).length}` : ''}; changes for the piece or tower alone: ${onlyPiece}; under 40 mm3: ${bad.length}${stood[4] ? `; tower ${stood.map((v) => v.toFixed(0)).join(' ')}` : ''}${bad.length ? `\n    ${bad.slice(0, 8).join('\n    ')}` : ''}`;
 }

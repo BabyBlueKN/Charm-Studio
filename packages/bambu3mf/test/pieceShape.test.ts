@@ -97,6 +97,14 @@ describe('on the plates', () => {
     expect(usual.blocks).toHaveLength(0);
     expect(low.blocks).toHaveLength(0);
   });
+  it('switches the prime tower off for a figure alone with its piece, and only then', () => {
+    // Bambu Studio 02.09.02.65 prints its tower on a plate "by object" too as long as there is one object on it (tools/bambu/useful-tower.ts).
+    const tower = (parts: ReturnType<typeof two>[], more: object) => { const r = make(parts, { layoutOnly: false, ...more }); return (JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']!)) as { enable_prime_tower: string }).enable_prime_tower; };
+    expect(tower([two('Figure', 20, 80)], { shape: 'cup', keepAlone: true })).toBe('0');
+    expect(tower([two('Figure', 20, 80)], { shape: 'cup' })).toBe('1');
+    expect(tower([two('Figure', 20, 25)], { shape: 'castle', keepAlone: true })).toBe('1');
+    expect(tower([two('A', 20), two('B', 20)], {})).toBe('1');
+  });
   it('is not said to take far more than it does', () => {
     // Sliced, a pot or a stand beside parts of 45 mm took at most about an hour more than the block for each two parts (tools/bambu/purge-check.ts).
     const sum = (shape: PieceShape) => make([two('A', 20), two('B', 20)], { shape, estimate: true }).estimate!.reduce((m, e) => m + e.seconds / 60, 0), block = sum('block');
