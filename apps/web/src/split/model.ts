@@ -912,7 +912,7 @@ export async function taperAllJoints(magnets = false): Promise<void> {
   toast(tookOffWords(taken));
 }
 /** The connectors of `s` where the joints of these parts are flat behind their taper. */
-const pegsFlat = (s: ModelState, parts: readonly ModelPart[], magnets = false): ReturnType<typeof pegsAfter> => pegsAfter(magnets && s.pegs.joints ? { ...s.pegs, joints: Object.fromEntries(Object.entries(s.pegs.joints).filter(([, o]) => !isMagnet(o))) } : s.pegs, (s.joined?.joints ?? []).map((j) => ({ between: j.between, holds: j.pegs > 0 || !!j.built })), (between) => flatBetween(parts, between), jointKey, (kind) => choiceFor(kind));
+const pegsFlat = (s: ModelState, parts: readonly ModelPart[], magnets = false): ReturnType<typeof pegsAfter> => pegsAfter(magnets && s.pegs.joints ? { ...s.pegs, joints: Object.fromEntries(Object.entries(s.pegs.joints).filter(([, o]) => !isMagnet(o))) } : s.pegs, (s.joined?.joints ?? []).map((j) => ({ between: j.between, holds: j.pegs > 0 || !!j.built || (magnets && isMagnet(s.pegs.joints?.[jointKey(...j.between)])) })), (between) => flatBetween(parts, between), jointKey, (kind) => choiceFor(kind));
 async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boolean } | { slant: string }): Promise<void> {
   if (correcting() || resizing || cuttingPlan() || get().staged) return;
   let s = get();
