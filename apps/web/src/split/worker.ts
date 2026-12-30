@@ -2541,11 +2541,11 @@ const api = {
   async roundPinTest({ widthMm, gapMm, pivot }: { widthMm: number; gapMm: number; pivot?: boolean }): Promise<{ name: string; bytes: Uint8Array }> {
     const { round } = splitterDefaults.pegs.loose, rooms = (pivot ? round.pivot : round).testStepsMm.map((s) => gapMm + s);
     const bytes = writeBinaryStl([roundPinTest(await ready(), pivot ? [] : [widthMm], rooms, splitterDefaults.pegs, pivot ? { pivot: { widthMm, roomsMm: rooms } } : {})]);
-    return Comlink.transfer({ name: `${pivot ? 'Turning pin' : 'Round pin'} test ${widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
+    return Comlink.transfer({ name: `${pivot ? 'Turning pin' : 'Round pin'} test ${+widthMm.toFixed(2)} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
   async testPiece(like: JointTest): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsFor(like.gapMm), splitterDefaults.pegs, like)]);
-    return Comlink.transfer({ name: `${like.kind === 'pin' ? 'Pin' : 'Peg'} test piece ${like.widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
+    return Comlink.transfer({ name: `${like.kind === 'pin' ? 'Pin' : 'Peg'} test piece ${+like.widthMm.toFixed(2)} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
 
   /**
