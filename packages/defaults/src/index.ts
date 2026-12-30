@@ -1218,6 +1218,8 @@ export const cutterTightSearch = { arcMm: 0.01, hairMm: 0.02 } as const;
  * of its length, and be this much longer than `cutterTightLengthMm` (`pointSlackMm`).
  */
 export const bladeCheckDefaults = { stepMm: 0.1, belowMm: 0.01, footMm: 1e-5, toleranceMm: 0.02, cellMm: 1, pointShare: 0.5, pointSlackMm: 0.25 } as const;
+/** Until then openings drawn in a stamp's outline went through its plate, on sets of the current standard. An older design is told once that its plate is closed. */
+export const openPlatesUntil = '2026-12-31T00:00:00.000Z';
 /** Open space behind a neck that is closed, which the cutter then does not cut out (mm²): from the first it is said, from the second it is a warning. Advice, not a size of the standard. */
 export const closedSpaceAdvice = { sayMm2: 4, warnMm2: 100 } as const;
 /** The farthest a wall or lip slope may lie beside the true one, where it does not settle any closer (mm). */

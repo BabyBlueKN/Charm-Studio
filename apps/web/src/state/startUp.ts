@@ -2,6 +2,7 @@
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
 import { docStore, initialRevision, storage, toast, useApp } from './app';
+import './closedPlates';
 import { keptState } from './designs';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
 import { outstanding } from './outstanding';

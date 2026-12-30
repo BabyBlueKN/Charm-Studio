@@ -37,3 +37,19 @@ test('a wall that is too thin is told in plain words, stops the file, and a larg
   await page.getByTestId('flow-export').click();
   await expect(save.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
 });
+
+test('an older design with an opening in its stamp is told once that the plate is closed now', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio?.kernel);
+  await page.evaluate(() => {
+    const cs = (window as unknown as W).__charmStudio, store = cs.docStore as { project: object; load(p: object): void }, box = (h: number) => [[-h, -h], [h, -h], [h, h], [-h, h]];
+    cs.commands.addCookieSet(store, { name: 'Ring', hole: false, artwork: { detail: [{ outer: [[-20, -28], [20, -28], [20, -22], [-20, -22]], holes: [] }], silhouette: [{ outer: box(30), holes: [box(10).reverse()] }], source: null } });
+    store.load({ ...store.project, createdAt: '2026-12-20T10:00:00.000Z' });
+  });
+  const said = page.getByText('is closed now. Openings in the picture no longer go through it.');
+  await expect(said).toBeVisible({ timeout: 60_000 });
+  await page.reload();
+  await page.waitForFunction(() => { const s = (window as unknown as { __charmStudio?: { useApp: { getState(): { project: { rootIds: string[] }; resultsProject: unknown } } } }).__charmStudio?.useApp.getState(); return !!s && s.project.rootIds.length > 1 && s.resultsProject === s.project; }, null, { timeout: 60_000 });
+  await page.waitForTimeout(1000);
+  await expect(said).toHaveCount(0);
+});

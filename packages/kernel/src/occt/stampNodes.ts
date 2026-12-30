@@ -10,7 +10,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, closedSpaceAdvice, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { bladeIssues, measureBlade, lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { outerOnlyIssue, bladeIssues, measureBlade, lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -149,6 +149,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     depthMm: r.sizeMm.depth,
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
+    openingsClosed: stampBackingFit(n.artwork.detail, n.artwork.silhouette, p).openings,
   };
   if (n.settings.standard !== 'legacy' && p.mode === 'emboss') {
     const { depthMm, widthThresholdMm } = charm.delicateEngraving;
@@ -276,9 +277,9 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
   // The stamp plate closed the neck before the cutter was drawn round it.
-  const { closedMm2 } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
+  const { closedMm2, openings } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
   const covered = closedMm2 >= closedSpaceAdvice.warnMm2 && !r.issues.some((i) => i.code === 'cutter-space-closed') ? [spaceClosedIssue(closedMm2, n.settings.cuttingEdgeMm)] : [];
-  r.issues = [...thinBlade, ...r.issues, ...covered, ...separateNote(st)];
+  r.issues = [...thinBlade, ...(openings ? [outerOnlyIssue()] : []), ...r.issues, ...covered, ...separateNote(st)];
   const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });

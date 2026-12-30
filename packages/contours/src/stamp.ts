@@ -314,6 +314,8 @@ export interface StampBackingResult {
   /** Open space of the design that the plate covers, since its edge closes the neck in front of it, and its area (mm²). */
   closed: Region[];
   closedMm2: number;
+  /** Openings drawn in the design that the plate covers, as the standard asks. The cookie has none there either: nothing cuts them out. */
+  openings: number;
   issues: Issue[];
 }
 
@@ -374,7 +376,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // What the backing must make room for: the 2D recess, else a mount cut later in 3D.
   const room = p.recess ?? p.mount ?? null;
   let backing: Region[];
-  let minW: number | null = null, minH: number | null = null, closed: Region[] = [];
+  let minW: number | null = null, minH: number | null = null, closed: Region[] = [], openings = 0;
   if (!shape || shape.shape === 'auto') {
     // One connected piece: separate words or details are bridged.
     const c = connectBacking(need);
@@ -385,9 +387,9 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
     // holes of an O or a B go down to the plate and not through it. Older sets keep theirs, with their islands.
     const drawn = design.flatMap((g) => g.holes);
     closed = need.flatMap((g) => g.holes).filter((h) => !drawn.some((r) => pointInRing(h[0]!, r))).map((h) => ({ outer: [...h].reverse(), holes: [] }));
-    backing = p.openPlate && drawn.length ? c.backing.map((g) => ({
-      outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))),
-    })) : fillPockets(c.backing);
+    const open = drawn.length ? c.backing.map((g) => ({ outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))) })) : [];
+    backing = p.openPlate && drawn.length ? open : fillPockets(c.backing);
+    if (!p.openPlate) openings = open.reduce((n, g) => n + g.holes.length, 0);
     // Pockets enclosed between a pad and the design (a C-shaped design around the pad) are filled:
     // holes the backing did not have before would leave thin, useless rims.
     const before = backing;
@@ -438,7 +440,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
   backing = simplify(backing, 0.001);
   const b = bounds(backing)!;
-  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), issues };
+  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), openings, issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */
