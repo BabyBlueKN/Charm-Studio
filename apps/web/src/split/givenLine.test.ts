@@ -55,4 +55,5 @@ it('gives no line where a kept split could not hold it: so many stretches, or so
   const long: Vec3[] = Array.from({ length: 1_000_000 }, (_, i) => { const a = (2 * Math.PI * i) / 1_000_000; return [1600 * Math.cos(a) + 0.5 * Math.cos(40000 * a), 1600 * Math.sin(a) + 0.5 * Math.sin(40000 * a), 0]; });
   expect(givenOf(long, null, 0.001)).toEqual([]);
   expect(LINE_POINTS_MOST).toBe(20000);
-});
+// A million points take 3 s alone and more beside other work: its own allowance.
+}, 60_000);
