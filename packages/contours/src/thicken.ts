@@ -178,7 +178,7 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
     let next = dropSlivers(union(r, simplify(growth, 0.002)), r);
     // Pockets sealed off by growth are filled at the end anyway (see thicken); filling them as they
     // appear keeps their outlines out of every later step (a script word seals off dozens).
-    const sealed = extraHoles(next, orig);
+    const sealed = sealedPockets(next, orig, gap);
     if (sealed.length) {
       next = union(next, offset(sealed, 0.001));
       pockets += sealed.length;
@@ -293,7 +293,7 @@ function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], b
   }
   next = dropSlivers(next, r);
   if (next.length < r.length) return { r, grew: false, pockets: 0 }; // two details met (numerical corner case): keep the drawing
-  const sealed = extraHoles(next, orig);
+  const sealed = sealedPockets(next, orig, gap);
   if (sealed.length) next = union(next, offset(sealed, 0.001));
   return { r: next, grew: totalArea(next) - totalArea(r) > 1e-6, pockets: sealed.length };
 }
@@ -330,6 +330,12 @@ function closesHole(r: Region[], f: Region): boolean {
     }),
   );
 }
+
+/**
+ * The hairline pockets that growth sealed off: new holes with no room of `gap` anywhere. A new hole with
+ * room in it stays open. An O drawn as a loop with a small slit is closed by growth, and must not become a blot.
+ */
+const sealedPockets = (r: Region[], a: Region[], gap: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -Math.max(gap, SEAM) / 2, FIND_TOL).length);
 
 /** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
 function extraHoles(r: Region[], a: Region[]): Region[] {
@@ -736,11 +742,10 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
       r = dropSlivers(r, a);
     }
   }
-  // Every hole of the result must be one of the drawing's holes (possibly narrower). Growth that
-  // seals off a hairline pocket (a corner of a counter, or a narrow notch) creates an extra hole
+  // Growth that seals off a hairline pocket (a corner of a counter, or a narrow notch) creates an extra hole
   // narrower than the minimum gap; those pockets are filled and reported.
   if (r !== a) {
-    const extra = extraHoles(r, a);
+    const extra = sealedPockets(r, a, o.minGapMm);
     if (extra.length) r = union(r, offset(extra, 0.001));
     const n = extra.length + pockets;
     if (n) issues.push({ severity: 'info', code: 'thicken-pockets', message: `${n} hairline pocket${n === 1 ? '' : 's'} sealed off by thickening ${n === 1 ? 'was' : 'were'} filled (each narrower than the ${fmt(o.minGapMm)} mm minimum gap).` });
