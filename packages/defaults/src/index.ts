@@ -1788,7 +1788,7 @@ export const printOptDefaults = {
  */
 export const printEstimateDefaults = {
   /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day. */
-  version: 4,
+  version: 5,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -1800,17 +1800,24 @@ export const printEstimateDefaults = {
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
   readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, slowerRamps: 0.75, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, leastTouchMm2: 1, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { walls: 0.5, seconds: 0.9 },
 } as const;
 
 /**
- * A change on a printer where each filament has a tool of its own (Bambu Lab H3C): the time for it with the way to the tower and back, s, and how fast its tower is laid, mm2/s of a layer.
- * Fitted to 6 files of made-up blocks for the H3C sliced with Bambu Studio 02.09.02.65 (tools/bambu/nine-tools.ts, 2026-12-29). The slicer's own count, NOT TESTED in print.
+ * A change on a printer where each filament has a tool of its own (Bambu Lab H3C), and its prime tower. `seconds`: a change with the way to the tower and back.
+ * The tower (packages/bambu3mf/src/toolTower.ts): `primeShare` of the amount in the profile is laid at each change. Its side is `ribs` times that of a square with room for it, mm;
+ * round it goes a wall `aroundMm` wide, and `within` of what is left inside is filled. The first layer is full and `footMm` wider. `full`: where a second kind of filament begins or
+ * ends, so many layers `before` it are laid full and the first `slow` ones very slowly; `alone` and `among` are the shares of its block that this adds. Speeds: `flowShare` of what the filament can flow, up to
+ * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s.
+ * Read from made-up shapes (tools/bambu/nine-tools.ts) and one figure sliced for the H3C with Bambu Studio 02.09.02.65 on 2026-12-29. The slicer's own count, NOT TESTED in print.
  */
-export const toolChangeDefaults = { seconds: 6.6, towerMm2S: 100 } as const;
+export const toolChangeDefaults = {
+  seconds: 7, primeShare: 1.08, ribs: 1.18, aroundMm: 2, within: 0.12, footMm: 6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
+  flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42,
+} as const;
 
 /**
  * When the Print page says that another order, or another way up, saves changes of color (W-70d): at least so many changes and seconds, and that share of the

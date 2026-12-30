@@ -6,6 +6,7 @@
  */
 import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
+import { toolTower } from './toolTower';
 import { gyroid, paced, piecesOf, stretch, type Piece } from './pace';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
 
@@ -314,9 +315,12 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     if (support && over) {
       // A place painted with support that is steeper than the limit gets the wide and nearly empty kind too: a slope of 36 degrees, sliced on 2026-12-29.
       const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, held = flat * (flat / big > flatSupport ? 1 - none : here), w = flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level;
-      supportMm3 += held * ((lo + hi) / 2) * w.share;
+      // High up its branches have grown together, so more height takes little more.
+      const z = (lo + hi) / 2, more = touching && w === E.support.curved ? E.support.curvedTouching : 1;
+      supportMm3 += held * (more * Math.min(z * w.share + w.mm, z * w.high.share + w.high.mm) - w.mm);
       supportMm2 += held * w.mm;
-      heldAt[k0]! += held;
+      const k1 = Math.max(k0, Math.min(n - 1, under(hi)));
+      for (let k = k0; k <= k1; k++) heldAt[k]! += held / (k1 - k0 + 1);
     }
   }
   const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
@@ -520,10 +524,11 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     return { part, piece: sum };
   });
 }
-function orderOf(here: Works, turns: boolean): Order {
-  if (turns) return here.map(({ part }) => [...part.uses]);
+/** `more`: other filaments on the layers of each part, as bits. */
+function orderOf(here: Works, turns: boolean, more: readonly Uint32Array[] = []): Order {
+  if (turns) return here.map(({ part }, i) => Array.from(part.uses, (u, k) => u | (more[i]?.[k] ?? 0)));
   const all = new Map<number, number>();
-  for (const { part } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000); all.set(key, (all.get(key) ?? 0) | part.uses[k]!); });
+  for (const [i, { part }] of here.entries()) part.tops.forEach((z, k) => { const key = Math.round(z * 1000); all.set(key, (all.get(key) ?? 0) | part.uses[k]! | (more[i]?.[k] ?? 0)); });
   return [[...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u)];
 }
 /**
@@ -551,11 +556,19 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
     /** `by`: the objects that share it, as places in `here`, and how much of it each has. */
     const blame = (by: readonly (readonly [number, number])[], z: number, took: number, n: number): void => { for (const [i, share] of by) { if (!share) continue; const object = plate.objects[i]!, mm = Math.floor(z), key = `${object} ${mm}`, c = causes.get(key) ?? { object, mm, ofMm: here[i]!.part.tops.at(-1) ?? 0, changes: 0, seconds: 0 }; c.changes += n * share; c.seconds += took * share; causes.set(key, c); } };
+    /** The filament of the support where the part lies on it, when it has one of its own, on every layer that has such a place, as bits; and how much of it, mm³. */
+    const touching = plate.objects.map((n, i): { f: number; on: Uint32Array; mm3: number } => {
+      const w = here[i]!.part, of = reader(objects[n]?.settings, settings), f = of('support_interface_filament', 0), on = new Uint32Array(w.tops.length), many = of('support_interface_top_layers', 2), line = of('support_line_width', 0.42);
+      if (!(f > 0 && f <= count) || !w.supportMm3) return { f: 0, on, mm3: 0 };
+      let mm3 = 0;
+      w.heldAt.forEach((mm2, k) => { if (mm2 > E.support.leastTouchMm2) for (let q = Math.max(0, k - many); q < k; q++) { on[q] = 1 << f; mm3 += mm2 * (w.tops[q]! - (w.tops[q - 1] ?? 0)); } });
+      return { f, on, mm3: Math.min(w.supportMm3 + w.supportMm2, (mm3 * line) / (line + of('support_interface_spacing', 0.5))) };
+    });
     let only = 0, support = 0;
     const kind = two ? 'two' : 'one'; let seconds = E.readySeconds[kind], grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
     const flush = flushFrom(settings, filaments, two);
-    const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns).flat(), count, flush);
+    const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns, touching.map((t) => t.on)).flat(), count, flush);
     const printer = printerOf(nozzleOf, flush, two, turns ? here.length : 1), { nozzles } = printer;
     // Only a part of the moves counts for the least time of a layer; the rest comes on top of it. A layer that is printed slower to cool loses less getting up to speed.
     const layer = (cool: number, { s, a, b, mm, held }: Took): number => { const lines = Math.max(s, Math.min(mm / E.coolestMmS, cool - held - E.movesInLeast * b)); return b + held + lines + (lines ? a * (s / lines) ** E.slowerRamps : 0); };
@@ -609,14 +622,13 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         seconds += part.brimMm2 / filled(project('initial_layer_line_width', 0.5), h) / project('initial_layer_speed', 50);
       }
       const held = part.supportMm3 + part.supportMm2, f = bits(part.uses[0] ?? 0)[0] ?? 1;
-      add(gram(held, f), f);
-      bin += gram(held, f);
-      support += gram(held, f);
+      const touch = touching[i]!;
+      for (const [mm3, by] of [[held - touch.mm3, f], [touch.mm3, touch.f]] as const) { add(gram(mm3, by), by); bin += gram(mm3, by); support += gram(mm3, by); }
       // Its lines are as many as its layers are thin. Where the layers follow the shape it has layers of its own beside those of the part, unless that is off.
       let top = part.heldAt.length - 1;
       while (top >= 0 && part.heldAt[top]! <= 0.5) top--;
       const high = top < 0 ? 0 : part.tops[top]! / (top + 1), more = shaped[i] && project('independent_support_layer_height', 1) ? E.support.ownLayers : 1;
-      const lines = top < 0 ? 0 : (more * held) / (high * filled(project('support_line_width', 0.42), high)) / E.support.mmPerS[kind], spread = new Float64Array(part.tops.length);
+      const lines = top < 0 ? 0 : (more * held) / (high * filled(project('support_line_width', 0.42), high)) / (tools ? T.supportMmPerS : E.support.mmPerS[kind]), spread = new Float64Array(part.tops.length);
       // On a layer as much of it as is held up higher; a layer with support has more time to cool.
       let above = 0, sum = 0;
       for (let k = top; k >= 0; k--) { above += part.heldAt[k]!; spread[k] = above; sum += above; }
@@ -627,7 +639,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       here.forEach(({ part, piece }, i) => {
         printer.begin();
         for (let k = 0; k < part.tops.length; k++) {
-          const { n, cool, took } = change(part.uses[k]!), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
+          const { n, cool, took } = change(part.uses[k]! | touching[i]!.on[k]!), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
           seconds += all;
           only += beside;
           if (beside || n) blame([[i, 1]], part.tops[k]!, took + beside, n);
@@ -636,20 +648,27 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     } else {
       // Together: every height once, with all parts that have a layer there.
       const heights = new Map<number, { u: number; who: [object: number, uses: number][] } & Took>();
-      here.forEach(({ part, piece }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0 }; l.held += heldFor[i]![k]!; l.u |= part.uses[k]!; l.who.push([i, part.uses[k]!]); for (const w of [part, piece]) { const { s, a, b, mm } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; } heights.set(key, l); }));
+      here.forEach(({ part, piece }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0 }; l.held += heldFor[i]![k]!; const uses = part.uses[k]! | touching[i]!.on[k]!; l.u |= uses; l.who.push([i, uses]); for (const w of [part, piece]) { const { s, a, b, mm } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; } heights.set(key, l); }));
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       // For a picture of every layer the head goes aside where the plate moves: the slicer always counts it, but not one part after another.
       const photo = first(settings.printer_structure) === 'i3' ? E.photoSeconds : 0;
       let last = -1;
       list.forEach(([, l], k) => { if (bits(l.u).length > 1 || (k && l.u !== list[k - 1]![1].u)) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;
+      const high = (k: number): number => (list[k]![0] - (list[k - 1]?.[0] ?? 0)) / 1000, kinds = [settings.filament_adhesiveness_category ?? ''].flat();
+      const towerOn = tools && tower && several ? toolTower(list.slice(0, Math.max(last, 0) + 1).map(([, l], k) => ({ h: high(k), uses: bits(l.u) })), filaments.map((f, i) => ({ primeMm3: f.primeMm3, flow: f.flow, kind: String(kinds[i] ?? '') })), num(settings.prime_tower_infill_gap, 150) / 100, project('nozzle_diameter', 0.4) / 2) : null;
       list.forEach(([z, l], k) => {
-        const { n, cool, primes, took } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
+        const { n, cool, primes, took } = change(l.u), h = high(k);
         let more = 0;
-        if (tower && several && k <= Math.max(last, 0)) {
+        if (towerOn && k <= Math.max(last, 0)) {
+          const { laid, seconds: s } = towerOn(k, primes.map(([f]) => f), nozzles.now || 1);
+          more = s;
+          if (n) changing += more;
+          for (const [f, mm3] of laid) { add(gram(mm3, f), f); bin += gram(mm3, f); }
+        } else if (tower && several && k <= Math.max(last, 0)) {
           const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2[kind] * h);
-          more = built / Math.min((tools ? T.towerMm2S : E.towerMm2S) * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
-          if (n) { more += tools ? 0 : E.towerSeconds * n; changing += more; }
+          more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
+          if (n) { more += E.towerSeconds * n; changing += more; }
           // Each filament primes for itself; what the tower needs beside that is laid by the last one.
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }

@@ -27,14 +27,29 @@ Made-up blocks of stripes, a change to every color on every layer, sliced on the
 
 | Colors | Bambu Studio | our estimate | tower | flushed |
 |---|---|---|---|---|
-| 1 | 14.9 min, 2.0 g | 16.3 min, 2.0 g | none | 0 g |
-| 2 | 27.6 min, 9.0 g | 29.7 min, 9.1 g | 5.1 g | 0 g |
-| 4 | 60.4 min, 21.2 g | 62.8 min, 22.8 g | 13.5 g | 0 g |
-| 8 | 125.9 min, 47.9 g | 129.5 min, 51.1 g | 32.4 g | 0 g |
-| 9 | 145.6 min, 56.6 g | 146.2 min, 58.2 g | 39.2 g | 0 g |
-| 10 | 159.2 min, 57.1 g | 162.9 min, 65.3 g | 37.7 g | 0 g |
-| 2, nozzle 0.2 mm | 49.2 min, 4.2 g | 53.7 min, 4.4 g | 2.7 g | 0 g |
-| 1, 320 mm wide | 15.9 min, 6.4 g | 16.6 min, 6.5 g | none | 0 g |
+| 1 | 14.9 min, 2.0 g | 14.7 min, 2.0 g | none | 0 g |
+| 2 | 27.6 min, 9.0 g | 27.6 min, 9.0 g | 5.1 g | 0 g |
+| 4 | 60.4 min, 21.2 g | 59.3 min, 22.2 g | 13.5 g | 0 g |
+| 8 | 125.9 min, 47.9 g | 124.0 min, 48.3 g | 32.4 g | 0 g |
+| 9 | 145.6 min, 56.6 g | 140.2 min, 54.8 g | 39.2 g | 0 g |
+| 10 | 159.2 min, 57.1 g | 156.3 min, 61.3 g | 37.7 g | 0 g |
+| 2, nozzle 0.2 mm | 49.2 min, 4.2 g | 48.1 min, 4.4 g | 2.7 g | 0 g |
+| 1, 320 mm wide | 15.9 min, 6.4 g | 15.6 min, 6.5 g | none | 0 g |
+
+Made-up shapes with support, and a figure 100 mm tall in 0.12 mm layers that is held up all the way (`tools/bambu/numberCases.ts`, `tools/bambu/nine-tools.ts`):
+
+| Shape | Bambu Studio | our estimate | before | tower | changes, sliced and ours |
+|---|---|---|---|---|---|
+| Top on a leg, 60 mm high | 43.4 min, 12.8 g | 42.7 min, 13.2 g | 76.1 min, 16.7 g | none | 0, 0 |
+| The same, Support for PLA where it touches | 73.8 min, 35.9 g | 96.1 min, 33.8 g | 138.1 min, 26.6 g | 11.7 g | 4, 4 |
+| Two colors, 100 mm high | 101.7 min, 42.6 g | 105.3 min, 42.6 g | 102.1 min, 43.2 g | 25.4 g | 500, 500 |
+| Figure | 140.9 min, 34.4 g | 140.9 min, 34.0 g | 244.3 min, 41.5 g | none | 0, 0 |
+| Figure, Support for PLA where it touches | 257.4 min, 82.3 g | 247.2 min, 78.3 g | 257.9 min, 42.9 g | 44.9 g | 236, 218 |
+
+- **A second filament that only touches the part makes a tower as high as the last place it touches.** On the figure that is 45 g of filament and two hours: more than the support itself.
+- PLA and Support for PLA hardly stick to each other, so each gets a block of its own on the tower. Its size follows the thinnest layer, and it is laid full where a stretch with the second filament begins and ends.
+- Support takes much less for a high place than its height says, because its branches grow together: 1100 mm² held up took 2.3 cm³ at 14 mm and 5.9 cm³ at 94 mm.
+- Dense support under a flat top is laid quicker than we count: 96 for 74 minutes on the leg. Not mended, as figures have hardly any.
 
 - A change is counted as about 7 s with the way to the tower, not as the 43 s of loading and taking out in the profile.
 - **The command line does not check the tools.** It also slices ten colors for nine tools, and it counts all nine as tools for 1.75 mm. So this app says itself when there are too many.
