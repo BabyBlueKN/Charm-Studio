@@ -113,7 +113,7 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Which of those were cut from cleanup 26 on: their pegs go the way the part comes off, also where the face leans far from it, and what sits in a seat goes with the part it sits in. */ pulled?: (a: number, b: number) => boolean; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[]; /** The joints that a seat holds (layout 11); missing: all those of the parts in `seated`. */ seats?: readonly (readonly [number, number])[] }
+export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Of those, the way it comes off where that one catches: pegs go along this one when the joint opens along it everywhere and they find room, else as without it. */ aside?: (a: number, b: number) => Vec3 | undefined; /** Which of those were cut from cleanup 26 on: their pegs go the way the part comes off, also where the face leans far from it, and what sits in a seat goes with the part it sits in. */ pulled?: (a: number, b: number) => boolean; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[]; /** The joints that a seat holds (layout 11); missing: all those of the parts in `seated`. */ seats?: readonly (readonly [number, number])[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21), or one is locked and had none here.
@@ -412,10 +412,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (after.length !== pins.length || whole(after) < 0.99 * whole(pins) || !comesApart(together, placed, contacts, newer, undefined, seats)) return undo();
       for (const [c, m] of [[beside, now], [pinned, then]] as const) { done.set(c, m.joint); put.set(c, m.made); }
     };
+    /** The way beside that of the cut (`aside`), where no face of the joint stands against it. */
+    const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v, AGAINST.leaning)); };
     // Once all joints are made: how one leans must leave the others a way together too.
     const leans: (() => void)[] = [];
     /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
-    const jointOf = (contact: Contact, again = false): PegJoint => {
+    const jointOf = (contact: Contact, again = false, straight = false): PegJoint => {
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on', sizes = sizesFor(layout >= 6 ? over?.gapMm : undefined);
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
@@ -423,7 +425,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
       const upright = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top, lies = options.loose?.(a, b) ?? false, stands = Math.hypot(...upright.way) >= 0.5 && !against(faces, upright.way);
       // A flat face may lean from the way its part comes off: the walls round it then stand in the way of pegs square to it.
-      const comes = (!stands || pulled(a, b)) && typeof lies === 'object' ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined, main = comes ? { ...upright, way: comes } : upright;
+      const comes = (!stands || pulled(a, b)) && typeof lies === 'object' ? (straight ? undefined : besides(contact)) ?? [lies, back(lies)].find((w) => !against(faces, w)) : undefined, main = comes ? { ...upright, way: comes } : upright;
       const inSeat = layout >= 11 && options.seats ? options.seats.some(([p, q]) => (p === a && q === b) || (p === b && q === a)) : seated.includes(a) || seated.includes(b);
       if (!forced && (inSeat || walled(contact))) {
         if (layout >= 4 && walled(contact)) join(a, b);
@@ -586,7 +588,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
     for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
     const done = new Map(free.map((contact): [Contact, PegJoint] => {
-      const { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
+      let { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
+      if ((joint.why === 'no-room' || joint.why === 'lock') && besides(contact)) ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact, false, true))));
       put.set(contact, made);
       return [contact, joint];
     }));

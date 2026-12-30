@@ -8,7 +8,7 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { /** What only the newest cuts have. */ looks: boolean; joins: boolean; on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; flat: boolean; smooth: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
+const calls: { /** What only the newest cuts have. */ looks: boolean; aside: boolean; joins: boolean; on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; flat: boolean; smooth: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 /** Whether there is skin that nobody sees: then all of it, so that it can be told from what was chosen. */
@@ -23,7 +23,7 @@ const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: object; join?: object; flat?: { smooth?: boolean } }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean) => { calls.push({ looks: !!sizes.comesOff, joins: !!sizes.join, flat: !!sizes.flat, smooth: !!sizes.flat?.smooth, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: { aside?: object }; join?: object; flat?: { smooth?: boolean } }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean) => { calls.push({ looks: !!sizes.comesOff, aside: !!sizes.comesOff?.aside, joins: !!sizes.join, flat: !!sizes.flat, smooth: !!sizes.flat?.smooth, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -98,6 +98,8 @@ it('only a cut of cleanup 24 or later asks for a flat face', async () => {
     await expect(api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, 'along')).rejects.toThrow();
     expect([...new Set(calls.map((c) => c.flat))]).toEqual([cleanup >= 24]);
     expect([...new Set(calls.map((c) => c.smooth))]).toEqual([cleanup >= FLAT_BACK_CLEANUP]);
+    // Ways beside that of the cut count as coming off from then on only: before, another cut was looked for.
+    expect([...new Set(calls.map((c) => c.aside))]).toEqual([cleanup >= FLAT_BACK_CLEANUP]);
   }
 }, 120_000);
 

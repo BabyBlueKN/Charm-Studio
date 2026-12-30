@@ -543,6 +543,9 @@ describe('check before printing', () => {
     expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
     expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
     expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
+    // Where it catches along that and a way beside it is free, that one comes next, in the direction the part went.
+    const flat = { ...part('0.1', [3, 0, 0]), flats: [{ cut: '0', way: [1, 0, 0] as [number, number, number], aside: [-0.9, 0, -0.1] as [number, number, number] }] };
+    expect(plannedWays({ past: [at.past[0]!], now: { parts: [flat, part('0.2')], cuts: [] } }, '0.1')).toEqual([[3, 0, 0], [0.9, -0, 0.1]]);
   });
   it('asks for all parts with those ways, marks what was found, and turns to one on a click', async () => {
     const { asked } = checker(async () => [fault(0, '0.1.2'), fault(1, '0.2')]);
