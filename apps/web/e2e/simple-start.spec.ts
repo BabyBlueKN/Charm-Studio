@@ -62,11 +62,13 @@ async function madeSet(page: Page) {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore.project.rootIds.length), { timeout: 60_000 }).toBeGreaterThan(0);
   return page.evaluate(async () => {
     const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, Node> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, { error?: string; bounds?: { min: number[]; max: number[] } | null }> } } } }).__charmStudio;
-    const p = cs.docStore.project;
-    for (let i = 0; i < 600; i++) {
+    // Until every part is made and nothing has changed since: a part can still get its place after it is first made.
+    let p = cs.docStore.project, results = cs.useApp.getState().results;
+    for (let i = 0, still = 0; i < 600 && still < 5; i++) {
       await cs.kernel.whenIdle();
-      const r = cs.useApp.getState().results;
-      if (p.rootIds.every((id) => !p.nodes[id]!.visible || r.has(id))) break;
+      const now = cs.docStore.project, r = cs.useApp.getState().results;
+      still = now === p && r === results && now.rootIds.every((id) => !now.nodes[id]!.visible || r.has(id)) ? still + 1 : 0;
+      p = now; results = r;
       await new Promise((ok) => setTimeout(ok, 100));
     }
     return p.rootIds.map((id) => {

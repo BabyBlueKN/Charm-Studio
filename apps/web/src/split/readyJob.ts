@@ -29,9 +29,15 @@ function placeOf({ positions: q, indices: x }: TriMesh, triangles: readonly numb
 export async function lookJob({ mesh, paint, sizes, health, aroundMm, touchMm }: LookAsk): Promise<Found> {
   const engine = await loadEngine(wasmUrl), { places, faces, ...look } = lookOver(engine, mesh, paint, sizes, health), shown: Found['places'] = {};
   const finding = look.sound || look.mendable ? undefined : whyNot(() => mend(engine, mesh, sizes.mend, true, health)?.finding);
-  if (finding) places.repair = finding.at;
+  if (finding) places.repair = spread(finding.at, aroundMm / 2);
   for (const [job, points] of Object.entries(places) as [ReadyJob, Vec3[]][]) shown[job] = job === 'loose' ? faces.map((f, i) => placeOf(f, Array.from({ length: f.indices.length / 3 }, (_, t) => t), i)) : placesAround(mesh, points.slice(0, MOST_SHOWN), aroundMm).map((t, i) => placeOf(mesh, t, i));
   return { ...look, stands: standsFlat(mesh, touchMm), places: shown, ...(finding && { finding: finding.kind }) };
+}
+/** So few of the points that all can be shown, but some of every stretch: the first ones alone would end in the middle of a long seam. */
+function spread(points: readonly Vec3[], mm: number): Vec3[] {
+  const out: Vec3[] = [];
+  for (const q of points) if (!out.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < mm) && out.push(q) > MOST_SHOWN) return spread(points, 2 * mm);
+  return out;
 }
 /** A shape the library refuses says nothing more; the library itself failing is not that. */
 function whyNot(ask: () => MendFinding | undefined): MendFinding | undefined {

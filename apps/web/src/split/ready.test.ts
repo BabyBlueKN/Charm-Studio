@@ -328,3 +328,14 @@ it('stopped just as it is ready, it leaves what Redo had, with the parts of then
   // The worker has the very same part under that name, not the one that was given up.
   expect(await real.prints!([key])).toEqual(shape);
 }, 120_000);
+
+it('shows the whole length where two surfaces nearly touch, however finely they are made', async () => {
+  // Two halves of a ball, 0.015 mm apart: 256 open edges, more than are shown one by one.
+  const { positions: p, indices: x } = sphere(20, 64), n = p.length / 3, up = (t: number): boolean => [0, 1, 2].reduce((z, k) => z + p[3 * x[t + k]! + 2]!, 0) > 0;
+  await open(false, objOf({ positions: Float32Array.from([...p, ...p.map((v, i) => (i % 3 === 2 ? v + 0.015 : v))]), indices: x.map((v, i) => (up(i - (i % 3)) ? v + n : v)) }));
+  await vi.waitFor(() => expect(useReady.getState().look?.finding).toBe('near-shells'), { timeout: 30_000 });
+  const shown = useReady.getState().look!.places.repair!, all = new Set<number>();
+  for (const { positions: p } of shown) for (let i = 0; i < p.length; i += 3) all.add(Math.floor(((Math.atan2(p[i + 1]!, p[i]!) / Math.PI + 1) * 18) % 36));
+  expect(shown).toHaveLength(1);
+  expect(all.size).toBe(36);
+}, 120_000);
