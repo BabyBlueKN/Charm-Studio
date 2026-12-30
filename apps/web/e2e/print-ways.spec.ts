@@ -269,7 +269,7 @@ test('a part of a split that was left on its tip is turned by one press, which o
   await laid(page);
   await id(page, 'stand-turn').click();
   await expect(id(page, 'stand-warning')).toHaveCount(0, { timeout: 90_000 });
-  await expect(id(page, 'print-by-hand')).toContainText('lies as chosen under “For one part only”.');
+  await expect(id(page, 'print-by-hand'), 'the app found this side, not a person').toHaveCount(0);
   await laid(page);
   await shot(page, 'ways-turned', 'Print tab: a part that stood on its tip, turned');
   const turned = await file(page, 'print-save');

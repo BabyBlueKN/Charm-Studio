@@ -1808,6 +1808,8 @@ export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10,
  * "High Quality" profiles of Bambu Studio for 0.2 and 0.4 mm. No value away from a profile was tested in print.
  */
 export const ownPrintDefaults = {
+  /** An automatic brim comes where a part is long and tall enough to curl up, or tall for what it stands on. Below both of these there is surely none: longest line across its foot times height (at most `tallMm` counts), mm², and height over the short side. Well below where Bambu Studio begins. */
+  noAutoBrim: { curlMm2: 900, tallMm: 30, highShare: 0.5 },
   walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
@@ -1873,6 +1875,24 @@ export const standDefaults = {
  * The rest are CAREFUL GUESSES round them, NOT PROVEN BY A PRINT.
  */
 export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
+
+/**
+ * "Position for me" (apps/web/src/export/position.ts). CAREFUL GUESSES, NOT PROVEN BY A PRINT, but for `safeDefaults`, which it judges by:
+ * - `airMm`: a piece that begins in the air and grows by itself for so long needs something under it. One of the hairs that failed had pieces of 1.6 and 1.8 mm; ends shorter than a millimetre are a few lines that sag.
+ * - `hangDeg`, `hangMm2`: a joined piece of skin so near to flat and so large needs something under it too: about 8 mm to a side, as bridges of 5 to 10 mm are said to need no care. Of 30 parts as they
+ *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
+ * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
+ * - `slimTimes`: any part so many times as high as its foot is wide gets a joined foot. Of 30 parts that were printed those that came out without help were at most 4.5 times as high, and the three that failed 6.7 to 36 times.
+ * - `knockTimes`: a foot has to hold against a knock so many times as hard as `standDefaults` takes. A guess on the careful side: with 1, 36 mm on 18 mm2 would do.
+ * - `roughMm2`: with more seen skin than this over nothing, a thumbnail, it is said that it comes out rough there, though it prints.
+ * - `roughTimes`: a side that costs so many times as much, nearly all of it seen skin, is much rougher. Two long hairs that came out well upright, on support, would cost 1.7 and 2.1 times as much lying on
+ *   their back; the hairs that failed cost 0.9 to 1.2 times as much on the sides found for them, or stand by themselves there.
+ * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
+ * - `footMm3`: a joined foot is cut off again by hand and may leave a mark, so it counts as much as 60 mm2 of seen skin that is touched.
+ * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
+ *   are looked at on the part itself.
+ */
+export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
