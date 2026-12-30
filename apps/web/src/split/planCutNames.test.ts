@@ -43,7 +43,8 @@ async function cutAt(file: string, share: number, seen: boolean) {
   for (const { key } of parts!.slice().sort((a, b) => a.side - b.side)) {
     vi.mocked(cutFrom).mockClear();
     const { items } = await api.plan(key, PLATE, 16), [mesh, whole] = vi.mocked(cutFrom).mock.calls[0] as unknown as [Cut, WholeFigure], colours = new Uint8Array(3 * mesh.source.length);
-    expect(!!whole.front).toBe(seen);
+    // Told from the whole figure, whether anything looked it over before the cut or not.
+    expect(whole.front[1]).toBeLessThan(-0.9);
     mesh.source.forEach((s, t) => { const f = Math.max(s, likeOf(s)); if (f >= 0) colours.set(paint[f]!, 3 * t); });
     const job = new PickJob(mesh, colours, whole), names = job.names().map((q) => q.name), objects = items.flatMap((i) => (i.object ? [i.object] : [])), same = job.namesOf(objects);
     expect(names.length).toBeGreaterThan(0);

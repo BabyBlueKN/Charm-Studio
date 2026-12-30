@@ -8,10 +8,10 @@ import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 
 /**
- * How far the whole figure reaches and its middle, mm, in the place its parts have too. `front`: the way it faces, once that is
- * known from the whole of it. A part alone does not tell: two spots of a shade in hair look like eyes.
+ * How far the whole figure reaches and its middle, mm, in the place its parts have too. `front`: the way it faces, level, length 1, told once
+ * from the whole of it (`PickJob.front`). A part alone does not tell: it may have no eyes, and two spots of a shade in hair look like some.
  */
-export interface WholeFigure { low: Vec3; high: Vec3; centre: Vec3; front?: Vec3 }
+export interface WholeFigure { low: Vec3; high: Vec3; centre: Vec3; front: Vec3 }
 /**
  * Shares of the height of the whole figure, and of its width from its left to its right. `whole`: a part that reaches at least this share of the
  * figure every way is the figure itself, a few small things taken off it.
@@ -38,19 +38,19 @@ export interface WholeSizes {
 
 /** What lies in this share of the height above its lowest point is what a figure stands on. */
 const STANDS_ON = 0.1;
-export function wholeFigure({ positions: p }: TriMesh): WholeFigure {
+export function wholeFigure({ positions: p }: TriMesh, front: Vec3): WholeFigure {
   const low: Vec3 = [Infinity, Infinity, Infinity], high: Vec3 = [-Infinity, -Infinity, -Infinity], mean: Vec3 = [0, 0, 0];
   for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; low[k] = Math.min(low[k]!, v); high[k] = Math.max(high[k]!, v); mean[k]! += (3 * v) / p.length; }
   // Of what it stands on as well. The one in the middle of the three: a long braid moves the middle of the points, a tail that of the box.
   const from = [Infinity, Infinity], to = [-Infinity, -Infinity], foot = low[2] + STANDS_ON * (high[2] - low[2]);
   for (let i = 0; i < p.length; i += 3) if (p[i + 2]! <= foot) for (const k of [0, 1] as const) { from[k] = Math.min(from[k]!, p[i + k]!); to[k] = Math.max(to[k]!, p[i + k]!); }
   const centre = mean.map((m, k) => (k === 2 ? m : [m, (low[k]! + high[k]!) / 2, (from[k]! + to[k]!) / 2].sort((a, b) => a - b)[1]!)) as Vec3;
-  return { low, high, centre };
+  return { low, high, centre, front };
 }
 /** The figure a part was cut from, or null for a part that is as large as the figure itself: there everything is where it was. */
 export function cutFrom(mesh: TriMesh, figure: WholeFigure | undefined, { whole }: Pick<WholeSizes, 'whole'>): WholeFigure | null {
   if (!figure) return null;
-  const { low, high } = wholeFigure(mesh);
+  const { low, high } = wholeFigure(mesh, figure.front);
   return [0, 1, 2].some((k) => high[k]! - low[k]! < whole * (figure.high[k]! - figure.low[k]!)) ? figure : null;
 }
 /** Whether a place lies within `mm` of a face that a cut left. */

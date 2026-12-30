@@ -37,29 +37,39 @@ export interface PickShown {
 const D = splitterDefaults;
 export const pickSizes = (): PickSizes => ({ ...D.pick, mostColours: D.filaments.most, limbs: D.limbs, limbEdge: { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, loop: D.edgeCut });
 
-/** The areas of a figure of several large colours, hair, face, sleeves and dress, with their names as in the plan of Split it for me; null for any other. */
-function namedParts(mesh: TriMesh, rgb: Uint8Array, whole?: WholeFigure): { list: { triangles: Uint8Array; name: string | null }[]; front: Vec3 | undefined } | null {
+/** The areas of a figure of several large colours, hair, face, sleeves and dress, and the way it faces by its eyes; null for any other. */
+function manyParts(mesh: TriMesh, rgb: Uint8Array, known?: Vec3) {
   const { of, colours } = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), palette = withoutSpecks(mesh, mesh.source ? of.map((c, t) => (mesh.source![t] === -1 ? 255 : c)) : of, D.project.leastPatchMm2), list = colours.map((c) => c.rgb);
   const found = figureParts(mesh, palette, list, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours);
+  return found && { parts: found.parts, list, front: known ?? frontFromEyes(mesh, found.parts.slice(1), found.parts.reduce((s, q) => s + q.areaMm2, 0)) ?? ([0, -1, 0] as Vec3) };
+}
+/** Those areas with their names as in the plan of Split it for me. */
+function namedParts(mesh: TriMesh, rgb: Uint8Array, whole?: WholeFigure): { list: { triangles: Uint8Array; name: string | null }[]; front: Vec3 } | null {
+  const found = manyParts(mesh, rgb, whole?.front);
   if (!found) return null;
-  const cut = cutFrom(mesh, whole, D.pick.cut), total = found.parts.reduce((s, q) => s + q.areaMm2, 0), front = whole?.front ?? (cut ? undefined : frontFromEyes(mesh, found.parts.slice(1), total));
+  const { list, front } = found, cut = cutFrom(mesh, whole, D.pick.cut);
   const own = straySpotsHome(mesh, found.parts.map((q) => q.triangles), rgb, D.straySpots);
-  return { list: nameParts(mesh, found.parts, list, { front: front ?? [0, -1, 0], cut }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' })), front };
+  return { list: nameParts(mesh, found.parts, list, { front, cut }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' })), front };
+}
+
+/** The way a whole figure faces, as `PickJob.front` has it: from its eyes, else from its shape. For one that is cut before anything looked it over; some seconds on a large one. */
+export function facingOf(mesh: TriMesh, colours: Uint8Array | null): Vec3 {
+  return (colours && manyParts(mesh, colours))?.front ?? pickModel(mesh, pickSizes(), { colours }).front ?? [0, -1, 0];
 }
 
 type Sourced = TriMesh & { source: Int32Array };
 export class PickJob {
   readonly model: PickModel;
-  /** The way a whole figure faces, once that is known: for the parts that are cut from it. */
-  readonly front: Vec3 | undefined;
+  /** The way the figure faces: for the parts that are cut from it (`WholeFigure`). */
+  readonly front: Vec3;
   private readonly near: Int32Array;
   private readonly on: Uint8Array;
   /** `whole`: the figure as it was before it was cut, when this is one part of it: what something is, is told by where it was. */
   constructor(private readonly mesh: TriMesh, colours: Uint8Array | null, whole?: WholeFigure) {
     const parts = colours && namedParts(mesh, colours, whole);
     this.model = pickModel(mesh, pickSizes(), { colours, parts: parts && parts.list, ...(whole && { whole }) });
-    this.front = parts ? parts.front : this.model.front;
-    this.plainNames(colours, whole?.front ?? [0, -1, 0]);
+    this.front = whole?.front ?? parts?.front ?? this.model.front ?? [0, -1, 0];
+    this.plainNames(colours, this.front);
     this.near = this.model.inner?.tree.neighbours ?? neighboursOf(mesh.indices, mesh.positions.length / 3);
     this.on = new Uint8Array(mesh.indices.length / 3);
   }

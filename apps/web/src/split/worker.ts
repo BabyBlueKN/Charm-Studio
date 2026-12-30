@@ -459,12 +459,14 @@ const part = (key: string): Mesh => {
   if (!m) throw new Error('This part is no longer there.');
   return m;
 };
-/** The way a whole model faces, once a plan or a look at its parts told. */
-const fronts = new WeakMap<Mesh, Vec3>();
+/** The way a whole model faces: told once, by the first look at its parts, plan, or cut. */
+const fronts = new WeakMap<Mesh, Promise<Vec3>>(), faces = (mesh: Mesh, front: Vec3 | Promise<Vec3>): void => { if (!fronts.has(mesh)) fronts.set(mesh, Promise.resolve(front)); };
 /** The model a part was cut from, for the names of what is on that part: undefined for a model that is whole, or when it is not known any more. */
-const figureOf = (key: string): WholeFigure | undefined => {
-  const from = key.includes('.') ? parts.get(key.split('.')[0]!) : undefined, front = from && fronts.get(from);
-  return from && { ...wholeFigure(from), ...(front && { front }) };
+const figureOf = async (key: string): Promise<WholeFigure | undefined> => {
+  const from = key.includes('.') ? parts.get(key.split('.')[0]!) : undefined;
+  if (!from) return undefined;
+  if (!fronts.has(from)) faces(from, tools.facing(from));
+  return wholeFigure(from, await fronts.get(from)!);
 };
 
 /** The part being looked at, kept ready: moving the cut then only costs the cut. */
@@ -1266,7 +1268,7 @@ function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
 
 /** What the splitting tools ask of this worker (CX-56). */
 const tools = toolDesk({
-  part, engine: ready, loopSizes, whole: figureOf, faces: (mesh, front) => { fronts.set(mesh, front); },
+  part, engine: ready, loopSizes, whole: figureOf, faces,
   behindLine: (key, dots, legs) => {
     const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, by, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs);
     return { line, by, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };
@@ -2470,9 +2472,9 @@ const api = {
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
     const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, carryChoice(mesh, chosen, shown, (on ??= liesOn(shown, mesh)), splitterDefaults.carriedMm)));
-    const D = splitterDefaults, n = mesh.indices.length / 3, from = figureOf(key), onCut = cutFrom(mesh, from, D.pick.cut);
-    /** The way the figure faces: a part that was cut from it does not tell. */
-    const frontBy = (areas: readonly { triangles: Uint8Array }[]): Vec3 | undefined => { const front = from?.front ?? (onCut ? [0, -1, 0] as Vec3 : frontFromEyes(mesh, areas, total)); if (!from && front) fronts.set(shown, front); return front; };
+    const D = splitterDefaults, n = mesh.indices.length / 3, from = await figureOf(key), onCut = cutFrom(mesh, from, D.pick.cut);
+    /** The way the figure faces. A part that was cut from it does not tell. */
+    const frontBy = (areas: readonly { triangles: Uint8Array }[]): Vec3 | undefined => { const front = from?.front ?? frontFromEyes(mesh, areas, total); if (!from && front) faces(shown, front); return front; };
     let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
     const lies = placed && fixed.has(mesh) ? liesUpon(mesh, placed) : mesh.source;
     if (rgb && placed) {

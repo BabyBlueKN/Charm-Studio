@@ -175,8 +175,8 @@ export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Ui
   const paint = given ? paletteOf(mesh, rgb!, sizes.mostColours).of : null;
   made?.forEach((v, t) => { if (v && paint) paint[t] = 255; });
   const areas = paint ? colourThings(m, paint) : [], cut = cutFrom(mesh, known.whole, sizes.cut), floor = low[2]!, tall = high[2]! - floor;
-  // The way a part faces is the way the figure faced; when that is not known any more, the way it is seen from in front.
-  const front = known.front ?? known.whole?.front ?? (cut ? [0, -1, 0] : frontFromEyes(m, areas, floor, tall)) as Vec3 | undefined;
+  // The way a part faces is the way the figure faced.
+  const front = known.front ?? known.whole?.front ?? frontFromEyes(m, areas, floor, tall);
   const limbs = known.limbs ?? findLimbs(mesh, { ...sizes.limbs, ...(front && { front }) });
   const things = sorted(m, areas, limbs.map((limb) => ({ limb, atColour: () => (!paint ? null : limb.kind === 'tail' ? wholeTail(mesh, paint, limb, sizes.limbEdge, tree.neighbours) : limbAtColour(mesh, paint, limb, sizes.limbEdge, tree.neighbours)?.triangles) ?? limb.triangles })), shapeThings(m, !!given));
   m.raw = things.map((t) => t.raw);
