@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connect } from 'vite';
 import { generateDefaults } from '@charm-studio/defaults/generate';
-import { countedRental, dropRental, endRental, forgetJob, giveRental, overRentals, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
+import { askRental, Busy, countedRental, dropRental, endRental, forgetJob, giveRental, locked, overRentals, readRentals, wantRental, withdrawAsks, type Rental } from '../../tools/image-to-3d.mjs';
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
 import { rentedFor, secondsLeft, spentUsd } from './src/generate/money.ts';
@@ -182,6 +182,8 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     /** With a run: the computer of that run, and `other`: one that was rented for another one. `unsure`: there may be one, but its record cannot be read. */
     async status({ run }) {
       const told = async (c: Rental | null) => c && { ...facts(c), ...(await healthOf(c)) }, own = run ? meant({ run }) : connected();
+      // Its run waits for it: taken up again it is wanted again.
+      if (run && own) wantRental(own, true);
       return { wishes: !!codexCommand(), ...past(run), computer: await told(own), other: run && !own ? await told(connected()) : null };
     },
     /**
@@ -196,6 +198,15 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       const told = seconds >= 0 && await tell(c, seconds, more).then((u) => u.ok, () => false);
       return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told }, ...past(run) };
     },
+    /** The number of the request for a computer for this run, for the owner to say yes to. It can be used once (tools/image-to-3d.mjs). Null: there is one already. */
+    async request({ run, limitUsd }) {
+      return { approval: askRental(String(run), Number(limitUsd)) };
+    },
+    /** The run is taken off the list: a yes to what it asked for does not count any more. */
+    async withdraw({ run }) {
+      locked(() => withdrawAsks([String(run)]));
+      return {};
+    },
     /** The run has it on its receipt: nothing has to be left for it any more. */
     async counted({ id, run }) {
       countedRental(String(id), String(run));
@@ -204,7 +215,10 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     /** The records of the computers that were rented for the runs `from` name the run `to` instead, on the word of the device that has all of them. */
     async give({ from, to }) {
       const of = Array.isArray(from) ? from : [];
-      for (const c of readRentals().rentals) if (c.run && of.includes(c.run)) giveRental(c, String(to));
+      locked(() => {
+        withdrawAsks(of.map(String));
+        for (const c of readRentals().rentals) if (c.run && of.includes(c.run)) giveRental(c, String(to));
+      });
       return {};
     },
     /** Tells the computer when its money is used up, before anything is sent to it. */
@@ -253,7 +267,20 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
      * Only its own record goes: another one may have been connected while this one was asked.
      */
     async remove(which) {
-      const c = meant(which);
+      // By a run: what it had asked for does not count any more, before it is looked whether there is one.
+      let c = meant(which);
+      if (which['run']) try {
+        c = locked(() => {
+          withdrawAsks([String(which['run'])]);
+          const now = meant(which);
+          // One that is only being started cannot be asked yet: who starts it is told.
+          if (now && !now.url) wantRental(now, false);
+          return now;
+        });
+      } catch (e) {
+        // That there is none has to be sure; one that is there goes in any case.
+        if (!(e instanceof Busy) || !c?.url) throw e;
+      }
       if (!c) { const { unsure, ...over } = past(which['run']); return { gone: !unsure, computer: null, ...over }; }
       const gone = await ask(c, '/remove', {}, 90_000).then(async (r) => r.ok && (await r.json()).removed === true).catch(() => false), computer = facts(c);
       // Its own run counts it with this answer; for the run of another device a word is left.
@@ -307,7 +334,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       res.setHeader('Content-Type', 'application/octet-stream');
       res.end(out);
     } catch (e) {
-      end(e instanceof Say ? e.code : 502, { error: e instanceof Say ? e.message : 'The graphics computer did not answer.' });
+      end(e instanceof Say ? e.code : 502, { error: e instanceof Say || e instanceof Busy ? e.message : 'The graphics computer did not answer.' });
     }
   };
 }

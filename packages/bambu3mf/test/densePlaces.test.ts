@@ -23,6 +23,8 @@ describe('weak places of a part', () => {
   it('measures a hand-picked range from a raised bottom', () => {
     const raised = turned([[10, 2], [10, 20]]);
     const { range } = densePlaces(raised, F, [5, 10]);
+    expect(densePlaces(raised, F, [18, 25]).range).toBeNull();
+    expect(densePlaces(raised, F, [10, 25]).range!.hi[2]).toBeCloseTo(20);
     expect(range!.lo[2]).toBeCloseTo(7);
     expect(range!.hi[2]).toBeCloseTo(12);
   });
@@ -134,6 +136,11 @@ describe('a figure with a filling that changes', () => {
     const volumes = made(parts, options).objects.flat();
     expect(volumes.find((p) => p.name === 'One')?.density).toBe('20%');
     expect(volumes.filter((p) => p.kind === 'modifier_part').map((p) => p.name)).toEqual(Array(3).fill('Two, filling 70 %'));
+  });
+  it('says of a place by hand that its part is too low for it by now, whether some of it is left or nothing', () => {
+    const { r, objects } = made([part('One', { fill_range: '40-60:80%' }), part('Two', { fill_range: '55-60:80%' }), part('Three', { fill_range: '40-50:80%' })]);
+    expect(r.over).toEqual([{ part: 0, highMm: 50, out: false }, { part: 1, highMm: 50, out: true }]);
+    expect(objects.map((o) => o.filter((p) => p.kind === 'modifier_part').length)).toEqual([1, 0, 1]);
   });
   it('says where it is, for the plates', () => {
     const { r } = made([part('One', { fill_places: 'light' }), part('Two', { fill_places: 'even' })], { layoutOnly: true });

@@ -50,6 +50,8 @@ export function readMine(raw: unknown): MySettings[] {
 interface OwnPrint { of: ReadonlyMap<string, OwnChanges>; mine: readonly MySettings[] }
 export const useOwnPrint = create<OwnPrint>(() => ({ of: new Map(readRemembered(read(KEY))), mine: readMine(read(MINE)) }));
 export const designSubject = (p: Pick<Project, 'id'>): string => `design ${p.id}`;
+/** A split model; null: one that is not kept yet. */
+export const splitSubject = (id: string | null): string => `model ${id}`;
 /** The same object as long as nothing changes. */
 export const ownOf = (subject: string): OwnChanges => useOwnPrint.getState().of.get(subject) ?? NO_CHANGES;
 export const useOwnOf = (subject: string): OwnChanges => useOwnPrint((s) => s.of.get(subject) ?? NO_CHANGES);

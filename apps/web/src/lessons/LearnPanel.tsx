@@ -1,11 +1,15 @@
 /** The list of short lessons (W-38), with a tick at the ones that are done. Opened from Help and from the start pages only. */
 import { Check, GraduationCap, Play, X } from 'lucide-react';
 import { useApp } from '../state/app';
-import { APP_TABS } from '../state/uiMode';
+import { useJoined } from '../state/joined';
+import { APP_TABS, type WorkspaceId } from '../state/uiMode';
 import { dialogFocus, trapTab } from '../ui/dialogFocus';
 import { LESSONS } from './lessons';
 import { startLesson, useLessons } from './run';
 import './lessons.css';
+
+/** With one tab for everything the lessons are sorted by what one makes. */
+const KINDS: Record<WorkspaceId, string> = { cookie: 'Cookie cutters', editor: '3D models', splitter: '3D models: splitting' };
 
 const openLearn = (): void => {
   useApp.setState({ helpOpen: false });
@@ -18,7 +22,7 @@ export function LearnButton() {
 }
 
 export function LearnPanel() {
-  const open = useLessons((s) => s.open), done = useLessons((s) => s.done), paused = useLessons((s) => s.paused);
+  const open = useLessons((s) => s.open), done = useLessons((s) => s.done), paused = useLessons((s) => s.paused), joined = useJoined();
   if (!open) return null;
   const close = (): void => useLessons.setState({ open: false });
   return (
@@ -33,7 +37,7 @@ export function LearnPanel() {
         <p className="learn-count" data-testid="learn-count">{done.length} of {LESSONS.length} done</p>
         {APP_TABS.filter((t) => LESSONS.some((l) => l.space === t.id)).map((t) => (
           <section key={t.id} aria-labelledby={`learn-${t.id}`}>
-            <h3 className="panel-title" id={`learn-${t.id}`}>{t.id === 'splitter' ? `${t.label}: splitting` : t.label}</h3>
+            <h3 className="panel-title" id={`learn-${t.id}`}>{joined ? KINDS[t.id] : t.id === 'splitter' ? `${t.label}: splitting` : t.label}</h3>
             <ul className="learn-list">
               {LESSONS.filter((l) => l.space === t.id).map((l) => {
                 const ready = done.includes(l.id), waits = !!paused[l.id];

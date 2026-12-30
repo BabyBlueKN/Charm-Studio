@@ -11,6 +11,10 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Less thrown away, W-70d (2026-12-29, branch `claude/loving-einstein-7k1c42`)**
+
+- Built on the branch of #398, which goes in first. The Print page says what the changes of color cost and for which part or height, and offers another order, another way up, another plate for a color, and fine layers only where they show; each with figures before and after, and Undo. Open: a real print or a sliced file to confirm the numbers; fine layers for painted parts that share a tower (Bambu Studio keeps those even). When #409 joins, its corrected time and weight work with the shares in `PrintCost.waste` unchanged.
+
 **Session 2026-12-24, day and evening (Claude, lead), many-coloured figures, and the move to another computer**
 
 - The owner moves to another computer: the old one overheats and its disk is wiped. Everything that was not in this repository is in the owner's own private backup, with a guide for the next lead session (`FOR CLAUDE - set up the new computer.md`). No agents are running. Branches that only the backup holds: `claude/inventory-pictures`, `claude/less-waste`, `claude/no-marks` (held), `claude/clean-object-outline`, `claude/custom-supports`, `claude/w14-props`. [O]

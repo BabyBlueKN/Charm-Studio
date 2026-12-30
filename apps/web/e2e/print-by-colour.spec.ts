@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
 import { axe, reach, settle } from './reach';
+import { toPrint } from './places';
 
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
@@ -25,7 +26,7 @@ test('plates by colour: what is printed already is left out, and another figure 
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   const parts = id(page, 'print-part-on');
   await expect(parts).toHaveCount(2, { timeout: 90_000 });
