@@ -46,6 +46,18 @@ it('closing the page ends every worker that was not taken, and starts no other',
   expect(made).toHaveLength(1);
 });
 
+it('a page that opens takes over what the start page has ready, and the start page ends nothing then', async () => {
+  const { made, make } = maker(), start = warmWorkers(make);
+  made[0]!.warmed(); await soon();
+  const page = warmWorkers(make);
+  made[1]!.warmed(); await soon();
+  expect(made).toHaveLength(2);
+  start();
+  expect(made.map((x) => x.disposed)).toEqual([false, false]);
+  page();
+  expect(made.map((x) => x.disposed)).toEqual([true, true]);
+});
+
 it('a worker that cannot be warmed is not handed out', async () => {
   const { made, make } = maker(), end = warmWorkers(make);
   made[0]!.failed(new Error('no')); await soon();

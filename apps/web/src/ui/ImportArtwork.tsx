@@ -14,7 +14,7 @@ import { takeWorker, warmWorkers } from '../contours/warm';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { startLines } from '../state/pictureLines';
-import { useBuildAhead, type SetOptions } from '../state/buildAhead';
+import { buildAhead, useBuildAhead, type SetOptions } from '../state/buildAhead';
 import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -432,6 +432,7 @@ function ImportArtworkBody() {
         },
         onStep: (x) => { if (active) setStep(x); },
         onTrial: (r) => { latest = r; },
+        onSized: (r) => { if (active && !targetSettings) buildAhead(setOf(s, r, 'Next', null)); },
       })
         .then((r) => {
           if (!active || !r) return;

@@ -829,10 +829,21 @@ export class Evaluator {
    * their content, not by their id. Only the newest of these is kept, and nothing of it once a design without it
    * is evaluated.
    */
-  async prepare(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>): Promise<void> {
+  prepare(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>): Promise<void> {
     // What an evaluation holds must not be cleared away under it.
-    if (this.evaluating) return;
-    const turn = ++this.turn, at = this.latestGeneration, memo = new Map<NodeId, string | null>();
+    if (this.evaluating) return Promise.resolve();
+    // Asked for once more while it is being built: it goes on.
+    const memo = new Map<NodeId, string | null>(), what = JSON.stringify([req.quality, req.rootIds.map((id) => this.geomKey(req.nodes, id, memo))]);
+    const now = this.preparing;
+    if (now?.what === what && now.turn === this.turn && now.at === this.latestGeneration) return now.done;
+    const done = this.buildAhead(req, memo);
+    this.preparing = { what, turn: this.turn, at: this.latestGeneration, done };
+    return done;
+  }
+  private preparing: { what: string; turn: number; at: number; done: Promise<void> } | null = null;
+
+  private async buildAhead(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>, memo: Map<NodeId, string | null>): Promise<void> {
+    const turn = ++this.turn, at = this.latestGeneration;
     const cp: Checkpoint = async () => {
       await yieldToEventLoop();
       if (turn !== this.turn || at !== this.latestGeneration) throw new CancelledError();
@@ -1159,6 +1170,7 @@ export class Evaluator {
     this.boundsMemo.clear();
     this.live.clear();
     this.ahead.clear();
+    this.preparing = null;
   }
 
   stats(): { shapes: number; meshes: number } {

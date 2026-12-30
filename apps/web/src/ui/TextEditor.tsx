@@ -23,6 +23,7 @@ import { HowMany, ShapePicker } from './TextParts';
 import { Section } from './Section';
 import { useMakesCookies } from '../state/shownView';
 import { useSimple } from '../state/uiMode';
+import { warmUp } from '../state/warmUp';
 import { mountOf } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { plainNotes } from './plainIssues';
@@ -187,6 +188,7 @@ function TextEditor({ id }: { id: string | null }) {
 
   useEffect(() => {
     void fonts().list().then(setList);
+    warmUp();
   }, []);
 
   // Regenerate (debounced) on every change; the worker answers only the latest request. A drawing of the text before can still come

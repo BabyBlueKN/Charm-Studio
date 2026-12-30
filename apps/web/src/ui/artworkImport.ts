@@ -140,6 +140,8 @@ export interface ProcessArtwork {
   onStep?: (step: ImportStep) => void;
   /** Each sizing trial, so a failure can still show the last outline. */
   onTrial?: (r: ProcessResult) => void;
+  /** The lines in the size that is kept, while they are still checked. */
+  onSized?: (r: ProcessResult) => void;
 }
 
 /** A sizing trial this near to the last one (as a part of the size) is the last one, scaled: a line 0.5 mm wide changes by at most 0.001 mm. */
@@ -156,7 +158,7 @@ export function rescaled(r: ProcessResult, k: number): ProcessResult {
   };
 }
 
-export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onOutline, onQuick, onStep, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
+export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onOutline, onQuick, onStep, onTrial, onSized }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
   // Only the size that is kept has its widths checked: that takes a sixth of the time.
   const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort, trial = false) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
     minFeatureWidthMm: s.minFeatureWidthMm,
@@ -249,6 +251,7 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     if (!done) return null;
     const { size, base } = done, made = base.result;
     if (!made.unchecked) return { result: done.result, size };
+    onSized?.(done.result);
     // A check that a further trial put an end to is made again.
     const checked = (await checks.get(made)) ?? (live() ? await client.check(made, s) : null);
     if (!live() || !checked) return null;

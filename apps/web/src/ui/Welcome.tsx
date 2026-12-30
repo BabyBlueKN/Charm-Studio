@@ -17,6 +17,7 @@ import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
 import { startAs, useJoined, type Kind } from '../state/joined';
 import { inEditor, useAppTab } from '../state/uiMode';
+import { useWarm } from '../state/warmUp';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
@@ -211,6 +212,7 @@ export function Welcome() {
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
   const cards = useDesigns(booted), joined = useJoined();
+  useWarm(booted);
   const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
 
   const drop = (e: React.DragEvent) => {
