@@ -138,7 +138,7 @@ const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volum
 /** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
 const CRUMB_MM3 = 0.1;
 /** Cutting off a thin wall goes so far beyond it, mm, that no film stays; and a place of a layer smaller than this, mm2, is left as it is. */
-const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01, STRIP_MM = 0.25;
+const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01, STRIP_MM = 0.25, GAP_STEPS = 4;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -272,14 +272,17 @@ function strip(engine: Engine, own: Own, stood: readonly Manifold[], ring: reado
   const n = ring.length, trees = stood.map((m) => { const q = m.getMesh(), p = new Float32Array((3 * q.vertProperties.length) / q.numProp); for (let i = 0; i < p.length; i++) p[i] = q.vertProperties[Math.floor(i / 3) * q.numProp + (i % 3)]!; return new TriTree(p, q.triVerts); });
   const inward = ring.map((_, i): [number, number] => { const a = ring[(i + n - 1) % n]!, b = ring[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(a[1] - b[1]) / l, (b[0] - a[0]) / l]; });
   const beside = (i: number, by: number): [number, number] => [ring[i]![0] + by * inward[i]![0], ring[i]![1] + by * inward[i]![1]];
-  const marks = ring.map((_, i) => isThin(beside(i, PAST_MM))), raw = ring.map((_, i) => {
-    const past = [0, 1, 2].find((k) => marks[(i + n - k) % n] || marks[(i + k) % n]);
-    if (past === undefined) return -Infinity;
+  const marks = ring.map((_, i) => isThin(beside(i, PAST_MM))), past = (i: number): number | undefined => [0, 1, 2].find((k) => marks[(i + n - k) % n] || marks[(i + k) % n]);
+  const raw = ring.map((_, i) => {
+    if (past(i) === undefined) return -Infinity;
     let high = -Infinity;
     for (const by of [1, 2, 4]) for (const tree of trees) tree.ray([...beside(i, by * PAST_MM), top + 1], [0, 0, -1], (_, s) => { high = Math.max(high, top + 1 - s); });
-    return high - (past * STRIP_MM) / 2;
+    return high;
   });
-  const high = raw.map((h, i) => (h === -Infinity ? h : [raw[(i + n - 1) % n]!, h, raw[(i + 1) % n]!].sort((a, b) => a - b)[1]!));
+  // Where next to nothing stands, for up to 2 mm, it goes on as high as it is beside that. A dip no deeper than the wall is wide stays.
+  const over = (of: number[], pick: (...all: number[]) => number): number[] => of.map((h, i) => (h === -Infinity ? h : pick(...Array.from({ length: 2 * GAP_STEPS + 1 }, (_, k) => of[(i + k + n - GAP_STEPS) % n]!).filter((v) => v !== -Infinity))));
+  const even = raw.map((h, i) => (h === -Infinity ? h : [raw[(i + n - 1) % n]!, h, raw[(i + 1) % n]!].sort((a, b) => a - b)[1]!)), level = over(over(even, Math.max), Math.min);
+  const high = even.map((h, i) => (level[i]! - h > mm ? level[i]! : h) - ((past(i) ?? 0) * STRIP_MM) / 2);
   return ring.flatMap((_, i) => {
     const o = (i + 1) % n;
     if (!(Math.min(high[i]!, high[o]!) > floor + PAST_MM)) return [];
