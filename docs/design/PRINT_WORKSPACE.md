@@ -458,7 +458,7 @@ Eight questions by the button that saves (`OneCheck.tsx`, rules in `checkRules.t
 | Room for the print head | the plan of the plate | parts in each other's way | |
 | Time to cool | layers only | | a small layer printed too hot |
 
-**Red only where a print has failed that way**, else yellow with one button that helps. A side on which nothing hangs is offered before any support. The slicer's support counts for "starts in the air" only in so far as it reaches there, which the layers show; a slim leg on it stays yellow, as it sways.
+**Red only where a print has failed that way**, else yellow with one button that helps. A side on which nothing hangs is offered before any support. Where no side is better, a split model is offered our own support, where that reaches, and a cut. **The slicer's support is never offered here** (figures failed on it). Where a person chose it, the check says "Only Bambu Studio's support holds it" in yellow, never good; whether it reaches there is seen in the layers. For parts of several files there is neither our support nor a cut, so the line has no button then.
 
 **Known:** on 30 parts of one day's prints, red are exactly the three that failed (0.18, 0.36 and 1.44 mm² of first layer; the smallest that held had 1.80). **Guesses:** all else. **Open:** the print of the test piece below; the Cookie Cutter's page still has its own lines.
 

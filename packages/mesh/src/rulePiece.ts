@@ -43,7 +43,7 @@ export function rulePiece(engine: Engine): RulePiece {
     const meshed = (solids: Manifold[]): TriMesh & { box: { min: readonly number[]; max: readonly number[] } } => { const s = own(M.union(solids)), g = s.getMesh(), b = s.boundingBox(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), box: { min: [...b.min], max: [...b.max] } }; };
     /** On the plate, moved by x and y. */
     const put = ({ box: { min, max }, positions, indices }: ReturnType<typeof meshed>, x: number, y: number): TriMesh & { at: [number, number] } => ({ positions: positions.map((v, k) => v + (k % 3 === 0 ? x : k % 3 === 1 ? y : 0)), indices, at: [x + (min[0]! + max[0]!) / 2, y + (min[1]! + max[1]!) / 2] });
-    const cells = RULE_SAMPLES.flatMap((s, i) => (s.shape === 'tip' ? [{ i, wide: s.way === 'foot' ? K.footMm : K.wideMm }] : [])), long = cells.reduce((n, c) => n + c.wide + K.wallMm, K.wallMm), others = RULE_SAMPLES.length - cells.length;
+    const cells = RULE_SAMPLES.flatMap((s, i) => (s.shape === 'tip' ? [{ i, wide: s.way === 'foot' ? K.footMm : K.wideMm }] : [])), long = cells.reduce<number>((n, c) => n + c.wide + K.wallMm, K.wallMm), others = RULE_SAMPLES.length - cells.length;
     // From the front of the rack to the back of the others, with the middle of all in the middle of the plate.
     const deep = T.deepMm + K.deepMm + 2 * K.wallMm, back = 6.5, y0 = -(deep + R.roomMm + T.deepMm + 2 * back) / 2, cellY = y0 + T.deepMm + K.wallMm + K.deepMm / 2, rowY = y0 + deep + R.roomMm + T.deepMm + back;
     let left = -long / 2;

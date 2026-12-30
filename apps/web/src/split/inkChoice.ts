@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import { colourByCode, filamentById, printerById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
+import { colourByCode, filamentById, findSpool, printerById, slotFor, type BambuCatalog, type Spool } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
@@ -254,6 +254,11 @@ export { splitSubject };
 /** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
 /** Another way to print the model than is chosen, to see what it would take. */
 export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ mainNozzle?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only']; /** Which file of two for one printer: the small parts have the second. Over two printers nothing stays where it was put. */ file?: 0 | 1; /** Which parts of the figures printed together with this one; null: none. */ set?: SetAsk['which'] | null }
+/** The roll for the contact layers in that file, and its number among the filaments of the job; null: it has none. Another printer can have another answer. */
+export function contactIn(job: PrintJob | null, catalog: BambuCatalog): { roll: Spool; at: number } | null {
+  const w = useInks.getState().contact, roll = job?.contact && w ? findSpool(catalog.filaments, w.productId, w.colour) : null;
+  return roll ? { roll, at: job!.contact! } : null;
+}
 /** Whether something useful can stand in place of the prime tower: a whole figure in its colors, alone, on a printer that changes tools. Not with contact layers of another filament, which need the tower's order of layers. */
 export const canUseTower = (catalog: BambuCatalog | null, printerId: string | null, { painted, parts, others, contact, tower }: { painted: boolean; parts: number; others: number; contact: boolean; tower: boolean }): boolean => painted && parts === 1 && !others && !contact && tower && !!(catalog && printerId && printerById(catalog, printerId)?.tools);
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {

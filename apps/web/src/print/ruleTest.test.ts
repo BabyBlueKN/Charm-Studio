@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { RuleAnswer } from '@charm-studio/learning';
+import { ruleEntry, type RuleAnswer } from '@charm-studio/learning';
 import { carePlaces, inAir, safetyOf, type Risk } from '@charm-studio/bambu3mf';
 import { careDefaults, dangerDefaults, holdDefaults, safeDefaults } from '@charm-studio/defaults';
 import { loadEngine, rulePiece } from '@charm-studio/mesh';
@@ -9,13 +9,15 @@ import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject } from '@charm-studio/bambu3mf';
 import { strFromU8, unzipSync } from 'fflate';
 import { ruleParts } from './ruleParts';
+import { letGoPlace } from './letGoTest';
 
 vi.mock('../export/client', () => ({}));
 vi.mock('../split/model', () => ({}));
 vi.mock('../state/app', () => ({ toast: () => {} }));
 vi.mock('../printing/madeFiles', () => ({}));
-vi.mock('../state/learning', () => ({}));
-const { riskHere, RULE_SAMPLES, sampleFindings } = await import('./ruleTest');
+const kept = vi.hoisted(() => ({ all: [] as unknown[] }));
+vi.mock('../state/learning', () => ({ decisionsInUse: () => kept.all }));
+const { riskHere, risksOn, RULE_SAMPLES, sampleFindings } = await import('./ruleTest');
 const all = (came: Record<number, RuleAnswer['came']>): RuleAnswer[] => RULE_SAMPLES.flatMap((s, i) => (came[i + 1] ? [{ ...s, sample: i + 1, came: came[i + 1]! }] : []));
 
 describe('what the test of the limits changes', () => {
@@ -34,6 +36,17 @@ describe('what the test of the limits changes', () => {
     expect(riskHere(tip, bare, 3.15).failed).toBe(true);
     expect(riskHere(tip, { ...bare, has: { foot: true } }, 3.15)).toBe(tip);
     expect(riskHere({ ...tip, why: 'top' }, bare, 3.15).failed).toBeUndefined();
+  });
+  it('counts for the printer it fell on: of a figure shared over two, only the part on that one is red', () => {
+    const pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!.id, risk: Risk = { why: 'tip', heightMm: 40, footMm2: 6 }, hold = { areaMm2: 2.5, has: { foot: false } }, on = (printer: string | null) => ({ risk, hold, printer });
+    const fell = (printerId: string): void => { kept.all = [{ ...ruleEntry({ sample: 3, shape: 'tip', size: 3, way: 'plain', came: 'failed' }, letGoPlace(catalog, { printerId, productId: pla })!), when: 1, app: 'x' }]; }, red = () => risksOn(catalog, [on('N2S'), on('N6'), on('N2S'), on(null)], [pla]).map((r) => !!r?.failed);
+    fell('N6');
+    expect(red()).toEqual([false, true, false, false]);
+    fell('N2S');
+    expect(red()).toEqual([true, false, true, false]);
+    expect(risksOn(catalog, [{ ...on('N2S'), risk: null }], [pla])).toEqual([null]);
+    kept.all = [];
+    expect(red()).toEqual([false, false, false, false]);
   });
 });
 

@@ -170,7 +170,7 @@ const api = {
     return resolvePreset(await loadPresets(), 'process', name);
   },
   /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
-  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly GivenPart[]; set?: SetAsk }): Promise<FigureResult> {
+  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly (FigureInput['parts'][number] & OnBare)[]; set?: SetAsk }): Promise<FigureResult> {
     const { filaments, parts } = withFigures(given.filaments, given.parts.map(asPainted), waiting, set), job = { ...given, filaments, parts };
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });

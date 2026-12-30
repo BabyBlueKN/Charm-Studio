@@ -44,13 +44,22 @@ describe('the one check before saving', () => {
     expect(of(all, 'held').rows).toMatchObject([{ line: 'Part c may come off the plate while printing.', parts: ['c'], fix: 'foot' }]);
     expect(answersOf(ask({ parts: [a, b, c], risky: [tall(a), tall(b)] })).flatMap((q) => q.rows)).toEqual([]);
   });
-  it('offers another side first for what begins in the air, then the slicer’s support, and nothing where that is on', () => {
+  it('offers another side first for what begins in the air, then our own support or a cut, and never the slicer’s support', () => {
     const parts = [part('a', { leg: LEG }), part('b')], air = (more: Partial<Asked>) => { const { light, says, rows } = of(ask({ parts, ...more }), 'air'); return [light, says, ...rows.map((r) => [r.line, r.fix, r.parts])]; };
     expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);
-    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'support', ['a']]]);
+    // Parts of several files: neither can be done there.
+    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', undefined, ['a']]]);
+    const ways = (ours: boolean) => ({ laid: () => true, ways: { ours: () => ours } });
+    expect(of(ask({ parts, ...ways(true) }), 'air').rows).toMatchObject([{ fix: 'ours', also: 'cut', parts: ['a'] }]);
+    expect(of(ask({ parts, ...ways(false) }), 'air').rows).toMatchObject([{ fix: 'cut', parts: ['a'] }]);
+    // One line for each, as what helps one does not help the other.
+    expect(of(ask({ parts: [parts[0]!, part('c', { leg: LEG })], laid: () => true, ways: { ours: (key) => key === 'c' } }), 'air').rows.map((r) => [r.parts, r.fix])).toEqual([[['a'], 'cut'], [['c'], 'ours']]);
     expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach.', undefined, ['a']]]);
-    expect(air({ support: 'studio' })).toEqual(['good', '1 part begins on support']);
-    expect(air({ support: 'studio', parts: [part('a', { leg: { ...LEG, slim: 6 } })] })).toEqual(['look', '1 part does', ['Part a: a thin piece stands on support alone for up to 10 mm. It may be knocked over.', 'lay', ['a']]]);
+    // Chosen by a person: it is said, and never called good.
+    expect(air({ support: 'studio' })).toEqual(['look', '1 part begins on support', ['Only Bambu Studio’s support holds Part a.', 'lay', ['a']]]);
+    expect(air({ support: 'studio', ...ways(false) })).toEqual(['look', '1 part begins on support', ['Only Bambu Studio’s support holds Part a.', 'cut', ['a']]]);
+    expect(air({ support: 'studio', parts: [part('b')] })).toEqual(['good', 'Nothing does']);
+    expect(air({ support: 'studio', parts: [part('a', { leg: { ...LEG, slim: 6 } })] })).toEqual(['look', '1 part begins on support', ['Part a: a thin piece stands on support alone for up to 10 mm. It may be knocked over.', 'lay', ['a']]]);
   });
   it('asks for a brim only under a small foot that has none', () => {
     const first = (p: HeldPart) => of(ask({ parts: [p] }), 'first');
@@ -62,6 +71,8 @@ describe('the one check before saving', () => {
   it('takes what the layers show to the question it belongs to, but no blemish and no waste', () => {
     expect(lights(ask({ layers: { seen: [seen('skin', 1), seen('waste', 1), seen('unsupported', 1), seen('other', 2)], whole: true } }))).toEqual({});
     expect(of(ask({ layers: { seen: [seen('bare', 3)], whole: false } }), 'first')).toMatchObject({ light: 'look', says: 'Seen in the layers', rows: [{ line: 'It says bare.' }] });
+    // What the drawn first layer and our support tell.
+    for (const [kind, id] of [['joined', 'first'], ['stuck-foot', 'first'], ['loose', 'brim'], ['low-support', 'air'], ['fused', 'air']] as const) expect(lights(ask({ layers: { seen: [seen(kind, 2)], whole: true } })), kind).toEqual({ [id]: 'look' });
     expect(of(ask({ layers: { seen: [], whole: false } }), 'cool').light).toBe('later');
   });
   it('puts the worst first', () => {

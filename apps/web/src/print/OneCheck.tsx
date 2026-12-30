@@ -1,5 +1,5 @@
 /** "Check before saving" by the button that saves (brief 72): the eight questions in one line, all of them when asked for, and one button for each thing that can be put right. */
-import { useContext, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { useLengths } from '../state/units';
@@ -11,7 +11,7 @@ import { allWords, inOrder, lightOfAll, NAMES, type Answer, type CheckFix, type 
 const ICON = { stop: CircleAlert, look: TriangleAlert, later: CircleDashed, good: CircleCheck } as const;
 /** Never by color alone. */
 const WORD: Readonly<Record<Light, string>> = { stop: 'Not good', look: 'Needs a look', later: 'Not known yet', good: 'Good' };
-const FIX: Readonly<Record<CheckFix, (n: number) => string>> = { lay: (n) => (n === 1 ? 'Find a better side' : 'Find better sides'), support: () => 'Use Bambu Studio’s support', brim: (n) => (n === 1 ? 'Add a brim' : 'Add a brim to each'), foot: (n) => (n === 1 ? 'Add a joined foot' : 'Add a joined foot to each') };
+const FIX: Readonly<Record<CheckFix, (n: number) => string>> = { lay: (n) => (n === 1 ? 'Find a better side' : 'Find better sides'), ours: () => 'Our support', cut: () => 'Cut it', brim: (n) => (n === 1 ? 'Add a brim' : 'Add a brim to each'), foot: (n) => (n === 1 ? 'Add a joined foot' : 'Add a joined foot to each') };
 /** So many lines are said; the others are counted. */
 const FEW = 3;
 
@@ -26,7 +26,7 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
   const button = (r: CheckRow) => {
     const known = r.seen && fixes(r.seen.row, r.seen.plate);
     if (known) return 'run' in known ? <button type="button" className="link-btn" disabled={disabled} data-testid="check-fix" onClick={known.run}>{known.label}</button> : known.none;
-    return r.fix && <button type="button" className="link-btn" disabled={disabled} data-testid="check-fix" onClick={() => { show?.(null); onFix(r.fix!, r.parts); }}>{FIX[r.fix](r.parts.length)}</button>;
+    return [r.fix, r.also].map((fix) => fix && <Fragment key={fix}><button type="button" className="link-btn" disabled={disabled} data-testid="check-fix" onClick={() => { show?.(null); onFix(fix, r.parts); }}>{FIX[fix](r.parts.length)}</button> </Fragment>);
   };
   return (
     <section className="one-check" aria-label="Check before saving" data-testid="one-check" data-light={light}>

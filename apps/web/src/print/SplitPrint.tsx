@@ -1,6 +1,6 @@
 /** The Print page for the model in the 3D Splitter. Saves with `saveSplit`, like "Colours and filaments" there. */
 import { useEffect, useMemo, useState } from 'react';
-import { filamentById, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { filamentById, plateTypesFor, printerById, type BambuCatalog, type Spool } from '@charm-studio/catalog';
 import { fanGap, planFigure, type Hold, type PieceShape, type UsefulShape } from '@charm-studio/bambu3mf';
 import { holdBy } from '@charm-studio/bambu3mf/hold';
 import { fanDefaults, holdDefaults, lessChangingDefaults, printEstimateDefaults, secondNozzleDefaults, shapeLayerEnds } from '@charm-studio/defaults';
@@ -60,7 +60,8 @@ import { turnSafely } from './turnSafely';
 import { toast } from '../state/app';
 import { saveContactPiece } from './contactFile';
 import { openLetGoTest, ribsWereBetter } from './letGoTest';
-import { careWasBetter, riskHere, tipLimitFor } from './ruleTest';
+import { careWasBetter, risksOn } from './ruleTest';
+import { filamentAt } from './filamentAt';
 import { OwnSupport } from './OwnSupport';
 import { SecondNozzle } from './SecondNozzle';
 import { TinyFile } from './TinyFile';
@@ -275,10 +276,10 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   /** A part like it moved or came loose in a print of this person. */
   const saidOf = (key: string, hold: Hold): boolean => !!saidBefore({ hold }, hereOf(key), supportOf(key));
   const holding = laid.parts.map(({ hold, key, stand, printer: on }): HeldPart => { const [bare, brimmed] = limits.get(on)!, strict = { brimFrom: bare!.limit, footFrom: brimmed!.limit }, p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine, stand, said: saidOf(key, hold) }; });
-  // What the test of the limits showed with these filaments: a tip that fell there makes the check stricter.
-  const spooled = to?.spools.map((q) => q.productId) ?? [], tipMm2 = tipLimitFor(catalog, printer, spooled);
+  // What the test of the limits showed with these filaments, on the printer of each part: a tip that fell there makes the check stricter.
+  const spooled = to?.spools.map((q) => q.productId) ?? [], redder = risksOn(catalog, laid.parts.map(({ risk, printer: on }, i) => ({ risk, printer: on, hold: holding[i]!.hold })), spooled), cared = [...new Set(laid.parts.map((p) => p.printer))].map((id) => careWasBetter(catalog, id, spooled));
   // What cannot stand while it prints, whatever support the slicer would make. What a joined foot puts right is said by the check of the plate.
-  const risky = printer && !plates.problem && !plates.working && laid.sure ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = laid.parts[i]!.risk; return risk ? [{ key: p.key, part: p.part, name: p.name, risk: riskHere(risk, p.hold, tipMm2), stand: p.stand, said: p.said }] : []; })) : [];
+  const risky = printer && !plates.problem && !plates.working && laid.sure ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = redder[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [];
   /** Support of ours was chosen for this part, and holds it. */
   const oursNow = (key: string): boolean => { const said = laid.parts.find((p) => p.key === key)?.cradle; return !!said?.asked && said.can; };
   const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = laid.parts.find((p) => p.key === key)?.cradle; return said?.can && !said.asked && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
@@ -291,17 +292,18 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const thin = laid.parts.flatMap(({ tiny: list }, i) => (list.length ? [{ name: holding[i]!.name, colours: list.map((c) => to?.spools[c.filament - 1]?.colour ?? 'One colour') }] : []));
   // The eight questions by the button that saves. What the layers show counts while they are those of these choices, and is listed beside them while they are open.
   const seen = kept && sameOf(sharing.on ? [...of, ...sharing.of] : of, kept.of) ? kept : null, looked = saidNow(layState, s), answers = answersOf({
-    parts: holding, risky, moved: moved?.keys ?? [], tiny: thin.map((t) => t.name), support, laid: (key) => !!looked?.parts.some((p) => p.key === key),
+    parts: holding, risky, moved: moved?.keys ?? [], tiny: thin.map((t) => t.name), support, ways: { ours: (key) => !!waysOut.ours(key) }, laid: (key) => !!looked?.parts.some((p) => p.key === key),
     clash: how.orders.some((o) => o.clashes.length > 0) || (canPut && !!moving.wrong),
     layers: seen && { seen: [...seen.plates].flatMap(([key, plate]) => looksOf(plate, support === 'own').map((row) => ({ row, plate, key }))), whole: !!drawn?.plates.every((p) => seen.plates.has(p.key)) },
   });
   const putRight = (fix: CheckFix, keys: readonly string[]): void => {
     if (fix === 'lay') return void layAll({ keys, whole: false });
-    if (fix === 'support') return setSupport('studio');
+    if (fix === 'cut') return waysOut.cut(keys[0]!);
+    if (fix === 'ours') { for (const key of keys) waysOut.ours(key)?.(); return; }
     for (const key of keys) { changeOwn(subject, key, 'brim_type', 'outer_only'); changeOwn(subject, key, 'brim_width', String(holdDefaults.brimMm)); }
   };
   /** The filaments by their numbers in the file, with what is known of each at home. */
-  const loadedOf = (given: readonly number[], more: readonly MoreFilament[] = plates.more): Loaded[] => given.flatMap((g): Loaded[] => { const theirs = to ? more[g - 1 - to.spools.length - (contact ? 1 : 0)] : undefined; if (theirs) return [{ ...theirs, have: null, near: null }]; const extra = !!to && g === to.spools.length + 1 ? contact : null; if (extra) return [{ name: extra.product, colour: extra.colour, hex: extra.hex, have: true, near: null }]; const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null, ...(own.length && { use: ({ productId, colour }) => give(own.map((c) => c.key), { productId, colour }) }) }] : []; }), loaded = loadedOf(plates.given);
+  const loadedOf = (given: readonly number[], more: readonly MoreFilament[] = plates.more, touching: Spool | null = contact): Loaded[] => given.flatMap((g): Loaded[] => { const f = to && filamentAt(g, to.spools, touching, more); if (f && 'more' in f) return [{ ...f.more, have: null, near: null }]; if (f && 'contact' in f) return [{ name: f.contact.product, colour: f.contact.colour, hex: f.contact.hex, have: true, near: null }]; const s = f?.spool, own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null, ...(own.length && { use: ({ productId, colour }) => give(own.map((c) => c.key), { productId, colour }) }) }] : []; }), loaded = loadedOf(plates.given);
   /** The number of the contact filament in the file; 0: no part needs it. */
   const contactNo = contact && to ? plates.given.indexOf(to.spools.length + 1) + 1 : 0, withContact = plates.shown?.plates.filter((p) => p.uses?.includes(contactNo)) ?? [];
   const stops = plates.shown && to && !tools ? rinseStops(plates.shown.plates, (n) => { const g = plates.given[n - 1]; return g === to.spools.length + 1 ? contact?.type : to.spools[(g ?? 0) - 1]?.type; }) : null;
@@ -313,8 +315,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const evenOn = contactNo && withContact.length && fineOne ? ((ownOne.follow_layers ?? own.all.follow_layers ?? '0') !== '0' ? 'With contact layers the layers do not follow the shape.' : null) : contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
   /** Under the figures of a sliced plate, whether the parts are in one file or two. */
   const contactSaid = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
-    const at = (sharing.on ? sharing.shown : plates.shown)?.plates[all.indexOf(plate)], given = sharing.on ? sharing.now?.[at?.key.startsWith('1 ') ? 1 : 0]?.given : plates.given, here = !old && contact && to && given ? contactOn(at, given, to.spools.length + 1) : null;
-    return here && contact && <ContactSaid plate={plate} n={here.n} outside={here.outside} tools={tools} name={shortSpool(contact.product, contact.colour)} />;
+    const at = (sharing.on ? sharing.shown : plates.shown)?.plates[all.indexOf(plate)], file = at?.key.startsWith('1 ') ? 1 : 0, given = sharing.on ? sharing.now?.[file]?.given : plates.given, roll = sharing.on ? sharing.contacts[file]?.roll : contact, here = !old && roll && to && given ? contactOn(at, given, to.spools.length + 1) : null;
+    return here && roll && <ContactSaid plate={plate} n={here.n} outside={here.outside} tools={sharing.on ? !!catalog && ownNozzles(catalog, sharing.pair[file]) : tools} name={shortSpool(roll.product, roll.colour)} />;
   };
   const useNear = (): void => { for (const c of lines) if (c.near && c.have === false) give([c.key], { productId: c.near.spool.productId, colour: c.near.spool.colour }); };
   /** Under the figures of a plate that throws away more than it prints: what would save most. Only while the layers are those of the choices. */
@@ -366,7 +368,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />
         {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: way.strategy }} onProfile={(id) => { const strategy = SPLIT_PROFILES.find((p) => p === id); if (strategy) chooseSplitWay({ strategy }); }} />}
       </Group>
-      {printer && <HowParts h={host} how={how} careBetter={careWasBetter(catalog, printer, spooled) === true} over={plates.working ? [] : laid.over} shared={sharing.on && laid.sure && Object.values(changes.parts).some((p) => p.print_turn) ? sharedOrderWords(laid, sharing.label) : null} parts={toPrint.map((p) => ({ id: p.key, name: partNamed(s, p) }))} before={costs[`${wayId(row, way.strategy)} how -`]} after={costs[`${wayId(row, way.strategy)} how +`]} layers={layers} together={!plates.shown || plates.working ? null : row === 'layers' ? { words: 'all together', ...(orders.includes('normal') && { inTurn: () => chooseRow('normal') }) } : row === 'plates' ? { words: 'one part on each plate' } : { words: toPrint.length > 1 ? 'one color on each plate' : 'only one part' }} even={plates.even.map(nameOf)} whyEven={howChanged(own) ? evenOn : null} colorOf={(hex) => to?.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
+      {printer && <HowParts h={host} how={how} careBetter={cared.includes(true) && !cared.includes(false)} over={plates.working ? [] : laid.over} shared={sharing.on && laid.sure && Object.values(changes.parts).some((p) => p.print_turn) ? sharedOrderWords(laid, sharing.label) : null} parts={toPrint.map((p) => ({ id: p.key, name: partNamed(s, p) }))} before={costs[`${wayId(row, way.strategy)} how -`]} after={costs[`${wayId(row, way.strategy)} how +`]} layers={layers} together={!plates.shown || plates.working ? null : row === 'layers' ? { words: 'all together', ...(orders.includes('normal') && { inTurn: () => chooseRow('normal') }) } : row === 'plates' ? { words: 'one part on each plate' } : { words: toPrint.length > 1 ? 'one color on each plate' : 'only one part' }} even={plates.even.map(nameOf)} whyEven={howChanged(own) ? evenOn : null} colorOf={(hex) => to?.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
       {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} mainNozzle={!partsToo.includes(printer)} parted={plates.parted} disabled={fixed} onUseNear={useNear}>{plates.outside && <SecondNozzle printerId={printer} disabled={fixed} />}</GoesWhere>}
       {printer && !plates.problem && <TwoPrinters sharing={sharing} parts={sharedParts} printers={printers} loadedOf={loadedOf} disabled={off} />}
       {printer && !plates.problem && <TinyFile sharing={sharing} parts={sharedParts} can={canFine(catalog, printer, sharedParts, way.nozzleMm)} printer={(name ?? '').replace(/^Bambu Lab /, '')} loadedOf={loadedOf} disabled={off} />}

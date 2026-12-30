@@ -120,7 +120,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: (id) => parts.get(id)?.flat !== false, clash: wrong.length > 0, alone: true,
     layers: sliced && { seen: [...sliced.plates].flatMap(([key, plate]) => looksOf(plate).map((row) => ({ row, plate, key }))), whole: !!shown?.plates.every((q) => sliced.plates.has(q.key)) },
   });
-  const putRight = (fix: CheckFix, ids: readonly string[]): void => { if (fix === 'support') setSupport(true); else for (const id of ids) if (fix === 'lay') void turnPart(id, true); else setHow(id, { foot: true }); };
+  const putRight = (fix: CheckFix, ids: readonly string[]): void => { for (const id of ids) if (fix === 'lay') void turnPart(id, true); else setHow(id, { foot: true }); };
   const names = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const whose = (hex: string): string => { const of = [...parts.values()].filter((q) => q.hexes.includes(hex)); return of.length > 1 ? `${of[0]!.name} and ${of.length - 1} more` : of[0]?.name ?? 'A part'; };
   if (!sheet.files.length) return (

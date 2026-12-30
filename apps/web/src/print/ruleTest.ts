@@ -40,6 +40,11 @@ export function keepSample(catalog: BambuCatalog | null, on: LetGoOn, number: nu
 export const tipLimitFor = (catalog: BambuCatalog | null, printerId: string | null, products: readonly string[]): number => Math.max(safeDefaults.failedMm2, ...(printerId ? products.map((productId) => tipLimit(sampleAnswers(catalog, { printerId, productId }), safeDefaults.failedMm2)) : []));
 /** Red also where a tip as small as this one fell in the test on this printer. */
 export const riskHere = (risk: Risk, hold: { areaMm2: number; has: { foot: boolean } }, limitMm2: number): Risk => (risk.why === 'tip' && !risk.failed && !hold.has.foot && hold.areaMm2 < limitMm2 ? { ...risk, failed: true } : risk);
+/** The same for each part on the printer of its file: a figure can be shared over two. */
+export function risksOn(catalog: BambuCatalog | null, parts: readonly { risk: Risk | null; printer: string | null; hold: Parameters<typeof riskHere>[1] }[], products: readonly string[]): (Risk | null)[] {
+  const limits = new Map([...new Set(parts.map((p) => p.printer))].map((id) => [id, tipLimitFor(catalog, id, products)]));
+  return parts.map((p) => p.risk && riskHere(p.risk, p.hold, limits.get(p.printer)!));
+}
 export const careWasBetter = (catalog: BambuCatalog | null, printerId: string | null, products: readonly string[]): boolean | null => { const all = printerId ? products.map((productId) => careBetter(sampleAnswers(catalog, { printerId, productId }))) : []; return all.includes(false) ? false : all.includes(true) ? true : null; };
 /** What the answers change, in a few words each. */
 export function sampleFindings(answers: readonly RuleAnswer[]): string[] {

@@ -135,7 +135,7 @@ function inside({ beside, ...p }: FigurePart): FigurePart {
 const unheld = (p: PartInput): PartInput => ({ ...p, mesh: { ...p.mesh, marks: new Map([['paint_supports', new Map(Array.from({ length: p.mesh.indices.length / 3 }, (_, t) => [t, '8'] as const))]]) } });
 const paintingOf = (p: Pick<FigurePart, 'marks' | 'asked'>): SupportMarks | undefined => { const m = p.asked ?? p.marks?.get('paint_supports'); return m?.size ? m : undefined; };
 /** What our own support holds gets none from the slicer. What was painted on the part elsewhere stays. */
-const keptOff = ({ marks, asked }: FigurePart, held: readonly number[], cut: PaintedCut | null): Map<string, ReadonlyMap<number, string>> => new Map([...(marks ?? []), ['paint_supports', cut ? paintedHeld((marks?.get('paint_supports') ?? asked)!, cut, held) : new Map(held.map((t) => [t, '8'] as const))]]);
+const keptOff = ({ marks, asked }: FigurePart, held: readonly number[], cut: PaintedCut | null): Map<string, ReadonlyMap<number, string>> => { const painted = marks?.get('paint_supports') ?? asked; return new Map([...(marks ?? []), ['paint_supports', cut ? paintedHeld(painted!, cut, held) : new Map([...(painted ?? []), ...held.map((t) => [t, '8'] as const)])]]); };
 /** From where on green that ours does not reach goes to the slicer. */
 const GREEN = { leftMm2: cradleDefaults.leftMm2, leftShare: cradleDefaults.greenShare, onPlateMm: supportPaintDefaults.onPlateMm };
 /** Worked out once for each part as it lies, with its colors, its hidden faces and what is painted on it, as the plates are laid again after every choice. */
@@ -226,7 +226,7 @@ function footUnder(p: FigurePart, { layerMm, material }: Printed): FigurePart {
   if (!foot) return p;
   // No brim by itself, also not from the slicer: the foot is wide, and a brim would stick to the edge of the dress, which is seen.
   const { brim_type, brim_width } = p.own, own: OwnValues = brim_type || brim_width ? p.own : { ...p.own, brim_type: 'no_brim' };
-  return { ...p, own, with: [unheld({ ...foot.part, name: `${p.name}${FOOT}` })], marks: keptOff(p, foot.held) };
+  return { ...p, own, with: [unheld({ ...foot.part, name: `${p.name}${FOOT}` })], marks: keptOff(p, foot.held, null) };
 }
 const FOOT = ', foot', onOwnFoot = (p: FigurePart): boolean => p.own?.tilt_foot === '1' && !!p.with?.some((w) => w.name === `${p.name}${FOOT}`);
 

@@ -11,14 +11,16 @@ import { markOnly, stopsSave, type ShakyPart } from './standWords';
 export type CheckId = 'stands' | 'held' | 'air' | 'thin' | 'first' | 'brim' | 'room' | 'cool';
 /** `stop`: a print has failed of it. `look`: it may spoil the print or a place. `later`: only the sliced layers show it. */
 export type Light = 'good' | 'look' | 'stop' | 'later';
-/** What the button does. `lay`: finds the best side for these parts. `support`: that of Bambu Studio. `foot`: a brim and a joined foot. */
-export type CheckFix = 'lay' | 'support' | 'brim' | 'foot';
+/** What the button does. `lay`: finds the best side for these parts. `ours`: our own support. `cut`: back to the model, to cut the part. Bambu Studio's support is never offered: figures failed on it. `foot`: a brim and a joined foot. */
+export type CheckFix = 'lay' | 'ours' | 'cut' | 'brim' | 'foot';
 export interface CheckRow {
   key: string;
   line: string;
   /** The parts it is about, by their keys. */
   parts: readonly string[];
   fix?: CheckFix;
+  /** A second way out, beside it. */
+  also?: CheckFix;
   /** Of the sliced layers: `lookFixes.ts` knows what helps. */
   seen?: Seen;
 }
@@ -32,7 +34,7 @@ export const NAMES: Readonly<Record<CheckId, string>> = {
 };
 export const CHECKS = Object.keys(NAMES) as readonly CheckId[];
 /** Which question a finding in the sliced layers belongs to. What only marks the skin or wastes filament is no question of whether it prints. */
-const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', falls: 'held', wobbles: 'held', bare: 'first', ring: 'brim', 'empty-layer': 'thin', hot: 'cool' };
+const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', 'low-support': 'air', fused: 'air', falls: 'held', wobbles: 'held', bare: 'first', joined: 'first', 'stuck-foot': 'first', ring: 'brim', loose: 'brim', 'empty-layer': 'thin', hot: 'cool' };
 
 export interface Asked {
   parts: readonly HeldPart[];
@@ -43,6 +45,8 @@ export interface Asked {
   /** Parts with stripes or spots too thin for their color: named there too. */
   tiny: readonly string[];
   support: 'none' | 'own' | 'studio';
+  /** What helps where no side is better: whether our own support reaches that part; it can be cut too. Without, as for parts of several files, neither can be done here. */
+  ways?: { ours: (key: string) => boolean };
   /** Position for me found no better side for it as it lies. */
   laid: (key: string) => boolean;
   /** Parts are in each other's way, or the print head would hit one: said by the button, which waits until it is put right. */
@@ -70,18 +74,24 @@ export function answersOf(a: Asked): Answer[] {
 
   const one = (of: readonly unknown[]): boolean => of.length === 1, falls = new Set(a.risky.map((p) => p.key)), weak = a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)), loose = new Set([...weak.map((p) => p.key), ...a.moved]), stop = a.risky.some(stopsSave), tall = a.alone ? a.risky.filter(markOnly) : [];
   const stands = answer('stands', row('tall', tall, `${names(tall)} ${one(tall) ? 'is tall for its foot' : 'are tall for their feet'} and may fall over.`, 'foot'), a.parts.length > 1 ? `All ${a.parts.length} do` : 'It does', some(falls.size, 'part may fall over', 'parts may fall over'), falls.size);
-  // Whether the slicer's support reaches it is seen in the layers. A thin piece on it sways with it all the same.
-  const air = a.parts.filter(startsInAir), bare = a.support === 'studio' ? [] : air, slim = a.support === 'studio' ? air.filter((p) => p.stand!.leg!.slim >= checkDefaults.slimLeg) : [], fix: CheckFix | undefined = bare.some((p) => !a.laid(p.key)) ? 'lay' : a.support === 'none' ? 'support' : undefined;
+  const air = a.parts.filter(startsInAir), studio = a.support === 'studio', bare = studio ? [] : air, slim = studio ? air.filter((p) => p.stand!.leg!.slim >= checkDefaults.slimLeg) : [], only = air.filter((p) => studio && !slim.includes(p));
+  /** Another side for all of them first. Where none is better, one line for each part, as what helps is not the same. */
+  const helped = (key: string, of: readonly HeldPart[], line: (of: readonly HeldPart[]) => string): CheckRow[] => {
+    if (!a.ways || of.some((p) => !a.laid(p.key))) return row(key, of, line(of), of.some((p) => !a.laid(p.key)) ? 'lay' : undefined);
+    return of.flatMap((p) => row(`${key} ${p.key}`, [p], line([p]), a.ways!.ours(p.key) ? 'ours' : 'cut').map((r) => (r.fix === 'ours' ? { ...r, also: 'cut' as const } : r)));
+  };
   const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length;
   const cool = layers('cool');
   return [
     stop ? { ...stands, light: 'stop' } : stands,
     answer('held', [...row('weak', a.alone ? weak : [], `${names(weak)} may come off the plate while printing.`, 'foot'), ...layers('held')], falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
     answer('air', [
-      ...row('air', bare, `${one(bare) ? `A piece of ${names(bare)} begins in the air, ${high(bare[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(bare)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`, fix),
-      ...row('slim', slim, `${names(slim)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...slim.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`, slim.every((p) => a.laid(p.key)) ? undefined : 'lay'),
+      ...helped('air', bare, (of) => `${one(of) ? `A piece of ${names(of)} begins in the air, ${high(of[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(of)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
+      // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
+      ...helped('only', only, (of) => `Only Bambu Studio’s support holds ${names(of)}.`),
+      ...helped('slim', slim, (of) => `${names(of)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...of.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`),
       ...layers('air'),
-    ], air.length ? `${some(air.length, 'part begins', 'parts begin')} on support` : 'Nothing does', bare.length || slim.length ? some(bare.length || slim.length, 'part does', 'parts do') : null),
+    ], 'Nothing does', studio && air.length ? `${some(air.length, 'part begins', 'parts begin')} on support` : bare.length ? some(bare.length, 'part does', 'parts do') : null),
     answer('thin', layers('thin'), 'None found', a.tiny.length ? some(a.tiny.length, 'part has thin stripes', 'parts have thin stripes') : null, a.tiny.length),
     answer('first', [...row('first', small, `${names(small)} ${one(small) ? 'stands' : 'stand'} on very little and ${one(small) ? 'has' : 'have'} no brim.`, 'brim'), ...layers('first')], 'Wide enough, or with a brim', small.length ? some(small.length, 'foot is small', 'feet are small') : null),
     // Each brim is drawn against its part, without a gap. Whether the slicer printed it so is seen in the layers.

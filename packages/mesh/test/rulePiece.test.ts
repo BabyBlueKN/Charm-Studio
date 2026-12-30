@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEngine, RULE_SAMPLES, rulePiece, sampleLabel, type TriMesh } from '../src';
+import { loadEngine, RULE_SAMPLES, rulePiece, sampleLabel, type RulePart, type RulePiece, type TriMesh } from '../src';
 import { CAPITALS, wordWide } from '../src/letters';
 
 const engine = await loadEngine(), piece = rulePiece(engine), solidOf = (m: TriMesh) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
@@ -8,13 +8,14 @@ const boxOf = (m: TriMesh) => { const s = solidOf(m), b = s.boundingBox(); s.del
 describe('the test of the limits', () => {
   it('has small samples of one closed piece each, on the plate', () => {
     expect(piece.samples.map((s) => s.number)).toEqual(RULE_SAMPLES.map((_, i) => i + 1));
-    for (const s of [...piece.samples, piece.rack]) {
-      const solid = solidOf(s), box = solid.boundingBox(), name = 'number' in s ? `sample ${s.number}` : 'rack';
+    const all: (RulePart | (RulePiece['rack'] & { shape?: undefined; number?: undefined }))[] = [...piece.samples, piece.rack];
+    for (const s of all) {
+      const solid = solidOf(s), box = solid.boundingBox(), name = s.number ? `sample ${s.number}` : 'rack';
       expect(solid.decompose(), name).toHaveLength(1);
       expect(box.min[2]).toBeCloseTo(0);
       expect(box.max[2]).toBeLessThanOrEqual(30);
       expect(s.at, name).toEqual([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2].map((v) => expect.closeTo(v, 3)));
-      if ('shape' in s && s.shape === 'tip') expect(solid.slice(0.1).area(), name).toBeCloseTo(s.size, 1);
+      if (s.shape === 'tip') expect(solid.slice(0.1).area(), name).toBeCloseTo(s.size, 1);
       solid.delete();
     }
   });

@@ -100,6 +100,12 @@ describe('the foot under a tilted figure', () => {
     const n = figure().indices.length / 3, two = made(25, { tilt_foot: '1' }, false, { paint: Uint8Array.from({ length: n }, (_, q) => (q < 4 * 48 ? 2 : 1)) }), says = strFromU8(unzipSync(two.bytes)['Metadata/model_settings.config']!), foot = says.split('<part ').find((v) => v.includes('Figure, foot'))!;
     expect(foot).toContain('key="extruder" value="2"');
   });
+  it('keeps what is painted for support elsewhere on the figure', () => {
+    const marks = new Map([['paint_supports', new Map([[figure().indices.length / 3 - 1, '4']])]]), model = (more: Partial<FigurePart>) => { const files = unzipSync(made(25, { tilt_foot: '1' }, false, more).bytes); return Object.entries(files).filter(([n]) => n.endsWith('.model')).map(([, b]) => strFromU8(b)).join(''); }, count = (text: string, v: string) => text.split(`paint_supports="${v}"`).length - 1;
+    const plain = model({}), painted = model({ marks });
+    expect(count(plain, '8')).toBeGreaterThan(0);
+    expect([count(plain, '4'), count(painted, '4'), count(painted, '8')]).toEqual([0, 1, count(plain, '8')]);
+  });
   it('is left out of the file where the figure stands flat', () => {
     expect(strFromU8(unzipSync(made(0, { tilt_foot: '1' }, false).bytes)['Metadata/model_settings.config']!)).not.toContain('Figure, foot');
     expect(made(0, { tilt_foot: '1' }).holds).toEqual(made(0).holds);

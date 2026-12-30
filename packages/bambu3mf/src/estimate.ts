@@ -507,7 +507,8 @@ const slowed = <L extends { top: number; h: number; of: Of }>(layers: readonly L
   const at = slow.find(({ lo, hi }) => l.top - l.h / 2 > lo && l.top - l.h / 2 < hi);
   if (!at) return l;
   const own = reader(at.settings);
-  return { ...l, of: (k: string, or: number, second?: boolean) => (at.settings[k] === undefined ? l.of(k, or, second) : own(k, or, second)) };
+  const of: Of = Object.assign((k: string, or: number, second?: boolean) => (at.settings[k] === undefined ? l.of(k, or, second) : own(k, or, second)), { text: (k: string) => (at.settings[k] === undefined ? l.of.text(k) : own.text(k)) });
+  return { ...l, of };
 });
 
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
