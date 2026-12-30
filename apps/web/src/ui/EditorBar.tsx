@@ -76,8 +76,9 @@ function useExports(): () => MenuEntries {
 
 /** A cookie has only its own steps, as in its tab of its own. */
 function useCookieSteps(): ReturnType<typeof useSteps> {
-  const { tip } = useKeyLabels(), steps = useSteps(), drawing = usePage() === 'draw', { canUndo, canRedo, undoLabel, redoLabel } = useApp();
-  if (drawing) return steps;
+  const { tip } = useKeyLabels(), steps = useSteps(), drawing = usePage() === 'draw', files = useFilesShown(), { canUndo, canRedo, undoLabel, redoLabel } = useApp();
+  // The drawing page and the page of files have steps of their own, not those of the cookie behind them.
+  if (drawing || files) return steps;
   return { undo: { can: canUndo, run: A.undo, title: tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo') }, redo: { can: canRedo, run: A.redo, title: tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo') } };
 }
 

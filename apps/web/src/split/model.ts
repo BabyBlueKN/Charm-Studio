@@ -838,8 +838,8 @@ function otherSize(from: 'past' | 'future', to: Shelf): void {
   moveRecord(session, to.session);
   shelves.delete(to);
   shelves.add(mine);
-  const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s;
-  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }] });
+  const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s, splits = keptAt(to);
+  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, splits, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }] });
   keep();
   placeSoon();
   layLater();
@@ -3218,6 +3218,22 @@ function atHeight(k: KeptSplit, stood: Stands): KeptSplit {
   if (turns !== stood.turns || JSON.stringify(pose ?? null) !== JSON.stringify(stood.pose ?? null) || tallMm === stood.tallMm) return k;
   const { recipe } = recipeAt(k.recipe, tallMm / stood.tallMm);
   return recipe.tallMm === k.recipe.tallMm ? k : { ...k, recipe: { ...recipe, tallMm } };
+}
+/** Rounded, as going to another size and back leaves the last digits of a number behind. */
+const roundly = (r: SplitRecipe): SplitRecipe => JSON.parse(JSON.stringify(r, (_, v: unknown) => (typeof v === 'number' ? +v.toPrecision(9) : v))) as SplitRecipe;
+/**
+ * The splits that are kept now, for the model at the size it goes to with Undo or Redo. Only the person deletes one, so the list of then does not count:
+ * what was kept, named or deleted since stays so. One that was there then has its parts and its exact steps of then.
+ */
+function keptAt(to: Shelf): KeptSplit[] {
+  const s = get(), k = tallShown(to.state) / tallShown(s), { splits: _, left: __, ...then } = recipeNow(to.state, to.session);
+  return s.splits.map(({ live: ___, ...q }) => {
+    const was = to.state.splits.find((x) => x.id === q.id);
+    if (was) return was.name === q.name ? was : { ...was, name: q.name };
+    if (Math.abs(k - 1) < 1e-9) return q;
+    const { recipe } = recipeAt(q.recipe, k), tallMm = Math.abs(recipe.tallMm - then.tallMm) < 1e-6 ? then.tallMm : recipe.tallMm;
+    return { ...q, recipe: sameSplit(roundly(recipe), roundly(then)) ? { ...then, names: recipe.names } : { ...recipe, tallMm } };
+  });
 }
 /** Whether this kept split is what is in view. */
 export const isNow = (k: KeptSplit): boolean => sameSplit(k.recipe, stepsAlone());
