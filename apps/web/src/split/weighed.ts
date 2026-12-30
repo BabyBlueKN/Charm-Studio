@@ -19,7 +19,7 @@ export interface Weight { at: number; flat: boolean; wrongMm2: number; toothMm: 
 export interface WeighSizes {
   jumpMm: number;
   /** What each measure is unsure of: a cut made again may be this much worse in one, and must be more than this much better in another. */
-  again: { mm2: number; toothMm: number; share: number };
+  again: { mm2: number; toothMm: number; share: number; /** The same for the seam of one side alone. */ sideShare: number };
   /** With more skin than this on the wrong side, mm2, up to `most` further ways are cut too. One of them is taken when it leaves less by more than `clearMm2`. */
   others: { wrongMm2: number; most: number; clearMm2: number };
 }
@@ -38,6 +38,6 @@ export function weighed<T extends Weight>(first: T, cut: (ask: WayAsk) => T | nu
   if (!exact || exact.flat !== best.flat) return best;
   const gain = [(best.wrongMm2 - exact.wrongMm2) / again.mm2, (best.toothMm - exact.toothMm) / again.toothMm, (best.share - exact.share) / again.share];
   // The seam of both sides together can stay as even while that of one side gets rougher: on one figure the hair's went from 1.13 to 1.19 as the body's got smoother.
-  const sides = exact.shares.map((share, i) => ((best.shares[i] ?? share) - share) / again.share);
+  const sides = exact.shares.map((share, i) => ((best.shares[i] ?? share) - share) / again.sideShare);
   return [...gain, ...sides].every((g) => g >= -1) && gain.some((g) => g > 1) ? exact : best;
 }

@@ -30,8 +30,8 @@ it('the cut made once more is kept only when it is no worse in any measure and b
   expect(again2({ toothMm: 0, share: first.share + 1.5 * again.share })).toBe(first);
   expect(again2({ share: 1, toothMm: 0, wrongMm2: first.wrongMm2 + 1.5 * again.mm2 })).toBe(first);
   // The seam of one side rougher and that of the other smoother, so that both together are as even as before: never. Fails when only the sum is looked at.
-  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 1.5 * again.share, first.shares[1]! - 1.5 * again.share] })).toBe(first);
-  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 0.5 * again.share, first.shares[1]! - 1.5 * again.share] })).toMatchObject({ wrongMm2: 0 });
+  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 1.5 * again.sideShare, first.shares[1]! - 1.5 * again.sideShare] })).toBe(first);
+  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 0.5 * again.sideShare, first.shares[1]! - 1.5 * again.sideShare] })).toMatchObject({ wrongMm2: 0 });
   // A peg built in where there was a flat face is another joint: never. And a cut that cannot be made, or does not pass, is no loss.
   expect(again2({ wrongMm2: 0, flat: false })).toBe(first);
   expect(choose([first], [null]).kept).toBe(first);
