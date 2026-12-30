@@ -581,6 +581,12 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
           off = strays(even.mesh, now, here.paint, corners, closed, hold);
         }
         if (off.length) continue;
+        // The same where only small patches beside it would lose too much: they stay as they are, not the whole line.
+        const small = robbed(part, here.paint, even.mesh, now, [a, b], lostShare, sizes.details ? sizes.details.seenMm2 : CRUMB_MM2, CRUMB_MM2);
+        if (small.size) {
+          now.forEach((_, t) => { if (small.has(even.mesh.source[t]!)) now[t] = here.paint[even.mesh.source[t]!]!; });
+          if (strays(even.mesh, now, here.paint, corners, closed, hold).length) continue;
+        }
       }
       // Nothing may be divided on the border of the piece, or the skin beside it would come apart.
       if (openSides(even.mesh) !== border || (along ? loses : shrinks)(part, here.paint, even.mesh, now, [a, b], lostShare, sizes.details ? sizes.details.seenMm2 : CRUMB_MM2)) continue;
@@ -647,6 +653,16 @@ function ownShades(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint8A
 function usualOf(list: readonly number[], area: readonly number[], at: (t: number) => ArrayLike<number>): number[] {
   const all = area.reduce((q, v) => q + v, 0);
   return [0, 1, 2].map((k) => { const order = list.map((t, i) => ({ v: at(t)[k]!, w: area[i]! })).sort((a, b) => a.v - b.v); let left = all / 2; return (order.find((o) => (left -= o.w) <= 0) ?? order.at(-1)!).v; });
+}
+/** The triangles of the patches between `crumb` and `small` mm2 that lose more than `most` of their skin. */
+function robbed(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: readonly number[], most: number, crumb: number, small: number): Set<number> {
+  const left = new Float64Array(was.length), out = new Set<number>();
+  to.source.forEach((s, t) => { if (now[t] === was[s]) left[s]! += triangleArea(to.positions, to.indices, t); });
+  for (const g of groupsOf(was, neighboursOf(from.indices, from.positions.length / 3), (c) => pair.includes(c))) {
+    const all = g.reduce((q, t) => q + triangleArea(from.positions, from.indices, t), 0);
+    if (all > crumb && all <= small && all - g.reduce((q, t) => q + left[t]!, 0) > most * all) for (const t of g) out.add(t);
+  }
+  return out;
 }
 
 /** The side in the middle of all of a line, by length. */
