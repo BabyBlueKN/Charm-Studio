@@ -24,7 +24,7 @@ export function SupportContact({ rolls, missing, tools, value, inTurn, second, u
           `${tools ? 'All filaments' : 'Both materials'} must be dry. Not yet proven by a print.`,
         )} />
       {value && <p className="print-hint" data-testid="print-contact-note">{inTurn ? 'Not used while the parts print one after another: choose another order.' : !used ? 'Not used: no part gets support from Bambu Studio.'
-        : tools ? 'It has a nozzle of its own, so nothing is flushed. Each change takes a few seconds and a little goes onto the prime tower. The figures above leave it out; slice it to see how much. Not yet proven by a print.'
+        : tools ? 'It has a nozzle of its own, so nothing is flushed. Slice it to see the changes of nozzle and the grams: the figures above leave them out. Not yet proven by a print.'
         : `${second ? 'The second nozzle prints it: nothing is flushed, only a prime tower is added.' : 'Each change to it and back takes time and plastic.'} The figures above leave it out; slice it to see how much. Not yet proven by a print.`}</p>}
     </>
   );
