@@ -3,7 +3,6 @@ import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { Bandage, Blend, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
@@ -44,7 +43,6 @@ import { DotsPanel } from './DotsPanel';
 import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
-import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { useEven } from './even';
 import { useEvenView } from './EvenPanel';
@@ -61,6 +59,7 @@ import { useFreeView } from './FreePanel';
 import { shiftDrag, shiftHover, shiftSpot, shiftStroke, useShift } from './shift';
 import { useShiftView } from './ShiftPanel';
 import { ModelCube, ModelSixViews } from './SixViews';
+import { useHiddenParts } from './hiddenParts';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
 import { HideOthers } from './HideOthers';
@@ -207,8 +206,7 @@ function View() {
   useEffect(() => view.current?.setFlat(flat), [flat]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   // While one part is cut, the others are out of the way.
-  const atWork = useCutTool(useShallow((s) => ({ kind: s.kind, step: s.step, part: s.part, made: s.made }))), others = useOnlyPart((s) => s.others), workOn = dots?.part ?? plan?.part ?? choice?.part ?? (drawing || dividing || plane ? selected : null);
-  const away = useMemo(() => outOfTheWay(now.parts.map((p) => p.key), { tool: atWork, part: workOn, others }), [now, atWork, workOn, others]), hidden = useMemo(() => [...new Set([...byHand, ...away])], [byHand, away]);
+  const { away, hidden } = useHiddenParts();
   // On the picture for the list they are there.
   useEffect(() => { aside.current = away.filter((k) => !byHand.includes(k)); }, [away, byHand]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);

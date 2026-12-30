@@ -51,7 +51,7 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -61,7 +61,7 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
-export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
+export { edgeLeg, edgeMarks, edgesAhead, facing, snapLine, snapOpen, snapPlace, putDots, lineBetween, type WayBetween, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
 export { closedSeam, hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
@@ -83,6 +83,7 @@ export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } fr
 export { clearRim, type ClearRim, type ClearRimSizes } from './clearRim';
 export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from './pickPart';
 export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
+export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type WholeFigure, type WholeSizes } from './wholeFigure';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';

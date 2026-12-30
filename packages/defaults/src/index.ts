@@ -93,6 +93,9 @@ export const workspaceDefaults = {
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
+/** The walls of a pocket that comes out through its opening (`inlayPocket`): one line of a 0.4 mm nozzle, and thinner than that no higher than two layers. */
+const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
+
 export const splitterDefaults = {
   /**
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
@@ -414,11 +417,11 @@ export const splitterDefaults = {
    * `pairLevel` of the height of the figure of each other, up and to the front, and their middle at most `pairAside` of their distance beside the middle. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
    * that leaves under `limbRest` of the skin of the limb (and lies for `limbSame` on it: a glove as long as the arm is the arm); a glove or a boot in another colour is offered, and in the plan where it pays.
    * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end; further up, a sock, it is
-   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
+   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. On a part that was cut, what a plan and Click a part found is one thing when more than `oneShare` of each lies in the other. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
    * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
-  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
+  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
@@ -491,7 +494,7 @@ export const splitterDefaults = {
    */
   shapeParts: {
     on: true,
-    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
     goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
     face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
@@ -567,9 +570,10 @@ export const splitterDefaults = {
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * `cut`: what has a name for sure on one part of a figure that was cut (packages/mesh/src/wholeFigure.ts). Chosen on made-up figures and on six real ones.
    * Chosen on two figures and on made-up ones, NOT TESTED in print.
    */
-  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40, cut: { whole: 0.9, leg: { end: 0.15, joint: 0.55, side: 0.03, foot: 0.12 }, arm: { from: 0.3, to: 0.8, side: 0.15, back: 0.05 }, head: { end: 0.8, side: 0.1 }, tail: { joint: 0.6, side: 0.1 }, face: { top: 0.8, mid: 0.6 }, nearCut: 0.03, eyes: { above: 0.6, level: 0.04, middle: 0.2, least: 0.001 }, belly: { tall: 0.6, least: 0.06 } } },
   /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
@@ -723,6 +727,8 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /** An inlay smaller than this that would leave or take more than that is tried again with its outline followed in steps of `stepMm` (cleanup 29). NOT TESTED in print. */
+  inlayTiny: { mostMm2: 20, stepMm: 0.15 },
   /**
    * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
    * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
@@ -846,7 +852,7 @@ export const splitterDefaults = {
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
     sameShade: 0.6,
     /** Small patches that are meant (packages/mesh/src/smallDetails.ts explains each; CX-86; owner, 2026-12-29). */
-    details: { seenMm2: 0.04, together: 2, far: 12, between: 0.2, offWay: 40 },
+    details: { seenMm2: 0.04, together: 2, far: 12, between: 0.2, offWay: 40, own: 5 },
     /** No line lies further from where it was painted than this, or on triangles over 0.4 mm than one of them, looked at both ways at the end. A border of 1 mm steps on fine triangles had moved by 0.3 mm. */
     hold: { offMm: 0.2, ofSide: 1 } },
   /**
@@ -993,6 +999,23 @@ export const splitterDefaults = {
    * a hole through the body. NOT TESTED in print.
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
+  /**
+   * And from cleanup 29 for what cannot come out so either: the inside of a wide open mouth, a pocket whose walls face each other. Its way
+   * out is that of its opening, or leaned from it by no more than `mostTiltDeg`, and what lies behind the lips stays on the body, where it is not
+   * seen from in front: at least `openShare` of the opening has to come out. The gap to what hangs over it is that of the inlay itself, so
+   * none is kept clear besides at first, and it is looked at from nearer places, `spaceMm`: a mouth is 5 mm wide, and a rim of it left on the
+   * face would show. A lip in the colour of the mouth with a hollow behind it would come
+   * loose as a piece of its own: then, with `behind`, that hollow is filled, and all that is seen comes out in one piece, with `pastMm` round it.
+   * Where that cannot be cut either, with `ownInWay`, the lip stays on the face, and less of the opening comes out. Where the check
+   * before printing finds a wall too thin, those along the edge become one line wide, inward, and others end there (`leastWall`, seen in layers of `layerMm`). NOT TESTED in print.
+   */
+  inlayPocket: [
+    { pocket: { openShare: 0.75, ownInWay: false, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.75, ownInWay: false, behind: { pastMm: 0.2 }, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.5, ownInWay: true, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+  ],
+  /** From this share of the opening of a mouth on it is said that some of it stayed on the face in its colour: a mouth is 25 to 60 mm2, too small for `byHand.saidMm2`. */
+  pocketSaidShare: 0.05,
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

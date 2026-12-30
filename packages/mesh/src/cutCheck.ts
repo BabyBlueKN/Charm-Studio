@@ -25,6 +25,8 @@ export interface CutRequest {
   areas?: readonly AskedArea[];
   /** Which triangles of the part before the cut show: skin nobody can see is not counted where it lies on the wrong part or is gone. Only asked for when there is any. */
   seen?: () => Uint8Array;
+  /** Walls of a chosen part were made thicker, or a hollow in it was filled: skin of its own (`areas`) that this covers is not gone. */
+  covered?: boolean;
   line?: readonly Vec3[];
   open?: boolean;
   along?: Vec3;
@@ -129,14 +131,29 @@ function groupsOf(areas: readonly AskedArea[]) {
     return known ? 0 : undefined;
   };
 }
+/** Whether a place lies inside a closed solid: the way out goes through one more side out than in. */
+function within(solid: TriTree, at: Vec3): boolean {
+  let out = 0;
+  solid.ray(at, [0.2718, 0.3141, 0.9097], (_, __, side) => { out += side; });
+  return Math.abs(out) === 1;
+}
 /**
+ * `covered`: which part a triangle was meant for. What lies inside that part now is no hole: a wall of its own was put before it on purpose.
  * What of the skin that is gone is a hole and no thin line along the seam: the areas of it that reach further than `widthMm` from all skin that
  * is left, or take `patchMm2` out of one large triangle. `gone`: by face of the file, mm2. Gives all of them together, and the largest triangle.
  */
-function holesOf(before: Skin, parts: readonly Part[], gone: Map<number, number>, sizes: { patchMm2: number; widthMm: number }): { mm2: number; t: number } {
+function holesOf(before: Skin, parts: readonly Part[], gone: Map<number, number>, sizes: { patchMm2: number; widthMm: number }, covered: ((m: Skin, t: number) => number | undefined) | null): { mm2: number; t: number } {
   const near = neighbors(before), done = new Uint8Array(before.source.length), counted = new Set<number>(), kept: number[] = [];
   for (const { mesh: m } of parts) for (let e = 0; e < m.indices.length; e++) if (m.source[(e / 3) | 0] !== -1) kept.push(...point(m, e));
   const left = kept.length ? new TriTree(Float32Array.from(kept), Uint32Array.from({ length: kept.length / 3 }, (_, i) => i)) : null, all = { mm2: 0, t: -1 };
+  if (covered) {
+    // The skin of a chosen part only: a wall of it that covers skin of the rest is a fault.
+    const solids = parts.filter((q) => q.group > 0).map(({ mesh, group }) => ({ group, tree: new TriTree(mesh.positions, mesh.indices) }));
+    before.source.forEach((s, t) => {
+      const of = gone.has(s) && covered(before, t);
+      if (of && solids.some((q) => q.group === of && within(q.tree, place(before, 0, t).centre))) done[t] = 1;
+    });
+  }
   let most = 0;
   for (let start = 0; start < done.length; start++) {
     if (done[start] || !gone.has(before.source[start]!)) continue;
@@ -282,7 +299,7 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
   result.missingMm2 = lost(null);
   if (result.missingMm2 >= sizes.patchMm2) {
     if (request.seen) result.missingMm2 = lost(seen = request.seen());
-    const { mm2, t } = holesOf(before, parts, gone, sizes);
+    const { mm2, t } = holesOf(before, parts, gone, sizes, (request.covered && meant) || null);
     result.missingMm2 = mm2;
     result.missing = t < 0 ? null : place(before, 0, t);
   }

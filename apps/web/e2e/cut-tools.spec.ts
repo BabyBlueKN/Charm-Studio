@@ -302,7 +302,10 @@ test('by name after a cut: on the part it is on and on the other one, after Undo
     for (let i = 0; i < count; i++) {
       await expect(list.locator('option', { hasText: 'Looking it over' })).toHaveCount(0);
       if (await list.locator('option', { hasText: name }).count()) break;
+      // The six small pictures show the part that is worked on, at once.
+      const small = id(page, 'view-front').locator('img'), before = await small.getAttribute('src');
       await list.selectOption({ label: (await list.locator('optgroup').nth(1).locator('option').allInnerTexts())[i]! });
+      await expect(small).not.toHaveAttribute('src', before!, { timeout: 2_000 });
       await expect(id(page, 'tool-chosen')).toContainText('Nothing');
     }
     await list.selectOption({ label: name });
