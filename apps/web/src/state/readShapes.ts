@@ -1,5 +1,5 @@
 /** Reads the shapes of a 3MF, STL, OBJ or GLB with their colours, standing on Z. */
-import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
+import { MODEL_LIMITS, readModel, type ModelPicture, type SolidPlace } from '@charm-studio/io';
 import type { FoundSettings } from '../printing/fromFile';
 import type { FileSize } from '../split/recipe';
 import { bounds } from './meshNodes';
@@ -7,7 +7,7 @@ import { coloursOf } from './modelColours';
 import { read3mf, type Shape } from './read3mf';
 
 /** `understand`: what the print settings of a 3MF say; without, they are left out. `slicer`: they are there. */
-export async function readShapes(name: string, bytes: Uint8Array, companions: readonly File[], understand?: (file: ReturnType<typeof read3mf>) => Promise<FoundSettings | null>): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null; file?: FileSize; slicer?: ReturnType<typeof read3mf>['slicer'] }> {
+export async function readShapes(name: string, bytes: Uint8Array, companions: readonly File[], understand?: (file: ReturnType<typeof read3mf>) => Promise<FoundSettings | null>): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null; file?: FileSize; /** Where it prints solid round threads, in the units of the shapes. */ solid?: SolidPlace[]; slicer?: ReturnType<typeof read3mf>['slicer'] }> {
   if (/\.3mf$/i.test(name)) {
     const file = read3mf(bytes);
     const settings = (await understand?.(file)) ?? null;
@@ -56,5 +56,6 @@ export async function readShapes(name: string, bytes: Uint8Array, companions: re
       shapes.push({ ...paint, name: obj.name, positions: Float32Array.from(positions), indices: local });
     }
   }
-  return { shapes, ignored, file: size };
+  const up = ([x, y, z]: SolidPlace['at']): SolidPlace['at'] => (model.up === 'y' ? [x, -z, y] : [x, y, z]);
+  return { shapes, ignored, file: size, ...(model.solid && { solid: model.solid.map((s) => ({ ...s, at: up(s.at), n: up(s.n) })) }) };
 }

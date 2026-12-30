@@ -1,5 +1,6 @@
 import type { MechanicalPart } from './mechParts';
 import type { MeshHoles } from './meshHoles';
+import type { SolidZone } from './solidZones';
 import type { MeshTexts } from './modelText';
 import type { LockPartId } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
@@ -189,6 +190,8 @@ export interface MeshNode extends NodeBase {
   texts?: MeshTexts;
   /** Holes for hardware (schema 32). The triangles above have them in them. */
   holes?: MeshHoles;
+  /** Where the plastic round threads and inserts prints solid (schema 35), in its own coordinates: of holes it had in the 3D Splitter or in a part joined with it, of which nothing else is known any more. */
+  solid?: SolidZone[];
 }
 
 /** An exact solid opened from a STEP file (schema 26). It is edited like our own shapes; the file is not needed again. */

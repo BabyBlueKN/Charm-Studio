@@ -1,6 +1,7 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
 import { holesOf, soundHoles } from './meshHoles';
+import { soundZones } from './solidZones';
 import { isFitting } from './fittings';
 import { validateMechanical } from './mechParts';
 import type { HardwareHole } from './mechanical';
@@ -44,9 +45,11 @@ function threaded(n: SceneNode): boolean {
 function seats(n: SceneNode): boolean {
   return !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'bearing') || (n.kind === 'mesh' && (holesOf(n).some((h) => h.type === 'bearing') || !!n.texts?.plain.was?.some(seats)));
 }
+/** Whether it keeps solid places of holes it had. */
+const keepsSolid = (n: SceneNode): boolean => n.kind === 'mesh' && (!!n.solid || !!n.texts?.plain.was?.some(keepsSolid));
 function leastVersion(p: Project, memories: boolean): number {
   const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
-  if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n))) return 35;
+  if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n) || keepsSolid(n))) return 35;
   if (nodes.some((n) => n.kind === 'mechanical' && n.part.type === 'gear')) return 34;
   if (nodes.some((n) => n.kind === 'mechanical' || threaded(n))) return 33;
   if (nodes.some(bored)) return 32;
@@ -424,6 +427,7 @@ export function validateProject(raw: unknown): Project {
     }
     // A mesh whose triangles were changed since can say things that fit no more: the model is whole without them.
     if (node.kind === 'mesh' && node.holes !== undefined && !soundHoles(node)) delete node.holes;
+    if (node.kind === 'mesh' && node.solid !== undefined && !soundZones(node.solid)) delete node.solid;
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }

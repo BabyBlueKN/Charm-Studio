@@ -23,6 +23,8 @@ const api = {
     const project = createProject(title.slice(0, 200)), shapes = bodies.map((b, i): Shape => ({ name: names[i]!, positions: b.positions, indices: b.indices, ...(b.rgb && { rgb: b.rgb }) }));
     project.printing.filaments = [...filaments];
     const made = addMeshNodes(project, shapes, shapes, title, 1, (chosen && (await paintAs(project, bodies, shapes, chosen, owned))) ?? (await matchPaint(project, shapes, owned)));
+    // The points of a part are kept from the middle of its base.
+    made.forEach(({ node, middle }, i) => { const { solid } = bodies[i]!; if (solid?.length) node.solid = solid.map((z) => ({ ...z, at: z.at.map((v, d) => v - middle[d]!) as typeof z.at })); });
     return { project, ids: made.map(({ node }) => node.id), read: made.map(({ node }) => ({ mark: trianglesMark(node), size: meshSize(node) })) };
   },
   /** `of`: which of the `inks` each triangle of the file has, in its order. */

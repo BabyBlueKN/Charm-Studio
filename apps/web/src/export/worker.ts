@@ -16,7 +16,7 @@ import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
-import { howOf, partsOfShapes, sizeOf, turnedAway, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
+import { howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { saferWay, type Shape } from './saferWay';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
 import { asksSupport, type Marks, type PaintedShape } from './supportPaint';
@@ -64,7 +64,7 @@ export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for th
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
-export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean }
+export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 let painted = 0;
 /** The part whose support is being painted. */
@@ -227,14 +227,14 @@ const api = {
   /** Reads a file into the list, each part under `id` and its number. `others`: files beside it that hold its colours. */
   async sheetAdd({ id, file, others, triangles }: { id: string; file: File; others: readonly File[]; /** How many more there is room for. */ triangles: number }): Promise<SheetAdded> {
     if (file.size > MODEL_LIMITS.bytes || others.reduce((n, f) => n + f.size, file.size) > MODEL_LIMITS.bytes) throw new Error(`${file.name} is larger than ${MODEL_LIMITS.bytes / 1e6} MB.`);
-    const { shapes, ignored, file: said, slicer } = await readShapes(file.name, new Uint8Array(await file.arrayBuffer()), others);
+    const { shapes, ignored, file: said, slicer, solid } = await readShapes(file.name, new Uint8Array(await file.arrayBuffer()), others);
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // The same first size as in 3D Splitter and 3D Editor.
-    const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer);
+    const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
     if (!parts.length) throw new Error(`There is no part to print in ${file.name}.`);
     if (parts.length > sheetDefaults.mostParts) throw new Error(`${file.name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
     parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
-    return { parts: parts.map((p, i) => saidOf(`${id} ${i}`, p)), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer };
+    return { parts: parts.map((p, i) => saidOf(`${id} ${i}`, p)), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(ringsIn(shapes) && { ringsLost: true as const }) };
   },
   /** Puts the held parts of the model in view into the list, as they lie there. Null: another one is in view by now. */
   sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
@@ -250,7 +250,7 @@ const api = {
     return ids.flatMap((id) => {
       const p = sheet.get(id);
       if (!p?.stood) return [];
-      const next: SheetPart = { ...p, stood: p.stood.map((v) => v * by), part: { ...p.part, positions: Float32Array.from(p.part.positions, (v) => v * by) } };
+      const next = withPlaces(p, { ...p, stood: p.stood.map((v) => v * by), part: { ...p.part, positions: Float32Array.from(p.part.positions, (v) => v * by) } });
       sheet.set(id, next); known.clear();
       return [saidOf(id, next)];
     });
@@ -259,14 +259,15 @@ const api = {
   sheetTurn(id: string, flat: boolean): SheetPartSaid | null {
     const p = sheet.get(id);
     if (!p?.stood) return null;
-    const { was: _, ...rest } = p, next: SheetPart = { ...rest, flat, ...(p.support && { support: { ...p.support, turned: true as const } }), part: { ...p.part, positions: turnedTo(p.stood, p.part.indices as Uint32Array, flat) } };
+    const { was: _, ...rest } = p, next = withPlaces(p, { ...rest, flat, ...(p.support && { support: { ...p.support, turned: true as const } }), part: { ...p.part, positions: turnedTo(p.stood, p.part.indices as Uint32Array, flat) } });
     sheet.set(id, next); known.clear();
     return saidOf(id, next);
   },
   /** Turns a part so that it stands while it prints, or lays it as it was. Null: no way is better. */
   sheetAway(id: string, on: boolean): SheetPartSaid | null {
-    const p = sheet.get(id), next = p && turnedAway(p, on);
-    if (!next) return null;
+    const p = sheet.get(id), turned = p && turnedAway(p, on);
+    if (!turned) return null;
+    const next = withPlaces(p, turned);
     sheet.set(id, next); known.clear();
     return saidOf(id, next);
   },

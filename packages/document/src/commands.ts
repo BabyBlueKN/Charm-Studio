@@ -37,6 +37,7 @@ import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNot
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
 import { scaledPositions, trianglesIn } from './mesh';
 import { resizedHoles } from './meshHoles';
+import { resizedZones, solidZones, zonesIn } from './solidZones';
 import { resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import { DocumentStore } from './store';
@@ -1048,6 +1049,7 @@ export const commands = {
         dn.positions = positions;
         if (texts) dn.texts = texts; else delete dn.texts;
         if (holes) dn.holes = holes; else delete dn.holes;
+        if (n.solid) dn.solid = resizedZones(n.solid, f);
       });
       return;
     }
@@ -1422,13 +1424,15 @@ export const commands = {
     if (all.some((o) => ['stamp', 'cutter', 'handle'].includes(p.nodes[o]!.kind))) throw new Error('Parts of a cookie set cannot be joined with a 3D model.');
     assertEditable(p, [id, ...all]);
     assertOutsidePieces(p, [id, ...gone]);
-    const count = trianglesIn(made);
+    const count = trianglesIn(made), solid = zonesIn([id, ...gone].flatMap((o) => solidZones(p, o)), n);
     if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
     store.transact(label, (d) => {
       // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
       const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown; holes?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
       delete rest.texts;
       delete rest.holes;
+      // Holes that went into the new skin print solid all round as before.
+      if (solid.length) rest.solid = solid; else delete rest.solid;
       if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
       d.nodes[id] = { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as Draft<MeshNode>;
       for (const o of all) delete d.nodes[o];

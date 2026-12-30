@@ -12,7 +12,7 @@ import type { Sent } from './sameShape';
  * - `stays`: belongs to just these triangles, so a part that has it is never replaced.
  */
 export const FIELDS: Record<keyof MeshNode, 'made' | 'compared' | 'colours' | 'taken' | 'stays'> = {
-  id: 'made', kind: 'made', parentId: 'made', positions: 'made', indices: 'made',
+  id: 'made', kind: 'made', parentId: 'made', positions: 'made', indices: 'made', solid: 'made',
   name: 'compared', transform: 'compared', role: 'compared',
   color: 'colours', filamentId: 'colours', paint: 'colours',
   visible: 'taken', locked: 'taken', support: 'taken', brim: 'taken', seam: 'taken', ironing: 'taken',

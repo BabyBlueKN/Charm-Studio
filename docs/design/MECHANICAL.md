@@ -78,10 +78,12 @@ A screw or an insert holds in the plastic right around it, so that is printed so
 
 - **Which holes:** metal insert, "screw cuts in" and threaded hole, also in screw posts, knobs and opened models, and a printed nut. Holes a screw only goes through, nut pockets and bearing seats have none: the head, the nut or the bearing presses on a face, and under every flat face the slicer already prints closed layers.
 - **How wide** (`mechanicalDefaults.solid`): twice the insert, after SPIROL's guide for printed assemblies; round a thread as thick as the screw, after the Hubs guide. It goes on 1.2 mm under the end of the hole, our own choice.
-- **Nothing is kept in the design.** `solidZones` (packages/document) works the places out from the holes when a file is made, so they move, turn, are copied and undone with them.
+- **Nothing is kept in the design** as long as the holes are there. `solidZones` (packages/document) works the places out from the holes when a file is made, so they move, turn, are copied and undone with them.
 - **In the file** (`packages/bambu3mf/src/solidRound.ts`) each is a round helper shape of its part with at least six walls and a filling of 100 %. It has no filament, and it ends where the part ends. It comes after all other places with a filling of their own, so it wins. A part that is full anyway gets none.
 - **Through the 3D Splitter:** the places are written into the GLB that goes there (`packages/io/src/solidPlaces.ts`), so they are still known after a reload. A place counts only in the part that still has the hole after a cut.
 - The Print page says it in one line, and time and filament count it in. STL and STEP cannot carry it; the message after saving says so.
+- **Where the holes themselves are gone,** a model keeps the solid places alone (`MeshNode.solid`, schema 35): a part that comes back into Edit from the 3D Splitter, and one that was joined with another part. They grow with the model. A part with a text on it still has its holes beside its triangles.
+- **On a sheet of several files** (print/sheet.ts) a GLB file of ours and the model in view bring them along, through every turn and size. A 3MF file has them only as helper shapes of the slicer, which are left out there; the list says so. An STL file never had them.
 - A part that only lies on the hole, such as a lid with a hole for the screw, gets no ring. A thread that goes through everything has its ring as far as the way is open; a part joined behind it stays as it is.
 - When the wall beside a hole is enough for the insert but narrower than the ring, the panel says that it holds best with more.
 

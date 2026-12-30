@@ -1,4 +1,5 @@
 /** Solid plastic round threads and inserts, on its way through the 3D Splitter (W-86): from the places the file names to each part as it is laid. */
+import { solidPart } from '@charm-studio/bambu3mf';
 import type { Vec3 } from '@charm-studio/core';
 import type { SolidPlace } from '@charm-studio/io';
 
@@ -36,6 +37,9 @@ export function placesNow(places: readonly SolidPlace[], file: Points, placed: P
     return { at, n: [n[0] / l, n[1] / l, n[2] / l], holeMm: p.holeMm * times, wideMm: p.wideMm * times, depthMm: p.depthMm === null ? null : p.depthMm * times };
   });
 }
+
+/** Those whose hole is in this part. */
+export const placesOn = (places: readonly SolidPlace[], mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }): SolidPlace[] => places.filter((p) => solidPart(mesh, p, 0, 0));
 
 /** Turned and moved with a part that is laid down. Missing: as it stands. */
 export const placesLaid = (places: readonly SolidPlace[], lay: { turn: Rows; move: Vec3 } | undefined): SolidPlace[] => (lay
