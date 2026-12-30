@@ -7,6 +7,8 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
+import { toast } from '../state/app';
+import { lockedOf } from './lockParts';
 import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
@@ -252,16 +254,31 @@ export function pickNamed(one: PickName): void {
     if (way) viewOfModel.view?.fit([way[0], way[1], Math.max(0, way[2]) + 0.35]);
   }).catch((e: unknown) => { set({ working: null, problem: { text: wordsOf(e) } }); });
 }
+/** Click a part goes on with another part of the model; false when that one is locked. */
+function turnTo(part: string): boolean {
+  if (partIsLocked(part)) return false;
+  clicks.past.length = clicks.future.length = 0;
+  set({ part, points: [], strokes: [], picked: null, hover: null });
+  own(() => useModel.setState({ selected: part }));
+  look(part);
+  return true;
+}
+/** The other parts that something can be chosen on by its name: those that are shown and not locked. A plan has only the one it is made for. */
+export const otherParts = (s: Pick<CutTool, 'part' | 'plan'>, m: Pick<ReturnType<typeof model>, 'now' | 'hidden' | 'locks'>): string[] => (s.plan ? [] : m.now.parts.map((p) => p.key).filter((k) => k !== s.part && !m.hidden.includes(k) && !lockedOf(m.locks, [k]).length));
+/** The names of another part, without a click on it. */
+export function namesOfPart(part: string): void {
+  const s = get();
+  if (s.kind !== 'click' || s.step !== 'choose' || model().busy || !otherParts(s, model()).includes(part)) return;
+  asked++;
+  set({ working: null, problem: null });
+  turnTo(part);
+}
 async function clicked(part: string, out: boolean, touch: () => Promise<{ triangle: number; at: Vec3 | null } | null>, anew = false): Promise<void> {
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
     set({ problem: null });
-    if (partIsLocked(part)) return;
-    clicks.past.length = clicks.future.length = 0;
-    set({ part, points: [], strokes: [], picked: null, hover: null });
-    own(() => useModel.setState({ selected: part }));
-    look(part);
+    if (!turnTo(part)) return;
   }
   if (!get().looked) set({ working: 'Looking the model over…', problem: null });
   const mine = asked, hit = await touch();
@@ -817,7 +834,13 @@ async function cutNow(): Promise<void> {
     if (!(e instanceof RefusedCut)) throw e;
     if (mine !== asked || !toolOpen()) return;
     const r = e.why;
-    if (toolStep && 'taper' in toolStep) return void (await noTaper(line, r, mine));
+    if (toolStep && 'taper' in toolStep) {
+      await noTaper(line, r, mine);
+      // Cut was pressed before the taper was tried: another connector stands there now, and nothing was cut. Not without a word.
+      const now = get(), kind = now.join?.kind;
+      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A taper has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
+      return;
+    }
     if (!r.thin && (await alongEdge(line, mine))) return;
     hidePreview(false);
     set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });

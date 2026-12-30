@@ -116,6 +116,8 @@ describe('writeBambu3mf', () => {
 
   it('escapes XML special characters', () => {
     expect(xmlEscape(`<a href="x">&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;');
+    // Half a sign or a control character would make the whole file unreadable.
+    expect(xmlEscape('Café 😀 \ud83d!\u0007\t')).toBe('Café 😀 \ufffd!\ufffd\t');
   });
 
   it('writes what an opened project holds for its objects, and refuses what a slicer does not know (W-26e)', () => {

@@ -10,6 +10,11 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, CLEANUP, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
+import { cutCheck } from '@charm-studio/mesh';
+vi.mock('@charm-studio/mesh', async (load) => {
+  const real = await load<typeof import('@charm-studio/mesh')>();
+  return { ...real, cutCheck: vi.fn(real.cutCheck) };
+});
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
@@ -40,7 +45,9 @@ beforeAll(async () => {
   await api.check();
   items = (await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 16)).items;
   const { edge, widest } = shell(), along = async (loop: Vec3[], way: Vec3) => {
+    vi.mocked(cutCheck).mockClear();
     const { parts, piece } = await api.loopCut('0', loop, way, true), off = parts!.find((p) => p.key !== piece)!;
+    expect(cutCheck).toHaveBeenCalledTimes(1);
     // Asked at once: the parts of the next cut take the places of these.
     return { parts: parts!, off, laid: api.ways([off.key], false)[0]!.best };
   };

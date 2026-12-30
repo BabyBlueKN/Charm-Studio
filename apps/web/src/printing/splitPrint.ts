@@ -4,10 +4,10 @@
  * Kept in this browser, like the choices themselves.
  */
 import { readChanges, type OwnValues } from '@charm-studio/printopt';
-import { onPlates, platesOfHand, platesWithout, putPlates, type PlatesByHand } from './handPlaces';
+import { onPlates, platesOfHand, platesWithout, putPlates, readPlates, type PlatesByHand } from './handPlaces';
 import { ownOf, setOwn, splitSubject, useOwnPrint } from './ownPrint';
 import { leaveOut, leftOutOf, onLeftOut } from './printedAlready';
-import { onPieces, piecesOf, putPiece, type PiecePlaces } from './purgePlaces';
+import { onPieces, piecesOf, putPiece, readPieces, type PiecePlaces } from './purgePlaces';
 
 export interface PrintChoices { own: Readonly<Record<string, OwnValues>>; done: readonly string[]; pieces: PiecePlaces; plates: PlatesByHand | null }
 const KEY = 'charm-studio:split-print:v1', MOST = 100;
@@ -16,16 +16,15 @@ const KEY = 'charm-studio:split-print:v1', MOST = 100;
 export function readSplitPrint(raw: unknown): [string, PrintChoices][] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((e: unknown): [string, PrintChoices][] => {
-    const [id, v] = Array.isArray(e) ? (e as unknown[]) : [], { own, done } = (v ?? {}) as Record<string, unknown>;
-    return typeof id === 'string' && Array.isArray(done) ? [[id, { own: readChanges({ parts: own }).parts, done: done.filter((k): k is string => typeof k === 'string'), pieces: {}, plates: null }]] : [];
+    const [id, v] = Array.isArray(e) ? (e as unknown[]) : [], { own, done, pieces, plates } = (v ?? {}) as Record<string, unknown>;
+    return typeof id === 'string' && Array.isArray(done) ? [[id, { own: readChanges({ parts: own }).parts, done: done.filter((k): k is string => typeof k === 'string'), pieces: readPieces(pieces), plates: readPlates(plates) }]] : [];
   }).slice(-MOST);
 }
 const stored = (): unknown => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
 const kept = new Map(readSplitPrint(stored()));
 function write(): void {
   while (kept.size > MOST) kept.delete(kept.keys().next().value!);
-  // Where the purge pieces and the parts stand lasts as long as the app is open, as it does without another split.
-  try { localStorage.setItem(KEY, JSON.stringify([...kept].map(([id, { own, done }]) => [id, { own, done }]))); } catch { /* kept until the page is closed */ }
+  try { localStorage.setItem(KEY, JSON.stringify([...kept])); } catch { /* kept until the page is closed */ }
 }
 
 export const choicesNow = (subject: string): PrintChoices => ({ own: ownOf(subject).parts, done: leftOutOf(subject).done, pieces: piecesOf(subject), plates: platesOfHand(subject) });

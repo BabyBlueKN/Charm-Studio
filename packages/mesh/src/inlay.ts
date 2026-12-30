@@ -88,6 +88,8 @@ export interface PlugSizes {
   skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
+  /** What it was cut along on purpose, seen along `way`, where that is not its own edge: all that is seen of a thing with lashes from in front, before that is made calm, or what is seen of it along another way than it faces. */
+  outline?: Vec3[];
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
   /** It has a deep flat back; `short`: less deep than it was to be, as the body has no more room. */
@@ -450,7 +452,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const source = mesh.source;
         return {
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
+          gates, blocked: false, way: w, ...(entire && { outline: entire.edge.map(([a, b]) => world(a, b, low)) }), areaMm2, ...more, share: areaMm2 / faceMm2,
         };
       });
       if (shapes) {
@@ -588,7 +590,11 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
               return start[i]! - from[i]! > OUT_MM ? [[OUT_MM, foot], [0, foot], [-gap, Math.min(above, foot + (gap * (from[i]! - neckAt)) / square[i]!)], [-gap, above], [0, start[i]!], [OUT_MM, start[i]!]] : [];
             }, into) : null,
           ], floor, { depthMm: low - floor, plugMm });
-          if (cut) return cut;
+          if (cut) return { ...cut, fallbacks: [
+            ...(plug!.skinMm && !skinMm ? ['The plug only fit without the extra skin thickness.'] : []),
+            ...(share !== plug!.shares[0] ? ['A wider plug was needed.'] : []),
+            ...(plugMm !== plug!.deepsMm[0] ? ['A shallower plug was needed.'] : []),
+          ] };
         }
       }
       for (const depthMm of sizes.depthsMm) {
@@ -610,7 +616,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const middle = inner && !inner.isEmpty() ? block(under, floor + 0.01, inner) : null;
           return [beside, lower, middle];
         }, floor, { depthMm });
-        if (cut) return cut;
+        if (cut) return plug ? { ...cut, fallbacks: ['The plug did not fit. A tapered back was used.'] } : cut;
       }
       throw last;
     } finally {

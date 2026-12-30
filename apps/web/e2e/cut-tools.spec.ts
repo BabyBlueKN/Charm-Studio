@@ -285,6 +285,64 @@ test('Snap to edges: rough dots become a tidy line when it closes, undo gives th
   expect(await points()).toEqual(drawn);
 });
 
+test('by name after a cut: on the part it is on and on the other one, after Undo, and opened again', async ({ page }) => {
+  await openToy(page, 3);
+  await id(page, 'tool-straight').click();
+  await expect(id(page, 'tool-go')).toBeEnabled();
+  await id(page, 'tool-go').click();
+  await checked(page);
+  await id(page, 'tool-join-none').click();
+  await checked(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  await id(page, 'tool-finish').click();
+  const count = await id(page, 'model-part').count(), list = id(page, 'tool-named');
+  /** Chooses it by its name, on whichever part it is. */
+  const choose = async (name: string) => {
+    for (let i = 0; i < count; i++) {
+      await expect(list.locator('option', { hasText: 'Looking it over' })).toHaveCount(0);
+      if (await list.locator('option', { hasText: name }).count()) break;
+      await list.selectOption({ label: (await list.locator('optgroup').nth(1).locator('option').allInnerTexts())[i]! });
+      await expect(id(page, 'tool-chosen')).toContainText('Nothing');
+    }
+    await list.selectOption({ label: name });
+    await expect(id(page, 'tool-chosen')).toHaveText(`${name} is chosen.`);
+    await expect(id(page, 'tool-problem')).toHaveCount(0);
+  };
+  const both = async () => {
+    await id(page, 'tool-click').click();
+    await expect(list.locator('optgroup')).toHaveCount(2);
+    await shot(page, 'names-open');
+    await sound(page);
+    await choose('Left leg');
+    await shot(page, 'names-leg');
+    await page.keyboard.press('Escape');
+    await id(page, 'tool-click').click();
+    await choose('Left eye');
+    await page.keyboard.press('Escape');
+    await expect(id(page, 'tool-panel')).toHaveCount(0);
+  };
+  await both();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => parts(page)).toBe(1);
+  await id(page, 'tool-click').click();
+  await expect(list.locator('optgroup')).toHaveCount(0);
+  await list.selectOption({ label: 'Left leg' });
+  await expect(id(page, 'tool-chosen')).toHaveText('Left leg is chosen.');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+y');
+  await expect(id(page, 'model-part')).toHaveCount(count);
+  // Not before it is stored: a page closed earlier opens again as it was before Redo.
+  await expect(id(page, 'model-keeping')).toHaveCount(0);
+  await expect(id(page, 'model-kept')).toBeVisible();
+  await page.reload();
+  await toSplit(page);
+  await page.locator('.kept-model button').first().click();
+  await expect(id(page, 'model-part')).toHaveCount(count, { timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await both();
+});
+
 test('straight through: placed, held by round pins, cut in one step to undo', async ({ page }) => {
   await openToy(page);
   await id(page, 'tool-straight').click();
@@ -531,14 +589,14 @@ test('a part put right before it is cut: smaller and larger, the brush, what sta
 });
 
 test('stop a hand cut by button and Escape, then cut again', async ({ page }) => {
-  // Hold the first two worker replies so even a fast cut stays in flight until Stop.
+  // Hold what the cuts answer until both were stopped, so even a fast cut stays in flight. Not by counting workers: Stop may come before one has started.
   await page.addInitScript(() => {
-    let left = 2;
+    (window as unknown as { holdCuts: boolean }).holdCuts = true;
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
-        if (options?.name === 'hand-cut' && left-- > 0) this.addEventListener('message', (e) => {
-          if (e.data?.value?.parts) e.stopImmediatePropagation();
+        if (options?.name === 'hand-cut') this.addEventListener('message', (e) => {
+          if ((window as unknown as { holdCuts: boolean }).holdCuts && e.data?.value?.parts) e.stopImmediatePropagation();
         });
       }
     };
@@ -568,6 +626,7 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
   await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await checked(page);
+  await page.evaluate(() => { (window as unknown as { holdCuts: boolean }).holdCuts = false; });
   const start = Date.now();
   await id(page, 'tool-go').click();
   await expect(id(page, 'tool-name')).toBeVisible();
