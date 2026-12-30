@@ -197,8 +197,12 @@ function footUnder(p: FigurePart, { layerMm, material }: Printed): FigurePart {
   if (!known.has(gapMm)) known.set(gapMm, tiltFootFor(p, gapMm, tiltDefaults, holdDefaults));
   const foot = known.get(gapMm);
   // The slicer may support what hangs elsewhere, but nothing over this foot.
-  return foot ? { ...p, with: [unheld({ ...foot.part, name: `${p.name}, foot` })], marks: keptOff(p, foot.held) } : p;
+  if (!foot) return p;
+  // No brim by itself, also not from the slicer: the foot is wide, and a brim would stick to the edge of the dress, which is seen.
+  const { brim_type, brim_width } = p.own, own: OwnValues = brim_type || brim_width ? p.own : { ...p.own, brim_type: 'no_brim' };
+  return { ...p, own, with: [unheld({ ...foot.part, name: `${p.name}${FOOT}` })], marks: keptOff(p, foot.held) };
 }
+const FOOT = ', foot', onOwnFoot = (p: FigurePart): boolean => p.own?.tilt_foot === '1' && !!p.with?.some((w) => w.name === `${p.name}${FOOT}`);
 
 /** Worked out once for each painting. */
 const tinies = new WeakMap<object, TinyColour[]>();
@@ -337,7 +341,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const forced = touching ? touchSettings(numberOf(touch!)) : {}, without = <T extends object>(s: T): T => Object.fromEntries(Object.entries(s).filter(([k]) => !(k in forced))) as T;
   const planWithTouch = touching ? { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...forced }, objects: planned.plan.objects.map((o) => ({ ...o, settings: without(o.settings), ranges: o.ranges.map((r) => ({ ...r, settings: without(r.settings) })) })) } : planned.plan;
   // The first layer of what stands on little is not drawn in: every bit of it holds.
-  const onLittle = new Set(boxes.flatMap(({ id }, i) => { const p = parts[i]!, chosen = { ...way.own, ...p.own } as Values; return !test && chosen.brim_type !== 'no_brim' && chosen.elefant_foot_compensation === undefined && (p.small || smallFoot(standOf(p), smallBrimDefaults)) ? [id] : []; })), plan = { ...planWithTouch, objects: planWithTouch.objects.map((o) => (onLittle.has(o.id) ? { ...o, settings: { ...o.settings, elefant_foot_compensation: '0' } } : o)) };
+  const onLittle = new Set(boxes.flatMap(({ id }, i) => { const p = parts[i]!, chosen = { ...way.own, ...p.own } as Values; return !test && (chosen.brim_type !== 'no_brim' || onOwnFoot(p)) && chosen.elefant_foot_compensation === undefined && (p.small || smallFoot(standOf(p), smallBrimDefaults)) ? [id] : []; })), plan = { ...planWithTouch, objects: planWithTouch.objects.map((o) => (onLittle.has(o.id) ? { ...o, settings: { ...o.settings, elefant_foot_compensation: '0' } } : o)) };
 
   // On a plate with a prime tower all parts need the same layers: there they stay even.
   const several = usedBy.filter((u) => u.length > 1).length, may = (i: number): boolean => !even.has(i) && (!!inTurn || !!apart || usedBy[i]!.length === 1 || several === 1), shaped = new Map<number, ShapeLayers & { slopes?: Slopes }>();

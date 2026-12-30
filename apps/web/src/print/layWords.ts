@@ -35,11 +35,12 @@ export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }
-/** Of a figure that may be tilted: what that gives, and once it is, how it stands. */
+/** Of a figure that may be tilted: what that gives, and once it is, how it stands. As a share: how much hangs is counted by its layers here, not at one angle as in the line above it. */
 export function tiltWords({ deg, way, nowMm2, thenMm2 }: Pick<TiltOffer, 'deg' | 'way' | 'nowMm2' | 'thenMm2'>): { offer: string; now: string; stands: string } {
+  const left = Math.round((20 * thenMm2) / nowMm2) * 5, hangs = left < 5 ? 'almost nothing of what you see hangs' : `about ${left} % of that still hangs`;
   return {
-    offer: `Tilted ${way} ${deg}°, ${mm2(thenMm2)} of what you see hangs in these layers, not ${mm2(nowMm2)}. It then stands on a wide foot.`,
-    now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${mm2(thenMm2)} of what you see hangs`,
+    offer: `Tilted ${way} ${deg}°, ${hangs}. It then stands on a wide foot.`,
+    now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${left < 5 ? hangs : `about ${left} % of what hung before still does`}`,
     stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.',
   };
 }

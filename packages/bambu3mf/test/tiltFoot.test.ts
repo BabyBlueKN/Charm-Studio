@@ -92,6 +92,10 @@ describe('the foot under a tilted figure', () => {
     expect(config).toContain('value="Figure, foot"');
     expect(config).toContain('key="wall_loops" value="1"');
     expect(config).not.toContain('tilt_foot');
+    // No brim that would stick to the edge of the dress, unless it was chosen by hand; what stands on that edge is not drawn in.
+    expect(config).toContain('key="brim_type" value="no_brim"');
+    expect(config).toContain('key="elefant_foot_compensation" value="0"');
+    expect(strFromU8(unzipSync(made(25, { tilt_foot: '1', brim_type: 'outer_only', brim_width: '4' }, false).bytes)['Metadata/model_settings.config']!)).toContain('key="brim_type" value="outer_only"');
     // Its painted face decides which filament: no change for the foot alone.
     const n = figure().indices.length / 3, two = made(25, { tilt_foot: '1' }, false, { paint: Uint8Array.from({ length: n }, (_, q) => (q < 4 * 48 ? 2 : 1)) }), says = strFromU8(unzipSync(two.bytes)['Metadata/model_settings.config']!), foot = says.split('<part ').find((v) => v.includes('Figure, foot'))!;
     expect(foot).toContain('key="extruder" value="2"');

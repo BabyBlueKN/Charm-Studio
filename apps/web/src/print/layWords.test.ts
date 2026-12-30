@@ -45,10 +45,10 @@ describe('Position for me in words', () => {
   });
   it('says what a tilt gives and what it stands on, and calls it not proven', () => {
     const t = tiltWords({ deg: 25, way: 'back', nowMm2: 160.4, thenMm2: 0 });
-    expect(t.offer).toBe('Tilted back 25°, less than 1 mm² of what you see hangs in these layers, not 160 mm². It then stands on a wide foot.');
-    expect(t.now).toBe('Back 25°, less than 1 mm² of what you see hangs');
+    expect(t.offer).toBe('Tilted back 25°, almost nothing of what you see hangs. It then stands on a wide foot.');
+    expect(t.now).toBe('Back 25°, almost nothing of what you see hangs');
     expect(t.stands).toContain('Not proven by a print.');
-    expect(tiltWords({ deg: 10, way: 'forward', nowMm2: 90, thenMm2: 30 }).now).toBe('Forward 10°, 30 mm² of what you see hangs');
+    expect(tiltWords({ deg: 10, way: 'forward', nowMm2: 90, thenMm2: 30 })).toMatchObject({ offer: 'Tilted forward 10°, about 35 % of that still hangs. It then stands on a wide foot.', now: 'Forward 10°, about 35 % of what hung before still does' });
   });
   it('says what was done', () => {
     const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });

@@ -69,7 +69,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilt
       {state.problem && <Problem severity="warning" message={state.problem} testId="pose-problem" />}
       {said && (
         <>
-          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(said.parts)}{turned && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={() => void undoModel()}>Undo</button></>}</p>
+          <p className="print-cost" role="status" data-testid="pose-said">{said.parts.some((p) => p.tilt?.on) ? 'Tilted.' : doneWords(said.parts)}{turned && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={() => void undoModel()}>Undo</button></>}</p>
           {said.byHand.length > 0 && <p className="print-hint" data-testid="pose-by-hand">{listed(said.byHand.map(nameOf))} {said.byHand.length === 1 ? 'stays as you laid it' : 'stay as you laid them'}. <button type="button" className="link-btn" disabled={disabled} data-testid="pose-also" onClick={() => lay(parts, true, true)}>{said.byHand.length === 1 ? 'Lay it too' : 'Lay them too'}</button></p>}
           {look.length > 0 && <ul className="pose-list" data-testid="pose-look">{look.map(row)}</ul>}
           {good.length > 0 && (said.parts.length === 1 ? <ul className="pose-list">{good.map(row)}</ul> : <details className="pose-more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}><summary data-testid="pose-good">{good.length === said.parts.length ? 'Show how each lies' : `${good.length} good ${good.length === 1 ? 'part' : 'parts'}`}</summary>{open && <ul className="pose-list">{good.map(row)}</ul>}</details>)}
