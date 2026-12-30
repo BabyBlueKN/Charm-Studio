@@ -66,30 +66,68 @@ describe('an edge of colour made even', () => {
     expect(area(even.mesh, wrong.map((v, t) => Number(v && !even.on[t])))).toBe(0);
   });
 
-  it('divides the skin on a line that is given with the choice, one drawn by hand, where the edge follows it: the edge then lies on the line and not on whole triangles', () => {
+  describe('with a line that is given, one drawn by hand', () => {
     // A line drawn round a ball goes up and down three times; what is chosen are the whole triangles above it, small ones and large ones.
-    const high = (a: number): number => 6 + 2 * Math.sin(3 * a), line: Vec3[] = Array.from({ length: 400 }, (_, i) => { const a = (2 * Math.PI * i) / 400, z = high(a), r = Math.sqrt(R * R - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
-    const toLine = (q: Vec3): number => line.reduce((best, a, i) => { const b = line[(i + 1) % line.length]!, ab = b.map((v, k) => v - a[k]!), aq = q.map((v, k) => v - a[k]!), f = Math.max(0, Math.min(1, (ab[0]! * aq[0]! + ab[1]! * aq[1]! + ab[2]! * aq[2]!) / (ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2))); return Math.min(best, Math.hypot(aq[0]! - f * ab[0]!, aq[1]! - f * ab[1]!, aq[2]! - f * ab[2]!)); }, Infinity);
-    // How far the points of the edge lie from the drawn line: the 95th of a hundred, and the furthest.
-    const off = (m: TriMesh, on: Uint8Array): [number, number] => { const d = edge(m, on).map(toLine).sort((a, b) => a - b); return [d[Math.floor(0.95 * d.length)]!, d.at(-1)!]; };
-    for (const [sides, own95] of [[64, 0.1], [24, 0.4]] as const) {
-      const mesh = connect(sphere(R, sides)), on = pick(mesh, ([x, y, z]) => (z * R) / Math.hypot(x, y, z) > high(Math.atan2(y, x))), sizes = { ...D.evenSeam, givenMm: 3 };
-      const own = evenSeam(mesh, on, D.evenSeam)!, given = evenSeam(mesh, on, sizes, null, undefined, [line])!;
-      // An even line of its own lies in the middle of the teeth, further from the drawn line the larger the triangles are.
-      expect(off(own.mesh, own.on)[0]).toBeGreaterThan(own95);
-      // The given line: all of the edge within 0.1 mm, which on the large triangles is how far their flat faces lie inside the ball.
-      expect(off(given.mesh, given.on)[1]).toBeLessThan(0.1);
-      expect(given.lines.map((l) => l.given)).toEqual([true]);
-      expect(Math.abs(area(given.mesh, given.on) - area(mesh, on))).toBeLessThan(0.01 * area(mesh, on));
-      // Drawn the other way round it is the same line.
-      const back = evenSeam(mesh, on, sizes, null, undefined, [[...line].reverse()])!;
-      expect(off(back.mesh, back.on)[1]).toBeLessThan(0.1);
-      // A line that the edge does not follow counts for nothing, and neither does one without the size: the edge gets its own line as ever.
-      for (const other of [evenSeam(mesh, on, { ...D.evenSeam, givenMm: 0.2 }, null, undefined, [line])!, evenSeam(mesh, on, D.evenSeam, null, undefined, [line])!, evenSeam(mesh, on, sizes, null, undefined, [line.map(([x, y, z]): Vec3 => [x, y, -z])])!]) {
-        expect(other.lines.some((l) => l.given)).toBe(false);
-        expect([...other.mesh.positions]).toEqual([...own.mesh.positions]);
+    const high = (a: number): number => 6 + 2 * Math.sin(3 * a), place = (a: number): Vec3 => { const z = high(a), r = Math.sqrt(R * R - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; };
+    const drawn = (from: number, to: number, count = 400): Vec3[] => Array.from({ length: count }, (_, i) => place(from + ((to - from) * i) / count));
+    const round = drawn(0, 2 * Math.PI), angle = (c: Vec3): number => (Math.atan2(c[1], c[0]) + 2 * Math.PI) % (2 * Math.PI), above = ([x, y, z]: Vec3): boolean => (z * R) / Math.hypot(x, y, z) > high(Math.atan2(y, x));
+    const toLine = (q: Vec3): number => round.reduce((best, a, i) => { const b = round[(i + 1) % round.length]!, ab = b.map((v, k) => v - a[k]!), aq = q.map((v, k) => v - a[k]!), f = Math.max(0, Math.min(1, (ab[0]! * aq[0]! + ab[1]! * aq[1]! + ab[2]! * aq[2]!) / (ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2))); return Math.min(best, Math.hypot(aq[0]! - f * ab[0]!, aq[1]! - f * ab[1]!, aq[2]! - f * ab[2]!)); }, Infinity);
+    /** How far the points of the edge lie from the drawn line, in order: only those at these angles round the ball. */
+    const off = (m: TriMesh, on: Uint8Array, from = 0, to = 7): number[] => edge(m, on).filter((c) => angle(c) >= from && angle(c) <= to).map(toLine).sort((a, b) => a - b);
+    const sizes = { ...D.evenSeam, givenMm: 2 };
+
+    it('divides the skin on that line where the edge runs along it: the edge then lies on the line and not in the middle of the teeth', () => {
+      for (const [sides, own95] of [[64, 0.1], [24, 0.4]] as const) {
+        const mesh = connect(sphere(R, sides)), on = pick(mesh, above), own = evenSeam(mesh, on, D.evenSeam)!;
+        // An even line of its own lies in the middle of the teeth, further from the drawn line the larger the triangles are.
+        const ownOff = off(own.mesh, own.on);
+        expect(ownOff[Math.floor(0.95 * ownOff.length)]).toBeGreaterThan(own95);
+        // The given line, either way round: all of the edge within 0.1 mm, which on large triangles is how far their flat faces lie inside the ball.
+        for (const points of [round, [...round].reverse()]) {
+          const given = evenSeam(mesh, on, sizes, null, undefined, [{ points, closed: true }])!;
+          expect(off(given.mesh, given.on).at(-1)).toBeLessThan(0.1);
+          expect(given.lines.map((l) => l.given)).toEqual([true]);
+          expect(Math.abs(area(given.mesh, given.on) - area(mesh, on))).toBeLessThan(0.01 * area(mesh, on));
+        }
+        // Without the size a given line counts for nothing, and neither does one that lies elsewhere: the edge gets its own line as ever.
+        for (const other of [evenSeam(mesh, on, D.evenSeam, null, undefined, [{ points: round, closed: true }])!, evenSeam(mesh, on, sizes, null, undefined, [{ points: round.map(([x, y, z]): Vec3 => [x, y, -z]), closed: true }])!]) {
+          expect(other.lines.some((l) => l.given)).toBe(false);
+          expect([...other.mesh.positions]).toEqual([...own.mesh.positions]);
+        }
       }
-    }
+    });
+
+    it('keeps its own line beyond the ends of a given line, and goes over from one to the other without a step', () => {
+      // Only half of the way round was drawn.
+      const mesh = connect(sphere(R, 24)), on = pick(mesh, above), own = evenSeam(mesh, on, D.evenSeam)!, half = evenSeam(mesh, on, sizes, null, undefined, [{ points: [...drawn(0.5, 3.5), place(3.5)], closed: false }])!;
+      // Along the drawn half, some millimetres in from its ends, the edge lies on it; on the other half it is the line as ever.
+      expect(off(half.mesh, half.on, 0.8, 3.2).at(-1)).toBeLessThan(0.1);
+      expect(off(own.mesh, own.on, 0.8, 3.2).at(-1)).toBeGreaterThan(0.4);
+      const kept = (l: { points: Vec3[] }): Vec3[] => l.points.filter((c) => angle(c) >= 3.9 && angle(c) <= 6.4);
+      expect(kept(half.lines[0]!).length).toBeGreaterThan(100);
+      expect(kept(half.lines[0]!)).toEqual(kept(own.lines[0]!));
+      // There the skin is divided on the same line, only more exactly where a long side of a triangle crosses it.
+      const far = off(half.mesh, half.on, 3.9, 6.4), was = off(own.mesh, own.on, 3.9, 6.4);
+      expect(far.length).toBe(was.length);
+      far.forEach((d, i) => expect(Math.abs(d - was[i]!)).toBeLessThan(0.2));
+      // And nowhere further from the drawn line than its own line was.
+      expect(off(half.mesh, half.on).at(-1)).toBeLessThan(off(own.mesh, own.on).at(-1)! + 0.01);
+    });
+
+    it('goes round what the drawn line goes behind: a narrow root that stays with the choice is not cut through', () => {
+      // A strip 3 mm wide hangs 5 mm down from the choice, the root of a braid; the line was drawn up to it and on from behind it.
+      const mesh = connect(sphere(R, 96)), root = (c: Vec3): boolean => Math.abs(R * (angle(c) - 2)) < 1.5 && c[2] > high(2) - 5 && c[2] < high(2) + 2, on = pick(mesh, (c) => above(c) || root(c));
+      const gap = 2.2 / R, line = { points: [...drawn(2 + gap, 2 + 2 * Math.PI - gap), place(2 + 2 * Math.PI - gap)], closed: false };
+      const made = evenSeam(mesh, on, sizes, null, undefined, [line])!, low = (m: TriMesh, q: Uint8Array): number => area(m, q.map((v, t) => Number(v && root(middle(m, t)) && middle(m, t)[2] < high(2) - 1.5)));
+      // The root is still there, as much of it as an even line of its own leaves.
+      expect(low(made.mesh, made.on)).toBeGreaterThan(0.95 * low(evenSeam(mesh, on, D.evenSeam)!.mesh, evenSeam(mesh, on, D.evenSeam)!.on));
+      expect(low(made.mesh, made.on)).toBeGreaterThan(0.6 * low(mesh, on));
+      // Away from it the edge lies on the drawn line.
+      expect(off(made.mesh, made.on, 2.4, 2 + 2 * Math.PI - 0.4).filter((d, i, all) => i < 0.99 * all.length).at(-1)).toBeLessThan(0.1);
+      // A closed line straight across it would have cut the root off.
+      const across = evenSeam(mesh, on, sizes, null, undefined, [{ points: round, closed: true }])!;
+      expect(low(across.mesh, across.on)).toBeGreaterThan(0.6 * low(mesh, on));
+    });
   });
 
   it('gives a small ring, an eye or a dot, a softer line of its own: one too short for the usual line stays in teeth no longer, and one a little longer is not drawn in', () => {

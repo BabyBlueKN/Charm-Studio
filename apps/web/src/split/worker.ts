@@ -38,7 +38,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy } from '@charm-studio/mesh';
+import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
@@ -124,7 +124,7 @@ export interface ChoiceData {
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
-export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true | 2; /** What comes loose with it stays a part of its own (`ObjectStep.apart`). */ apart?: boolean }
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true | 2; /** What comes loose with it stays a part of its own (`ObjectStep.apart`). */ apart?: boolean; /** The line it was drawn along, where that lies on the skin (`ObjectStep.line`). */ line?: GivenLine[] }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
 /** A part on its way to the 3D Editor. */
 export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array; /** The filament of each triangle, by its place in `InFilaments.hexes`; `rgb` has its colour then. */ of?: Uint8Array }
@@ -1178,14 +1178,14 @@ async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promis
   return { list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
 }
 /** The sizes of the even line of a cut. From the cleanup that evens the seams of parts a small ring, an eye or a dot, gets a softer line of its own (`evenRing`): before, one too short stayed in teeth, and one a little longer was drawn in. */
-const lineSizes = (cleanup: number, more?: Partial<Parameters<typeof evenSeam>[2]>): Parameters<typeof evenSeam>[2] => ({ ...splitterDefaults.evenSeam, ...more, ...(seamsIn(cleanup) && splitterDefaults.evenRing) });
-/** What is chosen with its edge made one even line, and the surface divided on it (`evenSeam`). `end`: a plane it ends at, where its colour goes on. As it was when there is nothing to make even. */
-async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean }> {
+const lineSizes = (cleanup: number, more?: Partial<Parameters<typeof evenSeam>[2]>): Parameters<typeof evenSeam>[2] => ({ ...splitterDefaults.evenSeam, ...more, ...(seamsIn(cleanup) && { ...splitterDefaults.evenRing, givenMm: splitterDefaults.evenGiven.givenMm }) });
+/** What is chosen with its edge made one even line, and the surface divided on it (`evenSeam`). `end`: a plane it ends at, where its colour goes on. `given`: lines it was drawn along, which its edge takes where `sizes` say how near. As it was when there is nothing to make even. */
+async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam, given?: readonly GivenLine[]): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean }> {
   const rgb = end ? await (triangleColours ??= coloursByTriangle()) : null, model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)), sum = [0, 0, 0, 0];
   if (end) on = onSkin(mesh, on);
   if (rgb) on.forEach((v, t) => { const s = model(t); if (v && s >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); for (let k = 0; k < 3; k++) sum[k]! += a * rgb[3 * s + k]!; sum[3]! += a; } });
   const same = (t: number): boolean => { const s = model(t); return !!rgb && s >= 0 && Math.hypot(...[0, 1, 2].map((k) => rgb[3 * s + k]! - sum[k]! / sum[3]!)) < splitterDefaults.seamColour.offLine; };
-  const even = evenSeam(mesh, on, sizes, end ? { ...end, same } : null);
+  const even = evenSeam(mesh, on, sizes, end ? { ...end, same } : null, undefined, given);
   return even ? { mesh: { ...even.mesh, source: even.mesh.source.map((t) => mesh.source[t]!) }, on: even.on, even: true } : { mesh, on, even: false };
 }
 
@@ -1571,10 +1571,10 @@ const api = {
     const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), one = !!clean && !Array.isArray(object) && !deeper, straight = one && pullsIn(clean.cleanup) && !clean.stand && !clean.end;
     // From cleanup 16 a taper asked for is that same seat on something small, and a peg asked for goes in the way the part comes off.
     const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && pullsIn(clean.cleanup))), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
-    const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, lineSizes(fix || 0, mark ? splitterDefaults.wholeMark.line : undefined)) : null;
+    const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, lineSizes(fix || 0, mark ? splitterDefaults.wholeMark.line : undefined), clean?.line) : null;
     const inlay = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
-    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string), undefined, lineSizes(fix || 0)) : even; return { mesh, line: line?.even ? line : null }; };
+    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string), undefined, lineSizes(fix || 0), clean?.line) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
     const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null) : null;
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.

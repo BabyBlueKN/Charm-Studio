@@ -208,6 +208,17 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });
 
+it('keeps with a cut the line it was drawn along, from cleanup 28 on and for one object', () => {
+  const line = [{ points: [[0, 0, 0], [1.5, 0, 0], [1.5, 2, 0.25]], closed: true }, { points: [[3, 0, 0], [4, 0, 1]], closed: false }];
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, whole: 2, line }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  expect(cleanAsk(step as unknown as ObjectStep)).toMatchObject({ line });
+  expect(cleanAsk({ ...step, line: undefined } as unknown as ObjectStep)).not.toHaveProperty('line');
+  // Not with an older cleanup, which knew no such line, not for a split by colours, and not a line that cannot be read.
+  for (const wrong of [{ ...step, cleanup: CLEANUP - 1 }, { ...step, whole: undefined, object: ['BQo='] }, { ...step, line: [] }, { ...step, line: [{ points: [[0, 0, 0]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, NaN]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, 0]] }] }, { ...step, line: 'round' }])
+    expect(readRecipe({ ...r, cuts: [wrong] })).toBeNull();
+});
+
 it('keeps with a part that what came loose with it is a part of its own', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, apart: true }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);

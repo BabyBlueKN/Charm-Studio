@@ -50,6 +50,11 @@ export interface ObjectStep {
   /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 25. Missing: it stays on. */
   apart?: true;
   /**
+   * Of an object that a line drawn by hand goes round: that line, where it lies on the skin (`givenOf`). The cut divides the skin on it, and not in
+   * the middle of the teeth of the triangles along the edge of the object (`evenSeam`). From cleanup 28. Missing: the edge gets an even line of its own.
+   */
+  line?: { points: readonly Vec3[]; closed: boolean }[];
+  /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
    */
@@ -94,10 +99,14 @@ const PULL_CLEANUP = 16;
 const LAST_TRIES_CLEANUP = 17;
 /** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
 const JOIN_CLEANUP = 25;
+/** From it on a cut keeps the line it was drawn along (`ObjectStep.line`): `SEAM_CLEANUP` of packages/mesh, the newest until it is joined. */
+const LINE_CLEANUP = CLEANUP;
+/** So many lines, of so many points each, a cut keeps at most. */
+const LINES_MOST = 64, LINE_POINTS_MOST = 20000;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true; line?: ObjectStep['line'] } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }), ...(step.line && { line: step.line }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -518,6 +527,8 @@ export function readRecipe(raw: unknown): Recipe | null {
     // A plug came with cleanup 6, for the automatic connector; from cleanup 16 for a taper asked for as well.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
     && (c.apart === undefined || (c.apart === true && Number.isInteger(c.cleanup) && (c.cleanup as number) >= JOIN_CLEANUP))
+    && (c.line === undefined || (Array.isArray(c.line) && c.line.length > 0 && c.line.length <= LINES_MOST && c.line.every((l) => typeof l?.closed === 'boolean' && Array.isArray(l.points) && l.points.length >= 2 && l.points.length <= LINE_POINTS_MOST && l.points.every(vec))
+      && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= LINE_CLEANUP))
     && (c.whole === undefined || ((c.whole === true || (c.whole === 2 && (c.cleanup as number) >= LAST_TRIES_CLEANUP)) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)

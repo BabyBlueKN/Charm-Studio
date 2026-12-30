@@ -708,6 +708,15 @@ export const splitterDefaults = {
    */
   evenRing: { ringShare: 0.4, leastEvenMm: 0.25 },
   /**
+   * A cut along the whole edge of what a line drawn by hand goes round (cleanup 28; asked 2026-12-29: on a skirt with triangles 1 to 3 mm long half of
+   * such an edge lay within 0.16 mm of the line, 95 % within 0.64, the worst 1.04). `givenMm`: where the even line of the edge runs within this of the
+   * drawn line, the skin is divided on the drawn line itself; the edge of that skin may lie up to `cutTools.edgeFromLineMm` from the line, its even line
+   * lies in the middle of its teeth. `keptMm`: the line is kept with the cut with only as many points as it needs to stay within this. Measured on a
+   * ball of 20 mm with triangles 5 mm long: the edge 0.59 mm beside the line at the 95th of a hundred before, all of it within 0.09 mm now, which is
+   * how far the flat triangles lie inside the ball. NOT TESTED on a figure, nor on prints.
+   */
+  evenGiven: { givenMm: 2, keptMm: 0.01 },
+  /**
    * The lines where two colours meet inside a part (packages/mesh/src/colourLines.ts, where each number is explained; CX-61; owner,
    * 2026-12-23: "where color joins, lines will be smooth"). Finer than the seam of a cut, as an eye has details of 1 mm. Chosen on two
    * figures and on made-up ones, NOT TESTED on prints.

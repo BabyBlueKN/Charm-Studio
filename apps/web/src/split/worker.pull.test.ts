@@ -3,7 +3,7 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinsIn, loadEngine, MeshError } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
-import { cleanAsk, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
+import { cleanAsk, CLEANUP, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
@@ -17,6 +17,8 @@ let unseenToo = false;
 let bandToo = false;
 /** The sizes each cut had the seams of its parts made even with. */
 const evened: unknown[] = [], jumps: unknown[] = [];
+/** What each edge was made even with: how near a given line counts, and the lines that were given. */
+const lines: { givenMm?: number; given?: unknown }[] = [];
 /** What each live cut was asked for besides its sizes. */
 const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number; looseAlong?: boolean }[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
@@ -28,7 +30,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-studio/mesh') }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
-  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
+  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, evenSeam: (...a: Parameters<typeof m.evenSeam>) => { lines.push({ givenMm: a[2].givenMm, given: a[5] }); return m.evenSeam(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
   cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: object; join?: object; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm, looseAlong }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm, looseAlong }))(sizes as never)); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ looks: !!sizes.comesOff, joins: !!sizes.join, flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
@@ -225,3 +227,16 @@ it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the
     live = null;
   }
 }, 600_000);
+
+it('the line a part was drawn along goes with its cut to where the edge is made even, and counts from cleanup 28 on', async () => {
+  const line = [{ points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]] as [number, number, number][], closed: true }];
+  why = 'cut-failed';
+  for (const [seams, drawn] of [[CLEANUP, true], [CLEANUP - 1, true], [CLEANUP, false]] as const) {
+    lines.length = 0;
+    await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, whole: 2, ...(drawn && { line }) })!, false, undefined, seams).catch(() => undefined);
+    expect(lines.length).toBeGreaterThan(0);
+    // The line is handed on as it was kept; how near it counts is only said for the newest seams, so an older split is made again as it was.
+    expect(lines.map((l) => l.given)).toEqual(lines.map(() => (drawn ? line : undefined)));
+    expect(new Set(lines.map((l) => l.givenMm))).toEqual(new Set([seams === CLEANUP ? splitterDefaults.evenGiven.givenMm : undefined]));
+  }
+}, 120_000);
