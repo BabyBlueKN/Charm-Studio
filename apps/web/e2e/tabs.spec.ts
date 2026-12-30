@@ -35,6 +35,8 @@ test('going to another workspace or place changes nothing in the design; the las
   await addShape(page, 'box');
   await addShape(page, 'cylinder');
   await expect.poll(() => page.evaluate(() => window.__charmStudio!.docStore!.project.rootIds.length)).toBe(2);
+  // The second shape is put beside the first a moment after it is there.
+  await expect.poll(() => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).some((n) => (n as { transform: { position: number[] } }).transform.position.some((v) => v !== 0)))).toBe(true);
   const before = await design(page);
 
   await page.getByTestId('tab-sketch').click();

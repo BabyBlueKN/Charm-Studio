@@ -20,7 +20,7 @@ import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
-import { InsideMenu, useInside } from './LookInside';
+import { InsideMenu, InsideWords, useInside } from './LookInside';
 import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
 import { createEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
@@ -115,7 +115,7 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
       </div>
       <div className="tb-spacer" />
       {/* In Edit it is with the other view tools; a design in Print has it in the row of open designs (PrintView). */}
-      {model && <InsideMenu />}
+      {model && inside ? <InsideMenu /> : !cookie && <span className="tb-btn view-room" aria-hidden><InsideWords /></span>}
       {cookie
         ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{main}</span></button>
         : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}
