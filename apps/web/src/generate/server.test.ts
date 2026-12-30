@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { chatCommand } from '../../chatServer';
 import { generateBridge } from '../../generateServer';
 import { standIn, type StandIn } from '../../../../tools/fixtures/image-to-3d-stand-in.mjs';
@@ -339,7 +339,8 @@ it('has the pictures changed by the wishes and looked at, and uses only those th
     expect(Object.entries(around).filter(([k, v]) => k.startsWith('CHARM_') || /private-/.test(v))).toEqual([]);
   }
   expect(readdirSync(join(dir, 'codex-home', 'generated_images'))).toEqual([]);
-  expect(readdirSync(tmpdir()).filter((f) => f.startsWith(`charm-generate-${process.pid}-`))).toEqual([]);
+  // Its folder goes a moment after the pictures are ready.
+  await vi.waitFor(() => expect(readdirSync(tmpdir()).filter((f) => f.startsWith(`charm-generate-${process.pid}-`))).toEqual([]), { timeout: 5000 });
   // Another figure at the front: none is used, and no wish counts.
   pretend(JSON.stringify({ fits: ['back'], done: [true, true], unsure: [] }));
   const other = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
