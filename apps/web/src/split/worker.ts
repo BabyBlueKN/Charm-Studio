@@ -32,6 +32,7 @@ import { shapeFigure, type ShapeFigure } from './shapePlan';
 import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
+import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -507,12 +508,12 @@ async function printsIn(...ask: Parameters<typeof inksIn>): Promise<(key: string
   return (key, from, saved, painted, was) => filamentsOn(saved, by(key, from, was), painted, splitterDefaults.project.leastPatchMm2);
 }
 /** A click or a stroke with a filament. `area`: skin of one colour that hangs together; `stripe`: up to the grooves round it, `turns` every other one of a ring too. */
-export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[] } & ({ tool: 'area'; most: number; clean?: ColourAsk | null } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
+export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[]; cut?: CutAway | undefined } & ({ tool: 'area'; most: number; clean?: ColourAsk | null } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
 export interface PaintLook { key: string; of: Uint8Array; main: number }
 async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uint8Array | null> {
   const mesh = part(key);
   if (ask.tool === 'part') return new Uint8Array(mesh.source.length).fill(1);
-  const mark = api.touchMark(key, ask.eye, ask.ways, ask.tool === 'brush' ? ask.radiusMm : null, null), spot = mark?.lines[0]?.[0], at = spot ? nearestTo(mesh, spot) : -1;
+  const mark = api.touchMark(key, ask.eye, ask.ways, ask.tool === 'brush' ? ask.radiusMm : null, null, ask.cut), spot = mark?.lines[0]?.[0], at = spot ? nearestTo(mesh, spot) : -1;
   if (!mark || at < 0) return null;
   // The face of a cut has the filament that the part has most of.
   if (mesh.source[at] === -1 && ask.tool !== 'brush') return null;
@@ -661,7 +662,7 @@ function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly He
   });
 }
 /** From where a spot that faces `way` is seen: from there, or the least to one side that nothing stands before it. */
-function seenFrom(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
+function pastCut(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
   const l = Math.hypot(...way) || 1, n = way.map((v) => v / l) as Vec3, a = Math.abs(n[2]) < 0.9 ? [-n[1], n[0], 0] : [0, -n[2], n[1]], la = Math.hypot(...a), u = a.map((v) => v / la) as Vec3, w: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], FAR = 1000;
   for (const tilt of [0, 20, 40, 60, 75]) for (let i = 0; i < (tilt ? 12 : 1); i++) {
     const c = Math.cos((tilt * Math.PI) / 180), s = Math.sin((tilt * Math.PI) / 180), t = (i * Math.PI) / 6, to = n.map((v, k) => c * v + s * (Math.cos(t) * u[k]! + Math.sin(t) * w[k]!)) as Vec3;
@@ -1766,12 +1767,12 @@ const api = {
     touchTree(part(key));
     return paint && paint.colours.map(({ rgb, triangle }) => ({ hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, triangle }));
   },
-  /** A click (one way, no `radiusMm`) or a stroke, as places on the model. Null when it does not meet it. */
-  touchMark(key: string, eye: Vec3, ways: Vec3[], radiusMm: number | null, to: number | null): HealMark | null {
+  /** A click (one way, no `radiusMm`) or a stroke, as places on the model. Null when it does not meet it. What is `cut` away of the view is not met. */
+  touchMark(key: string, eye: Vec3, ways: Vec3[], radiusMm: number | null, to: number | null, cut?: CutAway): HealMark | null {
     const tree = touchTree(part(key)), lines: Vec3[][] = [], apart = Math.max(2, 1.5 * (radiusMm ?? 0));
     let last: Vec3 | null = null;
     for (const w of ways) {
-      const p = touches(tree, eye, w);
+      const from = seenPast(tree, eye, w, cut), p = from && touches(tree, from, w);
       // Over the edge to something further behind: another stretch.
       if (p && last && Math.hypot(...p.map((v, k) => v - last![k]!)) <= apart) lines.at(-1)!.push(p);
       else if (p) lines.push([p]);
@@ -1804,7 +1805,7 @@ const api = {
       out.at(-1)!.part = { before, after };
     }
     found.forEach(add);
-    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) });
+    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: pastCut(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) });
     return out;
   },
   /** Which of these places are still as they were found: none that a click, a brush or another Fix has changed since, or the skin right beside it. */

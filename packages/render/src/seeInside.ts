@@ -1,5 +1,5 @@
 /**
- * See inside (CX-44): the model faded, so that what the plan does inside it shows. Planned cut faces are drawn over it in orange,
+ * See through (CX-44): the model faded, so that what the plan does inside it shows. Planned cut faces are drawn over it in orange,
  * connectors (pegs) in cyan with their edges, both with depth testing off, after the model. Only draws: it never changes a part, and it
  * holds nothing on the graphics card while it is off.
  *
@@ -28,7 +28,7 @@ export const SEE_INSIDE = {
   fadeMs: 160,
 } as const;
 
-/** A part of the view, as See inside needs it. `connector`: a peg, drawn in cyan. */
+/** A part of the view, as See through needs it. `connector`: a peg, drawn in cyan. */
 export interface SeeItem {
   id: string;
   group: THREE.Object3D;
@@ -47,7 +47,7 @@ export interface PlannedCut { part: string; plane?: { normal: Vec3; offset: numb
  */
 export interface FocusShape { kind: 'face' | 'plug' | 'hole'; parts: readonly string[]; positions: Float32Array; indices: Uint32Array }
 export interface Focus { near: readonly string[]; shapes: readonly FocusShape[]; grab?: { at: Vec3; way: Vec3 }; /** The connector from its foot to its end, which gets a handle to lean it by. */ handle?: { base: Vec3; tip: Vec3; parts: readonly string[] } }
-/** A cut face as worked out from a part's triangles: kept while the part and the cut stay the same, also while See inside is off. */
+/** A cut face as worked out from a part's triangles: kept while the part and the cut stay the same, also while See through is off. */
 type Face = ReturnType<typeof sectionOf>;
 
 interface Overlay { part: string; fill: THREE.Mesh | null; edge: THREE.LineSegments | THREE.LineLoop }

@@ -7,6 +7,7 @@ import { roundingOf } from './bodies';
 import { otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 import type { Halved } from './brushSkin';
 import type { Local } from './cut';
+import { seenPast, type CutAway } from './cutAway';
 import { crossesNow } from './crossedNow';
 import type { Folds, Net } from './folds';
 import { neighboursOf } from './regions';
@@ -107,13 +108,13 @@ export class BrushSession {
     this.end();
     return points;
   }
-  /** The pointer went on through these ways. Gives the points that moved. */
-  to(eye: Vec3, ways: readonly Vec3[]): number[] {
+  /** The pointer went on through these ways. What is `cut` away of the view is not met. Gives the points that moved. */
+  to(eye: Vec3, ways: readonly Vec3[], cut?: CutAway): number[] {
     const { now } = this, moved: number[] = [];
     if (!now) return moved;
     for (const way of ways) {
       if (now.how.kind === 'move' && now.held) continue;
-      const hit = this.meet(eye, way);
+      const from = seenPast(this.tree, eye, way, cut), hit = from && this.meet(from, way);
       if (!hit) { now.last = null; continue; }
       const { triangle } = hit, at = hit.at.map(kept) as Vec3;
       if (now.how.kind === 'move') { now.held = { at, way }; now.dabs = this.both([triangle, ...at], now.how); break; }

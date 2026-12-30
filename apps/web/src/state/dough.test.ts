@@ -86,6 +86,20 @@ describe('kept on this computer', () => {
     expect(opened().chosen).toBe(b!.id);
     expect(deleteRecipe('nothing')).toBeNull();
   });
+  it('Undo of a deletion loses no other recipe when all places are taken again', () => {
+    for (let i = 1; i <= doughHelp.recipesMax; i++) addRecipe(`Dough ${i}`);
+    const [first] = opened().recipes, back = deleteRecipe(first!.id)!;
+    addRecipe('The last one');
+    addRecipe('One too many');
+    expect(opened().recipes).toHaveLength(doughHelp.recipesMax);
+    back();
+    const names = opened().recipes.map((r) => r.name);
+    expect([names.length, names[0], names.at(-1)]).toEqual([doughHelp.recipesMax + 1, 'Dough 1', 'The last one']);
+    // And it stays so with the next change, while a new one still finds no place.
+    setThickness('thin');
+    addRecipe('One too many');
+    expect(opened().recipes.map((r) => r.name)).toEqual(names);
+  });
   it('keeps what another window stored meanwhile', () => {
     addRecipe('Butter');
     const theirs = { ...opened(), recipes: [...opened().recipes, { id: 'x', name: 'Theirs', beforeMm: 60, afterMm: 66 }] };

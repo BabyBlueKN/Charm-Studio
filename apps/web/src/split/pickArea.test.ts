@@ -88,3 +88,11 @@ describe('in a plan, and on a part by itself', () => {
     expect(on({ points: [click(t)], strokes: [] }, mine)).toEqual(on({ points: [click(t)], strokes: [] }));
   });
 });
+/** Look inside is on: what lies nearer to the eye than 4 mm behind the skin is cut away. `cut` is what the view hands to every other brush. */
+it('the brush of Click a part leaves alone what is cut away', () => {
+  const t = inside('sleeve left'), skirt = inside('skirt'), m = mid(skirt), n = facing(skirt), points = [click(t)];
+  const cut = [-n[0], -n[1], -n[2], m[0] * n[0] + m[1] * n[1] + m[2] * n[2] - 4];
+  const away = (q: number): boolean => { const c = mid(q); return cut[0]! * c[0] + cut[1]! * c[1] + cut[2]! * c[2] + cut[3]! < 0; };
+  const got = job.stroke({ points, strokes: [] }, { ...dab(skirt, true), cut } as never), list = [...(got?.more ?? [])];
+  expect(`${list.filter(away).length} of ${list.length} painted triangles lie in what is cut away`).toMatch(/^0 of/);
+});

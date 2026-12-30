@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
+import type { CutAway, HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
 import { askModel, clearWork, correcting, endTouch, leaveAlone, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
@@ -146,9 +146,9 @@ export function healStray(i: number): void {
 
 /** One place after the other, in the order they were clicked. */
 let line: Promise<void> = Promise.resolve();
-function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
+function add(eye: Vec3, ways: Vec3[], radiusMm: number | null, cut?: CutAway): void {
   const { to, turns, second } = get();
-  queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to)), get().way === 'fill' ? { fill: deep(), ...(turns && { turns: second ?? (true as const) }) } : null);
+  queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to, cut)), get().way === 'fill' ? { fill: deep(), ...(turns && { turns: second ?? (true as const) }) } : null);
 }
 function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<HealMark, 'fill' | 'turns'> | null, stray?: StrayPatch): void {
   if (get().leaving) return;
@@ -189,7 +189,7 @@ export function touchSpot(from: Vec3, way: Vec3): boolean {
   add(from, [way], how === 'brush' ? brushMm / 2 : null);
   return true;
 }
-export const touchStroke = (eye: Vec3, ways: Vec3[]): void => { if (get().open) add(eye, ways, get().brushMm / 2); };
+export const touchStroke = (eye: Vec3, ways: Vec3[], cut?: CutAway): void => { if (get().open) add(eye, ways, get().brushMm / 2, cut); };
 
 /** Where the pointer rests; what a click there would take is worked out one at a time, for the last place only. */
 let under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;

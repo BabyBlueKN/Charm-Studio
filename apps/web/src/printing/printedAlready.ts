@@ -17,6 +17,7 @@ export function readLeftOut(text: string | null): Record<string, LeftOut> {
 }
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const useLeft = create<{ of: Readonly<Record<string, LeftOut>> }>(() => ({ of: readLeftOut(stored()) }));
+export const onLeftOut = (told: () => void): (() => void) => useLeft.subscribe(told);
 /** The same object as long as nothing changes. */
 export const leftOutOf = (subject: string): LeftOut => useLeft.getState().of[subject] ?? NONE;
 export const useLeftOut = (subject: string): LeftOut => useLeft((s) => s.of[subject] ?? NONE);
