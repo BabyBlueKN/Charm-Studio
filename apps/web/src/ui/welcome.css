@@ -90,6 +90,7 @@
 .rg-combine { --group: color-mix(in srgb, var(--accent) 50%, var(--guide)); }
 .rg-copies { --group: color-mix(in srgb, var(--guide) 85%, var(--text)); }
 .rg-edges { --group: var(--warn-text); }
+.rg-mechanical { --group: color-mix(in srgb, var(--warn-text) 50%, var(--text)); }
 .rg-arrange { --group: var(--ok); }
 .rg-measure { --group: color-mix(in srgb, var(--cookie-wall) 65%, var(--text)); }
 .rg-view { --group: var(--text-2); }
