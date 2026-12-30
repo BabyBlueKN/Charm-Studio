@@ -39,15 +39,17 @@ import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
 import { MyPrinters } from '../printers/MyPrinters';
 import { openedSubject } from '../printers/said';
+import { useFingerDrag } from './fingerDrag';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on);
+  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on), page = useRef<HTMLElement>(null);
+  useFingerDrag(page);
   return (
-      <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
+      <section ref={page} className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={words.name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <div className="print-start">
             <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={() => goToTab(space)}>

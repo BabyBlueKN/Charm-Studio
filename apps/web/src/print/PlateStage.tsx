@@ -29,7 +29,8 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
   useLayoutEffect(() => {
     let v: PartsView;
     try {
-      v = new PartsView(host.current!, { onPart: (id) => { const { key, parts, how } = now.current, on = id === null ? null : parts.find((p) => id === `${key} ${p.id}`)?.id; if (on !== undefined) how?.onPart(on); }, onPlace: nothing, onLine: nothing, onSpot: nothing, onPartDrag: (id, by, done) => {
+      v = new PartsView(host.current!, { onPart: (id) => { const { key, parts, how } = now.current, on = id === null ? null : parts.find((p) => id === `${key} ${p.id}`)?.id; if (on !== undefined) how?.onPart(on); }, onPlace: nothing, onLine: nothing, onSpot: nothing, onPartDrag: (id, by, done, back) => {
+        if (back) { setDrawn(null); setHeld(null); return; }
         const { pieces: list, purge: host, key, parts, hand, onLost: _, how: _how, ...room } = now.current, part = hand && parts.find((p) => id === `${key} ${p.id}`), piece = list.find((p) => id.endsWith(`${PIECE}${p.id}`));
         if (part) {
           const moved = Math.hypot(by[0], by[1]) >= 0.5;

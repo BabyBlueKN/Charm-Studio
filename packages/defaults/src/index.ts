@@ -57,6 +57,8 @@ export const workspaceDefaults = {
   dragStartPx: 3,
   /** A finger that went no further than this (px) has tapped. */
   tapPx: 15,
+  /** A finger that rests so long (ms) on something that can be dragged takes it along; one that moves sooner scrolls. Near the edge of a list (px) it scrolls so far with each picture (px). */
+  fingerDrag: { holdMs: 350, edgePx: 44, stepPx: 7 },
   /** 2D view zoom limits, screen pixels per millimetre. */
   zoomRangePxPerMm: [0.5, 400] as const,
   /** Empty margin around the artwork when the 2D view fits it (share of the view). */

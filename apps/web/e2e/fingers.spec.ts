@@ -2,7 +2,8 @@
  * Fingers, not a mouse: several at once, one the phone takes away in the middle, and a page the phone throws away.
  * Real touches, sent by the browser itself. SHOTS=<folder> saves pictures.
  */
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { add, hand, type Dot } from './hand';
 import { scan, unusable } from './phoneUse';
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } };
@@ -19,7 +20,6 @@ test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const id = (page: Page, name: string) => page.getByTestId(name);
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fingers-${name}.png` }); };
-type Dot = readonly [number, number];
 type Studio = {
   docStore: { project: { name: string; rootIds: string[]; nodes: Record<string, { artwork?: { design?: { entities: unknown[] } } }> } };
   commands: { addCookieSet(store: unknown, options: unknown): { stampId: string } };
@@ -29,17 +29,6 @@ type Studio = {
   viewport: { camera: { quaternion: { toArray(): number[] } } };
 };
 type W = { __charmStudio: Studio };
-
-/** Fingers by their number. `up` with one of them lifts only that one, `up()` all of them. */
-async function hand(page: Page) {
-  const cdp: CDPSession = await page.context().newCDPSession(page);
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel') => async (at: Record<number, Dot> = {}) => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: Object.entries(at).map(([n, [x, y]]) => ({ id: Number(n), x, y })) });
-    await page.waitForTimeout(30);
-  };
-  return { down: send('touchStart'), move: send('touchMove'), up: send('touchEnd'), taken: send('touchCancel') };
-}
-const add = ([x, y]: Dot, dx: number, dy: number): Dot => [x + dx, y + dy];
 
 /** The layout of a computer, as someone on a phone or a tablet can ask for it. */
 const computer = (page: Page, full = true) => page.addInitScript((all) => {
