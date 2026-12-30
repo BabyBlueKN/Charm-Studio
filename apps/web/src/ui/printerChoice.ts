@@ -2,8 +2,8 @@
 import { makeSetup, type PrinterModel } from '@charm-studio/catalog';
 import type { PrinterSetup } from '@charm-studio/document';
 
-/** Shown as cards, in this order (A1 mini, A1, P1S, P2S, X1 Carbon, X2D, H2D); the rest are under "Another printer". */
-export const COMMON_PRINTERS = ['N1', 'N2S', 'C12', 'N7', 'BL-P001', 'N6', 'O1D'];
+/** Shown as cards, in this order (A1 mini, A1, P1S, P2S, X1 Carbon, X2D, H2D, H3C); the rest are under "Another printer". */
+export const COMMON_PRINTERS = ['N1', 'N2S', 'C12', 'N7', 'BL-P001', 'N6', 'O1D', 'N10'];
 
 export interface PrinterShape {
   /** One post, an open frame, or a closed box. */

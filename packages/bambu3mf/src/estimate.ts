@@ -5,7 +5,7 @@
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
 import { topsOfProfile } from './shapeLayers';
-import { printEstimateDefaults as E } from '@charm-studio/defaults';
+import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
 import { gyroid, paced, piecesOf, stretch, type Piece } from './pace';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
 
@@ -48,8 +48,11 @@ export interface EstimateInput {
   settings: Readonly<Config>;
   filaments: readonly EstimateFilament[];
 }
+/** Each filament has a tool of its own, one of them at a time on the head (Bambu Lab H3C): nothing is cut, loaded or flushed at a change. */
+const hasTools = (settings: Readonly<Config>): boolean => first(settings.handle_hotend_as_extruder) === '1';
 /** From one filament to another as the file says it (`flush_volumes_matrix`), so that what is shown is what is printed; worked out from the colours where it says nothing, or 0. Each nozzle has amounts and a multiplier of its own. */
 function flushFrom(settings: Readonly<Config>, filaments: readonly EstimateFilament[], two: boolean): Flush {
+  if (hasTools(settings)) return () => 0;
   const n = filaments.length, matrix = [settings.flush_volumes_matrix ?? []].flat().map(Number), times = [settings.flush_multiplier ?? '1'].flat().map(Number);
   const said = n > 1 && matrix.length >= n * n && matrix.every(Number.isFinite), of = (a: number, b: number, nozzle: number): number | undefined => matrix[nozzle * n * n + (a - 1) * n + b - 1];
   // An A1 pulls the filament back before it cuts it, and what it pulled back goes in first: that much less comes out. With two nozzles it does not count so (read from the G-code of both).
@@ -542,7 +545,7 @@ export function outsideFilaments(plates: readonly PlateInput[], filaments: reado
 
 export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput, works: Works = worksOf({ objects, settings, filaments })): PlateEstimate[] {
   const project = reader(settings), count = filaments.length, gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);
-  const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0';
+  const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0', tools = hasTools(settings);
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), shaped = plate.objects.map((i) => !!objects[i]?.layers), turns = plate.printSequence === 'by object';
     const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
@@ -572,7 +575,10 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         if (start) continue;
         primes.push([f, (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare]);
         let took = over ? swap : 0;
-        if (from) {
+        if (tools) {
+          took = T.seconds;
+          swaps++;
+        } else if (from) {
           // A fine nozzle lets far less through, so flushing takes most of the time there.
           const flow = Math.min(E.flush.flow, E.flush.flowShare * flowOf(filaments[f - 1], nozzleOf[f] ?? 0));
           // Flushed though it was in there all the time: nothing is cut or loaded.
@@ -642,8 +648,8 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         let more = 0;
         if (tower && several && k <= Math.max(last, 0)) {
           const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2[kind] * h);
-          more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
-          if (n) { more += E.towerSeconds * n; changing += more; }
+          more = built / Math.min((tools ? T.towerMm2S : E.towerMm2S) * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
+          if (n) { more += tools ? 0 : E.towerSeconds * n; changing += more; }
           // Each filament primes for itself; what the tower needs beside that is laid by the last one.
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }

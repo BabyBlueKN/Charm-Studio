@@ -7,7 +7,7 @@ import { GAPS, noGap, weldsAt, type Gap } from '@charm-studio/printopt';
 import type { Config } from './writer';
 
 const BY = 'support_interface_filament';
-export { materialOf, mayTouch, mixes } from '@charm-studio/printopt';
+export { letsGo, materialOf, mayTouch, mixes, offersTouch, touchTypeOf } from '@charm-studio/printopt';
 /** All that belongs together: `n` is the number of the filament in the file. */
 export const touchSettings = (n: number): Record<string, string> => ({ ...touchFilamentDefaults.settings, [BY]: String(n) });
 

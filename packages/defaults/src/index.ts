@@ -1807,6 +1807,12 @@ export const printEstimateDefaults = {
 } as const;
 
 /**
+ * A change on a printer where each filament has a tool of its own (Bambu Lab H3C): the time for it with the way to the tower and back, s, and how fast its tower is laid, mm2/s of a layer.
+ * Fitted to 6 files of made-up blocks for the H3C sliced with Bambu Studio 02.09.02.65 (tools/bambu/nine-tools.ts, 2026-12-29). The slicer's own count, NOT TESTED in print.
+ */
+export const toolChangeDefaults = { seconds: 6.6, towerMm2S: 100 } as const;
+
+/**
  * When the Print page says that another order, or another way up, saves changes of color (W-70d): at least so many changes and seconds, and that share of the
  * whole time, as both sides of it are estimates; `slicedShare` where one side is the figure of the slicer. It never takes more than `moreGrams` more.
  * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
@@ -2034,6 +2040,11 @@ export const fillPlaceDefaults = {
  */
 export const touchFilamentDefaults = {
   pairs: [['PLA', 'PETG']],
+  /**
+   * Made to come off, the first choice first: what may lie against which material. 'PLA-S' is support material for PLA (Bambu Support for PLA), PLA itself by its type. Offered only where each filament has a
+   * nozzle of its own (brief 70, point 7): a rest of it in a nozzle that prints the part makes the part weak. NOT TESTED in print.
+   */
+  letsGo: { 'PLA-S': ['PLA'], PVA: ['PLA'] },
   settings: {
     support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
     support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',

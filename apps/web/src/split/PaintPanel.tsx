@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, Brush, ChevronDown, Palette, PaintBucket, Printer, Puzzle, RotateCcw, SwatchBook, TriangleAlert, Undo2 } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { Spool, SpoolMatch } from '@charm-studio/catalog';
+import { printerById, type Spool, type SpoolMatch } from '@charm-studio/catalog';
+import { slotsOf } from '@charm-studio/bambu3mf/load';
 import type { PartsView } from '@charm-studio/render';
 import { openInventory } from '../inventory/open';
 import { NeedLine, NeedsOf, useNeeds } from '../inventory/NeedLine';
@@ -128,7 +129,7 @@ export function PaintPanel() {
   useEffect(() => { if (fresh && found?.inks?.length && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); }, [fresh, found]);
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) title.current?.focus(); }, []);
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
-  const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = splitterDefaults.project.amsSlots;
+  const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = slotsOf(catalog && printer ? printerById(catalog, printer) : null).length;
   const same = plan ? sameSpool(plan, left).flatMap((all) => { const l = all.filter((i) => !isHandInk(plan[i]!.hex) && !left.includes(plan[i]!.hex)); const p = plan[l[0] ?? -1], b = p && spoolFor(p); return b && l.length > 1 ? [`${l.length} colours print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
@@ -162,7 +163,7 @@ export function PaintPanel() {
             </NeedsOf>
             {same.length > 0 && <p className="hint" data-testid="paint-same">{same.join(', ')}. The difference between them is gone in print.</p>}
             <div className="place-line" data-testid="paint-count">
-              {h.making || waits ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
+              {h.making || waits ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, ${catalog && printer && printerById(catalog, printer)?.tools ? 'the printer has tools for' : 'one AMS holds'} ${slots}` : ''}</span>}
               {join && <button type="button" className="btn" title={`Prints ${shortSpool(join.from.product, join.from.colour)} in ${shortSpool(join.into.product, join.into.colour)}`} data-testid="paint-join" onClick={() => joinInks(join.hexes, join.into, `${shortSpool(join.from.product, join.from.colour)} now prints in ${shortSpool(join.into.product, join.into.colour)}.`)}><i className="paint-dot" style={{ background: join.from.hex }} aria-hidden /><ArrowRight aria-hidden /><i className="paint-dot" style={{ background: join.into.hex }} aria-hidden /> Use one fewer</button>}
             </div>
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}

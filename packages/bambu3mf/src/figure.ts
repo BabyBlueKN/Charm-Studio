@@ -7,7 +7,7 @@ import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPla
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
-import { outsideNozzle } from './load';
+import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type Joining, type Values } from './byColour';
@@ -27,7 +27,7 @@ import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
 import { densePlaces, prismIn } from './densePlaces';
 import { evenProfile, finestOf, layersFor, rulesAt, slopesOf, topsOfProfile, type ShapeLayerRules, type ShapeLayers, type Slopes } from './shapeLayers';
-import { mayTouch, touchSettings } from './touchFilament';
+import { letsGo, mayTouch, touchSettings, touchTypeOf } from './touchFilament';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED, type Mesh, type PartInput } from './writer';
@@ -295,7 +295,9 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const touched = parts.map((p) => !!touch && p.support !== false), touching = touched.some(Boolean);
   if (touch) {
     if (inTurn || byColour) return fail('Support with a contact of another filament needs the parts printed layer by layer.');
-    if (!mayTouch(filaments[touch - 1]?.type ?? '', used.map((f) => filaments[f - 1]?.type ?? ''))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
+    const kind = (f: number): string => { const s = filaments[f - 1]; return s ? touchTypeOf(s) : ''; }, contact = kind(touch);
+    if (letsGo(contact) && !model.tools) return fail(`${filaments[touch - 1]!.name} is only for a printer with a nozzle for each filament.`);
+    if (!mayTouch(contact, used.map(kind))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
     if (touching) used.push(touch);
   }
   if (used.some((f) => !filaments[f - 1])) return fail('A part has a colour without a filament.');
@@ -352,7 +354,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const withPosts = footed.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = withPosts.map(boxOfAll);
   // What one AMS holds, and what a roll outside adds, where it may be used: a colour of the parts that may come from there.
-  const holds = splitterDefaults.project.amsSlots, second = outsideNozzle(model) !== null, main = parts.map((p, i) => mainOnlyOf(p, usedBy[i]!)), loads = (list: readonly number[]): boolean => {
+  const holds = slotsOf(model).length, second = outsideNozzle(model) !== null, main = parts.map((p, i) => mainOnlyOf(p, usedBy[i]!)), loads = (list: readonly number[]): boolean => {
     const all = [...new Set(list.flatMap((i) => usedBy[i]!))], kept = new Set(list.flatMap((i) => main[i]!)), below = list.some((i) => touched[i]);
     const outside = second && !mainNozzle && all.some((f) => !kept.has(f));
     return all.length + (below ? 1 : 0) - (outside ? 1 : 0) <= holds;
