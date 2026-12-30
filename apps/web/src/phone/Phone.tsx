@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
+import { Activity, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -37,32 +37,6 @@ import { PhonePrinters } from '../printers/PrintersTab';
 import { usePrinters } from '../printers/printers';
 import './phone.css';
 import { EDITOR_NAME } from '../state/uiMode';
-
-const preference = 'charm-studio:computer-layout';
-
-/** The phone page is for phones, upright or on their side, until the person asks for the computer layout. */
-export function usePhone(): { small: boolean; phone: boolean; choose: (layout: 'phone' | 'computer') => void } {
-  // A phone on its side is as wide as a small window, but no window worked with a mouse counts for being low.
-  const [query] = useState(() => window.matchMedia('(width < 768px), (height < 500px) and (pointer: coarse)'));
-  const [small, setSmall] = useState(query.matches);
-  const [computer, setComputer] = useState(() => {
-    try { return localStorage.getItem(preference) === 'yes'; } catch { return false; }
-  });
-  useEffect(() => {
-    const resize = () => setSmall(query.matches);
-    query.addEventListener('change', resize);
-    return () => query.removeEventListener('change', resize);
-  }, [query]);
-  return { small, phone: small && !computer, choose: (layout) => {
-    setComputer(layout === 'computer');
-    try { localStorage.setItem(preference, layout === 'computer' ? 'yes' : 'no'); } catch { /* This visit only. */ }
-  } };
-}
-
-/** The way back from the computer layout, on a small screen only. */
-export function ToPhone({ onPress }: { onPress: () => void }) {
-  return <button type="button" className="btn to-phone" onClick={onPress}><Smartphone aria-hidden />Phone layout</button>;
-}
 
 const STEPS = [{ id: 'cookie', name: 'Cookie' }, { id: 'make', name: 'Make it yours' }, { id: 'save', name: 'Save' }] as const;
 type Step = (typeof STEPS)[number]['id'];
@@ -113,10 +87,10 @@ export function Phone({ computer }: { computer: () => void }) {
   const [seen, setSeen] = useState(false);
   if (show3D && !seen) setSeen(true);
 
+  const toCookies = () => { work.leave(); go('cookie'); };
   const back = () => {
     if (step === 'save') return saving.file ? saving.again() : go('make');
-    // With an error there is no cookie to come back to.
-    go('cookie');
+    toCookies();
   };
   const goOn = there && !fresh && <button type="button" className="phone-primary" onClick={() => go('make')}>Go on with {designName(project)}</button>;
   return <div className="phone" data-testid="phone" data-step={step} data-layers={layers || undefined}><div className="phone-app">
@@ -140,7 +114,7 @@ export function Phone({ computer }: { computer: () => void }) {
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>
 
-    {make && <Drawing work={work} onOther={() => go('cookie')} />}
+    {make && <Drawing work={work} onOther={toCookies} />}
     {flat}
     {seen && <View3D hidden={!show3D} n={n} busy={work.busy} chips={layered ? <LayersChips /> : undefined} />}
     <div className="phone-over" ref={setOver} />

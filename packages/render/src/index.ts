@@ -6,6 +6,7 @@ export type { PrintLayers } from './photoSurface';
 export * from './detail';
 export { setGhost, type GhostShape } from './ghost';
 export { flatShape, setTextGhost, type TextGhost } from './textGhost';
+export { setHoleGhost, type HoleGhost } from './holeGhost';
 export { dimensionLines, dimensionGap, slideLabel, type ScreenBox, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';

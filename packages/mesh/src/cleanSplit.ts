@@ -11,6 +11,7 @@ import { checkMesh } from './check';
 import type { Local, Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
+import type { PegPlace } from './pegs';
 import { findScars, repairPart } from './repair';
 import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
 import { toTriangle, TriTree } from './tree';
@@ -90,7 +91,7 @@ export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CL
 export const flatJointIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
 /**
  * Cleanup 30 (2026-12-29): the seam of a whole part taken off by hand is made even once more after the cut, on every part (`trueSeams` in
- * `smoothSeam.ts`). Nothing in this file changes with it; the app does it. 26 to 29 are taken by work that is not in here yet.
+ * `smoothSeam.ts`). Nothing in this file changes with it; the app does it. 26 to 28 are other work, and 29 is taken by work that is not in here yet.
  */
 export const SEAM_CLEANUP = 30;
 export const seamsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= SEAM_CLEANUP;
@@ -149,9 +150,19 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
+/** Cleanup 27 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
+const FLATS_FROM = 27;
+export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
+/** Cleanup 27 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
+export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
 /** Cleanup 25 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 24 or before is made again without it. */
 export const JOIN_CLEANUP = 25;
 export const joinsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= JOIN_CLEANUP;
+/** Cleanup 26 (2026-12-29): the flat back of a cut has one short, even taper (`flat.smooth` in `pull.ts`), and its loose pegs go the way the part comes off. One kept with 24 or 25 keeps its own numbers and pegs. Nothing in this file changes with it; the app asks for it. */
+export const FLAT_BACK_CLEANUP = 26;
+export const flatBackIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLAT_BACK_CLEANUP;
+/** Cleanup 28 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
+export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 28;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
@@ -178,6 +189,8 @@ export interface Connector {
   down: Vec3;
   /** Of pegs put where the rest has room (cleanup 8), not in the middle of the face: how many. The object does not print standing on them. */
   placed?: number;
+  /** From cleanup 28: where they fit, in place of them. */
+  places?: PegPlace[];
 }
 export interface CleanPart extends ObjectPart {
   /** The rest was made whole under it; for the rest itself: somewhere. */
@@ -652,6 +665,12 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       }
     }
     if (!fitted) return { connector: null, why, supportMm3: null };
+    // From cleanup 28 nothing is made of a placed peg here: the joint is told where it fits, and gets one that prints well (`PegPlace`).
+    if (fitted.posts && looseIn(sizes.cleanup)) {
+      const { widthMm } = fitted.shape, deg = (turnOf(room) * Math.PI) / 180, deepMm = fitted.depth - end, side = [0, 1, 2].map((k) => Math.cos(deg) * u[k]! + Math.sin(deg) * v[k]!) as Vec3;
+      const places = fitted.posts.map((q): PegPlace => { const { min, max } = q.section.bounds(), a = (min[0] + max[0]) / 2, b = (min[1] + max[1]) / 2, h = (q.low + q.high) / 2; return { at: [0, 1, 2].map((k) => a * u[k]! + b * v[k]! + h * w[k]!) as Vec3, way: w, side, widthMm: widthMm!, deepMm, riseMm: q.high - q.low, ...(sizes.kind === 'peg' && { asked: true as const }) }; });
+      return { connector: { kind: 'peg', areaMm2: widthMm! ** 2, depthMm: deepMm, holeMm: fitted.depth, share: 0, down: w.map((q) => -q) as Vec3, places }, why: null, supportMm3: null };
+    }
     const { kind, section } = fitted.shape, { depth, posts } = fitted, plug = keep(section.offset(-sizes.gapMm, 'Round'));
     if (plug.isEmpty() || plug.area() < 0.5) return { connector: null, why: 'small', supportMm3: null };
     // What of the rest lies in front of the face, such as a lip, stays where it is.

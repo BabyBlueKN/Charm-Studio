@@ -5,6 +5,7 @@ import { changed, ProjectStorage, setStep, stepOf, type RecoveryInfo } from '@ch
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { keepDesign } from './designs';
+import { writeBeside } from './longTexts';
 import { splitResults } from '../split/splitResults';
 import { emptyDesign } from './lastPrinter';
 
@@ -114,6 +115,7 @@ export const docStore = new DocumentStore(emptyDesign());
 /** Revision of the empty document this page starts with; startup loads never replace later edits. */
 export const initialRevision = docStore.revision;
 export const kernel = new KernelClient();
+writeBeside();
 export const storage = new ProjectStorage({ results: splitResults });
 export const viewportRef: { current: Viewport | null } = { current: null };
 

@@ -10,7 +10,7 @@ import { givenOf } from './givenLine';
 import type { CutAway, GivenLine, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
 import { toast } from '../state/app';
 import { lockedOf } from './lockParts';
-import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
+import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
@@ -570,6 +570,8 @@ const oneLine = (): boolean => { const { kind } = get(), { places, kept } = mode
 /** A taper that begins at the seam: made with the cut, not a connector on a face of it. */
 const edged = (join: ToolJoin): boolean => join.kind === 'taper' && oneLine();
 const plugOf = (part: string, line: Vec3[], way: Vec3 | null, shape: EdgeTaperShape | null, on: 'part' | 'body' | null): Promise<PlugShown | CutLineFailed> => askModel((a) => (shape ? a.cutTaperShown(part, line, way, shape, on ?? 'part') : a.cutPlug(part, line, way, null, on)) as Promise<PlugShown | CutLineFailed>);
+/** A piece of filament as it is shown before the cut: the joint finds its place, and whether there is room for two. */
+const FILAMENT_ASK: JoinAsk & { kind: 'peg' } = { kind: 'peg', round: true, loose: true, widthMm: D.pegs.loose.filament.widthMm, lengthMm: Math.max(...D.pegs.loose.filament.deepMm), gapMm: (D.pegs.loose.filament.holeMm - D.pegs.loose.filament.widthMm) / 2, turnDeg: 0, at: [0, 0] };
 /**
  * Whether a connector of the joint, a peg, a pin or a taper on a flat face, has room on the face it is shown on. Its sliders show it; where
  * it has none they showed the bare face without a word (a taper on a small claw of a figure), or a peg wider than the part (3 mm on a
@@ -578,8 +580,13 @@ const plugOf = (part: string, line: Vec3[], way: Vec3 | null, shape: EdgeTaperSh
 async function jointFits(face: CutLine['on']['body'], join: ToolJoin): Promise<boolean> {
   if (join.kind === 'none') return true;
   try {
-    const start = await askModel((a) => a.joinStart(face.face, join.kind, model().pegs.gapMm) as Promise<JoinAsk>);
-    if (start.kind !== join.kind) return false;
+    if (join.kind === 'filament') {
+      const { fits, got } = await askModel((a) => a.joinShown(face.face, FILAMENT_ASK, 0, null) as Promise<JoinShown>);
+      return fits && got.kind === 'peg' && got.widthMm === FILAMENT_ASK.widthMm;
+    }
+    const { kind } = join;
+    const start = await askModel((a) => a.joinStart(face.face, kind, model().pegs.gapMm) as Promise<JoinAsk>);
+    if (!isOf(start, join.kind)) return false;
     const shown = await askModel((a) => a.joinShown(face.face, withTune(start, join.tune), 0, null) as Promise<JoinShown>);
     return shown.fits && !!shown.plug;
   } catch { return false; }
@@ -593,8 +600,10 @@ async function showAbout(face: CutLine['on']['body'], join: ToolJoin, mine: numb
   const of = toolCut.of;
   if (join.kind === 'none' || !of) return;
   try {
-    const start = await askModel((a) => a.joinStart(face.face, join.kind, model().pegs.gapMm) as Promise<JoinAsk>);
-    if (mine !== asked || start.kind !== join.kind) return;
+    if (join.kind === 'filament') return void (await showJoin(of, FILAMENT_ASK));
+    const { kind } = join;
+    const start = await askModel((a) => a.joinStart(face.face, kind, model().pegs.gapMm) as Promise<JoinAsk>);
+    if (mine !== asked || !isOf(start, join.kind)) return;
     await showJoin(of, withTune(start, join.tune), start);
     // Its sliders may have asked once more meanwhile: until that one is there as well.
     for (const from = Date.now(); mine === asked && model().joinShown?.of !== of && Date.now() - from < ABOUT_WAIT_MS;) await new Promise((r) => setTimeout(r, 20));
@@ -607,9 +616,11 @@ async function showAbout(face: CutLine['on']['body'], join: ToolJoin, mine: numb
 async function jointOr(cut: CutLine, join: ToolJoin, mine: number): Promise<boolean> {
   const fits = await jointFits(cut.on[join.on], join);
   if (mine !== asked) return false;
-  if (fits) return true;
+  // It has no sliders that would show it.
+  if (fits && join.kind === 'filament' && toolCut.of) await showJoin(toolCut.of, FILAMENT_ASK, null);
+  if (fits) return mine === asked;
   if (!join.by) { set({ join: { ...join, kind: 'none' } }); await preview(mine); return false; }
-  set({ plug: null, smaller: false, working: null, problem: { text: `A ${join.kind === 'pin' ? 'round pin' : join.kind} has no room here. Choose another connector, or None.` } });
+  set({ plug: null, smaller: false, working: null, problem: { text: `${join.kind === 'filament' ? 'Filament' : `A ${join.kind === 'pin' || join.kind === 'dowel' ? 'round pin' : join.kind}`} has no room here. Choose another connector, or None.` } });
   return false;
 }
 /** Shows the cut face and the connector through the model. Those of a joint are shown by their sliders. */
@@ -745,7 +756,8 @@ export function changeJoin(change: Partial<ToolJoin>): void {
   again = null;
   const { dotEdit } = model();
   if (dotEdit?.future.length) own(() => useModel.setState({ dotEdit: { ...dotEdit, future: [] } }));
-  putJoin({ ...join, by: true, ...change });
+  // The numbers of one connector are not those of another.
+  putJoin({ ...join, by: true, ...(change.kind && change.kind !== join.kind && { tune: {} }), ...change });
 }
 function putJoin(join: ToolJoin): void {
   const { cut, line, area } = get();

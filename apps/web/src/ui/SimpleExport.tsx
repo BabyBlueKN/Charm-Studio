@@ -15,7 +15,9 @@ import { faultSaid, faultyParts } from '../state/faults';
 import { flowIssues } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { openPage } from '../state/pages';
+import { goToTab } from '../ui/AppTabs';
 import { showAllTools } from '../state/tabs';
+import { noHandleLine } from './handleWords';
 import { useLengths } from '../state/units';
 import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, filamentWords, madeFor, nextSteps, plural } from '../state/wording';
 import { arrangeAll, checkProject, exportBambu, exportFineStamps, requiresGeometryOnly, savesHandles, savesShapesOnly, slotOf, slotsOf, usePrinting, type ExportReport } from '../printing/printing';
@@ -105,6 +107,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
   const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
   const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning') : [];
+  const noHandle = noHandleLine(project);
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
   const files = saved && saved.project === project ? saved.files : null;
@@ -183,6 +186,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
+            {!done && noHandle && <p className="finish-lead" data-testid="export-no-handle">{noHandle} <button type="button" className="link-btn" onClick={() => { close(); goToTab('handles'); }}>Make handles</button></p>}
             {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <PrintOrder />
             {parts.length > 0 && !done && <ToPrint />}

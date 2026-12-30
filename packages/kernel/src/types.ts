@@ -1,5 +1,5 @@
 import type { Aabb } from '@charm-studio/core';
-import type { FaceInfo, NodeId, SceneNode } from '@charm-studio/document';
+import type { FaceInfo, HoleAsk, NodeId, SceneNode } from '@charm-studio/document';
 
 export type RenderQuality = 'performance' | 'quality';
 
@@ -82,6 +82,14 @@ export interface FaceQuery {
   normal: [number, number, number];
   /** Also measure the face itself (its middle, axes and size), for snapping to it. */
   describe?: boolean;
+}
+
+/** How much plastic is left round a hole for hardware. */
+export interface WallsQuery {
+  nodes: Record<NodeId, SceneNode>;
+  id: NodeId;
+  holeId: string;
+  asks: HoleAsk[];
 }
 
 /** A straight cut that is set up but not made yet: the design with its two pieces, and the part inside the first. */

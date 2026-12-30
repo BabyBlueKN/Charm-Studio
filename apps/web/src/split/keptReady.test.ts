@@ -23,3 +23,13 @@ const KEPT = {
 it('a model made ready and cut opens with all of its steps', () => {
   expect(readRecipe(structuredClone(KEPT))?.cuts).toEqual(KEPT.cuts);
 });
+it('a model made round within the limit opens with its limit and what it said', () => {
+  const step = structuredClone(KEPT), { ready } = step.cuts[0] as { ready: { sizes: { facets: object }; done: { smooth: object; coarse?: object } } };
+  ready.sizes.facets = { fromDeg: 9, mostTriangles: 60000, limit: { share: 0.006, mostMm: 0.6, corners: 5 } };
+  ready.done.smooth = { places: 0, levels: 1, round: { movedMm: 0.377, fromMm3: 516970, toMm3: 521900 } };
+  expect(readRecipe(structuredClone(step))?.cuts).toEqual(step.cuts);
+  ready.done.coarse = { movedMm: 2.1 };
+  expect(readRecipe(structuredClone(step))?.cuts).toEqual(step.cuts);
+  ready.done.coarse = { movedMm: 'far' };
+  expect(readRecipe(structuredClone(step))).toBeNull();
+});

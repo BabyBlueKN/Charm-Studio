@@ -1,10 +1,18 @@
 /** How the handle goes on, in plain words, by the kind of handle. One place, so every page says the same. */
+import type { Project } from '@charm-studio/document';
 import { flatHandle, isGluedMount, isTwistLock, twistLockSpec } from '@charm-studio/defaults';
 
 /** Where a plate of handles is made. */
 export const HANDLES_WHERE = 'Make handles many at once on the Handles page.';
 /** For a hole that those handles do not fit. */
 export const HANDLE_OWN = 'Switch on the handle here to get the one that fits this stamp.';
+
+/** Before a file is saved that has stamps and no handle: how many stamps there are, or null when there is nothing to say. */
+export function noHandleLine(p: Pick<Project, 'nodes'>): string | null {
+  const shown = Object.values(p.nodes).filter((n) => n.visible), stamps = shown.filter((n) => n.kind === 'stamp').length;
+  if (!stamps || shown.some((n) => n.kind === 'handle')) return null;
+  return `No handle is in this file. ${stamps === 1 ? 'The stamp needs one' : 'The stamps need one'} to press the cookie.`;
+}
 
 /** Under the switch for the hole. */
 export const holeNote = (hole: boolean, glued: boolean): string =>

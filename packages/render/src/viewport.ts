@@ -1436,6 +1436,13 @@ export class Viewport {
     return this.cookieKeys.size;
   }
 
+  /** The room the cookie previews take, or null when none is shown. */
+  cookieBox(): { min: Vec3; max: Vec3 } | null {
+    const box = new THREE.Box3();
+    for (const g of this.cookieKeys.values()) box.union(new THREE.Box3().setFromObject(g));
+    return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+  }
+
   /** Replace the display-only cookie previews. Unchanged keys keep their meshes. */
   setCookies(list: readonly CookieView[]): void {
     const keep = new Map<string, THREE.Group>();
@@ -1892,17 +1899,28 @@ export class Viewport {
     let down: { x: number; y: number; ev: PointerEvent } | null = null;
     el.addEventListener('pointerleave', () => this.onHover(null));
     let marquee: HTMLDivElement | null = null;
+    const drop = (): void => {
+      down = null;
+      marquee?.remove();
+      marquee = null;
+    };
     el.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;
+      // A second finger, or a hand beside the pen: whatever the first one began is given up.
+      if (down) return drop();
+      if (!ev.isPrimary || ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;
       down = { x: ev.clientX, y: ev.clientY, ev };
     });
+    for (const what of ['pointercancel', 'lostpointercapture'] as const) el.addEventListener(what, (ev) => { if (ev.pointerId === down?.ev.pointerId) drop(); });
     el.addEventListener('pointermove', (ev) => {
       if (!down) {
         if (ev.buttons === 0) this.onHover(this.pick(ev));
         return;
       }
+      if (ev.pointerId !== down.ev.pointerId) return;
       const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
       if (!marquee && Math.hypot(dx, dy) > 5) {
+        // A finger turns the view.
+        if (ev.pointerType === 'touch') return drop();
         marquee = document.createElement('div');
         marquee.className = 'viewport-marquee';
         this.container.appendChild(marquee);
@@ -1917,7 +1935,7 @@ export class Viewport {
       }
     });
     el.addEventListener('pointerup', (ev) => {
-      if (!down || ev.button !== 0) return;
+      if (!down || ev.button !== 0 || ev.pointerId !== down.ev.pointerId) return;
       const start = down;
       down = null;
       if (marquee) {

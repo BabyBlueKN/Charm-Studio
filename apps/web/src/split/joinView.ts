@@ -6,7 +6,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinMade, TriMesh, Vec3 } from '@charm-studio/mesh';
 import type { Focus, FocusShape } from '@charm-studio/render';
 import { askModel, ownPins, planJoin, setPegJoint, setPlanItem, useModel, type Joined, type ModelState } from './model';
-import { isMagnet, jointKey, type HandChoice, type JoinKind, type Tune } from './recipe';
+import { isMagnet, jointKey, type HandChoice, type JoinKind, type TunedKind, type Tune } from './recipe';
 import { seamLines } from './shellSeam';
 import type { FaceShown } from './worker';
 
@@ -25,7 +25,7 @@ const jointOf = (s: ModelState, of: string | number): Joined['joints'][number] |
 /** The numbers with what was chosen by hand in place of them. */
 export function withTune(ask: JoinAsk, t: Tune = {}): JoinAsk {
   const at = { ...(t.at && { at: [t.at[0], t.at[1]] as [number, number] }), ...(t.tiltDeg !== undefined && { tiltDeg: t.tiltDeg }), ...(t.towardDeg !== undefined && { towardDeg: t.towardDeg }) }, size = { ...(t.widthMm !== undefined && { widthMm: t.widthMm }), ...(t.depthMm !== undefined && { lengthMm: t.depthMm }), ...(t.gapMm !== undefined && { gapMm: t.gapMm }) };
-  if (ask.kind === 'peg') return { ...ask, ...size, ...(t.turnDeg !== undefined && { turnDeg: t.turnDeg }), ...at };
+  if (ask.kind === 'peg') return { ...ask, ...size, ...(ask.drill && t.pivot !== undefined && { pivot: t.pivot }), ...(t.turnDeg !== undefined && { turnDeg: t.turnDeg }), ...at };
   if (ask.kind === 'pin') return { ...ask, ...size, ...(t.count && { count: t.count === 1 ? 1 as const : 2 as const }), ...(t.betweenMm !== undefined && { betweenMm: t.betweenMm }), ...at };
   return ask.kind === 'taper' ? { ...ask, shape: { ...ask.shape, ...t.taper }, ...at } : ask;
 }
@@ -98,9 +98,13 @@ function drawMade(of: string, joint: Joined['joints'][number], joined: Joined, c
     ...magnets.flatMap((m) => m.pairs.flatMap((p, i) => p.pockets.map((q, k) => shapeOf('hole', [m.parts[i]![k]!], drum(q.at, q.way, q.diameterMm / 2, q.depthMm))))),
   ].filter((f) => f.indices.length);
   const slides = !(ask.kind === 'peg' && ask.also);
-  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way }, ...(reach && { handle: { ...reach, parts: ask.kind === 'peg' && ask.loose ? between : [joint.made.on] } }) }) } });
+  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way }, ...(reach && !drilled(ask) && { handle: { ...reach, parts: ask.kind === 'peg' && ask.loose ? between : [joint.made.on] } }) }) } });
 }
 
+/** A round pin of its own: it goes straight in, as its bit does. */
+const drilled = (ask: JoinAsk): boolean => ask.kind === 'peg' && !!ask.drill;
+/** Whether the numbers are those of a connector of this kind. */
+export const isOf = (ask: JoinAsk, kind: JoinKind): boolean => (kind === 'dowel' ? drilled(ask) : ask.kind === kind && !drilled(ask));
 let waits: { of: string | number; ask: JoinAsk; known: JoinAsk | null; done: ((v: JoinView | null) => void)[] } | null = null, running = false;
 /** Shows a joint, or a cut of the plan, with these numbers. While one is worked out only the last one asked for waits. `known`: numbers that fit. */
 export function showJoin(of: string | number, ask: JoinAsk, known: JoinAsk | null = null): Promise<JoinView | null> {
@@ -120,7 +124,7 @@ async function run(): Promise<void> {
       const cut = await cutOf(of), on = cut?.shown;
       if (cut && on) {
         const r = await askModel((a) => a.joinShown(on.face, ask, cut.apartMm, known)), loose = ask.kind === 'peg' && !!ask.loose && !!cut.into, both = cut.into ? [cut.on, cut.into] : [cut.on];
-        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way }, ...(r.reach && { handle: { ...r.reach, parts: loose ? both : [cut.on] } }) }), shapes: [
+        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way }, ...(r.reach && !drilled(ask) && { handle: { ...r.reach, parts: loose ? both : [cut.on] } }) }), shapes: [
           ...(cut.faces ? facesOf(cut) : [shapeOf('face', [cut.on], r.face)]), ...(r.hole ? [shapeOf('hole', [loose ? cut.on : (cut.into ?? cut.on)], r.hole)] : []), ...(r.plug ? [shapeOf('plug', loose ? both : [cut.on], r.plug)] : []),
         ] };
         // Not once something else was asked for, or the joint was left.
@@ -151,7 +155,7 @@ useModel.subscribe((s, was) => {
 });
 
 /** What a connector of this kind gets there by itself, about: until it is made. */
-export async function joinStartOf(of: string | number, kind: JoinKind): Promise<JoinAsk | null> {
+export async function joinStartOf(of: string | number, kind: TunedKind): Promise<JoinAsk | null> {
   const cut = await cutOf(of).catch(() => null), on = cut?.shown;
   return on ? askModel((a) => a.joinStart(on.face, kind, get().pegs.gapMm) as Promise<JoinAsk>).catch(() => null) : null;
 }
@@ -202,5 +206,5 @@ export function dragJoin(by: Vec3, done: boolean): void {
   from = null;
   // A press that did not move it changes nothing.
   if (Math.hypot(...by) < 0.05) return;
-  void shown.then((v) => { if (v && ask.kind !== 'none') keepTune(of, ask.kind, { at: [round2(v.ask.at[0]), round2(v.ask.at[1])] }); });
+  void shown.then((v) => { if (v && ask.kind !== 'none') keepTune(of, drilled(ask) ? 'dowel' : ask.kind, { at: [round2(v.ask.at[0]), round2(v.ask.at[1])] }); });
 }
