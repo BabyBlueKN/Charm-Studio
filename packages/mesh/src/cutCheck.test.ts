@@ -1,0 +1,153 @@
+import { expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { box, join } from '../test/shapes';
+import { cutCheck } from './cutCheck';
+
+const limits = splitterDefaults.cutCheck;
+function sheet(cols: number, rows: number, width = 1) {
+  const positions = new Float32Array(3 * (cols + 1) * (rows + 1)), indices = new Uint32Array(6 * cols * rows);
+  for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) {
+    const a = y * (cols + 1) + x, b = a + cols + 1;
+    positions[3 * a] = x;
+    positions[3 * a + 1] = y * width;
+    if (x < cols && y < rows) indices.set([a, a + 1, b, b, a + 1, b + 1], 6 * (y * cols + x));
+  }
+  const source = Int32Array.from({ length: indices.length / 3 }, (_, i) => i);
+  return { positions, indices, source };
+}
+function row(cols: number, width: number) {
+  const m = sheet(cols, 3, width), colors = m.source.map((t) => Number(t >= cols * 2));
+  const part = (group: number, a: number, b: number) => ({ group, mesh: { ...m, indices: m.indices.slice(a * 3, b * 3), source: m.source.slice(a, b) } });
+  return cutCheck(m, [part(0, 0, 4 * cols), part(1, 4 * cols, 6 * cols)], { areas: [{ mesh: m, on: colors, group: 1 }] }, limits);
+}
+it('counts the first row by width, even when its centre is inside the tolerance', () => {
+  expect(row(12, 0.4).patches[0]?.mm2).toBeCloseTo(4.8);
+  expect(row(12, 0.2).patches).toHaveLength(0);
+});
+it('locates six square millimetres left on the other part', () => {
+  const r = row(6, 1);
+  expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1, part: 0 }]);
+  expect(r.missingMm2).toBe(0);
+});
+it('counts only the fraction beyond a drawn line through the first row', () => {
+  const m = sheet(6, 2, 2);
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => Number(s >= 12) === group ? s : -1) } }));
+  const r = cutCheck(m, parts, { line: [[0, 1, 0], [6, 1, 0]], open: true }, limits);
+  expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1 }]);
+});
+it('keeps separate patches in both directions and finds skin on neither part', () => {
+  const m = sheet(6, 4), colors = m.source.map((s) => Number(s >= 24));
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => s < 2 || Number(s < 12 || s >= 36) !== group ? -1 : s) } }));
+  const r = cutCheck(m, parts, { areas: [{ mesh: m, on: colors, group: 1 }] }, limits);
+  expect(r.missingMm2).toBe(1);
+  expect(r.patches).toEqual(expect.arrayContaining([expect.objectContaining({ from: 1, to: 0 }), expect.objectContaining({ from: 0, to: 1 })]));
+});
+it('locates a detached sliver by volume, including when it shares a mesh with the main part', () => {
+  const m = join(box(10, 10, 10), box(0.5, 0.5, 2, 12)), mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };
+  const report = cutCheck(mesh, [{ mesh, group: 1 }], {}, limits);
+  expect(report.slivers).toHaveLength(1);
+  expect(report.slivers[0]?.mm3).toBeCloseTo(0.5);
+  expect(report.slivers[0]?.centre[0]).toBeGreaterThan(11);
+});
+it('keeps a 3 mm jump over five percent of seam length despite uneven triangulation', () => {
+  const m = sheet(2, 2);
+  m.positions.forEach((v, i) => { if (i % 3 === 0 && v === 2) m.positions[i] = 20; });
+  const source = m.source.map((v) => v < 4 ? v : -1);
+  const r = cutCheck(m, [{ mesh: { ...m, source }, group: 0 }], { line: [[0, 4, 0], [1, 4, 0], [1, 1, 0], [20, 1, 0]], open: true }, limits);
+  expect(r.max?.mm).toBeCloseTo(1);
+  const jump = sheet(2, 2);
+  jump.positions.forEach((v, i) => { if (i % 3 === 0) jump.positions[i] = v === 2 ? 100 : v * 5; });
+  const j = cutCheck(jump, [{ mesh: { ...jump, source }, group: 0 }], { line: [[0, 4, 0], [5, 4, 0], [5, 1, 0], [100, 1, 0]], open: true }, limits);
+  expect(j.max?.mm).toBe(3);
+  expect(j.max?.centre[0]).toBeLessThanOrEqual(2);
+  expect(j.p95?.mm).toBeLessThan(0.11);
+});
+it('measures a clean split of 600,000 triangles with an indexed color border', () => {
+  const m = sheet(600, 500, 0.2), half = 300000, colors = m.source.map((t) => Number(t >= half));
+  const parts = [0, 1].map((group) => {
+    const a = half * group, b = a + half;
+    const source = new Int32Array(half + 1200).fill(-1), indices = new Uint32Array(3 * source.length);
+    source.set(m.source.subarray(a, b));
+    indices.set(m.indices.subarray(3 * a, 3 * b));
+    indices.set(m.indices.subarray(3 * (group ? half - 1200 : half), 3 * (group ? half : half + 1200)), 3 * half);
+    return { group, mesh: { ...m, indices, source } };
+  });
+  const start = performance.now(), r = cutCheck(m, parts, { areas: [{ mesh: m, on: colors, group: 1 }] }, limits);
+  console.log('600k cut check, ms', performance.now() - start);
+  expect(r.max?.mm).toBeCloseTo(0);
+  expect(r).toMatchObject({ missingMm2: 0, patches: [], slivers: [], fallbacks: [] });
+}, 30000);
+
+/** A sheet cut along a line at 2 mm, but `mm` too low between two places along it. */
+function strayed(mm: number, from: number, to: number) {
+  const m = sheet(40, 8, mm), half = 4;
+  const on = m.source.map((t) => Number(Math.floor(t / 80) >= half));
+  const goes = m.source.map((t) => { const y = Math.floor(t / 80), x = Math.floor((t % 80) / 2); return Number(y >= half - Number(x >= from && x < to)); });
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s, t) => (goes[t] === group ? s : -1)) } }));
+  return cutCheck(m, parts, { areas: [{ mesh: m, on, group: 1 }] }, limits);
+}
+it('tells a seam that lies 0.5 mm off over a few millimeters, by how long that is', () => {
+  const r = strayed(0.5, 10, 14);
+  expect(r.off?.mm).toBeCloseTo(0.5);
+  expect(r.off?.lengthMm).toBeGreaterThan(limits.runMm);
+  expect(r.off?.lengthMm).toBeLessThan(5);
+  expect(r.off?.centre[0]).toBeGreaterThanOrEqual(10);
+  expect(r.off?.centre[0]).toBeLessThanOrEqual(14);
+  // One tooth is no seam that strayed, however far it is, and a little off all along is none either.
+  expect(strayed(0.9, 10, 11).off!.lengthMm).toBeLessThan(limits.runMm);
+  expect(strayed(0.35, 0, 40).off).toBeNull();
+});
+it('holds the seam against the even line it was cut along, also where that divides the triangles of the color', () => {
+  // The color ends in teeth 2 mm high; the cut goes straight through the middle of them.
+  const p = (x: number, y: number): [number, number, number] => [x, y, 0], old: number[] = [], fine: number[] = [], source: number[] = [], on: number[] = [];
+  for (let x = 0; x < 20; x += 2) for (const [i, [a, b, c]] of [[p(x, 0), p(x + 2, 0), p(x + 1, 2)], [p(x + 2, 0), p(x + 3, 2), p(x + 1, 2)]].entries()) {
+    const id = x + i, h = (q: number[], r: number[]) => q.map((v, k) => (v + r[k]!) / 2), all = i ? [[b, c, h(a!, b!)], [c, h(a!, c!), h(a!, b!)], [a, h(a!, b!), h(a!, c!)]] : [[a, b, h(b!, c!)], [a, h(b!, c!), h(a!, c!)], [c, h(a!, c!), h(b!, c!)]];
+    old.push(...a!, ...b!, ...c!);
+    for (const t of all) { fine.push(...t.flat() as number[]); source.push(id); on.push(Number(t.reduce((q, v) => q + v![1]!, 0) / 3 > 1)); }
+  }
+  const mesh = (list: number[], source: number[]) => {
+    const at = new Map<string, number>(), positions: number[] = [], indices: number[] = [];
+    for (let i = 0; i < list.length; i += 3) { const k = list.slice(i, i + 3).join(); if (!at.has(k)) { at.set(k, positions.length / 3); positions.push(...list.slice(i, i + 3)); } indices.push(at.get(k)!); }
+    return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), source: Int32Array.from(source) };
+  };
+  const before = mesh(old, [...Array(20).keys()]), even = mesh(fine, source), ragged = before.source.map((s) => s % 2);
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...even, source: even.source.map((s, t) => (on[t] === group ? s : -1)) } }));
+  const r = cutCheck(before, parts, { areas: [{ mesh: even, on, group: 1 }] }, limits);
+  expect(r.max?.mm).toBeCloseTo(0);
+  expect(r).toMatchObject({ off: null, patches: [], slivers: [] });
+  expect(r.missingMm2).toBeCloseTo(0);
+  // Against the color itself the same cut lies off nearly everywhere.
+  expect(cutCheck(before, parts, { areas: [{ mesh: before, on: ragged, group: 1 }] }, limits).patches.length).toBeGreaterThan(0);
+});
+it('counts of a patch only what shows', () => {
+  const m = sheet(6, 4), on = m.source.map((s) => Number(s >= 24)), parts = [{ group: 0, mesh: m }];
+  const patch = (seen: (t: number) => boolean) => cutCheck(m, parts, { areas: [{ mesh: m, on, group: 1 }], seen: () => Uint8Array.from(m.source, (t) => Number(seen(t))) }, limits).patches;
+  expect(patch(() => true)).toMatchObject([{ mm2: 12 }]);
+  expect(patch((t) => t < 34)).toMatchObject([{ mm2: 5 }]);
+  expect(patch((t) => t < 24)).toEqual([]);
+  const gone = (seen: number) => cutCheck(m, [{ group: 0, mesh: { ...m, source: m.source.map((s) => (s < 30 ? s : -1)) } }], { seen: () => new Uint8Array(48).fill(seen) }, limits);
+  expect(gone(1).missingMm2).toBe(9);
+  expect(gone(0)).toMatchObject({ missingMm2: 0, missing: null });
+});
+it('tells a hole in the skin, and not a thin line of skin that is gone along the seam', () => {
+  const m = sheet(80, 8, 0.1), gone = (yes: (x: number, y: number) => boolean) => cutCheck(m, [{ group: 0, mesh: { ...m, source: m.source.map((s) => (yes(Math.floor((s % 160) / 2), Math.floor(s / 160)) ? -1 : s)) } }], {}, limits);
+  expect(gone((_, y) => y === 4)).toMatchObject({ missingMm2: 0, missing: null });
+  const hole = gone((x, y) => y === 4 || (x < 10 && y > 0));
+  expect(hole.missingMm2).toBeCloseTo(14);
+  expect(hole.missing).toBeTruthy();
+});
+it('keeps quiet about a sliver that no nozzle can print', () => {
+  const m = join(box(10, 10, 10), box(0.2, 0.2, 0.14, 12)), mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };
+  expect(cutCheck(mesh, [{ mesh, group: 1 }], {}, limits).slivers).toEqual([]);
+});
+it('lets skin inside the seen outline of a mark go along, and one behind a lip stay, but tells what of a mark stayed', () => {
+  // Asked for: the upper half of the sheet. The outline takes in the two rows under it.
+  const m = sheet(6, 4), on = m.source.map((s) => Number(s >= 24)), way: [number, number, number] = [0, 0, 1];
+  const box4 = (low: number): [number, number, number][] => [[0, low, 0], [6, low, 0], [6, 4, 0], [0, 4, 0]];
+  const told = (from: number, area: object, outline: [number, number, number][]) => cutCheck(m, [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => (Number(s >= from) === group ? s : -1)) } })),
+    { areas: [{ mesh: m, on, group: 1, ...area }], along: way, line: outline }, limits).patches.map(({ from: a, to, mm2 }) => [a, to, mm2]);
+  expect(told(12, {}, box4(2))).toEqual([[0, 1, 6]]);
+  expect(told(12, { within: { outline: box4(1), way } }, box4(2))).toEqual([]);
+  expect(told(36, { within: { outline: box4(1), way } }, box4(2))).toEqual([[1, 0, 6]]);
+  expect(told(36, { under: { outline: box4(3), way } }, box4(2))).toEqual([]);
+});

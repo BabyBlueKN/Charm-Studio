@@ -23,6 +23,13 @@ const flakesOf = (mesh: Local, check: PartsCheckSizes): PartsFinding[] => {
   return r.value.filter((f) => f.flake);
 };
 
+/** Outward direction for inspecting a patch of skin or a loose flake. */
+export function skinNormal(q: [Vec3, Vec3, Vec3]): Vec3 | null {
+  const u = q[1].map((v, i) => v - q[0][i]!), w = q[2].map((v, i) => v - q[0][i]!), n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!], long = Math.hypot(...n);
+  if (!(long > 1e-7)) return null;
+  return n.map((v) => v / long) as Vec3;
+}
+
 /** The part without its flakes; the same object when it has none, or when taking them off would not leave a sound part with fewer. */
 export function withoutFlakes(engine: Engine, mesh: Local, check: PartsCheckSizes, { thinMm, marginMm, nearMm, mostMm3 }: FlakeSizes): Local {
   const found = flakesOf(mesh, check);
@@ -33,9 +40,8 @@ export function withoutFlakes(engine: Engine, mesh: Local, check: PartsCheckSize
       for (let t = 0; t < mesh.source.length; t++) {
         const q = [0, 1, 2].map((k) => [0, 1, 2].map((i) => p[3 * x[3 * t + k]! + i]!)) as [Vec3, Vec3, Vec3], mid = [0, 1, 2].map((i) => (q[0][i]! + q[1][i]! + q[2][i]!) / 3) as Vec3;
         if (!places.some((place) => place.nearest(mid[0], mid[1], mid[2], nearMm) < nearMm)) continue;
-        const u = q[1].map((v, i) => v - q[0][i]!), w = q[2].map((v, i) => v - q[0][i]!), n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!], long = Math.hypot(...n);
-        if (!(long > 1e-7)) continue;
-        const out = n.map((v) => v / long) as Vec3;
+        const out = skinNormal(q);
+        if (!out) continue;
         let deep = Infinity;
         whole.ray(mid.map((v, i) => v - 1e-4 * out[i]!) as Vec3, out.map((v) => -v) as Vec3, (o, far) => { if (o !== t && far < deep) deep = far; }, 2 * thinMm);
         if (deep > thinMm) continue;

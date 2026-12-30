@@ -8,9 +8,6 @@ import { photoDefaults } from '@charm-studio/defaults';
  * follows the same rules instead of the model's own taste.
  */
 export const redrawLimits = photoDefaults;
-export const redrawOutput = 'redraw.png';
-/** The model's estimate of the clockwise rotation (degrees) that stands the drawing upright. */
-export const redrawAngleFile = 'angle.txt';
 export const redrawLineFactor = photoDefaults.lineFactor;
 
 export interface RedrawSpec {
@@ -23,7 +20,7 @@ export interface RedrawSpec {
   minGapMm: number;
 }
 
-/** The reported angle, or 0 when it is missing or not a sane number. */
+/** The model's estimate of the clockwise rotation (degrees) that stands the drawing upright, or 0 when it is missing or not a sane number. */
 export function parseAngle(text: string | null | undefined): number {
   const v = Number(/^\s*(-?\d+(?:\.\d+)?)\s*(?:°|deg(?:rees)?)?\s*$/i.exec(text ?? '')?.[1]);
   return Number.isFinite(v) && Math.abs(v) <= 90 ? Math.round(v * 10) / 10 : 0;
@@ -82,7 +79,7 @@ export function redrawPrompt(spec: RedrawSpec, rules: string[], round: RedrawRou
     '- Square image, high resolution, the item filling about 90% of the height.',
     '',
     'Orientation: after drawing, estimate how many degrees the drawing must be rotated clockwise (negative for counter-clockwise) so the whole item stands upright as designed: base level, body vertical. Judge by the body, not by the head.',
-    `Save the generated image in the current folder as ${redrawOutput}, and write that angle alone as a number (for example -12) to ${redrawAngleFile}. Do not create or change any other file. Print only the path.`,
+    'Generate one image, and save or write no file: the app takes the image itself. Then answer with that angle alone as a number (for example -12), and nothing else.',
   ].join('\n');
 }
 

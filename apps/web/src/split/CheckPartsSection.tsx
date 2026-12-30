@@ -10,19 +10,24 @@ import { goToStep } from './side';
 import { Section, unfold } from '../ui/Section';
 import { ESTIMATE, checkSummary, groupedFaults, faultWords, lookedFor, verdictWords } from './beforePrint';
 import { hasMagnets } from './magnets';
-import { markFindings, partNamed, showFault, triedNow, tryParts, useModel } from './model';
+import { cutFindings, markFindings, partNamed, showFault, triedNow, tryParts, useModel } from './model';
 
 export function CheckSummary() {
   const s = useModel(), tried = triedNow(s);
-  if (!tried || s.plan || s.plane || s.choice || s.dots || s.spots || s.base || s.pegPick || s.dividing || s.mend) return null;
-  return (
-    <button type="button" className={`check-verdict check-line ${tried.faults.some((f) => !f.flake) ? 'warn' : 'ok'}`} disabled={!!s.busy} data-testid="parts-summary" onClick={(e) => {
+  if (s.plan || s.plane || s.choice || s.dots || s.spots || s.base || s.pegPick || s.dividing || s.mend) return null;
+  const faults = tried?.faults ?? cutFindings(s);
+  return <>
+    {faults.map((f, i) => f.kind === 'cut' && <div className="check-line" key={i}>
+      <span>{f.message}</span>
+      <button type="button" className="btn small" disabled={!!s.busy} onClick={() => showFault(s.marking === 'parts' && s.tried?.shown === i ? null : i, faults)}>{s.marking === 'parts' && s.tried?.shown === i ? 'Hide' : 'Show me'}</button>
+    </div>)}
+    {tried && <button type="button" className={`check-verdict check-line ${tried.faults.some((f) => !f.flake) ? 'warn' : 'ok'}`} disabled={!!s.busy} data-testid="parts-summary" onClick={(e) => {
       goToStep('save');
       unfold('model-before-print');
       markFindings();
       e.currentTarget.parentElement?.querySelector('.side-scroll')?.scrollTo(0, 0);
-    }}><ClipboardCheck aria-hidden /> {checkSummary(tried.faults)} <ChevronRight aria-hidden /></button>
-  );
+    }}><ClipboardCheck aria-hidden /> {checkSummary(tried.faults)} <ChevronRight aria-hidden /></button>}
+  </>;
 }
 
 export function BeforePrintSection() {

@@ -112,6 +112,8 @@ export function plainMessage(raw: string): Plain {
 const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** A plain sentence with the technical reason kept for "Details". */
+/** A design that is more than a file can hold: the message says what to do, and trying again does not help. */
+export const tooLargeWords = (e: unknown): string | null => ((e as { code?: string } | null)?.code === 'project/too-large' ? (e as Error).message : null);
 export const withDetails = (text: string, e: unknown): string => (e === null || e === undefined || e === '' ? text : text + DETAILS + reason(e));
 
 /** "Resize did not work. <why>": raised by actions; `plainMessage` words the reason when it is shown. */

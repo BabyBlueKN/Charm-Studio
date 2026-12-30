@@ -65,9 +65,10 @@ export class PickJob {
       const had = (n: string): boolean => list.some((q) => q.name === n) || (n !== g.name && this.model.things.some((o) => o.name === n));
       let name = g.name;
       for (let k = 2; had(name); k++) name = `${g.name} ${k}`;
-      // One that a click on takes this very thing.
-      const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
-      if (own !== undefined) list.push({ name, triangle: own });
+      // One that a click on takes this very thing: of its skin, never of the flat face that a cut left in it, which lies first in a part. What
+      // cannot be taken off, a loose piece, has no name to choose.
+      const at = this.model.things.indexOf(g), own = g.triangles.find((t) => this.mesh.source?.[t] !== -1 && thingAt(this.model, t) === at);
+      if (own !== undefined && !pickPart(this.model, { add: [own] }).reason) list.push({ name, triangle: own });
     });
     return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }

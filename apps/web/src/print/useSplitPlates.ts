@@ -89,16 +89,17 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
   const even = useMemo(() => (look?.ok ? (look.even ?? []).flatMap((i) => last!.keys[last!.only[i] ?? -1] ?? []) : NO_KEYS), [look]); // eslint-disable-line react-hooks/exhaustive-deps
   return { shown, even, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: !stuck && (working || !fresh), own: last?.own ?? 0, basis: [...basis, hand], look: look?.ok ? look : null, only: last?.only ?? NO_NUMBERS, places, roll, keys, held: last?.keys ?? NO_KEYS, loose: !!last?.loose, more: (look?.ok && look.more) || NO_MORE, posts, over, holds: look?.ok ? mine(look.holds) : NO_HOLDS, risks: look?.ok ? mine(look.risks) : NO_RISKS, stands: look?.ok ? mine(look.stands) : NO_STANDS, cradles: look?.ok ? mine(look.cradles) : NO_CRADLES, tiny: look?.ok ? mine(look.tiny) : NO_TINY, given: look?.ok ? look.given : NO_NUMBERS, outside: !!look?.ok && !!look.outside, parted: !!look?.ok && !!look.parted, stuck: fresh ? last?.stuck ?? NO_KEYS : NO_KEYS, key: fresh && look?.ok ? last!.key : null, lookKey: settled && look?.ok ? last!.key : null };
 }
-/** The plates to draw. `only`: which of the held parts these are; without, all. */
+/** The plates to draw. `hexes`: the colour of each filament of the job. `only`: which of the held parts these are; without, all. */
 export function platesOf(look: FigureLook & { ok: true }, { keys, hexes, places, widthMm, depthMm, only }: { keys: readonly string[]; hexes: readonly string[]; places: PiecePlaces; widthMm: number; depthMm: number; only?: readonly number[] }): PlatesShown {
   // Those of other figures come after the ones that are held.
   const at = (i: number): number | string => (only ? only[i] ?? `other ${i}` : i), idOf = (i: number): string => keys[Number(at(i))] ?? String(at(i)), blocks = (list: typeof look.posts, k: number) => list.filter((b) => b.plate === k).map((b) => shownPost(b, idOf(b.part), look.parts[b.part]!.name, hexes));
   return {
     widthMm, depthMm, ...(look.headMm && { headMm: look.headMm }), ...(look.room && { room: look.room }),
+    // The file numbers only the filaments it uses, pieces and posts those of the job.
     plates: look.plates.map((filaments, k) => {
       const feet = blocks(look.feet, k), posts = blocks(look.posts, k), pieces = look.blocks.filter((b) => b.plate === k).map((b) => shownPiece(b, idOf(b.part), look.parts[b.part]!.name, hexes, !!places[idOf(b.part)]));
       return {
-        key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length, uses: filaments, colours: filaments.map((f) => hexes[f - 1] ?? '#888888'), outside: look.outside?.[k] ?? null,
+        key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length, uses: filaments, colours: filaments.map((f) => hexes[(look.given[f - 1] ?? 0) - 1] ?? '#888888'), outside: look.outside?.[k] ?? null,
         parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(at(i)), name: p.name, shape: p.shape, tint: p.tint, ...(p.hidden && { hidden: p.hidden }), ...(look.layering?.[i] && { layers: look.layering[i]! }), ...(look.slopes?.[i] && { slopes: look.slopes[i]! }), ...(look.dense && { dense: look.dense[i]!, full: look.full![i]! }), ...(look.fits?.[i] && { fit: look.fits[i]! }), ...(!!look.holds[i]?.has.brimMm && !look.holds[i].has.foot && look.holds[i].has.small !== 'inside' && { ringMm: look.holds[i].has.brimMm }), at: [p.by[0], p.by[1], lowest(p.shape.positions) + (look.cradles[i]?.made?.liftMm ?? 0)] as [number, number, number] }] : [])),
         ...(look.objects && { objects: look.objects.filter((o) => o.plate === k).map(({ parts, plate: _, ...o }) => ({ ...o, ids: parts.map((i) => String(at(i))) })) }), ...(feet.length > 0 && { feet }), ...(posts.length > 0 && { posts }), ...(pieces.length > 0 && { pieces }),
       };

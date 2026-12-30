@@ -66,3 +66,10 @@ describe('taking off', () => {
     for (const f of [roll(2, 1310), roll(2), roll(1, 40)]) expect(moreGrams(lessGrams(f, 40), 40)).toEqual(f);
   });
 });
+
+it('limits purchases to usable stock without rewriting the entry', () => {
+  const item = roll(1, 900, 250);
+  expect(levelOf(200, [item])).toMatchObject({ lasts: 'enough', left: 250 });
+  expect(levelOf(300, [item]).short).toBe(50);
+  expect(item.left).toBe(900);
+});
