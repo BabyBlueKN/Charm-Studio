@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, wholeFigure, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch, PickAsk, PickStroke } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
@@ -124,6 +124,8 @@ const STOPPED = 'The part could not be looked over, perhaps because that needs m
 
 interface Given {
   part(key: string): Mesh;
+  /** The whole model that a part was cut from, or undefined when it is not known any more. */
+  whole(key: string): Mesh | undefined;
   /** The colour of each triangle of a part, or null. */
   colours(mesh: Mesh): Promise<Uint8Array | null>;
   engine(): Promise<Engine>;
@@ -142,7 +144,7 @@ interface Given {
   around(key: string, plane: Plane): Vec3[] | undefined;
 }
 
-export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes, behindLine }: Given) {
+export function toolDesk({ part, whole, colours, engine, keep, around, skin, loopSizes, behindLine }: Given) {
   let picker: { mesh: Mesh; api: Comlink.Remote<PickWorkerApi>; ready: Promise<PickName[]>; lost: Promise<never>; end(): void } | null = null;
   const noPick = (): void => { picker?.end(); picker = null; };
   const pickerOf = (key: string): NonNullable<typeof picker> => {
@@ -154,7 +156,8 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
     const lost = new Promise<never>((_, reject) => { fails = reject; });
     lost.catch(() => undefined);
     worker.onerror = () => { fails(new Error(STOPPED)); if (picker === mine) picker = null; worker.terminate(); };
-    const mine = { mesh, api, lost, ready: Promise.race([colours(mesh).then((c) => api.prepare({ positions: mesh.positions, indices: mesh.indices, source: mesh.source }, c)), lost]), end: () => { worker.terminate(); fails(new Error('This part is no longer looked over.')); } };
+    const from = whole(key);
+    const mine = { mesh, api, lost, ready: Promise.race([colours(mesh).then((c) => api.prepare({ positions: mesh.positions, indices: mesh.indices, source: mesh.source }, c, from && wholeFigure(from))), lost]), end: () => { worker.terminate(); fails(new Error('This part is no longer looked over.')); } };
     mine.ready.catch(() => undefined);
     return (picker = mine);
   };

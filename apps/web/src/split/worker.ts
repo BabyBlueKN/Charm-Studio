@@ -2353,7 +2353,7 @@ const api = {
   }),
   /** The splitting tools (CX-56). */
   ...toolDesk({
-    part, engine: ready, loopSizes,
+    part, engine: ready, loopSizes, whole: (key) => (key.includes('.') ? parts.get(key.split('.')[0]!) : undefined),
     behindLine: (key, dots, legs) => {
       const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, by, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs);
       return { line, by, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };

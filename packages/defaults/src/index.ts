@@ -469,9 +469,10 @@ export const splitterDefaults = {
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * `cut`: what has a name for sure on one part of a figure that was cut (packages/mesh/src/wholeFigure.ts). Chosen on made-up figures.
    * Chosen on two figures and on made-up ones, NOT TESTED in print.
    */
-  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40, cut: { whole: 0.9, leg: { end: 0.15, joint: 0.55, side: 0.03 }, arm: { from: 0.3, to: 0.8, side: 0.15 }, head: { end: 0.8, side: 0.1 }, tail: { joint: 0.6, side: 0.1 }, face: { top: 0.8, mid: 0.6 }, nearCut: 0.03, eyes: { level: 0.04, middle: 0.2, least: 0.001 }, bellyTall: 0.6 } },
   /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
