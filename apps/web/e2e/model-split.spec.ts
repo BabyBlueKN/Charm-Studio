@@ -853,11 +853,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
     // Both halves are printed on the side of the joint, so neither can have the pegs: loose ones, in a file.
     expect(Object.keys(joined)).toHaveLength(3);
-    expect(Object.keys(joined).find((n) => n.startsWith('Pegs'))).toMatch(/^Pegs \([2-4]\)\.stl$/);
-    const holes = total(plain, false) - total(joined, false), pegs = total(joined, true);
+    expect(Object.keys(joined).find((n) => n.startsWith('Pegs'))).toMatch(/^Pegs \([2-4] and 1 spare\)\.stl$/);
+    // One size, with one spare among them.
+    const count = Number(/\((\d)/.exec(Object.keys(joined).find((n) => n.startsWith('Pegs'))!)![1]), holes = total(plain, false) - total(joined, false), pegs = total(joined, true) * (count / (count + 1));
     expect(pegs).toBeGreaterThan(100);
     expect(holes).toBeGreaterThan(pegs);
-    expect(holes).toBeLessThan(1.5 * pegs);
+    // A hole of 5.3 mm for a peg of 5 mm with bevelled ends, with the room behind both ends.
+    expect(holes).toBeLessThan(1.6 * pegs);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('join-all').scrollIntoViewIfNeeded();
     await shot(page, `pegs-${theme}`);
@@ -927,20 +929,27 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // One joint by hand: a narrower peg, by its own slider.
     await first.click();
     await on('join-one-peg');
-    await expect(page.getByTestId('peg-loose')).toContainText(/loose piece to glue in/);
-    await page.getByTestId('joint-peg-widthMm').fill('5');
+    await on('peg-way-loose');
+    await page.getByTestId('joint-peg-widthMm').fill('4');
     await page.getByTestId('joint-peg-widthMm').press('Enter');
-    await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*set for this joint/);
+    await expect(first).toContainText(/square peg.*4(\.0)? mm wide.*set for this joint/);
     // Too wide for the place: the widest that fits, and it says so.
     await page.getByTestId('joint-peg-widthMm').fill('20');
     await page.getByTestId('joint-peg-widthMm').press('Enter');
     await expect(page.getByTestId('peg-smaller')).toContainText(/20(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
+    await page.getByTestId('join-one-dowel').click();
+    await expect(first).toContainText(/round pins?, .* drill bit.* · set for this joint/);
     await page.getByTestId('join-one-pin').click();
-    await expect(first).toContainText(/round pins?, .* wide · set for this joint/);
-    await page.getByTestId('undo').click();
-    await expect(first).toContainText(/square peg/);
-    await page.getByTestId('redo').click();
+    await expect(first).toContainText(/round pins?, .* wide.* · set for this joint/);
+    for (const text of [/drill bit/, /square peg/]) {
+      await page.getByTestId('undo').click();
+      await expect(first).toContainText(text);
+    }
+    for (const text of [/drill bit/, /round pins?, .* wide/]) {
+      await page.getByTestId('redo').click();
+      await expect(first).toContainText(text);
+    }
     await expect(first).toContainText(/round pins?/);
     // A taper: four sliders at once, shown through the model, and a reset for each.
     await page.getByTestId('join-one-taper').click();
@@ -1009,6 +1018,21 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(full).toBeGreaterThan(1.02 * bottom);
     await page.getByTestId('hollow-wall').fill('2');
     await page.getByTestId('hollow-wall').press('Enter');
+    // Each change of the wall is one step, typed or by an arrow key, and Undo changes nothing else; Redo has them all.
+    const wall = page.getByTestId('hollow-wall'), thick = [await wall.inputValue()];
+    await wall.press('ArrowUp');
+    await expect(wall).not.toHaveValue(thick[0]!);
+    thick.push(await wall.inputValue());
+    await wall.blur();
+    const back = [thick[1]!, thick[0]!, '20'], bottomIs = await page.getByTestId('hollow-solid').inputValue();
+    for (const v of back.slice(1)) { await page.getByTestId('undo').click(); await expect.poll(async () => Number(await wall.inputValue())).toBe(Number(v)); }
+    await expect(page.getByTestId('hollow-on')).toBeChecked();
+    await expect(page.getByTestId('hollow-solid')).toHaveValue(bottomIs);
+    await expect(page.getByTestId('hollow-found')).toContainText('there is no room left inside');
+    for (const v of [thick[0]!, thick[1]!]) { await page.getByTestId('redo').click(); await expect.poll(async () => Number(await wall.inputValue())).toBe(Number(v)); }
+    await expect(page.getByTestId('redo')).toBeDisabled();
+    await page.getByTestId('undo').click();
+    await expect.poll(async () => Number(await wall.inputValue())).toBe(2);
 
     // Cut in two, both parts are hollow, also another day.
     await side(page, 'cut', 'model-cut');
@@ -1542,7 +1566,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const turned = (await step('turn_for_printing')).json() as unknown as State;
     expect(turned.parts[0]!.supportCm3).toBeTruthy();
     expect(((await step('cut', { part: '0.2', direction: 'flat', share: 0.5 })).json() as unknown as State).parts).toHaveLength(3);
-    expect(((await step('undo')).json() as unknown as State).stepsToUndo).toBe(1);
+    // One Undo takes back the cut alone. Before it are what was split off, and that the parts were turned for printing.
+    const undone = (await step('undo')).json() as unknown as State;
+    expect(undone.parts.map((p) => p.name)).toEqual(['Nose', 'Part 2']);
+    expect(undone.stepsToUndo).toBe(2);
 
     const inks = (await ask('splitter_colours')).json() as unknown as { colours: { toBuy: unknown[] }[]; userOwns: unknown[] };
     expect(inks.colours.length).toBeGreaterThan(1);
@@ -1614,7 +1641,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   }));
   await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(true);
   const [download] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
-  const files = Object.values(unzipSync(readFileSync(await download.path())));
+  const files = Object.entries(unzipSync(readFileSync(await download.path()))).filter(([n]) => !n.startsWith('Pegs')).map(([, f]) => f);
   expect(files).toHaveLength(3);
   for (const file of files) {
     expect(stlVolume(file)).toBeGreaterThan(0);
@@ -2001,6 +2028,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await side(page, 'join', 'model-pegs');
+    await page.getByTestId('join-all-dowel').click();
     await page.getByTestId('join-all-pin').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
@@ -2605,6 +2633,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }
     await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
+    // One joint with a peg that is part of a part, the others with loose ones: the sheet has words for both.
+    await expect(page.getByTestId('pegs-found')).toContainText(/loose peg/, { timeout: 60_000 });
+    await page.getByTestId('peg-joint').first().click();
+    await page.getByTestId('peg-way-built').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved .* Pegs, pins or a taper in \d joints?/, { timeout: 60_000 });
     const evil = 'Top <b onclick="x()">& "half"</b>';
     await page.getByRole('button', { name: /^Change the name of/ }).first().click();

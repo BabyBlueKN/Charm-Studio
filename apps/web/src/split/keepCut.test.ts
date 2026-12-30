@@ -11,7 +11,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
-const { cutPlan, cutPlanOf, cutRest, leaveOpen, modelLibrary, planParts, resizeModel, setPlanItem, redoModel, showOpen, undoModel, unfinished, useModel, workerForTest, fixPlan } = await import('./model');
+const { cutPlan, cutPlanOf, cutRest, cutWaysOf, leaveOpen, modelLibrary, planParts, resizeModel, setPlanItem, redoModel, showOpen, undoModel, unfinished, useModel, workerForTest, fixPlan } = await import('./model');
 const { closeWalk, cutAgain, useWalk, walkCut } = await import('./walk');
 const { readRecipe } = await import('./recipe');
 
@@ -84,6 +84,9 @@ it('keeps the others when one cannot be cut, says why, and Fix cuts just that on
   expect(s().problem).toBeNull();
   expect(unfinished(s())).toBe(false);
   expect(keys()).toHaveLength(4);
+  // The way each part came off is still known, though the plan is one step: connectors go along it.
+  const ways = Object.keys(cutWaysOf(s(), keys()));
+  for (const k of keys()) k.split('.').forEach((_, i, a) => expect(ways).toContain(a.slice(0, i + 1).join('.')));
   expect(names.filter((n) => n !== two).map((n) => corners(named(n))).sort()).toEqual(others);
 }, 240_000);
 

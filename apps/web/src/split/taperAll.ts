@@ -71,7 +71,7 @@ export function pegsAfter(pegs: PegChoice, joints: readonly Pair[], flat: (betwe
   if (all) for (const { between } of joints) if (!flat(between)) next[keyOf(...between)] ??= as(all);
   return { pegs: { ...rest, ...(Object.keys(next).length > 0 && { joints: next }) }, taken: joints.filter((j) => j.holds && flat(j.between) && !held(keyOf(...j.between))).length };
 }
-const takenWords = (n: number): string => (n ? ` The pegs or pins of ${n === 1 ? 'one joint' : `${n} joints`} were taken off.` : '');
+const takenWords = (n: number): string => (n ? ` The connectors of ${n === 1 ? 'one joint' : `${n} joints`} were taken off.` : '');
 /** The same where nothing had to be cut again. */
 export const tookOffWords = (taken: number): string => `The joints taper in from their seam and are flat already.${takenWords(taken)}${taken ? ' Undo brings them back.' : ''}`;
 /** What came of it, in a sentence or two. */

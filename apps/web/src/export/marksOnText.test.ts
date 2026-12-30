@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { createProject, defaultTextSpec, DocumentStore, packed, plainMesh, putTexts, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
+import { chosen, createProject, firstChoice, putHoles, withoutHoles, defaultTextSpec, DocumentStore, packed, plainMesh, putTexts, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
 import { paintPieces } from '@charm-studio/io';
 import { textSurface } from '@charm-studio/mesh';
+import { loadEngine } from '@charm-studio/mesh';
+import { holePart } from '../mechanical/onMesh';
 import { textPart } from '../text/onModel';
 import { packMarks, type Marks } from '../state/marks';
 import { fileMeshes } from './fileMeshes';
@@ -67,4 +69,17 @@ it('writes them into the 3MF', () => {
   const { positions, indices } = triangles(s.project.nodes.m as MeshNode), plan = { ears: {}, partOf: [], helpers: [], copyOf: [] } as unknown as Parameters<typeof fileMeshes>[1];
   const out = fileMeshes(s.project, plan, new Map([['m', { positions, indices } as never]])).meshes.get('m')!, painted = out.marks!.get('paint_supports')!;
   expect(areas(s.project.nodes.m as MeshNode, new Map(painted), false)[1]).toBeCloseTo(40 * 30 - 32, 3);
+});
+
+it('keeps the painting round a hole for a screw too, beside letters that were there before it', async () => {
+  const { n, s } = model(false, false), engine = await loadEngine(), { texts: _, ...bare } = n, whole = withoutHoles(bare)!;
+  // Through the front, beside the bars.
+  const h = { id: 'h', ...chosen(firstChoice('through', 'M4'), {}), own: false, point: [12, -10, 15] as [number, number, number], normal: [0, -1, 0] as [number, number, number], turnDeg: 0 }, gone = (sides: number) => (sides / 2) * 2.25 ** 2 * Math.sin((2 * Math.PI) / sides);
+  putHoles(s, 'm', holePart(engine, whole, [h], { hex: '#00ff00', filamentId: null }).holed!, 'Hole');
+  const now = s.project.nodes.m as MeshNode, all = marksOnText(now, 'support', new Map([[0, '8'], [4, '4'], [5, '4']]));
+  expect(now.holes!.list).toHaveLength(1);
+  expect(all.get(0)).toBe('8');
+  const left = areas(now, all, false)[1]!;
+  expect(left).toBeGreaterThan(40 * 30 - 32 - gone(400) - 0.01);
+  expect(left).toBeLessThan(40 * 30 - 32 - gone(24));
 });

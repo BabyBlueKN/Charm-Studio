@@ -104,6 +104,9 @@ describe('the order of assembly', () => {
     expect([a.steps[1]![0]!.part, ...a.steps[1]![0]!.along].sort()).toEqual(['0.2.1', '0.2.2']);
     expect(a.steps[1]![0]!.also).toHaveLength(1);
     expect(pegList(a.steps)).toEqual([{ ...peg, count: 3, steps: [1, 2] }]);
+    // Round pins of one size are one line only when they are equally loose, and none of them is one to turn on.
+    const pin: LoosePeg = { shape: 'round', widthMm: 3, lengthMm: 12, sized: true, drill: true, roomMm: 0.05 }, holds = [{ kind: 'pegs' as const, pegs: [pin, { ...pin, roomMm: 0 }, pin, { ...pin, pivot: true as const }] }];
+    expect(pegList([[{ ...a.steps[1]![0]!, holds, also: [] }]]).map((p) => [p.count, p.roomMm, !!p.pivot])).toEqual([[2, 0.05, false], [1, 0, false], [1, 0.05, true]]);
   });
   it('makes two steps of two parts that are not alike', () => {
     expect(make(meetings, parts.map((p) => (p.key === eyeR ? { ...p, size: [3, 3, 6] } : p))).steps.map((s) => s.length)).toEqual([1, 1, 1, 1]);

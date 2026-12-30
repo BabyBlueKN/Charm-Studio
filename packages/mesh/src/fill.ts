@@ -88,10 +88,12 @@ export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plat
   // Skin that was given a colour of the model by hand. Not all that has a lent colour: a model made ready has that along all its colour lines.
   const filled = new Set(paint.colours.map((c) => madeLike(c.triangle)));
   const { mesh: last, inside: its } = evenArea(mesh, on, sizes, lines), inside = seeds.length ? joined(last, its, (t) => filled.has(source[last.source[t]!]!), sizes.betweenMm) : its;
-  let mm2 = 0;
+  let mm2 = 0, any = false;
   const out = new Int32Array(last.source.length);
-  for (let t = 0; t < out.length; t++) { const was = source[last.source[t]!]!; out[t] = inside[t] ? like : was; if (inside[t] && was !== like) mm2 += triangleArea(last.positions, last.indices, t); }
-  return mm2 > 0 ? { ok: true, mesh: { ...last, source: out }, mm2 } : { ok: false, why: 'same' };
+  /** Whether it showed that colour all over: a triangle of the original with several on it did not. */
+  const alike = (s: number): boolean => (s < 0 || !paint.mixed?.[s]) && model(s) >= 0 && [0, 1, 2].every((k) => paint.rgb[3 * model(s) + k] === paint.rgb[3 * to + k]);
+  for (let t = 0; t < out.length; t++) { const was = source[last.source[t]!]!; out[t] = inside[t] ? like : was; if (inside[t] && was !== like) { any = true; if (!alike(was)) mm2 += triangleArea(last.positions, last.indices, t); } }
+  return any ? { ok: true, mesh: { ...last, source: out }, mm2 } : { ok: false, why: 'same' };
 }
 
 /** The points where triangles of these two kinds meet. */

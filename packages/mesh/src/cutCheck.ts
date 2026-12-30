@@ -25,12 +25,14 @@ export interface CutRequest {
   areas?: readonly AskedArea[];
   /** Which triangles of the part before the cut show: skin nobody can see is not counted where it lies on the wrong part or is gone. Only asked for when there is any. */
   seen?: () => Uint8Array;
-  /** Walls were made thicker, or a hollow was filled: skin that this covers is not gone. */
+  /** Walls of a chosen part were made thicker, or a hollow in it was filled: skin of its own (`areas`) that this covers is not gone. */
   covered?: boolean;
   line?: readonly Vec3[];
   open?: boolean;
   along?: Vec3;
   plane?: { normal: Vec3; point: Vec3 };
+  /** The part has a flat back: what is hollow under its petals was filled on purpose. Skin and seam that the part itself stands in front of, seen along this way out, are not held against the cut. What something else hides is. */
+  filled?: Vec3;
   smoothed?: boolean;
   fallbacks?: string[];
 }
@@ -136,17 +138,21 @@ function within(solid: TriTree, at: Vec3): boolean {
   return Math.abs(out) === 1;
 }
 /**
- * With `covered`, what lies inside a part now is no hole: something was put before it on purpose.
+ * `covered`: which part a triangle was meant for. What lies inside that part now is no hole: a wall of its own was put before it on purpose.
  * What of the skin that is gone is a hole and no thin line along the seam: the areas of it that reach further than `widthMm` from all skin that
  * is left, or take `patchMm2` out of one large triangle. `gone`: by face of the file, mm2. Gives all of them together, and the largest triangle.
  */
-function holesOf(before: Skin, parts: readonly Part[], gone: Map<number, number>, sizes: { patchMm2: number; widthMm: number }, covered: boolean): { mm2: number; t: number } {
+function holesOf(before: Skin, parts: readonly Part[], gone: Map<number, number>, sizes: { patchMm2: number; widthMm: number }, covered: ((m: Skin, t: number) => number | undefined) | null): { mm2: number; t: number } {
   const near = neighbors(before), done = new Uint8Array(before.source.length), counted = new Set<number>(), kept: number[] = [];
   for (const { mesh: m } of parts) for (let e = 0; e < m.indices.length; e++) if (m.source[(e / 3) | 0] !== -1) kept.push(...point(m, e));
   const left = kept.length ? new TriTree(Float32Array.from(kept), Uint32Array.from({ length: kept.length / 3 }, (_, i) => i)) : null, all = { mm2: 0, t: -1 };
   if (covered) {
-    const solids = parts.map(({ mesh }) => new TriTree(mesh.positions, mesh.indices));
-    before.source.forEach((s, t) => { if (gone.has(s) && solids.some((q) => within(q, place(before, 0, t).centre))) done[t] = 1; });
+    // The skin of a chosen part only: a wall of it that covers skin of the rest is a fault.
+    const solids = parts.filter((q) => q.group > 0).map(({ mesh, group }) => ({ group, tree: new TriTree(mesh.positions, mesh.indices) }));
+    before.source.forEach((s, t) => {
+      const of = gone.has(s) && covered(before, t);
+      if (of && solids.some((q) => q.group === of && within(q.tree, place(before, 0, t).centre))) done[t] = 1;
+    });
   }
   let most = 0;
   for (let start = 0; start < done.length; start++) {
@@ -215,6 +221,16 @@ function distanceTo({ line, open, along, plane, areas }: CutRequest, into: { off
   return edges.length ? (q: Vec3) => { const at = project(q); return edges.reduce((least, e) => Math.min(least, e.nearest(...at)), Infinity); } : null;
 }
 
+/** Whether something of what was asked for stands in front of a point, seen along a way out: further from it than `CLEAR_MM`, for a point on it has itself there. */
+function behind(areas: readonly AskedArea[], out: Vec3): (q: Vec3) => boolean {
+  const trees = areas.map(({ mesh: m, on }) => new TriTree(m.positions, m.indices.filter((_, e) => on[(e / 3) | 0]))), long = Math.hypot(...out) || 1, way = out.map((v) => v / long) as Vec3;
+  let low = Infinity, high = -Infinity;
+  for (const { mesh } of areas) for (const v of mesh.positions) { low = Math.min(low, v); high = Math.max(high, v); }
+  const far = 2 * (high - low), on = (q: Vec3, by: number): Vec3 => q.map((v, k) => v + by * way[k]!) as Vec3;
+  return (q) => trees.some((tree) => tree.blocks(on(q, CLEAR_MM), on(q, far)));
+}
+const CLEAR_MM = 0.05;
+
 /** Fraction of a triangle on the positive side of a linear field, including a strip thinner than one triangle. */
 function fraction(d: number[]) {
   const [a, b, c] = d.sort((u, v) => u - v) as Vec3;
@@ -265,21 +281,25 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
   const sizesMm3 = parts.length > 1 ? parts.map(({ mesh }) => volume(mesh)) : [];
   const original = perFace(before.source.length);
   before.source.forEach((s, t) => { if (s !== -1) original.set(s, t); });
+  const hides = request.filled && areas && behind(areas, request.filled);
   let seen: Uint8Array | undefined;
   const gone = new Map<number, number>();
   const lost = (shows: Uint8Array | null): number => {
     let biggest = 0;
     result.missing = null;
     gone.clear();
-    return lostSkin(before, parts, shows, (s, area) => {
+    let filled = 0;
+    const all = lostSkin(before, parts, shows, (s, area) => {
+      if (hides?.(place(before, 0, original.get(s)).centre)) { filled += area; return; }
       if (area > 1e-3) gone.set(s, area);
       if (area > biggest) { biggest = area; result.missing = place(before, 0, original.get(s)); }
     });
+    return all - filled;
   };
   result.missingMm2 = lost(null);
   if (result.missingMm2 >= sizes.patchMm2) {
     if (request.seen) result.missingMm2 = lost(seen = request.seen());
-    const { mm2, t } = holesOf(before, parts, gone, sizes, !!request.covered);
+    const { mm2, t } = holesOf(before, parts, gone, sizes, (request.covered && meant) || null);
     result.missingMm2 = mm2;
     result.missing = t < 0 ? null : place(before, 0, t);
   }
@@ -318,7 +338,9 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
         let offMm = 0, far = null as Sample | null;
         const ends = [-1, -1];
         for (let j = 0; j <= steps; j++) {
-          const q = a.map((v, k) => v + delta[k]! * j / steps) as Vec3, mm = Math.abs(distance(q)), its = length / steps * (j && j < steps ? 1 : 0.5);
+          const q = a.map((v, k) => v + delta[k]! * j / steps) as Vec3;
+          if (hides?.(q)) continue;
+          const mm = Math.abs(distance(q)), its = length / steps * (j && j < steps ? 1 : 0.5);
           samples.push([mm, its]);
           at.push({ part, t, q });
           if (!result.max || mm > result.max.mm) result.max = { ...place(m, part, t, q), mm };

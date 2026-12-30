@@ -27,6 +27,8 @@ The normal Vite development server (`npm run dev`, normally http://localhost:517
 
 The helper checks subscription sign-in locally and starts a fresh CLI process for each message in an empty temporary folder. Prompts travel over standard input. Codex runs ephemeral and read-only with search disabled and user configuration ignored. Claude Code runs without built-in tools, extra MCP servers or session persistence. The helper accepts a text answer with at most one structured Charm proposal. The browser checks the target and uses the existing dimension, artwork, cookie-set, 3D Editor or Splitter commands. Large messages or unsupported CLI versions can fail. There is no automatic retry with another provider.
 
+Pictures for the photo redraw and for Generate go to Codex under the same rules (`apps/web/pictureHelper.ts`): no shell, web search, connected services or settings of your own, and none of the helper's secrets, because a picture can hold words that somebody else wrote. Codex cannot save a file then. The helper takes the drawn picture from Codex's own folder (`generated_images`, by the number of the run) and deletes it there. Temporary photos go when a job ends; what a crash left goes at the next start.
+
 ## Older provider setup
 
 Build with `npm run build`. Use a private terminal on the same machine. Provide the following process environment variables from a local secret manager. Do not use VITE_ variables, store keys in this repository or paste provider keys in the browser.

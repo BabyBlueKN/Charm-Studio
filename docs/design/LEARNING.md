@@ -101,7 +101,7 @@ A factor belongs to one version of the estimate, so `estimate` is part of the si
 | A part like one that moved higher up (g) | `before.ts`, `movedBefore`: 0.9 of its height against width or more, 0.7 of its height or more, the same maker of support (the slicer or ours) | One print is enough, unless as many stood still that are at least as much like it as the nearest one that moved (nearest by both sizes, each as a share). Each part of a print counts by itself here, and the print still as one. Says "Lay it lower", with a button where lying as with Simple is at least a fifth lower. The plate warning still speaks of these parts too, with its brim or foot: moving at the top says nothing of how well a part holds at the plate. Only the hint about parts that came off before leaves them out. A part that cannot stand (`riskOf`) is named by that warning alone, which then says what became of a part like it |
 | Support that was hard to take off (g) | `before.ts` | More prints with this kind of support say hard than easy. Names the kind that came off well |
 
-`printEstimateDefaults.version` says which way of working out the estimate is meant (3 since 2026-12-29). It has to go up with every change of the estimate, or a factor learned from the old one is put on the new one.
+`printEstimateDefaults.version` says which way of working out the estimate is meant (4 since the estimate follows the real outline, 2026-12-29). It has to go up with every change of the estimate, or a factor learned from the old one is put on the new one.
 
 A part with a joined foot, or a low one with a brim, no longer counts for the limit of the plate warning: it holds by that, not by its shape.
 

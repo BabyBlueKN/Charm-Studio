@@ -2,10 +2,12 @@
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
 import { docStore, initialRevision, storage, toast, useApp } from './app';
+import './closedPlates';
 import { keptState } from './designs';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
-import { outstanding } from './outstanding';
+import { flushes, outstanding } from './outstanding';
 import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, turnedSince, unkept } from './tabs';
+import { takeWordsLeft } from './textEdit';
 
 /** `stopped`: the page that asked is not there any more. */
 export async function startUp(stopped: () => boolean = () => false): Promise<void> {
@@ -18,6 +20,7 @@ export async function startUp(stopped: () => boolean = () => false): Promise<voi
   }
   if (stopped()) return;
   storage.restored();
+  takeWordsLeft();
   void keepLeftovers();
 }
 
@@ -81,8 +84,18 @@ export function wouldLose(): boolean {
   return !shown || set.includes(false) || outstanding.some((f) => f());
 }
 
+const flushAll = (): void => flushes.forEach((f) => { try { f(); } catch (e) { console.warn('Not kept while the page was left:', e); } });
+/** The page is hidden: another app on a phone, another tab. It may never be heard of again, so nothing waits any longer. */
+export function hidePage(): void {
+  // First what goes into the design, so that it is stored with it.
+  flushAll();
+  leaveTabs();
+  storage.flush();
+}
+
 /** The page closes or reloads. */
 export function leavePage(): void {
+  flushAll();
   leaveTabs();
   storage.endSession(docStore.project);
 }

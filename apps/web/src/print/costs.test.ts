@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutGrams, aboutTime, changeNote, costNote, moreNote, moreTime } from './costs';
+import { aboutGrams, aboutTime, changeNote, costNote, layerTimes, moreNote, moreTime } from './costs';
 
 describe('what a way to print takes', () => {
   it('is rounded as far as an estimate goes, and told as one', () => {
@@ -16,6 +16,18 @@ describe('what a way to print takes', () => {
   it('says how much longer one choice takes, once both are known', () => {
     const c = (min: number) => ({ seconds: 60 * min, grams: 200, binGrams: 0, changes: 0, plates: 1, about: true, uses: [] });
     expect([moreTime(c(410), c(363)), moreTime(c(364), c(363)), moreTime(c(410), c(363), 1.7), moreTime(undefined, c(363)), moreTime(c(363), { problem: 'too large' })]).toEqual(['≈ 45 min more', 'hardly any more time', '≈ 1 h 20 min more', null, null]);
+  });
+  it('says what variable layers take before they are chosen, and where on the slider they take least', () => {
+    const c = (min: number) => ({ seconds: 60 * min, grams: 200, binGrams: 0, changes: 0, plates: 1, about: true, uses: [] });
+    expect(layerTimes(c(170), { 50: c(280), 100: c(180) }, 50, false)).toEqual({ words: 'Variable: ≈ 1 h 50 min more, or ≈ 10 min more at “Faster”.', place: 100 });
+    // A small part, where the slider changes hardly anything, and parts that keep even layers.
+    expect(layerTimes(c(30), { 50: c(38), 100: c(31) }, 50, false)).toEqual({ words: 'Variable: ≈ 10 min more.', place: null });
+    expect(layerTimes(c(170), { 50: c(170), 100: c(170) }, 50, false)).toEqual({ words: 'Variable: hardly any more time.', place: null });
+    // Switched on already: only what the fastest place saves.
+    expect(layerTimes(c(280), { 100: c(180) }, 50, true)).toEqual({ words: '≈ 1 h 40 min less at “Faster”.', place: 100 });
+    expect(layerTimes(c(185), { 100: c(180) }, 90, true)).toBeNull();
+    // Not all of it known, or not to be worked out.
+    expect([layerTimes(c(170), { 50: c(280), 100: undefined }, 50, false), layerTimes(undefined, { 100: c(1) }, 50, true), layerTimes(c(1), { 100: { problem: 'too large' } }, 50, true)]).toEqual([null, null, null]);
   });
   it('says what a pot or a stand takes more than the block', () => {
     const c = (min: number, grams: number) => ({ seconds: 60 * min, grams, binGrams: 0, changes: 0, plates: 1, about: true, uses: [] });

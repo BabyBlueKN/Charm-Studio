@@ -50,7 +50,9 @@ export function domeOptions(known: Known, chosen: DomeKind, deg: number): WayOpt
 }
 const COUNT = ['no', 'one', 'two', 'three', 'four'];
 /** Whether a part stands while it prints as it lies, and what holds it. `held`: that is switched on. `len`: a length as it is shown. */
-export function standsWords(h: Pick<Steady, 'what' | 'now' | 'props' | 'seen' | 'grams' | 'brimMm' | 'under'>, held: boolean, len: (mm: number, decimals?: number) => string): string {
+export function standsWords(h: Pick<Steady, 'what' | 'now' | 'before' | 'props' | 'seen' | 'grams' | 'brimMm' | 'under'>, held: boolean, len: (mm: number, decimals?: number) => string): string {
+  // Laid on that side before anything of ours was looked for: it is the same turn, so it is told the same way.
+  if (h.what === 'nothing' && h.before) return standsWords({ ...h, what: 'turn', now: h.before }, true, len);
   if (h.what === 'nothing') return 'Stands by itself while it prints.';
   if (h.what === 'own') return `Leans on a support of its own (${gramsOf(h.grams)} of filament), so that wide layer lines are not where people look. ${h.under ? 'It also holds the underside the figure stands on, as too little of the part is hidden.' : 'It holds faces that are hidden when the parts are together.'} Break it off by hand after printing.`;
   const { verdict, why, atMm } = h.now, from = (atMm ?? 0) < 1 ? 'from its first layers on' : `from ${len(atMm!, 0)} up`, could = why === 'bend' ? `is so thin that the nozzle could push it aside ${from}` : `could ${verdict === 'falls' ? 'fall over' : 'wobble'} ${from}`, risk = `${could[0]!.toUpperCase()}${could.slice(1)}`;

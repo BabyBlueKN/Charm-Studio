@@ -3,15 +3,18 @@
  * from the plate to the top, so they work at any height and need no support, and every filament of a layer has a strip of its own around the
  * opening, as large as its place in the block. NOT TESTED in print: how well strips of two colours hold together is not known, so nothing here carries a load.
  */
+import type { UsefulRules, UsefulShape } from './usefulPiece';
 import type { Mesh } from './writer';
 
-export type PieceShape = 'block' | 'pot' | 'stand';
+/** The last three are for whole figures: `usefulPiece.ts`. */
+export type PieceShape = 'block' | 'pot' | 'stand' | UsefulShape;
 type Point = readonly [number, number];
 export interface PieceShapeRules {
   /** A strip is at least this wide, mm; a piece lower than `leastMm` is of no use. */
   stripMm: number;
   pot: { leastMm: number; /** Across the flats: the first that leaves an opening of `openMm`. */ acrossMm: readonly number[]; openMm: number; floorMm: number };
   stand: { leastMm: number; wideMm: number; deepMm: number; /** At most this many times as large, for more filaments or thinner layers. */ mostTimes: number; slotMm: readonly [number, number]; slotDeepMm: number; leanDeg: number };
+  useful: UsefulRules;
   /** The rim around the first layers only when the piece is more than this many times higher than wide: it has to be cut off. */
   footFrom: number;
 }
@@ -77,7 +80,7 @@ function slotted(k: number, R: PieceShapeRules['stand']): Band {
   return { outer, inner: [...way(a, b, 9), b, [x, bottom], c, ...way(d, c, 9).reverse()], closed: false };
 }
 /** The piece as this shape, or null when it would be too low, or its filaments need more room than it has. `placeMm2`: for each filament. */
-export function pieceForm(shape: Exclude<PieceShape, 'block'>, count: number, placeMm2: number, heightMm: number, R: PieceShapeRules): PieceForm | null {
+export function pieceForm(shape: 'pot' | 'stand', count: number, placeMm2: number, heightMm: number, R: PieceShapeRules): PieceForm | null {
   if (heightMm < R[shape].leastMm) return null;
   const made = (band: Band, strips: [number, number][], floorMm: number): PieceForm => { const xs = band.outer.map((p) => p[0]), ys = band.outer.map((p) => p[1]), wide = Math.max(...xs), deep = Math.max(...ys); return { wide, deep, strips, band, floorMm, foot: heightMm > R.footFrom * Math.min(wide, deep) }; };
   if (shape === 'pot') {

@@ -1,9 +1,10 @@
 /** The parts of a file, one by one as they are printed, for a list of parts of several files (print/sheet.ts). */
-import type { FigureInput } from '@charm-studio/bambu3mf';
+import { SOLID_NAME, type FigureInput } from '@charm-studio/bambu3mf';
 import { holdDefaults, sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, flatWayUp, laid, layDown } from '@charm-studio/mesh';
 import { isHelper, type Shape } from '../state/read3mf';
-import type { SlicerSettings } from '@charm-studio/io';
+import type { SlicerSettings, SolidPlace } from '@charm-studio/io';
+import { placesNow, placesOn } from '../split/solid';
 import { withPainted } from './painting';
 import { saferWay } from './saferWay';
 import type { Marks } from './supportPaint';
@@ -37,6 +38,9 @@ export function turnedTo(stood: Float32Array, indices: Uint32Array, flat: boolea
   return laid(stood, layDown(stood, flatWayUp({ positions: stood, indices }, sizes, splitterDefaults.flatWay).down));
 }
 
+/** A part that was turned, made larger or set down: its solid places go along. */
+export const withPlaces = (was: SheetPart, now: SheetPart): SheetPart => (was.part.solid?.length ? { ...now, part: { ...now.part, solid: placesNow(was.part.solid, was.part, now.part) } } : now);
+
 /** Turned so that it stands while it prints, with what is printed with it; or as it was. Null: it cannot be turned, or no way is better. */
 export function turnedAway(p: SheetPart, on: boolean): SheetPart | null {
   const { was, ...rest } = p, { part } = p, put = (positions: ArrayLike<number>, others: readonly ArrayLike<number>[]): SheetPart['part'] => ({ ...part, positions, ...(part.with && { with: part.with.map((w, i) => ({ ...w, mesh: { ...w.mesh, positions: others[i]! } })) }) }), painted = p.support && { support: { ...p.support, turned: true as const } };
@@ -65,8 +69,12 @@ function coloursIn(rgb: Uint8Array, areas: Float64Array): { hexes: string[]; pai
   return { hexes: [hexOf((r << 16) | (g << 8) | b)], paint: null, many: true };
 }
 
+/** A file for the slicer holds the solid plastic round threads as helper shapes, which do not come along. */
+export const ringsIn = (shapes: readonly Shape[]): boolean => shapes.some((s) => isHelper(s) && s.name === SOLID_NAME);
+
 /** `unit`: what one unit of the file is, mm. `asIs`: the parts lie as in the file, such as in a project that somebody arranged. */
-export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: boolean, slicer?: SlicerSettings | null): SheetPart[] {
+export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: boolean, slicer?: SlicerSettings | null, solid: readonly SolidPlace[] = []): SheetPart[] {
+  const places = solid.map((s) => ({ ...s, at: s.at.map((v) => v * unit) as SolidPlace['at'], holeMm: s.holeMm * unit, wideMm: s.wideMm * unit, depthMm: s.depthMm === null ? null : s.depthMm * unit }));
   const spools = slicer?.project.get('filament_colour'), spool = (slot: number | undefined): string => { const c = Array.isArray(spools) ? spools[(slot ?? 1) - 1] : undefined; return typeof c === 'string' && /^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7).toUpperCase() : sheetDefaults.noColour; };
   const plates = new Map(slicer?.plates.flatMap((p, k) => p.items.map((i) => [`${i.object} ${i.instance}`, k + 1] as const)) ?? []);
   const objects = new Map<string, Shape[]>(), out: SheetPart[] = [];
@@ -95,7 +103,8 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
       }
       const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
       const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
-      out.push({ name, part: { name, filament: 1, positions: turnedTo(stood, corner, !asIs), indices: corner, ...(paint && { paint }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
+      const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies });
+      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
     }
   }
   return out;

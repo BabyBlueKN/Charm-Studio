@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
-import { textIn, toStore, type Stored } from './longText';
+import { isLong, projectBlob, textIn, toStore, type Stored } from './longText';
 import { withRoom, type ResultLibrary } from './results';
 import { stepOf } from './steps';
 import { parseProject, serializeProject, type Project } from '@charm-studio/document';
@@ -81,7 +81,7 @@ export class DesignLibrary {
     return withRoom(this.results, () => this.write(project, card, link));
   }
   private async write(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
-    const text = toStore(serializeProject(project)), step = stepOf(project);
+    const step = stepOf(project), text = isLong(project) ? await projectBlob(project) : serializeProject(project);
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const cards = tx.objectStore('cards');
     const now = link ? await cards.get(link.id) : undefined;

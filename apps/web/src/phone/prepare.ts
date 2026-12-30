@@ -1,5 +1,5 @@
 import { mapRegions, type AreaEdit, type Region } from '@charm-studio/contours';
-import { setPartDefaults, stampDefaults } from '@charm-studio/defaults';
+import { setPartDefaults, stampDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type StampSettings, type TextSpec } from '@charm-studio/document';
 import { designChecks } from '../state/artworkSources';
 import { ContourClient } from '../contours/client';
@@ -7,7 +7,7 @@ import { kernel } from '../state/app';
 import { libraryFile, type LibraryShape } from '../state/cookieLibrary';
 import { solveSize } from '@charm-studio/kernel/browser';
 import { scaleText } from '../state/setScale';
-import { fonts } from '../text/fonts';
+import { fonts, FontService } from '../text/fonts';
 import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from '../ui/artworkImport';
 import { plainNotes, type PlainNote } from '../ui/plainIssues';
 import { boundsOfRegions } from '../ui/StartParts';
@@ -53,7 +53,7 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
   // Regenerate the letters at each trial. The backing and the handle seat don't scale.
   const settings = stamp ?? { ...defaults, backing: { ...defaults.backing, shape: 'pill' as const } };
   const base = defaultTextSpec(name);
-  const sample = await fonts().outlines(base.fontId, base);
+  const sample = await fonts().outlines(base.fontId, base, 'layout');
   const bounds = boundsOfRegions(sample.regions);
   if (!bounds) throw new Error('Try a name with letters or numbers.');
   // A phone's keyboard has pictures that no font can draw.
@@ -62,7 +62,7 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
   const plain = await solveSize('stamp', mm, async (target) => {
     if (!live()) return null;
     const text = scaleText(base, target / width);
-    const { regions, notes } = await fonts().outlines(text.fontId, text);
+    const { regions, notes } = await fonts().outlines(text.fontId, text, 'layout');
     if (!live()) return null;
     const error = notes.find(n => n.severity === 'error');
     if (error) throw new Error(error.message);
@@ -77,9 +77,9 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
   }));
   // Growth varies in steps. Fit one set of thickened outlines instead of repeating
   // the expensive growth at every trial, then check the actual fitted pieces.
-  async function fit(spec: TextSpec) {
+  async function fit(spec: TextSpec, by: FontService) {
     spec.thicken = { ...spec.thicken, enabled: true };
-    const grown = await fonts().outlines(spec.fontId, spec);
+    const grown = await by.outlines(spec.fontId, spec);
     if (!live() || grown.notes.some(n => n.severity === 'error')) return null;
     const fitted = await solveSize('stamp', mm, async target => {
       if (!live()) return null;
@@ -90,19 +90,32 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
     });
     // Only enlarge the grown artwork, so the fit cannot squeeze protected gaps.
     if (!fitted || !live() || fitted.artwork.text.capHeightMm < spec.capHeightMm) return null;
-    return (await thin(fitted.artwork.detail)).length ? null : fitted;
+    return { fitted, left: (await thin(fitted.artwork.detail)).length };
   }
   try {
-    if (!(await thin(plain.artwork.detail)).length) return { ...plain, notes };
+    const before = (await thin(plain.artwork.detail)).length;
+    if (!before) return { ...plain, notes };
     if (!live()) return null;
     // Allow a little room for growth. If script joins still crowd one another,
     // try once with extra tracking and more room for growth and accents.
-    const normal = await fit(scaleText(plain.artwork.text, 0.98));
-    if (normal || !live()) return normal && { ...normal, notes };
+    // Growing takes seconds, so the second try is begun beside the first and counts only when that one does not fit.
     const spaced = scaleText(plain.artwork.text, 0.85);
     spaced.letterSpacingMm = spaced.thicken.minGapMm * 0.9;
-    const retry = await fit(spaced);
-    return live() ? { ...(retry ?? plain), notes } : null;
+    const beside = new FontService();
+    try {
+      const second = fit(spaced, beside);
+      second.catch(() => undefined); // Told below, and only when it is needed.
+      const normal = await fit(scaleText(plain.artwork.text, 0.98), fonts());
+      if (!live()) return null;
+      if (normal && !normal.left) return { ...normal.fitted, notes };
+      const retry = await second;
+      if (!live()) return null;
+      // Thicker letters with a thin place left print better than thin ones, unless they are so small that they run together. What is left is told.
+      const [best] = [normal, retry].filter((x) => x && (!x.left || (x.left < before && x.fitted.artwork.text.capHeightMm >= textDefaults.thickenReadableMm))).sort((a, b) => a!.left - b!.left);
+      return { ...(best?.fitted ?? plain), notes };
+    } finally {
+      beside.dispose();
+    }
   } catch {
     return live() ? { ...plain, notes } : null;
   }

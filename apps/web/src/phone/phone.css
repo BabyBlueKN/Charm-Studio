@@ -342,8 +342,6 @@
   .phone-sheet .look-row > p { flex-basis: calc(100% - 3rem); }
 }
 
-/* In the computer layout on a small screen: the way back. */
-.to-phone { position: fixed; bottom: 34px; left: 50%; z-index: 60; min-height: 44px; transform: translateX(-50%); box-shadow: var(--shadow-pop); }
 @media (prefers-reduced-motion: reduce) { .phone .check > input::after, .phone-sheet:not(.held) { transition: none; } .phone-sheet { animation: none; } }
 
 /* The "?" is a round mark on the phone too, not a wide button, and grows with the letters. */
