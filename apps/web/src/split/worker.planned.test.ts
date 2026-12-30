@@ -45,6 +45,6 @@ it('gives the eyes and the mouth of a new plan their deep flat back', async () =
     // Laid on its flat back it needs no support, by the estimate.
     if (connectors.length > 2) expect(piece.clean!.supportMm3).toBe(0);
   }
-  // Two strips of the shell's band first, which are no inlays: the second one lies flat in a shallow seat, for which there is room as no peg of the first one is sunk into the body (cleanup 28; it was glued on before). Then both eyes and the mouth.
-  expect(connectors).toEqual([['peg'], ['seat seat'], ['seat deep'], ['seat deep'], ['seat deep']]);
+  // Two strips of the shell's band first, which are no inlays: the second one is glued on, as the filling under its flat back would stand in the open beside it, a block of 2.5 x 5 x 2.8 mm (2 % of it, flatBack.openShare). Then both eyes and the mouth.
+  expect(connectors).toEqual([['peg'], [], ['seat deep'], ['seat deep'], ['seat deep']]);
 }, 300_000);
