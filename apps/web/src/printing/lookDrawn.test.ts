@@ -52,6 +52,10 @@ describe('the first layer', () => {
     expect(all(made(true), [part('Hand', [body], [rib])])).toMatchObject([{ kind: 'stuck-foot', part: { name: 'Hand' }, ring: true }]);
     expect(kinds(made(false), [part('Hand', [body], [rib])])).toEqual([]);
   });
+  it('but not where the part hardly stands by itself: there the brim that joins them is what holds it', () => {
+    const made: Made = { layers: 30, at: (z, k) => [k < 10 ? rect(54, 52, 57, 55) : rect(50, 50, 60, 58), ...(z <= 5 ? [rect(59, 50, 61, 58)] : []), ...(k === 1 ? ring(54, 52, 57, 55, 0, 6) : [])] };
+    expect(kinds(made, [part('Hand', [[54, 52, 0, 57, 55, 1.9], [50, 50, 1.9, 60, 58, 6]], [[59, 50, 0, 61, 58, 1.5]])]).filter((k) => k === 'stuck-foot')).toEqual([]);
+  });
   it('but not a joined foot, which is drawn against the part', () => {
     const made: Made = { layers: 30, at: (_, k) => [rect(50, 50, 60, 58), ...(k === 1 ? [rect(60, 48, 64, 60)] : [])] };
     expect(kinds(made, [part('Hand', [[50, 50, 0, 60, 58, 6]], [[60, 48, 0, 64, 60, 0.2]])])).toEqual([]);

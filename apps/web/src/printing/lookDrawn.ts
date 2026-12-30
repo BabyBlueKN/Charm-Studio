@@ -76,16 +76,19 @@ export function firstLayerOf(p: SlicedPlate, parts: readonly LookPart[], who: re
     if (b === undefined && !known.has(first)) { if (!rest.has(k)) { rest.set(k, bodies.length); bodies.push({ of: -1 - k, own: false, part: called(k), is: null }); } b = rest.get(k); }
     if (b !== undefined) body.set(i, b);
   }
-  return [...joinsOf(p, parts, lines, body, bodies, S), ...looseOf(p, lines, body, bodies, width, S)];
+  const foot = new Float64Array(bodies.length);
+  for (const [i, b] of body) foot[b]! += (Math.hypot(xy[4 * i + 2]! - xy[4 * i]!, xy[4 * i + 3]! - xy[4 * i + 1]!) * width[i]!) / 1000;
+  return [...joinsOf(p, parts, lines, body, bodies, foot, S), ...looseOf(p, lines, body, bodies, foot, S)];
 }
 
 /** What is one piece in the first layer although it was drawn apart. */
-function joinsOf({ xy, kind, width, layers }: SlicedPlate, parts: readonly LookPart[], lines: readonly number[], body: ReadonlyMap<number, number>, bodies: readonly Body[], S: DrawnSizes): Fault[] {
+function joinsOf({ xy, kind, width, layers }: SlicedPlate, parts: readonly LookPart[], lines: readonly number[], body: ReadonlyMap<number, number>, bodies: readonly Body[], foot: ArrayLike<number>, S: DrawnSizes): Fault[] {
   const up = new Map<number, number>(lines.map((i) => [i, i])), has = new Map<number, Set<number>>(lines.map((i) => [i, new Set(body.has(i) ? [body.get(i)!] : [])])), places = { parts: [] as Place[], own: [] as Place[] }, names = { parts: [] as Named[], own: [] as Named[] }, by = { parts: false, own: false };
   const root = (i: number): number => { let r = i; while (up.get(r) !== r) r = up.get(r)!; while (up.get(i) !== r) { const n = up.get(i)!; up.set(i, r); i = n; } return r; };
   const layer = Math.max(0, layers.findIndex((l) => l.z - l.heightMm < 0.02)), told = new Set<string>(), put = (list: Named[], q: Named | null): void => { if (q && !list.some((n) => n.id === q.id && n.name === q.name)) list.push(q); };
   // As drawn they stand in each other or side by side, such as a joined foot: then it is meant.
-  const meant = (of: number): boolean => { const q = parts[of]; return !!q?.own && sideBySide(q, q.own, S.atMm); };
+  // And a part that hardly stands by itself is held by the brim that joins it to its support.
+  const meant = (of: number, brim: boolean): boolean => { const q = parts[of]; return !!q?.own && ((brim && bodies.every((b, k) => b.of !== of || b.own || foot[k]! <= S.smallFootMm2)) || sideBySide(q, q.own, S.atMm)); };
   const pass = (some: readonly number[], brim: boolean): void => {
     const near = nearby(xy, some, 0.8);
     for (const i of some) {
@@ -101,7 +104,7 @@ function joinsOf({ xy, kind, width, layers }: SlicedPlate, parts: readonly LookP
           told.add(pair);
           // A part and its own support, or two parts; the support of one beside another part counts for the two parts.
           const what = f.of === g.of ? 'own' : 'parts';
-          if (what === 'own' && meant(f.of)) continue;
+          if (what === 'own' && meant(f.of, brim)) continue;
           put(names[what], f.part); put(names[what], g.part);
           by[what] ||= brim;
           if (!places[what].some((q) => Math.hypot(q.at[0] - at[0], q.at[1] - at[1]) < 5)) places[what].push({ layer, at, mm: 5 });
@@ -119,11 +122,10 @@ function joinsOf({ xy, kind, width, layers }: SlicedPlate, parts: readonly LookP
 }
 
 /** Small feet with a brim that lies beside them without touching: on a real plate such parts came off. */
-function looseOf({ xy, kind, layers }: SlicedPlate, lines: readonly number[], body: ReadonlyMap<number, number>, bodies: readonly Body[], width: ArrayLike<number>, S: DrawnSizes): Fault[] {
+function looseOf({ xy, kind, width, layers }: SlicedPlate, lines: readonly number[], body: ReadonlyMap<number, number>, bodies: readonly Body[], foot: ArrayLike<number>, S: DrawnSizes): Fault[] {
   const brim = lines.filter((i) => kind[i] === BRIM);
   if (!brim.length) return [];
-  const near = nearby(xy, brim, 0.5), foot = new Float64Array(bodies.length), round = bodies.map(() => ({ all: 0, by: 0, on: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
-  for (const [i, b] of body) foot[b]! += (Math.hypot(xy[4 * i + 2]! - xy[4 * i]!, xy[4 * i + 3]! - xy[4 * i + 1]!) * width[i]!) / 1000;
+  const near = nearby(xy, brim, 0.5), round = bodies.map(() => ({ all: 0, by: 0, on: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
   for (const [i, b] of body) {
     const [x0, y0, x1, y1] = [xy[4 * i]!, xy[4 * i + 1]!, xy[4 * i + 2]!, xy[4 * i + 3]!], long = Math.hypot(x1 - x0, y1 - y0), r = round[b]!;
     if (kind[i] !== OUTER || bodies[b]!.own || foot[b]! > S.smallFootMm2) continue;

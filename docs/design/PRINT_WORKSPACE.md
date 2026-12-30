@@ -489,7 +489,7 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | Brim does not touch | A foot of up to 12 mm² with a brim beside it that has a gap (2026-12-29, `printing/lookDrawn.ts`, sizes `lookDrawnDefaults`; also the next three) | none: leave the brim to the app |
 | Our support ends too low, or is stuck to its part | Three layers or more lower than drawn, below what it carries; no empty layer where one was drawn. Told, does not hold up a file | none yet |
 | Joined in the first layer | Parts that a brim or their own lines make one piece. Not the support of the slicer. Told, does not hold up a file | none yet |
-| Support sticks to the first layer | A part and our support, drawn apart. A joined foot is meant and not told. Told, does not hold up a file | none yet |
+| Support sticks to the first layer | A part and our support, drawn apart. Not told: a joined foot, which is meant, and a brim that holds a part on 12 mm² or less. Told, does not hold up a file | none yet |
 | Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |
 
 - **Show me** goes to the layer, brings the view to the place and puts a ring round it; pressed again, to the next place. A hand on the view or the slider takes over.
