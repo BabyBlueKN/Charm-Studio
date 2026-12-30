@@ -848,7 +848,15 @@ export const splitterDefaults = {
      * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
      * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
      */
-    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 },
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, wholeMm2: 60, edgeMm: 0.6 },
+    /**
+     * Shadow painted into the folds of one colour (packages/mesh/src/foldShadow.ts explains each; CX-85; owner, 2026-12-29: "make sure color cleanup ... is accurate"). Taken by
+     * itself: only what is `times` as long as wide, lies `along` of its length in the fold and fades out over `fadeMm` or more; lines painted on purpose came up to 0.21 on
+     * six figures of 150 mm. The rest is offered. Without `inFold` a painted pattern in a darker shade would go too.
+     */
+    shadows: { mostMm: 1.5, ring: 0.8, hueDeg: 20, darker: 12, strong: 30, aroundMm2: 300, inFold: 0.05, deepMm: 0.02, times: 4, along: 0.6, fadeMm: 0.25, lostShare: 0.04, edge: 4, edgeMm: 0.8, eyeMm: 5, inMm2: 200 },
+    /** No line is moved across a bit with a shade this far (of 441) from its filament colour and wider than a soft edge (2026-12-29: the brown brow of a figure with yellow hair was lost). */
+    ownShade: { off: 120, wideMm: 0.7 },
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
     sameShade: 0.6,
     /** Small patches that are meant (packages/mesh/src/smallDetails.ts explains each; CX-86; owner, 2026-12-29). */
@@ -865,14 +873,16 @@ export const splitterDefaults = {
    */
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
+  /** Dark lines in folds that could be shadow or painted: from this size on, mm2, and at most so many are offered. */
+  shadowOffer: { leastMm2: 1, most: 12 },
   /** Small spots that Fix colours leaves, offered to be cleaned by a click (packages/mesh/src/smallSpots.ts). Partners, such as two eyes: as in `strays`. */
   smallSpots: { twinMm: 3, twinTimes: 1.6, same: 12, most: 12 },
-  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
+  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1] as const /* a flat disc is 1: the round centre of a flower came to 1.16 */, twinMm: 8, twinTimes: 1.4, pattern: 3, patternTimes: 2.5 },
   /**
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
    * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
    */
-  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, pattern: 3, patternTimes: 2.5, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
   /**
    * Small parts offered in one colour (packages/mesh/src/oneColour.ts explains each; CX-84). Chosen on six figures of 90 to 150 mm: shoes with the purple
    * and green of a dress on them are offered, blush, flowers, soles, hems, earrings and hair ties are not. NOT TESTED on prints.
