@@ -57,6 +57,8 @@ test('one press lays all parts, one Undo takes it back, and a part laid by hand 
 
   // The lower half as it stands in the figure, on its round end, left so by hand.
   await side(page, 'save', 'model-print');
+  if (!(await id(page, 'lay-on').isChecked())) await id(page, 'lay-on').setChecked(true, { force: true });
+  await expect(id(page, 'lay-show')).toBeVisible({ timeout: 60_000 });
   const leave = id(page, 'lay-turn');
   await expect(leave, 'the upper half stands on its flat side in the figure already').toHaveCount(1);
   const name = /^Leave (.+) as it stands$/.exec((await leave.getAttribute('aria-label'))!)![1]!;
