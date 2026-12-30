@@ -23,7 +23,11 @@ async function shots(page: Page, name: string) {
 }
 async function saved(page: Page): Promise<Record<string, string>> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
+  // A thin neck under a heavy top may be asked about once, before the file is made.
+  const file = page.waitForEvent('download', { timeout: 90_000 }), anyway = page.getByRole('button', { name: 'Save anyway' }), asked = anyway.waitFor({ timeout: 90_000 }).then(() => true, () => false);
+  await id(page, 'print-save').click();
+  if (await Promise.race([file.then(() => false), asked])) await anyway.click();
+  const z = unzipSync(readFileSync((await (await file).path())!));
   return Object.fromEntries(['Metadata/layer_heights_profile.txt', 'Metadata/model_settings.config'].map((n) => [n.split('/')[1]!, strFromU8(z[n] ?? new Uint8Array())]));
 }
 const clean = async (page: Page) => {
