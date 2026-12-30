@@ -2042,11 +2042,15 @@ export const letGoDefaults = {
  *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were.
  * - `lid`: no source. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
  * - `read`: how the sliced layers are looked at: on a grid of 0.1 mm, a line lies on what is printed within 0.4 mm below it.
+ * - `stand`: every piece of a support has to stand by itself (belowStand.ts), by the bar of `holdDefaults.lever.brimFrom`. A tie is two lines wide and
+ *   goes to a wall at least 1.5 mm high within 10 mm; a foot is half a millimetre high. No source: chosen on three real parts, where they brought
+ *   lone posts of a lid from 14.8 and a long wall from 3.4 down to 2.4 and less.
  */
 export const belowDefaults = {
   kind: null as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
   lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3 },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
+  stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },
 } as const;
 
 /**

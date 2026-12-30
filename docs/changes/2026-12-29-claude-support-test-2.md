@@ -19,6 +19,7 @@
   - No needles: a lid is nowhere narrower than 1.4 mm and nowhere stands up more than 1.5 mm higher than a round piece that wide could.
 - The small test piece of the app follows the first two rules too: the wavy walls of samples 3 and 4 keep their room sideways, and the four teeth of sample 3 are two lines wide from the foot up.
 - New: the sliced layers can be read against the drawing of a support (`belowRead.ts`). It counts the empty layers between support and part, says where the two came out joined, where a wall ends lower than drawn, and what begins on nothing. Not shown on the Print page yet.
+- New: every piece of a support has to stand by itself while it is printed (`belowStand.ts`), by the same bar as a part: its height against the narrow width of its foot, through the middle of its weight. In the first drawings on three real parts, lone posts of a lid stood at up to 14.8 and a long wall at 3.4; a part came off a real plate at 3.0. A piece at 2.5 or more is tied to the nearest wall by a strip two lines wide from the plate up, no higher than the piece. A post of the lid with no wall near is left out. A wall with no wall near gets a flat foot under the middle of its weight. Afterwards the worst piece stood at 2.4. Not switched on, like the kinds.
 
 ## Test results
 
@@ -45,4 +46,10 @@
 - `belowRead.test.ts`, made-up layers of a ceiling between two legs: one empty layer over a lid is counted as one, a lid drawn a layer lower as two; a lid printed a layer too high is found as joined, but not where joining was meant; a stretch of 2 mm of a thin wall that lacks its three top layers is found, with its place; of two loose bits the one over a lid counts as over our support, the other as over nothing; lines of the slicer's own support are counted and not taken for ours.
 - `letGoPiece.test.ts`: the wavy wall keeps 0.16 mm upward and 0.25 mm sideways everywhere; lifted by half the gap, only the four teeth are in the sample, in turn on all three strands, each as long as a tooth.
 - Not printed. The rules come from slices of the second plate (24 samples, A1, 0.4 mm nozzle, 0.12 mm layers), which is sliced and neither printed nor rated yet.
+
+### 2026-12-29, every piece of a support stands by itself
+
+- `belowStand.test.ts`, made-up shapes: an upright block has its height by its width; a lone post of a lid with no wall near is left out; the same post near a wall is tied to it, by a strip two lines wide that is no higher than the post; a wall 1 mm high is no place for a tie; a straight wall of one line would fall and gets a foot, the same line in waves stands; two posts that join only at 5 mm count each by itself until then; a wall whose thin lid carries its weight out over the edge gets a foot under that weight, joined to it; what begins in the air is no piece on the plate.
+- On three real parts, privately, in all four kinds: the worst piece stood at 2.3 to 2.4 afterwards (before: 14.8, 3.4, 4.1, 4.1), with 11 ties in the kind with a lid and 1 to 3 ties and one foot in the others. Read back from the sliced lines on a coarser grid: 0.3 to 1.9, and 2.8 for one small wall.
+- Not printed.
 
