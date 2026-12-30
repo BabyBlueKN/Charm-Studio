@@ -420,6 +420,9 @@ export class Evaluator {
   /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
   private boundsMemo = new Map<string, Aabb>();
   private latestGeneration = -1;
+  /** What the last evaluation used, and what was built ahead of the next one (see `prepare`): geometry key to the drafts of a stamp. */
+  private live = new Set<string>();
+  private ahead = new Map<string, NonNullable<Parameters<typeof buildStampNode>[2]> | null>();
 
   /** Geometry key: depends only on geometry-defining content, never on the node's own place (an overhang chamfer reads its turn). */
   /** Stamp artwork + backing inputs → hash of the backing outline the cutter follows (recent ones kept). */
@@ -527,6 +530,9 @@ export class Evaluator {
     const cached = this.shapes.get(key);
     if (cached) {
       stats.hits++;
+      // A stamp built ahead: its next edit redraws only what changed, as if it had been built here.
+      const drafts = this.ahead.get(key);
+      if (drafts && !this.drafts.has(id)) this.drafts.set(id, drafts);
       return cached;
     }
     const n = nodes[id]!;
@@ -746,6 +752,16 @@ export class Evaluator {
   }
 
   async evaluate(req: EvalRequest): Promise<EvalResponse> {
+    this.evaluating++;
+    try {
+      return await this.evaluateNow(req);
+    } finally {
+      this.evaluating--;
+    }
+  }
+  private evaluating = 0;
+
+  private async evaluateNow(req: EvalRequest): Promise<EvalResponse> {
     const t0 = performance.now();
     this.latestGeneration = Math.max(this.latestGeneration, req.generation);
     const memo = new Map<NodeId, string | null>();
@@ -805,16 +821,7 @@ export class Evaluator {
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
       // A mesh the client still holds (undo, redo) is not made again.
-      if (isRoot && hasShape(entry) && result.meshKey && !known.has(result.meshKey)) {
-        let mesh = this.meshes.get(result.meshKey);
-        if (!mesh) {
-          const usual = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces), turned = hasThread(req.nodes, id), tess = turned ? coarser(usual, boltDefaults.mesh.display) : usual;
-          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, turned ? 'turned' : n.kind === 'group' || n.kind === 'mechanical' ? 'joined' : 'all');
-          this.meshes.set(result.meshKey, mesh);
-          if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
-        }
-        result.mesh = mesh;
-      }
+      if (isRoot && hasShape(entry) && result.meshKey && !known.has(result.meshKey)) result.mesh = this.displayMesh(req, id, result.meshKey, entry);
       results.push(result);
       await cp();
       if (n.kind === 'group') for (const c of n.childIds) await visit(c, myChain, false);
@@ -833,13 +840,62 @@ export class Evaluator {
     }
     // A newer state may have been requested during the last step: never report this one as current.
     if (superseded()) return cancelled();
-    const live = new Set(results.map(r => r.geomKey ?? ''));
-    this.shapes.retain(live);
-    for (const k of this.meshes.keys()) if (!live.has(k.slice(0, k.lastIndexOf(':')))) this.meshes.delete(k);
+    this.live = new Set(results.map(r => r.geomKey ?? ''));
+    this.ahead.clear();
+    this.keepOnly(this.live);
     for (const id of this.drafts.keys()) if (!memo.has(id)) this.drafts.delete(id);
     for (const id of this.importedKeys.keys()) if (!memo.has(id)) this.importedKeys.delete(id);
     return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
   }
+
+  private displayMesh(req: Pick<EvalRequest, 'nodes' | 'quality'>, id: NodeId, meshKey: string, entry: CacheEntry): MeshData {
+    let mesh = this.meshes.get(meshKey);
+    if (!mesh) {
+      const usual = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces), turned = hasThread(req.nodes, id), tess = turned ? coarser(usual, boltDefaults.mesh.display) : usual;
+      mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, turned ? 'turned' : ['group', 'mechanical'].includes(req.nodes[id]!.kind) ? 'joined' : 'all');
+      this.meshes.set(meshKey, mesh);
+      if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
+    }
+    return mesh;
+  }
+
+  private keepOnly(keys: Set<string>): void {
+    this.shapes.retain(keys);
+    for (const k of this.meshes.keys()) if (!keys.has(k.slice(0, k.lastIndexOf(':')))) this.meshes.delete(k);
+  }
+
+  /**
+   * Build parts that will most likely be added next (a cookie set whose picture is ready), so that they are there
+   * at once. Any evaluation asked for meanwhile goes first and finds what is finished by then: parts are found by
+   * their content, not by their id. Only the newest of these is kept, and nothing of it once a design without it
+   * is evaluated.
+   */
+  async prepare(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>): Promise<void> {
+    // What an evaluation holds must not be cleared away under it.
+    if (this.evaluating) return;
+    const turn = ++this.turn, at = this.latestGeneration, memo = new Map<NodeId, string | null>();
+    const cp: Checkpoint = async () => {
+      await yieldToEventLoop();
+      if (turn !== this.turn || at !== this.latestGeneration) throw new CancelledError();
+    };
+    try {
+      await cp();
+      const keys = req.rootIds.map((id) => [id, this.geomKey(req.nodes, id, memo)] as const);
+      for (const k of this.ahead.keys()) if (!keys.some(([, x]) => x === k)) this.ahead.delete(k);
+      this.keepOnly(new Set([...this.live, ...keys.map(([, k]) => k ?? '')]));
+      for (const [id, key] of keys) {
+        if (!key || req.nodes[id]!.kind === 'mesh') continue;
+        const entry = await this.build(req.nodes, id, key, memo, { built: 0, hits: 0 }, cp);
+        if (hasShape(entry)) this.displayMesh(req, id, `${key}:${req.quality}`, entry);
+        if (!this.ahead.get(key)) this.ahead.set(key, this.drafts.get(id) ?? null);
+        this.drafts.delete(id);
+        await cp();
+      }
+    } catch (e) {
+      if (!(e instanceof CancelledError)) throw e;
+    }
+  }
+  private turn = 0;
 
   /** Test hook, called at every cancellation checkpoint. */
   onCheckpoint: (() => void) | undefined;
@@ -1152,6 +1208,8 @@ export class Evaluator {
     this.shapes.clear();
     this.meshes.clear();
     this.boundsMemo.clear();
+    this.live.clear();
+    this.ahead.clear();
   }
 
   stats(): { shapes: number; meshes: number } {

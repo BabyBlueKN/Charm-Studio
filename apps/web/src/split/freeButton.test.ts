@@ -5,7 +5,7 @@ const said = vi.hoisted(() => ({ files: 0 }));
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.mock('@charm-studio/io', async (real) => ({ ...(await real<object>()), downloadBytes: () => { said.files++; } }));
 
-import { askedFor, closeFree, findTouching, freeNow, freeSpot, openFree, putBack, questionShown, sayYes, tickFree, useFree } from './free';
+import { askedFor, closeFree, findTouching, freeNow, freeSpot, openFree, putBack, questionShown, sayYes, thinWords, tickFree, useFree } from './free';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeGoing, checkedNow, overModel, saveParts, showMarks, useModel, workerForTest, type ModelPart } from './model';
 import { useReady } from './ready';
@@ -109,6 +109,13 @@ describe('where a thing stays joined', () => {
     await freeNow();
     expect(tried[0]!.things).toMatchObject([{ name: 'Arms', joined: 'known' }]);
   });
+});
+
+it('says that it is too thin to print where less than one printed line is left, and how much is left above that', () => {
+  const line = splitterDefaults.project.nozzleMm;
+  expect(line).toBe(0.4);
+  for (const mm of [0, 0.11, line - 0.01]) expect(thinWords({ name: 'Left arm', mm })).toBe('Left arm: too thin to print here. Try a smaller gap.');
+  for (const [mm, says] of [[line, '0.4'], [0.62, '0.6']] as const) expect(thinWords({ name: 'Left arm', mm })).toBe(`Left arm: only ${says} mm of the figure is left beside the gap. It may break there.`);
 });
 
 it('nothing is saved while the model with the gap is only looked at, and it is said why', async () => {
