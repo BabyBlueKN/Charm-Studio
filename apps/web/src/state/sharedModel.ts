@@ -5,8 +5,8 @@
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { printingDefaults } from '@charm-studio/defaults';
-import type { Vec3 } from '@charm-studio/core';
-import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
+import type { Mat4, Vec3 } from '@charm-studio/core';
+import { knownSize, solidZones, transformToMatrix, triangles, type FilamentSlot, type MeshNode, type Project, type SceneNode, type Skin } from '@charm-studio/document';
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
@@ -470,6 +470,8 @@ const partsOf = (link: Link | null): ReadonlySet<string> => new Set(link ? [link
 /** What goes along: what one sees of the design, and the parts of the model that are only hidden, which would be missing from it. Holes, and hidden shapes that were never in it, stay where they are. */
 const shownIn = (p: Project, own: ReadonlySet<string>) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => (n.visible || own.has(n.id)) && n.role !== 'hole');
 /** The parts of the design with their colours, as they stand. Exact shapes are worked out for it, as finely as for a file: what is on screen may be from before the last change. */
+/** A part as it is sent, for what has to be found on it. */
+const skinOf = (g: Given): Skin => ({ ...('node' in g ? triangles(g.node) : { positions: g.positions, indices: g.indices }), stands: g.matrix as unknown as Mat4 });
 async function given(p: Project, own: ReadonlySet<string>): Promise<Given[]> {
   const shown = shownIn(p, own), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
   // The kernel makes nothing that is hidden.
@@ -532,7 +534,9 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
     const fromScratch = async (): Promise<void> => {
       const parts = await given(p, own);
       if (!mine()) return;
-      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
+      // Read before the triangles are handed over.
+      const rings = shownIn(p, own).flatMap((n, i) => solidZones(p, n.id, () => skinOf(parts[i]!)));
+      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers), rings));
       if (!mine()) return;
       const opening = await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000);
       if (opening !== null && opening === openingNow() && paint?.on && !(await paintFile(of, inks, inks.map((i) => p.printing.filaments.find((f) => f.id === i.filamentId)), paint).catch(() => false)))

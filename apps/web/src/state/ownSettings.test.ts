@@ -44,7 +44,7 @@ describe('what new parts take over', () => {
     expect(takesOf(p, sent, ['0'])).not.toBeNull();
   });
   it('settings of an opened file, extra shaping, text on a model, and a field nobody decided about never go over', () => {
-    for (const own of [{ filePrint: { object: '1', part: 0, tallMm: 9, aboveMm: 0 } }, { features: [{ kind: 'x' }] }, { texts: { list: [], plain: {} } }, { somethingNew: 1 }]) {
+    for (const own of [{ filePrint: { object: '1', part: 0, tallMm: 9, aboveMm: 0 } }, { features: [{ kind: 'x' }] }, { texts: { list: [], plain: {} } }, { holes: { list: [], plain: {} } }, { somethingNew: 1 }]) {
       const { p, sent } = design(['0', part('a', own as unknown as Partial<MeshNode>)]);
       expect(takesOf(p, sent, ['0'])).toBeNull();
     }
