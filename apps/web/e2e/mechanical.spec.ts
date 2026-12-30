@@ -52,8 +52,8 @@ test('an insert goes in with one click, gets another size, says when the wall is
   // Larger, then beside the edge: too little plastic, and a size that fits is offered.
   await id(page, 'hole-size-M5').click();
   await expect.poll(async () => (await holes(page))[0]!.holeMm).toBe(6.4);
-  await id(page, 'hole-right').fill('15'); await id(page, 'hole-right').press('Enter');
-  await expect(id(page, 'hole-walls')).toContainText('1.8 mm of plastic is left beside the hole. An M5 insert needs 2.6 mm');
+  await id(page, 'hole-right').fill('14.5'); await id(page, 'hole-right').press('Enter');
+  await expect(id(page, 'hole-walls')).toContainText('2 mm of plastic is left beside the hole. An M5 insert needs 2.6 mm');
   await page.screenshot({ path: test.info().outputPath('3-thin.png') });
   await id(page, 'hole-smaller').click();
   await expect(id(page, 'hole-walls')).toHaveCount(0);
@@ -65,7 +65,7 @@ test('an insert goes in with one click, gets another size, says when the wall is
   await expect(id(page, 'hole-walls')).toBeVisible();
 
   // Dragged over the top; done; opened again by a click on it.
-  const from = await seen(page, [15, 0, 20]), to = await seen(page, [-8, 6, 20]);
+  const from = await seen(page, [14.5, 0, 20]), to = await seen(page, [-8, 6, 20]);
   await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.mouse.up();
   await expect.poll(async () => { const [x, y, z] = (await holes(page))[0]!.point; return Math.hypot(x! + 8, y! - 6) < 1 && Math.abs(z! - 20) < 1e-6; }).toBe(true);
   await page.keyboard.press('Escape');
@@ -269,8 +269,8 @@ test('what holds a thread prints solid: said on the Print page, in its file, and
   await page.mouse.click(...await seen(page, [0, 0, 20]));
   await expect.poll(() => holes(page)).toMatchObject([{ type: 'insert', size: 'M3' }]);
   // Nearer to the side than the ring is wide, and still enough for the insert.
-  await id(page, 'hole-right').fill('16.2'); await id(page, 'hole-right').press('Enter');
-  await expect(id(page, 'hole-ring')).toContainText('Beside the hole there is 1.8 mm of plastic');
+  await id(page, 'hole-right').fill('16'); await id(page, 'hole-right').press('Enter');
+  await expect(id(page, 'hole-ring')).toContainText('Beside the hole there is 2 mm of plastic');
   await expect(id(page, 'hole-walls')).toHaveCount(0);
   await id(page, 'hole-middle').click();
   await expect(id(page, 'hole-ring')).toHaveCount(0);

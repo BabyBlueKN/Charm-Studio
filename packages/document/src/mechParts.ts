@@ -3,7 +3,7 @@ import { BOLT_SIZES, boltDefaults as D, THREAD_SIZES, type BoltSize, type Thread
 import type { Vec3 } from '@charm-studio/core';
 import { fittingName, fittingPoints, isFitting, validateFitting, type FittingPart } from './fittings';
 import { gearName, gearPoints, validateGear, type GearPart } from './gears';
-import { threadHolds, threadShape, type ThreadShape } from './thread';
+import { roomFault, roomMost, threadShape, type ThreadShape } from './thread';
 
 export type BoltHead = 'hex' | 'socket' | 'button' | 'flat' | 'thumb' | 'none';
 export type NutShape = 'hex' | 'square' | 'thumb';
@@ -70,7 +70,7 @@ export function nutOf(size: ThreadSize, shape: NutShape, keep: Partial<Pick<NutP
 }
 export const washerOf = (size: BoltSize): WasherPart => { const w = D.washers[size]; return { type: 'washer', size, innerMm: w.inner, outerMm: w.outer, highMm: w.high }; };
 /** The nut a bolt goes into. */
-export const nutFor = (b: BoltPart, shape: NutShape = b.head === 'thumb' ? 'thumb' : 'hex'): NutPart => (b.size ? nutOf(b.size, shape) : { type: 'nut', size: null, shape, wideMm: b.wideMm, pitchMm: b.pitchMm, acrossMm: Math.round(1.6 * b.wideMm * 10) / 10, highMm: Math.round(0.85 * b.wideMm * 10) / 10, roomMm: D.print.nutRoomMm });
+export const nutFor = (b: BoltPart, shape: NutShape = b.head === 'thumb' ? 'thumb' : 'hex'): NutPart => (b.size ? nutOf(b.size, shape) : { type: 'nut', size: null, shape, wideMm: b.wideMm, pitchMm: b.pitchMm, acrossMm: Math.round(1.6 * b.wideMm * 10) / 10, highMm: Math.round(0.85 * b.wideMm * 10) / 10, roomMm: Math.min(D.print.nutRoomMm, roomMost(b.wideMm, b.pitchMm)) });
 
 /** What it is called. */
 export function mechName(p: MechanicalPart): string {
@@ -184,7 +184,8 @@ export function validateMechanical(raw: unknown): string | null {
   if (!num(p.wideMm, L.wideMm)) return say('The thread', L.wideMm);
   if (!num(p.pitchMm, L.pitchMm) || p.pitchMm > p.wideMm / 3) return 'The pitch can be 0.35 to 8 mm, and at most a third of the width.';
   if (!num(p.roomMm, L.roomMm)) return say('The room', L.roomMm);
-  if (!threadHolds(p.wideMm, p.pitchMm, p.type === 'bolt' ? p.roomMm : D.print.boltRoomMm, p.type === 'nut' ? p.roomMm : D.print.nutRoomMm)) return 'With this much room the thread has nothing left to hold on to.';
+  const loose = roomFault(p.wideMm, p.pitchMm, p.roomMm);
+  if (loose) return loose;
   if (p.type === 'nut') {
     if (!(p.shape in NUT_SHAPES)) return 'A mechanical part is invalid.';
     if (!num(p.acrossMm, L.acrossMm) || p.acrossMm < 2 * threadShape(p.wideMm, p.pitchMm, p.roomMm).outer + 1) return 'The nut must be at least 1 mm wider than its thread.';

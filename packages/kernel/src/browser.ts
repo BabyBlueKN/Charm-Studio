@@ -3,6 +3,7 @@ export { KernelClient, type KernelSnapshot, type KernelStatus } from './client';
 export { openStep } from './stepReader';
 export type { StepFile } from './occt/step';
 export * from './types';
+export type { ExactWalls } from './occt/holeWalls';
 export type { CookiePreviewRegions } from './occt/stampNodes';
 export type { DrawnInside, OutlineNote } from './occt/sizing';
 export { solveSize, type FinishedSize } from './sizing';

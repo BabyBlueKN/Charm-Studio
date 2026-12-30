@@ -51,6 +51,18 @@ describe('solid plastic round a hole', () => {
     const upper = solidPart(block(2, 6, 17, 20), zone(2, 6), 15, 2)!;
     expect(heights(upper)[0]).toBeCloseTo(17, 5);
   });
+  it('is not in a lid that lies on the hole, whose own hole a screw only goes through', () => {
+    for (const deep of [6, null]) for (const r of [1.7, 2.3]) expect(solidPart(block(r, 20, 20, 24), zone(2, deep), 15, 2), `${deep} ${r}`).toBeNull();
+    // The upper piece of a part cut only a little under its face has some of the thread.
+    expect(solidPart(block(2, 6, 19.5, 20), zone(2, 6), 15, 2)).not.toBeNull();
+  });
+  it('through one arm of a fork: the other arm is solid where the thread goes on in it, and stays as it is where there is none', () => {
+    const join = (...m: { positions: number[]; indices: number[] }[]) => ({ positions: m.flatMap((q) => q.positions), indices: m.flatMap((q, i) => q.indices.map((v) => v + m.slice(0, i).reduce((n, w) => n + w.positions.length / 3, 0))) });
+    const plate = (low: number, high: number) => ({ positions: [low, high].flatMap((z) => [[-20, -20], [20, -20], [20, 20], [-20, 20]].flatMap(([x, y]) => [x!, y!, z])), indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, ...[0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [i, j, j + 4, i, j + 4, i + 4]; })] });
+    expect(heights(solidPart(join(block(2, 20, 14, 20), block(2, 20, 0, 6)), zone(2, null), 15, 2)!)[0]).toBeCloseTo(0, 1);
+    const arm = heights(solidPart(join(block(2, 20, 14, 20), plate(0, 6)), zone(2, null), 15, 2)!)[0];
+    expect(arm).toBeCloseTo(6 - D.solid.underMm, 5);
+  });
 });
 
 const PLA = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filament = slotFor(PLA, PLA.colours[0]!);

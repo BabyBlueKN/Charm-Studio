@@ -31,9 +31,12 @@ const flatShare = 0.1;
  * - `roomMm`: so far each side of each tooth stands back. Two gears together leave 0.2 mm along the line on which they push, the upper end of
  *   what is published for printed gears (0.1, and 0.15 to 0.2 when they run stiff).
  * - `holeRoomMm`: added to the width of a hole for a shaft, because printed holes come out narrower (Sovol, from the guides of universities).
- * - `fineModule`: below this a 0.4 mm nozzle has trouble (Sovol; it calls 1.5 to 2 the best).
+ * - `fineLines`: teeth smaller than so many nozzle widths have trouble: module 1.5 with a 0.4 mm nozzle (Sovol; it calls 1.5 to 2 the best),
+ *   and the same share of any other nozzle, which is this project's own step.
+ * - `topLines`: the top of a tooth is at least so many nozzle widths, or the slicer leaves it out.
+ * - `ringBottom`: so wide is the bottom between two teeth of a ring at least, in modules.
  */
-const print = { roomMm: 0.05, holeRoomMm: 0.2, fineModule: 1.5 } as const;
+const print = { roomMm: 0.05, holeRoomMm: 0.2, fineLines: 3.75, topLines: 0.9, ringBottom: 0.1 } as const;
 
 export const gearDefaults = {
   module: 2,
@@ -47,8 +50,8 @@ export const gearDefaults = {
   keys,
   flatShare,
   print,
-  /** A gear with fewer teeth than this gets them moved outward, or their feet would be cut thin: 2 / sin² 20°, rounded (KHK, "Addendum modification and undercut"). */
-  whole: 17,
+  /** So many teeth push at a time on average, at the least; at 1 a tooth lets go just as the next takes hold (KHK, "Contact ratio": more than 1, and 1.2 or more is wanted). */
+  overlap: { least: 1.1, good: 1.2 },
   /** A ring needs so many more teeth than the gear in it (KHK, "Internal ring gears": more than 9). */
   ringMore: 10,
   /** A tip is never narrower than this share of the module; the tooth is made lower instead. */

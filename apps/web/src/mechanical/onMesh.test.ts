@@ -120,8 +120,9 @@ describe('holes for hardware in an opened model', () => {
     expect(holePart(engine, plainOf(m), [hole({ type: 'insert' }, { point: [60, 0, 20] })], body).problem).toMatch(/beside the part/);
   });
   it('measures the wall beside a hole and under it, before and after it is cut', () => {
+    // The mouth of an insert is 0.3 mm wider all round than the hole, and there the wall is thinnest.
     const m = box();
-    for (const [x, deep, beside, under] of [[0, 6.7, null, null], [17, 6.7, 1, null], [18.5, 6.7, -0.5, null], [0, 19.5, null, 0.5], [0, 21, null, -1]] as const) {
+    for (const [x, deep, beside, under] of [[0, 6.7, null, null], [17, 6.7, 0.7, null], [18.5, 6.7, -0.8, null], [0, 19.5, null, 0.5], [0, 21, null, -1]] as const) {
       const h = hole({ type: 'insert' }, { point: [x, 0, 20], depthMm: deep }), first = wallsRound(m, wallAsk(h, false));
       if (beside === null) expect(first.besideMm).toBeNull(); else expect(first.besideMm).toBeCloseTo(beside, 1);
       if (under === null) expect(first.underMm).toBeNull(); else expect(first.underMm).toBeCloseTo(under, 1);

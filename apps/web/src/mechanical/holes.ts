@@ -7,12 +7,13 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, newId, vec3, type Vec3 } from '@charm-studio/core';
 import { mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holesOf, isEffectivelyLocked, isMirrored, plainHole, putHoles, rootOf, solidRound, takeHolesOut, threadsTurned, transformToMatrix, validateHole, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holeAsk, holesOf, isEffectivelyLocked, isMirrored, plainHole, putHoles, ringAsk, rootOf, solidRound, takeHolesOut, threadsTurned, transformToMatrix, validateHole, wallWanted, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import type { ExactWalls } from '@charm-studio/kernel/browser';
 import { wallsRound, type HoleWalls } from '@charm-studio/mesh';
 import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
 import { exactHit } from '../state/actions';
-import { docStore, toast, useApp, viewportRef } from '../state/app';
+import { docStore, kernel, toast, useApp, viewportRef } from '../state/app';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
 import { wallAsk } from './onMesh';
 import type { HoleApi } from './onMesh.worker';
@@ -282,9 +283,26 @@ function measure(): void {
   const r = results.get(s.nodeId), mesh = r?.meshKey ? meshes.get(r.meshKey) : undefined;
   if (r?.error) return set({ error: r.error.replace(/^Feature \d+: /, ''), walls: null, ringMm: null });
   if (!mesh) return;
-  const walls = wallsRound(mesh, wallAsk(s.draft, true));
-  const solid = solidRound(s.draft);
-  set({ walls: walls.besideMm === null && walls.underMm === null ? null : walls, ringMm: solid && wallsRound(mesh, { ...wallAsk(s.draft, true), wantMm: (solid.wideMm - solid.holeMm) / 2 }).besideMm, error: null });
+  const solid = solidRound(s.draft), ring = solid && ringAsk(s.draft, (solid.wideMm - solid.holeMm) / 2), say = (walls: HoleWalls, ringMm: number | null): void => set({ walls: walls.besideMm === null && walls.underMm === null ? null : walls, ringMm, error: null });
+  // An opened model is its triangles; every other part is measured on its exact solid, off the screen's thread.
+  if (project.nodes[s.nodeId]?.kind === 'mesh') return say(wallsRound(mesh, wallAsk(s.draft, true)), ring && wallsRound(mesh, { ...ring, cut: true }).besideMm);
+  if (asking) { again = true; return; }
+  asking = true;
+  const { draft, nodeId, holeId } = s;
+  void kernel.holeWalls(project, nodeId, holeId, [holeAsk(draft), ...(ring ? [ring] : [])]).catch(() => null).then((all) => {
+    asking = false;
+    const now = get(), stale = now.draft !== draft || now.nodeId !== nodeId || now.holeId !== holeId || useApp.getState().project !== project;
+    if (again || stale) { again = false; measure(); return; }
+    if (all) say(wallsOf(all[0]!, draft), all[1] ? leastBeside(all[1]) : null);
+  });
+}
+/** One question to the engine at a time; the newest is asked after it. */
+let asking = false, again = false;
+const leastBeside = (w: ExactWalls): number | null => w.besideMm.reduce((a: number | null, b) => (a === null || (b !== null && b < a) ? b : a), null);
+/** Open to the side, its end is open there too: that is said once. What is only just less than asked for is enough. */
+function wallsOf(w: ExactWalls, h: HardwareHole): HoleWalls {
+  const beside = leastBeside(w), told = (v: number | null, want: number): number | null => (v !== null && v < want - 1e-3 ? v : null);
+  return { besideMm: told(beside, wallWanted(h)), underMm: beside !== null && beside <= 0 && w.underMm !== null && w.underMm <= 0 ? null : told(w.underMm, D.print.floorMm) };
 }
 
 // Whatever happens to the design from elsewhere wins: undo, another design, the part or its selection gone.

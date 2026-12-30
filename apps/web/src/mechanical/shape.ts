@@ -50,7 +50,7 @@ export function inHole(h: HardwareHole, p: Vec3): boolean {
 
 /** What to offer when there is too little plastic round a hole: the shorter insert, or the largest smaller size that fits. Null when nothing would help. */
 export function instead(h: HardwareHole, walls: HoleWalls): { words: string; patch: { size?: HoleSize; insertMm?: number } } | null {
-  const widest = (q: HardwareHole): number => (q.type === 'counterbored' || q.type === 'bearing' ? q.topMm : q.holeMm) / 2;
+  const widest = (q: HardwareHole): number => (q.type === 'counterbored' || q.type === 'bearing' ? q.topMm : q.type === 'insert' ? 2 * mouthMm(q) : q.holeMm) / 2;
   const fits = (q: HardwareHole): boolean => (walls.besideMm === null || walls.besideMm + widest(h) - widest(q) >= wallWanted(q) - 1e-3) && (walls.underMm === null || walls.underMm + (h.depthMm ?? seatDeep(h)) - (q.depthMm ?? seatDeep(q)) >= D.print.floorMm - 1e-3);
   if (h.own) return null;
   if (h.type === 'insert' && walls.besideMm === null) for (const l of insertOf(h.size).lengths) if (l < h.insertMm && fits({ ...h, ...chosen(h, { insertMm: l }) })) return { words: `Use the ${l} mm insert`, patch: { insertMm: l } };

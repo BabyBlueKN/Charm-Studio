@@ -6,7 +6,7 @@
 import { vec3, type Vec3 } from '@charm-studio/core';
 import { BEARING_SIZES, boltDefaults, fittingDefaults as F, HARDWARE_SIZES, INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES, type BearingSize, type HardwareSize, type InsertSize } from '@charm-studio/defaults';
 import { faceAxes } from './faceFrame';
-import { threadHolds, threadShape, type ThreadShape } from './thread';
+import { roomFault, threadShape, type ThreadShape } from './thread';
 
 export const HOLE_TYPES = ['insert', 'through', 'countersunk', 'counterbored', 'nut', 'tapped', 'threaded', 'bearing'] as const;
 export type HoleType = (typeof HOLE_TYPES)[number];
@@ -191,7 +191,8 @@ export function validateHole(raw: unknown): string | null {
   if (h.type === 'threaded') {
     const { pitchMm: p, roomMm: q } = h, L = boltDefaults.limits;
     if (!num(p, L.pitchMm[0], L.pitchMm[1]) || p! > h.holeMm / 3) return `The pitch can be ${L.pitchMm[0]} to ${L.pitchMm[1]} mm, and at most a third of the width.`;
-    if (!num(q, L.roomMm[0], L.roomMm[1]) || !threadHolds(h.holeMm, p!, boltDefaults.print.boltRoomMm, q!)) return 'With this much room the thread has nothing left to hold on to.';
+    const loose = num(q, L.roomMm[0], L.roomMm[1]) ? roomFault(h.holeMm, p!, q!) : `The room can be ${L.roomMm[0]} to ${L.roomMm[1]} mm.`;
+    if (loose) return loose;
     if (h.depthMm !== null && h.depthMm < 2 * p!) return 'The hole must be deeper than two turns of the thread.';
   }
   if (!num(h.leadMm, 0, 5) || !num(h.taperDeg, taperDeg[0], taperDeg[1]) || !num(h.atMm, 0, depthMm[1])) return 'A hole is invalid.';

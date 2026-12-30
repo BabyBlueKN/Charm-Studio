@@ -35,5 +35,19 @@ export const threadRing = (t: ThreadShape, steps: number): [number, number][] =>
 export function threadArea({ inner: i, outer: o, crest, flank, root }: ThreadShape): number {
   return Math.PI * (crest * o * o + root * i * i + (2 * flank * (o * o + o * i + i * i)) / 3);
 }
+/**
+ * The most room a bolt or a nut may have, mm: another with as much still holds on to it. So any two that are allowed hold on to each other,
+ * whatever each was given by itself.
+ */
+export function roomMost(wideMm: number, pitchMm: number): number {
+  let lo = 0, hi = pitchMm;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (threadHolds(wideMm, pitchMm, mid, mid)) lo = mid; else hi = mid; }
+  return Math.floor(100 * lo + 1e-6) / 100;
+}
+/** What is wrong with this much room, in words. */
+export function roomFault(wideMm: number, pitchMm: number, roomMm: number): string | null {
+  const most = roomMost(wideMm, pitchMm);
+  return roomMm > most + 1e-9 ? `The room can be at most ${most} mm for a pitch of ${Math.round(100 * pitchMm) / 100} mm. With more, a bolt and a nut no longer hold on to each other.` : null;
+}
 /** Whether a thread has something to hold on to. */
 export const threadHolds = (wideMm: number, pitchMm: number, boltRoom: number, nutRoom: number): boolean => threadShape(wideMm, pitchMm, -boltRoom).outer - threadShape(wideMm, pitchMm, nutRoom).inner > 0.1 * pitchMm;

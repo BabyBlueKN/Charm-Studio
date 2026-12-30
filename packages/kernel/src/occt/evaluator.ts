@@ -3,6 +3,7 @@ import { lockPart } from './duolock';
 import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
 import { boxOf, countFaces, exactBounds } from './bounds';
+import { exactWalls, type ExactWalls } from './holeWalls';
 import { importedDisplay } from './importedDisplay';
 import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
@@ -22,6 +23,7 @@ import {
   type NodeResult,
   type PropertiesQuery,
   type PropertiesResult,
+  type WallsQuery,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
@@ -1094,6 +1096,16 @@ export class Evaluator {
     } finally {
       for (const s of shapes) safeDelete(s.shape);
     }
+  }
+
+  /** How much plastic is left round a hole for hardware, on the exact solid without it; null when the part or the hole is not there. */
+  async holeWalls(q: WallsQuery): Promise<ExactWalls[] | null> {
+    const n = q.nodes[q.id], had = n?.features?.find((f) => f.id === q.holeId);
+    if (!n || had?.kind !== 'hardware') return null;
+    const nodes = { ...q.nodes, [q.id]: { ...n, features: n.features!.filter((f) => f !== had) } as SceneNode }, memo = new Map<NodeId, string | null>(), key = this.geomKey(nodes, q.id, memo);
+    if (!key) return null;
+    const entry = await this.build(nodes, q.id, key, memo, { built: 0, hits: 0 });
+    return entry.shape && !entry.error ? q.asks.map((ask) => exactWalls(entry.shape!, had, ask)) : null;
   }
 
   /**

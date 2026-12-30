@@ -26,10 +26,17 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 
 `holeProfile` and `nutShape` are the one description of the shape, for the kernel, the mesh cutter and the preview. A design is written as schema 32 only when it has a hole.
 
+## Walls round a hole
+
+- `holeAsk` in packages/document says what is measured: each round part of the hole, its end, and what a head, a nut or a bearing rests on. For an insert its mouth counts too, which is 0.3 mm wider all round and where a thin wall bulges first.
+- **Exact parts** are measured in the kernel (`packages/kernel/src/occt/holeWalls.ts`), on the solid without that hole: every face near it is cut down to the room the wall needs, and its exact distance to the hole counts. A face that looks the way the hole opens is no wall; a round top counts from where it is steep. It takes 0.1 to 1 second and runs off the screen's thread; the newest place is asked last.
+- **Opened models** are triangles, so they are measured on those (`wallsRound` in packages/mesh).
+
 ## Threads
 
 - **Shape:** the ISO 68-1 profile. The flanks of bolt and nut each stand back by their room (`boltRoomMm` 0.1, `nutRoomMm` 0.15, square to the flank). `threadShape` in packages/document is the one description.
 - **Which sizes:** M6 to M12. Beside that room an M5 pair would overlap by 0.1 mm only, and M3 and M4 by nothing. For small ones the app says: metal screw and metal insert.
+- **Own room:** a bolt and a nut may each have only so much that two alike still hold on to each other (`roomMost`): 0.16 at M6, 0.205 at M8, 0.245 at M10, 0.285 at M12. So any bolt and any nut the app allows for one thread hold. A thread of one's own stays when another head or nut shape is chosen.
 - **Exact:** the kernel turns one cross-section once per pitch and sews equal turns together (`threadSolid`). Only the end turns are joined to head, tip or mouth. Joining a long thread in one go was slow and sometimes left an open solid.
 - **Threaded hole:** a mouth with a flat step half a pitch deep, then the thread. The step keeps the first layer from closing the thread, and a cone that met the thread was slow to cut.
 - **Mirrored parts:** a thread takes an ordinary bolt or nut whichever way its part is mirrored, by itself or with a group. The kernel makes it the other way round first (`isMirrored`), and an opened model gets its holes cut again in the same undo step (`MeshHoles.left`).
@@ -42,10 +49,13 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 - **For the person:** one button, **Gear**. The panel has the kind (wheel, ring with teeth inside, straight bar), teeth, tooth size (the module), thickness, which way the teeth run, and the hole for the shaft: round, with a flat side, or with a key, and a collar with a screw. **A gear that fits** makes the second one, says how much slower or faster it turns and how far apart the shafts stand, and puts it apart for printing or where the two turn together.
 - **Shape of the teeth:** `gearOutline` in `packages/document/src/gears.ts` is the one description. It is what the rack of ISO 53 leaves when it rolls along the gear: an involute, and at the foot the curve of the rack's rounded corner. The pieces follow both to 0.002 mm at module 2.
 - **In a group or mirrored:** the second gear gets its place from where the first really is, with all groups round it. Beside a mirrored gear it is mirrored too, so slanted teeth still fit.
-- **Few teeth:** under 17 the teeth move outward by (17 - teeth) / 17 modules, so that their feet are not cut thin. The distance of the shafts follows from that. When a design has thin feet, the panel says so and offers the usual number.
+- **Few teeth:** the teeth move outward so far that their feet are not cut thin (`usualShift`): how far follows from the number of teeth, the pressure angle and the slant, 17 teeth at 20 degrees without slant being the limit. The distance of the shafts follows from that. When a design has thin feet, the panel says so and offers the usual number.
 - **Rings** need at least 10 teeth more than the wheel in them, and their teeth end where the feet of the smallest wheel begin to be involutes. A ring for a wheel of under 17 teeth is made for that wheel.
 - **Slanted teeth** keep module and pressure angle square to the tooth, so such a gear is a little wider than a straight one.
-- **Room:** each side of each tooth stands back 0.05 mm (`gears.ts`, `print`), 0.2 mm of play for a pair. **Not proven by a print yet.**
+- **Which pairs are offered** (`gearPair` in `packages/document/src/gearPairs.ts`): only where the shafts have a distance, no tooth runs into another, and at every moment at least 1.1 teeth touch (`overlap` in `gears.ts`), with the room between the teeth counted in. Arrow teeth need the same thickness, because their middles must meet. Where a pair cannot work, the panel says why and offers the nearest number of teeth that does (`gearMatch`).
+- **Limits measured at the real corner:** the wall over the groove for a key counts from the corner of the groove, and a slanted bar is as long as its teeth stick out.
+- **Fine teeth:** the warning follows the nozzle of the printer in the project: a module under 3.75 lines, or tips under 0.9 of a line.
+- **Room:** each side of each tooth
 - **Exact:** the outline goes straight up or is turned on its way (`packages/kernel/src/occt/gears.ts`). Arrow teeth and rings are sewn from their faces: joining them looked at every face of every tooth and took minutes.
 - `tools/gear-fit.test.ts` rolls pairs through a whole tooth where the app puts them.
 - A design is written as schema 34 only when it has a gear.
@@ -72,6 +82,7 @@ A screw or an insert holds in the plastic right around it, so that is printed so
 - **In the file** (`packages/bambu3mf/src/solidRound.ts`) each is a round helper shape of its part with at least six walls and a filling of 100 %. It has no filament, and it ends where the part ends. It comes after all other places with a filling of their own, so it wins. A part that is full anyway gets none.
 - **Through the 3D Splitter:** the places are written into the GLB that goes there (`packages/io/src/solidPlaces.ts`), so they are still known after a reload. A place counts only in the part that still has the hole after a cut.
 - The Print page says it in one line, and time and filament count it in. STL and STEP cannot carry it; the message after saving says so.
+- A part that only lies on the hole, such as a lid with a hole for the screw, gets no ring. A thread that goes through everything has its ring as far as the way is open; a part joined behind it stays as it is.
 - When the wall beside a hole is enough for the insert but narrower than the ring, the panel says that it holds best with more.
 
 Why both walls and filling: `tools/bambu/solid-round-check.ts` slices a block at 15 % with an M3 and an M4 pocket and measures the ring in the G-code (Dec 29, 2026, A1, 0.2 mm layers).

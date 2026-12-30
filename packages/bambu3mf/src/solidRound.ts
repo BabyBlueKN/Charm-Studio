@@ -45,8 +45,11 @@ export function solidPart(mesh: Mesh, z: SolidZone, full: number, walls: number)
   if (!round!.some((l) => l.length)) return null;
   // The bottom of the hole says where it is now. None: this part has only the upper end of a hole that was cut across, or the hole goes through.
   const near = round!.slice(0, 8), end = z.depthMm !== null && axis!.length ? axis!.reduce((a, b) => (Math.abs(b + z.depthMm!) < Math.abs(a + z.depthMm!) ? b : a)) : null, shift = end === null ? 0 : end + z.depthMm!;
-  const all = round!.flat(), lowest = Math.min(...all), highest = Math.max(...all), top = Math.min(highest, shift + hole) + 0.01, low = z.depthMm === null ? lowest - 0.01 : Math.max(lowest, shift - z.depthMm - S.underMm);
+  const all = round!.flat(), lowest = Math.min(...all), highest = Math.max(...all), top = Math.min(highest, shift + hole) + 0.01, stop = z.depthMm === null ? axis!.filter((v) => v < -0.2).at(-1) : undefined, low = z.depthMm === null ? Math.max(lowest - 0.01, stop === undefined ? -Infinity : stop - S.underMm) : Math.max(lowest, shift - z.depthMm - S.underMm);
+  // Nothing under the mouth: a part that lies on the hole, such as a lid, has only the way for the screw.
+  if (lowest > shift - 0.2) return null;
   if (!(top - low > 0.2)) return null;
+  // Through everything goes as far as the way is open: what stands behind it, joined on later, has no thread.
   // Only where the hole itself is in this part, with plastic round it at some depth: after a cut it can be in one of the two parts.
   const within = (list: readonly number[], h: number): boolean => list.filter((v) => v < h).length % 2 === 1, from = z.depthMm === null ? low : Math.max(low, shift - z.depthMm);
   if (![0.1, 0.3, 0.5, 0.7, 0.9].some((s) => { const h = from + s * (top - from); return !within(axis!, h) && near.filter((l) => within(l, h)).length >= 3; })) return null;

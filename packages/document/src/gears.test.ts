@@ -1,7 +1,7 @@
 /** Gears as numbers (W-86): the known sizes come out, small ones get stronger feet, pairs that do not go together say why, and a design keeps them. */
 import { describe, expect, it } from 'vitest';
 import { GEAR_MODULES, SHAFTS } from '@charm-studio/defaults';
-import { commands, createProject, DocumentStore, gearFor, gearMeasures, gearName, gearOf, gearOutline, gearPair, gearUndercut, gearWall, GEAR_HOLES, hubFor, holeFor, mechBox, outlinePoints, parseProject, serializeProject, shiftFor, validateGear, type GearHole, type GearPart, type MechanicalNode } from './index';
+import { commands, createProject, DocumentStore, gearFine, gearFor, gearMeasures, gearName, gearOf, gearOutline, gearPair, gearUndercut, gearWall, GEAR_HOLES, hubFor, holeFor, mechBox, outlinePoints, parseProject, serializeProject, shiftFor, validateGear, type GearHole, type GearPart, type MechanicalNode } from './index';
 
 const at = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], mirror: [false, false, false] as [boolean, boolean, boolean] };
 const apart = (a: GearPart, b: GearPart): number => { const p = gearPair(a, b); if (typeof p === 'string') throw new Error(p); return p.apartMm; };
@@ -25,7 +25,7 @@ describe('the numbers of gears', () => {
   it('teeth of a small gear stand out so far that their feet stay whole; without that it says so', () => {
     for (let z = 8; z <= 40; z++) expect(gearUndercut(gearOf('wheel', { teeth: z, hole: 'none' })), `${z}`).toBe(false);
     expect([10, 12, 14].map((teeth) => gearUndercut(gearOf('wheel', { teeth, shift: 0 })))).toEqual([true, true, true]);
-    expect([shiftFor(8), shiftFor(17), shiftFor(60)]).toEqual([0.529, 0, 0]);
+    expect([shiftFor(8), shiftFor(17), shiftFor(60)]).toEqual([0.532, 0, 0]);
   });
   it('every usual gear can be made, and no line of its outline is longer than a tooth', () => {
     for (const moduleMm of GEAR_MODULES) for (const teeth of [8, 13, 17, 40]) for (const slant of ['straight', 'slanted', 'arrow'] as const) {
@@ -70,5 +70,10 @@ describe('a gear in a design', () => {
     const { size, middle } = mechBox(gearOf('rack', { teeth: 5 }));
     expect(size).toEqual([expect.closeTo(10 * Math.PI, 6), expect.closeTo(2 + 2.5 + 5, 6), 8]);
     expect(middle).toEqual([expect.closeTo(Math.PI, 6), expect.closeTo((2 - 7.5) / 2, 6), 4]);
+  });
+  it('whether teeth are too fine follows the nozzle in the printer', () => {
+    const wheel = (moduleMm: number): GearPart => ({ ...gearOf('wheel'), moduleMm });
+    expect([0.2, 0.4, 0.6].map((nozzle) => gearFine(wheel(1), nozzle))).toEqual([false, true, true]);
+    expect([0.4, 0.6].map((nozzle) => gearFine(wheel(2), nozzle))).toEqual([false, true]);
   });
 });

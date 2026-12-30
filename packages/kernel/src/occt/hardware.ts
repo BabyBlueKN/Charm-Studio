@@ -14,12 +14,12 @@ const OUT_MM = 0.05;
 const SKIN_MM = 0.02;
 export const HOLE_BESIDE = 'This hole is beside the part now. Move it onto the part, or delete it.';
 
-type Frame = ReturnType<typeof holeFrame> & { at: Vec3 };
-const place = (f: Frame, x: number, y: number, z: number): Vec3 => vec3.add(f.at, vec3.add(vec3.scale(f.x, x), vec3.add(vec3.scale(f.y, y), vec3.scale(f.n, z))));
-const within = <T extends { delete(): void }, R>(made: T, use: (t: T) => R): R => { try { return use(made); } finally { made.delete(); } };
+export type Frame = ReturnType<typeof holeFrame> & { at: Vec3 };
+export const place = (f: Frame, x: number, y: number, z: number): Vec3 => vec3.add(f.at, vec3.add(vec3.scale(f.x, x), vec3.add(vec3.scale(f.y, y), vec3.scale(f.n, z))));
+export const within = <T extends { delete(): void }, R>(made: T, use: (t: T) => R): R => { try { return use(made); } finally { made.delete(); } };
 
 /** A solid turned about the axis of the hole, from radius and height. */
-function turned(f: Frame, profile: readonly (readonly [number, number])[]): Shape3D {
+export function turned(f: Frame, profile: readonly (readonly [number, number])[]): Shape3D {
   const edges: Edge[] = profile.map(([r, z], i) => { const [s, y] = profile[(i + 1) % profile.length]!; return makeLine(place(f, r, 0, z), place(f, s, 0, y)); });
   try {
     return within(assembleWire(edges), (wire) => within(makeFace(wire), (face) => revolution(face, f.at, f.n, 360)));
@@ -57,7 +57,7 @@ function along(shape: Shape3D, axis: Vec3): [number, number] {
 }
 
 /** Where the line of the hole goes into the part nearest to its point. A part that was made taller or lower keeps its hole on its face. */
-function onFace(shape: Shape3D, f: Frame, reach: number): Vec3 {
+export function onFace(shape: Shape3D, f: Frame, reach: number): Vec3 {
   return within(makeLine(place(f, 0, 0, reach), place(f, 0, 0, -reach)), (line) => within(joined(shape, line as unknown as Shape3D, 'common', false), (met) => {
     let best: number | null = null;
     for (const e of met.edges) within(e, () => {

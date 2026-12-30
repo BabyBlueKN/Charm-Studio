@@ -47,7 +47,7 @@ describe('the numbers of a hole', () => {
     expect([smaller('M3'), smaller('M2'), smaller('M8', 'threaded'), smaller('M6', 'threaded')]).toEqual(['M2.5', null, 'M6', null]);
     // Each kind only in the sizes it comes in; a kind without M3 begins with its own.
     for (const type of HOLE_TYPES) { expect(HOLE_SIZES[type]).toContain(firstChoice(type).size); for (const size of HOLE_SIZES[type]) expect(validateHole(hole(chosen(firstChoice(type, size), {}))), `${type} ${size}`).toBeNull(); }
-    expect(validateHole(hole({ ...chosen(firstChoice('threaded'), {}), roomMm: 0.6 }))).toMatch(/nothing left to hold/);
+    expect(validateHole(hole({ ...chosen(firstChoice('threaded'), {}), roomMm: 0.6 }))).toMatch(/can be at most/);
     expect(validateHole(hole({ ...chosen(firstChoice('insert'), {}), size: 'M8' }))).toBe('A hole is invalid.');
   });
   it('the slot of a nut from the side is as wide as the nut and lies under the face', () => {

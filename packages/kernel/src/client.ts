@@ -2,10 +2,11 @@ import type { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/
 import type { outlineTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
-import { isPiece, type Project, type CutterSettings, type SceneNode, type StampNode } from '@charm-studio/document';
+import { isPiece, type HoleAsk, type Project, type CutterSettings, type SceneNode, type StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
+import type { ExactWalls } from './occt/holeWalls';
 
 export type KernelStatus = 'loading' | 'ready' | 'busy' | 'error';
 
@@ -386,6 +387,11 @@ export class KernelClient {
   /** Exact volume, area and centre of mass of one or two objects, and the distance between two. */
   properties(project: Project, ids: string[]): Promise<PropertiesResult> {
     return this.call('Measurement', (api) => api.properties({ nodes: project.nodes, rootIds: project.rootIds, ids }), 30000);
+  }
+
+  /** How much plastic is left round a hole for hardware in an exact part. */
+  holeWalls(project: Project, id: string, holeId: string, asks: HoleAsk[]): Promise<ExactWalls[] | null> {
+    return this.call('Looking at the walls', (api) => api.holeWalls({ nodes: project.nodes, id, holeId, asks }), 30000);
   }
 
   /** Whether the straight cut set up in `trial` gives two closed pieces that are the part together. */

@@ -1,6 +1,5 @@
 /** Holes for hardware in an opened model: from the holes of a part to its triangles, in one place for the worker and the tests (docs/design/MECHANICAL.md). */
-import { bakeHoles, holeFrame, holeProfile, holeThread, mouthMm, nutShape, seatDeep, threadMouth, threadRing, wallWanted, type HardwareHole, type Holed, type Ink, type MeshHole, type Plain } from '@charm-studio/document';
-import { mechanicalDefaults as D } from '@charm-studio/defaults';
+import { bakeHoles, holeAsk, holeFrame, holeProfile, holeThread, mouthMm, nutShape, threadMouth, threadRing, type HardwareHole, type Holed, type Ink, type MeshHole, type Plain } from '@charm-studio/document';
 import { cutHoles, type Engine, type HoleTool, type WallAsk } from '@charm-studio/mesh';
 
 /** Points round a thread, and layers to a turn. */
@@ -17,19 +16,8 @@ export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[]
   return { holed: null, problem: cut.problem === 'open' ? NOT_CLOSED : cut.problem === 'beside' ? 'This hole is beside the part. Move it onto the part.' : 'The hole could not be cut at this place. Move it a little.' };
 }
 
-/** What to measure round a hole. `cut`: the mesh has it already. */
-export function wallAsk(h: HardwareHole, cut: boolean): WallAsk {
-  const { x, y, n } = holeFrame(h), mouth = threadMouth(h), r = mouth?.step ?? h.holeMm / 2, t = h.topMm / 2, deep = h.depthMm ?? 0, rings: WallAsk['rings'] = [];
-  // A flat head is widest at the face only; half way down says enough of its slope.
-  const seat = seatDeep(h), head = h.type === 'nut' ? 0 : seat, sunk = h.type === 'countersunk';
-  if (h.type === 'countersunk') rings.push({ r: (t + r) / 2, from: head * 0.49, to: head * 0.51 });
-  if (h.type === 'counterbored' || h.type === 'bearing') rings.push({ r: t, from: h.leadMm, to: head });
-  // A nut from the side is open on that side, and it is held between plastic over and under it; beside it only the screw counts.
-  if (h.type === 'nut' && h.nutFrom === 'face') rings.push({ r: mouthMm(h), from: 0, to: h.topDeepMm });
-  const from = Math.max(head, h.leadMm, mouth?.stepDeep ?? 0, h.type === 'nut' ? seat : 0);
-  rings.push({ r, from, to: h.depthMm === null ? from + Math.max(2, 2 * h.holeMm) : Math.max(deep, from) });
-  return { point: h.point, x, y, n, rings, depthMm: h.depthMm, endMm: r, outMm: h.type === 'nut' ? h.topMm / 2 / Math.cos(h.nut === 'hex' ? Math.PI / 6 : Math.PI / 4) : mouthMm(h), seat: seat ? { deepMm: seat, r: sunk ? r + 0.05 : (r + t) / 2, openMm: (sunk ? seat : h.topDeepMm) / 2 } : null, wantMm: wallWanted(h), floorMm: D.print.floorMm, cut };
-}
+/** What to measure round a hole of an opened model. `cut`: the mesh has it already. */
+export const wallAsk = (h: HardwareHole, cut: boolean): WallAsk => ({ ...holeAsk(h), cut });
 
 /** The hole where its own line goes into the model nearest to its point: a place that was typed lies on the skin then. The same hole when the line meets nothing. */
 export function ontoSurface<H extends HardwareHole>({ positions: p, indices: x }: Pick<Plain, 'positions' | 'indices'>, h: H): H {
