@@ -6,11 +6,13 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
+import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
+import { toast } from '../state/app';
+import { lockedOf } from './lockParts';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
-import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
+import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
 import type { SeamData } from './worker';
 
@@ -21,7 +23,7 @@ export interface ToolPoint { triangle: number; at: Vec3; out: boolean; size?: nu
 /** What a click or a stroke does: `add` takes a part, `brush` paints on it, `out` says what stays behind. */
 export type ToolAct = 'add' | 'brush' | 'out';
 /** `by`: chosen by hand, so it stays when the line changes. */
-export interface ToolJoin { kind: JoinKind; on: 'part' | 'body'; tune: Tune; shape: PlugShape; by: boolean }
+export interface ToolJoin { kind: JoinKind; on: 'part' | 'body'; tune: Tune; /** Of a taper from the line inward. */ shape: EdgeTaperShape; by: boolean }
 /** What is in the way, in words. `at`: where, marked on the model. `fix`: what a button can do about it. */
 export interface ToolProblem { text: string; at?: Vec3[]; fix?: 'flat' | 'draw' | 'both' | 'front' }
 /** `others`: further pieces that came off in the same cut. */
@@ -252,16 +254,31 @@ export function pickNamed(one: PickName): void {
     if (way) viewOfModel.view?.fit([way[0], way[1], Math.max(0, way[2]) + 0.35]);
   }).catch((e: unknown) => { set({ working: null, problem: { text: wordsOf(e) } }); });
 }
+/** Click a part goes on with another part of the model; false when that one is locked. */
+function turnTo(part: string): boolean {
+  if (partIsLocked(part)) return false;
+  clicks.past.length = clicks.future.length = 0;
+  set({ part, points: [], strokes: [], picked: null, hover: null });
+  own(() => useModel.setState({ selected: part }));
+  look(part);
+  return true;
+}
+/** The other parts that something can be chosen on by its name: those that are shown and not locked. A plan has only the one it is made for. */
+export const otherParts = (s: Pick<CutTool, 'part' | 'plan'>, m: Pick<ReturnType<typeof model>, 'now' | 'hidden' | 'locks'>): string[] => (s.plan ? [] : m.now.parts.map((p) => p.key).filter((k) => k !== s.part && !m.hidden.includes(k) && !lockedOf(m.locks, [k]).length));
+/** The names of another part, without a click on it. */
+export function namesOfPart(part: string): void {
+  const s = get();
+  if (s.kind !== 'click' || s.step !== 'choose' || model().busy || !otherParts(s, model()).includes(part)) return;
+  asked++;
+  set({ working: null, problem: null });
+  turnTo(part);
+}
 async function clicked(part: string, out: boolean, touch: () => Promise<{ triangle: number; at: Vec3 | null } | null>, anew = false): Promise<void> {
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
     set({ problem: null });
-    if (partIsLocked(part)) return;
-    clicks.past.length = clicks.future.length = 0;
-    set({ part, points: [], strokes: [], picked: null, hover: null });
-    own(() => useModel.setState({ selected: part }));
-    look(part);
+    if (!turnTo(part)) return;
   }
   if (!get().looked) set({ working: 'Looking the model over…', problem: null });
   const mine = asked, hit = await touch();
@@ -333,7 +350,7 @@ export async function sizeArea(size: number): Promise<void> {
 export const sizeDone = (): void => { const end = (): void => { if (resizing) setTimeout(end, 30); else sized = null; }; end(); };
 
 /** A stroke of the brush on the model; false: not this tool's. */
-export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
+export function toolStroke(part: string, eye: Vec3, ways: Vec3[], /** What Look inside cuts away. */ cut?: CutAway): boolean {
   const s = get();
   if (s.kind !== 'click' || !s.brush) return false;
   if (s.step !== 'choose') return true;
@@ -344,7 +361,7 @@ export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
     if (now.kind !== 'click' || now.step !== 'choose' || model().busy) return;
     if (part !== now.part) return void set({ problem: { text: 'Paint on the part you are working on.' } });
     if (!now.looked) set({ working: 'Looking the model over…', problem: null });
-    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle }) as Promise<Hand | null>);
+    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle, cut }) as Promise<Hand | null>);
     if (get().points !== points || get().strokes !== strokes) return void set({ working: null });
     if (!hand) return void set({ working: null, problem: { text: add ? 'That stroke missed the model.' : 'Nothing would be left of it. Click another part instead.' } });
     await choose({ points, strokes: [...strokes, hand] });
@@ -529,17 +546,28 @@ function placesOn(line: readonly Vec3[], { from, to }: { from: number; to: numbe
   const near = some.map((q) => dots.reduce((a, b) => (Math.hypot(...b.map((v, k) => v - q[k]!)) < Math.hypot(...a.map((v, k) => v - q[k]!)) ? b : a)));
   return [...new Set(near)];
 }
-/** An eye or a claw gets the shape of the cut, an arm a peg where the cut is flat and wide enough, else the shape of the cut. */
+/**
+ * A taper from the seam itself and then a flat face comes first (owner, 2026-12-28: "I highly prefer taper/bulge infill cuts"), on the part that comes off: that
+ * stands on its flat face, and no peg is built on it. Where one straight cut goes through several places, a peg that has room, however small.
+ */
 async function firstJoin(cut: CutLine): Promise<ToolJoin> {
-  const area = get().picked?.areas[0], { heightMm, taperDeg, coverShare, gapMm } = D.loopPlug, base = { on: 'body' as const, tune: {}, shape: { heightMm, taperDeg, coverShare, gapMm }, by: false };
-  const small = get().kind === 'click' && area && (area.kind === 'eye' || area.kind === 'mouth' || area.kind === 'belly' || area.kind === 'claw' || area.kind === 'area');
-  if (!cut.flat || small) return { ...base, kind: 'taper' };
+  const base = { on: 'part' as const, tune: {}, shape: taperShape(), by: false };
+  if (oneLine()) return { ...base, kind: 'taper' };
+  return withRoomFor(cut, { ...base, on: 'body' });
+}
+/** Without a taper: a peg where the cut is flat and wide enough, else the taper of a joint or, for an uneven line, none. */
+async function withRoomFor(cut: CutLine, base: Omit<ToolJoin, 'kind'>): Promise<ToolJoin> {
+  if (!cut.flat) return { ...base, kind: 'none' };
   // A peg that has room on the face, however small; else a taper, and where that has none either, the check says so.
   return { ...base, kind: (await jointFits(cut.on.body, { ...base, kind: 'peg' })) ? 'peg' : 'taper' };
 }
 /** Whether the plug of the line itself is shown and made, or only its face: any other connector is one of the joint. */
-export const ownPlug = (cut: CutLine, join: ToolJoin): boolean => join.kind === 'none' || (join.kind === 'taper' && !cut.flat);
-const plugOf = (part: string, line: Vec3[], way: Vec3 | null, shape: PlugShape | null, on: 'part' | 'body' | null): Promise<PlugShown | CutLineFailed> => askModel((a) => a.cutPlug(part, line, way, shape, on) as Promise<PlugShown | CutLineFailed>);
+export const ownPlug = (_: CutLine, join: ToolJoin): boolean => join.kind === 'none' || edged(join);
+/** The cut goes round one place, and so along one line. */
+const oneLine = (): boolean => { const { kind } = get(), { places, kept } = model(); return kind !== 'straight' || (places ?? []).filter((p) => !kept.includes(p.id)).length === 1; };
+/** A taper that begins at the seam: made with the cut, not a connector on a face of it. */
+const edged = (join: ToolJoin): boolean => join.kind === 'taper' && oneLine();
+const plugOf = (part: string, line: Vec3[], way: Vec3 | null, shape: EdgeTaperShape | null, on: 'part' | 'body' | null): Promise<PlugShown | CutLineFailed> => askModel((a) => (shape ? a.cutTaperShown(part, line, way, shape, on ?? 'part') : a.cutPlug(part, line, way, null, on)) as Promise<PlugShown | CutLineFailed>);
 /**
  * Whether a connector of the joint, a peg, a pin or a taper on a flat face, has room on the face it is shown on. Its sliders show it; where
  * it has none they showed the bare face without a word (a taper on a small claw of a figure), or a peg wider than the part (3 mm on a
@@ -623,37 +651,27 @@ async function preview(mine = ++asked): Promise<void> {
     if (!(await jointOr(cut, join, mine))) return;
     return void (set({ plug: null, smaller: false, working: null, problem: null }), tryLater(mine));
   }
-  let { shape, on } = join, smaller = false, r = await plugOf(part, line, way, join.kind === 'none' ? null : shape, join.by || join.kind === 'none' ? on : null);
+  const { shape } = join, r = await plugOf(part, line, way, join.kind === 'none' ? null : shape, join.on);
   if (mine !== asked) return;
-  if (!r.ok && r.why.fits) {
-    shape = { ...shape, ...r.why.fits };
-    smaller = true;
-    r = await plugOf(part, line, way, shape, join.by ? on : null);
-    if (mine !== asked) return;
-  }
-  if (!r.ok && !join.by) {
-    // Nothing fits by itself: two faces, and it says so.
-    set({ join: { ...join, kind: 'none' } });
-    return preview(mine);
-  }
   if (!r.ok) return void (hidePreview(false), set({ plug: null, smaller: false, working: null, problem: { text: r.why.message } }));
-  on = r.on ?? on;
-  set({ plug: r, smaller, join: { ...join, shape, on }, working: null, problem: null });
+  set({ plug: r, smaller: false, working: null, problem: null });
   showPlug(part, r);
   tryLater(mine);
 }
 /**
- * What Cut would ask for, as the tool stands. A straight cut has none: it is a cut of the splitter itself, which says what it goes through
- * before it cuts.
+ * What Cut would ask for, as the tool stands. A straight cut without a taper has none: it is a cut of the splitter itself, which says what it goes
+ * through before it cuts.
  */
-function stepNow(): OutlineStep | LoopStep | null {
+function stepNow(): OutlineStep | LoopStep | TaperStep | null {
   const { part, line, way, cut, join, kind } = get();
-  if (!part || !line || !cut || !join || kind === 'straight') return null;
+  if (!part || !line || !cut || !join) return null;
+  if (edged(join)) return { part, taper: { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, on: join.on, shape: join.shape, sizes: taperSizes() } };
+  if (kind === 'straight') return null;
   const plug = ownPlug(cut, join);
-  return plug || cut.flat ? { part, outline: { line, ...(way && { way }), shape: plug && join.kind === 'taper' ? join.shape : null, on: join.on, sizes: outlineSizes() } } : loopStep(part, { loop: line, way: cut.way });
+  return plug || cut.flat ? { part, outline: { line, ...(way && { way }), shape: null, on: join.on, sizes: outlineSizes() } } : loopStep(part, { loop: line, way: cut.way });
 }
 const tryCut = (part: string, ask: CutAsked): Promise<CutTried> => askModel((a) => a.cutTry(part, ask) as Promise<CutTried>);
-const askOf = (step: OutlineStep | LoopStep): CutAsked => ('outline' in step ? { outline: step.outline } : { loop: step.loop.points, way: step.loop.way });
+const askOf = (step: OutlineStep | LoopStep | TaperStep): CutAsked => ('taper' in step ? { taper: step.taper, ...(!get().join?.by && { either: true as const }) } : 'outline' in step ? { outline: step.outline } : { loop: step.loop.points, way: step.loop.way });
 /** How long the cut that is shown stays as it is before it is tried: a slider that is still moved does not start one. */
 const TRY_AFTER_MS = 700;
 let trying: ReturnType<typeof setTimeout> | null = null;
@@ -671,15 +689,43 @@ function tryLater(mine: number): void {
   trying = setTimeout(() => {
     trying = null;
     const step = stepNow(), { line } = get();
-    if (mine !== asked || !step || !('outline' in step) || !line || get().step !== 'check' || get().working || get().problem) return;
+    if (mine !== asked || !step || 'loop' in step || !line || get().step !== 'check' || get().working || get().problem) return;
     void tryCut(step.part, askOf(step)).then(async (r) => {
       if (mine !== asked || get().step !== 'check' || get().working) return;
-      if (r.ok) return void ((went = line), set({ tried: true }));
+      if (r.ok) {
+        went = line;
+        const { plug, join } = get();
+        // As it is made now, not about any more; on the other side, where only that has room.
+        if (r.taper && plug && join) {
+          const shown = { ...plug, plug: r.taper.face, on: r.taper.on, plugMm: r.taper.deepMm };
+          set({ plug: shown, smaller: r.taper.deepMm < join.shape.deepMm - 1e-6, join: { ...join, on: r.taper.on } });
+          showPlug(step.part, shown);
+        }
+        return void set({ tried: true });
+      }
+      if ('taper' in step) return noTaper(line, r, mine);
       if (!r.thin && (await alongEdge(line, mine))) return;
       hidePreview(false);
       set({ plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
     }, () => undefined);
   }, TRY_AFTER_MS);
+}
+/**
+ * A taper that cannot be made along this line. Chosen by hand it says so and waits. Else, round an uneven line, the cut goes along the whole edge of what
+ * is inside it, which has a taper and a flat face of its own where the part comes straight off; and else another connector takes its place.
+ */
+async function noTaper(line: Vec3[], r: Extract<CutTried, { ok: false }>, mine: number): Promise<void> {
+  const { join, cut } = get();
+  if (!join || !cut) return;
+  if (!r.thin && !join.by) {
+    if (!cut.flat && (await alongEdge(line, mine))) return;
+    const next = await withRoomFor(cut, { ...join, on: 'body' }), other = edged(next) ? { ...next, kind: 'none' as const } : next;
+    if (mine !== asked) return;
+    set({ join: other, working: null });
+    return preview(mine);
+  }
+  hidePreview(false);
+  set({ working: null, plug: null, smaller: false, problem: r.thin ? refused(line, r.message, r.stretch) : { text: 'A taper has no room here. Make it less deep, put it on the other side, or choose another connector.' } });
 }
 function showPlug(part: string, r: PlugShown): void {
   const shape = (kind: 'face' | 'plug' | 'hole', { positions, indices }: { positions: Float32Array; indices: Uint32Array }) => ({ kind, parts: [part], positions, indices });
@@ -710,8 +756,8 @@ function putJoin(join: ToolJoin): void {
   void preview().catch((e: unknown) => { if (toolOpen()) set({ working: null, problem: { text: wordsOf(e) } }); });
 }
 /** The plug as a slider of it stands, before it is let go. */
-let sliding: PlugShape | null = null, slides = false;
-export async function slidePlug(change: Partial<PlugShape>): Promise<void> {
+let sliding: EdgeTaperShape | null = null, slides = false;
+export async function slidePlug(change: Partial<EdgeTaperShape>): Promise<void> {
   const { part, line, way, join } = get();
   if (!part || !line || !join) return;
   sliding = { ...join.shape, ...change };
@@ -719,7 +765,7 @@ export async function slidePlug(change: Partial<PlugShape>): Promise<void> {
   slides = true;
   try {
     while (sliding) {
-      const shape: PlugShape = sliding, mine = asked;
+      const shape: EdgeTaperShape = sliding, mine = asked;
       sliding = null;
       const r = await plugOf(part, line, way, shape, join.on);
       if (mine !== asked) return;
@@ -750,8 +796,8 @@ async function cutNow(): Promise<void> {
   const s = get(), { part, line, cut, join, kind, picked } = s, m = model();
   if (s.area) return cutArea(s, s.area);
   if (!part || !line || !cut || !join) return;
-  const round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots }, plug = ownPlug(cut, join), chosen = (m.places ?? []).filter((p) => !m.kept.includes(p.id));
-  const toolStep = kind === 'straight' ? null : stepNow();
+  const round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots }, chosen = (m.places ?? []).filter((p) => !m.kept.includes(p.id));
+  const toolStep = stepNow();
   const step: CutStep = toolStep ?? { part, plane: m.plane!, at: chosen.length === m.places!.length ? null : chosen.map(({ centre, areaMm2, reachMm }) => ({ centre, areaMm2, reachMm })) };
   noTry();
   // What is still being worked out for the check comes too late now.
@@ -760,7 +806,7 @@ async function cutNow(): Promise<void> {
   const request = { since: performance.now(), ...(toolStep && !s.tried && { check: askOf(toolStep) }) };
   ours++;
   try {
-    const r = await cutWith(step, m.places?.length ?? 0, plug && join.kind === 'taper' ? null : (piece, body) => { const on = join.on === 'body' ? body : piece; return { ...choiceFor(join.kind, on, join.tune), ...(join.kind === 'peg' && { on }) }; }, request);
+    const r = await cutWith(step, m.places?.length ?? 0, edged(join) ? null : (piece, body) => { const on = join.on === 'body' ? body : piece; return { ...choiceFor(join.kind, on, join.tune), ...(join.kind === 'peg' && { on }) }; }, request);
     if (!toolOpen()) return;
     if (!r) return backTo(round, model().problem ?? 'The cut could not be made. Move the line a little.');
     if ('places' in r) return backTo(round, `Looked at closely, the cut goes through ${r.places.length} places. Move it a little. Nothing was cut.`);
@@ -776,6 +822,13 @@ async function cutNow(): Promise<void> {
     if (!(e instanceof RefusedCut)) throw e;
     if (mine !== asked || !toolOpen()) return;
     const r = e.why;
+    if (toolStep && 'taper' in toolStep) {
+      await noTaper(line, r, mine);
+      // Cut was pressed before the taper was tried: another connector stands there now, and nothing was cut. Not without a word.
+      const now = get(), kind = now.join?.kind;
+      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A taper has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
+      return;
+    }
     if (!r.thin && (await alongEdge(line, mine))) return;
     hidePreview(false);
     set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });

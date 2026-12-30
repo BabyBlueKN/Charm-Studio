@@ -56,6 +56,10 @@ export interface Run {
   stopAt?: string | null;
   /** A computer has to go that is not known to be gone: the app goes on trying. */
   mustEnd?: boolean;
+  /** It was stopped while it waited for a computer: one that is connected for it later is removed at once. */
+  unwanted?: boolean;
+  /** The number of the request that the owner may say yes to, while `needs` is a computer. It counts once. */
+  approval?: string | null;
   /** The person has named an amount that no computer was told yet. Only that may move its limit later. */
   named?: boolean;
   /** The service has to have a computer started first; what to ask for. `other`: one is on for another run, and only one is rented at a time. */
@@ -91,7 +95,7 @@ export interface Work {
   readonly limitUsd: number;
   picture(side: Side): Promise<{ data: Uint8Array; type: string } | null>;
   /** Changes what is known of the run, and stores it. */
-  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'computerId' | 'heardAt' | 'connected' | 'pricePerHour' | 'stopAt' | 'named' | 'needs' | 'earlier' | 'costs'>>): Promise<void>;
+  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'computerId' | 'heardAt' | 'connected' | 'pricePerHour' | 'stopAt' | 'named' | 'needs' | 'approval' | 'earlier' | 'costs'>>): Promise<void>;
   say(note: string): void;
   /** Ends at once when the run is stopped. */
   pause(seconds: number): Promise<void>;

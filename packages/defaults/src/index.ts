@@ -74,6 +74,13 @@ const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [
 const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
 
 export const splitterDefaults = {
+  /**
+   * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
+   * purpose for `runMm` in one stretch, a little under the 0.5 mm that is a fault, so that one is not missed; or, in short stretches all along it,
+   * where less than 95 % of it lies within `spreadMm` (the seams of good parts of a made-up doll: 0.49 at most). A patch of the wrong part: from `patchMm2` that
+   * shows, wider than `widthMm`. A loose piece: up to `looseMm3`; one under `leastLooseMm3`, a millimetre of the finest line (0.2 nozzle, 0.1 high), does not print.
+   */
+  cutCheck: { seamMm: 0.4, runMm: 3, spreadMm: 0.7, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1, leastLooseMm3: 0.02 },
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,
@@ -488,6 +495,14 @@ export const splitterDefaults = {
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
   /**
+   * A joint that tapers in from the seam itself and then is flat (packages/mesh/src/edgeTaper.ts; W-75; owner, 2026-12-28), along a drawn line and
+   * for a straight cut; the rest of its numbers are those of `curveCut`. `deepMm`: the flat face behind the lowest place of the line;
+   * `leanDeg`: the wall from upright, 45 prints without support; `mostIn`: never further in than this share of the way to the middle, so
+   * that most of the cut is flat; the room is on the taper and the flat faces lie nearly on each other, as with `jointRoom.flatBack`.
+   * `less`: shares of the depth tried where it has no room. `range`: the ends of its sliders. NOT TESTED in print.
+   */
+  taperCut: { deepMm: 2, leanDeg: 45, gapMm: 0.2, flatGapMm: 0.1, mostIn: 0.35, leastFloorMm2: 2, leastDeepMm: 0.8, less: [1, 0.75, 0.5] as readonly number[], range: { deepMm: [0.8, 15] as const, leanDeg: [5, 60] as const, gapMm: [0.05, 0.5] as const } },
+  /**
    * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
    * The plug: `heightMm` out of the face where it is lowest, its wall leaning in by `taperDeg`, over `coverShare` of the cut face; its
    * corners rounded with `roundMm` at least, never narrower than `leastMm`; an outline whose radius changes by less than `turnMm`
@@ -766,7 +781,12 @@ export const splitterDefaults = {
   carriedMm: 0.6,
   /**
    * Get your model ready (packages/mesh/src/ready.ts, mend.ts and loose.ts; CX-62). `mend.gapMm`: open edges this near to each other
-   * were one. `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
+   * were one; where they are of two surfaces that are not connected, `shells` leaves it to the user. `thin`: a triangle in a filled hole lower than `underMm` and more
+   * than `times` as long is a splinter, and goes into the triangle beside it where nothing turns over by that: 0.01 mm is what a model may be
+   * off by when it is saved, and half of `gapMm`. One lower than `leastMm` that has to stay is told: 0.002 mm
+   * is far more than numbers are rounded by and far less than a printer shows. Slits up to `gapMm` are closed by dividing the triangle beside
+   * them.
+   * `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
    * up to `hollowShare` of its body a leftover. `through` (through.ts): skin turned inside out up to `curlMm` long or `curlThickMm` thick is a
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
@@ -778,7 +798,7 @@ export const splitterDefaults = {
    * `mostMm`: never further than this, however rough it is, so that no real detail goes.
    */
   even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
-  ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
+  ready: { mend: { gapMm: 0.02, shells: 'ask', thin: { underMm: 0.01, times: 20, leastMm: 0.002 } }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
    * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
@@ -917,10 +937,19 @@ export const splitterDefaults = {
   /**
    * Make lighter (CX-45d): fewer triangles for the whole model before it is cut. The surface and the edges of colours may move by `moveMm`
    * at most; that this does not show in a print is an estimate, NOT TESTED in print. Colours nearer than `colour` count as one, so
-   * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed.
+   * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed. A crest or
+   * groove lower than `moveMm` could go without the surface moving too far: where its edge turns by more than `crests.deg` in a line of
+   * `crests.longMm` or more it stays in place. What is shorter is the roughness of the skin: at 100 mm tall, a figure of 740,000 triangles has so
+   * many short ones that half of it would have stayed as it is.
    */
-  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
+  lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95, crests: { deg: 30, longMm: 1 } },
   /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  /**
+   * Move a part (packages/mesh/src/softMove.ts): the brush that chooses it is `wideMm` wide to begin with; the edge is as soft as `softMm`, or `softShare`
+   * of how far the furthest point is from it when that is less; it goes `rangeMm` at most each way. `gripMm`: the ring round the pointer while it is
+   * dragged. NOT TESTED in print.
+   */
+  shift: { wideMm: 8, wideRangeMm: [1, 40] as const, wideStepMm: 0.5, strokeMost: 200, softMm: 12, softShare: 0.6, softRangeMm: [1, 60] as const, softStepMm: 0.5, rangeMm: 20, stepMm: 0.1, gripMm: 2, undoMost: 50 },
   free: {
     gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
     /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
@@ -1780,8 +1809,11 @@ export const printEstimateDefaults = {
  * whole time, as both sides of it are estimates; `slicedShare` where one side is the figure of the slicer. It never takes more than `moreGrams` more.
  * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
  * most `tallTimes` as high as that is wide (its root), and marks at most `marksMm2` more of the skin that shows. NOT TESTED in print.
+ * `aways`: how many colors are tried on a plate of their own, those on the fewest parts first. `most`: one part is named when so much of the time for all changes is for it.
+ * `sameMm3`: that much more support counts as the same. `named`: so many parts are listed with their changes, the others are counted.
+ * `band`: a height is named when `bandShare` of that time lies in `bandOfHeight` of it, in a part of at least `leastMm`. Choices of words, not measured.
  */
-export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, contactMm2: 60, tallTimes: 5, marksMm2: 10 } as const;
+export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, shown: 2, contactMm2: 60, tallTimes: 5, marksMm2: 10, sameMm3: 0.5, aways: 3, named: 6, most: 0.6, band: { bandShare: 0.7, bandOfHeight: 0.4, leastMm: 8 } } as const;
 
 /**
  * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
@@ -1809,6 +1841,8 @@ export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10,
  * "High Quality" profiles of Bambu Studio for 0.2 and 0.4 mm. No value away from a profile was tested in print.
  */
 export const ownPrintDefaults = {
+  /** An automatic brim comes where a part is long and tall enough to curl up, or tall for what it stands on. Below both of these there is surely none: longest line across its foot times height (at most `tallMm` counts), mm², and height over the short side. Well below where Bambu Studio begins. */
+  noAutoBrim: { curlMm2: 900, tallMm: 30, highShare: 0.5 },
   walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
@@ -1876,6 +1910,30 @@ export const standDefaults = {
 export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
 
 /**
+ * "Position for me" (apps/web/src/export/position.ts). CAREFUL GUESSES, NOT PROVEN BY A PRINT, but for `safeDefaults`, which it judges by:
+ * - `airMm`: a piece that begins in the air and grows by itself for so long needs something under it. One of the hairs that failed had pieces of 1.6 and 1.8 mm; ends shorter than a millimetre are a few lines that sag.
+ * - `hangDeg`, `hangMm2`: a joined piece of skin so near to flat and so large needs something under it too: about 8 mm to a side, as bridges of 5 to 10 mm are said to need no care. Of 30 parts as they
+ *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
+ * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
+ * - `slimTimes`: any part so many times as high as its foot is wide gets a joined foot. Of 30 parts that were printed those that came out without help were at most 4.5 times as high, and the three that failed 6.7 to 36 times.
+ * - `knockTimes`: a foot has to hold against a knock so many times as hard as `standDefaults` takes. A guess on the careful side: with 1, 36 mm on 18 mm2 would do.
+ * - `roughMm2`: with more seen skin than this over nothing, a thumbnail, it is said that it comes out rough there, though it prints.
+ * - `roughTimes`: a side that costs so many times as much, nearly all of it seen skin, is much rougher. Two long hairs that came out well upright, on support, would cost 1.7 and 2.1 times as much lying on
+ *   their back; the hairs that failed cost 0.9 to 1.2 times as much on the sides found for them, or stand by themselves there.
+ * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
+ * - `footMm3`: a joined foot is cut off again by hand and may leave a mark, so it counts as much as 60 mm2 of seen skin that is touched.
+ * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
+ *   are looked at on the part itself.
+ */
+export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+
+/**
+ * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
+ * a rounded end. Chosen for speed, NOT TO FIT the prints that failed: measured finer, the two slimmest legs of that plate change places. NOT PROVEN BY A PRINT.
+ */
+export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastMm: 1, /** So many parts are named; the others are folded away. */ named: 2 } as const;
+
+/**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
  * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
  * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
@@ -1910,6 +1968,8 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  */
 export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
+/** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
+export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
 export const arrangeDefaults = { heightsMm: [12, 30], smallMm: secondNozzleDefaults.smallPartMm } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
@@ -1939,6 +1999,16 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * Lead choices; how the ends look has not been seen on a print.
  */
 export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/**
+ * Layers chosen by themselves for each part (`follow_layers` 2): the seen steps about as low as with even 0.08 mm layers, in fewer layers where walls are steep or nothing shows. `stepMm` is so low, and
+ * `share` so small, that on six real parts hardly more of the seen skin had steps over 0.08 mm than with those (worked out, 2026-12-29). How it looks has not been seen on a print.
+ */
+export const shapeLayerAuto = { ...shapeLayerDefaults, stepMm: 0.06, share: 0.03, leastNz: 0.2 } as const;
+/**
+ * Edges that must fit and lie on the plate (`free_edge`, packages/bambu3mf/src/firstLayer.ts). They are set back by the sizes of the Splitter (`splitterDefaults.jointRoom.firstLayer`). A first layer comes out
+ * up to about `wideMm` wider than drawn: from what others have measured, not from prints of ours.
+ */
+export const fitEdgeDefaults = { atMm: 0.1, aboveMm: 0.8, wideMm: 0.2, leastMm: 3, lineMm: 0.42, cellMm: 0.1, steps: 4 } as const;
 /** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
 export const layerEndDefaults = { justAboveMm: 0.001 } as const;
 /** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
@@ -2186,6 +2256,63 @@ export const magnetDefaults = {
 } as const;
 
 /**
+ * The eye of a split figure as a ball that is pressed in from the front, and the rounded edge of an eye socket (packages/mesh/src/ballEye.ts;
+ * owner, 2026-12-26: a rounded edge of about 0.5 mm, and round eyes that pop into their sockets and can be turned). Flat eyes stay what
+ * a split makes; these are chosen eye by eye.
+ *
+ * NOT TESTED: nothing has been printed with these numbers. How firmly a ball holds has to be found with the test plate (`eyeTestPiece`).
+ */
+export const eyeDefaults = {
+  /** How round the edge of a socket is (owner, 2026-12-26: "probably around 0.5 mm"). */
+  rimMm: 0.5,
+  /** Under 6 mm a lip that PLA can take without a crack holds by less than 0.05 mm, and the socket has no room for a lip and enough head over it. */
+  ballsMm: [6, 20],
+  /** Of the circle round it. A square eye fills 0.64 of it, an oval of 5 by 4 fills 0.8; a round one, cut along a painted line, fills about 0.85 on a coarse model and more than 0.9 on a fine one. */
+  roundShare: 0.82,
+  /**
+   * How much narrower than the ball its lip is, on each side, in shares of the ball's radius: loose, middle, tight. The lip is a closed ring,
+   * which stretches by about as much, and PLA allows about 2 % (`mostStretch`), so the tightest stays right under that at every size.
+   */
+  gripShares: [0.01, 0.015, 0.0195],
+  mostStretch: 0.02,
+  /** Round the ball behind its lip, as `ballDefaults` has it for PLA; round it in the well in front of the lip; round the back of a fixed one, as round a peg; and under that. */
+  roomMm: 0.05,
+  wellMm: 0.1,
+  postMm: 0.12,
+  endMm: 0.3,
+  /** The lip is two lines of a 0.4 mm nozzle, and one line is free behind it, so that a slicer keeps the two apart. */
+  lipMm: 0.9,
+  freeMm: 0.42,
+  landMm: 0.1,
+  leadMm: 0.4,
+  leadShare: 0.1,
+  lipDeep: 0.3,
+  /** Two lines beside the socket, and four layers or more behind it. */
+  wallMm: 0.84,
+  behindMm: 1,
+  /** Three layers of 0.2 mm, also at the inner end, where the edge above is rounded off. */
+  coverMm: 0.6,
+  outShare: 0.45,
+  /** Less than the round of the edge, so that a small ball still looks out of its socket. */
+  sunkMm: 0.4,
+  backShare: 0.5,
+  backMm: 1.5,
+  flatShare: 0.6,
+  /** Its flat back is met at 45 degrees, so that it prints on it without support. */
+  roundDeg: 135,
+  /** As the hand-made eyes of 2026-12-26 had it: narrower than 1.1 mm is a lash. */
+  lashMm: 0.55,
+  touchMm: 0.25,
+  easyMm: 0.1,
+  insetMm: 0.3,
+  fineMm: 0.12,
+  /** "Same for the other eye": it is at least so much as large as the first one, and no more than that much larger. */
+  alikeShare: 0.6,
+  /** The size of ball the test plate starts from, mm. */
+  testBallMm: 8,
+} as const;
+
+/**
  * Ball joints between two parts of a split figure, so that an arm or a head can be turned and posed (CX-46). A ball on a short neck
  * snaps into a socket in the thicker part: a cup with slots that stands free in a pit, so that its lips can bend out when the ball goes
  * in. NOT TESTED: nothing has been printed with these numbers. Every one of them is a starting value; the room between ball and socket
@@ -2389,6 +2516,40 @@ export const smallGapDefaults = {
   /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
   mostRim: 800,
   mostPatch: 100000,
+} as const;
+
+/**
+ * A gap opened by a thin slit along the contact (packages/mesh/src/slit.ts), where the thing cannot be lifted off: nothing that is seen moves. How the
+ * contact is found and spanned is as for `smallGapDefaults`.
+ */
+export const slitDefaults = {
+  /** The room is made this much wider than the gap, so that rounding does not make it narrower, mm. NOT TESTED in print. */
+  marginMm: 0.04,
+  /** The thing gives this much of its own hidden side; the rest comes off what it lies on, so that a thin arm stays as thick as it was, mm. NOT TESTED in print. */
+  giveMm: 0.05,
+  /** The room keeps this far from the skin of the thing that is seen, mm; up to `rampMm` from the crease it goes just under it, so that no film stays there, and over as much again it comes out. */
+  clearMm: 0.05,
+  rampMm: 0.3,
+  /** Beside the crease the gap is kept this far, mm: beyond that the two run side by side, and stay as they were. NOT TESTED in print. */
+  reachMm: 6,
+  /** Towards where the two stay joined the gap runs out over this length, mm. NOT TESTED in print. */
+  joinMm: 1.2,
+  /** It ends bluntly at this share of its width: any thinner the two sides would touch. NOT TESTED in print. */
+  bluntShare: 0.4,
+  /** The room is worked out in steps this long, mm, or longer ones where that would be more than `mostCells` cells. */
+  stepMm: 0.2,
+  mostCells: 8e6,
+  /** Dust that comes loose goes; a loose piece larger than this means that the thing came off, mm³. */
+  crumbMm3: 0.5,
+  /** New skin takes its colour from this far beside the crease, mm. */
+  colourMm: 0.6,
+  /** Up to this far from the crease what is left goes with the side of the gap it is on, whatever its colour, mm. */
+  strayMm: 1.5,
+  /** Right at the crease and on its sheet the skin is judged by all of it within this far, as its small triangles are ragged there, mm. */
+  evenMm: 0.4,
+  /** Material behind the new skin is measured up to this depth, mm, and only this far from the crease, where it runs out by itself, mm. */
+  lookMm: 5,
+  brinkMm: 1,
 } as const;
 
 /** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */

@@ -1,0 +1,12 @@
+.inside-panel {
+  position: absolute; z-index: 6; top: 12px; left: 50%; transform: translateX(-50%);
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  padding: 10px; border-radius: 12px; box-shadow: 0 3px 14px #0002;
+  display: grid; gap: 6px; font-size: 13px; width: max-content;
+}
+.inside-panel > div { display: flex; align-items: center; gap: 5px; }
+.inside-panel strong { margin-right: auto; }
+.inside-panel button { min-height: 32px; white-space: nowrap; }
+.inside-panel input { flex: 1; height: 32px; accent-color: var(--accent); }
+.inside-panel output { min-width: 9ch; text-align: right; font-variant-numeric: tabular-nums; }
+.inside-panel .segmented button { flex: 1 0 auto; min-width: max-content; }

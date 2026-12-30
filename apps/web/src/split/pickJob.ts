@@ -1,6 +1,6 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3, areaAt, brushed, giveTo, handOf, ownersOf, settleStroke, sizesAt, takeFrom, TriTree, withHand, type AreaSizes, type Hand, type Picked, straySpotsHome } from '@charm-studio/mesh';
+import { type CutAway, choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3, areaAt, brushed, giveTo, handOf, ownersOf, settleStroke, sizesAt, takeFrom, TriTree, withHand, type AreaSizes, type Hand, type Picked, straySpotsHome } from '@charm-studio/mesh';
 import { frontFromEyes, nameParts } from './figure';
 import type { Box } from './partSize';
 import { maskOf } from './planShape';
@@ -15,7 +15,7 @@ export interface PickClick { triangle: number; out: boolean; size?: number }
 /** What the area is made of: clicks, and what each stroke of the brush did (`stroke`). */
 export interface PickAsk { points: readonly PickClick[]; strokes: readonly Hand[] }
 /** A stroke of the brush as it was drawn. `settle`: its edge goes to the groove or the colour line beside it. */
-export interface PickStroke { eye: Vec3; ways: Vec3[]; radiusMm: number; add: boolean; settle: boolean }
+export interface PickStroke { eye: Vec3; ways: Vec3[]; radiusMm: number; add: boolean; settle: boolean; /** What Look inside cuts away: it goes through that. */ cut?: CutAway | undefined }
 /** What was chosen, without its triangles. `loops`: how many closed edges it has; a cut goes along the longest. */
 export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3; /** A place on its skin, about in the middle: which piece it became. */ at: Vec3 }
 export interface PickShown {
@@ -65,9 +65,10 @@ export class PickJob {
       const had = (n: string): boolean => list.some((q) => q.name === n) || (n !== g.name && this.model.things.some((o) => o.name === n));
       let name = g.name;
       for (let k = 2; had(name); k++) name = `${g.name} ${k}`;
-      // One that a click on takes this very thing.
-      const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
-      if (own !== undefined) list.push({ name, triangle: own });
+      // One that a click on takes this very thing: of its skin, never of the flat face that a cut left in it, which lies first in a part. What
+      // cannot be taken off, a loose piece, has no name to choose.
+      const at = this.model.things.indexOf(g), own = g.triangles.find((t) => this.mesh.source?.[t] !== -1 && thingAt(this.model, t) === at);
+      if (own !== undefined && !pickPart(this.model, { add: [own] }).reason) list.push({ name, triangle: own });
     });
     return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }
@@ -118,8 +119,8 @@ export class PickJob {
     };
   }
   /** What a stroke of the brush over what is chosen does to it, for `pick`; null when it met nothing, or nothing would be left. */
-  stroke(ask: PickAsk, { eye, ways, radiusMm, add, settle }: PickStroke): Hand | null {
-    const { mesh, near } = this, tree = this.model.inner?.tree, under = tree && brushed(mesh, near, (this.tree ??= new TriTree(mesh.positions, mesh.indices)), eye, ways, radiusMm);
+  stroke(ask: PickAsk, { eye, ways, radiusMm, add, settle, cut }: PickStroke): Hand | null {
+    const { mesh, near } = this, tree = this.model.inner?.tree, under = tree && brushed(mesh, near, (this.tree ??= new TriTree(mesh.positions, mesh.indices)), eye, ways, radiusMm, undefined, cut);
     if (!tree || !under) return null;
     if (mesh.source) for (let t = 0; t < under.length; t++) if (mesh.source[t] === -1) under[t] = 0;
     if (!under.includes(1)) return null;

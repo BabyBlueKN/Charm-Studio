@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type OutSizes, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { inMouth, inPocket, middleOf, modelOf, mouthHead, onLip, onRidge, onTooth, pickOn, pocketHead, type Whole } from './mouth';
 
 const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug, W = D.inlayWay;
@@ -148,6 +148,22 @@ describe('an inlay cut along the way it comes out', () => {
     expect(size(thick)).toBeLessThan(1.25 * size(bare));
     // With a check that finds nothing it stays as it was.
     expect(size(cut({ check: { ...CHECK, thinMm: 0.05 } }))).toBeCloseTo(size(bare), 6);
+  });
+
+  // A wall that is missing for a stretch, behind the rim or right through to the front.
+  it.each([[1, 0.8], [1.8, 0.8], [3, 0.8], [1.8, -1]])('a wall with a hollow of %s mm in it, from %s mm behind the front, is bridged by the thicker one', (wide, from) => {
+    const hollow = engine.Manifold.cube([3, 3 - from, wide]).translate([-7, from, 16]), m = modelOf(pocketHead(engine, 14).subtract(hollow).refineToLength(0.8)), mouth = pickOn(m, inPocket), [pocket] = D.inlayPocket, { leastWall: _, ...plain } = pocket!.pocket;
+    const cut = (q: NonNullable<OutSizes['pocket']>): InlayCut => cutInlayAlong(engine, m, mouth, sizes, { ...W, pocket: q, check: CHECK }), bare = cut(plain), thick = cut(pocket!.pocket), left = (c: InlayCut): number => skin(both(c)[1], (f) => !!mouth[f]);
+    for (const p of thick.parts) {
+      expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+      expect(solidOf(p.mesh).decompose()).toHaveLength(1);
+    }
+    expect(inTheWay(thick, thick.way)).toBeLessThan(0.01);
+    expect(findings([both(bare)[0]], bare.way).some((f) => f.kind === 'thin')).toBe(true);
+    expect(findings([both(thick)[0]], thick.way).filter((f) => f.kind === 'thin')).toEqual([]);
+    expect(left(thick)).toBeLessThan(left(bare) + 0.01 * skin(m, (f) => !!mouth[f]));
+    // Not past the front of the face.
+    expect(both(thick)[0].positions.reduce((low, v, i) => (i % 3 === 1 ? Math.min(low, v) : low), Infinity)).toBeGreaterThan(-0.05);
   });
 
   it('a lip in the colour of the mouth comes out in one piece with it, the hollow behind it filled, and looks the same from in front', () => {

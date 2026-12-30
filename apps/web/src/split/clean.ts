@@ -11,6 +11,8 @@ const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (
  * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
  */
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
+/** Whether a part came off with a taper of its own, as eyes do: the small ones have a plug, the others a seat. */
+export const tapered = (c: PartClean | undefined): boolean => holdsItself(c) || !!c?.connectors.some((k) => k.kind === 'plug');
 /** `as`: the part as it was cut out of `from`, by their keys. */
 export interface Sits { as: string; from: string }
 /**

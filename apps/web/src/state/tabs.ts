@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { newId } from '@charm-studio/core';
-import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import { serializeProject, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
 import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
@@ -19,7 +19,7 @@ import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, 
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
-import { modeOf, sameTab, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
+import { isJoined, modeOf, sameTab, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
 import { setPrefs, useWorkspace } from './workspace';
 
@@ -47,8 +47,9 @@ export const useTabs = create<{ tabs: DocTab[]; active: number; last: Partial<Re
 function here(): WorkspaceId { return workspaceOf(useUiMode.getState().tab); }
 const activeTab = () => useTabs.getState().tabs.find((t) => t.key === useTabs.getState().active)!;
 export const tabsIn = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.includes(space));
-/** What the person sees as one row: the 3D Editor has one for all its tiles. */
-export const rowOfTabs = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.some((s) => sameTab(s, space)));
+/** What the person sees as one row: the 3D Editor has one for all its tiles, and with one tab for everything (`joined.ts`) there is only one. */
+const sameRow = (a: WorkspaceId, b: WorkspaceId): boolean => isJoined() || sameTab(a, b);
+export const rowOfTabs = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.some((s) => sameRow(s, space)));
 
 docStore.subscribe((p) => {
   const { tabs, active } = useTabs.getState(), name = designName(p), empty = p.rootIds.length === 0;
@@ -78,6 +79,52 @@ export function fileOfTab(key: number, projectId: string): FileSystemFileHandleL
   if (key === useTabs.getState().active) return docStore.project.id === projectId ? linkedFile() : null;
   const p = parked.get(key);
   return p && !('designId' in p) && p.doc.project.id === projectId ? p.file : null;
+}
+
+export const sameFile = async (a: FileSystemFileHandleLike, b: FileSystemFileHandleLike): Promise<boolean> => a === b || !!(await a.isSameEntry?.(b).catch(() => false));
+/** Another open design and its file. `letGo`: it has none any more. `putBack`: writes it into its file again; false when that fails, and then it has none any more either. */
+interface TheirFile { name: string; letGo: () => void; putBack: () => Promise<boolean> }
+/** The other open design whose file this is, if any (never the one of tab `key`). */
+export async function whoseFile(handle: FileSystemFileHandleLike, key: number): Promise<TheirFile | null> {
+  const { tabs, active } = useTabs.getState(), its = file, same = (other: FileSystemFileHandleLike): Promise<boolean> => sameFile(handle, other);
+  const found = (theirs: FileSystemFileHandleLike, p: Project): TheirFile => ({ name: designName(p), letGo: () => noFile(theirs), putBack: () => putBack(theirs, handle, p) });
+  if (key !== active && its?.epoch === docStore.loadEpoch && await same(its.handle)) return found(its.handle, docStore.project);
+  for (const t of tabs) {
+    const p = t.key === key ? undefined : parked.get(t.key);
+    if (p && !('designId' in p) && p.file) { const { file: theirs, doc } = p; if (await same(theirs)) return found(theirs, doc.project); }
+  }
+  return null;
+}
+/** Chrome empties a file as soon as it is chosen in the Save window. The design it belongs to is written into it again, as it is now, also when its tab was closed meanwhile (`last`). */
+async function putBack(theirs: FileSystemFileHandleLike, chosen: FileSystemFileHandleLike, last: Project): Promise<boolean> {
+  const key = file?.handle === theirs && linkedFile() ? useTabs.getState().active : [...parked].find(([, p]) => !('designId' in p) && p.file === theirs)?.[0], p = key === undefined ? undefined : parked.get(key);
+  const now = key === undefined ? last : p && !('designId' in p) ? p.doc.project : docStore.project;
+  // The one that was just chosen may be written for sure; the other may have to be asked for.
+  for (const handle of [chosen, theirs]) {
+    try {
+      const w = await handle.createWritable();
+      await w.write(new Blob([serializeProject(now)], { type: 'application/json' }));
+      await w.close();
+      if (key !== undefined) savedInTab(key, now, null, theirs.name);
+      return true;
+    } catch { /* the other one, or it is told */ }
+  }
+  noFile(theirs);
+  return false;
+}
+/** Its own file was chosen again and is empty: the design is not saved any more, and keeps the file. */
+export function notSavedInTab(key: number, project: Project): void {
+  const p = parked.get(key);
+  if (key === useTabs.getState().active) { if (docStore.project.id === project.id) markSaved(-1); } else if (p && !('designId' in p) && p.doc.project.id === project.id) p.dirty = true;
+}
+/** Another design is in this file now: whichever tab had it has no file any more, wherever that tab is by now. */
+function noFile(handle: FileSystemFileHandleLike): void {
+  if (file?.handle === handle) {
+    const shown = linkedFile() === handle;
+    linkFile(null);
+    if (shown) { markSaved(-1); useApp.setState({ fileName: null }); }
+  }
+  for (const p of parked.values()) if (!('designId' in p) && p.file === handle) { p.file = null; p.fileName = null; p.dirty = true; }
 }
 
 /** A design was written to a file after its tab was left (and perhaps shown again). */
@@ -224,7 +271,7 @@ const closing = new Set<number>();
 async function close(key: number): Promise<void> {
   const space = here(), tab = useTabs.getState().tabs.find((t) => t.key === key);
   if (!tab) return;
-  const stays = tab.spaces.some((s) => !sameTab(s, space));
+  const stays = tab.spaces.some((s) => !sameRow(s, space));
   if (!stays) {
     if (hasDrawing(key) && !confirm(`Close “${tab.empty ? 'New design' : tab.name}”? A drawing in it is not finished, and it will be lost.`)) return;
     const p = parked.get(key);
