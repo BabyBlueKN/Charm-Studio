@@ -2,7 +2,7 @@
 
 ### Splitter: a click beside a tick no longer cuts
 
-- "Cut it" stays in view over the list of parts. With wide or large letters a tick could lie half under it, and a click on the middle of the tick started the cut. A strip above the button now takes such a click and does nothing.
+- "Cut it" stays in view over the list of parts. With wide or large letters a tick could lie half under it, and a click on the middle of the tick started the cut. A strip above the button now takes such a click and does nothing. "Make parts" has it too.
 
 ## Test results
 
