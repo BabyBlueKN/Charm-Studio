@@ -506,13 +506,16 @@ function narrowest(pos: number[], line: Rim[], reachMm: number, tick: () => void
   return line.slice(from, to);
 }
 
+/** One open line of a contact: its points in order, whether it is closed, and `rest`: the edges beside its ends that stay joined, as the sheet is narrower without them. */
+export interface SheetLine { ids: number[]; whole: boolean; rest: [number, number][] }
+
 /** Cuts the thing off along the open lines and closes both sides with the same skin. A line that is open only in part closes straight across. */
 function closeSides(mesh: TriMesh & { from: number[]; caps: number }, input: Solid, chosen: Uint8Array, like: Int32Array, open: Rim[][], sizes: SmallGapSizes, tick: () => void) {
   const pos = Array.from(mesh.positions), idx = Array.from(mesh.indices), side = mesh.from.map(t => chosen[t]!), count = side.length;
   // `source` stays where a triangle lies; one that changed sides is shown as its new side.
   const made = (i: number) => i >= 0 ? madeLike(i) : i, own = input.shown ?? input.source, moved = like.some((u, t) => u !== t);
   const cap = (t: number) => t >= count - mesh.caps, source = mesh.from.map((t, i) => cap(i) ? made(input.source[t]!) : input.source[t]!), shown = input.shown || moved ? mesh.from.map((t, i) => like[t] === t && !cap(i) ? own[t]! : made(own[like[t]!]!)) : undefined;
-  const cuts: Rim[][] = [], patch: number[] = [], lips: number[] = [], pairs: [number, number][] = [], rim = new Set<number>();
+  const cuts: Rim[][] = [], lines: SheetLine[] = [], patch: number[] = [], lips: number[] = [], pairs: [number, number][] = [], rim = new Set<number>();
   for (const loop of open) {
     const start = loop.findIndex((e, i) => !e.keep && loop[(i + loop.length - 1) % loop.length]!.keep);
     if (start < 0) { cuts.push(loop); continue; }
@@ -529,6 +532,7 @@ function closeSides(mesh: TriMesh & { from: number[]; caps: number }, input: Sol
     if (line.length > sizes.mostPatch || 2 * (line.length - 2) > sizes.mostTriangles - side.length) throw large();
     const cut = line.at(-1)!.b === line[0]!.a ? line : narrowest(pos, line, sizes.creaseMm, tick);
     const ids = cut.map(e => e.a), a = ids[0]!, b = cut.at(-1)!.b, whole = a === b;
+    lines.push({ ids: whole ? [...ids] : [...ids, b], whole, rest: cut === line ? [] : line.filter(e => !cut.includes(e)).map(e => [e.a, e.b]) });
     const spans = cut.map(e => length(sub(at(pos, e.a), at(pos, e.b))));
     const target = Math.max(sizes.patchMm, 2 * spans.reduce((s, l) => s + l) / cut.length);
     if (!whole) {
@@ -562,7 +566,7 @@ function closeSides(mesh: TriMesh & { from: number[]; caps: number }, input: Sol
     }
   }
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx), source: Int32Array.from(source), ...(shown && { shown: Int32Array.from(shown) }) };
-  return { out, side: Uint8Array.from(side), count: count - mesh.caps, pairs, rim, lips, patch };
+  return { out, side: Uint8Array.from(side), count: count - mesh.caps, pairs, rim, lips, patch, lines };
 }
 
 /** Each length in its own units: a gap finer than the coordinates can tell apart is a matter of where the model lies, not of room. */
@@ -609,10 +613,13 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
     chosen: Uint8Array.from(back, t => side[t]!), attachment: attachment.map(([a, b]) => [name(a), name(b)]) };
 }
 
-/** `smallGaps` on a model in its fixed order. `plug`: tunnels finer than a printed line right behind the contact are stopped up first. `from`: the triangle each one of the result was before; the new skin comes after them. */
-function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapAttachment | undefined, { colours, tick = () => {} }: SmallGapOptions, plug: boolean): SmallGapResult & { from: number[] } {
-  const { positions: p0 } = mesh, { gapMm, marginMm, wallMm, jointMm } = sizes;
-  const rounding = roundingOf(p0), eps = 4 * rounding;
+/**
+ * The first half of the work: the contacts found, and each closed with a skin that only spans it, on both sides at the same place. Nothing has moved
+ * yet. `plug`: tunnels finer than a printed line right behind the contact are stopped up first. `first0`: the triangles of the model that long ones
+ * were divided from.
+ */
+export function sheeted(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapAttachment | undefined, tick: () => void, plug = false) {
+  const { positions: p0 } = mesh, { gapMm, marginMm, wallMm, jointMm } = sizes, eps = 4 * roundingOf(p0);
   sound(sizes, eps);
   closed(mesh);
   tick();
@@ -643,7 +650,13 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapA
   if (plug && !plugged) throw room();
   const fine = plugged ? { ...plugged, from: plugged.from.map(t => uncut.from[t]!), halved: plugged.from.flatMap((t, i) => halved.has(t) ? [i] : []) } : { ...uncut, caps: 0, plugs: [] };
   const open = openLines(fine);
-  const { out, side, count: old, pairs, rim, lips, patch } = closeSides(fine, base, thingSide, like, open, sizes, tick);
+  const made = closeSides(fine, base, thingSide, like, open, sizes, tick);
+  return { ...made, old: made.count, base, first0, thingSide, like, fine, sharp, attachment, want, eps, confidence: confidence ?? found.confidence };
+}
+
+/** `smallGaps` on a model in its fixed order. `plug`: tunnels finer than a printed line right behind the contact are stopped up first. `from`: the triangle each one of the result was before; the new skin comes after them. */
+function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapAttachment | undefined, { colours, tick = () => {} }: SmallGapOptions, plug: boolean): SmallGapResult & { from: number[] } {
+  const { gapMm, marginMm, wallMm, jointMm } = sizes, { out, side, old, pairs, rim, lips, patch, first0, fine, sharp, attachment, want, eps, confidence } = sheeted(mesh, chosen, sizes, pin, tick, plug);
   const skin0 = old + fine.caps, p = out.positions, x = out.indices, n = p.length / 3, before = p.slice();
   // Halving a coarse shape leaves slivers in its plane, which the shift would fold.
   turned(out, side, new Set(fine.halved.flatMap(t => side[t] ? at(x, t) : [])), sizes.plane, colours);
@@ -803,5 +816,5 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapA
   if (fault) throw { rough, thin: thinWall, room }[fault.kind](fault.at);
   const liftMm = furthest(thing.filter(v => !band.has(v) && !goal.has(v))), movedMm = furthest(Array(n).keys());
   if (liftMm > sizes.mostMm || movedMm > sizes.bendMm) throw far();
-  return { mesh: out, chosen: side, attachment, confidence: confidence ?? found.confidence, contacts: many, liftMm, movedMm, from: fine.from.slice(0, old).map(t => first0 ? first0[t]! : t) };
+  return { mesh: out, chosen: side, attachment, confidence, contacts: many, liftMm, movedMm, from: fine.from.slice(0, old).map(t => first0 ? first0[t]! : t) };
 }
