@@ -681,7 +681,9 @@ describe('The cut along a whole edge', () => {
     holdArea(true);
     expect(toolSteps(tool(), model()).forth).toBe(false);
     closeTool();
-  });
+  // Two whole parts by hand, each weighed against other ways and cut once more with the exact edge (`weighed`), and both made again by Redo:
+  // with the flat back of cleanup 26 each of those cuts is slower, 114 s on the test machine where the file's 60 s were enough before.
+  }, 480_000);
 
   it('leaves the steps of an earlier check behind', async () => {
     await open();
