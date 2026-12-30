@@ -74,9 +74,11 @@ function press(id: (typeof ALL_TABS)[number]['id']): void {
   goToTab(tab !== 'print' && isBeside(tab) && printing && (isJoined() || sameTab(id, from)) ? 'print' : id === 'editor' ? (isJoined() && workspaceOf(tab) === 'cookie' ? 'cookie' : editorPlace()) : id);
 }
 
-export function AppTabs() {
+/** `few`: there is no room for the tabs beside the work; those that are not open are under More (`MoreMenu`). */
+export function AppTabs({ few = false }: { few?: boolean }) {
   const joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
-  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), all = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
+  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), every = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
+  const all = few ? every.filter((t) => !isBeside(t.id) || t.id === space) : every;
   useEffect(() => { void lookForPrinters(); }, []);
   // There are none any more, or not for this person: back to where one was, but not to Print, which would ask for them again.
   useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
@@ -85,7 +87,7 @@ export function AppTabs() {
     keepFocus = false;
   }, [space]);
   return (
-    <div className="app-tabs" role="tablist" aria-label="Workspaces" ref={host}
+    <div className="app-tabs" role="tablist" aria-label="Workspaces" data-count={every.length} ref={host}
       onKeyDown={(e) => {
         const i = all.findIndex((t) => t.id === space), n = all.length;
         const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;

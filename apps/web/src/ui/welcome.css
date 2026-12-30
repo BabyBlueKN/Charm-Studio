@@ -177,6 +177,8 @@
 
 /* ---------------------------------------------------------------- status bar */
 .statusbar { padding: 0 var(--sp-2); }
+/* On a phone what does not fit is a push of the finger away. */
+@media (max-width: 640px) { .statusbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } }
 .statusbar.simple { gap: var(--sp-2); padding: 0 var(--sp-3); }
 .statusbar.simple .sb-item { border-right: none; padding: 0 var(--sp-1); }
 .statusbar .lucide { width: var(--icon-sm); height: var(--icon-sm); }

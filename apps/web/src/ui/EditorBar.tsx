@@ -3,10 +3,10 @@
  * the view of Edit is at the end of the row of open designs (`EditView`). With cookies in the same tab it is their bar too, and what only a cookie
  * has is in the same place as the view of Edit (`CookieView`).
  */
-import { Box, ChevronDown, CircleHelp, Download, FilePlus, FolderOpen, ListTree, PanelRight, Plus, Printer, Redo2, Save, Triangle, Undo2 } from 'lucide-react';
+import { Box, ChevronDown, Download, FilePlus, FolderOpen, ListTree, PanelRight, Plus, Printer, Redo2, Save, Triangle, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { keyLabel, useKeyLabels } from '../state/keyBindings';
+import { useKeyLabels } from '../state/keyBindings';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
 import { undoFiles, useFilesShown, useFilesUndo } from './filesShown';
@@ -21,7 +21,9 @@ import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
 import { InsideMenu, useInside } from './LookInside';
-import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
+import { HelpAndSettings, ViewSwitch } from './Toolbar';
+import { fileEntries, MORE, MoreMenu, needsMore } from './MoreMenu';
+import { useOnPhone } from '../state/phoneLayout';
 import { createEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
 import { fitClass, useFit } from './useFit';
@@ -87,25 +89,22 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
   // View comes once a model is shown: the bar then has to fit anew.
   const inside = useInside((v) => v.ready);
   const steps3d = useSteps(), stepsCookie = useCookieSteps(), steps = cookie ? stepsCookie : steps3d, empty = useApp((s) => s.project.rootIds.length === 0);
-  const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, `editor ${model && inside}`);
+  const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(MORE.views, `editor ${model && inside}`), phone = useOnPhone();
   // One word for both kinds in one tab, the plain one (docs/design/FRIENDLY_UI.md).
   const joined = useJoined(), main = joined ? 'Save for printing' : 'Export';
   const kept = joined ? 'Kept on this computer by itself. For files, press Save for printing' : 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
+  const files = () => fileEntries(model && kept), word = joined && step >= MORE.main ? <>Save<span className="sr-only"> for printing</span></> : main;
   return (
     <header className={`toolbar simple editor-bar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
-      <AppTabs />
-      <div className="tb-group">
+      <AppTabs few={step >= MORE.tabs} />
+      <div className="tb-group tb-file">
         {step < 2 ? <>
           <Btn title={tip('Start a new project', 'newProject')} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
           <Btn title={tip('Open one of your designs, or a file', 'open')} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
           <Btn title={save} label="Save" onClick={() => void A.saveProject()} disabled={model} testId="save"><Save /></Btn>
-        </> : (
-          <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={() => [
-            { label: 'New', hint: 'This design stays open in its tab', icon: FilePlus, keys: keyLabel('newProject'), testId: 'new-project', run: () => A.newProject() },
-            { label: 'My designs', hint: 'Open one again, or a file', icon: FolderOpen, keys: keyLabel('open'), testId: 'open', run: () => openPage('designs') },
-            { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', why: model && kept, run: () => void A.saveProject() },
-          ]} />
+        </> : step < MORE.some && (
+          <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={files} />
         )}
         {input}
       </div>
@@ -115,13 +114,12 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
       </div>
       <div className="tb-spacer" />
       {/* In Edit it is with the other view tools; a design in Print has it in the row of open designs (PrintView). */}
-      {model && <InsideMenu />}
+      {model && step < MORE.some && <InsideMenu />}
       {cookie
-        ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{main}</span></button>
-        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Export: save files for printing'} menu={main} className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}
-      <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
-      <ThemeSwitch />
-      <Gear />
+        ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{word}</span></button>
+        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Export: save files for printing'} menu={main} className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>{word}</span></>} testId="export-menu" entries={exports} />}
+      <MoreMenu step={step} file={files} inside={model} />
+      {!needsMore(step, phone) && <HelpAndSettings />}
     </header>
   );
 }

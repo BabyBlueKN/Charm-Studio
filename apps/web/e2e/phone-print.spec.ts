@@ -8,6 +8,7 @@ import { sampleCode } from '../src/printing/layersSample';
 import { madeCode, type Body } from '../src/printing/madeCode';
 import { settle } from './axe';
 import { scan, unusable } from './phoneUse';
+import { more } from './places';
 
 test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -228,17 +229,11 @@ test('what is not looked at says so, with the way to the Print page; with its la
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
   await id(page, 'phone-not-looked').getByRole('button').tap();
   await expect(id(page, 'print-save')).toBeVisible({ timeout: 30_000 });
-  // The way back stands below the page and covers nothing of it.
-  const way = (await button(page, 'Phone layout').boundingBox())!, side = (await page.locator('.print-side').boundingBox())!;
-  expect(way.y).toBeGreaterThanOrEqual(side.y + side.height - 0.5);
-  expect(way.y + way.height).toBeLessThanOrEqual(664);
-  // Nothing of the page behind shows beside it, and the name of the design is not cut off above.
-  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.print-place'), [way.x - 20, way.y + way.height / 2])).toBe(true);
-  expect(await page.locator('.print-place').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  // The name of the design is not cut off above.
   expect((await page.locator('.print-from strong').boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('.print-top').boundingBox())!.y);
   if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/phone-print-way-back.png` });
   // Back on the phone the design is still there.
-  await button(page, 'Phone layout').tap();
+  await more(page, 'to-phone');
   await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
   await id(page, 'phone-next').tap();
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });

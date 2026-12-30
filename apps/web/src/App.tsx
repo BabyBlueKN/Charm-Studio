@@ -56,7 +56,8 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone, ToPhone, usePhone } from './phone/Phone';
+import { Phone } from './phone/Phone';
+import { chooseLayout, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
 /** How wide the tiles are (`tiles.css`). */
@@ -146,8 +147,7 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const layout = usePhone();
-  if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
+  if (usePhone()) return <Phone computer={() => chooseLayout('computer')} />;
 
   return (
     <div
@@ -187,7 +187,6 @@ export function App() {
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles || beside} />
       <StatusBar />
-      {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />
