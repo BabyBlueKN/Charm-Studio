@@ -2,11 +2,12 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from '
 import { CadError, newId } from '@charm-studio/core';
 import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@charm-studio/document';
 import type { KeptLink } from './designs';
-import { textIn, toStore, type Stored } from './longText';
+import { isLong, projectBlob, projectNow, textIn, toStore, type Stored } from './longText';
 import { isFull, withRoom, type ResultLibrary } from './results';
 import { after, hasMore, stepOf, tick } from './steps';
 
 export * from './designs';
+export { longText, projectBlob, isLong, sameProject } from './longText';
 export * from './models';
 export * from './shapes';
 export * from './results';
@@ -576,22 +577,31 @@ export class ProjectStorage {
     }, delayMs);
   }
 
-  private record(project: Project, clean: boolean, kept = this.kept): AutosaveRecord {
-    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data: toStore(serializeProject(project)), clean, step: stepOf(project), tick: tick(), ...(kept ? { kept } : {}) };
+  private record(project: Project, clean: boolean, kept = this.kept, data = projectNow(project)): AutosaveRecord {
+    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data, clean, step: stepOf(project), tick: tick(), ...(kept ? { kept } : {}) };
   }
 
   async saveNow(project: Project, clean = false): Promise<string | null> {
     this.wait(project);
     const { id } = project;
     /** The newest there is of this design, also when it had to wait for room and another one is on screen by then. Null once that is stored. */
-    const newest = (): AutosaveRecord | null => {
+    const newest = (data?: Stored): AutosaveRecord | null => {
       const w = this.waiting.get(id);
-      return w ? this.record(w.project, clean, id === this.shown ? this.kept : w.kept) : null;
+      return w ? this.record(w.project, clean, id === this.shown ? this.kept : w.kept, data) : null;
+    };
+    /** The text of a large one, written beside the page. The design can change meanwhile: then the text of that, so that no earlier state is ever written over a later one. */
+    const written = async (): Promise<Stored | undefined> => {
+      for (;;) {
+        const p = this.waiting.get(id)?.project;
+        if (!p || !isLong(p)) return undefined;
+        const data = await projectBlob(p);
+        if (this.waiting.get(id)?.project === p) return data;
+      }
     };
     try {
       const db = await this.dbp;
       const record = await withRoom(this.results, async () => {
-        const r = newest();
+        const w = this.waiting.get(id), r = newest(w && isLong(w.project) ? await written() : undefined);
         if (!r) return null;
         const tx = db.transaction('autosave', 'readwrite');
         const end = tx.done;
