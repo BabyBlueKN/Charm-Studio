@@ -20,7 +20,9 @@ const evened: unknown[] = [], jumps: unknown[] = [];
 /** What each edge was made even with: how near a given line counts, and the lines that were given. */
 const lines: { givenMm?: number; curtainMm?: number; given?: unknown }[] = [];
 /** What each live cut was asked for besides its sizes. */
-const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number; looseAlong?: boolean }[] = [];
+const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number; looseAlong?: boolean; againAlong?: boolean }[] = [];
+/** Each time the limit for lost skin was worked out from the size of the model. */
+const limits: number[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
 let live: ((...a: unknown[]) => unknown) | null = null;
 /** Whether the cut is made after all: along the seam, with a peg built on, as where no flat face fits. */
@@ -30,8 +32,8 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-studio/mesh') }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
-  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, evenSeam: (...a: Parameters<typeof m.evenSeam>) => { lines.push({ givenMm: a[2].givenMm, curtainMm: a[2].givenCurtainMm, given: a[5] }); return m.evenSeam(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: object; join?: object; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm, looseAlong }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm, looseAlong }))(sizes as never)); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ looks: !!sizes.comesOff, joins: !!sizes.join, flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
+  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, lostSkinMost: (...a: Parameters<typeof m.lostSkinMost>) => { const most = m.lostSkinMost(...a); limits.push(most); return most; }, evenSeam: (...a: Parameters<typeof m.evenSeam>) => { lines.push({ givenMm: a[2].givenMm, curtainMm: a[2].givenCurtainMm, given: a[5] }); return m.evenSeam(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: object; join?: object; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm, looseAlong, againAlong }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm, looseAlong, againAlong }))(sizes as never)); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ looks: !!sizes.comesOff, joins: !!sizes.join, flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -203,20 +205,24 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   expect(calls).toHaveLength(0);
 }, 120_000);
 
-it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the seam of its parts made even after the cut, and is cut once more along the way it took with the edge of a jump found on the skins', async () => {
+it('only a whole part chosen by hand, in a split of cleanup 30 or later, has the seam of its parts made even after the cut, and is cut once more along the way it took with the edge of a jump found on the skins; a split kept with an older number is cut as it was', async () => {
   live = (await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh')).cutPull as never;
   try {
-    for (const [whole, cleanup] of [[2, undefined], [2, 27], [true, undefined], [undefined, undefined]] as const) {
-      evened.length = jumps.length = asks.length = 0;
+    for (const [whole, cleanup] of [[2, undefined], [2, CLEANUP - 1], [2, 25], [true, undefined], [undefined, undefined]] as const) {
+      evened.length = jumps.length = asks.length = limits.length = 0;
       const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk({ ...ask, ...(whole && { whole }) })!, ...(cleanup && { cleanup }) }, false, undefined, 0);
       expect(parts).toHaveLength(2);
       const newest = whole === 2 && !cleanup, { jumpMm, squareMm, seamAfter } = splitterDefaults.byHand;
-      // A split kept before cleanup 28 is made again as it was: its seam stays as the cut left it, and it is cut once.
+      // A split kept before cleanup 30 is made again as it was: its seam stays as the cut left it, and it is cut once.
       expect(jumps[0]).toBeUndefined();
       expect(jumps.slice(1).filter((j) => j !== undefined)).toEqual(newest ? [jumpMm] : []);
       expect(new Set(asks.map((q) => q.squareMm))).toEqual(new Set([newest ? squareMm : undefined]));
-      // Any part cut straight off in a split of cleanup 28 or later lets a large loose piece of which little shows go along quietly.
+      // Any part cut straight off in a split of cleanup 30 or later lets a large loose piece of which little shows go along quietly,
+      // and asks a way refused for missing skin once more with loose pieces going along. A split kept before does neither.
       expect(new Set(asks.map((q) => q.looseAlong))).toEqual(new Set([cleanup ? undefined : true]));
+      expect(new Set(asks.map((q) => q.againAlong))).toEqual(new Set([cleanup ? undefined : true]));
+      // How much skin may be lost follows the size of the model only from that cleanup on: before, it was one size for every model.
+      expect(limits.length > 0).toBe(newest);
       // The first cut is asked of any way, the last of the one way that was taken; each cut that passed is measured with its seam made even.
       expect(asks[0]).toMatchObject({ onlyWay: undefined, notWays: undefined });
       if (newest) expect(typeof asks.at(-1)!.onlyWay).toBe('number');
@@ -228,7 +234,7 @@ it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the
   }
 }, 600_000);
 
-it('the line a part was drawn along goes with its cut to where the edge is made even, and counts from cleanup 28 on', async () => {
+it('the line a part was drawn along goes with its cut to where the edge is made even, and counts from cleanup 30 on', async () => {
   const line = [{ points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]] as [number, number, number][], closed: true }];
   why = 'cut-failed';
   for (const [seams, drawn] of [[CLEANUP, true], [CLEANUP - 1, true], [CLEANUP, false]] as const) {

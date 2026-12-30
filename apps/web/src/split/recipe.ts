@@ -52,7 +52,7 @@ export interface ObjectStep {
   apart?: true;
   /**
    * Of an object that a line drawn by hand goes round: that line, where it lies on the skin (`givenOf`). The cut divides the skin on it, and not in
-   * the middle of the teeth of the triangles along the edge of the object (`evenSeam`). From cleanup 28. Missing: the edge gets an even line of its own.
+   * the middle of the teeth of the triangles along the edge of the object (`evenSeam`). From cleanup 30. Missing: the edge gets an even line of its own.
    */
   line?: { points: readonly Vec3[]; closed: boolean }[];
   /**
@@ -85,7 +85,7 @@ export const STAYS = 'It is held from all around, and too small to be a part of 
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
-export const CLEANUP = 28;
+export const CLEANUP = 30;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -100,8 +100,8 @@ const PULL_CLEANUP = 16;
 const LAST_TRIES_CLEANUP = 17;
 /** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
 const JOIN_CLEANUP = 25;
-/** From it on a cut keeps the line it was drawn along (`ObjectStep.line`): `SEAM_CLEANUP` of packages/mesh, the newest until it is joined. */
-const LINE_CLEANUP = CLEANUP;
+/** From it on a cut keeps the line it was drawn along (`ObjectStep.line`): `SEAM_CLEANUP` of packages/mesh. A number of its own that stays, so that a line kept with it still opens when the newest number goes up. */
+export const LINE_CLEANUP = 30;
 /** So many lines, of so many points each, a cut keeps at most. */
 const LINES_MOST = 64, LINE_POINTS_MOST = 20000;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */

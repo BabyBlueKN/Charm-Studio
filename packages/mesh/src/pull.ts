@@ -97,6 +97,8 @@ export interface PullSizes {
    * with, and what shows of it counts as skin on the wrong part.
    */
   looseAlong?: boolean;
+  /** A way refused for too much missing skin is tried once more with loose pieces going along with the part. Missing: a way refused once is not asked again, as splits kept before were made. */
+  againAlong?: boolean;
   /** Only this one of the ways is tried, counted from the first (`at` of a cut), or all but these: for a cut made once more along the way it took, and for the next best ways. */
   onlyWay?: number;
   notWays?: readonly number[];

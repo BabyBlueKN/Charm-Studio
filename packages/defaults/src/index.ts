@@ -719,14 +719,14 @@ export const splitterDefaults = {
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
   /**
-   * A small ring in the even line of a cut, an eye or a dot (cleanup 28; found by reading the code, 2026-12-29: "outlines shorter than 18.85 mm keep their
+   * A small ring in the even line of a cut, an eye or a dot (cleanup 30; found by reading the code, 2026-12-29: "outlines shorter than 18.85 mm keep their
    * jagged line"). Its line is no stiffer than `ringShare` of its length over 2 pi, down to `leastEvenMm`; below that it stays as it is. Measured on
    * rings on a ball, teeth of 0.4 mm: radius 1 to 1.5 mm stayed in teeth before and now lie within 0.1 to 0.15 mm of the circle; radius 2.5 mm was drawn
    * in by 0.12 mm all round (a tenth of its area) and now by 0.01. NOT TESTED on prints.
    */
   evenRing: { ringShare: 0.4, leastEvenMm: 0.25 },
   /**
-   * A cut along the whole edge of what a line drawn by hand goes round (cleanup 28; asked 2026-12-29: on a skirt with triangles 1 to 3 mm long half of
+   * A cut along the whole edge of what a line drawn by hand goes round (cleanup 30; asked 2026-12-29: on a skirt with triangles 1 to 3 mm long half of
    * such an edge lay within 0.16 mm of the line, 95 % within 0.64, the worst 1.04). `givenMm`: where the even line of the edge runs within this of the
    * drawn line, the skin is divided on the drawn line itself; the edge of that skin may lie up to `cutTools.edgeFromLineMm` from the line, its even line
    * lies in the middle of its teeth. `keptMm`: the line is kept with the cut with only as many points as it needs to stay within this. Measured on a

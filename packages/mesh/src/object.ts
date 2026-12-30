@@ -163,9 +163,9 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         return plainCut;
       }, cut = sized(false);
       if (cut === null) {
-        // Not good enough for who asked: the next way may be, and so may this one once loose pieces go along with the part.
+        // Not good enough for who asked: the next way may be, and so may this one once loose pieces go along with the part (`againAlong`).
         last = unfit();
-        if (takes && !finishing) tried.add(i);
+        if ((takes || !sizes.againAlong) && !finishing) tried.add(i);
         break;
       }
       if (typeof cut === 'number') {

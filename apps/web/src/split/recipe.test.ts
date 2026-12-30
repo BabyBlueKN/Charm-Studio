@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -208,14 +208,17 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });
 
-it('keeps with a cut the line it was drawn along, from cleanup 28 on and for one object', () => {
+it('keeps with a cut the line it was drawn along, from cleanup 30 on and for one object, and that number stays when the newest goes up', () => {
   const line = [{ points: [[0, 0, 0], [1.5, 0, 0], [1.5, 2, 0.25]], closed: true }, { points: [[3, 0, 0], [4, 0, 1]], closed: false }];
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, whole: 2, line }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   expect(cleanAsk(step as unknown as ObjectStep)).toMatchObject({ line });
   expect(cleanAsk({ ...step, line: undefined } as unknown as ObjectStep)).not.toHaveProperty('line');
+  // The least number for a line is its own and not the newest: a split kept with 30 and its line opens whatever the newest number is by then.
+  expect(LINE_CLEANUP).toBe(30);
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 30 }] })).toEqual({ ...r, cuts: [{ ...step, cleanup: 30 }] });
   // Not with an older cleanup, which knew no such line, not for a split by colours, and not a line that cannot be read.
-  for (const wrong of [{ ...step, cleanup: CLEANUP - 1 }, { ...step, whole: undefined, object: ['BQo='] }, { ...step, line: [] }, { ...step, line: [{ points: [[0, 0, 0]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, NaN]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, 0]] }] }, { ...step, line: 'round' }])
+  for (const wrong of [{ ...step, cleanup: LINE_CLEANUP - 1 }, { ...step, whole: undefined, object: ['BQo='] }, { ...step, line: [] }, { ...step, line: [{ points: [[0, 0, 0]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, NaN]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, 0]] }] }, { ...step, line: 'round' }])
     expect(readRecipe({ ...r, cuts: [wrong] })).toBeNull();
 });
 
@@ -453,7 +456,7 @@ it('keeps what an eye is, and refuses what it does not know of it', () => {
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(28);
+  expect(CLEANUP).toBe(30);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -587,9 +590,9 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with the newest cleanup, and reads one kept with 4, 5, 6, 8, 9, 11 to 19, 23 or 24 back with its own number', () => {
+it('keeps a new split with the newest cleanup, and reads one kept with 4, 5, 6, 8, 9, 11 to 19 or 23 to 26 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }

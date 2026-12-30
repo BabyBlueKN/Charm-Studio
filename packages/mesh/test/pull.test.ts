@@ -419,10 +419,22 @@ describe('a lump of skin on the wrong part', () => {
   });
   it('and a way refused for missing skin is tried once more with the loose pieces going along', () => {
     const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0), ways: string[] = [];
-    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, true, undefined, ({ way }) => { ways.push(way.join()); return false; }))).toBe('cut-failed');
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40, againAlong: true }, undefined, true, undefined, ({ way }) => { ways.push(way.join()); return false; }))).toBe('cut-failed');
     // Both ways, each without and then with the pieces: before, a way refused once was never asked again.
     expect(ways.length).toBe(4);
     expect(ways.slice(2)).toEqual(ways.slice(0, 2));
+  }, 240_000);
+  it('but not with the sizes of a split kept before: a way refused once is not asked again, and no other cut comes out', () => {
+    const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0), ways: string[] = [];
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, true, undefined, ({ way }) => { ways.push(way.join()); return false; }))).toBe('cut-failed');
+    expect(ways.length).toBe(2);
+    // Only the first cut refused, one way: with the older sizes there is no cut, with the new one the same way gives one.
+    let looked = 0;
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 1, ways: 40 }, undefined, true, undefined, () => ++looked > 1))).toBe('cut-failed');
+    expect(looked).toBe(1);
+    looked = 0;
+    expect(cutPull(engine, ball, half, { ...sizes, tries: 1, ways: 40, againAlong: true }, undefined, true, undefined, () => ++looked > 1).parts.length).toBeGreaterThan(1);
+    expect(looked).toBe(2);
   }, 240_000);
   it('builds only one pair of cutters for the same plan across both passes and the deferred fallback', () => {
     const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), one = { ...sizes, tries: 1, ways: 40, lumpMm2: -1 };
