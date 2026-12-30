@@ -7,7 +7,7 @@ import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPla
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
-import { outsideNozzle } from './load';
+import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type Joining, type Values } from './byColour';
@@ -68,6 +68,8 @@ export interface FigureInput extends FigureWay {
   shape?: PieceShape;
   /** One after another, but without purge pieces. */
   noPiece?: boolean;
+  /** With `inTurn` and a `shape`: a part alone on its plate gets that piece too, in place of the prime tower. Where there is no room for it, or it would be too low, the tower stays. */
+  keepAlone?: boolean;
   /** On a plate where the printer would hit a part in the order that was chosen (`print_turn`), the usual order counts, and `usualOrder` says so: the order was chosen on other plates. Without, there is no file. */
   turnsWhereFree?: boolean;
   /** Printed together: the parts that have this one of `filaments` beside others get plates of their own (W-70d). */
@@ -279,7 +281,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
   }
 }
 /** `even`: parts whose layers stay even. `crowded`: others that share a plate with the contact filament. */
-function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, mainNozzle, purgeMm3, shape, noPiece, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
+function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, mainNozzle, purgeMm3, shape, noPiece, keepAlone, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   // A test piece prints as it was made.
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
@@ -360,7 +362,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const withPosts = footed.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = withPosts.map(boxOfAll);
   // What one AMS holds, and what a roll outside adds, where it may be used: a colour of the parts that may come from there.
-  const holds = splitterDefaults.project.amsSlots, second = outsideNozzle(model) !== null, main = parts.map((p, i) => mainOnlyOf(p, usedBy[i]!)), loads = (list: readonly number[]): boolean => {
+  const holds = slotsOf(model).length, second = outsideNozzle(model) !== null, main = parts.map((p, i) => mainOnlyOf(p, usedBy[i]!)), loads = (list: readonly number[]): boolean => {
     const all = [...new Set(list.flatMap((i) => usedBy[i]!))], kept = new Set(list.flatMap((i) => main[i]!)), below = list.some((i) => touched[i]);
     const outside = second && !mainNozzle && all.some((f) => !kept.has(f));
     return all.length + (below ? 1 : 0) - (outside ? 1 : 0) <= holds;
@@ -407,7 +409,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const stood = posted ? withPosts : footed, planned = byColour ? colours(stood) : null;
     if (planned && !planned.plates) return tooLarge(planned.large.map((i) => parts[i]!.name));
     const spins = new Map(planned?.plates?.flat(2).map((m) => [m.part, m.spin]) ?? []), turned = stood.map((p, i) => spun(p, spins.get(i) ?? 0));
-    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(away && { away }), loads });
+    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(keepAlone && { keepAlone }), ...(away && { away }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(unknownClearance(model.name));
@@ -501,7 +503,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       mainOf.set(lead, [...new Set(group.flatMap((id) => mainOf.get(id)!))]);
       for (const id of group.slice(1)) for (const m of [meshes, extra, profiles, plateOf]) m.delete(id);
     }
-    const inObject = new Set(joined.flat()), objectPlan = joined.length ? { ...plan, objects: plan.objects.flatMap((o) => (changed.has(o.id) ? [{ ...o, ...changed.get(o.id) }] : inObject.has(o.id) ? [] : [o])) } : plan;
+    // Bambu Studio leaves its tower out of a plate "by object" only from the second object on: where a part is alone with its piece, the file switches the tower off, unless another plate needs it.
+    const held = plates.map((_, k) => turns.has(k) && laid.blocks.some((b) => b.plate === k)), towerOff = plates.some((_, k) => held[k] && boxes.filter(({ id }) => plateOf.get(id) === k).length === 1) && plates.every((l, k) => l.length < 2 || held[k]);
+    const inObject = new Set(joined.flat()), objects = joined.length ? plan.objects.flatMap((o) => (changed.has(o.id) ? [{ ...o, ...changed.get(o.id) }] : inObject.has(o.id) ? [] : [o])) : plan.objects, objectPlan = { ...plan, objects, ...(towerOff && { globalSettings: { ...plan.globalSettings, enable_prime_tower: '0' } }) };
     const ids = joined.length ? [...joined.map((g) => g[0]!), ...boxes.flatMap(({ id }) => (inObject.has(id) ? [] : [id]))] : inTurn ? [...sequence] : boxes.flatMap(({ id }) => (nameOf.has(supportId(id)) ? [id, supportId(id)] : [id])), result = buildBambuProject({
       project: {
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),

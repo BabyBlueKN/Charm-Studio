@@ -16,6 +16,7 @@ export type SheetStay = Stay & { file?: 1 | 2 };
 export interface RunsAsk {
   arrange: ArrangeBy;
   /** Another printer that takes some of the parts. */ other?: SheetPlace;
+  /** How many filaments the chosen printer and the other one hold at once. Without: those of one AMS each. */ slots?: readonly [number, number];
   /** Where small parts are printed when they are by themselves: a finer nozzle, of this printer or the other one. */ fine?: SheetPlace;
   /** Parts that somebody sent to one of the two printers, by their places in the list. */ sent?: Readonly<Record<number, 0 | 1>>;
   /** Parts that stay where they are, and in which file, by their places in the list. */ kept?: Readonly<Record<number, FileOf>>;
@@ -52,12 +53,12 @@ function timesOn(at: SheetPlace | null, parts: readonly Part[], items: number[],
   return { seconds, why };
 }
 /** Which of the two printers prints each part: both done at about the same time. What stays, stays on its printer; what fits only one of them goes there. One that stays in the third file is on neither, and says 0. */
-export function shareItems(parts: readonly Part[], { other, sent, kept }: Pick<RunsAsk, 'other' | 'sent' | 'kept'>, build: Build): (0 | 1)[] {
-  const items = parts.map((_, i) => i).filter((i) => kept?.[i] !== 2), to = parts.map((_, i) => (kept?.[i] as 0 | 1 | undefined) ?? sent?.[i]), out = parts.map((): 0 | 1 => 0), slots = splitterDefaults.project.amsSlots;
+export function shareItems(parts: readonly Part[], { other, sent, kept, slots = [splitterDefaults.project.amsSlots, splitterDefaults.project.amsSlots] }: Pick<RunsAsk, 'other' | 'sent' | 'kept' | 'slots'>, build: Build): (0 | 1)[] {
+  const items = parts.map((_, i) => i).filter((i) => kept?.[i] !== 2), to = parts.map((_, i) => (kept?.[i] as 0 | 1 | undefined) ?? sent?.[i]), out = parts.map((): 0 | 1 => 0);
   if (items.every((i) => to[i] !== undefined)) { for (const i of items) out[i] = to[i]!; return out; }
   const both = [null, other!].map((at, k) => timesOn(at, parts, items.filter((i) => to[i] === undefined || to[i] === k), build));
   for (const i of items) if (both.every((b) => !Number.isFinite(b.seconds[i]!))) throw new Error(both.map((b) => b.why.get(i)).find(Boolean) ?? `${parts[i]!.name} does not fit.`);
-  const at = shareParts(items.map((i) => ({ seconds: [both[0]!.seconds[i]!, both[1]!.seconds[i]!] as const, colours: coloursOf(parts[i]!) })), [slots, slots], shareDefaults);
+  const at = shareParts(items.map((i) => ({ seconds: [both[0]!.seconds[i]!, both[1]!.seconds[i]!] as const, colours: coloursOf(parts[i]!) })), slots, shareDefaults);
   items.forEach((i, k) => { out[i] = (at?.[k] ?? 0) as 0 | 1; });
   return out;
 }

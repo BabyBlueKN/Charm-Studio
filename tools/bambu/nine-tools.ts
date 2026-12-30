@@ -1,0 +1,79 @@
+/**
+ * What the installed Bambu Studio does with a file of this app for a printer with several tools (Bambu Lab H3C, nine of them): small blocks of stripes, each of its own
+ * filament on every layer, are saved, sliced and read. It says whether the file is taken, what goes to which tool, what is flushed, how large the prime tower is, and how near our
+ * own estimate comes. Nothing is sent to a printer; the slicer gets a settings folder of its own.
+ *
+ *   node --import tsx tools/bambu/nine-tools.ts [--printer N10] [--only eight,turns] [--again]
+ *
+ * `--again`: reads what was sliced before. `--write`: only says how the plates are laid out.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { printerById, slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
+import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
+import { readGcode } from './figures';
+
+const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
+const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N10'), out = resolve('tools/bambu/out/nine-tools', printerId), only = arg('--only', ''), again = args.includes('--again'), dry = args.includes('--write');
+
+/** A block of stripes, each `wide` x 16 mm and of its own filament on every layer. */
+function block(name: string, inks: readonly number[], high: number, wide = 12): FigurePart {
+  const positions: number[] = [], indices: number[] = [], paint: number[] = [], at = new Map<string, number>(), W = wide * inks.length;
+  const point = (v: number[]): number => { const key = v.join(); if (!at.has(key)) { at.set(key, positions.length / 3); positions.push(...v); } return at.get(key)!; };
+  const quad = (a: number[], b: number[], c: number[], d: number[], f: number): void => { const [p, q, r, s] = [a, b, c, d].map(point) as [number, number, number, number]; indices.push(p, q, r, p, r, s); paint.push(f, f); };
+  inks.forEach((f, k) => {
+    const l = wide * k, r = l + wide;
+    quad([l, 0, 0], [r, 0, 0], [r, 0, high], [l, 0, high], f); quad([r, 16, 0], [l, 16, 0], [l, 16, high], [r, 16, high], f);
+    quad([l, 0, high], [r, 0, high], [r, 16, high], [l, 16, high], f); quad([l, 16, 0], [r, 16, 0], [r, 0, 0], [l, 0, 0], f);
+  });
+  quad([0, 16, 0], [0, 0, 0], [0, 0, high], [0, 16, high], inks[0]!); quad([W, 0, 0], [W, 16, 0], [W, 16, high], [W, 0, high], inks.at(-1)!);
+  return { name, filament: inks[0]!, positions, indices, paint: Uint8Array.from(paint) };
+}
+const upTo = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = basic.colours.slice(0, 16).map((c) => slotFor(basic, c));
+interface Case { count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
+const cases: Record<string, Case> = {
+  one: { count: 1, parts: [block('one', [1], 20)] },
+  two: { count: 2, parts: [block('two', upTo(2), 20)] },
+  four: { count: 4, parts: [block('four', upTo(4), 20)] },
+  eight: { count: 8, parts: [block('eight', upTo(8), 20)] },
+  nine: { count: 9, parts: [block('nine', upTo(9), 20)] },
+  ten: { count: 10, parts: [block('ten', upTo(10), 20)] },
+  // Two filaments each, printed one after another on one plate, each with a purge piece and no tower; one is higher than the rod allows for those after it.
+  turns: { count: 4, inTurn: true, parts: ([[1, 2], [2, 3], [3, 4], [4, 1]] as const).map((f, k) => block(`turn ${k + 1}`, f, k === 3 ? 60 : 20)) },
+  // One filament each, one color after another on one plate: a single change to each, and no tower.
+  colors: { count: 4, byColour: true, parts: upTo(4).map((f) => block(`color ${f}`, [f], f === 4 ? 60 : 20, 20)) },
+  fine: { count: 2, nozzle: 0.2, parts: [block('fine', upTo(2), 6)] },
+  // As wide as the plate takes it.
+  wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
+};
+const model = printerById(catalog, printerId)!;
+for (const [name, c] of Object.entries(cases)) {
+  if (only && !only.split(',').includes(name)) continue;
+  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: slots.slice(0, c.count), parts: c.parts, estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
+  if (!r.ok) { console.log(`${model.name}, ${name}: not written. ${r.issues.map((i) => i.message).join(' ')}`); continue; }
+  const dir = join(out, name), code = join(dir, 'plate_1.gcode'), order = /<plate>[\s\S]*?key="print_sequence" value="([^"]+)"/.exec(strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!))?.[1] ?? 'by layer';
+  console.log(`${model.name}, ${name}: written, ${r.estimate!.length} ${r.estimate!.length === 1 ? 'plate' : 'plates'}, ${order}`);
+  if (dry) continue;
+  if (!again) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    writeFileSync(join(dir, 'in.3mf'), r.bytes);
+    spawnSync(exe, ['--datadir', join(dir, 'data'), '--outputdir', dir, '--slice', '0', '--export-3mf', 'out.3mf', join(dir, 'in.3mf')], { cwd: dir, stdio: 'ignore', windowsHide: true, timeout: 600_000 });
+  }
+  const said = existsSync(join(dir, 'result.json')) ? (JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as { return_code: number; error_string?: string }) : null;
+  if (!existsSync(code)) { console.log(`${model.name}, ${name}: NOT SLICED, ${said ? `${said.return_code} ${said.error_string ?? ''}` : 'no answer'}`); continue; }
+  const p = readGcode(code), text = readFileSync(code, 'utf8'), sum = (list: readonly number[]): number => list.reduce((s, v) => s + v, 0), est = r.estimate![0]!, round = (v: number): number => Math.round(v * 10) / 10;
+  const by = (v: readonly number[]): string => LINE_KINDS.flatMap((n, i) => (v[i]! > 0.05 ? [`${n} ${round(v[i]!)}`] : [])).join(', ');
+  const line = (key: string): string => new RegExp(`^; ${key} = (.*)$`, 'm').exec(text)?.[1] ?? '-';
+  console.log(`${model.name}, ${name}: sliced${said?.return_code ? ` WITH ${said.return_code} ${said.error_string}` : ''}
+  minutes ${round(p.seconds / 60)}, we say ${round(est.seconds / 60)}; ready after ${round(p.readySeconds / 60)}; grams ${round(p.slicerGrams)}, we say ${round(est.grams)}
+  changes ${sum(p.layers.map((l) => l.changes))}, we say ${est.changes}; a change takes ${round(p.changeSeconds)} s; flushed ${round(sum(p.layers.map((l) => l.flushedGrams)))} g, thrown away as we say ${round(est.binGrams)} g
+  each filament, grams: ${p.filaments.map((f, i) => `${round(f.grams)} (${round(est.each[i] ?? 0)})`).join(', ')}
+  grams: ${by(p.kindGrams)}\n  seconds: ${by(p.kindSeconds)}
+  tools: map ${line('filament_map')}, nozzles ${line('filament_nozzle_map')}, kinds ${line('nozzle_volume_type')}, stats ${line('extruder_nozzle_stats')}, mode ${line('filament_map_mode')}, tower ${line('enable_prime_tower')} at ${line('wipe_tower_x')} ${line('wipe_tower_y')}`);
+}

@@ -197,6 +197,8 @@ export interface LayOutInput {
   /** Parts whose plate gets a prime tower although they are of one filament: their support has another. */
   towered?: readonly boolean[];
   noPiece?: boolean;
+  /** Also a part that is alone on its plate keeps its piece, when it became what was asked for. */
+  keepAlone?: boolean;
   /** Parts of one filament each, on plates that were planned for them (`colourPlates`): one colour after another. The parts are turned already. The rest is laid as usual, on further plates. */
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
   /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
@@ -252,7 +254,8 @@ export function layOut(inp: LayOutInput): LaidOut {
   if (shape === 'block' || !best.ok) return best;
   // Something useful is larger than a block. It never costs a further plate, or a part its piece: there the block stays. The highest are asked first.
   const shaped = new Set<number>();
-  for (const { part } of [...best.blocks].sort((a, b) => b.size[2] - a.size[2] || a.part - b.part)) {
+  const asked = inp.keepAlone && !inp.noPiece ? inp.parts.flatMap((_, part) => (inp.usedBy[part]!.length > 1 ? [{ part, high: inp.boxes[part]!.max[2] - inp.boxes[part]!.min[2] }] : [])) : best.blocks.map((b) => ({ part: b.part, high: b.size[2] }));
+  for (const { part } of asked.sort((a, b) => b.high - a.high || a.part - b.part)) {
     const next = lay(new Set([...shaped, part]));
     if (!next.ok || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || next.blocks.find((b) => b.part === part)?.shape !== shape) continue;
     best = next;
@@ -261,7 +264,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn || coloured?.plates.some((p) => p.length > 1)) {
     const limits = { 'rod height': room.underRodMm, 'lid height': room.underLidMm, 'head clearance': room.aroundMm };
@@ -352,7 +355,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1;
       for (const m of placed) {
         const s = sizes.find((v) => v.id === m.id)!, k = first + m.plate, { min } = boxes[s.i]!;
-        if (lone(m.plate) && besideTower(s.i, area)) {
+        if (lone(m.plate) && !(keepAlone && pieces.get(s.i)?.shape === rules.shape) && besideTower(s.i, area)) {
           inCorner(s.i, k, area);
           continue;
         }
