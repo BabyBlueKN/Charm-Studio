@@ -1,0 +1,39 @@
+/** A cutter whose wall would be 0.02 mm thick in one place: the app says what is wrong and where, does not save it, and one button puts it right. */
+import { expect, test } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+test.setTimeout(180_000);
+
+type W = { __charmStudio: { commands: { addCookieSet(s: unknown, o: unknown): { cutterId: string } }; docStore: object; kernel: { whenIdle(): Promise<boolean> }; actions: { setSelection(ids: string[]): void } } };
+
+test('a wall that is too thin is told in plain words, stops the file, and a larger cookie puts it right', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio?.kernel);
+  await page.getByTestId('tab-cookie').click();
+  const id = await page.evaluate(() => {
+    const cs = (window as unknown as W).__charmStudio, box = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: [] });
+    // A slit from above, as wide as the room round the picture and round the stamp on both sides, and 0.02 mm for the wall between them.
+    const half = (0.0312 + 2 * (0.35 + 2.812264694988226)) / 2;
+    const silhouette = [{ outer: [[-22, -22], [22, -22], [22, 22], [half, 22], [half, 4], [-half, 4], [-half, 22], [-22, 22]], holes: [] }];
+    const { cutterId } = cs.commands.addCookieSet(cs.docStore, { name: 'Slit', hole: false, artwork: { detail: [box(-15, -15, 15, -8)], silhouette, source: null } });
+    cs.actions.setSelection([cutterId]);
+    return cutterId;
+  });
+  const issue = page.getByTestId('part-issues');
+  await expect(issue).toContainText('The wall of the cutter is much too thin in one place', { timeout: 60_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thin-blade.png` });
+  await page.getByTestId('flow-export').click();
+  const save = page.getByTestId('export-dialog');
+  await expect(save.getByTestId('export-report')).toContainText('about 0.02 mm thick', { timeout: 60_000 });
+  await expect(save.getByRole('button', { name: 'Show me' }).first()).toBeVisible();
+  await expect(save.getByTestId('export-3mf')).toBeDisabled();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thin-blade-save.png` });
+  await save.getByRole('button', { name: 'Show me' }).first().click();
+  await page.evaluate((c) => (window as unknown as W).__charmStudio.actions.setSelection([c]), id);
+  const larger = issue.getByTestId('way-out-larger');
+  await expect(larger).toHaveText(/^Make the cookie \d+% larger$/, { timeout: 60_000 });
+  await larger.click();
+  await expect(issue.getByText('much too thin')).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId('flow-export').click();
+  await expect(save.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+});

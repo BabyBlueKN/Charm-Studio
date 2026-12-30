@@ -93,10 +93,11 @@ function gather(points: { at: Vec2; mm: number }[], nearMm: number): TightPlace[
     };
     const lengthMm = across(group), hair = 2 * cutterTightSearch.hairMm;
     if (lengthMm <= cutterTightLengthMm) return;
-    // The pointed end of an inside corner stays, as in the making of the outlines, which measures it without its last hair:
-    // between two round sides that hair is a good part of the whole. A place that is a hair wide in the middle, or for long, is none.
+    // The pointed end of an inside corner stays, as in the making of the outlines, which measures it a little shorter and without its
+    // last hair: between two round sides that hair is a good part of the whole. A place that is a hair wide in the middle, or for long, is none.
     const wide = across(group.filter((j) => points[j]!.mm >= hair)), narrow = across(group.filter((j) => points[j]!.mm < hair));
-    if (wide <= cutterTightLengthMm && narrow <= wide * bladeCheckDefaults.pointShare) return;
+    const { pointShare, pointSlackMm } = bladeCheckDefaults;
+    if (narrow > 0 && wide <= cutterTightLengthMm + pointSlackMm && narrow <= wide * pointShare) return;
     const sorted = group.sort((a, b) => points[a]!.mm - points[b]!.mm), half = points[sorted[sorted.length >> 1]!]!;
     out.push({ at: half.at, lengthMm, leastMm: points[sorted[0]!]!.mm, halfMm: half.mm });
   });
