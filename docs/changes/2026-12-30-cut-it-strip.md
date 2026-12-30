@@ -9,4 +9,4 @@
 ### 2026-12-30, the strip above Cut it
 
 - Found on GitHub's machines, whose letters are wider: the walk test cut the figure 15 of 15 times instead of taking a tick away. On this computer 0 of about 1,000 clicks.
-- split-walk.spec.ts clicks 1, 4 and 7 px above the button at five window heights: no tick changes and nothing is cut.
+- split-walk.spec.ts clicks 3, 5 and 8 px above the button at five window heights: no tick changes and nothing is cut.

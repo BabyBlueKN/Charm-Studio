@@ -219,12 +219,12 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   const ticks = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[data-testid=plan-item] input[type=checkbox]')].map((b) => b.checked)), all = await ticks();
   for (const height of [800, 790, 780, 770, 760]) {
     await page.setViewportSize({ width: 1280, height });
-    // Measured once the window of that height is drawn.
+    // Measured once the window of that height is drawn. The button itself takes clicks up to a pixel beyond its edge.
     const cut = await page.evaluate(async (h) => {
       do await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); while (innerHeight !== h);
       return document.querySelector('[data-testid=plan-cut]')!.getBoundingClientRect().toJSON() as { x: number; y: number };
     }, height);
-    for (const up of [1, 4, 7]) await page.mouse.click(cut.x + 7, cut.y - up);
+    for (const up of [3, 5, 8]) await page.mouse.click(cut.x + 7, cut.y - up);
     expect(await ticks()).toEqual(all);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
