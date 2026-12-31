@@ -17,7 +17,7 @@ import { decodePng } from '../../contours/test/png';
 
 beforeAll(setupOCCT);
 
-it('reuses drafts across height edits and invalidates them when a neighbouring crown moves', () => {
+it('reuses drafts across height edits and invalidates them when a neighboring crown moves', () => {
   const box = (x: number) => ({ outer: [[x, 0], [x + 6, 0], [x + 6, 6], [x, 6]] as [number, number][], holes: [] });
   const store = new DocumentStore(createProject());
   const detail = [box(0), box(6.4)];

@@ -94,7 +94,7 @@ export function outlineNotes(notes: readonly OutlineNote[], beside: boolean, len
     switch (code) {
       case 'narrow': return { tone: 'stop', text: `This shape is too narrow for a cookie. Some part of it has to be more than ${len(mm)} wide. Choose a larger size, or draw it wider.` };
       case 'bulge': return { tone: 'look', text: `The shape is too narrow for the hole of the handle, so the cookie gets about ${len(mm)} wider there. Choose a larger size, or draw it wider.` };
-      case 'neck': return { tone: 'look', text: 'Part of this shape is so thin that it was made wider to hold together. Draw it a few millimetres wider to keep your own line.' };
+      case 'neck': return { tone: 'look', text: 'Part of this shape is so thin that it was made wider to hold together. Draw it a few millimeters wider to keep your own line.' };
       case 'tip': return { tone: 'look', text: `A very sharp point comes out rounder and at least ${len(mm)} shorter. Draw it wider if you want to keep it.` };
       case 'thin': return { tone: 'look', text: `Part of this cookie is only about ${len(Math.round(mm))} wide. Dough that narrow may tear.` };
       case 'edge': return { tone: 'look', text: `The stamp presses nothing nearer than ${len(mm)} to the edge, so part of what you drew inside is left out. Move it further in to keep all of it.` };

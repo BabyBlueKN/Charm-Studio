@@ -17,13 +17,13 @@ type Where = '2d' | '3d' | 'sketch';
 interface Kind { id: 'edges' | 'points' | 'spacing' | 'inset'; label: string; title: string }
 const KINDS: Record<Where, readonly Kind[]> = {
   '2d': [
-    { id: 'edges', label: 'Edges and centres', title: 'Line up with the edges, corners and centres of other pieces and of the outline' },
+    { id: 'edges', label: 'Edges and centers', title: 'Line up with the edges, corners and centers of other pieces and of the outline' },
     { id: 'points', label: 'Corners and midpoints', title: 'Land on the corners and line midpoints of other pieces' },
     { id: 'spacing', label: 'Equal spacing', title: 'Equal gaps between three or more pieces' },
     { id: 'inset', label: 'Outline margin', title: 'Rest at a fixed distance inside the cookie outline' },
   ],
   '3d': [
-    { id: 'edges', label: 'Edges, centres and sizes', title: 'Line up with the edges and centres of other parts and of the plate, stand on top of them, turn parallel to them, and grow to the same size' },
+    { id: 'edges', label: 'Edges, centers and sizes', title: 'Line up with the edges and centers of other parts and of the plate, stand on top of them, turn parallel to them, and grow to the same size' },
     { id: 'points', label: 'Corners and midpoints', title: 'Put a corner on a corner of another part' },
     { id: 'spacing', label: 'Equal spacing', title: 'Equal gaps between three or more parts, and a clean gap beside one' },
   ],

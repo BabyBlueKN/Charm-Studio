@@ -33,7 +33,7 @@ export function PaintStart() {
   const can = useModel(canPaint), busy = useModel((s) => !!s.busy), panel = useInks((i) => i.panel), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!panel && back && button.current?.offsetParent) { back = false; if (!document.activeElement || document.activeElement === document.body) button.current.focus(); } }, [panel]);
   if (!can) return null;
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="paint-start" onClick={() => { back = true; openPaint(); }}><SwatchBook aria-hidden /> Paint with filaments</button><HelpMark what="Paint with filaments">Finds a real filament for every colour, shows the model as it will be printed, and says what you would have to buy. The shape stays as it is.</HelpMark></div>;
+  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="paint-start" onClick={() => { back = true; openPaint(); }}><SwatchBook aria-hidden /> Paint with filaments</button><HelpMark what="Paint with filaments">Finds a real filament for every color, shows the model as it will be printed, and says what you would have to buy. The shape stays as it is.</HelpMark></div>;
 }
 
 const idOf = (s: OwnedSpool): string => `${s.productId}\n${s.colour}`;
@@ -61,7 +61,7 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
       <button type="button" className="paint-row" aria-expanded={open} data-testid="paint-row-open" onClick={onOpen}>
         <span className="ink-pair" aria-hidden><i style={{ background: hex }} /><i style={{ background: best && !out ? best.spool.hex : 'transparent' }} /></span>
         <span className="paint-says">
-          <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : !out && (p.open || p.gone) ? `Choose a filament for Colour ${index + 1}` : `Colour ${index + 1}`}</b>
+          <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : !out && (p.open || p.gone) ? `Choose a filament for Color ${index + 1}` : `Color ${index + 1}`}</b>
           <small>{says}, {percent(ink.share)}{where ? `, ${where}` : ''}</small>
           {!out && mine && best && !p.has && <strong className="paint-not" data-testid="paint-not-mine"><span>Not in your filaments</span>{p.own && <>{' '}<small>Nearest: {p.own.spool.colour}</small></>}</strong>}
           {!out && !mine && best?.spool && has.has(idOf(best.spool)) && <small className="paint-have">You have it</small>}
@@ -77,7 +77,7 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
             <button type="button" className="btn" aria-expanded={every} data-testid="paint-other" onClick={() => setEvery(!every)}>Another filament</button>
             {chosen[p.hex] && <button type="button" className="btn" data-testid="paint-auto" onClick={() => { const { [p.hex]: _, ...rest } = chosen; setInks({ chosen: rest }); onOpen(); }}><RotateCcw aria-hidden /> {byHand ? 'As painted' : 'Match again'}</button>}
           </div>
-          {!byHand && <label className="check"><input type="checkbox" checked={out} data-testid="paint-leave" onChange={(e) => setInks({ left: e.target.checked ? [...left, p.hex] : left.filter((h) => h !== p.hex) })} /> Leave this colour out</label>}
+          {!byHand && <label className="check"><input type="checkbox" checked={out} data-testid="paint-leave" onChange={(e) => setInks({ left: e.target.checked ? [...left, p.hex] : left.filter((h) => h !== p.hex) })} /> Leave this color out</label>}
           {every && <FilamentChoice ids={[]} other={{ now: best ? { productId: best.spool.productId, colourName: best.spool.colour } : null, pick: (f, c) => give({ productId: f.id, colour: c.name }) }} />}
         </div>
       )}
@@ -86,8 +86,8 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
 }
 
 const TOOLS: readonly { value: HandTool; name: string; title: string; icon: ReactNode; says: string }[] = [
-  { value: 'part', name: 'Part', title: 'One colour for a whole part', icon: <Puzzle aria-hidden />, says: 'Click a part to give it one colour.' },
-  { value: 'area', name: 'Area', title: 'An area that has one colour', icon: <PaintBucket aria-hidden />, says: 'Click an area of one colour.' },
+  { value: 'part', name: 'Part', title: 'One color for a whole part', icon: <Puzzle aria-hidden />, says: 'Click a part to give it one color.' },
+  { value: 'area', name: 'Area', title: 'An area that has one color', icon: <PaintBucket aria-hidden />, says: 'Click an area of one color.' },
   { value: 'brush', name: 'Brush', title: 'Brush over the model', icon: <Brush aria-hidden />, says: 'Brush over the model.' },
   { value: 'stripe', name: 'Stripe', title: 'A stripe or patch up to its grooves', icon: <Palette aria-hidden />, says: 'Click a stripe or a patch between grooves.' },
 ];
@@ -114,7 +114,7 @@ function ByHand({ spools }: { spools: readonly Spool[] }) {
           {h.tool === 'brush' && <label className="check"><input type="checkbox" checked={h.stays} data-testid="hand-stays" onChange={(e) => setHand({ stays: e.target.checked })} /> Stay inside the lines</label>}
           {h.tool === 'stripe' && <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small><input type="range" className="cut-slider" min={0} max={depthsMm.length - 1} step={1} value={h.size} aria-label="How large the area is" aria-valuetext={h.size === usual ? 'As usual' : h.size < usual ? 'Smaller' : `Larger, ${h.size - usual}`} data-testid="hand-area-size" onChange={(e) => setHand({ size: Number(e.target.value) })} /><small aria-hidden>Larger</small></label>}
           {h.tool === 'stripe' && <label className="check"><input type="checkbox" checked={h.turns} data-testid="hand-turns" onChange={(e) => setHand({ turns: e.target.checked })} /> Every second stripe of the ring too</label>}
-          {h.tool === 'part' && picked && <button type="button" className="btn btn-main" disabled={h.waiting > 0} data-testid="hand-whole" onClick={() => paintNow([picked.key], { tool: 'part' })}><Puzzle aria-hidden /> One colour for {parts.length > 1 ? partNamed(s, picked) : 'the whole model'}</button>}
+          {h.tool === 'part' && picked && <button type="button" className="btn btn-main" disabled={h.waiting > 0} data-testid="hand-whole" onClick={() => paintNow([picked.key], { tool: 'part' })}><Puzzle aria-hidden /> One color for {parts.length > 1 ? partNamed(s, picked) : 'the whole model'}</button>}
           <p className="hint" role="status" data-testid="hand-says"><Tap>{h.problem ?? (h.waiting ? 'Painting…' : tool.says)}</Tap></p>
         </>
       )}
@@ -131,18 +131,18 @@ export function PaintPanel() {
   const { nozzleMm } = splitWayFor(catalog, printer, useSplitWay()), tooFine = paint.on ? h.fine.filter((mm) => mm < nozzleMm).length : 0;
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
   const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = slotsOf(catalog && printer ? printerById(catalog, printer) : null).length;
-  const same = plan ? sameSpool(plan, left).flatMap((all) => { const l = all.filter((i) => !isHandInk(plan[i]!.hex) && !left.includes(plan[i]!.hex)); const p = plan[l[0] ?? -1], b = p && spoolFor(p); return b && l.length > 1 ? [`${l.length} colours print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
+  const same = plan ? sameSpool(plan, left).flatMap((all) => { const l = all.filter((i) => !isHandInk(plan[i]!.hex) && !left.includes(plan[i]!.hex)); const p = plan[l[0] ?? -1], b = p && spoolFor(p); return b && l.length > 1 ? [`${l.length} colors print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
-  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colours could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colours.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colours…')) : null;
+  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
   const waits = h.waiting > 0 || h.ending;
   const done = (): void => { back = true; if (waiting) closePaint(); else void finishPaint(); };
   return (
     <div className="paint-panel" ref={title} tabIndex={-1} role="region" aria-label="Paint with filaments" data-testid="paint-panel">
-      <Section kind="colour" icon={SwatchBook} title="Paint with filaments" id="model-paint" force help={helpLines('Every colour of the model gets the filament that looks most like it. Click a row for others.', 'Colours on a screen differ a little from plastic, and a colour may be sold out.', 'Painting never changes the shape. It stays with your design, also when you split the model later.')}>
+      <Section kind="colour" icon={SwatchBook} title="Paint with filaments" id="model-paint" force help={helpLines('Every color of the model gets the filament that looks most like it. Click a row for others.', 'Colors on a screen differ a little from plastic, and a color may be sold out.', 'Painting never changes the shape. It stays with your design, also when you split the model later.')}>
         <fieldset className="paint-waits" disabled={waits}>
         <Either label="Which filaments" value={way.from} testId="paint-from" onChoose={(from) => change({ from })} of={[{ value: 'all', name: 'All filaments' }, { value: 'mine', name: 'My filaments' }]} />
         <div className="paint-ways">
@@ -156,9 +156,9 @@ export function PaintPanel() {
           <>
             <fieldset className="paint-waits" disabled={waits}>
             {!paint.on && <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !on.length} data-testid="paint-go" onClick={() => setPaint({ ...paint, way, on: true })}><PaintBucket aria-hidden /> Paint with these filaments</button>}
-            {many > 1 && <Either label="Colours on each part" value={painted ? 'painted' : 'plain'} testId="paint-parts" onChoose={(v) => setInks({ painted: v === 'painted' })} of={[{ value: 'plain', name: 'One for each part' }, { value: 'painted', name: 'Like the model' }]} />}
+            {many > 1 && <Either label="Colors on each part" value={painted ? 'painted' : 'plain'} testId="paint-parts" onChoose={(v) => setInks({ painted: v === 'painted' })} of={[{ value: 'plain', name: 'One for each part' }, { value: 'painted', name: 'Like the model' }]} />}
             <NeedsOf of={needs}>
-              <ul className="paint-rows" aria-label="Colours of the model and their filaments" data-testid="paint-rows">
+              <ul className="paint-rows" aria-label="Colors of the model and their filaments" data-testid="paint-rows">
                 {plan!.map((p, i) => <Row key={p.hex} p={p} ink={inks[i]!} index={i} where={where(inks[i]!)} open={open === p.hex} onOpen={() => setOpen(open === p.hex ? null : p.hex)} />)}
               </ul>
             </NeedsOf>
@@ -170,9 +170,9 @@ export function PaintPanel() {
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}
             </fieldset>
             {h.lost.length > 0 && <p className="hint" role="status" data-testid="paint-lost">Something you painted by hand could not be found again on {h.lost.length === 1 ? '1 part' : `${h.lost.length} parts`}. Paint it once more.</p>}
-            {!!paint.on && h.rare > 0 && <p className="hint" role="status" data-testid="paint-rare">{h.rare === 1 ? '1 tiny detail has a colour of its own that is not listed. It prints' : `${h.rare} tiny details have colours of their own that are not listed. They print`} in the nearest filament. Paint {h.rare === 1 ? 'it' : 'them'} by hand if you want another.</p>}
+            {!!paint.on && h.rare > 0 && <p className="hint" role="status" data-testid="paint-rare">{h.rare === 1 ? '1 tiny detail has a color of its own that is not listed. It prints' : `${h.rare} tiny details have colors of their own that are not listed. They print`} in the nearest filament. Paint {h.rare === 1 ? 'it' : 'them'} by hand if you want another.</p>}
             {tooFine > 0 && <p className="hint" role="status" data-testid="paint-fine">{tooFine === 1 ? '1 small detail is' : `${tooFine} small details are`} finer than a {nozzleMm} mm nozzle draws. {tooFine === 1 ? 'It stays' : 'They stay'} in the file. <HelpMark name="What happens to small details?">The program takes no detail away. The slicer may leave out what is narrower than one line. A finer nozzle shows more, or paint a detail larger by hand.</HelpMark></p>}
-            {way.from === 'mine' && missing === 0 && on.length > 0 && <p className="hint" data-testid="paint-all-mine">You have a filament for {on.length === 1 ? 'its one colour' : `all ${on.length} colours`}.</p>}
+            {way.from === 'mine' && missing === 0 && on.length > 0 && <p className="hint" data-testid="paint-all-mine">You have a filament for {on.length === 1 ? 'its one color' : `all ${on.length} colors`}.</p>}
             {way.from === 'mine' && <BuyList buy={buy} grams={grams} />}
             <ByHand spools={print!.spools} />
             {h.missing > 0 && <p className="paint-missing" role="alert" data-testid="paint-missing"><TriangleAlert aria-hidden /> {h.missing === 1 ? 'A stroke is missing: it' : `${h.missing} strokes are missing: they`} could not be painted. Paint {h.missing === 1 ? 'it' : 'them'} again, or go on without {h.missing === 1 ? 'it' : 'them'}.</p>}

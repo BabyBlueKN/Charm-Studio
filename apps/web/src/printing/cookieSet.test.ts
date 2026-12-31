@@ -102,7 +102,7 @@ describe('the recipe for 17 mm cutters (R23.5 section 4.1)', () => {
 
   it.each<[string, ExportQuality, Options]>([
     ['Fast', 'fast', {}], ['Ultra', 'ultra', {}], ['another printer', 'fine', { printer: 'N6' }], ['another nozzle', 'fine', { nozzle: 0.2 }],
-    ['another height', 'fine', { tall: 18 }], ['a choice on the Optimise page', 'fine', { strategy: 'max-detail' }],
+    ['another height', 'fine', { tall: 18 }], ['a choice on the Optimize page', 'fine', { strategy: 'max-detail' }],
   ])('is not used with %s', (_, q, options) => {
     const cutter = plan(q, options).of('cutter');
     expect(cutter.recipe).toBeUndefined();

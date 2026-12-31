@@ -32,7 +32,7 @@ beforeAll(async () => {
   await api.check();
 }, 60_000);
 
-it('changes just what is lit up, in the colour of the swatch, and knows which suggestions still hold', async () => {
+it('changes just what is lit up, in the color of the swatch, and knows which suggestions still hold', async () => {
   const found = await api.touchStrays('0', sizes, D.strays, D.faults, D.oneColour), ids = found.map((f) => f.id);
   expect(found).toHaveLength(2);
   expect(api.touchStill('0', ids)).toEqual(ids);
@@ -53,7 +53,7 @@ it('changes just what is lit up, in the colour of the swatch, and knows which su
   expect(first.to).toBe('#5c2d20');
 }, 60_000);
 
-it('offers a small part in one colour, with a picture of before and after, and makes just that part so', async () => {
+it('offers a small part in one color, with a picture of before and after, and makes just that part so', async () => {
   // A cream ball beside a purple one, whose purple fades out on it.
   const points: string[] = [], faces: string[] = [], at: Vec3 = [40, 0, 0], small = 6, CREAM = [248, 214, 196], PURPLE = [184, 141, 217];
   for (const [r, m] of [[20, [0, 0, 0]], [small, at]] as [number, Vec3][]) {

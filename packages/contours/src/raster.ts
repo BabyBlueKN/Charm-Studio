@@ -229,7 +229,7 @@ export function computeFields(img: Raster, o: RasterOptions): Fields {
     issues.push({ severity: 'warning', code: 'no-transparency', message: 'The image has no transparent pixels, so transparency cannot separate the artwork from its background.' });
   }
   if (mode === 'none') {
-    issues.push({ severity: 'warning', code: 'no-background', message: 'No background was removed: the whole image is treated as artwork. Choose colour background removal if the image has a plain background.' });
+    issues.push({ severity: 'warning', code: 'no-background', message: 'No background was removed: the whole image is treated as artwork. Choose color background removal if the image has a plain background.' });
   }
 
   // Silhouette field.
@@ -323,13 +323,13 @@ export function computeFields(img: Raster, o: RasterOptions): Fields {
       det[i] = 128 + Math.max(f1, f2);
     }
     detIso = 128;
-    issues.push({ severity: 'info', code: 'layered', message: `Line art over coloured fills: the darkest lines (below ${Math.round(lineArt)}) and thin lines drawn on the fills are raised; large mid-tone fills stay flat. Set the threshold by hand to raise the fills too.` });
+    issues.push({ severity: 'info', code: 'layered', message: `Line art over colored fills: the darkest lines (below ${Math.round(lineArt)}) and thin lines drawn on the fills are raised; large mid-tone fills stay flat. Set the threshold by hand to raise the fills too.` });
     threshold = lineArt;
   } else if (singleColour) {
     det.set(sil);
     detIso = silIso;
     threshold = o.threshold ?? 128;
-    issues.push({ severity: 'info', code: 'single-colour', message: 'The artwork is a single colour, so its detail is its whole shape.' });
+    issues.push({ severity: 'info', code: 'single-colour', message: 'The artwork is a single color, so its detail is its whole shape.' });
   } else if (!o.invert) {
     // Dark is ink: field 255 − L, inside when above 255 − T.
     for (let i = 0; i < n; i++) det[i] = 255 - pl[i]!;

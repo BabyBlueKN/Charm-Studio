@@ -431,7 +431,7 @@ const bringToEditor = (seen: CameraView | null, start: string | undefined): Prom
     const tab = await tabOfProject(l.project, s.name);
     if (!still()) return instead();
     if (tab === null) continue;
-    await showTab(tab, () => !seen && unchanged());
+    await showTab(tab, { restoreView: () => !seen && unchanged() });
     if (!still()) return instead();
     if (docStore.project.id !== l.project) continue;
     link = { ...l, tab, opening, model: model ?? l.model };

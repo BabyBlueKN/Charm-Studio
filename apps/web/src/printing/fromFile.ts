@@ -198,7 +198,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   const filamentCode: { i: number; key: string; text: string; standard: string }[] = [];
   let filaments: FoundSettings['filaments'] = [];
   if (many > printingDefaults.maxFilaments) {
-    left('Filaments', `The file lists ${many}, and a design holds ${printingDefaults.maxFilaments}. Colours are matched to filaments instead.`);
+    left('Filaments', `The file lists ${many}, and a design holds ${printingDefaults.maxFilaments}. Colors are matched to filaments instead.`);
     filaments = null;
   }
   const mapped = raw.plates.map((p) => (/^manual/i.test(one(p.settings.get('filament_map_mode'))) ? one(p.settings.get('filament_maps')).split(/\s+/) : []));
@@ -215,7 +215,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     if (product && (ownPreset || !known)) {
       const near = nearestSpools(hex, product.colours.filter((c) => c.hex[0]).map((c) => ({ productId: product.id, vendor: product.vendor, product: product.name, type: product.type, finish: product.finish, colour: c.name, code: c.code, hex: c.hex[0]!.slice(0, 7) })), 1)[0];
       const colour = near && near.distance < 1 ? product.colours.find((c) => c.name === near.spool.colour)! : null;
-      slot = { ...slotFor(product, colour), hex, ...(!colour && { colourName: 'Colour from the file' }) };
+      slot = { ...slotFor(product, colour), hex, ...(!colour && { colourName: 'Color from the file' }) };
       if (ownPreset) {
         const s = ownPreset.settings;
         base = resolvePreset(presets, 'filament', s?.base ?? ownPreset.name);
@@ -233,11 +233,11 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
         bedTempC: v(plate, 0),
         maxVolumetricSpeedMm3S: v('filament_max_volumetric_speed', 0),
       };
-      if (!validateCustomFilament(custom)) slot = { vendor: clean(vendors[i] ?? '') || 'Other', name: shown, type, productId: null, colourName: 'Colour from the file', colourCode: null, hex, custom, extruder: 'auto' };
+      if (!validateCustomFilament(custom)) slot = { vendor: clean(vendors[i] ?? '') || 'Other', name: shown, type, productId: null, colourName: 'Color from the file', colourCode: null, hex, custom, extruder: 'auto' };
       if (known && !generic) note = `Bambu Studio has no general ${type} settings for this printer, so another filament must be chosen before saving for printing.`;
     }
     if (!slot || validateFilamentSlot({ ...slot, id: 'x' })) {
-      left('Filaments', `“${shown}” cannot be used: its material or temperatures are missing or not possible. Colours are matched to filaments instead.`);
+      left('Filaments', `“${shown}” cannot be used: its material or temperatures are missing or not possible. Colors are matched to filaments instead.`);
       filaments = null;
       break;
     }
@@ -279,7 +279,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   const amount = (v: string, most: number) => /^\d{1,6}(\.\d{1,9})?$/.test(v) && Number(v) <= most;
   if (slots > 1 && known && amounts.length) {
     if (amounts.length === slots * slots * nozzles && amounts.every((v) => amount(v, 10000))) flush = { matrix: amounts, ...(times.length === nozzles && times.every((v) => amount(v, 100)) && { multiplier: times }) };
-    else left('How much is flushed between two colours', 'The numbers do not fit the filaments, so Bambu Studio works them out.');
+    else left('How much is flushed between two colors', 'The numbers do not fit the filaments, so Bambu Studio works them out.');
   }
 
   // ---- the print profile
@@ -456,12 +456,12 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   for (const [item, low] of lowest(file.shapes)) if (low.z < -0.005) left(`“${low.name}” stands ${num(String(-low.z))} mm below the plate`, `The slicer cuts that off.${item >= 0 ? ' With the print settings, the whole object stands on the plate here.' : ''}`);
 
   // ---- what is painted, happens at a height, or is in other files
-  const PAINTED: Record<MarkKind, string> = { support: 'where supports go', seam: 'where layers start', fuzzy: 'rough skin', colour: 'colours, finer than the triangles of the shape' };
+  const PAINTED: Record<MarkKind, string> = { support: 'where supports go', seam: 'where layers start', fuzzy: 'rough skin', colour: 'colors, finer than the triangles of the shape' };
   const byHand = [...[...file.painted].map((p) => PAINTED[p]), ...(file.finePaint && slots ? [PAINTED.colour] : [])];
   if (byHand.length) view.more.push({ label: 'Painted by hand', text: byHand.join(', ') });
-  if (file.finePaint && !slots) left('Colours painted finer than one triangle', 'Each triangle gets the colour that most of it has.');
+  if (file.finePaint && !slots) left('Colors painted finer than one triangle', 'Each triangle gets the color that most of it has.');
   for (const p of file.damaged) left(`Painted by hand: ${PAINTED[p]}`, 'A part of it cannot be read and is left out.');
-  if (file.ownColours && slots) left('Colours stored on the surface', 'With the filaments of the file, each part prints in its own filament, as it does in Bambu Studio.');
+  if (file.ownColours && slots) left('Colors stored on the surface', 'With the filaments of the file, each part prints in its own filament, as it does in Bambu Studio.');
   const OTHER = { 'layer-profile': ['Layer heights that follow the shape', 'They are damaged and were not read.'], 'brim-ears': ['Brim ears placed by hand', 'They are damaged, or an older slicer saved them in another way.'], sliced: ['A print that is already sliced', 'It is not read. The design has to be sliced again.'], prusa: ['PrusaSlicer settings', 'Charm Studio reads settings from Bambu Studio and OrcaSlicer only.'] } as const;
   const layers: FoundSettings['layers'] = new Map(), ears: FoundSettings['ears'] = new Map();
   for (const [object, n] of place) {

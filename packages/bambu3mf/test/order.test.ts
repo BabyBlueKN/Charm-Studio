@@ -43,7 +43,7 @@ describe('the print order of the parts of a design', () => {
     const r = buildOrderedProject({ ...input, presets: { ...presets, machine } }, { inTurn: true });
     expect(r.issues[0]?.message).toBe('Bambu Studio does not say how much room the head of the Bambu Lab A1 needs. Print layer by layer instead.');
   });
-  it('prints painted parts one after another with a purge piece, and the others by colour', () => {
+  it('prints painted parts one after another with a purge piece, and the others by color', () => {
     const r = save({ inTurn: true });
     if (!r.ok) throw new Error(r.issues[0]!.message);
     expect(r.turns).toMatchObject({ plates: 1, pieces: 2 });
@@ -100,7 +100,7 @@ describe('the print order of the parts of a design', () => {
     expect(r.turns).toMatchObject({ plates: 1, pieces: 0, purgeMm3: 0 });
     expect(read(r.bytes).find((p) => p.order === 'by object')!.parts).toEqual(['a', 'b']);
   });
-  it('says about how long each order takes: together changes least often, and one colour each never', () => {
+  it('says about how long each order takes: together changes least often, and one color each never', () => {
     const cost = (order: PrintOrder) => { const r = buildOrderedProject({ ...job('balanced'), estimate: true }, order); if (!r.ok) throw new Error(r.issues[0]!.message); return r.estimate!.reduce((n, e) => ({ seconds: n.seconds + e.seconds, grams: n.grams + e.grams, bin: n.bin + e.binGrams, changes: n.changes + e.changes }), { seconds: 0, grams: 0, bin: 0, changes: 0 }); };
     const all = cost({}), turns = cost({ inTurn: true }), bare = cost({ inTurn: true, noPiece: true }), small = cost({ inTurn: true, purgeMm3: R.sizes.small });
     // 30 mm and 12 mm high in two colours, 0.2 mm layers: one change a layer of each, or one a height.

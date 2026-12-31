@@ -94,7 +94,7 @@ test('without the companion it says how to start it', async ({ page }) => {
 test('Printed says that a roll is running low now', async ({ page }) => {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
-  await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left\nBambu Lab,PLA Tough+,PLA,White,1,1000,110') });
+  await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Material,Color,Rolls,Grams per roll,Grams left\nBambu Lab,PLA Tough+,PLA,White,1,1000,110') });
   await id(page, 'check-add').click();
   await expect(id(page, 'kernel-status')).toHaveClass(/kernel-ready/, { timeout: 60_000 });
   await page.evaluate(async () => {

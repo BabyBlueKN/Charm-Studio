@@ -11,7 +11,7 @@ import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
 import { notePrintFacts } from '../state/learnedUse';
 import { toast } from '../state/app';
-import { gramsLeft, type Filament } from './filaments';
+import { usableGrams, type Filament } from './filaments';
 import { jobOf, JOBS, NAME_MAX, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, takeFrom, type Level, type Use, type UsedSpool } from './needs';
@@ -159,7 +159,7 @@ export const printed = (id: string, share = 1): Promise<Printed | null> => inRoo
   }
   const steps: Step[] = alter(room, (all) => new Map([...all].map(([k, e]) => [k, now.get(k) ?? e.item]))), after = list();
   drop(room, id);
-  return { job, steps, missing, grams: steps.reduce((n, s) => n + gramsLeft(s.was!) - gramsLeft(s.now!), 0), left: uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of), after).reduce((n, r) => n + gramsLeft(r.item), 0) })) };
+  return { job, steps, missing, grams: steps.reduce((n, s) => n + usableGrams(s.was!) - usableGrams(s.now!), 0), left: uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of), after).reduce((n, r) => n + usableGrams(r.item), 0) })) };
 }).then(
   (r) => r && { missing: r.missing, grams: r.grams, left: r.left, why: null, undo: once(() => inRoom((room) => { const skipped = giveBack(room, r.steps); back(room, r.job); return { ...DONE, skipped }; })) },
   (e: unknown) => ({ missing: [], grams: 0, left: [], why: whyNot(e), undo: NOT_DONE }),

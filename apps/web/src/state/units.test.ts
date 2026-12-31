@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { lengthsFor, lengthsInText, shownLimit, shownStep, toShown, toStored } from './units';
 
-describe('sizes in millimetres or inches (W-16c)', () => {
+describe('sizes in millimeters or inches (W-16c)', () => {
   const mm = lengthsFor('mm'), inch = lengthsFor('in');
 
-  it('leaves millimetres exactly as they are', () => {
+  it('leaves millimeters exactly as they are', () => {
     for (const v of [0, 0.1 + 0.2, 12.345678901234, 1e-9]) {
       expect(toShown(v, 'mm')).toBe(v);
       expect(toStored(v, 'mm')).toBe(v);
@@ -29,7 +29,7 @@ describe('sizes in millimetres or inches (W-16c)', () => {
     expect(inch.fixed(25.4, 1)).toBe('1.00');
   });
 
-  it('writes sizes in a view with one decimal, two below a millimetre', () => {
+  it('writes sizes in a view with one decimal, two below a millimeter', () => {
     expect(lengthsFor('mm').seen(6.8198, 0.4512)).toBe('6.8 × 0.45 mm');
     expect(lengthsFor('mm').seen(34)).toBe('34 mm');
     expect(lengthsFor('in').seen(6.8198)).toBe('0.27 in');

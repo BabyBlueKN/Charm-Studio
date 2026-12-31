@@ -60,7 +60,7 @@ export function checkSketch(s: SketchData): string | null {
     const refs = e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c];
     if (refs.some((r) => !pts.has(r))) return `Sketch item ${e.id} refers to a missing point.`;
     if (e.kind === 'line' && e.a === e.b) return `Line ${e.id} starts and ends at the same point.`;
-    if (e.kind === 'arc' && (e.a === e.c || e.b === e.c)) return `Arc ${e.id} has its centre on its end.`;
+    if (e.kind === 'arc' && (e.a === e.c || e.b === e.c)) return `Arc ${e.id} has its center on its end.`;
     if (e.kind === 'circle' && !(Number.isFinite(e.r) && e.r > 0)) return `Circle ${e.id} needs a positive radius.`;
     ents.set(e.id, e);
   }

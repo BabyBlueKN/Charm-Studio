@@ -7,7 +7,7 @@ import { findShapes, libraryGroups, libraryLoops, libraryShapes } from './cookie
 const svg = (id: string) => fileURLToPath(new URL(`../../public/library/${id}.svg`, import.meta.url));
 
 describe('cookie library', () => {
-  it('every listed shape ships as a millimetre SVG within the library size', () => {
+  it('every listed shape ships as a millimeter SVG within the library size', () => {
     const groups = new Set(libraryGroups.map((g) => g.id));
     expect(new Set(libraryShapes.map((s) => s.id)).size).toBe(libraryShapes.length);
     for (const s of libraryShapes) {
@@ -21,7 +21,7 @@ describe('cookie library', () => {
     }
   });
 
-  it('every shape has closed preview loops, centred, at the size a drop adds', () => {
+  it('every shape has closed preview loops, centered, at the size a drop adds', () => {
     for (const s of libraryShapes) {
       const pts = libraryLoops(readFileSync(svg(s.id), 'utf8')).flat();
       const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);

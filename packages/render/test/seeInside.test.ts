@@ -71,7 +71,7 @@ describe('one joint seen through its parts (CX-57)', () => {
       see.dispose();
     } finally { count.stop(); }
   });
-  it('stands out by 3:1 from whatever lies behind: its colour or its outline', () => {
+  it('stands out by 3:1 from whatever lies behind: its color or its outline', () => {
     const light = (hex: string): number => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }, ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     for (const { colour, outline } of [F.plug, F.hole]) for (let behind = 0; behind <= 1; behind += 0.01) expect(Math.max(ratio(light(colour), behind), ratio(light(outline), behind))).toBeGreaterThanOrEqual(3);
   });

@@ -149,7 +149,7 @@ function stlVolume(b: Uint8Array): number {
 
 // The tests under this name go through their work once and check every screen of it in the wide light window and in the small dark one (`looks`).
 test.describe('in both looks', () => {
-  test('open a coloured GLB, cut it, move the parts apart, save them', async ({ page }) => {
+  test('open a colored GLB, cut it, move the parts apart, save them', async ({ page }) => {
     await start(page, 'both');
     await looks(page, 'start');
     await open(page, 'My ring.glb', ringGlb());
@@ -226,7 +226,7 @@ test.describe('in both looks', () => {
   });
 });
 
-test('the colours of the file, a drawn line, and a click in the picture', async ({ page }) => {
+test('the colors of the file, a drawn line, and a click in the picture', async ({ page }) => {
   await start(page);
   await open(page, 'ring.glb', ringGlb());
   await shot(page, 'opened');
@@ -1083,7 +1083,7 @@ test.describe('in both looks', () => {
 });
 
 test.describe('in both looks', () => {
-  test('which filaments the colours need: none at hand, one added, and the buying list', async ({ page, context }) => {
+  test('which filaments the colors need: none at hand, one added, and the buying list', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await start(page, 'both');
     await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
@@ -1093,7 +1093,7 @@ test.describe('in both looks', () => {
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
     const verdict = page.getByTestId('inks-verdict'), ink = page.getByTestId('ink');
-    await expect(verdict).toContainText('The model has 3 colours');
+    await expect(verdict).toContainText('The model has 3 colors');
     await expect(ink).toHaveCount(3);
     await expect(ink.first()).toContainText('Missing');
     await expect(page.getByTestId('buy-list').locator('li')).toHaveCount(3);
@@ -1112,7 +1112,7 @@ test.describe('in both looks', () => {
     await page.getByTestId('stock-back').click();
     await expect(page.getByTestId('stock-row')).toHaveCount(1);
     await page.getByTestId('tab-editor').click();
-    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await expect(verdict).toContainText('2 of 3 colors are missing');
     await expect(ink.first()).toContainText(`You have ${name}`);
     await page.getByTestId('buy-copy').click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toHaveLength(2);
@@ -1121,7 +1121,7 @@ test.describe('in both looks', () => {
     // A colour that is not needed does not count.
     await page.getByTestId('ink-on').nth(1).uncheck();
     await expect(ink.nth(1)).toContainText('Not needed');
-    await expect(verdict).toContainText('1 of 2 colours is missing');
+    await expect(verdict).toContainText('1 of 2 colors is missing');
     await page.getByTestId('ink-on').nth(1).check();
     // All of it for Bambu Studio: one colour for the whole model, then painted.
     await expect(page.getByTestId('project-save')).toBeDisabled();
@@ -1150,9 +1150,9 @@ test.describe('in both looks', () => {
     await page.getByTestId('inks-most').fill('1');
     await page.getByTestId('inks-most').press('Enter');
     await expect(ink).toHaveCount(1);
-    await expect(verdict).toContainText('You have a filament for its one colour');
+    await expect(verdict).toContainText('You have a filament for its one color');
     await page.getByTestId('inks-finish').selectOption(product.includes('Matte') ? 'Silk' : 'Matte');
-    await expect(verdict).toContainText('Its one colour is missing');
+    await expect(verdict).toContainText('Its one color is missing');
     // Kept for another day, and taken away again.
     await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
@@ -1165,7 +1165,7 @@ test.describe('in both looks', () => {
     await page.getByTestId('inks-finish').selectOption('');
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
-    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await expect(verdict).toContainText('2 of 3 colors are missing');
     await page.getByTestId('spools-open').click();
     // It is the same list as in the other workspaces.
     await page.getByTestId('stock-rolls').fill('3');
@@ -1520,8 +1520,8 @@ test.describe('in both looks', () => {
     await side(page, 'cut', 'model-object');
     await page.getByTestId('auto-colour').click();
     await expect(page.getByTestId('colour-part')).toHaveCount(3);
-    expect(await step('split_off', { deeperMm: 5, name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
-    expect(await step('split_off', { name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
+    expect(await step('split_off', { deeperMm: 5, name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by color') });
+    expect(await step('split_off', { name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by color') });
     await expect(page.getByTestId('model-part')).toHaveCount(0);
     expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ stepsToUndo: 0 });
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -1605,7 +1605,7 @@ test.describe('in both looks', () => {
   });
 });
 
-test('review joints and colours before splitting the balls, undo each batch once', async ({ page }) => {
+test('review joints and colors before splitting the balls, undo each batch once', async ({ page }) => {
   // Two batches of cuts, each filled, connected and pegged across the deeper recesses: about 45 s alone, more under load (lead, PR 177).
   test.setTimeout(240_000);
   await start(page, 'light');
@@ -1639,7 +1639,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   // Filling and connecting stay on, as they are for everyone: the parts still have to be closed. So do smooth seams between the colours,
   // and the split keeps that it was made with them.
   await expect(page.getByTestId('smooth-seams')).toBeChecked();
-  await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
+  await expect(page.getByLabel('Smooth seams between colors')).toBeVisible();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3, { timeout: 90_000 });
   // The message says what was done to the seams; the undo further down takes it back together with the cut.
@@ -1706,7 +1706,7 @@ function limbsObj(size = 0.5): string {
   return [...v, ...f].join('\n');
 }
 
-test('a split by colour still works once the model has as many parts as "Parts, at most", and a blocked split says why (CX-35g)', async ({ page }) => {
+test('a split by color still works once the model has as many parts as "Parts, at most", and a blocked split says why (CX-35g)', async ({ page }) => {
   await start(page, 'light');
   await open(page, 'limbs.obj', Buffer.from(limbsObj()));
   const parts = page.getByTestId('model-part');
@@ -1813,14 +1813,14 @@ test('a kept split that is now too large for the browser is refused in words, an
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, m: { id?: string; path?: string[] }, t: never) {
       if (m?.path?.[0] !== 'cutOut') return post.call(this, m, t);
-      const message = 'This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
+      const message = 'This model is too large to split by color in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
       setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { id: m.id, type: 'HANDLER', name: 'throw', value: { isError: true, value: { message, name: 'Error', stack: '' } } } })), 50);
     } as never;
   });
   await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
-  await expect(page.getByTestId('model-problem')).toContainText('Cut 2 of 2 was not made again: This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. The cuts before it are here');
+  await expect(page.getByTestId('model-problem')).toContainText('Cut 2 of 2 was not made again: This model is too large to split by color in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. The cuts before it are here');
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 });
@@ -1942,7 +1942,7 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });
 
-test('a split by colour is reviewed before it is made: a colour left on the body, two colours joined as one part', async ({ page }) => {
+test('a split by color is reviewed before it is made: a color left on the body, two colors joined as one part', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
   await open(page, 'balls.obj', Buffer.from(ballsObj(45, SMALL_BALLS)));

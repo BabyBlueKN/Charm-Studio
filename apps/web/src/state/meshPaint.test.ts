@@ -13,7 +13,7 @@ test('shared OBJ vertices keep separate MTL diffuse materials', async () => {
   expect(await coloursOf(model,missing,true)).toEqual(Uint8Array.of(255,0,0,0,0,255));
 });
 
-test('interpolates vertex colours in linear light', async () => {
+test('interpolates vertex colors in linear light', async () => {
   const model = obj('v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3');
   expect(await coloursOf(model,missing,true)).toEqual(Uint8Array.of(156,156,156));
 });
@@ -38,7 +38,7 @@ test('groups similar shades across parts and limits the file palette', () => {
   expect(Math.max(...palette.of)).toBe(15);
 });
 
-test('prefers a close owned spool and falls back to the catalogue for a distant one', () => {
+test('prefers a close owned spool and falls back to the catalog for a distant one', () => {
   const match = matcher(bambuCatalog.filaments,[{productId:'GFA00',colour:'Red',rolls:1}]);
   expect(match('#C22E1F')).toMatchObject({productId:'GFA00',colourName:'Red'});
   expect(match('#ffffff').hex.toUpperCase()).toBe('#FFFFFF');
@@ -56,7 +56,7 @@ test('PLA comes first: from my filaments, then from any brand; another material 
   expect(matcher([shop[3]!, shop[4]!], [])('#00ff00').productId).toBe('red');
 });
 
-test('four million faces fit the colour sampler and palette', async () => {
+test('four million faces fit the color sampler and palette', async () => {
   const model = obj(vertices+'usemtl red\nf 1 2 3','newmtl red\nKd 1 0 0');
   const count = 4_000_000;
   model.indices = new Uint32Array(3*count);

@@ -110,7 +110,7 @@ for (const theme of ['light', 'dark'] as const) test(`the shape changes while br
   await expect.poll(async () => unlike(page, plain, await look(page))).toBeLessThan(30);
 });
 
-test('it stops at the line of two colours, turns beside the model, and works by keyboard on a narrow window', async ({ page }) => {
+test('it stops at the line of two colors, turns beside the model, and works by keyboard on a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 640 });
   await open(page, 'light');
   await start(page);

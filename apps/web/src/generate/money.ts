@@ -6,10 +6,10 @@ import type { Cost, Run } from './types';
 export interface Rented { pricePerHour: number | null; startedAt: string; stopAt?: string | null }
 /** From when it was started until now: it is paid from then on, not from when it first answered. Null when its price is not known. */
 export const spentUsd = ({ pricePerHour, startedAt }: Rented, now: number): number | null => (pricePerHour === null ? null : (pricePerHour * Math.max(0, now - Date.parse(startedAt))) / 3_600_000);
-/** So long it may still run before it has to be removed to stay below the limit; negative when that is past. */
-export const secondsLeft = (r: Rented, limitUsd: number, now: number): number => (r.pricePerHour === null || !(limitUsd > 0) ? -1 : ((limitUsd - spentUsd(r, now)!) / r.pricePerHour) * 3600 - generateDefaults.reserveSeconds);
+/** So long it may still run before it has to be removed to stay below the limit; negative when that is past. `reserve`: how long before it. */
+export const secondsLeft = (r: Rented, limitUsd: number, now: number, reserve: number = generateDefaults.reserveSeconds): number => (r.pricePerHour === null || !(limitUsd > 0) ? -1 : ((limitUsd - spentUsd(r, now)!) / r.pricePerHour) * 3600 - reserve);
 /** So long until the time is over that it was rented for. */
-export const rentedFor = ({ stopAt }: Pick<Rented, 'stopAt'>, now: number): number => (stopAt ? (Date.parse(stopAt) - now) / 1000 - generateDefaults.reserveSeconds : Infinity);
+export const rentedFor = ({ stopAt }: Pick<Rented, 'stopAt'>, now: number, reserve: number = generateDefaults.reserveSeconds): number => (stopAt ? (Date.parse(stopAt) - now) / 1000 - reserve : Infinity);
 /**
  * The most that a computer can have cost which is gone, nobody knows since when: it is paid until now, or until RunPod stopped it. Also one that
  * never answered, and one of which nobody knows whether it was created: only somebody who has looked can say that it never was.

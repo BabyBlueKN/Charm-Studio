@@ -104,13 +104,13 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       </Group>
       {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}
       {!shapes && (
-        <Group title="Colours" testId="print-colours">
+        <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">
             {rows.map(([k, all]) => {
               if (all.length < 2) return row(all[0]!, false);
               const where = all.map((c) => c.where), hexes = [...new Set(all.flatMap((c) => c.hex ?? []))];
               return (
-                <ColourGroup key={k} line={{ ...all[0]!, where: `${where.slice(0, -1).join(', ')} and ${where.at(-1)!.replace(/^(Stamp|Cookie|Handle|Lock)/, (w) => w.toLowerCase())}`, ...(hexes.length > 1 && { dots: hexes }) }} says={`${all.length} ${hexes.length ? 'colours' : 'kinds of part'}`} open={open === k} disabled={exporting} onOpen={() => setOpen(open === k ? null : k)} onPick={(s) => pick(all.flatMap((q) => q.on), s.productId, s.colour)}>
+                <ColourGroup key={k} line={{ ...all[0]!, where: `${where.slice(0, -1).join(', ')} and ${where.at(-1)!.replace(/^(Stamp|Cookie|Handle|Lock)/, (w) => w.toLowerCase())}`, ...(hexes.length > 1 && { dots: hexes }) }} says={`${all.length} ${hexes.length ? 'colors' : 'kinds of part'}`} open={open === k} disabled={exporting} onOpen={() => setOpen(open === k ? null : k)} onPick={(s) => pick(all.flatMap((q) => q.on), s.productId, s.colour)}>
                   {all.map((c) => row(c, true))}
                 </ColourGroup>
               );

@@ -44,8 +44,8 @@ beforeAll(async () => {
   items = planAt(plan, figure.natural).items;
 }, 240_000);
 
-describe('every colour its own part', () => {
-  it('takes a patch of another colour off, exactly as painted, and says by its name what it lies on', () => {
+describe('every color its own part', () => {
+  it('takes a patch of another color off, exactly as painted, and says by its name what it lies on', () => {
     const k = holder('patch', items), on = unpackChoice(doll.mesh, items[k]!.object), ts = painted.get('patch')!, inside = Uint8Array.from(on, () => 0);
     expect(k).toBeGreaterThanOrEqual(0);
     for (const t of ts) inside[t] = 1;
@@ -60,12 +60,12 @@ describe('every colour its own part', () => {
     expect(mixed[0]!.sizeMm).toBeLessThan(sizes.holdMm);
     expect(mixed[0]!.pieces.length).toBeGreaterThan(0);
   });
-  it('keeps the usual parts and their names, the eyes whole with all their colours', () => {
+  it('keeps the usual parts and their names, the eyes whole with all their colors', () => {
     const before = planAt({ ...plan, figure: usual, made: new Map(), pieces: new Map() }, usual.natural).items.map((i) => i.name), now = items.map((i) => i.name);
     for (const n of ['Hair', 'Face', 'Left eye', 'Right eye', 'Left sleeve', 'Right sleeve']) { expect(before).toContain(n); expect(now).toContain(n); }
     expect(new Set(now).size).toBe(now.length);
   });
-  it('says of every part what other colour it has: nothing stays silently', () => {
+  it('says of every part what other color it has: nothing stays silently', () => {
     const mixed = mixedIn(plan, list(items)), left = new Uint8Array(doll.truth.length).fill(1), { figure } = plan;
     [...items.map((i) => unpackChoice(doll.mesh, i.object)), null].forEach((on, k) => {
       const by = new Map<number, number>();
@@ -79,7 +79,7 @@ describe('every colour its own part', () => {
     expect(holder('dot', next)).toBe(at);
     expect(greenOn(mixedIn(plan, list(next)), on < 0 ? -1 : on + 1)).toHaveLength(0);
   });
-  it('takes only what is seen on the part it was asked for, and nothing of its neighbour', () => {
+  it('takes only what is seen on the part it was asked for, and nothing of its neighbor', () => {
     // A line through the patch: one half of it is on a part of its own by now, which may be locked.
     const k = holder('patch', items), patch = unpackChoice(doll.mesh, items[k]!.object), pieces = [...new Set(painted.get('patch')!.map((t) => plan.figure.of[t]!))], x = painted.get('patch')!.reduce((s, t) => s + mid(doll, t)[0], 0) / painted.get('patch')!.length;
     const half = packChoice(doll.mesh, Uint8Array.from(patch, (v, t) => Number(v && mid(doll, t)[0] < x))), had = [{ object: half, off: false }, ...list(items)], took = planTake(plan, pieces, had, k + 1)!;
@@ -89,7 +89,7 @@ describe('every colour its own part', () => {
     // Nothing of it is on the body.
     expect(planTake(plan, pieces, had, -1)).toBeNull();
   });
-  it('lists the colour of a part that is not ticked on the part it goes back to', () => {
+  it('lists the color of a part that is not ticked on the part it goes back to', () => {
     const k = holder('patch', items), mixed = mixedIn(plan, list(items, [k])), green = mixed.filter((m) => m.on !== k && greenOn([m], m.on).length && m.mm2 > 50);
     expect(green).toHaveLength(1);
     expect(green[0]!.why).toBe('fewer');

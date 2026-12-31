@@ -12,8 +12,8 @@ const row = (over: Partial<Filament>): Filament => ({ ...NEW_FILAMENT, more: {},
 const one = (over: Partial<Filament>) => resolve([{ key: 'a', item: row(over) }], cat, all, true).refs.get('a')!;
 const nameOf = (id: string | undefined) => all.find((f) => f.id === id)?.name;
 
-describe('rows and the catalogue (W-71)', () => {
-  it('every filament of the catalogue is found again by its own row', () => {
+describe('rows and the catalog (W-71)', () => {
+  it('every filament of the catalog is found again by its own row', () => {
     const wrong: string[] = [];
     for (const f of all) for (const c of f.colours) { const m = matchRow(rowOf(f, c), all).known; if (m?.productId !== f.id || m.colour !== c.name) wrong.push(`${f.name} ${c.name} -> ${nameOf(m?.productId)} ${m?.colour}`); }
     expect(wrong).toEqual([]);
@@ -29,7 +29,7 @@ describe('rows and the catalogue (W-71)', () => {
   });
 });
 
-describe('what the catalogue does not know', () => {
+describe('what the catalog does not know', () => {
   it('prints with the general settings of its material, at their temperature', () => {
     const { product, own, spool } = one({ brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: 'Plum', hex: ['#7A3E9D'] }), c = product.own!.custom!;
     expect([own, product.vendor, product.name, spool.hex, canChoose(product)]).toEqual([true, 'Acme', 'Acme PLA Glow', ['#7A3E9D'], true]);
@@ -43,13 +43,18 @@ describe('what the catalogue does not know', () => {
     expect(spoolOfSlot(more, parseProject(serializeProject(s.project)).printing.filaments[0])).toEqual({ productId: product.id, colour: 'Plum' });
     expect(plainCatalogue(more)).toBe(all);
   });
-  it('another colour of a known filament prints as that filament', () => {
+  it('finds one without a color name in a design saved when that was spelled another way', () => {
+    const { product, spool } = one({ brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: '', code: '', hex: ['#7A3E9D'] }), slot = slotFor(product, spool), more = withOwn(cat, [product]);
+    expect(slot.colourName).toBe('Unnamed color');
+    for (const colourName of ['Unnamed color', 'Unnamed colo\u0075r']) expect(spoolOfSlot(more, { ...slot, colourName })).toEqual({ productId: product.id, colour: 'Unnamed color' });
+  });
+  it('another color of a known filament prints as that filament', () => {
     const { product, spool, own } = one({ brand: 'Bambu Lab', product: 'PLA Basic', colour: 'Special Edition', hex: ['#123456'] }), slot = slotFor(product, spool);
     expect([own, slot.productId, slot.custom, slot.hex, slot.colourName]).toEqual([true, 'GFA00', null, '#123456', 'Special Edition']);
     const printer = makeSetup(printerById(cat, 'N2S')!, 0.4);
     for (const s of [slot, slotFor(one({ brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: 'Plum' }).product, null)]) expect(checkFilament(cat, printer, { ...s, id: 'x' }).issues.filter((i) => i.severity === 'error')).toEqual([]);
   });
-  it('guesses a colour from its name and says so; without a material nobody can print it', () => {
+  it('guesses a color from its name and says so; without a material nobody can print it', () => {
     expect(one({ brand: 'Acme', product: 'PLA', colour: 'Dusty Charcoal' })).toMatchObject({ guessed: true, own: true });
     const odd = one({ brand: 'Acme', product: 'Mystery', colour: 'Plum' });
     expect([canChoose(odd.product), odd.product.own!.custom]).toEqual([false, null]);
@@ -57,7 +62,7 @@ describe('what the catalogue does not know', () => {
 });
 
 describe('the list of before, and what is given', () => {
-  it('keeps every roll with its time, also one the catalogue has no longer', () => {
+  it('keeps every roll with its time, also one the catalog has no longer', () => {
     const got = fromRolls([{ productId: 'GFA00', colour: 'Jade White', rolls: 2, at: 7 }, { productId: 'gone-1', colour: 'Sky', rolls: 1, at: 3 }, { productId: 'GFA00', colour: 'Black', rolls: 0, at: 9 }], all);
     expect([...got.values()].map((e) => [e.item?.brand, e.item?.product, e.item?.colour, e.item?.rolls, e.at])).toEqual([['Bambu Lab', 'PLA Basic', 'Jade White', 2, 7], ['', 'gone-1', 'Sky', 1, 3], [undefined, undefined, undefined, undefined, 9]]);
     for (const e of got.values()) if (e.item) expect(e.key).toBe(FILAMENTS.keyOf(e.item));
@@ -65,7 +70,7 @@ describe('the list of before, and what is given', () => {
   it('an order adds rolls and keeps the lines it does not know apart; a CSV is the stock', () => {
     const order = readGiven('Bambu PLA Matte Plum x2\nUnicorn PLA Rainbow x3', cat) as Reading;
     expect([order.stock, order.rows.map((r) => [r.item.brand, r.item.product, r.item.colour, r.item.rolls, r.on])]).toEqual([false, [['Bambu Lab', 'PLA Matte', 'Plum', 2, true], ['', 'Unicorn PLA Rainbow', '', 3, false]]]);
-    const csv = readGiven('Brand;Product;Colour;Rolls\nAcme;PLA Glow;Sky;3\nAcme;PLA Glow;Mint;lots', cat) as Reading;
+    const csv = readGiven('Brand;Product;Color;Rolls\nAcme;PLA Glow;Sky;3\nAcme;PLA Glow;Mint;lots', cat) as Reading;
     expect([csv.stock, csv.rows.length, csv.bad.length]).toEqual([true, 1, 1]);
   });
 });

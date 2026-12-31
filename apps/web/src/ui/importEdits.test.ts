@@ -22,7 +22,7 @@ const img = picture(200, 160, (x, y) => (disk(80, 80, 60)(x, y) && !disk(80, 80,
 describe('import area edits', () => {
   const a = traceRaster(img, opts);
 
-  it('maps millimetres to source pixels and back', () => {
+  it('maps millimeters to source pixels and back', () => {
     for (const p of [[0, 0], [12.5, -7.25], [-30, 20]] as [number, number][]) {
       const q = pxToMm(a, mmToPx(a, p));
       expect(q[0]).toBeCloseTo(p[0], 9);

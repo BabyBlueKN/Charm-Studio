@@ -11,7 +11,7 @@ export function JoinModel({ ids, disabled = false }: { ids: readonly NodeId[]; d
   if (!model || ids.length < 2) return null;
   return (
     <div className="join-model" role="group" aria-label="Join with the 3D model" aria-busy={!!busy}>
-      <p className="hint">{busy ? 'Working on it…' : 'Makes one model of triangles.'} <HelpMark name="What do Join and Cut out do?">Join makes one model of all chosen parts. Cut out takes the other parts out of “{model.name}”. Keep the overlap leaves only what they share. The colours stay. Afterwards the sizes of the other parts can no longer be typed, but Undo brings them back.</HelpMark></p>
+      <p className="hint">{busy ? 'Working on it…' : 'Makes one model of triangles.'} <HelpMark name="What do Join and Cut out do?">Join makes one model of all chosen parts. Cut out takes the other parts out of “{model.name}”. Keep the overlap leaves only what they share. The colors stay. Afterwards the sizes of the other parts can no longer be typed, but Undo brings them back.</HelpMark></p>
       <div className="button-row">
         {busy ? <button type="button" className="btn" autoFocus data-testid="join-model-stop" onClick={() => stopJoining()}><X aria-hidden /> Stop</button> : WAYS.map(([way, word, Icon]) => <button key={way} type="button" className="btn" disabled={disabled} data-testid={`join-model-${way}`} onClick={() => void joinModel(ids, way)}><Icon aria-hidden /> {word}</button>)}
       </div>

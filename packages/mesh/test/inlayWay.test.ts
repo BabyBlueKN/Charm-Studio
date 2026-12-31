@@ -166,7 +166,7 @@ describe('an inlay cut along the way it comes out', () => {
     expect(both(thick)[0].positions.reduce((low, v, i) => (i % 3 === 1 ? Math.min(low, v) : low), Infinity)).toBeGreaterThan(-0.05);
   });
 
-  it('a lip in the colour of the mouth comes out in one piece with it, the hollow behind it filled, and looks the same from in front', () => {
+  it('a lip in the color of the mouth comes out in one piece with it, the hollow behind it filled, and looks the same from in front', () => {
     const m = modelOf(pocketHead(engine, 14, true)), mouth = pickOn(m, (c) => inPocket(c) || onRidge(c));
     expect(() => cutInlayAlong(engine, m, mouth, sizes, { ...W, ...D.inlayPocket[0]! })).toThrow(MeshError);
     const cut = cutInlayAlong(engine, m, mouth, sizes, { ...W, ...D.inlayPocket[1]! }), [part, body] = both(cut);

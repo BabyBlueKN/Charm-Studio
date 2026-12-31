@@ -23,16 +23,27 @@ export interface CentrelineResult {
 // new boundary pixels. Keep the two subpasses simultaneous within each pass.
 export function skeleton(mask: Uint8Array, stride: number) {
   const dirs = [-stride, 1 - stride, 1, stride + 1, stride, stride - 1, -1, -stride - 1];
-  const boundary = new Set<number>();
+  // A surviving pixel's decision stays the same in each phase until a neighbour
+  // disappears. Queue it once per phase, even when several neighbours go at once.
+  const pending = new Uint8Array(mask.length);
+  const first: number[] = [], second: number[] = [];
+  const schedule = (i: number) => {
+    if (!(pending[i]! & 1)) first.push(i);
+    if (!(pending[i]! & 2)) second.push(i);
+    pending[i] = 3;
+  };
   for (let i = 0; i < mask.length; i++) {
-    if (mask[i] && !(mask[i - 1] && mask[i + 1] && mask[i - stride] && mask[i + stride])) boundary.add(i);
+    if (mask[i] && !(mask[i - 1] && mask[i + 1] && mask[i - stride] && mask[i + stride])) schedule(i);
   }
   let changed;
   do {
     changed = false;
     for (const phase of [0, 1]) {
       const remove: number[] = [];
+      const boundary = phase ? second : first;
       for (const i of boundary) {
+        pending[i] = pending[i]! & ~(1 << phase);
+        if (!mask[i]) continue;
         const n = mask[i - stride]!, e = mask[i + 1]!, s = mask[i + stride]!, w = mask[i - 1]!;
         const ne = mask[i - stride + 1]!, se = mask[i + stride + 1]!, sw = mask[i + stride - 1]!, nw = mask[i - stride - 1]!;
         if (phase ? e && (n || ne || !se) : w && (s || sw || !nw)) continue;
@@ -40,11 +51,11 @@ export function skeleton(mask: Uint8Array, stride: number) {
         const pairs = Math.min((nw | n) + (ne | e) + (se | s) + (sw | w), (n | ne) + (e | se) + (s | sw) + (w | nw));
         if (starts === 1 && pairs >= 2 && pairs <= 3) remove.push(i);
       }
+      boundary.length = 0;
       for (const i of remove) {
         changed = true;
-        boundary.delete(i);
         mask[i] = 0;
-        for (const d of dirs) if (mask[i + d]) boundary.add(i + d);
+        for (const d of dirs) if (mask[i + d]) schedule(i + d);
       }
     }
   } while (changed);

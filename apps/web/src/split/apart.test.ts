@@ -3,14 +3,14 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { goFor, partTints } from './apart';
 
 describe('telling parts apart', () => {
-  it('gives no two parts the same colour while there are enough', () => {
+  it('gives no two parts the same color while there are enough', () => {
     // As after a split into 11: numbers with holes, two of them 8 and 16 apart.
     const parts = [1, 2, 4, 5, 6, 8, 12, 13, 20, 21, 28].map((number) => ({ key: `p${number}`, number }));
     expect(new Set(partTints(parts).values()).size).toBe(parts.length);
     const many = Array.from({ length: 40 }, (_, i) => ({ key: `${i}`, number: i + 1 }));
     expect(partTints(many).size).toBe(40);
   });
-  it('keeps the colour of a number that nobody else has', () => {
+  it('keeps the color of a number that nobody else has', () => {
     const tints = partTints([{ key: 'b', number: 3 }, { key: 'a', number: 1 }]);
     expect(tints.get('a')).toBe(splitterDefaults.partColours[0]);
     expect(tints.get('b')).toBe(splitterDefaults.partColours[2]);
