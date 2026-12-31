@@ -4,6 +4,7 @@
  * speeds, flows and accelerations of the profile. What cannot be read from a profile is in `printEstimateDefaults`, fitted to sliced files
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
+import { isPrinted } from './finalJob';
 import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
 import { toolTower } from './toolTower';
@@ -107,11 +108,12 @@ interface Work {
   brimMm2: number;
 }
 
-function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
+/** The layers of an object as high as `heightMm`; `endMm`: the top of all that is printed in it, also of posts, feet and purge pieces. */
+function topsOf(o: ObjectInput, of: Of, heightMm: number, endMm: number): { top: number; h: number; of: Of }[] {
   const out: { top: number; h: number; of: Of }[] = [], usual = of('layer_height', 0.2), start = of('initial_layer_print_height', usual), at = (z: number): Of => { const r = o.ranges.find((q) => z >= q.minZ - 1e-6 && z < q.maxZ - 1e-6); return r ? Object.assign((k: string, or: number, second?: boolean) => (r.settings[k] !== undefined ? num(r.settings[k], or) : of(k, or, second)), { text: (k: string) => (r.settings[k] !== undefined ? first(r.settings[k]) : of.text(k)) }) : of; };
   // Bambu Studio drops a list of heights that ends anywhere but at the top of the object, and prints all of it in its usual layers.
   const list = o.layers?.split(';').map(Number);
-  if (list && Math.abs(list.at(-2)! - heightMm) < E.listEndsMm && Math.abs(list[1]! - start) < 1e-6) { let z = 0; for (const top of topsOfProfile(o.layers!, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
+  if (list && Math.abs(list.at(-2)! - endMm) < E.listEndsMm && Math.abs(list[1]! - start) < 1e-6) { let z = 0; for (const top of topsOfProfile(o.layers!, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
   for (let z = 0; ;) {
     const here = at(z), h = z ? here('layer_height', usual) : start;
     if (!(h > 0) || (z && z + h / 2 > heightMm)) return out;
@@ -569,14 +571,14 @@ type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1;
   return objects.map((o): Works[number] => {
-    const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
-    for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
+    const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter(isPrinted), others = volumes.filter((e) => e.own);
+    const topOf = (all: readonly { mesh: { positions: ArrayLike<number> } }[]): number => { let z = 0; for (const { mesh: { positions: q } } of all) for (let i = 2; i < q.length; i += 3) z = Math.max(z, q[i]!); return z; }, high = topOf([o, ...others]);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
-    const layers = topsOf(o, own, high), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
+    const layers = topsOf(o, own, high, topOf([o, ...volumes])), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
     // joinedColour puts each part's modifiers immediately after that part.
     let sparse = part.sparseMm3;
     for (const e of o.extra ?? []) {
-      if (e.own && !e.kind) {
+      if (e.own && isPrinted(e)) {
         const w = of(e, auto);
         sparse = w.sparseMm3;
         joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.supportEvenMm3 += w.supportEvenMm3; part.brimMm2 += w.brimMm2; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
