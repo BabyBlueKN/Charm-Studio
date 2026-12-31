@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { belowDefaults } from '@charm-studio/defaults';
-import { ownBrim, type Mesh } from '../src';
+import { bodiesIn, ownBrim, type Mesh } from '../src';
 
 const R = belowDefaults.brim, FIRST = 0.2;
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -73,5 +73,33 @@ describe('a brim of our own beside the smooth support', () => {
     expect(corners(inside.mesh).every(inHole)).toBe(true);
     expect(corners(outside.mesh).some(([x, y]) => x > 3.5 && x < 16.5 && y > 3.5 && y < 16.5)).toBe(false);
     expect(both.areaMm2).toBeGreaterThan(0.95 * (inside.areaMm2 + outside.areaMm2));
+  });
+  it('keeps as far from a face of the foot itself that shows and lies on the plate, and still joins the rest of the foot', () => {
+    // One foot, part and support as one: the left 10 mm show.
+    const both = boxes(foot, [[10, 0, 0], [31, 10, 6]]), shy = [0, 0, 10, 0, 10, 10, 0, 0, 10, 10, 0, 10];
+    const plain = ownBrim(both, [], 6, FIRST, R)!, clear = ownBrim(both, [], 6, FIRST, R, 'outside', shy)!;
+    expect(Math.min(...corners(plain.mesh).map((p) => toBox(p, foot)))).toBeLessThan(0.3);
+    expect(Math.min(...corners(clear.mesh).map((p) => toBox(p, foot)))).toBeGreaterThan(R.clearMm - 2 * R.cellMm);
+    // Round the rest it lies against the foot as before, as wide.
+    expect(Math.min(...corners(clear.mesh).map((p) => toBox(p, [[10, 0, 0], [31, 10, 6]])))).toBeLessThan(0.3);
+    expect(Math.max(...corners(clear.mesh).map((p) => p[0]))).toBeGreaterThan(31 + 6 - R.cellMm);
+    // Only a strip along the three sides that show is left out: beyond it the brim goes on, joined through the rest.
+    expect(clear.areaMm2).toBeLessThan(plain.areaMm2 - 20);
+    expect(clear.areaMm2).toBeGreaterThan(plain.areaMm2 - 80);
+    expect(closed(clear.mesh)).toBe(true);
+    // All of the foot shows: nothing is left that is joined to it.
+    expect(ownBrim(part, [], 6, FIRST, R, 'outside', shy)).toBeNull();
+  });
+});
+describe('the pieces of a body', () => {
+  it('are those that touch nowhere, each with its own points; points at one place count as one', () => {
+    // Two boxes that share a face have their points twice there: one piece. A third stands apart.
+    const all = bodiesIn(boxes([[0, 0, 0], [10, 10, 5]], [[10, 0, 0], [20, 10, 5]], [[30, 0, 0], [35, 5, 5]]));
+    expect(all.map((m) => m.indices.length / 3).sort((a, b) => a - b)).toEqual([12, 24]);
+    expect(all.map((m) => m.positions.length / 3).sort((a, b) => a - b)).toEqual([8, 16]);
+    for (const m of all) expect(Math.max(...Array.from(m.indices))).toBe(m.positions.length / 3 - 1);
+    const small = all.find((m) => m.indices.length === 36)!;
+    expect(Math.min(...corners(small).map((p) => p[0]))).toBe(30);
+    expect(bodiesIn(boxes([[0, 0, 0], [1, 1, 1]]))).toHaveLength(1);
   });
 });

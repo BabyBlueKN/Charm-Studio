@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CradleSaid } from '@charm-studio/bambu3mf';
-import { hollowOffered, lidWords, ribWords } from './ownSupportWords';
+import { brimWords, hollowOffered, lidWords, ribWords } from './ownSupportWords';
 
 const said = (more: Partial<CradleSaid>): CradleSaid => ({ can: true, asked: true, made: null, ...more }) as CradleSaid;
 describe('what the page says of thin ribs', () => {
@@ -46,6 +46,23 @@ describe('what the page says of the smooth support', () => {
     const words = lidWords(said({ lid: { ...lid, not: 'no-room' } }));
     expect(words).toBe('Nothing can stand below what hangs here, so it has no support. Lay it another way or cut it.');
     expect(lidWords(said({}))).toBe('');
+  });
+});
+describe('what the page says of the brim beside the smooth support', () => {
+  const lid = { grams: 2.2, minutes: 34, footMm2: 300, hangMm2: 250, heldMm2: 250, leftMm2: 0, lever: 0.4 };
+  it('says in one sentence which brim was taken, and why', () => {
+    expect(brimWords({ how: 'one' })).toBe('One brim round part and support: the part does not stand by itself.');
+    expect(brimWords({ how: 'one', clear: true })).toBe('One brim round part and support, clear of the face that shows: the part does not stand by itself.');
+    expect(brimWords({ how: 'one', wider: true })).toBe('One brim round part and support: apart they would stand less wide.');
+    expect(brimWords({ how: 'apart' })).toBe('The part stands by itself: no brim.');
+    expect(brimWords({ how: 'apart', own: true })).toBe('The part stands by itself: its brim keeps clear of the support.');
+    expect(brimWords({ how: 'apart', pieces: 2 })).toBe('The part stands by itself: only the support has a brim.');
+    expect(brimWords({ how: 'apart', own: true, pieces: 1 })).toBe('The part stands by itself: part and support each have their own brim.');
+    expect(brimWords(undefined)).toBe('');
+  });
+  it('stands in the row of the support, after what it costs', () => {
+    expect(lidWords(said({ lid: { ...lid, brim: { how: 'one' } } }))).toBe('Smooth support, made to lift off: about 2.2 g, 34 min. One brim round part and support: the part does not stand by itself.');
+    expect(lidWords(said({ asked: false, lid: { ...lid, minutes: 230, offered: true, brim: { how: 'one' } } }))).not.toContain('brim');
   });
 });
 describe('the button for the hollow support', () => {

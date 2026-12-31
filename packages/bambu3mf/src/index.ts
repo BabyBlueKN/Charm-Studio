@@ -23,7 +23,7 @@ export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, 
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
-export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
+export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish, type LidBrim } from './cradle';
 export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './solidRound';
 
 export { carePlaces, type CarePlaces, type CareRules } from './carePlaces';
@@ -40,7 +40,7 @@ export { liesFlat } from './cradle';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';
 export { BELOW_KINDS, carried, ceiling, lidMesh, lidTops, stretch, type BelowKind, type BelowRules, type Lid, type Skin } from './below';
 export { lidCost, lidFor, lidKind, type LidMade, type LidRules, type LidWish } from './lidSupport';
-export { ownBrim, type OwnBrim, type OwnBrimRules } from './ownBrim';
+export { ownBrim, bodiesIn, type OwnBrim, type OwnBrimRules } from './ownBrim';
 export { readBelow, type BelowRead, type Drawn, type ReadRules, type Spot } from './belowRead';
 export { piecesOf, steadied, type Columns, type Piece, type StandRules, type Steadied } from './belowStand';
 export { safetyOf, type Risk, type SafeRules } from './safe';
