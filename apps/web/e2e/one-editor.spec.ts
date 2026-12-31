@@ -86,6 +86,19 @@ test('the chosen part, the hidden part and the side one looks from stay when the
   await expect(page.locator('.doc-tab')).toHaveCount(1);
 });
 
+test('from Print, Edit shows the model from the side one looked from last', async ({ page }) => {
+  await openToy(page, 3);
+  await id(page, 'view-left').click();
+  await page.waitForTimeout(600);
+  await tile(page, 'print');
+  await expect(page.getByRole('heading', { name: 'Which printer do you have?' })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1000);
+  await tile(page, 'edit');
+  await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
+  const across = () => page.evaluate(() => (window.__charmStudio.viewport as unknown as { cameraView(): { direction: number[] } }).cameraView().direction[0]!);
+  await expect.poll(across).toBeLessThan(-0.95);
+});
+
 /** A box beside the parts, as the key for it does; then the parts are all there are plus one. */
 const addBox = async (page: Page, rows: number) => {
   await page.evaluate(() => { const w = window as unknown as { __charmStudio: { commands: { addPrimitive(s: unknown, kind: string, o: object): void }; docStore: unknown } }; w.__charmStudio.commands.addPrimitive(w.__charmStudio.docStore, 'box', {}); });

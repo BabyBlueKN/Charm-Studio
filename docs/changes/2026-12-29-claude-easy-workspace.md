@@ -15,6 +15,7 @@
 - The name of the chosen part is read whole in the list of parts, also in Edit.
 - An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine.
 - While the place for a word on the model is chosen, the arrows of Move are away.
+- From Print, Edit shows the model from the side one looked from last, as from the other steps.
 - A gray step says why when it is pressed, and offers to open a 3D file.
 - Messages lie over the model and no longer over the buttons of a step; the quick preview's note and the hints in Edit keep clear of "Ask AI".
 

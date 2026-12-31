@@ -116,7 +116,7 @@ export function FloatingChat({ hidden }: { hidden: boolean }) {
   return <div className="chat-area" ref={area} hidden={hidden}>
     <button className="chat-bubble btn btn-primary" ref={bubble} aria-label="Ask AI: Charm design assistant" title="Charm design assistant"
       aria-expanded={open} aria-controls="design-assistant" data-testid="open-assistant" onClick={() => open ? close() : show(true)}>
-      <Sparkles size={18} aria-hidden /> <span className="chat-ask">Ask </span>AI
+      <Sparkles size={18} aria-hidden /> <span><span className="chat-ask">Ask </span>AI</span>
     </button>
     <div id="design-assistant" className="assistant" role={open ? 'dialog' : undefined} aria-label="Charm design assistant" tabIndex={-1} hidden={!open}
       ref={panel} style={position && { left: 'clamp(0px,' + position.x + 'px,100% - var(--w))', top: 'clamp(0px,' + position.y + 'px,100% - var(--h))' }}
