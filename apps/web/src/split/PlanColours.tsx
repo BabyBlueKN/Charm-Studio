@@ -14,8 +14,8 @@ export function WhichParts({ disabled }: { disabled: boolean }) {
   return (
     <div className="simple-line which-parts">
       <div className="segmented" role="group" aria-label="Which parts">
-        <button type="button" aria-pressed={!on} disabled={disabled} data-testid="parts-natural" onClick={() => useEvery.setState({ on: false })}>Natural parts</button>
-        <button type="button" aria-pressed={on} disabled={disabled} data-testid="parts-every" onClick={() => useEvery.setState({ on: true })}>Every color its own part</button>
+        <button type="button" aria-pressed={!on} className={on ? undefined : 'on'} disabled={disabled} data-testid="parts-natural" onClick={() => useEvery.setState({ on: false })}>Natural parts</button>
+        <button type="button" aria-pressed={on} className={on ? 'on' : undefined} disabled={disabled} data-testid="parts-every" onClick={() => useEvery.setState({ on: true })}>Every color its own part</button>
       </div>
       <HelpMark what="Which parts">Natural parts follow the shape and the colors, as a person would take the figure apart. With every color its own part, each part prints in one filament, as far as it can: you see what keeps a second color, and why.</HelpMark>
     </div>
