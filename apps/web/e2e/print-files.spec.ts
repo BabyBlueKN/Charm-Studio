@@ -209,7 +209,7 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
   // The fastest is one of the others, and says which.
   await way('fast').click();
   await ready(page);
-  await expect(way('fast')).toContainText(/, (fewest plates|by colour|by height|by figure)/);
+  await expect(way('fast')).toContainText(/, (fewest plates|by color|by height|by figure)/);
   // Small parts have a file for the finer nozzle.
   await way('small').click();
   await expect(plates(page).filter({ hasText: '0.2 mm nozzle' })).toHaveCount(1, { timeout: 60_000 });

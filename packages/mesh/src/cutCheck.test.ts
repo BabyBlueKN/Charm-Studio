@@ -20,11 +20,11 @@ function row(cols: number, width: number) {
   const part = (group: number, a: number, b: number) => ({ group, mesh: { ...m, indices: m.indices.slice(a * 3, b * 3), source: m.source.slice(a, b) } });
   return cutCheck(m, [part(0, 0, 4 * cols), part(1, 4 * cols, 6 * cols)], { areas: [{ mesh: m, on: colors, group: 1 }] }, limits);
 }
-it('counts the first row by width, even when its centre is inside the tolerance', () => {
+it('counts the first row by width, even when its center is inside the tolerance', () => {
   expect(row(12, 0.4).patches[0]?.mm2).toBeCloseTo(4.8);
   expect(row(12, 0.2).patches).toHaveLength(0);
 });
-it('locates six square millimetres left on the other part', () => {
+it('locates six square millimeters left on the other part', () => {
   const r = row(6, 1);
   expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1, part: 0 }]);
   expect(r.missingMm2).toBe(0);

@@ -65,7 +65,7 @@ async function partBoxes(page: Page): Promise<number[]> {
   return (await page.getByTestId('model-part').allInnerTexts()).map((t) => (/([\d.]+) × ([\d.]+) × ([\d.]+)/.exec(t) ?? ['', '0', '0', '0']).slice(1).reduce((p, x) => p * Number(x), 1));
 }
 
-test('a painted figure of 400,000 triangles, split by colour and then at the joints three times: the memory stays the same', async ({ page }) => {
+test('a painted figure of 400,000 triangles, split by color and then at the joints three times: the memory stays the same', async ({ page }) => {
   test.setTimeout(ROUNDS * 2 * LONG + LONG);
   const engine = await loadEngine(), obj = paintedFigure(engine, Number(process.env.CHARM_MEMORY_EDGE) || 0.466, process.env.CHARM_MEMORY_LOOK === 'plain' ? 'plain' : 'limbs');
   const triangles = obj.split('\nf ').length - 1;
@@ -106,7 +106,7 @@ test('a painted figure of 400,000 triangles, split by colour and then at the joi
     await expect(parts).not.toHaveCount(byColour, { timeout: LONG });
     await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: LONG });
     const t2 = Date.now();
-    console.log(`[memory] round ${round}: ${colours} colours made ${byColour} parts in ${((t1 - t0) / 1000).toFixed(0)} s; ${joints} joints made ${await parts.count()} parts in ${((t2 - t1) / 1000).toFixed(0)} s`);
+    console.log(`[memory] round ${round}: ${colours} colors made ${byColour} parts in ${((t1 - t0) / 1000).toFixed(0)} s; ${joints} joints made ${await parts.count()} parts in ${((t2 - t1) / 1000).toFixed(0)} s`);
     all.push(await measure(page, 'joints', round));
     await page.getByTestId('undo').click();
     await expect(parts).toHaveCount(byColour, { timeout: LONG });

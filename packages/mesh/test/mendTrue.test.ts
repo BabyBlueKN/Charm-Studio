@@ -69,7 +69,7 @@ describe('a hole as thin as a hair', () => {
     const { mesh } = mend(engine, opening(), before)!;
     expect(Math.max(...Array.from(mesh.source, (_, t) => shapeOf(mesh, t).times))).toBeGreaterThan(9000);
   });
-  it.each([0, 0.001])('is closed by dividing the triangle beside it, each piece in its colour (%d mm out of the plane)', (up) => {
+  it.each([0, 0.001])('is closed by dividing the triangle beside it, each piece in its color (%d mm out of the plane)', (up) => {
     const m = opening(up), r = mend(engine, m, now)!;
     expect(r.finding).toBeUndefined();
     expect(r.health).toMatchObject({ ready: true, shells: 1, issues: [] });

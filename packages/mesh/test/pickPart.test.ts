@@ -48,7 +48,7 @@ function pieces(mesh: TriMesh, on: (t: number) => boolean): number {
 }
 const whole = (mesh: TriMesh, r: Picked): void => { expect(pieces(mesh, (t) => !!r.on[t])).toBe(r.areas.length); expect(pieces(mesh, (t) => !r.on[t])).toBe(1); };
 
-describe('a figure of one colour whose limbs run smoothly into the body', () => {
+describe('a figure of one color whose limbs run smoothly into the body', () => {
   let mesh: TriMesh, model: PickModel;
   beforeAll(() => { mesh = smooth(PARTS, 2); model = pickModel(mesh, sizes, { front: FRONT }); });
 
@@ -132,7 +132,7 @@ describe('a painted figure', () => {
     model = pickModel(mesh, sizes, { colours: painted(mesh, (q) => (eye(q) < 3 ? BLACK : eye(q) < 5 ? WHITE : BELLY(q) || ARM(q) ? RED : SKIN)) });
   });
 
-  it('takes a patch flush with the skin, an eye of two colours and a limb of its own colour whole', () => {
+  it('takes a patch flush with the skin, an eye of two colors and a limb of its own color whole', () => {
     const belly = pickPart(model, { add: [[0, -28, 75]] }), left = pickPart(model, { add: [[9, -22, 142]] }), arm = pickPart(model, { add: [[55, -8, 88]] });
     expect([belly, left, arm].map((r) => r.areas.map((a) => a.name))).toEqual([['Belly'], ['Left eye'], ['Left arm']]);
     isAbout(mesh, belly, model, BELLY, 0.1);

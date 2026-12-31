@@ -111,7 +111,7 @@ export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText
     if (i < 0) full = true;
     return i;
   });
-  if (full) throw new Error('A part can have 16 colours at most. Give this text a colour that is there already.');
+  if (full) throw new Error('A part can have 16 colors at most. Give this text a color that is there already.');
   const inked = inks.some((i) => i !== null), painted = plain.of !== null || inked;
   let of = '';
   if (painted) {

@@ -61,7 +61,7 @@ function PlateCard({ shown, plate, index, last, mm, takes, hand, onto, taking, o
       </div>
       <div className="all-plate-said">
         <button type="button" className="link-btn" title={`Show ${plate.name} alone`} data-testid="all-plate-open" onClick={onOpen}>{plate.name}</button>
-        <span className="print-dots" role="img" aria-label={`${colours.length} ${colours.length === 1 ? 'colour' : 'colours'}`}>{colours.map((h, k) => <i key={k} style={{ background: h }} />)}</span>
+        <span className="print-dots" role="img" aria-label={`${colours.length} ${colours.length === 1 ? 'color' : 'colors'}`}>{colours.map((h, k) => <i key={k} style={{ background: h }} />)}</span>
         {hand.held(index) && <span className="all-plate-held">held</span>}
         <span className="all-plate-takes" data-testid="all-plate-takes">{takes ? takesWords(takes) : '…'}</span>
       </div>
@@ -85,8 +85,8 @@ export function AllPlates({ shown, takes, hand, onto, taking, onOpen }: { shown:
   return (
     <div className="all-plates" ref={host} data-testid="all-plates" data-busy={hand.disabled}>
       <div className="all-plates-top"><p id="all-plates-keys">{finger ? 'Hold a part, then drag it to another plate.' : 'Drag a part to another plate.'}</p>
-        <HelpMark name="How do I move parts here?" testId="all-plates-help">{helpLines(...hand.help ?? ['Drag a part from one picture to another, or to “New plate”. The others stay where they are.', 'With the keyboard: Tab goes to a part, the arrow keys move it to the plate before or after.', 'Click a part to choose it in the list, where its other settings are.', 'A part in several colours gets its place by itself.', 'All pictures have the same scale. ≈ is an estimate made here, not by the slicer.'])}</HelpMark></div>
-      <span id="all-plates-own" hidden>It prints in several colours, so it gets its place by itself.</span>
+        <HelpMark name="How do I move parts here?" testId="all-plates-help">{helpLines(...hand.help ?? ['Drag a part from one picture to another, or to “New plate”. The others stay where they are.', 'With the keyboard: Tab goes to a part, the arrow keys move it to the plate before or after.', 'Click a part to choose it in the list, where its other settings are.', 'A part in several colors gets its place by itself.', 'All pictures have the same scale. ≈ is an estimate made here, not by the slicer.'])}</HelpMark></div>
+      <span id="all-plates-own" hidden>It prints in several colors, so it gets its place by itself.</span>
       <p className="sr-only" role="status">{said}</p>
       <ul>
         {plates.map((p, k) => <PlateCard key={p.key} shown={shown} plate={p} index={k} last={last} mm={mm} takes={takes[k] ?? null} hand={hand} onto={onto === k} taking={taking(k)} onOpen={() => onOpen(p.key)} onMove={move} />)}

@@ -27,7 +27,7 @@ let back = false;
 export function SculptStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <><div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><HelpMark what="Brush the shape">Repairs a place by hand: smooth it, fill a dent, sharpen a fold, or pull it a little. You see it change as you brush. Folds and colours beside it stay.</HelpMark></div><KeptLine /></>;
+  return <><div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><HelpMark what="Brush the shape">Repairs a place by hand: smooth it, fill a dent, sharpen a fold, or pull it a little. You see it change as you brush. Folds and colors beside it stay.</HelpMark></div><KeptLine /></>;
 }
 
 export function SculptPanel() {
@@ -49,7 +49,7 @@ export function SculptPanel() {
       </p>
       <NumberField label="Size" value={t.wideMm} min={least} max={most} step={wideStepMm} slider={[least, most]} testId="sculpt-size" onSlide={(wideMm) => setSculpt({ wideMm })} onCommit={(wideMm) => setSculpt({ wideMm })} />
       <NumberField label="Strength" unit="%" value={Math.round(100 * t.strength)} disabled={t.kind === 'protect'} min={100 * weak} max={100 * strong} step={5} integer slider={[100 * weak, 100 * strong]} testId="sculpt-strength" onSlide={(v) => setSculpt({ strength: v / 100 })} onCommit={(v) => setSculpt({ strength: v / 100 })} />
-      {t.kind !== 'sharpen' && <div className="simple-line"><label className="check"><input type="checkbox" checked={t.stops} data-testid="sculpt-stops" onChange={(e) => setSculpt({ stops: e.target.checked })} /> Stop at folds and colours</label><HelpMark what="Stop at folds and colours">A fold, a seam or a line between two colours stays sharp and where it is, however wide the brush is. Turn it off to brush over them.</HelpMark></div>}
+      {t.kind !== 'sharpen' && <div className="simple-line"><label className="check"><input type="checkbox" checked={t.stops} data-testid="sculpt-stops" onChange={(e) => setSculpt({ stops: e.target.checked })} /> Stop at folds and colors</label><HelpMark what="Stop at folds and colors">A fold, a seam or a line between two colors stays sharp and where it is, however wide the brush is. Turn it off to brush over them.</HelpMark></div>}
       <label className="check"><input type="checkbox" checked={t.mirror} data-testid="sculpt-mirror" onChange={(e) => setSculpt({ mirror: e.target.checked })} /> Same on the left and right</label>
       {t.some && <div className="simple-line"><button type="button" className="btn" disabled={off} data-testid="sculpt-clear" onClick={clearKept}><ShieldOff aria-hidden /> Clear protection</button><HelpMark what="Protection">The striped places stay exactly as they are, here and in every other tool that repairs the model. They are saved with the design. Undo brings them back when you clear them.</HelpMark></div>}
       {some && (

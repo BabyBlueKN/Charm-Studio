@@ -107,7 +107,7 @@ describe('printer, filaments and plates (schema 5)', () => {
   });
 });
 
-describe('print optimisation strategy (schema 6)', () => {
+describe('print optimization strategy (schema 6)', () => {
   it('defaults to Intelligent Cookie Cutter and migrates schema 5 projects to it', () => {
     expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(6);
     expect(createProject().printing.optimisation).toEqual({ strategy: 'intelligent', custom: null });
@@ -138,7 +138,7 @@ describe('print optimisation strategy (schema 6)', () => {
 });
 
 describe('make room (moves folded into the change that caused them)', () => {
-  it('one undo restores both the size change and the neighbour move; redo reapplies both', () => {
+  it('one undo restores both the size change and the neighbor move; redo reapplies both', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addPrimitive(s, 'box');
     const b = commands.addPrimitive(s, 'box', { offset: [30, 0, 0] });
@@ -185,9 +185,9 @@ describe('make room (moves folded into the change that caused them)', () => {
   });
 });
 
-describe('a filament as a part\'s colour (W-23a)', () => {
+describe('a filament as a part\'s color (W-23a)', () => {
   const matte = (colourName: string, hex: string): Omit<FilamentSlot, 'id'> => ({ ...pla, name: 'Bambu PLA Matte', productId: 'GFA01', colourName, colourCode: null, hex });
-  it('trying colours leaves no slots behind, parts that use a slot keep it, and one undo takes it back', () => {
+  it('trying colors leaves no slots behind, parts that use a slot keep it, and one undo takes it back', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addPrimitive(s, 'box'), b = commands.addPrimitive(s, 'box'), c = commands.addPrimitive(s, 'box');
     const slots = () => s.project.printing.filaments.map((f) => f.colourName);

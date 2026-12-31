@@ -9,10 +9,13 @@ interface RunsDB extends DBSchema {
   files: { key: [string, string]; value: { run: string; what: string; data: StoredView } };
 }
 
-/** The runs with their pictures, so that one can be taken up again after the page was closed. The newest `most` are kept. */
+/**
+ * The runs with their pictures, so that one can be taken up again after the page was closed. The newest `most` are kept, and beside them all that the
+ * app says have to stay (`stays`): one may hold a model that was paid for and is nowhere else.
+ */
 export class RunLibrary {
   private dbp: Promise<IDBPDatabase<RunsDB>> | null = null;
-  constructor(private readonly most: number, private readonly dbName = 'charm-studio-generate') {}
+  constructor(private readonly most: number, private readonly dbName = 'charm-studio-generate', private readonly stays: (run: unknown) => boolean = () => false) {}
 
   private db(): Promise<IDBPDatabase<RunsDB>> {
     this.dbp ??= openDB<RunsDB>(this.dbName, 1, {
@@ -35,7 +38,7 @@ export class RunLibrary {
     const tx = (await this.db()).transaction('runs', 'readwrite'), all = await tx.store.getAll();
     await tx.store.put({ id, run, savedAt: Math.max(Date.now(), ...all.map((r) => r.savedAt + 1)) });
     await tx.done;
-    for (const old of all.filter((r) => r.id !== id).sort((a, b) => b.savedAt - a.savedAt).slice(this.most - 1)) await this.remove(old.id);
+    for (const old of all.filter((r) => r.id !== id && !this.stays(r.run)).sort((a, b) => b.savedAt - a.savedAt).slice(Math.max(0, this.most - (this.stays(run) ? 0 : 1)))) await this.remove(old.id);
   }
   async read(run: string, what: string): Promise<Uint8Array | null> {
     const kept = await (await this.db()).get('files', [run, what]);

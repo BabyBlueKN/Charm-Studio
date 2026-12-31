@@ -39,9 +39,9 @@ function sizeOf(name: string, bytes: Uint8Array): FileSize {
 it.each([
   ['a GLB 2 units tall, from an AI model site', 'a.glb', glb([1, 2, 1]), 150, true],
   ['a GLB 0.1 units tall: 0.1 m', 'a.glb', glb([0.05, 0.1, 0.05]), 100, false],
-  ['a GLB with its numbers in millimetres', 'a.glb', glb([40, 80, 30]), 80, true],
-  ['an STL in millimetres', 'a.stl', writeBinaryStl([box([30, 20, 60])]), 60, false],
-  ['an OBJ in millimetres', 'a.obj', obj([30, 60, 20]), 60, false],
+  ['a GLB with its numbers in millimeters', 'a.glb', glb([40, 80, 30]), 80, true],
+  ['an STL in millimeters', 'a.stl', writeBinaryStl([box([30, 20, 60])]), 60, false],
+  ['an OBJ in millimeters', 'a.obj', obj([30, 60, 20]), 60, false],
   ['an OBJ 1.9 units tall', 'a.obj', obj([1, 1.9, 1]), 150, true],
 ])('%s', (_, name, bytes, mm, guessed) => {
   const size = sizeOf(name, bytes);

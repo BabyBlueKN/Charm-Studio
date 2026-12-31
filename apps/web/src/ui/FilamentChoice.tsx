@@ -64,13 +64,13 @@ export function MeshColours({ node, disabled }: { node: MeshNode; disabled: bool
   const slots = useApp(s => s.project.printing.filaments);
   const [index, choose] = useState<number>();
   return <>
-    <p className="hint">The circle shows the file colour, the square shows the filament. Choose a row to change it. We check My filaments first, then all brands.</p>
+    <p className="hint">The circle shows the file color, the square shows the filament. Choose a row to change it. We check My filaments first, then all brands.</p>
     {node.paint?.colours.map((c,i) => {
       const slot = slots.find(f => f.id === c.filamentId);
       return <button key={i} type="button" disabled={disabled} className="btn" data-testid="mesh-colour"
         style={{width:'100%', minHeight:36, height:'auto', whiteSpace:'normal', justifyContent:'start', textAlign:'left'}}
         aria-expanded={index === i} onClick={() => choose(index === i ? undefined : i)}>
-        <span title={'File colour ' + c.hex} style={{background:c.hex, width:20, height:20, borderRadius:'50%', flexShrink:0, border:'1px solid #888'}} />
+        <span title={'File color ' + c.hex} style={{background:c.hex, width:20, height:20, borderRadius:'50%', flexShrink:0, border:'1px solid #888'}} />
         <span style={{background:slot?.hex, width:20, height:20, borderRadius:4, flexShrink:0, border:'1px solid #888'}} />
         {slot ? slot.name + ' ' + slot.colourName : 'Choose a filament'}
       </button>;
@@ -126,7 +126,7 @@ export function FilamentChoice({ ids, disabled, ink, other }: { ids: readonly No
       {(!mine || owned.length > 0) && (
         <label className="filament-search">
           <Search aria-hidden="true" />
-          <input type="search" className="text-input" placeholder="Brand, name or colour" aria-label="Search filaments by brand, name or colour" value={text} onChange={(e) => { setText(e.target.value); first(); }} onKeyDown={(e) => e.stopPropagation()} data-testid="choice-search" />
+          <input type="search" className="text-input" placeholder="Brand, name or color" aria-label="Search filaments by brand, name or color" value={text} onChange={(e) => { setText(e.target.value); first(); }} onKeyDown={(e) => e.stopPropagation()} data-testid="choice-search" />
         </label>
       )}
       {source.length > 0 && <FinishFilter products={source} value={finish} change={(v) => { setFinish(v); first(); }} />}
@@ -151,7 +151,7 @@ export function FilamentChoice({ ids, disabled, ink, other }: { ids: readonly No
                   );
                 })}
               </div>
-              {shown.length < colours.length && <button type="button" className="link-btn" onClick={(e) => { const all = e.currentTarget.closest('section')!; setOpen((o) => [...o, f.id]); setTimeout(() => all.querySelectorAll<HTMLElement>('.filament-colour')[shown.length]?.focus()); }} aria-label={`All ${colours.length} colours of ${f.name}`}>All {colours.length} colours</button>}
+              {shown.length < colours.length && <button type="button" className="link-btn" onClick={(e) => { const all = e.currentTarget.closest('section')!; setOpen((o) => [...o, f.id]); setTimeout(() => all.querySelectorAll<HTMLElement>('.filament-colour')[shown.length]?.focus()); }} aria-label={`All ${colours.length} colors of ${f.name}`}>All {colours.length} colors</button>}
             </section>
           );
         })}
@@ -160,7 +160,7 @@ export function FilamentChoice({ ids, disabled, ink, other }: { ids: readonly No
         {(!mine || others) && vendors === 'failed' && <p className="hint">The other brands did not load. Reload the page to try again.</p>}
       </div>}
       {mine && <AddFilaments />}
-      <p className="hint">Colours are the maker's values. A real print can look a little different.</p>
+      <p className="hint">Colors are the maker's values. A real print can look a little different.</p>
     </div>
   );
 }
@@ -175,13 +175,13 @@ export function ColourOrFilament({ ids, disabled }: { ids: readonly NodeId[]; di
   useEffect(() => { if (haveList) setFilament(true); }, [haveList]);
   return (
     <>
-      <div className="segmented" role="group" aria-label="What sets the colour">
-        <button ref={any} type="button" className={filament ? '' : 'on'} aria-pressed={!filament} onClick={() => setFilament(false)} data-testid="colour-any">Any colour</button>
+      <div className="segmented" role="group" aria-label="What sets the color">
+        <button ref={any} type="button" className={filament ? '' : 'on'} aria-pressed={!filament} onClick={() => setFilament(false)} data-testid="colour-any">Any color</button>
         <button type="button" className={filament ? 'on' : ''} aria-pressed={filament} onClick={() => setFilament(true)} data-testid="colour-filament">Filament</button>
       </div>
       {filament ? <FilamentChoice ids={ids} disabled={disabled} /> : used ? (
         <div className="filament-off">
-          <p className="hint">The parts show their filaments now. To use any colour, take the filaments off all parts.</p>
+          <p className="hint">The parts show their filaments now. To use any color, take the filaments off all parts.</p>
           <button type="button" className="btn" disabled={disabled} onClick={() => attempt(() => { commands.clearFilaments(docStore); any.current?.focus(); })} data-testid="filament-clear">Take all filaments off</button>
         </div>
       ) : <ColourRow ids={ids} disabled={disabled} />}

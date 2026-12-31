@@ -39,12 +39,30 @@ export const isHelper = (s: Shape): boolean => !!s.from && s.from.kind !== 'norm
 type Attr = Record<string, string>;
 interface Resource { rgb: number[]; slots: number[]; marks: Partial<Record<MarkKind, Marks>>; defaults: Attr; name: string; children: Attr[]; positions: number[]; indices: number[] }
 const units = new Map(Object.entries({ micron: .001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 }));
-const root = '3d/3dmodel.model';
+const usual = '3d/3dmodel.model', RELS = '_rels/.rels';
 
 const decoded = (path: string): string => { try { return decodeURIComponent(path); } catch { return path; } };
 /** Where a part of the package is, by what another one says of it. Its name may be written as an address, `Caf%C3%A9`, there or in the package. */
 const pathFrom = (said: string, from: string): string => decoded(new URL(xmlPlain(said).replace(/[?#]/g, encodeURIComponent), 'https://package.invalid/' + from.split('/').map(encodeURIComponent).join('/')).pathname.slice(1)).toLowerCase();
 const MOST_NAMED = 5;
+
+/** The name of the model that a package opens with: the one that its first list names (Open Packaging Conventions), or the usual one where that names none that is there. */
+function rootOf(bytes: Uint8Array): string {
+  let list: Uint8Array | undefined;
+  const there = new Set<string>();
+  unzipSync(bytes, { filter: (f) => { if (there.size < 100000) there.add(decoded(f.name).toLowerCase()); return f.name.toLowerCase() === RELS && f.originalSize <= 1e5; } });
+  for (const data of Object.values(unzipSync(bytes, { filter: (f) => f.name.toLowerCase() === RELS && f.originalSize <= 1e5 }))) list ??= data;
+  for (const [, body] of strFromU8(list ?? new Uint8Array()).matchAll(/<(?:[\w.-]+:)?Relationship\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
+    const said = (name: string): string => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(body!); return m?.[1] ?? m?.[2] ?? ''; };
+    if (!/\/3dmodel$/i.test(said('Type')) || /^external$/i.test(said('TargetMode'))) continue;
+    const path = pathFrom(said('Target'), '');
+    if (there.has(path)) return path;
+  }
+  return usual;
+}
+/** A number as the file writes it. Nothing at all is not 0. */
+const numberOf = (text: string | undefined): number => (text?.trim() ? Number(text) : NaN);
+const NO_NUMBER = 'A point in this file is not a number, or is far too large. The file is damaged, so it cannot be opened.';
 
 function matrix(transform: string | undefined, scale: number) {
   if (transform === undefined) return new Matrix4();
@@ -79,19 +97,19 @@ export function read3mf(bytes: Uint8Array) {
   let ignored = false, size = 0, early = false, bars = false;
   /** Parts without a shape, by name. */
   const empty = new Set<string>();
-  const paths: string[] = [], settings = new Map<string, Uint8Array | 'large'>();
+  const root = rootOf(bytes), paths: string[] = [], settings = new Map<string, Uint8Array | 'large'>();
   const files = unzipSync(bytes, { filter: f => {
     if (paths.length < 100000) paths.push(f.name);
     if (isSlicerSettingsFile(f.name)) {
       // Too much to read: the shapes still open, and the user is told.
       if (f.originalSize > SLICER_LIMITS.fileBytes) { settings.set(f.name, 'large'); return false; }
-    } else if (!/\.model$/i.test(f.name)) return false;
+    } else if (!/\.model$/i.test(f.name) && decoded(f.name).toLowerCase() !== root) return false;
     if ((size += f.originalSize) > MODEL_LIMITS.bytes) throw Error('The unpacked models are too large.');
     return true;
   } });
   let spools: string[] = [];
   for (const [path, data] of Object.entries(files)) if (isSlicerSettingsFile(path)) settings.set(path, data);
-  const mainFile = Object.entries(files).find(([path]) => path.toLowerCase() === root);
+  const mainFile = Object.entries(files).find(([path]) => decoded(path).toLowerCase() === root);
   const app = mainFile && /<metadata\s+name="Application"\s*>([^<]{0,100})</.exec(strFromU8(mainFile[1].subarray(0, 20000)))?.[1];
   const slicer = readSlicerSettings(settings, paths, app);
   const colours = slicer?.project.get('filament_colour');
@@ -114,7 +132,7 @@ export function read3mf(bytes: Uint8Array) {
   };
   const models = new Map<string, { scale: number; objects: Map<string, Resource>; items: Attr[] }>();
   for (const [path, data] of Object.entries(files)) {
-    if (!path.toLowerCase().endsWith('.model')) continue;
+    if (!path.toLowerCase().endsWith('.model') && decoded(path).toLowerCase() !== root) continue;
     const palettes = new Map<string, (number | undefined)[]>();
     let palette: (number | undefined)[] = [];
     const objects = new Map<string, Resource>(), items: Attr[] = [];
@@ -135,7 +153,7 @@ export function read3mf(bytes: Uint8Array) {
       if (tag === 'vertex' && object) {
         const point = /^\s+x="([^"]+)"\s+y="([^"]+)"\s+z="([^"]+)"\s*\/?$/.exec(body!);
         if (point) {
-          object.positions.push(Number(point[1])*scale, Number(point[2])*scale, Number(point[3])*scale);
+          object.positions.push(numberOf(point[1])*scale, numberOf(point[2])*scale, numberOf(point[3])*scale);
           continue;
         }
       } else if (tag === 'triangle' && object) {
@@ -161,7 +179,7 @@ export function read3mf(bytes: Uint8Array) {
         object = { defaults: a, rgb: [], slots: [], marks: {}, name: xmlPlain(a.name ?? ''), positions: [], indices: [], children: [] };
         objects.set(a.id, object);
       } else if (tag === 'component') object?.children.push(a);
-      else if (tag === 'vertex') object?.positions.push(Number(a.x)*scale, Number(a.y)*scale, Number(a.z)*scale);
+      else if (tag === 'vertex') object?.positions.push(numberOf(a.x)*scale, numberOf(a.y)*scale, numberOf(a.z)*scale);
       else if (tag === 'triangle' && object) {
         const t = object.indices.length / 3;
         object.indices.push(Number(a.v1), Number(a.v2), Number(a.v3));
@@ -209,7 +227,7 @@ export function read3mf(bytes: Uint8Array) {
     models.set(decoded(path).toLowerCase(), { scale, objects, items });
   }
   const main = models.get(root);
-  if (!main?.items.length) throw Error('No build items in 3D/3dmodel.model.');
+  if (!main?.items.length) throw Error('There is nothing to print in the model of this file.');
   const shapes: Shape[] = [];
   let ownColours = false;
   const slotsUsed = new Set<number>();
@@ -235,6 +253,8 @@ export function read3mf(bytes: Uint8Array) {
     for (let i = 0; i < positions.length; i += 3) {
       for (let d = 0; d < 3; d++) positions[i+d] = m[d]!*obj.positions[i]! + m[d+4]!*obj.positions[i+1]! + m[d+8]!*obj.positions[i+2]! + m[d+12]!;
     }
+    // Also a number that is too large for a shape has no end in it. Such a point would put the whole model out of sight.
+    if (!positions.every(Number.isFinite) || !origin.every((v) => Number.isFinite(Math.fround(v)))) throw Error(NO_NUMBER);
     const reflected = transform.determinant() < 0;
     if (reflected) indices.reverse();
     const shape: Shape = { name: called, positions, indices, origin };

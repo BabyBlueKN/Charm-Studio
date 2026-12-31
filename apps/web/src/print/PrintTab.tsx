@@ -220,7 +220,7 @@ function Progress() {
     <div className="layers-run" data-testid="layers-run">
       <p role="status" data-testid="layers-says">{run.saving ? 'Checking the layers. ' : ''}{run.says}</p>
       <progress aria-label="Working out the layers" {...(run.all > 0 && run.ready > 0 && { value: run.ready, max: run.all })} />
-      <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colours take a few minutes. ' : ''}{run.saving ? 'It is saved when nothing is found. ' : ''}You can go on meanwhile; a change stops it.</p>
+      <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colors take a few minutes. ' : ''}{run.saving ? 'It is saved when nothing is found. ' : ''}You can go on meanwhile; a change stops it.</p>
       <button type="button" className="btn" data-testid="layers-stop" onClick={stopLayers}><Square aria-hidden /> Stop</button>
     </div>
   );
