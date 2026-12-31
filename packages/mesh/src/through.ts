@@ -58,7 +58,7 @@ export const passesThrough = (health: MeshHealth): boolean => health.issues.some
 export function mendThrough(engine: Engine, mesh: Local, sizes: ThroughSizes, health: MeshHealth, onStage?: (stage: ThroughStage) => void): Through | null {
   onStage?.('looking');
   const { positions: p, indices: x } = mesh, tree = new TriTree(p, x), least = 4 * roundingOf(p), bodies = health.issues.some((i) => i.kind === 'overlapping-shells');
-  const met = crossings(p, x, undefined, Infinity, tree).filter((c) => c.depthMm > least);
+  const met = crossings(p, x, undefined, Infinity, tree, true).filter((c) => c.depthMm > least);
   if (!met.length && !bodies) return null;
   const s: Surface = { mesh, tree, across: twins(x, p.length / 3), shells: edges(x), met, bodies, least }, spared: Place[] = [];
   onStage?.('cutting');
@@ -129,7 +129,12 @@ interface Arranged {
   /** For each stretch of a line: its two points, its pair, and the four pieces beside it: outside and inside the other one, of `a` and of `b`. */
   stretches: Stretch[];
   places: Place[];
+  /** Made when it is first asked for: a model with a thousand places would otherwise be gone through a thousand times. */
+  sorted?: Sorted;
 }
+/** The faces of each patch and at each point, from the lowest number; the stretch between two points; and how many groups of patches hang together with every place as it is. */
+interface Sorted { ofPatch: Listed; atPoint: Listed; stretchOf: Map<string, Stretch>; together: number }
+interface Listed { first: Uint32Array; list: Uint32Array }
 interface Stretch { u: number; v: number; pair: number; aOut: number; aIn: number; bOut: number; bIn: number }
 interface Place {
   /** Points along its lines, one for each cell of `SHOWN_MM`. */
@@ -415,7 +420,7 @@ const areaOf = ([a, b, c]: readonly Vec3[]): number => { const u = [0, 1, 2].map
 /** Whether a place has to stay as it is. */
 function harm(s: Surface, cut: Arranged, place: Place, sizes: ThroughSizes): boolean {
   if (place.unsure || place.touch) return true;
-  const { before, patch, stretches } = cut, inverted = place.gone.filter((q) => before[q]! < 0);
+  const { before } = cut, inverted = place.gone.filter((q) => before[q]! < 0);
   if (!inverted.length) return false;
   // Skin that is inside out: only a small curl, and only when nothing gets a hole or comes apart by it.
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -427,30 +432,61 @@ function harm(s: Surface, cut: Arranged, place: Place, sizes: ThroughSizes): boo
     mm2 += areaOf(q);
   }
   if (Math.max(...hi.map((v, k) => v - lo[k]!)) > sizes.curlMm && (2 * Math.abs(mm3)) / mm2 > sizes.curlThickMm) return true;
-  const gone = new Set(place.gone), mine = new Set(place.pairs), count = (after: boolean): number => {
-    const g = new Groups(before.length);
-    for (const e of stretches) {
-      const [ao, ai, bo, bi] = [e.aOut, e.aIn, e.bOut, e.bIn].map((f) => patch[f]!) as [number, number, number, number];
-      if (!after || !mine.has(e.pair)) { g.join(ao, ai); g.join(bo, bi); }
-      else { const stays = [ao, ai, bo, bi].filter((q) => !gone.has(q)); if (stays.length === 2) g.join(stays[0]!, stays[1]!); }
-    }
-    return new Set(before.reduce<number[]>((l, _, q) => (after && gone.has(q) ? l : (l.push(g.root(q)), l)), [])).size;
-  };
-  return count(false) !== count(true) || holes(s, cut, gone, mine);
+  const gone = new Set(place.gone), mine = new Set(place.pairs);
+  return sortedOf(s, cut).together !== together(cut, gone, mine) || holes(s, cut, gone, mine);
+}
+/** How many groups of patches hang together, once these are gone and what stays is closed along these pairs. */
+function together({ before, patch, stretches }: Pick<Arranged, 'before' | 'patch' | 'stretches'>, gone: ReadonlySet<number>, mine: ReadonlySet<number>): number {
+  const g = new Groups(before.length);
+  for (const e of stretches) {
+    const ao = patch[e.aOut]!, ai = patch[e.aIn]!, bo = patch[e.bOut]!, bi = patch[e.bIn]!;
+    if (!mine.has(e.pair)) { g.join(ao, ai); g.join(bo, bi); }
+    else { const stays = [ao, ai, bo, bi].filter((q) => !gone.has(q)); if (stays.length === 2) g.join(stays[0]!, stays[1]!); }
+  }
+  const seen = new Uint8Array(before.length);
+  let count = 0;
+  for (let q = 0; q < before.length; q++) if (!gone.has(q)) { const r = g.root(q); if (!seen[r]) { seen[r] = 1; count++; } }
+  return count;
 }
 const placeOf = ({ mesh: { positions: p } }: Surface, { points }: Arranged, v: number): Vec3 => { const n = p.length / 3; return v < n ? [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] : points[v - n]!.at; };
 /** The three points of each face of some patches. */
-function facesOf({ mesh: { indices: x } }: Surface, { patch, pieces }: Arranged, of: ReadonlySet<number>): [number, number, number][] {
-  const T = x.length / 3, out: [number, number, number][] = [];
-  patch.forEach((q, f) => { if (of.has(q)) out.push(f < T ? [x[3 * f]!, x[3 * f + 1]!, x[3 * f + 2]!] : [pieces[3 * (f - T)]!, pieces[3 * (f - T) + 1]!, pieces[3 * (f - T) + 2]!]); });
-  return out;
+function facesOf(s: Surface, cut: Arranged, of: ReadonlySet<number>): [number, number, number][] {
+  return listed(sortedOf(s, cut).ofPatch, of).map((f) => faceAt(s, cut, f));
 }
+const faceAt = ({ mesh: { indices: x } }: Surface, { pieces }: Arranged, f: number): [number, number, number] => { const T = x.length / 3, l = f < T ? x : pieces, i = 3 * (f < T ? f : f - T); return [l[i]!, l[i + 1]!, l[i + 2]!]; };
+/** All that is listed for some of them, each once, from the lowest number. */
+function listed({ first, list }: Listed, of: Iterable<number>, more: readonly number[] = []): number[] {
+  const all = new Set(more);
+  for (const q of of) for (let i = first[q]!; i < first[q + 1]!; i++) all.add(list[i]!);
+  return [...all].sort((a, b) => a - b);
+}
+function sortedOf(s: Surface, cut: Arranged): Sorted {
+  if (cut.sorted) return cut.sorted;
+  const { patch, points, stretches, before } = cut, F = patch.length, V = s.mesh.positions.length / 3 + points.length, stretchOf = new Map<string, Stretch>();
+  for (const e of stretches) stretchOf.set(sideName(e.u, e.v), e);
+  /** `each`: tells for a face what it is listed at. */
+  const lists = (count: number, each: (f: number, put: (at: number) => void) => void): Listed => {
+    const first = new Uint32Array(count + 1);
+    for (let f = 0; f < F; f++) if (patch[f]! >= 0) each(f, (at) => { first[at + 1]!++; });
+    for (let i = 0; i < count; i++) first[i + 1]! += first[i]!;
+    const list = new Uint32Array(first[count]!), fill = first.slice();
+    for (let f = 0; f < F; f++) if (patch[f]! >= 0) each(f, (at) => { list[fill[at]!++] = f; });
+    return { first, list };
+  };
+  // Only points on a line are ever asked for.
+  const onLine = new Uint8Array(V);
+  for (const e of stretches) onLine[e.u] = onLine[e.v] = 1;
+  return (cut.sorted = {
+    stretchOf, ofPatch: lists(before.length, (f, put) => put(patch[f]!)), atPoint: lists(V, (f, put) => { for (const v of faceAt(s, cut, f)) if (onLine[v]) put(v); }),
+    together: together(cut, new Set(), new Set()),
+  });
+}
+const sideName = (u: number, v: number): string => (u < v ? `${u},${v}` : `${v},${u}`);
 /** Whether the surface would have more or fewer ways through it, once some patches are gone and what stays is closed along the line: counted by corners, sides and faces. */
-function holes({ mesh: { indices: x } }: Surface, { patch, pieces, stretches }: Arranged, gone: ReadonlySet<number>, mine: ReadonlySet<number>): boolean {
-  const T = x.length / 3, line = new Set<number>(), stretchOf = new Map<string, Stretch>(), name = (u: number, v: number): string => (u < v ? `${u},${v}` : `${v},${u}`);
-  for (const s of stretches) { stretchOf.set(name(s.u, s.v), s); if (mine.has(s.pair)) { line.add(s.u); line.add(s.v); } }
-  const faces: { f: number; v: number[]; goes: boolean }[] = [];
-  patch.forEach((q, f) => { if (q < 0) return; const v = f < T ? [x[3 * f]!, x[3 * f + 1]!, x[3 * f + 2]!] : [pieces[3 * (f - T)]!, pieces[3 * (f - T) + 1]!, pieces[3 * (f - T) + 2]!], goes = gone.has(q); if (goes || v.some((w) => line.has(w))) faces.push({ f, v, goes }); });
+function holes(surface: Surface, cut: Arranged, gone: ReadonlySet<number>, mine: ReadonlySet<number>): boolean {
+  const { patch, pairs } = cut, { ofPatch, atPoint, stretchOf } = sortedOf(surface, cut), line = new Set<number>(), name = sideName;
+  for (const i of mine) for (const v of pairs[i]!.points) line.add(v);
+  const faces = listed(atPoint, line, listed(ofPatch, gone)).map((f) => ({ f, v: faceAt(surface, cut, f), goes: gone.has(patch[f]!) }));
   const count = (after: boolean): number => {
     const list = faces.filter((q) => !after || !q.goes), g = new Groups(3 * list.length), open = new Map<string, number>();
     let sides = 0;

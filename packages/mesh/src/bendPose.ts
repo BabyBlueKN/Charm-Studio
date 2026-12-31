@@ -84,6 +84,8 @@ export function shareAt(t: number): number {
 }
 /** So many places along the joint are worked out; between two it is even. The graphics card has the same table. */
 export const POSE_STEPS = 32;
+/** For so many turns about its own length, evenly from the most one way to the most the other, it is known where a shoulder stops. */
+const ABOUT = 5;
 export interface PoseTable {
   softMm: number;
   /** So far into the joint nothing moves yet, mm. */
@@ -133,7 +135,7 @@ export class PoseJoint {
   bodyMm = 0;
   /** Where the skin of a limb that turns whole folds first (`foldPlaces`). */
   protected folds: number[] = [];
-  /** A shoulder: how far it can be bent in each of 24 directions before a notch begins, radians. */
+  /** A shoulder: how far it can be bent in each of 12 directions before a notch begins, radians, with the softness it has now; one row for each of `ABOUT` turns about its own length. */
   protected stops: number[] = [];
   /** How wide the joint is in each of 48 directions round its middle line. */
   protected wide: number[] = new Array<number>(48).fill(0);
@@ -185,17 +187,21 @@ export class PoseJoint {
     return { bend: bent, about: dot(rest, this.along) };
   }
   whole(bend: Vec3, about: number): Vec3 { return thenTurned(this.along.map((v) => v * about) as Vec3, bend); }
-  private stopOf(bend: Vec3): number {
-    const n = this.stops.length;
+  /** The stops for another softness, as `Pose.settle` gives them. */
+  takeStops(stops: readonly number[]): void { this.stops = [...stops]; }
+  private stopOf(bend: Vec3, about: number): number {
+    const n = this.stops.length / ABOUT;
     if (!n) return Infinity;
+    const most = (this.sizes.mostTurnDeg * Math.PI) / 180, r = Math.min(ABOUT - 1.0001, Math.max(0, ((about / most + 1) / 2) * (ABOUT - 1))), row = Math.floor(r);
     const g = (((Math.atan2(dot(bend, this.sideY), dot(bend, this.sideX)) / (2 * Math.PI)) * n) % n + n) % n, i = Math.floor(g) % n;
-    return this.stops[i]! * (1 - g + Math.floor(g)) + this.stops[(i + 1) % n]! * (g - Math.floor(g));
+    const at = (j: number): number => this.stops[j * n + i]! * (1 - g + Math.floor(g)) + this.stops[j * n + ((i + 1) % n)]! * (g - Math.floor(g));
+    return at(row) * (1 - r + row) + at(row + 1) * (r - row);
   }
   /** The nearest to it that neither folds the inside of the joint nor wrings it. */
   allowed(turn: Vec3): { turn: Vec3; held: boolean } {
     const { bend, about } = this.parts(turn);
     if (this.bodyMm) {
-      const mostAbout = (this.sizes.mostTurnDeg * Math.PI) / 180, round = Math.max(-mostAbout, Math.min(mostAbout, about)), k = Math.min(1, this.stopOf(bend) / Math.max(1e-9, long(bend)));
+      const mostAbout = (this.sizes.mostTurnDeg * Math.PI) / 180, round = Math.max(-mostAbout, Math.min(mostAbout, about)), k = Math.min(1, this.stopOf(bend, round) / Math.max(1e-9, long(bend)));
       return { turn: this.whole(bend.map((v) => v * k) as Vec3, round), held: k < 1 || round !== about };
     }
     const most = (this.sizes.mostTurnDeg * Math.PI) / 180, round = Math.max(-most, Math.min(most, about));
@@ -204,6 +210,16 @@ export class PoseJoint {
     // A turn about its length as well makes the bend go another way within the joint.
     for (let go = 0; go < 20 && this.needs(now) > this.mostMm * 1.0001; go++) { k *= 0.95; now = this.whole(bend.map((v) => v * k) as Vec3, round); }
     return { turn: now, held: k < 1 || round !== about };
+  }
+  /** `about` radians about its own length, from the pose `from`: its bend stays as it is, and the turn ends where that bend would fold the skin. */
+  turnedTo(from: Vec3, about: number): { turn: Vec3; held: boolean } {
+    const { bend, about: was } = this.parts(from), size = long(bend), at = (a: number): { turn: Vec3; held: boolean } => this.allowed(this.whole(bend, a)), fits = (a: number): boolean => long(this.parts(at(a).turn).bend) >= 0.9999 * size - 1e-9;
+    const most = (this.sizes.mostTurnDeg * Math.PI) / 180, to = Math.max(-most, Math.min(most, about)), steps = Math.ceil(Math.abs(to - was) / 0.02);
+    if (!fits(was)) return at(about);
+    let good = was, bad: number | null = null;
+    for (let i = 1; i <= steps && bad === null; i++) { const a = was + ((to - was) * i) / steps; if (fits(a)) good = a; else bad = a; }
+    for (let go = 0; bad !== null && go < 12; go++) { const a: number = (good + bad) / 2; if (fits(a)) good = a; else bad = a; }
+    return { turn: this.whole(bend, good), held: bad !== null || Math.abs(to - about) > 1e-9 };
   }
   /** Where a place that goes along whole is then. */
   placed(at: Vec3, turn: Vec3, softMm: number): Vec3 {
@@ -236,7 +252,7 @@ export class Pose extends PoseJoint {
   readonly follow: Float32Array;
   private readonly painted: Int8Array;
   /** The skin of a shoulder for a softness, until something else is painted. */
-  private skin: (SoftSkin & { softMm: number; share: Float32Array }) | null = null;
+  private skin: (SoftSkin & { softMm: number; share: Float32Array; stops?: number[] }) | null = null;
   /** The point of the model at the end. */
   private readonly nearest: number;
 
@@ -305,7 +321,7 @@ export class Pose extends PoseJoint {
       if (this.asBall(ring, moves, false) < 1.2 * most) { Object.assign(this, { centre, middleWay, ball: false, bodyMm: 0, mostMm: most, folds: [] }); follow.set(was); }
     }
     for (let v = 0; v < n; v++) if (this.follow[3 * v] === Infinity) this.follow[3 * v] = 1e6;
-    if (this.bodyMm) this.stops = this.notches();
+    this.settle(null);
   }
   /**
    * It turns about one place, and the skin round it follows less and less: that of the body and the root of the limb (`onBody`), or that of the
@@ -366,12 +382,17 @@ export class Pose extends PoseJoint {
     if (this.skin?.softMm !== softMm) { const share = this.shares(softMm).map(shareAt); this.skin = { softMm, share, ...softSkin(this.mesh, share, this.centre) }; }
     return this.skin!;
   }
-  /** How far it can be bent in each of 24 directions before a notch begins, radians. */
-  private notches(): number[] {
-    const { positions: p, indices: x } = this.mesh, { squeezed, notch } = this.sizes.root, skin = this.skinOf(this.reach([0, 0, 0], null)), { share, points } = skin, spot = new Map<number, number>(), ways = 24, step = Math.PI / 12, joint: number[] = [];
+  /** A stiffer shoulder gets a notch sooner: from here on it stops for this softness, 0 to 1, and for what is painted now. Gives the stops for the screen. */
+  settle(soft: number | null): number[] {
+    if (this.bodyMm) { const skin = this.skinOf(this.reach([0, 0, 0], soft)) as NonNullable<typeof this.skin>; this.stops = skin.stops ??= this.notches(skin); }
+    return this.stops;
+  }
+  /** How far it can be bent in each of 12 directions before a notch begins, radians, turned about its own length as well. */
+  private notches(skin: SoftSkin & { share: Float32Array }): number[] {
+    const { positions: p, indices: x } = this.mesh, { squeezed, notch } = this.sizes.root, { share, points } = skin, spot = new Map<number, number>(), ways = 12, step = Math.PI / 12, joint: number[] = [];
     points.forEach((v, i) => spot.set(v, i));
     for (let t = 0; t < x.length; t += 3) if (spot.has(x[t]!) || spot.has(x[t + 1]!) || spot.has(x[t + 2]!)) joint.push(t);
-    const every = Math.max(1, Math.floor(joint.length / 6000)), some = joint.filter((_, i) => i % every === 0).map((t) => {
+    const every = Math.max(1, Math.floor(joint.length / 2500)), some = joint.filter((_, i) => i % every === 0).map((t) => {
       const [a, b, c] = [x[t]!, x[t + 1]!, x[t + 2]!] as [number, number, number], at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], e = sub(at(b), at(a)), f = sub(at(c), at(a)), ee = dot(e, e), ef = dot(e, f), ff = dot(f, f);
       return { v: [a, b, c], e, f, ee, ef, ff, det: ee * ff - ef * ef };
     }).filter(({ ee, ff, det }) => det > 1e-6 * ee * ff), most = notch * this.halfMm ** 2;
@@ -386,9 +407,10 @@ export class Pose extends PoseJoint {
       }
       return mm2;
     };
-    return Array.from({ length: ways }, (_, i) => {
-      const axis = add(this.sideX.map((c) => c * Math.cos((2 * Math.PI * i) / ways)) as Vec3, this.sideY, Math.sin((2 * Math.PI * i) / ways));
-      for (let k = 1, was = 0; k * step < Math.PI; k++) { const now = tight(axis.map((c) => c * k * step) as Vec3); if (now > most) return (k - 1 + (most - was) / (now - was)) * step; was = now; }
+    const mostAbout = (this.sizes.mostTurnDeg * Math.PI) / 180;
+    return Array.from({ length: ABOUT * ways }, (_, j) => {
+      const i = j % ways, about = ((2 * Math.floor(j / ways)) / (ABOUT - 1) - 1) * mostAbout, axis = add(this.sideX.map((c) => c * Math.cos((2 * Math.PI * i) / ways)) as Vec3, this.sideY, Math.sin((2 * Math.PI * i) / ways));
+      for (let k = 1, was = Math.min(most, tight(this.whole([0, 0, 0], about))); k * step < Math.PI; k++) { const now = tight(this.whole(axis.map((c) => c * k * step) as Vec3, about)); if (now > most) return (k - 1 + (most - was) / (now - was)) * step; was = now; }
       return Math.PI;
     });
   }
