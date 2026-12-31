@@ -78,7 +78,7 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   // Two clicks: the part, and Variable. The plate shows its layers, and the row what that takes.
   await row(page, 'Robot', 'body').getByTestId('sheet-name').click();
   await id(page, 'sheet-prints').getByRole('radio', { name: 'Variable' }).first().click();
-  await expect(id(page, 'how-legend')).toContainText('Thin');
+  await expect(id(page, 'how-legend')).toHaveText('Same everywhere, 0.2 mm');
   await expect(row(page, 'Robot', 'body')).toContainText('own settings');
   await expect(id(page, 'how-cost')).toHaveAttribute('data-known', 'true', { timeout: 60_000 });
   await ready(page);
