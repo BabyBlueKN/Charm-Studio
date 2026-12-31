@@ -176,15 +176,28 @@ describe('a shoulder and a hip', () => {
       expect(deep(after, mesh)).toEqual([]);
     }
   });
-  it('where the colors change round the root, the limb comes out of something: it bends from there and the rest stays', () => {
-    const at = clicked(figure, PLACES.shoulder), end = clicked(figure, PLACES.hand);
-    /** A bare arm out of a sleeve: only what is round the arm and past its root. */
-    const bare = (t: number): number => {
-      const [x, y, z] = [0, 1, 2].map((d) => [0, 1, 2].reduce((sum, k) => sum + figure.positions[3 * figure.indices[3 * t + k]! + d]! / 3, 0)) as Vec3, on = 0.58 * (x - 11) - 0.81 * (z - 60);
-      return on > 4.5 && Math.hypot(x - 11 - 0.58 * on, y, z - 60 + 0.81 * on) < 6 ? 1 : 0;
-    };
-    const root = Pose.between(figure, at, end, sizes), sleeve = Pose.between(figure, at, end, sizes, undefined, bare);
-    expect('pose' in root && root.pose.bodyMm).toBeGreaterThan(0);
-    expect('pose' in sleeve && sleeve.pose.bodyMm).toBe(0);
+  it('a tail that curls turns whole, and the flat back it comes out of stays', () => {
+    const M = engine.Manifold, ball = (at: Vec3, r: number) => M.sphere(r, 48).translate(at), on = (i: number): Vec3 => { const a = (-150 + 24 * i) * DEG; return [0, 27 + 11 * Math.cos(a), 26 + 11 * Math.sin(a)]; };
+    // A shell with a flat back, and a tail that comes out of it and goes round.
+    let all = M.cube([40, 16, 44], true).translate([0, 0, 22]).add(M.hull([ball([0, 6, 17], 4), ball(on(1), 4)]));
+    for (let i = 1; i < 10; i++) all = all.add(M.hull([ball(on(i), 4), ball(on(i + 1), 4)]));
+    const g = all.refineToLength(1.2).getMesh(), mesh: PoseFigure = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), colours: [] };
+    const r = Pose.between(mesh, clicked(mesh, [0, 9, 13.5]), clicked(mesh, on(10)), sizes);
+    if ('why' in r) throw new Error(r.why);
+    const { pose } = r, { now, after, facts } = bend(pose, [0, 0, 50 * DEG], null, mesh);
+    expect(pose.bodyMm).toBe(0);
+    expect(Math.hypot(...now)).toBeGreaterThan(49 * DEG);
+    expect(facts.shortest).toBeGreaterThan(0.1);
+    expect(deep(after, mesh)).toEqual([]);
+    for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[1] < 8.001) expect(where(v, after)).toEqual(q); }
+  });
+  it('a click low on the head means the neck, not a cap of the head', () => {
+    for (const at of [[0, -12, 73.5], [12, 0, 73.5], [0, -4.6, 67]] as Vec3[]) {
+      const r = Pose.between(figure, clicked(figure, at), clicked(figure, [6, -8, 97]), sizes);
+      if ('why' in r) throw new Error(r.why);
+      const crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 90), shares = r.pose.shares(r.pose.reach([0, 0, 0], null));
+      expect(r.pose.centre[2]).toBeLessThan(72);
+      for (const v of crown) expect(shares[v]).toBe(1);
+    }
   });
 });

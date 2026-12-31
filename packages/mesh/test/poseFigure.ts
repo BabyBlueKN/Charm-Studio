@@ -41,11 +41,6 @@ export function clicked({ positions: p, indices: x }: TriMesh, at: Vec3): { tria
   }
   return { triangle: best, at: on };
 }
-/** The number of the color of each triangle. */
-export function colourOf({ indices: x, colours }: PoseFigure): (triangle: number) => number {
-  const names = new Map<string, number>();
-  return (t) => { const k = colours[x[3 * t]!]!.join(), n = names.get(k); if (n !== undefined) return n; names.set(k, names.size); return names.size - 1; };
-}
 
 /** The narrowest place of a joint: the smallest flat cut through its middle line, mm2, at `levels` places between the shares 0 and 1. */
 export function narrowest(positions: Float32Array, { indices: x }: TriMesh, shares: Float32Array, levels = 12): number {

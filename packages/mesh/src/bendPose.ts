@@ -27,10 +27,10 @@ export interface PoseSizes {
   /**
    * A shoulder or a hip, in halves of the width of the limb: how much skin of the body follows as it comes and at most, how much of the limb itself
    * is soft, how far inside the body it turns about, how long the limb must at least be (a neck is none), and how near to the root a click means
-   * the root. A limb comes out of something, such as a skirt, when the skin round its root faces along the limb by more than `flat`, or when less
-   * than the share `same` of it has the colors of the limb.
+   * the root. `steady`: a limb is about as wide for so long before its root. A limb comes out of something, such as a skirt, when the skin round its root faces along the limb by more than `flat`.
+   * `alone`: how much of its own skin such a limb takes at most. `tryDeg`: so far it is tried in each direction, to see whether it touches at once.
    */
-  root: { body: number; most: number; limb: number; inside: number; long: number; click: number; flat: number; same: number };
+  root: { body: number; most: number; limb: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -105,7 +105,7 @@ export function poseTable(way: Vec3, turn: Vec3, softMm: number, leadMm = 0): Po
 interface Ring { triangles: number[]; centre: Vec3; along: Vec3; aroundMm: number; /** Half its width, as if it were round. */ halfMm: number; /** How far it is from its middle at most. */ wideMm: number }
 
 /** What is known of a joint without the model: enough to follow a pointer. */
-export interface JointFacts { centre: Vec3; along: Vec3; middleWay: Vec3; halfMm: number; mostMm: number; end: Vec3; wide: number[]; bodyMm: number; folds: number[] }
+export interface JointFacts { centre: Vec3; along: Vec3; middleWay: Vec3; halfMm: number; mostMm: number; end: Vec3; wide: number[]; ball: boolean; bodyMm: number; folds: number[] }
 export class PoseJoint {
   centre: Vec3 = [0, 0, 0];
   /** Square to the sections. */
@@ -117,7 +117,9 @@ export class PoseJoint {
   /** The furthest the joint can reach before the limb gets wide or ends, mm. */
   mostMm = 1;
   end: Vec3 = [0, 0, 1];
-  /** A shoulder or a hip: at most so much of the joint is skin of the body, mm. It turns about `centre`, and `middleWay` is nothing. 0 for a bend like a tube. */
+  /** It turns about `centre` like a ball in its socket, as a shoulder or a hip does, and `middleWay` is nothing. Otherwise it bends like a tube. */
+  ball = false;
+  /** At most so much of the joint is skin of the body, mm. Nothing when the limb comes out of something that must stay. */
   bodyMm = 0;
   /** Where the skin of a shoulder folds first (`foldPlaces`). */
   protected folds: number[] = [];
@@ -131,7 +133,7 @@ export class PoseJoint {
     this.sideX = unit(Math.abs(along[0]) < 0.8 ? cross(along, [1, 0, 0]) : cross(along, [0, 1, 0]));
     this.sideY = cross(along, this.sideX);
   }
-  facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], bodyMm, folds: [...folds] }; }
+  facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, ball, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], ball, bodyMm, folds: [...folds] }; }
 
   /** What the graphics card and `bent` go by. A bend like a tube grows away from the body, a shoulder into it. */
   table(turn: Vec3, softMm: number): PoseTable { return this.bodyMm ? poseTable(this.middleWay, turn, this.mostMm, this.mostMm - softMm) : poseTable(this.middleWay, turn, softMm); }
@@ -141,12 +143,12 @@ export class PoseJoint {
     return Math.min(this.mostMm, Math.max(own, this.needs(turn)));
   }
   /** The shortest and the longest this joint can be: a neck has less room than a braid. */
-  private range(): [number, number] { const { least, most } = this.sizes.soft, high = Math.min(this.mostMm, (this.bodyMm ? Infinity : most) * this.halfMm); return [Math.min(least * this.halfMm, high), high]; }
+  private range(): [number, number] { const { least, most } = this.sizes.soft, high = Math.min(this.mostMm, (this.ball ? Infinity : most) * this.halfMm); return [Math.min(least * this.halfMm, high), high]; }
   /** The softness it has by itself, 0 to 1. */
   usualSoft(): number { const [low, high] = this.range(); return high - low < 1e-9 ? 1 : Math.min(1, Math.max(0, ((this.bodyMm ? this.sizes.root.body + this.sizes.root.limb : this.sizes.soft.usual) * this.halfMm - low) / (high - low))); }
   /** What a turn needs so that the inside of the bend keeps its share, mm. */
   private needs(turn: Vec3): number {
-    if (this.bodyMm) {
+    if (this.ball) {
       let least = 0;
       for (let i = 0; i < this.folds.length; i += 3) least = Math.min(least, turn[0] * this.folds[i]! + turn[1] * this.folds[i + 1]! + turn[2] * this.folds[i + 2]!);
       return (-STEEPEST * least) / (1 - this.sizes.keepsInside);
@@ -175,7 +177,7 @@ export class PoseJoint {
   }
   /** Where a place that goes along whole is then. */
   placed(at: Vec3, turn: Vec3, softMm: number): Vec3 {
-    if (this.bodyMm) return add(this.centre, turned(turn, sub(at, this.centre)));
+    if (this.ball) return add(this.centre, turned(turn, sub(at, this.centre)));
     const { middles } = this.table(turn, softMm), m: Vec3 = [middles[3 * POSE_STEPS]!, middles[3 * POSE_STEPS + 1]!, middles[3 * POSE_STEPS + 2]!];
     return add(add(this.centre, m), turned(turn, add(sub(at, this.centre), this.middleWay, -softMm)));
   }
@@ -194,6 +196,8 @@ export class PoseJoint {
   }
 }
 
+/** A ball with skin of the body, one of the limb alone where a tube is too short, or always a tube. */
+type PoseKind = 'body' | 'limb' | 'tube';
 export class Pose extends PoseJoint {
   /**
    * Three numbers a point: how far it is into the joint, mm (0: stays; more than the joint: goes along whole), how much painting counts there,
@@ -202,14 +206,17 @@ export class Pose extends PoseJoint {
   readonly follow: Float32Array;
   private readonly painted: Int8Array;
   private before: Set<string> | null = null;
+  /** The point of the model at the end. */
+  private readonly nearest: number;
 
-  private constructor(readonly mesh: TriMesh, private readonly near: Int32Array, ring: Ring, moves: Uint8Array, end: PosePlace, sizes: PoseSizes, root: boolean) {
+  private constructor(readonly mesh: TriMesh, private readonly near: Int32Array, ring: Ring, moves: Uint8Array, end: PosePlace, sizes: PoseSizes, kind: PoseKind) {
     super(sizes);
     const { positions: p, indices: x } = mesh, n = p.length / 3;
     this.centre = ring.centre;
     this.face(ring.along);
     this.halfMm = ring.halfMm;
     this.end = end.at;
+    this.nearest = x[3 * end.triangle]!;
     this.painted = new Int8Array(n);
     const mine = new Uint8Array(n);
     for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
@@ -245,6 +252,8 @@ export class Pose extends PoseJoint {
       if (t >= 0 && (!r || r.wideMm > sizes.widens * first)) { most = Math.max(0.35 * ring.halfMm, (i * reach) / slices); break; }
       middles.push(r && sub(r.centre, this.centre));
     }
+    // Hair round a neck gives way as well, although it is wide.
+    if (kind === 'tube') most = Math.max(most, Math.min(reach, sizes.soft.usual * ring.halfMm));
     this.mostMm = most;
     // The middle line of the limb need not stand square on the ring: it goes along with the sections.
     let sum = 0, drift: Vec3 = [0, 0, 0];
@@ -255,48 +264,98 @@ export class Pose extends PoseJoint {
       const q = add(own(v), this.middleWay, -this.follow[3 * v]!), a = dot(q, this.sideX), b = dot(q, this.sideY);
       for (let i = 0; i < 48; i++) this.wide[i] = Math.max(this.wide[i]!, a * Math.cos((i * Math.PI) / 24) + b * Math.sin((i * Math.PI) / 24));
     }
-    if (root) this.asRoot(ring, mine, far);
+    if (kind === 'body') this.asBall(ring, moves, true);
+    else if (kind === 'limb' && most < sizes.root.long * ring.halfMm) {
+      // Longer along the skin than straight on: it curls, or it is short.
+      const { centre, middleWay, follow } = this, was = follow.slice();
+      if (this.asBall(ring, moves, false) < 1.2 * most) { Object.assign(this, { centre, middleWay, ball: false, bodyMm: 0, mostMm: most, folds: [] }); follow.set(was); }
+    }
     for (let v = 0; v < n; v++) if (this.follow[3 * v] === Infinity) this.follow[3 * v] = 1e6;
   }
-  /** A shoulder or a hip: it turns about a place in the body, and the skin of the body round it follows less and less. */
-  private asRoot(ring: Ring, mine: Uint8Array, far: (v: number) => number): void {
-    const { indices: x } = this.mesh, { most, limb, inside } = this.sizes.root, bodyMm = most * ring.halfMm, first = new Map<number, number>(), f = this.follow;
+  /**
+   * It turns about one place, and the skin round it follows less and less: that of the body and the root of the limb (`onBody`), or that of the
+   * limb alone, along the skin and so also round a bend, as far as the limb does not get wide. Gives how long that is, mm.
+   */
+  private asBall(ring: Ring, moves: Uint8Array, onBody: boolean): number {
+    const { positions: p, indices: x } = this.mesh, { most, limb, inside, alone } = this.sizes.root, bodyMm = onBody ? Math.min(most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
+    const far = (v: number): number => dot(sub([p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], ring.centre), ring.along);
+    for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
     for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(far(v))); }
-    const mm = alongSkin(this.mesh, this.near, ring.triangles, first, bodyMm);
-    const goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
-    for (let v = 0; v < mine.length; v++) { const d = mm.get(v); f[3 * v] = goes(v) ? bodyMm + (d ?? Infinity) : Math.max(0, bodyMm - (d ?? Infinity)); }
-    this.centre = add(ring.centre, ring.along, -Math.min(inside * ring.halfMm, 0.5 * behindMm(this.mesh, ring)));
+    const mm = alongSkin(this.mesh, this.near, ring.triangles, first, Math.max(bodyMm, alone * ring.halfMm)), goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
+    let own = limb * ring.halfMm;
+    if (!onBody) {
+      // The outline of the limb at each distance: where it gets much longer the limb has got wide.
+      const steps = 24, long_ = new Array<number>(steps).fill(0), step = (alone * ring.halfMm) / steps;
+      for (let t = 0; t < moves.length; t++) if (moves[t]) {
+        const v = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], d = v.map((q) => (goes(q) ? mm.get(q) ?? Infinity : 0)), high = Math.max(...d);
+        if (high === Infinity) continue;
+        for (let i = Math.max(0, Math.ceil(Math.min(...d) / step - 0.5)); i < steps && (i + 0.5) * step < high; i++) {
+          const e: Vec3[] = [], at = (i + 0.5) * step;
+          for (let k = 0; k < 3; k++) { const j = (k + 1) % 3; if (d[k]! > at === d[j]! > at) continue; const w = (at - d[k]!) / (d[j]! - d[k]!); e.push([0, 1, 2].map((c) => p[3 * v[k]! + c]! * (1 - w) + p[3 * v[j]! + c]! * w) as Vec3); }
+          if (e.length === 2) long_[i]! += long(sub(e[0]!, e[1]!));
+        }
+      }
+      const at = long_.findIndex((l) => l < 0.5 * ring.aroundMm || l > this.sizes.widens * ring.aroundMm);
+      own = (at < 0 ? steps : at) * step;
+    }
+    // What was clicked goes along whole, such as a foot.
+    own = Math.min(own, 0.7 * (mm.get(this.nearest) ?? Infinity));
+    if (own <= 0) return 0;
+    for (let v = 0; v < mine.length; v++) { const d = mm.get(v) ?? Infinity; f[3 * v] = goes(v) ? bodyMm + d : Math.max(0, bodyMm - d); }
+    this.centre = onBody ? add(ring.centre, ring.along, -Math.min(inside * ring.halfMm, 0.5 * behindMm(this.mesh, ring))) : ring.centre;
     this.middleWay = [0, 0, 0];
+    this.ball = true;
     this.bodyMm = bodyMm;
-    this.mostMm = bodyMm + limb * ring.halfMm;
+    this.mostMm = bodyMm + own;
     const joint: number[] = [];
     for (let t = 0; t < x.length / 3; t++) { const u = [f[3 * x[3 * t]!]!, f[3 * x[3 * t + 1]!]!, f[3 * x[3 * t + 2]!]!]; if (Math.max(...u) > 0 && Math.max(...u) < this.mostMm) joint.push(t); }
     this.folds = foldPlaces(this.mesh, joint, (v) => f[3 * v]!, this.centre);
+    return own;
   }
-  /** `start`: where the movement begins. `end`: what should move. `colour`: the number of the color of a triangle. */
-  static between(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3), colour?: (triangle: number) => number): { pose: Pose } | { why: PoseWhy } {
+  /** `start`: where the movement begins. `end`: what should move. */
+  static between(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3)): { pose: Pose } | { why: PoseWhy } {
     const straight = long(sub(end.at, start.at)), way = new SkinWay(mesh, end.triangle);
     if (way.far(start.triangle) === Infinity) return { why: 'apart' };
     if (!(straight > 0)) return { why: 'near' };
     // The place that is furthest from the end is on the side that stays: a foot for a hand, a hand for a toe.
     const path = way.path(way.furthest), found = bestRing(mesh, near, start, end, path, sizes);
     if (!found) return { why: 'grown' };
-    const { ring, root } = found;
-    const cut = new Set(ring.triangles), { positions: p, indices: x } = mesh, moves = new Uint8Array(x.length / 3);
-    const beyond = (t: number): boolean => { let s = 0; for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; s = Math.max(s, dot([p[v]! - ring.centre[0], p[v + 1]! - ring.centre[1], p[v + 2]! - ring.centre[2]], ring.along)); } return s > 0; };
-    const work = [end.triangle];
-    moves[end.triangle] = 1;
-    while (work.length) {
-      const t = work.pop()!;
-      for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && !moves[u] && !cut.has(u)) { moves[u] = 1; work.push(u); } }
+    const { positions: p, indices: x } = mesh;
+    /** What goes along beyond a ring; nothing when it was reached round the ring as well: both sides hang together somewhere else. */
+    const beyond = (ring: Ring): Uint8Array | null => {
+      const cut = new Set(ring.triangles), moves = new Uint8Array(x.length / 3), work: number[] = [];
+      const go = (t: number): void => { if (!moves[t] && !cut.has(t)) { moves[t] = 1; work.push(t); } };
+      go(end.triangle);
+      // The end itself lies on the ring.
+      if (!work.length) for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && !cut.has(u) && beyondSide(p, x, t, k, ring.centre, ring.along)) go(u); }
+      while (work.length) { const t = work.pop()!; for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0) go(u); } }
+      for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && moves[u] && !beyondSide(p, x, t, k, ring.centre, ring.along)) return null; }
+      for (const t of ring.triangles) moves[t] = 1;
+      looseAlong(mesh, near, moves, way);
+      return moves;
+    };
+    const make = (ring: Ring, kind: PoseKind): Pose | null => { const moves = beyond(ring); return moves && new Pose(mesh, near, ring, moves, end, sizes, kind); };
+    let pose: Pose | null = null;
+    if (found.root) {
+      const moves = beyond(found.root), alone = moves && new Pose(mesh, near, found.root, moves, end, sizes, 'limb');
+      // A neck is too short for a ball in a socket.
+      if (alone && alone.mostMm >= sizes.root.long * found.root.halfMm && !comesOut(mesh, near, found.root, moves, sizes.root.flat)) pose = new Pose(mesh, near, found.root, moves, end, sizes, 'body');
+      else if (found.onBody) pose = alone;
     }
-    // The other side was reached round the ring: they hang together somewhere else.
-    for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && moves[u] && !beyond(u)) return { why: 'grown' }; }
-    for (const t of ring.triangles) moves[t] = 1;
-    looseAlong(mesh, near, moves, way);
-    const make = (ball: boolean) => new Pose(mesh, near, ring, moves, end, sizes, ball), ball = root && !comesOut(mesh, near, ring, moves, sizes.root, colour), limb = ball ? make(false) : null;
-    // A neck is too short for a ball in a socket.
-    const pose = limb && limb.mostMm >= sizes.root.long * ring.halfMm ? make(true) : (limb ?? make(false));
+    pose ??= make(found.ring, 'limb');
+    if (pose?.ball) {
+      // Hair or a braid that lies on the back touches it at once when it turns whole; a bend like a tube lets it give way.
+      let tube: Pose | null = null, more = 0;
+      for (let i = 0; i < 4 && Math.abs(more) <= 4 - i; i++) {
+        const free = pose.hasRoom(i);
+        if (!tube && free) continue;
+        tube ??= make(found.onBody ? found.root! : found.ring, 'tube');
+        if (!tube) break;
+        more += Number(tube.hasRoom(i)) - Number(free);
+      }
+      if (tube && more > 0) pose = tube;
+    }
+    if (!pose) return { why: 'grown' };
     if (long(sub(end.at, pose.centre)) < 0.5 * pose.halfMm) return { why: 'near' };
     return { pose };
   }
@@ -392,9 +451,19 @@ export class Pose extends PoseJoint {
       for (const [r, mine] of [[room, kind[t] !== 0], [still, kind[t] !== 2]] as const) if (mine) for (let d = 0; d < 3; d++) { r[d] = Math.min(r[d]!, box[6 * t + d]!); r[3 + d] = Math.max(r[3 + d]!, box[6 * t + 3 + d]!); }
     }
     const reaches = (t: number, r: readonly number[]): boolean => box[6 * t]! <= r[3]! && box[6 * t + 3]! >= r[0]! && box[6 * t + 1]! <= r[4]! && box[6 * t + 4]! >= r[1]! && box[6 * t + 2]! <= r[5]! && box[6 * t + 5]! >= r[2]!;
+    // Of those, the ones in the same cells of a coarse grid as something of the other kind.
+    const low = [0, 1, 2].map((d) => Math.max(room[d]!, still[d]!)), cells = 96, cell = Math.max(1e-6, ...[3, 4, 5].map((d) => Math.min(room[d]!, still[d]!) - low[d - 3]!)) / cells, grid = new Uint8Array(cells ** 3);
+    const place = (v: number, d: number): number => Math.max(0, Math.min(cells - 1, Math.floor((v - low[d]!) / cell)));
+    const over = (t: number, does: (c: number) => boolean): boolean => {
+      const [ax, ay, az, bx, by, bz] = [place(box[6 * t]!, 0), place(box[6 * t + 1]!, 1), place(box[6 * t + 2]!, 2), place(box[6 * t + 3]!, 0), place(box[6 * t + 4]!, 1), place(box[6 * t + 5]!, 2)];
+      for (let i = ax; i <= bx; i++) for (let j = ay; j <= by; j++) for (let k = az; k <= bz; k++) if (does((i * cells + j) * cells + k)) return true;
+      return false;
+    };
+    const near = (t: number): boolean => reaches(t, kind[t] === 0 ? room : kind[t] === 2 ? still : room) || (kind[t] === 1 && reaches(t, still));
+    for (let t = 0; t < n; t++) if (near(t)) { const bit = 1 << kind[t]!; over(t, (c) => { grid[c]! |= bit; return false; }); }
     let stays = 0, goes = 0;
     const meet: number[] = [];
-    for (let t = 0; t < n; t++) if (kind[t] === 1 || reaches(t, kind[t] === 0 ? room : still)) { meet.push(t); if (kind[t] === 0) stays++; else if (kind[t] === 2) goes++; }
+    for (let t = 0; t < n; t++) if (kind[t] === 1 || (near(t) && over(t, (c) => (grid[c]! & ~(1 << kind[t]!)) !== 0))) { meet.push(t); if (kind[t] === 0) stays++; else if (kind[t] === 2) goes++; }
     const ask = stays < goes ? 0 : 2, few = new Uint32Array(3 * meet.length);
     meet.forEach((t, i) => { for (let k = 0; k < 3; k++) few[3 * i + k] = x[3 * t + k]!; });
     const tree = new TriTree(positions, few);
@@ -413,6 +482,11 @@ export class Pose extends PoseJoint {
       if (found) return out;
     }
     return out;
+  }
+  /** Whether it can go a little way (`tryDeg`) in the i-th direction without folding and without touching anything: about its own length and to two sides, each both ways. */
+  private hasRoom(i: number): boolean {
+    const a = ((i % 2 ? -1 : 1) * this.sizes.root.tryDeg * Math.PI) / 180, { turn, held } = this.allowed((i < 2 ? this.along : this.sideX).map((c) => c * a) as Vec3);
+    return !held && !this.through(this.bent(turn, this.reach(turn, null)));
   }
   /**
    * The furthest it can go towards `turn` without the skin going through itself, to about one part in a hundred of the way. `from`: a turn that is known to be free.
@@ -543,15 +617,12 @@ function behindMm({ positions: p, indices: x }: TriMesh, { centre, along }: Ring
   }
   return least;
 }
-/**
- * Whether a limb comes out from under something that must stay where it is: a leg from under a skirt, a paw from a shell. The body round its root is
- * then mostly a flat face square to the limb, or in other colors than the limb.
- */
-function comesOut({ positions: p, indices: x }: TriMesh, near: Int32Array, ring: Ring, moves: Uint8Array, { flat, same }: PoseSizes['root'], colour?: (t: number) => number): boolean {
-  const at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], { triangles, along } = ring, round = 2 * ring.halfMm, first = new Map<number, number>(), on = new Map<number, number>();
-  for (const t of triangles) { for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(dot(sub(at(v), ring.centre), along))); } if (colour) on.set(colour(t), (on.get(colour(t)) ?? 0) + 1); }
+/** Whether a limb comes out from under something that must stay where it is, as a leg does from under a skirt: the body round its root is then mostly a flat face square to the limb. */
+function comesOut({ positions: p, indices: x }: TriMesh, near: Int32Array, { triangles, centre, along, halfMm }: Ring, moves: Uint8Array, flat: number): boolean {
+  const at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], round = 2 * halfMm, first = new Map<number, number>();
+  for (const t of triangles) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(dot(sub(at(v), centre), along))); }
   const mm = alongSkin({ positions: p, indices: x }, near, triangles, first, round), seen = new Set(triangles), work = [...triangles];
-  let all = 0, square = 0, own = 0;
+  let all = 0, square = 0;
   while (work.length) {
     const t = work.pop()!;
     for (let k = 0; k < 3; k++) {
@@ -561,13 +632,12 @@ function comesOut({ positions: p, indices: x }: TriMesh, near: Int32Array, ring:
       const v = [x[3 * u]!, x[3 * u + 1]!, x[3 * u + 2]!] as const;
       if (v.some((q) => (mm.get(q) ?? Infinity) > round)) continue;
       work.push(u);
-      const a = at(v[0]), n = cross(sub(at(v[1]), a), sub(at(v[2]), a)), area = long(n);
-      all += area;
+      const a = at(v[0]), n = cross(sub(at(v[1]), a), sub(at(v[2]), a));
+      all += long(n);
       square += dot(n, along);
-      if (colour && (on.get(colour(u)) ?? 0) > 0.15 * triangles.length) own += area;
     }
   }
-  return square > flat * all || (!!colour && own < same * all);
+  return square > flat * all;
 }
 
 /** A triangle that a flat cut goes through, a little behind a ring; -1 when there is none. */
@@ -582,6 +652,9 @@ function behind({ positions: p, indices: x }: TriMesh, near: Int32Array, { trian
   return -1;
 }
 
+/** On which side of a ring the neighbor at side `k` of its triangle `t` is: the ring does not go through the side they share, so both its ends are there. */
+const beyondSide = (p: Float32Array, x: Uint32Array, t: number, k: number, centre: Vec3, along: Vec3): boolean => { const v = 3 * x[3 * t + k]!; return (p[v]! - centre[0]) * along[0] + (p[v + 1]! - centre[1]) * along[1] + (p[v + 2]! - centre[2]) * along[2] > 0; };
+
 /** Whether both sides of a ring hang together somewhere else, so that a cut there would part nothing. */
 function inLoop({ positions: p, indices: x }: TriMesh, near: Int32Array, { triangles, centre, along }: Ring): boolean {
   const seen = new Uint8Array(x.length / 3), work: [number[], number[]] = [[], []];
@@ -589,9 +662,7 @@ function inLoop({ positions: p, indices: x }: TriMesh, near: Int32Array, { trian
   for (const t of triangles) for (let k = 0; k < 3; k++) {
     const u = near[3 * t + k]!;
     if (u < 0 || seen[u]) continue;
-    let far = 0;
-    for (let i = 0; i < 3; i++) { const v = 3 * x[3 * u + i]!, s = (p[v]! - centre[0]) * along[0] + (p[v + 1]! - centre[1]) * along[1] + (p[v + 2]! - centre[2]) * along[2]; if (Math.abs(s) > Math.abs(far)) far = s; }
-    const side = far > 0 ? 0 : 1;
+    const side = beyondSide(p, x, t, k, centre, along) ? 0 : 1;
     seen[u] = side + 1;
     work[side].push(u);
   }
@@ -613,21 +684,22 @@ function inLoop({ positions: p, indices: x }: TriMesh, near: Int32Array, { trian
  * The narrowest ring through or near a place that the way from the end to the rest goes through, and whether that is the root of the limb. A click
  * on the body, above a shoulder or a hip, means the root of what was clicked second.
  */
-function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePlace, path: readonly number[], { widens, soft: { usual: mid }, loop, root }: PoseSizes): { ring: Ring; root: boolean } | null {
+function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePlace, path: readonly number[], { widens, soft: { usual: mid }, loop, root }: PoseSizes): { ring: Ring; root: Ring | null; onBody: boolean } | null {
   const { positions: p, indices: x } = mesh, on = new Set(path), pointAt = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const passes = (r: Ring, at: Vec3): boolean => {
-    // Which sides of the triangles of the ring the way goes along: an odd number of them means that it changes sides.
+    // Which sides of the triangles of the ring the way goes along: in the end it must have gone from the side that stays to the one of the end.
     const sides = new Set<number>(), n = p.length / 3;
     for (const t of r.triangles) for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!; if (on.has(a) && on.has(b)) sides.add(Math.min(a, b) * n + Math.max(a, b)); }
-    let odd = false;
+    let over = 0;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1]!, b = path[i]!;
-      if (sides.has(Math.min(a, b) * n + Math.max(a, b)) && dot(sub(pointAt(a), at), r.along) > 0 !== dot(sub(pointAt(b), at), r.along) > 0) odd = !odd;
+      if (sides.has(Math.min(a, b) * n + Math.max(a, b))) over += (dot(sub(pointAt(b), at), r.along) > 0 ? 1 : 0) - (dot(sub(pointAt(a), at), r.along) > 0 ? 1 : 0);
     }
-    return odd;
+    return over > 0;
   };
-  const touching = new Map<number, number>();
-  for (let i = 0; i < x.length; i++) if (on.has(x[i]!)) touching.set(x[i]!, Math.floor(i / 3));
+  /** A triangle beside each side of the mesh that the way goes along, by its first point. */
+  const beside = new Map<number, number>(), nextOf = new Map(path.slice(1).map((v, i) => [path[i]!, v]));
+  for (let i = 0; i < x.length; i++) { const v = x[i]!, t = Math.floor(i / 3), n = nextOf.get(v); if (n !== undefined && (x[3 * t] === n || x[3 * t + 1] === n || x[3 * t + 2] === n)) beside.set(v, t); }
   const to = unit(sub(end.at, start.at)), all = Array.from({ length: 200 }, (_, i): Vec3 => { const z = 1 - (i + 0.5) / 100, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5)); return [r * Math.cos(a), r * Math.sin(a), z]; }), dirs = all.filter((d) => dot(d, to) > -0.2);
   let best: Ring | null = null, score = Infinity;
   const look = (at: PosePlace, d: Vec3, away = 0): boolean => {
@@ -647,31 +719,37 @@ function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePl
       if (!better) break;
     }
   };
-  /** The limb from its end on, up to where it gets much wider: the last ring before that. */
-  const atRoot = (): PosePlace | null => {
+  /** The limb from its end on, up to where it gets much wider: the last place before that. `limb`: it was about as wide for a while; a cap cut off a head gets wider all the time. */
+  const atRoot = (): { at: PosePlace; limb: boolean } | null => {
     const most = 1.6 * long(sub(end.at, start.at)), steps = 18, places: number[] = [];
+    const way_: number[] = [];
     let gone = 0;
-    for (let i = path.length - 2; i >= 0 && gone < most; i--) { gone += long(sub(pointAt(path[i]!), pointAt(path[i + 1]!))); if (gone > (most * (0.25 + (0.75 * places.length) / steps))) places.push(i); }
-    let last: { at: PosePlace; ring: Ring } | null = null, thin = Infinity;
+    for (let i = path.length - 2; i >= 0 && gone < most; i--) { gone += long(sub(pointAt(path[i]!), pointAt(path[i + 1]!))); way_[i] = gone; if (gone > (most * (0.25 + (0.75 * places.length) / steps))) places.push(i); }
+    let last: { at: PosePlace; ring: Ring } | null = null, thin = Infinity, missed = 0;
+    const rings: { mm: number; aroundMm: number }[] = [];
     for (const i of places) {
-      const t = touching.get(path[i]!), at = pointAt(path[i]!), way = unit(sub(pointAt(path[Math.min(path.length - 1, i + 6)]!), pointAt(path[Math.max(0, i - 6)]!)));
+      const t = beside.get(path[i]!), at = pointAt(path[i]!).map((c, d) => (c + pointAt(path[i + 1]!)[d]!) / 2) as Vec3, way = unit(sub(pointAt(path[Math.min(path.length - 1, i + 6)]!), pointAt(path[Math.max(0, i - 6)]!)));
       if (t === undefined) continue;
       let least: Ring | null = null;
       for (const d of all) if (dot(d, way) > 0.6) { const r = ringAt(mesh, near, t, at, d, least ? (least as Ring).aroundMm : last ? Math.min(1.2 * last.ring.aroundMm, 1.8 * thin) : 1e9); if (r && passes(r, at)) least = r; }
-      if (!least) { if (last) return last.at; continue; }
+      // One place alone can lie badly, such as in a crease.
+      if (!least && (!last || ++missed < 3)) continue;
+      if (!least) { const r = rings.at(-1)!, from = rings.find((q) => q.aroundMm > r.aroundMm / 1.25)!; return { at: last!.at, limb: r.mm - from.mm > root.steady * last!.ring.halfMm }; }
+      missed = 0;
       last = { at: { triangle: t, at }, ring: least };
       thin = Math.min(thin, (least as Ring).aroundMm);
+      rings.push({ mm: way_[i]!, aroundMm: (least as Ring).aroundMm });
     }
     return null;
   };
   for (const d of dirs) look(start, d);
   let at = start, onBody = false;
   const other = atRoot();
-  if (other) {
+  if (other?.limb) {
     const was = best, had = score;
     best = null; score = Infinity;
-    for (const d of all) look(other, d);
-    if (best && (!was || (best as Ring).aroundMm < 0.85 * (was as Ring).aroundMm)) { at = other; onBody = true; } else { best = was; score = had; }
+    for (const d of all) look(other.at, d);
+    if (best && (!was || (best as Ring).aroundMm < 0.85 * (was as Ring).aroundMm)) { at = other.at; onBody = true; } else { best = was; score = had; }
   }
   if (!best) return null;
   closer(at);
@@ -679,22 +757,22 @@ function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePl
   const found = best as Ring, least = loop.narrower * found.aroundMm;
   // Along the limb and not across it, with an outline that goes in and out: it takes some of the body as well.
   if (dot(found.along, to) < loop.across && found.aroundMm > loop.ragged * 2 * Math.PI * found.halfMm) return null;
-  if (!onBody) for (const d of dirs) if (dot(d, to) > loop.along) {
-    const r = ringAt(mesh, near, start.triangle, start.at, d, least);
+  if (!onBody) for (const q of other ? [start, other.at] : [start]) for (const d of dirs) if (dot(d, to) > loop.along) {
+    const r = ringAt(mesh, near, q.triangle, q.at, d, least);
     if (r && inLoop(mesh, near, r)) return null;
   }
   // Back along the limb in small steps, as far as it stays as narrow as here. Where it gets wide it leaves the body.
-  const step = 0.125 * found.halfMm, most = onBody ? 3 : root.click;
-  let from = found, narrow = found, far = 0;
-  for (let i = 1; i <= Math.round(most / 0.125); i++) {
+  const step = 0.125 * found.halfMm;
+  let from = found, narrow = found, ends = false;
+  for (let i = 1; i <= 24; i++) {
     const s = i * step, q = add(found.centre, found.along, -s), t = behind(mesh, near, narrow, q), r = t < 0 ? null : ringAt(mesh, near, t, q, found.along, widens * found.aroundMm);
-    if (!r || long(sub(r.centre, q)) > 0.8 * found.halfMm || !passes(r, q)) break;
-    narrow = r; far = s;
+    if (!r || long(sub(r.centre, q)) > 0.8 * found.halfMm || !passes(r, q)) { ends = true; break; }
+    narrow = r;
     // The place that was clicked is the middle of the joint: a bend like a tube begins a little before it.
     if (s <= (mid * found.halfMm) / 2) from = r;
   }
-  const isRoot = onBody || far < (most - 0.2) * found.halfMm;
-  return { ring: isRoot ? narrow : from, root: isRoot };
+  const isRoot = onBody || (ends && dot(sub(start.at, narrow.centre), found.along) < root.click * found.halfMm);
+  return { ring: from, root: isRoot ? narrow : null, onBody };
 }
 
 /** Pieces of their own, such as eyes or buttons: they go with the skin they lie on. */

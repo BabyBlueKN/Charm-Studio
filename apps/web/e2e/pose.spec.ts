@@ -109,7 +109,7 @@ test('an arm is lifted live, taken back with Undo, and turned by keyboard', asyn
   await expect(id(page, 'pose-panel')).toHaveCount(0);
 });
 
-test('a head is turned about its own length, softly, and a part of it is told to stay', async ({ page }) => {
+, softly, and a part of it is told to stay', async ({ page }) => {
   test.setTimeout(120_000);
   await figure(page);
   const before = await shape(page);
