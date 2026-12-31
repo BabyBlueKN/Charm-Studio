@@ -65,6 +65,15 @@ it('says that it is the earlier one, tries again on request, and then shows the 
   expect([width(), told().length]).toEqual([20, 0]);
 });
 
+it.each([ID, 'n_0000000000000b'])('warns when the folder sends the old version or a different design (%s)', async (id) => {
+  await onlyEarlier();
+  answer = () => good({ card: { ...card(V1, '2026-12-28T12:00:00.000Z'), id }, design: serializeProject(made(10)) });
+  await openDesign(ID);
+  expect(width()).toBe(10);
+  expect(told()).toHaveLength(1);
+  expect(told()[0]!.action?.label).toBe('Try again');
+});
+
 it('one that the browser does not take is told too, with the reason', async () => {
   await onlyEarlier();
   answer = () => good({ card: card(V2, '2026-12-29T12:00:00.000Z'), design: '{"format":"charm-studio-project","schemaVersion":9999,"project":{}}' });
