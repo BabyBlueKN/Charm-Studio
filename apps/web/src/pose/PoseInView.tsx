@@ -110,10 +110,13 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
     clearTimeout(keyed.current);
     keyed.current = window.setTimeout(letGo, 400);
   };
-  if (!step) return null;
+  // Also after Done: a file that is asked for waits for it.
+  const making = s.making && <div className="viewport-hint" role="status" data-testid="pose-making">Making the exact shape…</div>;
+  if (!step) return making || null;
   return (
     <>
-      {step !== 'move' && <div className="viewport-hint" role="status" data-testid="pose-hint"><Tap>{s.finding ? 'Looking for what goes along…' : step === 'start' ? 'Click where the movement starts · Esc to stop' : 'Click what should move · Esc to go back'}</Tap></div>}
+      {step !== 'move' && !s.finding && making}
+      {step !== 'move' && (s.finding || !making) && <div className="viewport-hint" role="status" data-testid="pose-hint"><Tap>{s.finding ? 'Looking for what goes along…' : step === 'start' ? 'Click where the movement starts · Esc to stop' : 'Click what should move · Esc to go back'}</Tap></div>}
       {at.start && <div className="pose-dot" data-testid="pose-start" style={{ left: at.start[0], top: at.start[1] }} />}
       {at.end && at.hinge && !brush && (
         <>

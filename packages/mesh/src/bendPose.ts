@@ -264,6 +264,9 @@ export class Pose extends PoseJoint {
 
   /** Paints what goes along (1), stays (-1) or is as it was found (0). */
   paint(points: Iterable<number>, what: 1 | 0 | -1): void { for (const v of points) this.painted[v] = what; }
+  /** What is painted now, to keep it, and to put it back later; `settlePaint` comes after that. */
+  marks(): Int8Array { return this.painted.slice(); }
+  setMarks(marks: Int8Array): void { this.painted.set(marks); }
   /** Makes the edge of the painting soft over about `softMm`; with 0 it stays as it was painted, which is quick. Gives whether anything is painted. */
   settlePaint(softMm: number): boolean {
     const { indices: x, positions: p } = this.mesh, n = this.painted.length, some = this.painted.some((v) => v !== 0);

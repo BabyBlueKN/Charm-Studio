@@ -11,8 +11,8 @@ export interface PoseFound { joint: JointFacts; shape: Omit<PosedShape, 'id'> }
 export interface PoseMade { positions: string; turn: Vec3; softMm: number; /** It would have gone through something, so it stopped before that. */ stopped: boolean }
 
 let model: { node: Pick<MeshNode, 'positions' | 'indices'>; mesh: TriMesh; near: Int32Array } | null = null;
-/** `of`: the point of the model behind each point that is shown. `now`: the shape as it was made last, and what is needed to brush on it. */
-let open: { pose: Pose; of: Uint32Array; now: TriMesh; tree: TriTree | null } | null = null;
+/** `paints`: what was painted after each stroke and how soft its edge is, the first one nothing. `of`: the point of the model behind each point that is shown. `now`: the shape as it was made last, and what is needed to brush on it. */
+let open: { pose: Pose; of: Uint32Array; now: TriMesh; tree: TriTree | null; paints: { marks: Int8Array; softMm: number }[] } | null = null;
 
 function read(node: MeshNode): NonNullable<typeof model> {
   if (model && model.node.positions === node.positions && model.node.indices === node.indices) return model;
@@ -33,7 +33,7 @@ const api = {
     if ('why' in found) return found;
     const { mesh: shown } = importedDisplay(node, undefined, palette), of = new Uint32Array(shown.positions.length / 3);
     shown.indices.forEach((q, i) => { of[q] = mesh.indices[i]!; });
-    open = { pose: found.pose, of, now: mesh, tree: null };
+    open = { pose: found.pose, of, now: mesh, tree: null, paints: [{ marks: found.pose.marks(), softMm: 0 }] };
     const shape = { positions: shown.positions, normals: shown.normals, indices: shown.indices, ...(shown.colours && { colours: shown.colours }), follow: followShown(), centre: found.pose.centre, middleWay: found.pose.middleWay };
     return Comlink.transfer({ joint: found.pose.facts(), shape }, [...new Set([shape.positions, shape.normals, shape.indices, shape.follow, ...(shape.colours ? [shape.colours] : [])].map((a) => a.buffer as ArrayBuffer))]);
   },
@@ -43,11 +43,16 @@ const api = {
     open!.tree = null;
     return { ...made, positions: packed(positions) };
   },
-  /** The model as it was before it was posed, or as it was made another time: what is brushed on. */
-  shown(turn: Vec3, soft: number | null): void {
-    const { pose } = open!;
+  /** The model as it was before it was posed, or as it was made another time: what is brushed on. `paint`: with what was painted then, which is given back for the screen; null when that is the same. */
+  shown(turn: Vec3, soft: number | null, paint: number | null): { follow: Float32Array; some: boolean } | null {
+    const { pose, paints } = open!, was = paint === null ? null : paints[paint]!;
+    if (was) pose.setMarks(was.marks);
+    const some = was ? pose.settlePaint(was.softMm) : false;
     open!.now = { positions: pose.bent(turn, pose.reach(turn, soft)), indices: pose.mesh.indices };
     open!.tree = null;
+    if (!was) return null;
+    const follow = followShown();
+    return Comlink.transfer({ follow, some }, [follow.buffer]);
   },
   /** How low the shape reaches that was made last, along a direction of the part. */
   low([x, y, z]: Vec3): number {
@@ -66,12 +71,12 @@ const api = {
     const out = followShown();
     return Comlink.transfer(out, [out.buffer]);
   },
-  /** The stroke is done: its edge gets soft. `clear`: nothing is painted any more. */
-  painted(softMm: number, clear: boolean): { follow: Float32Array; some: boolean } {
-    const { pose } = open!;
+  /** The stroke is done: its edge gets soft. `clear`: nothing is painted any more. `paint`: by which `shown` finds it again. */
+  painted(softMm: number, clear: boolean): { follow: Float32Array; some: boolean; paint: number } {
+    const { pose, paints } = open!;
     if (clear) pose.paint(Array.from({ length: pose.mesh.positions.length / 3 }, (_, v) => v), 0);
-    const some = pose.settlePaint(softMm), follow = followShown();
-    return Comlink.transfer({ follow, some }, [follow.buffer]);
+    const paint = paints.push({ marks: pose.marks(), softMm }) - 1, some = pose.settlePaint(softMm), follow = followShown();
+    return Comlink.transfer({ follow, some, paint }, [follow.buffer]);
   },
 };
 export type PoseApi = typeof api;

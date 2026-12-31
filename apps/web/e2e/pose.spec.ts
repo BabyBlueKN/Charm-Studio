@@ -1,5 +1,5 @@
 /** Pose (docs/design/POSE_TOOL.md): two clicks and a drag lift an arm, on a figure made up for the tests; Undo and Redo, by keyboard, what goes along by hand, and an arm that has grown together with the skirt. */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { toEdit } from './places';
@@ -139,10 +139,40 @@ test('a head is turned about its own length, softly, and a part of it is told to
   await expect.poll(async () => (await shape(page)).positions !== soft.positions).toBe(true);
   await done(page);
   await snap(page, '7-painted');
+  // Undo takes the stroke back on the screen too, and Redo brings it again.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await shape(page)).positions === soft.positions).toBe(true);
+  await expect(id(page, 'pose-unpaint')).toHaveCount(0);
+  await snap(page, '7-undone');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(id(page, 'pose-unpaint')).toBeVisible();
   await id(page, 'pose-next').click();
   await expect(id(page, 'pose-says')).toContainText('Click where the movement starts');
   await page.keyboard.press('Escape');
   await expect(id(page, 'pose-panel')).toHaveCount(0);
+});
+
+test('a file that is asked for right after Done has the last drag in it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await figure(page);
+  const before = await shape(page), wide = await right(page);
+  await id(page, 'tool-pose').click();
+  await twoClicks(page, SHOULDER, HAND);
+  await expect(id(page, 'pose-end')).toBeVisible();
+  const [x, y] = await middle(page, 'pose-end'), [, up] = await seen(page, [40, -4, 58]);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, up, { steps: 8 });
+  await page.mouse.up();
+  const file = page.waitForEvent('download');
+  // At once, before the exact shape can be there.
+  await page.evaluate(() => { for (const name of ['pose-done', 'export-menu']) document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!.click(); });
+  await id(page, 'export-stl').click();
+  const bytes = readFileSync((await (await file).path())!), count = bytes.readUInt32LE(80);
+  let most = -Infinity;
+  for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) most = Math.max(most, bytes.readFloatLE(84 + 50 * t + 12 + 12 * k));
+  expect((await shape(page)).positions).not.toBe(before.positions);
+  expect(most).toBeGreaterThan(wide + 8);
 });
 
 test('a bent leg leaves the figure on the plate, and one Undo takes both back', async ({ page }) => {
