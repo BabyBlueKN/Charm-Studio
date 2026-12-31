@@ -36,6 +36,19 @@ export interface Stroke {
 const within = (rs: readonly Region[], p: Vec2) => rs.some((g) => pointInRing(p, g.outer) && !g.holes.some((h) => pointInRing(p, h)));
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// Preserve the cyclic search order and its tie rule. Either coordinate alone
+// can rule out a point, so only plausible winners need a full distance.
+function nearestSample(points: readonly Vec2[], q: Vec2, from: number, margin: number): number {
+  let best = Infinity, index = 0;
+  for (let i = 0; i < points.length; i++) {
+    const j = (from + i) % points.length, p = points[j]!;
+    if (Math.abs(q[0] - p[0]) >= best || Math.abs(q[1] - p[1]) >= best) continue;
+    const d = dist(q, p);
+    if (d < best - margin) { best = d; index = j; }
+  }
+  return index;
+}
+
 /** The circle through a closed line, when every point lies within `off` of it. */
 function circleOf(p: readonly Vec2[], off: number): { c: Vec2; r: number } | null {
   const n = p.length, c: Vec2 = [p.reduce((s, q) => s + q[0], 0) / n, p.reduce((s, q) => s + q[1], 0) / n];
@@ -125,12 +138,7 @@ function strokeOf(c: Course, edges: Edges, o: FairOptions, areas: readonly Regio
   }
   p = pointCorners(p, c.closed, usual, edges, o.grainMm);
   let from = 0;
-  const at = p.map((q) => {
-    let best = Infinity, k = 0;
-    // The points follow each other along the line.
-    for (let i = 0; i < n; i++) { const j = (from + i) % n, d = dist(q, c.at[j]!); if (d < best - 1e-9) { best = d; k = j; } }
-    return (from = k);
-  });
+  const at = p.map((q) => (from = nearestSample(c.at, q, from, 1e-9)));
   const sharp: number[] = [];
   p.forEach((q, i) => {
     if (!c.closed && (i === 0 || i === p.length - 1)) return;
@@ -414,7 +422,7 @@ function steady(s: Stroke, o: FairOptions): void {
   const off = contourDefaults.redraw.steadyGrains * o.grainMm;
   if (lengthOf(s) < o.waveMm / 2 || (s.closed && circleOf(s.p, 0.05 * o.grainMm))) return;
   // Each new point is as thick as the line was there.
-  const was = s.p, half = s.half, thick = (p: readonly Vec2[]) => (s.even ? p.map(() => half[0]!) : p.map((q) => half[was.reduce((b, v, i) => (dist(v, q) < dist(was[b]!, q) ? i : b), 0)]!));
+  const was = s.p, half = s.half, thick = (p: readonly Vec2[]) => (s.even ? p.map(() => half[0]!) : p.map((q) => half[nearestSample(was, q, 0, 0)]!));
   // Every pointed corner stays, also one that is not marked: a round one turns a little at each of many points.
   const n = s.p.length, turns = (i: number) => (s.closed ? turnAt([s.p[(i + n - 1) % n]!, s.p[i]!, s.p[(i + 1) % n]!], 1) : i > 0 && i < n - 1 ? turnAt(s.p, i) : 0);
   const pointed = s.p.map((_, i) => i).filter((i) => s.sharp.includes(i) || turns(i) > POINTED), cuts = s.closed ? pointed : [0, ...pointed.filter((i) => i > 0 && i < n - 1), n - 1];
