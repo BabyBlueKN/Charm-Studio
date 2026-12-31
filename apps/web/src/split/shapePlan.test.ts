@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { bandBetween, byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { bandBetween, byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, stainOf, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -56,6 +56,21 @@ it('neck and shoulders stay on the face, with no seam under the chin, and are a 
   // As large as the face, with the arms on it, it would be a part.
   expect(stays(0.5)).toBe(false);
 }, 120_000);
+
+it('where the color of a band runs into that of the hair is no part, but goes with the band', () => {
+  const colours = [[250, 200, 70], [120, 180, 230], [250, 200, 175], [200, 190, 130], [60, 160, 60], [240, 195, 90]] as const, stain = D.shapeParts.stain;
+  const piece = (mm2: number, by: [number, number][], beside: number[] = []) => ({ mm2, by: new Map(by), beside: new Map(beside.map((k) => [k, 10])) });
+  // Hair, the band, the face, and the small piece beside them.
+  const at = (by: [number, number][], beside = [0, 2, 1]) => stainOf([piece(3000, [[0, 3000]]), piece(500, [[1, 500]]), piece(1000, [[2, 1000]]), piece(56, by, beside)], 3, colours, stain);
+  expect(at([[3, 24], [0, 16], [1, 16]])).toBe(1);
+  // One color of its own, though it lies between the two: a thing.
+  expect(at([[3, 50], [0, 6]])).toBe(-1);
+  // Many colors that are no mixture of the two, and one that is not beside both.
+  expect(at([[4, 27], [2, 15], [1, 14]])).toBe(-1);
+  expect(at([[3, 24], [0, 16], [1, 16]], [0])).toBe(-1);
+  // Next to nothing of the other color.
+  expect(at([[0, 27], [5, 27], [1, 2]])).toBe(-1);
+});
 
 it('hair in front of a band and hair behind it are two parts, and nothing else is', () => {
   const piece = (mm2: number, from: number, beside: [number, number][]) => ({ mm2, from, beside: new Map(beside) });

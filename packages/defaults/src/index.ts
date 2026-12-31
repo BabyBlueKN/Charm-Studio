@@ -461,8 +461,9 @@ export const splitterDefaults = {
    * `wrongMm2` (all patches of `cutCheck`): on a figure of the usual height, as the square of the height on others, or as `bareShare` and `wrongShare`
    * of the skin of the part, whichever is more, once it can wait for no other part. On four figures of 94 to 110 mm the good cuts lost up to 3.4 mm2 and had up to 16 mm2 on the wrong part;
    * torn hair lost 30 (0.7 %) and had 165 there (3.5 %), and a whole head of hair with two small bare spots lost 8 (0.1 %).
+   * While it can still wait, only `whileWaiting` of that: that head of hair lost 2 after the parts beside it were gone.
    */
-  plannedCut: { bareMm2: 12, wrongMm2: 55, bareShare: 0.002, wrongShare: 0.01, /** Of what hangs on such a part and would catch, no more may be left out than shows so much, mm2 (`pull.dropsSeenMm2` is for a part cut off by hand): with 20 the slice of an ear was gone. */ dropsSeenMm2: 4 },
+  plannedCut: { bareMm2: 12, wrongMm2: 55, bareShare: 0.002, wrongShare: 0.01, whileWaiting: 0.5, /** Of what hangs on such a part and would catch, no more may be left out than shows so much, mm2 (`pull.dropsSeenMm2` is for a part cut off by hand): with 20 the slice of an ear was gone. */ dropsSeenMm2: 4 },
   /** From cleanup 28, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
   /**
@@ -514,7 +515,7 @@ export const splitterDefaults = {
    */
   shapeParts: {
     on: true,
-    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, bandBetween: { share: 0.3, onHair: 0.75 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5, thread: 0.02 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, bandBetween: { share: 0.3, onHair: 0.75 }, stain: { most: 0.5, off: 30, between: 0.15 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5, thread: 0.02 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
     goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
     face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.

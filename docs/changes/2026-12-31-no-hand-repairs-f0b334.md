@@ -2,11 +2,12 @@
 
 ### Fewer places to mend by hand after an automatic split (cleanup 32)
 
-- A part of a plan whose cut would leave a bare or torn place on the figure is no longer handed out. The other ways of cutting are tried, then it waits for the other parts, and if nothing helps it stays on and the page says so in plain words (`BARE`, `plannedCut` in the defaults). By hand it is cut as before. How much may be missing goes by the size of the whole figure, and by the size of the part itself only once it can wait no longer.
+- A part of a plan whose cut would leave a bare or torn place on the figure is no longer handed out. The other ways of cutting are tried, then it waits for the other parts, and if nothing helps it stays on and the page says so in plain words (`BARE`, `plannedCut` in the defaults). By hand it is cut as before. How much may be missing goes by the size of the whole figure, and by the size of the part itself only once it can wait no longer; until then only half as much may be missing.
 - Small pieces that a cut leaves loose and that show on the figure are no longer thrown away. Each is joined to the part it lies on, so no dent with a bare face stays behind (`packages/mesh/src/crumbsBack.ts`, `crumbsBack` in the defaults). Only for the cut that is kept, and only where the part still comes off with it. This holds for the cuts of a plan too.
 - In a plan, no piece that shows more than 4 mm² is left out because it would catch (`plannedCut.dropsSeenMm2`).
 - A flower or another small part on hair gets its flat back at half height, on a pad of the hair that nobody sees (`flatRaise`, `packages/mesh/src/flatBack.ts`). The filling behind the petals is gone. Such a part is glued on flat: it has no seat that lines it up. Where it cannot be raised, the shallow seat is tried as before.
 - Hair in front of a band and hair behind it are two parts, Fringe and Hair (`bandBetween`).
+- Where the color of a band runs into that of the hair is no part of its own any more. It goes with the band (`stainOf`, `shapeParts.stain`).
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.
 - When cuts are weighed against each other, skin of a triangle that the line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`). Added up, two mistakes in one triangle canceled out.
 - Splits kept with cleanup 31 or before are cut as they were.
@@ -15,5 +16,5 @@
 
 ### Fewer places to mend by hand (2026-12-31)
 
-- New tests: `packages/mesh/test/crumbsBack.test.ts` (3), two in `lostSkin.test.ts`, two in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and `worker.seams.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
+- New tests: `packages/mesh/test/crumbsBack.test.ts` (3), two in `lostSkin.test.ts`, three in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and `worker.seams.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
 - NOT TESTED in print.
