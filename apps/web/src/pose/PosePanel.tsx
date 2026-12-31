@@ -60,7 +60,7 @@ export function PosePanel() {
       {step === 'move' && (
         <>
           <NumberField label="Turn" description="About its own length, like shaking the head" unit="deg" value={about} min={-D.sizes.mostTurnDeg} max={D.sizes.mostTurnDeg} step={5} slider={[-D.sizes.mostTurnDeg, D.sizes.mostTurnDeg]} testId="pose-turn" onSlide={turnAbout} onCommit={(v) => { turnAbout(v); letGo(); }} />
-          <button type="button" className="btn btn-small pose-more" aria-expanded={more} data-testid="pose-more" onClick={() => { setMore(!more); if (more) setBrush(null); }}>{more ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} More</button>
+          <button type="button" className="btn btn-small pose-adjust" aria-expanded={more} data-testid="pose-more" onClick={() => { setMore(!more); if (more) setBrush(null); }}>{more ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} More</button>
           {more && (
             <>
               <NumberField label="Softness" description="How long the bend is: small like an elbow, large like a braid" unit="%" value={soft} min={0} max={100} step={5} slider={[0, 100]} testId="pose-soft" onSlide={(v) => setSoft(v / 100)} onCommit={(v) => { setSoft(v / 100); letGo(); }} />

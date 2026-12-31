@@ -85,6 +85,30 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await expect(id(page, 'tool-card').locator('.tool-picture')).toBeVisible();
 });
 
+test('where there is no room for it, a clip that did not come counts as not seen, and comes in a wider window', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openToy(page);
+  await expect(page.getByText('Looking at what this model needs')).toHaveCount(0, { timeout: 60_000 });
+  const seen = () => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:clips-seen') ?? '[]') as string[]).includes('paint'));
+  await id(page, 'tile-paint').click();
+  await expect(id(page, 'paint-done')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(id(page, 'clip-pop')).not.toBeVisible();
+  expect(await seen()).toBe(false);
+  await id(page, 'paint-done').click();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await id(page, 'tile-paint').click();
+  await expect(id(page, 'clip-pop')).toBeVisible();
+  await expect.poll(seen).toBe(true);
+  // Once is enough.
+  await id(page, 'paint-done').click();
+  await id(page, 'tile-split').click();
+  await id(page, 'tile-paint').click();
+  await page.mouse.move(900, 1000);
+  await page.waitForTimeout(1000);
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+});
+
 test('with reduced motion it is a still picture, and light and dark have their own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await openToy(page);
