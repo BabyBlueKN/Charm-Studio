@@ -170,7 +170,7 @@ test('Edit and Print keep the plate picture', async ({ page }) => {
   await page.goto('/');
   if (!await page.getByTestId('add-panel').isVisible()) await page.getByTestId('add-panel-open').click();
   await page.getByTestId('add-box').press('Enter');
-  await expect(page.getByTestId('measured-size')).toContainText('20');
+  await expect(page.getByTestId('part-size')).toContainText('20');
   await open(page, true);
   const panel = page.locator('.inside-panel');
   await expect(panel.locator('output')).toHaveText('10.00 mm');

@@ -58,6 +58,11 @@ describe('what new parts take over', () => {
     const two = design(['0', part('a', { paint: paint('mine', 'yours') })], ['0', part('b', { paint: paint('other', 'yours') })]);
     expect(takesOf(two.p, two.sent, ['0'])).toBeNull();
   });
+  it('a filament that was only the nearest one stays that, one chosen by hand is a choice in the new part too', () => {
+    const { p, sent } = design(['0', part('a', { paint: { of: '0101', colours: [{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }, { hex: '#00bb00', filamentId: 'mine' }] } })]);
+    expect(made(p, sent, ['0'], { paint: { of: '0011', colours: [{ hex: '#aa0000', filamentId: 'x', near: '#a00000' }, { hex: '#00bb00', filamentId: 'y', near: '#00b000' }] } })![0]!.paint!.colours)
+      .toEqual([{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }, { hex: '#00bb00', filamentId: 'mine' }]);
+  });
   it('a piece of a hidden part is shown, the same part stays hidden', () => {
     const { p, sent } = design(['0', part('a', { visible: false })]);
     expect(made(p, sent, ['0.1'])![0]!.visible).toBe(true);

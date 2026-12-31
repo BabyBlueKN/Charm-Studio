@@ -11,7 +11,7 @@ import { validateProfile, type ProfileRegion } from './profile';
 import type { DocumentStore } from './store';
 import { validateTextSpec, type TextSpec } from './text';
 import type { Vec3 } from '@charm-studio/core';
-import type { MeshNode, NodeId, Project, SceneNode } from './types';
+import type { MeshNode, NodeId, PaintedColour, Project, SceneNode } from './types';
 
 export interface ModelText {
   id: string;
@@ -54,7 +54,7 @@ export interface MeshTexts {
   stretched?: true;
 }
 
-export interface Ink { hex: string; filamentId: string | null }
+export type Ink = PaintedColour;
 /** A text as it is asked for, with its colour itself. */
 export type WantedText = Omit<ModelText, 'ink'> & { colour: Ink | null };
 

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
+import { openCheck } from './checks';
 import { axe, reach, settle } from './reach';
 import { toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
@@ -391,6 +392,7 @@ test('of four parts on tips the worst two are named, and the others are folded a
     await expect(id(page, 'sheet-flat')).not.toBeChecked();
   }
   const warning = id(page, 'stand-warning'), also = id(page, 'also-slim');
+  await openCheck(page, 'stands');
   await expect(also.locator('summary')).toHaveText('Also slim: 2 more', { timeout: 60_000 });
   await ready(page);
   await expect(warning).toContainText('Tall tip stands on a tip, 70 mm tall.');
@@ -429,6 +431,7 @@ test('a part on a tip is named before it is saved, turned by one press, and gets
   // As it stands in its file: on its point.
   await id(page, 'sheet-flat').click();
   await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  await openCheck(page, 'stands');
   await expect(id(page, 'stand-warning')).toContainText('Red tip stands on a tip, 40 mm tall. It may fall over.', { timeout: 60_000 });
   await ready(page);
   await settle(page);

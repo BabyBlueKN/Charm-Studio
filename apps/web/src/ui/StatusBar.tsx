@@ -152,7 +152,7 @@ function FullStatus() {
         </span>
       )}
       <span className="sb-item sb-give" data-testid="selection-size" title={size ? `Selected: ${L.size(size)}` : 'Nothing is selected'}>
-        {size ? `Selected: ${L.size(size)}` : selection.length ? 'Selected: measuring…' : 'Nothing selected'}
+        {size ? `Selected: ${L.size(size, 2)}` : selection.length ? 'Selected: measuring…' : 'Nothing selected'}
       </span>
       {pb && (
         <span className="sb-item sb-give" data-testid="piece-size">
