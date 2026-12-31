@@ -32,6 +32,8 @@ import { noHandleLine } from '../ui/handleWords';
 import { HelpMark } from '../ui/HelpMark';
 import { MainButton } from '../ui/MainButton';
 import { Problem } from '../ui/Problem';
+import { WordsBackwards } from '../ui/WordsBackwards';
+import { WORDS_BACKWARDS } from '../state/backwards';
 import { Fold, Notes } from './Fold';
 import { LayersPicture } from './LayersPicture';
 import { FileReady, type Saving } from './Save';
@@ -109,7 +111,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
       {plates.problem && <Problem severity="warning" message={plates.problem} />}
       {placement.length > 0 && !shapes && <button type="button" disabled={exporting} data-testid="print-arrange" onClick={() => void arrangeAll()}>Arrange for me</button>}
       <NeedWarning needs={needs} />
-      <Notes notes={[]} issues={[...issues, ...thin]} />
+      <WordsBackwards /><Notes notes={[]} issues={[...issues, ...thin].filter((i) => i.message !== WORDS_BACKWARDS)} />
       <div className="phone-tiles">
         {layers && tile('time', <Clock aria-hidden />, timeWords(layers.seconds), `${gramWords(layers.grams)} of filament`)}
         {layers && tile('look', <Tone aria-hidden />, looks.length ? `${looks.length} to look at` : 'Nothing found', worst?.line ?? 'Worked out, not printed', worst ? `grade-${worst.grade}` : 'fine')}

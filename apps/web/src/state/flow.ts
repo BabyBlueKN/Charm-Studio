@@ -6,6 +6,7 @@
 import { isGluedMount } from '@charm-studio/defaults';
 import { setPartsOf, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel/browser';
+import { stampsBackwards, WORDS_BACKWARDS } from './backwards';
 import { thinLinesNote } from './wording';
 import { activeStamp } from './workspace';
 
@@ -56,7 +57,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** How many pieces of a stamp's picture have lines too thin to print (`thinLines.ts`). */
 export type ThinLines = (n: StampNode) => number;
 
-/** Errors and warnings the kernel reported for these parts, and pictures with lines too thin to print, errors first. */
+/** Errors and warnings the kernel reported for these parts, words that would read backwards and pictures with lines too thin to print, errors first. */
 export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeResult>, ids: readonly NodeId[], thin: ThinLines = () => 0): FlowIssue[] {
   const out: FlowIssue[] = [];
   for (const id of ids) {
@@ -68,6 +69,7 @@ export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeRe
       if (i.severity === 'info') continue;
       out.push({ nodeId: id, name: n.name, severity: i.severity, message: i.message });
     }
+    if (n.kind === 'stamp' && stampsBackwards(project, [id]).length) out.push({ nodeId: id, name: n.name, severity: 'warning', message: WORDS_BACKWARDS });
     const pieces = n.kind === 'stamp' && !r.error ? thin(n) : 0;
     if (pieces) out.push({ nodeId: id, name: n.name, severity: 'warning', message: thinLinesNote(pieces) });
   }
