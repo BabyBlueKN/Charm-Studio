@@ -213,6 +213,22 @@ describe('a shoulder and a hip', () => {
     pose.settle(null);
     expect(pose.allowed([0, -130 * DEG, 0]).turn[1]).toBe(usual);
   }, 30_000);
+  it('turned about its own length a limb keeps its lift: the turn stops, and on the way back the lift is still there', () => {
+    const pose = take('shoulder', 'hand'), lift = (turn: Vec3): number => Math.hypot(...pose.parts(turn).bend) / DEG;
+    for (const start of [[0, -58 * DEG, 0], [-30 * DEG, 0, 0], [0, 0, 0]] as Vec3[]) for (const to of [120, -120]) {
+      const own = pose.parts(start).about / DEG;
+      let now = start, stopped = false;
+      const go = (deg: number): void => { const next = pose.turnedTo(now, deg * DEG); expect(lift(next.turn), `${start}, ${deg}`).toBeCloseTo(lift(start), 1); expect(pose.allowed(next.turn).turn.every((v, d) => Math.abs(v - next.turn[d]!) < 1e-3)).toBe(true); stopped ||= next.held; now = next.turn; };
+      for (let deg = 0; Math.abs(deg) <= 120; deg += to / 8) go(deg);
+      // An arm this high cannot be turned all the way; one that hangs can.
+      expect(stopped, `${start}, ${to}`).toBe(start.some((v) => v !== 0));
+      for (let deg = to; deg * to > 0; deg -= to / 8) go(deg);
+      go(own);
+      now.forEach((v, d) => expect(v).toBeCloseTo(start[d]!, 3));
+      // In one go it comes to the same place.
+      expect(pose.parts(pose.turnedTo(start, to * DEG).turn).about / DEG).toBeCloseTo(pose.parts([to / 8, to / 4, to / 2, to].reduce<Vec3>((t, deg) => pose.turnedTo(t, deg * DEG).turn, start)).about / DEG, 0);
+    }
+  });
   it('the skin of a shoulder is the best fit of its turned edges, and a joint that turns whole is only turned', () => {
     const pose = take('shoulder', 'hand'), softMm = pose.reach([0, 0, 0], null), share = pose.shares(softMm).map(shareAt), { positions: p, indices: x } = figure, turn: Vec3 = [0.2, -1, 0.3], after = pose.bent(turn, softMm);
     // At each point the pulls of all its edges, each turned by its own share, cancel out.
