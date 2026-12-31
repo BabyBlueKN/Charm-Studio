@@ -8,7 +8,7 @@ Bends a leg, lifts an arm, turns a head of an opened 3D model, before it is spli
 
 1. **Start:** click where the movement starts, such as the shoulder.
 2. **End:** click what should move, such as the hand. What goes along turns blue.
-3. **Drag:** the round handle moves the end, the smaller one beside it turns it about its own length (also as "Turn" in the panel, which is how a head is turned). The figure follows at once and keeps its colors.
+3. **Drag:** the round handle moves the end, the smaller one beside it turns it about its own length (also as "Turn" in the panel; dragging a nose or the tip of a foot sideways turns the head or the leg too, and "Turn" shows it). The figure follows at once and keeps its colors.
 
 Each time the pointer lets go is one step of Undo, and Undo puts the handle back as well. **As before** straightens it again, **Another place** starts at the next joint, **Done** closes. By keyboard: Enter takes the middle of the view, the arrow keys move a chosen handle by 2° (with Shift 10°), Escape goes back one thing at a time.
 

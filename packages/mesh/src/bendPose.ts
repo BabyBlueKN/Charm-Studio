@@ -159,7 +159,7 @@ export class PoseJoint {
   }
   /** The place it seems to turn about. */
   hinge(softMm: number): Vec3 { return add(this.centre, this.middleWay, softMm / 2); }
-  /** The turn that brings the end towards a place, from the turn it has now: it only bends, the turn about its length stays. */
+  /** The turn that brings the end towards a place, from the turn it has now: the shortest way there. An end beside the middle line, such as a nose or the tip of a foot, turns the limb about its length too. */
   towards(to: Vec3, now: Vec3, soft: number | null): { turn: Vec3; held: boolean } {
     let turn = now, held = false;
     for (let go = 0; go < 6; go++) {
