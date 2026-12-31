@@ -1358,14 +1358,14 @@ function measured(before: Mesh, made: PartData[], list: readonly { mesh: Mesh; s
 /**
  * Whether a finished cut left too much skin that shows on neither part, or on the wrong one (`plannedCut`): of a figure of the usual height
  * (`figure` is the whole one, also when a cuff comes off a sleeve), or as a share of the skin of what was cut off (`its`), whichever is more: a whole head of hair is not left on for a hole that is next to nothing on it.
- * While the part can still wait (not `last`) the share does not count, and only `whileWaiting` of the rest may be missing: hair came off without a hole
- * after the parts beside it were gone.
+ * While the part can still wait (not `last`) the share does not count, as hair came off without a hole after the parts beside it were gone, and only
+ * `whileWaiting` as much may be on the wrong one. No less may be missing: an arm that lost 3 mm2 had to wait, and hair and bodice could not be cut after it.
  */
 function isBare(figure: Mesh, its: readonly Mesh[], check: CutReport | undefined, last: boolean): boolean {
   if (!check) return false;
   const { bareMm2, wrongMm2, bareShare, wrongShare, whileWaiting } = splitterDefaults.plannedCut, skin = !last ? 0 : its.reduce((all, m) => all + m.source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(m.positions, m.indices, t) : 0), 0), 0);
-  const most = (mm2: number, share: number): number => Math.max(share * skin, lostSkinMost(figure.positions, last ? mm2 : whileWaiting * mm2, splitterDefaults.height.usualMm));
-  return check.missingMm2 > most(bareMm2, bareShare) || check.patches.reduce((sum, p) => sum + p.mm2, 0) > most(wrongMm2, wrongShare);
+  const most = (mm2: number, share: number): number => Math.max(share * skin, lostSkinMost(figure.positions, mm2, splitterDefaults.height.usualMm));
+  return check.missingMm2 > most(bareMm2, bareShare) || check.patches.reduce((sum, p) => sum + p.mm2, 0) > most(last ? wrongMm2 : whileWaiting * wrongMm2, wrongShare);
 }
 
 /** What was done to the seams of a cut by itself: `even`, laid along one even line; `fixedMm2`, how much skin beside them took the colour of its own side. */
