@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { commands, createProject, type MeshNode } from '@charm-studio/document';
 import { partsOfShapes } from '../export/sheetParts';
 import { docStore } from '../state/app';
+import { changeOwn, designSubject } from '../printing/ownPrint';
 import { colorsOf, designParts, shapesOfDesign } from './designShapes';
 
 /** A pyramid of four triangles where the engine would give the shape. */
@@ -18,8 +19,10 @@ it('takes the shapes that print, with their names and colors, and says what stay
   change(b, { name: 'Pot', color: '#445566' });
   change(hole, { role: 'hole' });
   change(hidden, { visible: false });
-  const { shapes, left } = await shapesOfDesign(docStore.project), parts = partsOfShapes(shapes, 1, true);
+  changeOwn(designSubject(docStore.project), a, 'follow_layers', '1');
+  const { shapes, left, nodes, own } = await shapesOfDesign(docStore.project), parts = partsOfShapes(shapes, 1, true);
   expect(asked).toEqual([[a, b]]);
+  expect([nodes, own.parts[nodes[0]!]]).toEqual([[a, b], { follow_layers: '1' }]);
   expect(left).toEqual(['1 hidden part left out.']);
   // They touch, and stay two parts all the same: they are two in the design.
   expect(parts.map((p) => [p.name, p.hexes, p.flat])).toEqual([['Lid', ['#112233'], false], ['Pot', ['#445566'], false]]);
