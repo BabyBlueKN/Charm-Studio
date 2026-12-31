@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { crumbsBack, loadEngine, sealed, type Engine } from '../src/index';
+import { crumbsBack, cutCrumbs, loadEngine, lumpsBack, sealed, type Engine } from '../src/index';
 import { withSolids } from '../src/engine';
 import { readTagged, solidOf } from '../src/cleanSplit';
 
@@ -49,4 +49,23 @@ it('hands on the colours a part is shown with', () => {
   const [made] = crumbsBack(engine, [as(upper, 100), as(lower, 200)], [as(crumb, 300)], skin, D.crumbsBack)!, { source, shown } = made!.mesh as { source: Int32Array; shown: Int32Array };
   expect(source.every((s, t) => (s < 0 ? shown[t] === -1 : shown[t] === s + 100 || shown[t] === s + 300))).toBe(true);
   expect(shown.some((v) => v >= 300)).toBe(true);
+});
+
+it('a lump of the inside is no part, however large: it goes back to what it lies on most', () => {
+  // 18 mm wide, all of it inside but for a strip of 18 by 1 mm in front; the upper half is taken off.
+  const { block, pieces: [lump, upper, lower] } = cut([[1, 0, 9, 18, 18, 5], [-1, -1, 10, 22, 22, 11]]), parts = [{ ...upper!, chosen: true }, lower!, { ...lump!, chosen: false }], sizes = { ...D.cutCrumbs, ...D.hiddenCrumb };
+  expect(lump!.volumeMm3).toBeGreaterThan(D.cutCrumbs.insideMm3);
+  expect(cutCrumbs(parts, sizes)).toEqual([false, false, false]);
+  const made = lumpsBack(engine, parts, skin, D.crumbsBack, sizes)!;
+  expect(made).toHaveLength(2);
+  expect(made[0]!.volumeMm3).toBeCloseTo(upper!.volumeMm3 + lump!.volumeMm3, 2);
+  expect(made[1]).toBe(lower);
+  expect(sealed(made[0]!.mesh)).toBe(true);
+  expect(made.reduce((sum, p) => sum + skin(p.mesh), 0)).toBeCloseTo(skin(block), 2);
+});
+it('a piece with skin of its own stays a part, and so does a lump that hangs on nothing', () => {
+  const sizes = { ...D.cutCrumbs, ...D.hiddenCrumb }, { pieces: [corner, upper, lower] } = cut([[0, 0, 8, 6, 6, 6], [-1, -1, 10, 22, 22, 11]]);
+  expect(lumpsBack(engine, [{ ...upper!, chosen: true }, lower!, { ...corner!, chosen: false }], skin, D.crumbsBack, sizes)).toBeNull();
+  const { pieces: [lump, above, below] } = cut([[1, 0, 9, 18, 18, 5], [-1, -1, 10, 22, 22, 11]]), away = { ...lump!, chosen: false, mesh: { ...lump!.mesh, positions: lump!.mesh.positions.map((v) => v - 40) } };
+  expect(lumpsBack(engine, [{ ...above!, chosen: true }, below!, away], skin, D.crumbsBack, sizes)).toBeNull();
 });

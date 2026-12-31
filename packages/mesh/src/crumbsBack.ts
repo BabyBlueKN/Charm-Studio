@@ -4,6 +4,7 @@
  * is missing, and at worst a speck has the colour beside it.
  */
 import { closedParts, readTagged, solidOf } from './cleanSplit';
+import { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
 import type { Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { edges, triangleArea } from './topology';
@@ -56,4 +57,23 @@ function together<P extends Part>(engine: Engine, part: P, crumb: P): { part: P;
     if (!closed) return null;
     return { part: { ...part, mesh: closed.mesh, volumeMm3: solid.volume() }, faceMm2: (areaOf(part.mesh) + areaOf(crumb.mesh) - areaOf(closed.mesh)) / 2 };
   });
+}
+
+/**
+ * The parts of a cut without the lumps that nobody asked for: what came loose beside the largest piece of its side with at most `skinShare` of its
+ * surface skin of the figure, however large, is made one solid with the part it lies on, and so is a crumb (`crumbs`) that shows. One of 1038 mm3 lay
+ * between a head of hair and a collar as a part of its own. What hangs on no part stays as it is. Null when there is no such thing.
+ */
+export function lumpsBack<P extends Part>(engine: Engine, parts: readonly P[], seenMm2: (mesh: Local) => number, sizes: CrumbsBackSizes & { skinShare: number }, crumbs: CutCrumbSizes): P[] | null {
+  const small = cutCrumbs(parts, crumbs), largest = (chosen: boolean): number => parts.reduce((b, p, i) => (p.chosen === chosen && !(p.volumeMm3 <= (parts[b]?.volumeMm3 ?? 0)) ? i : b), -1), keep = [largest(true), largest(false)];
+  const skinOf = ({ positions, indices, source }: Local): number => source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(positions, indices, t) : 0), 0);
+  const lumps = parts.filter((p, i) => !keep.includes(i) && (small[i] || skinOf(p.mesh) <= sizes.skinShare * areaOf(p.mesh))).sort((a, b) => b.volumeMm3 - a.volumeMm3);
+  let now = [...parts], any = false;
+  for (const lump of lumps) {
+    // Another one may have become a part of it by now.
+    if (!now.includes(lump)) continue;
+    const back = crumbsBack(engine, now.filter((p) => p !== lump), [lump], (mesh) => (small[parts.indexOf(lump)] ? seenMm2(mesh) : Math.max(seenMm2(mesh), sizes.seenMm2)), sizes);
+    if (back) { now = back; any = true; }
+  }
+  return any ? now : null;
 }
