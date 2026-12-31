@@ -2,11 +2,13 @@
  * The closed lid below a real part: the kind of support of ours that came off best and left the cleanest underside in the second support test
  * (`belowDefaults`, packages/defaults). A block from the plate up to ONE EMPTY LAYER below every face that hangs, with an ironed top; it touches the
  * part nowhere, so the part is lifted off it.
- * - One empty layer, whatever the layers are. The lid ends one layer height and a hair below the lowest skin near it. Layers lie one height apart, so
- *   between the last layer of the lid and the first of the part there is exactly one, wherever the layers happen to begin. A hair more, so that a
- *   flat face that lies exactly on a layer does not get none.
+ * - One empty layer, counted in layers as they are printed. For every cell: the lowest layer in which the part prints anything within the free room and
+ *   half a line sideways; the lid ends where a layer ends, one whole layer below that. Taken from the smooth skin at the middle of each cell, as before,
+ *   the lid was joined to real hair in specks (0.6 to 8.5 mm² in sliced layers): a strand or a tip between two middles was missed. Now 0.
+ *   Below a skin that rises this gives two or three empty layers: loose is better than joined there.
  * - Only from the plate. What hangs over the part itself has nothing below it (`leftMm2`): that is said, and no other support is made for it here.
  * - It stands by itself (belowStand.ts): a tall narrow post gets a flat foot or a tie to a wider piece.
+ * - Where the block takes long, the same lid as a thin lid on thin walls (`legs`, `legsBelow`): both are made, and Print chooses (figure.ts).
  * Tested on made-up shapes and read from sliced layers. Printed so far: the test samples, not a lid made by this file.
  */
 import { ceiling, lidMesh, lidTops, type BelowRules, type Skin } from './below';
@@ -21,13 +23,15 @@ export interface LidRules extends BelowRules {
   hangDeg: number; fromMm: number;
   /** Nothing stands nearer than this, seen from above, to what was painted against support. */
   redMm: number;
-  /** More than a layer by this: a face that lies exactly on a layer keeps its empty layer too. */
-  hairMm: number;
   /** Less than this that hangs is not worth a lid; a triangle counts as held with this share of it over the lid. */
   leastMm2: number; leastHeld: number;
+  /** The thin lid on walls: so thick, on walls `wallMm` wide every `pitchMm`, with short walls across them every `crossMm`; lower than `solidMm` it stays a block; a lid thinner than `leastMm` gets a wall below it; every layer of it is `wideMm` wide at least; a piece of wall smaller than `standMm2` carries nothing. */
+  legs: { thickMm: number; wallMm: number; pitchMm: number; crossMm: number; solidMm: number; leastMm: number; wideMm: number; standMm2: number };
   stand: StandRules;
 }
 export interface LidWish {
+  /** The layers of the part change in height: the room is one layer height below the skin, not counted in layers. */
+  vary?: boolean;
   /** The layers the part is printed with, and its first one. */
   layerMm: number; firstMm: number;
   /** Only these triangles are asked for; without: all. */
@@ -50,6 +54,8 @@ export interface LidMade {
   /** How its worst piece stands: height against narrow width (belowStand.ts). */
   lever: number;
   ties: number; feet: number;
+  /** The same lid as a thin lid on thin walls (`legs`), for where the block takes long: its body, volume and the area of its sides, both sides of every wall. Null where it would be the same block. */
+  legs: { mesh: Mesh; mm3: number; sideMm2: number } | null;
   /** The underside of the part and the top of the lid on one grid, heights above the lowest point of the part: to read the sliced layers against (belowRead.ts). */
   drawn: Skin & { top: Float32Array };
 }
@@ -78,6 +84,88 @@ function skinOf({ positions: p, indices: t }: Mesh, wish: LidWish, r: LidRules):
   return { x0, y0, nx, ny, cellMm: c, lowest, hangs, low, over };
 }
 
+/** So many times finer than the cells the underside is looked at, and so little above the middle of a layer a face still counts as printed in it. */
+const FINE = 5, NEAR = 0.001;
+/**
+ * The lowest of the part over ALL of each cell. Taken at the middle of a cell only, a strand or a tip that lies between two middles was missed, and the
+ * lid stood up into it: that is where sliced lids were joined to the part in specks. Looked at `FINE` times finer, and at every corner of a face.
+ */
+function lowestOver({ positions: p, indices: t }: Mesh, s: Pick<Skin, 'x0' | 'y0' | 'nx' | 'ny' | 'cellMm'>, low: number): Float32Array {
+  const { nx, ny, cellMm: c } = s, f = c / FINE, fx = s.x0 - c / 2, fy = s.y0 - c / 2, out = new Float32Array(nx * ny).fill(Infinity);
+  const put = (i: number, j: number, z: number): void => { if (i >= 0 && j >= 0 && i < nx && j < ny && z < out[j * nx + i]!) out[j * nx + i] = z; };
+  for (let q = 0; q < t.length; q += 3) {
+    const a = 3 * t[q]!, b = 3 * t[q + 1]!, d = 3 * t[q + 2]!, ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]! - low, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - p[a + 2]!, vx = p[d]! - ax, vy = p[d + 1]! - ay, vz = p[d + 2]! - p[a + 2]!, n = ux * vy - uy * vx;
+    // What looks up is never the lowest; a face that stands upright has its corners.
+    if (n > 1e-9) continue;
+    for (const [x, y, z] of [[ax, ay, az], [ax + ux, ay + uy, az + uz], [ax + vx, ay + vy, az + vz]] as const) put(Math.floor((x - fx) / c), Math.floor((y - fy) / c), z);
+    if (n > -1e-12) continue;
+    const i0 = Math.floor((Math.min(ax, ax + ux, ax + vx) - fx) / f), i1 = Math.floor((Math.max(ax, ax + ux, ax + vx) - fx) / f), j0 = Math.floor((Math.min(ay, ay + uy, ay + vy) - fy) / f), j1 = Math.floor((Math.max(ay, ay + uy, ay + vy) - fy) / f);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = fx + (i + 0.5) * f - ax, y = fy + (j + 0.5) * f - ay, u = (x * vy - y * vx) / n, v = (ux * y - uy * x) / n;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) put(Math.floor(i / FINE), Math.floor(j / FINE), az + u * uz + v * vz);
+    }
+  }
+  return out;
+}
+/**
+ * How high a lid may stand in each cell so that exactly one layer stays empty: it ends where a layer ends, one whole layer below the lowest layer in
+ * which the part prints anything within `reachMm` sideways. The slicer prints the part in whole layers and a thin tip as wide as a line, so the room is
+ * counted in layers as they are printed, not from the smooth skin. Infinity where no part is that near, 0 where a lid has no room.
+ */
+function roomInLayers(lowest: Float32Array, s: Skin, reachMm: number, layerMm: number, firstMm: number): Float32Array {
+  const room = ceiling({ ...s, lowest }, 0, reachMm);
+  for (let k = 0; k < room.length; k++) {
+    if (!Number.isFinite(room[k]!)) continue;
+    // Layer j, counted from the second, has its middle at firstMm + (j + 0.5) layers; the part prints from the first middle that is not below it.
+    const j = Math.ceil((room[k]! - NEAR - firstMm) / layerMm - 0.5);
+    room[k] = j < 1 ? 0 : firstMm + (j - 1) * layerMm;
+  }
+  return room;
+}
+
+/**
+ * Where a thin lid on walls begins in each cell of a lid that stands as columns `top`: 0 where a wall stands or the lid is low anyway, else so far below
+ * its top that it is `thickMm` thick, and never lower than its neighbour towards a wall: every layer of it is then printed onto something beside it
+ * that is there already, and nothing begins in the air. Where that would leave it too thin (a dip between walls), a wall goes below the dip.
+ */
+export function legsBelow(top: ArrayLike<number>, nx: number, ny: number, c: number, r: LidRules['legs']): Float32Array {
+  const n = nx * ny, P = Math.max(4, Math.round(r.pitchMm / c)), Q = Math.max(P, Math.round(r.crossMm / c)), W = Math.max(1, Math.round(r.wallMm / c)), wide = Math.max(1, Math.round(r.wideMm / c)), wall = new Uint8Array(n), wish = new Float32Array(n), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    if (!(top[k]! > 0)) continue;
+    const i = k % nx, j = Math.floor(k / nx);
+    // Long walls one way, and short ones across them like the joints of bricks: they hold each other up with less wall than a square grid.
+    wall[k] = Number(j % P < W || (i + (Math.floor(j / P) % 2) * (Q >> 1)) % Q < W || top[k]! <= r.solidMm);
+    // As thick as asked below the lowest top within `wideMm`: a step in the top does not cut it through, and below a steep skin every layer of it is that wide.
+    let low = top[k]!;
+    for (let v = -wide; v <= wide; v++) for (let u = -wide; u <= wide; u++) { const x = i + u, y = j + v, q = x >= 0 && y >= 0 && x < nx && y < ny ? top[y * nx + x]! : 0; if (q > 0 && q < low) low = q; }
+    wish[k] = Math.max(0, low - r.thickMm);
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    // From the walls outwards, the lowest first: a cell begins no lower than the lowest way to a wall lets it.
+    out.fill(-1);
+    const heap: number[] = [], key = (k: number): number => out[k]!, push = (k: number): void => { heap.push(k); let a = heap.length - 1; while (a > 0) { const b = (a - 1) >> 1; if (key(heap[b]!) <= key(heap[a]!)) break; [heap[a], heap[b]] = [heap[b]!, heap[a]!]; a = b; } };
+    const pop = (): number => { const first = heap[0]!, last = heap.pop()!; if (heap.length) { heap[0] = last; let a = 0; for (;;) { const l = 2 * a + 1, g = l + 1; let m = a; if (l < heap.length && key(heap[l]!) < key(heap[m]!)) m = l; if (g < heap.length && key(heap[g]!) < key(heap[m]!)) m = g; if (m === a) break; [heap[a], heap[m]] = [heap[m]!, heap[a]!]; a = m; } } return first; };
+    // Only walls that the slicer prints and that stand carry a lid: not a stub smaller than `standMm2`, alone below the edge of the lid.
+    const seen = new Uint8Array(n);
+    for (let k = 0; k < n; k++) {
+      if (!wall[k] || seen[k]) continue;
+      const piece = [k]; seen[k] = 1;
+      for (let a = 0; a < piece.length; a++) { const w = piece[a]!, i = w % nx; for (const q of [w - nx, w + nx, i ? w - 1 : -1, i < nx - 1 ? w + 1 : -1]) if (q >= 0 && q < n && wall[q] && !seen[q]) { seen[q] = 1; piece.push(q); } }
+      if (piece.length * c * c >= r.standMm2) for (const w of piece) { out[w] = 0; push(w); }
+    }
+    while (heap.length) {
+      const k = pop(), i = k % nx;
+      for (const q of [k - nx, k + nx, i ? k - 1 : -1, i < nx - 1 ? k + 1 : -1]) if (q >= 0 && q < n && top[q]! > 0 && out[q]! < 0) { out[q] = Math.max(wish[q]!, out[k]!); push(q); }
+    }
+    // No wall reaches it, or it would be too thin: a wall below it, and once more.
+    let more = 0;
+    for (let k = 0; k < n; k++) if (top[k]! > 0 && !wall[k] && (out[k]! < 0 || top[k]! - out[k]! < r.leastMm)) { wall[k] = 1; more++; }
+    if (!more) break;
+  }
+  for (let k = 0; k < n; k++) if (top[k]! > 0 && (wall[k] || out[k]! < 0)) out[k] = 0;
+  return out;
+}
+
 /** The lid for all of a part that hangs, or null where there is too little of it or no room. The part lies as it is printed; its lowest point is on the plate. */
 export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
   const s = skinOf(part, wish, r), { nx, ny, cellMm: c } = s, n = nx * ny, p = part.positions, t = part.indices;
@@ -90,20 +178,26 @@ export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
   let hang = 0;
   for (let k = 0; k < n; k++) hang += s.hangs[k]!;
   if (hang * c * c < r.leastMm2) return null;
+  // The room in whole layers, taken from all of the underside and half a line further than the free room: a thin tip is printed as wide as a line.
+  const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.vary ? ceiling({ ...s, lowest: under }, wish.layerMm, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
   // Below the second layer the layers are not one height apart: nothing so low.
-  const gap = wish.layerMm + r.hairMm, least = Math.max(r.lid.leastMm, wish.firstMm + wish.layerMm / 2 + r.hairMm), rules = { ...r, gapMm: gap, lid: { ...r.lid, leastMm: least } };
-  const tops = lidTops(s, s.hangs, rules), cols = new Float32Array(n);
+  const inLayers = { ...s, lowest: room }, rules = { ...r, gapMm: 0, sideMm: 0, lid: { ...r.lid, leastMm: Math.max(r.lid.leastMm, wish.firstMm + wish.layerMm / 2) } };
+  const tops = lidTops(inLayers, s.hangs, rules), cols = new Float32Array(n);
   for (let k = 0; k < n; k++) cols[k] = Math.max(0, tops[k]!);
   // Ties and feet keep half their width more from the part.
-  const stood = steadied({ nx, ny, cellMm: c, top: cols, room: ceiling(s, gap, r.sideMm + r.stand.tie.thickMm / 2) }, r.stand), top = stood.top;
+  const stood = steadied({ nx, ny, cellMm: c, top: cols, room: ceiling(inLayers, 0, r.stand.tie.thickMm / 2) }, r.stand), top = stood.top;
   let held = 0, high = 0, foot = 0;
   for (let k = 0; k < n; k++) { if (top[k]! > 0) { foot++; high = Math.max(high, top[k]!); } if (s.hangs[k] && tops[k]! > 0 && top[k]! > 0) held++; }
   if (!held) return null;
-  let side = 0;
-  const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= nx || j >= ny ? 0 : Math.max(0, top[j * nx + i]!));
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = at(i, j); side += (Math.abs(a - at(i - 1, j)) + Math.abs(a - at(i, j - 1))) * c; }
-  const lid = lidMesh(s, Float32Array.from(top, (z) => (z > 0 ? z : -1))), positions = Float64Array.from(lid.mesh.positions);
-  for (let i = 2; i < positions.length; i += 3) positions[i] = positions[i]! + s.low;
+  /** The area of the upright faces, which the line round each layer follows. `from`: where each column begins, for the thin lid. */
+  const sides = (from?: ArrayLike<number>): number => {
+    const at = (i: number, j: number): [number, number] => { if (i < 0 || j < 0 || i >= nx || j >= ny) return [0, 0]; const z = Math.max(0, top[j * nx + i]!); return [z, z > 0 && from ? Math.min(z, from[j * nx + i]!) : 0]; };
+    let mm2 = 0;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const [a, b] = at(i, j); for (const [u, v] of [[i - 1, j], [i, j - 1]] as const) { const [e, g] = at(u, v); mm2 += (a - b + e - g - 2 * Math.max(0, Math.min(a, e) - Math.max(b, g))) * c; } }
+    return mm2;
+  };
+  const shown = Float32Array.from(top, (z) => (z > 0 ? z : -1)), lifted = (m: Mesh): Mesh => { const positions = Float64Array.from(m.positions); for (let i = 2; i < positions.length; i += 3) positions[i] = positions[i]! + s.low; return { positions, indices: Uint32Array.from(m.indices) }; };
+  const lid = lidMesh(s, shown), from = legsBelow(top, nx, ny, c, r.legs), thin = from.some((z) => z > 0) ? lidMesh(s, shown, undefined, from) : null;
   // Of every triangle that hangs, how much lies over the lid: not what hangs higher up, over the part itself, which the lid never sees.
   const deep = -Math.cos((r.hangDeg * Math.PI) / 180), over: number[] = [];
   let leftMm2 = 0;
@@ -120,7 +214,17 @@ export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
     if (on >= r.leastHeld * all) over.push(q);
     leftMm2 += (l / 2) * (1 - on / all);
   }
-  return { mesh: { positions, indices: Uint32Array.from(lid.mesh.indices) }, mm3: lid.mm3, footMm2: foot * c * c, hangMm2: hang * c * c, heldMm2: held * c * c, held: over, leftMm2, highMm: high, sideMm2: side, lever: stood.pieces[0]?.lever ?? 0, ties: stood.ties, feet: stood.feet, drawn: { x0: s.x0, y0: s.y0, nx, ny, cellMm: c, lowest: s.lowest, top: Float32Array.from(top, (z) => (z > 0 ? z : -1)) } };
+  return { mesh: lifted(lid.mesh), legs: thin && { mesh: lifted(thin.mesh), mm3: thin.mm3, sideMm2: sides(from) }, mm3: lid.mm3, footMm2: foot * c * c, hangMm2: hang * c * c, heldMm2: held * c * c, held: over, leftMm2, highMm: high, sideMm2: sides(), lever: stood.pieces[0]?.lever ?? 0, ties: stood.ties, feet: stood.feet, drawn: { x0: s.x0, y0: s.y0, nx, ny, cellMm: c, lowest: s.lowest, top: shown } };
+}
+
+/**
+ * Which lid Print makes: the one that was asked for; by itself the thin lid on walls only where the block takes long or stands tall, and where the thin
+ * one is clearly quicker by the estimate (`gainMin`), since it came off less easily in the test print. `thinMin` null: there is no thin one.
+ */
+export function lidKind(closedMin: number, thinMin: number | null, highMm: number, asked: false | 'lid' | 'legs', r: { fromMin: number; fromHighMm: number; gainMin: number }): 'lid' | 'legs' {
+  if (thinMin === null) return 'lid';
+  if (asked) return asked;
+  return (closedMin > r.fromMin || highMm > r.fromHighMm) && thinMin <= closedMin - r.gainMin ? 'legs' : 'lid';
 }
 
 /**

@@ -7,9 +7,11 @@ const TALL = 2.5;
 export function lidWords({ lid, red }: CradleSaid): string {
   if (!lid) return '';
   if (lid.not) return red ? 'Painted red where it would stand, so it has no support.' : 'Nothing can stand below what hangs here, so it has no support. Lay it another way or cut it.';
-  const left = Math.round(lid.leftMm2);
+  const left = Math.round(lid.leftMm2), other = lid.other ? ` ${lid.kind === 'legs' ? 'As a closed block' : 'On thin walls'}: ${cost(lid.other)}.` : '';
+  // It would add hours: said with its time and left off, and what it would not reach.
+  if (lid.offered) return [`Smooth support would add ${cost(lid)}${lid.kind === 'legs' ? ', on thin walls' : ''}, so it is not made by itself. Tick to use it.`, ...(left >= 1 ? [`${left} mm² hang over the part itself and would still have nothing below.`] : [])].join(' ');
   return [
-    `Smooth support, made to lift off: ${cost(lid)}.`,
+    `${lid.kind === 'legs' ? 'Smooth support on thin walls' : 'Smooth support'}, made to lift off: ${cost(lid)}.${other}`,
     ...(left >= LEFT ? [`${left} mm² hang over the part itself and have nothing below: lay it another way or cut it.`] : []),
     ...(lid.layers ? ['Its layers change in height, so the room below it is not one layer everywhere.'] : []),
     ...(lid.lever >= TALL ? ['The support is tall and narrow: watch this print.'] : []),

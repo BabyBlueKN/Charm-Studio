@@ -2409,14 +2409,29 @@ export const letGoDefaults = {
  *   and 129 minutes and 1.3, 3.2 and 11 g; below five whole figures of about two to four hours, standing tilted, 135 to 338 minutes and 17 to 46 g.
  *   The time is the line round the lid: one lid added 20, 30 and 42 minutes at 0.2, 0.12 and 0.08 mm layers. What fills it hardly counts (filled
  *   solid 8 minutes more than a tenth filled; a thinner closed top 3 minutes less). So the thin lid on walls is for a lid that is tall or has a long
- *   outline: where it would add more than the part itself takes. That rule is said here and not built: Print has no walls for a thin lid yet.
+ *   outline.
+ * - `legs`: THE THIN LID ON THIN WALLS, built by Print since 2026-12-31 (lidSupport.ts): a lid `thickMm` thick on long walls `wallMm` wide every
+ *   `pitchMm`, with short walls across them every `crossMm`, set like the joints of bricks. Its underside never steps down going away from a wall,
+ *   so no layer of it begins in the air; below a steep skin every layer of it is `wideMm` wide; lower than `solidMm` it stays a block; a piece of
+ *   wall smaller than `standMm2` carries nothing (in a slice one such stub was left out, and 2 mm² of lid began in the air above it).
+ *   Print takes it by itself only where the closed lid would add more than `fromMin` minutes or stands higher than `fromHighMm`, AND where it is
+ *   `gainMin` minutes quicker by the estimate: it was rated lower (3.5 / 3.8 against 4.3 / 4.5).
+ *   SLICED, NOT PRINTED, three hair parts at 0.12 mm on one printer, minutes added by the closed lid / by this one: 16 / 12, 28 / 35, 125 / 85; grams
+ *   1.4 / 0.9, 3.1 / 3.4, 10.9 / 7.3. It is quicker below a narrow tall lid and slower below a wide flat one, where its walls are more line than the
+ *   outline of the block. Tried and not kept: walls every 4 mm both ways (12, 40, 98 minutes), and walls 6 and 8 mm apart both ways (84 and 78 minutes
+ *   on the tallest, but 4 and 1 pieces of the lid then began in the air).
+ * - `offerFromMin`: nothing that adds more than two hours is made unless it was asked for. Below five whole figures the closed lid added 135 to
+ *   338 minutes: Print says so with the time, and leaves it off.
+ * - `cost.legs`: the same sums for the thin lid on walls, fitted on those three hair parts: minutes within 11 %, grams within 9 %.
  * - `lid.print`: as the rated samples were printed: one line round it, a tenth filled, three closed layers on top, THE TOP IRONED (the same lid not
  *   ironed was very hard to take off). Only the lid has these settings, never the part. Bambu Studio closes more than that below the top all the same:
  *   the profile's least thickness of a top (1 mm) counts, not the three layers (sliced: a lid asked for with two closed layers came out the same).
- * - ONE EMPTY LAYER of the height that is printed, and `hairMm` more: two empty layers spoiled the flat underside. Layers lie one height apart, so a lid
- *   that ends one height below the skin leaves exactly one empty, wherever the layers begin; the hair is for a face that lies exactly on a layer.
- * - `sideMm`: 0.25 mm sideways. With room upward alone the steps of support and part came within 0.14 mm of each other below a skin that rose at
- *   about 20 degrees (sliced layers).
+ * - ONE EMPTY LAYER of the height that is printed: two empty layers spoiled the flat underside. It is counted in layers as they are printed: the lid
+ *   ends where a layer ends, one whole layer below the lowest layer in which the part prints anything near (lidSupport.ts). Counted from the smooth skin
+ *   at the middle of each cell, the app's lid was joined to three real hair parts on 0.6 to 8.5 mm² (sliced); counted this way, on none.
+ * - `sideMm`: 0.25 mm of free room sideways, and half a line (`lineMm`) more for the closed lid, since a thin tip is printed as wide as a line.
+ *   With room upward alone the steps of support and part came within 0.14 mm of each other below a skin that rose at about 20 degrees (sliced layers).
+ *   On one hair part a reach of 0.25, 0.475 and 0.6 mm all gave no joined place; one empty layer on 33, 30 and 20 % of the lid, the rest two or more.
  * - `firstMm`: the first layer, where the profile does not say it.
  * - `hangDeg`, `fromMm`: a face within 35 degrees of flat gets a lid (`fanDefaults` has the same; strands at 45 degrees printed well with nothing).
  * - `shortestMm`, `tooth`: Bambu Studio left out a single line shorter than about 0.8 mm; teeth one line wide and 1.4 mm long were printed below a flat
@@ -2432,9 +2447,11 @@ export const letGoDefaults = {
  */
 export const belowDefaults = {
   kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
-  cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, hairMm: 0.004, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
+  cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
   lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
-  cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3 },
+  legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
+  offerFromMin: 120,
+  cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },
 } as const;

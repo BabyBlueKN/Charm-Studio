@@ -16,7 +16,7 @@ import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
-import { lidCost, lidFor, type LidMade, type LidRules } from './lidSupport';
+import { lidCost, lidFor, lidKind, type LidMade, type LidRules } from './lidSupport';
 import { fitEdge, type FitEdge } from './firstLayer';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
@@ -192,25 +192,30 @@ const lids: Known<Map<string, LidMade | null>> = new WeakMap();
  * no support for such a part: what hangs over the part itself is said, not handed on. Only where green was painted that the lid does not reach, the painting stays.
  * Null: it was not asked for, and there is nothing for it to do.
  */
-function lidded(p: FigurePart, cut: PaintedCut | null, { layerMm, firstMm, density, vary }: Printed, asked: boolean): { part: FigurePart; said: CradleSaid } | null {
-  const red = redOf(cut), key = `${layerMm} ${firstMm}`, known = once(lids, p, () => new Map<string, LidMade | null>());
-  if (!known.has(key)) known.set(key, lidFor(cut?.mesh ?? p, { layerMm, firstMm, ...(red && { red }) }, LID));
-  const made = known.get(key)!, said = { can: true, asked, made: null, ...(cut?.state.includes(2) && { red: true as const }) };
+function lidded(p: FigurePart, cut: PaintedCut | null, { layerMm, firstMm, density, vary }: Printed, asked: false | 'lid' | 'legs'): { part: FigurePart; said: CradleSaid } | null {
+  const red = redOf(cut), key = `${layerMm} ${firstMm} ${vary ? 1 : 0}`, known = once(lids, p, () => new Map<string, LidMade | null>());
+  if (!known.has(key)) known.set(key, lidFor(cut?.mesh ?? p, { layerMm, firstMm, ...(vary && { vary }), ...(red && { red }) }, LID));
+  const made = known.get(key)!, said = { can: true, asked: !!asked, made: null, ...(cut?.state.includes(2) && { red: true as const }) };
   if (!made) return asked ? { part: p, said: { ...said, lid: { grams: 0, minutes: 0, footMm2: 0, hangMm2: 0, heldMm2: 0, leftMm2: 0, lever: 0, not: 'no-room' } } } : null;
-  const green = !!cut && greenLeft(cut, made.held, GREEN), lid: PartInput = { name: `${p.name}, support`, filament: p.filament, settings: { ...belowDefaults.lid.print }, mesh: made.mesh };
+  const B = belowDefaults, closed = lidCost(made, density, layerMm, B.cost), thin = made.legs && lidCost({ ...made.legs, footMm2: made.footMm2 }, density, layerMm, B.cost.legs);
+  const legs = lidKind(closed.minutes, thin ? thin.minutes : null, made.highMm, asked, B.legs) === 'legs', cost = legs ? thin! : closed;
+  const about = { ...cost, kind: legs ? ('legs' as const) : ('lid' as const), ...(thin && { other: legs ? closed : thin }), footMm2: made.footMm2, hangMm2: made.hangMm2, heldMm2: made.heldMm2, leftMm2: made.leftMm2, lever: made.lever, ...(vary && { layers: 'own' as const }) };
+  // Nothing that adds hours comes by itself: it is offered with its time, and left off.
+  if (!asked && cost.minutes > B.offerFromMin) return { part: p, said: { ...said, lid: { ...about, offered: true } } };
+  const green = !!cut && greenLeft(cut, made.held, GREEN), lid: PartInput = { name: `${p.name}, support`, filament: p.filament, settings: { ...B.lid.print }, mesh: legs ? made.legs!.mesh : made.mesh };
   return {
     part: { ...p, with: [...(p.with ?? []), green ? unheld(lid) : lid], ...(green ? { marks: keptOff(p, made.held, cut) } : { support: false as const }) },
-    said: { ...said, lid: { ...lidCost(made, density, layerMm, belowDefaults.cost), footMm2: made.footMm2, hangMm2: made.hangMm2, heldMm2: made.heldMm2, leftMm2: made.leftMm2, lever: made.lever, ...(!asked && { self: true as const }), ...(vary && { layers: 'own' as const }) } },
+    said: { ...said, lid: { ...about, ...(!asked && { self: true as const }) } },
   };
 }
 /** No face is hidden: of a model that is not cut. */
 const noneHidden = new WeakMap<object, Uint8Array>(), nothingHidden = (p: FigurePart): Uint8Array => { let z = noneHidden.get(p.indices); if (!z) noneHidden.set(p.indices, (z = new Uint8Array(p.indices.length / 3))); return z; };
 /**
- * The closed lid where it was asked for (`own_cradle` 1), and by itself where nothing was chosen, the slicer makes no support and enough hangs, hidden or not.
+ * The closed lid where it was asked for (`own_cradle` 1; 6 asks for the thin lid on thin walls), and by itself where nothing was chosen, the slicer makes no support and enough hangs, hidden or not.
  * By itself not where a small part can lie flat (that is said), nor for a very small part. Null: there is none.
  */
 function lidWhere(p: FigurePart, cut: PaintedCut | null, how: Printed): { part: FigurePart; said: CradleSaid } | null {
-  const choice = p.own?.own_cradle, wanted = choice === '1', R = cradleDefaults;
+  const choice = p.own?.own_cradle, wanted = choice === '1' || choice === '6', R = cradleDefaults;
   if (belowDefaults.kind !== 'lid' || p.fanAnyway || !(wanted || (choice === undefined && p.noSlicer))) return null;
   // A figure that someone tilted onto a foot of ours keeps that foot (`footUnder`): the lid does not come by itself in its place.
   if (!wanted && p.own?.tilt_foot === '1') return null;
@@ -220,7 +225,7 @@ function lidWhere(p: FigurePart, cut: PaintedCut | null, how: Printed): { part: 
     if (liesFlat(p, R.flat)) return { part: p, said: { can: false, asked: false, made: null, flat: true } };
     if (sizesOf(p.positions)[1]! <= R.smallMm) return null;
   }
-  return lidded(p, cut, how, wanted);
+  return lidded(p, cut, how, choice === '6' ? 'legs' : wanted && 'lid');
 }
 /** A part with the support it asks for: that has a joined foot always, and a brim unless another was chosen. */
 function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleSaid } {
@@ -233,7 +238,7 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
     // Held up on its support alone where the part holds badly by itself, but only on necks that are one with it; else beside what it stands on.
     return once(cradles, p, () => (weak ? cradleFor(body, hidden, { lift: true, ...never }, R, holdDefaults) : null) ?? cradleFor(body, hidden, { lift: false, weak, ...never }, R, holdDefaults));
   };
-  // `own_cradle`: nothing chosen, the lid by itself; 0 none; 1 the lid; 2 and 3 the thin ribs; 5 the hollow support with small touches of before.
+  // `own_cradle`: nothing chosen, the lid by itself; 0 none; 1 the lid as a closed block; 6 the lid on thin walls; 2 and 3 the thin ribs; 5 the hollow support with small touches of before.
   const choice = p.own?.own_cradle, asked = choice === '5', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', hangs = hangingHidden(body, hidden, R) >= R.worthMm2;
   // With only its sole hidden there is something for ours to do where it would tip over.
   const can = asked || hangs || (weak && hangingHidden(body, hidden, R, true) >= R.worthMm2 && !!madeOf()), leans = weak && !can && !!stayOf(p, cut).stay;

@@ -33,6 +33,15 @@ describe('what the page says of the smooth support', () => {
     expect(lidWords(said({ lid: { ...lid, layers: 'own' } }))).toContain('not one layer everywhere');
     expect(lidWords(said({ lid, red: true }))).toContain('painted it red');
   });
+  it('says which kind it is and what the other one would cost', () => {
+    expect(lidWords(said({ lid: { ...lid, kind: 'lid', other: { grams: 1.6, minutes: 21 } } }))).toBe('Smooth support, made to lift off: about 2.2 g, 34 min. On thin walls: about 1.6 g, 21 min.');
+    expect(lidWords(said({ lid: { ...lid, kind: 'legs', other: { grams: 3.1, minutes: 52 } } }))).toBe('Smooth support on thin walls, made to lift off: about 2.2 g, 34 min. As a closed block: about 3.1 g, 52 min.');
+  });
+  it('says the time of one that would add hours, that it is left off, and what would still hang over the part itself', () => {
+    const words = lidWords(said({ asked: false, lid: { ...lid, minutes: 230, grams: 33, leftMm2: 582, kind: 'lid', offered: true } }));
+    expect(words).toBe('Smooth support would add about 33.0 g, 230 min, so it is not made by itself. Tick to use it. 582 mm² hang over the part itself and would still have nothing below.');
+    expect(lidWords(said({ asked: false, lid: { ...lid, minutes: 230, kind: 'legs', offered: true } }))).toContain('on thin walls, so it is not made by itself');
+  });
   it('says plainly when a part cannot be held, and never offers the support of the slicer', () => {
     const words = lidWords(said({ lid: { ...lid, not: 'no-room' } }));
     expect(words).toBe('Nothing can stand below what hangs here, so it has no support. Lay it another way or cut it.');

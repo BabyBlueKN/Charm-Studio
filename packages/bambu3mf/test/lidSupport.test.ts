@@ -4,7 +4,8 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { belowDefaults as B, holdDefaults } from '@charm-studio/defaults';
-import { buildFigureProject, lidCost, lidFor, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
+import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
+import { legsBelow } from '../src/lidSupport';
 
 const R: LidRules = { ...B, stand: { ...B.stand, barFrom: holdDefaults.lever.brimFrom } };
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -24,7 +25,7 @@ const closed = ({ indices: t }: Mesh): boolean => {
 };
 /** The highest of a mesh over a place, and the layers that are printed between two heights: those whose middle lies there. */
 const topAt = ({ positions: p }: Mesh, x: number, y: number): number => { let z = -Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]! - x) < 0.3 && Math.abs(p[i + 1]! - y) < 0.3) z = Math.max(z, p[i + 2]!); return z; };
-const emptyLayers = (lidTop: number, skin: number, layerMm: number, firstMm: number): number => { let n = 0; for (let k = 0; k < 2000; k++) { const mid = firstMm + (k + 0.5) * layerMm; if (mid > skin) break; if (mid >= lidTop && mid < skin) n++; } return n; };
+const emptyLayers = (lidTop: number, skin: number, layerMm: number, firstMm: number): number => { let n = 0; for (let k = 0; k < 2000; k++) { const mid = firstMm + (k + 0.5) * layerMm; if (mid > skin - 1e-6) break; if (mid >= lidTop && mid < skin) n++; } return n; };
 
 describe('the closed lid below a part', () => {
   it('stands below all that hangs, is one closed body and touches the part nowhere', () => {
@@ -35,22 +36,37 @@ describe('the closed lid below a part', () => {
     // Both triangles of the underside of the plate lie over it, and little is left.
     expect(l.held).toEqual([12, 13]);
     expect(l.leftMm2).toBeLessThan(0.07 * 30 * 24);
-    // Below the skin by a layer, and away from the leg sideways.
+    // It ends where a layer ends, one whole layer below the skin (which lies on the end of a layer here), and away from the leg sideways.
     let high = -Infinity, nearest = Infinity;
     for (let i = 0; i < l.mesh.positions.length; i += 3) { high = Math.max(high, l.mesh.positions[i + 2]!); nearest = Math.min(nearest, l.mesh.positions[i]!); }
-    expect(high).toBeCloseTo(20 - 0.12 - B.hairMm, 5);
+    expect(high).toBeCloseTo(20 - 0.12, 4);
     expect(nearest).toBeGreaterThanOrEqual(10 + B.sideMm - 1e-6);
     expect(l.mm3).toBeGreaterThan(0.85 * 30 * 24 * 19.8);
   });
   it('leaves exactly one layer empty, whatever the layer height and wherever the layers begin', () => {
     for (const layerMm of [0.08, 0.12, 0.16, 0.2]) for (const firstMm of [0.2, 0.25]) for (const high of [20, 20.03, 20.05, 20.09, 20.11, 7.777]) {
       const l = lid(table(high), layerMm, { firstMm }), top = topAt(l.mesh, 25, 12);
-      expect(high - top).toBeCloseTo(layerMm + B.hairMm, 5);
+      // It ends where a layer ends. The part is printed from the layer whose middle is the first not below the skin, so from the skin down to the lid it is half a layer to one and a half.
+      expect(Math.abs((top - firstMm) / layerMm - Math.round((top - firstMm) / layerMm))).toBeLessThan(1e-3);
+      expect(high - top).toBeGreaterThan(layerMm / 2 - 1e-4);
+      expect(high - top).toBeLessThan(1.5 * layerMm + 1e-3);
       expect([layerMm, firstMm, high, emptyLayers(top, high, layerMm, firstMm)]).toEqual([layerMm, firstMm, high, 1]);
     }
     // Also a face that lies exactly on a layer: 0.2 and 165 layers of 0.12 mm.
     const on = 0.2 + 165 * 0.12, l = lid(table(on));
     expect(emptyLayers(topAt(l.mesh, 25, 12), on, 0.12, 0.2)).toBe(1);
+  });
+  it('counts a strand that lies between the middles of two cells: the lid ends below it, not below the skin beside it', () => {
+    // A plate with a thin strand 0.1 mm wide below it, 0.6 mm deep, between two middles of cells (a cell is 0.25 mm).
+    const plain = table(20), strand = boxes([[0, 0, 0], [10, 24, 20]], [[10, 0, 20], [40, 24, 24]], [[25.33, 0, 19.4], [25.43, 24, 20]]);
+    const over = (m: Mesh): number => topAt(lid(m).mesh, 25.375, 12);
+    expect(over(plain)).toBeCloseTo(20 - 0.12, 4);
+    expect(over(strand)).toBeLessThan(19.4 - 0.12 + 1e-4);
+    expect(emptyLayers(over(strand), 19.4, 0.12, 0.2)).toBeGreaterThanOrEqual(1);
+  });
+  it('keeps one layer height below a part whose layers change in height, since its layers are not known', () => {
+    const l = lid(table(20.05), 0.12, { vary: true });
+    expect(20.05 - topAt(l.mesh, 25, 12)).toBeCloseTo(0.12, 4);
   });
   it('makes none where nothing hangs, where it rises at 45 degrees, or too low for a layer to stay empty', () => {
     expect(lidFor(boxes([[0, 0, 0], [10, 10, 10]]), { layerMm: 0.12, firstMm: 0.2 }, R)).toBeNull();
@@ -89,6 +105,72 @@ describe('the closed lid below a part', () => {
   });
 });
 
+describe('the thin lid on thin walls', () => {
+  const L = B.legs, c = 0.25;
+  /** A top that rises and falls, with a hole in it and a small post apart. */
+  const hills = (): { top: Float32Array; nx: number; ny: number } => {
+    const nx = 160, ny = 120, top = new Float32Array(nx * ny).fill(-1);
+    for (let j = 4; j < 100; j++) for (let i = 4; i < 120; i++) if (Math.hypot(i - 60, j - 50) > 9) top[j * nx + i] = 14 + 6 * Math.sin(i / 9) + 5 * Math.cos(j / 7) + (i > 90 ? (i - 90) * 0.6 : 0);
+    for (let j = 106; j < 114; j++) for (let i = 140; i < 148; i++) top[j * nx + i] = 12;
+    return { top, nx, ny };
+  };
+  it('begins nowhere in the air: every cell of it goes on, in its lowest layer, into a neighbour that is nearer to a wall', () => {
+    const { top, nx, ny } = hills(), from = legsBelow(top, nx, ny, c, L);
+    let thin = 0, walls = 0, block = 0, kept = 0;
+    for (let k = 0; k < nx * ny; k++) {
+      if (!(top[k]! > 0)) continue;
+      block += top[k]!; kept += top[k]! - from[k]!;
+      if (from[k] === 0) { walls++; continue; }
+      thin++;
+      expect(top[k]! - from[k]!).toBeGreaterThanOrEqual(L.leastMm - 1e-4);
+      const i = k % nx, near = [k - nx, k + nx, i ? k - 1 : -1, i < nx - 1 ? k + 1 : -1].filter((q) => q >= 0 && q < nx * ny && top[q]! > 0);
+      // The same layer is there beside it, and that neighbour begins no higher.
+      expect(near.some((q) => from[q]! <= from[k]! + 1e-6 && top[q]! > from[k]!)).toBe(true);
+    }
+    expect(thin).toBeGreaterThan(2 * walls);
+    // Much less of it than of the block.
+    expect(kept).toBeLessThan(0.45 * block);
+  });
+  it('is the thickness asked for below a flat skin, and deeper below a steep one, so that every layer of it is wide enough to print', () => {
+    const nx = 80, ny = 80, flat = new Float32Array(nx * ny).fill(20), steep = Float32Array.from({ length: nx * ny }, (_, k) => 10 + (k % nx) * 0.6);
+    const thick = (top: Float32Array): number => { const from = legsBelow(top, nx, ny, c, L); let most = 0; for (let k = 0; k < nx * ny; k++) if (from[k]! > 0) most = Math.max(most, top[k]! - from[k]!); return most; };
+    expect(thick(flat)).toBeCloseTo(L.thickMm, 4);
+    // It rises 0.6 mm in a cell: over the width that every layer must have, that is 2.4 mm more.
+    expect(thick(steep)).toBeGreaterThan(L.thickMm + 2);
+  });
+  it('leaves a small post a block, and what stands low', () => {
+    const { top, nx, ny } = hills(), from = legsBelow(top, nx, ny, c, L);
+    for (let j = 106; j < 114; j++) for (let i = 140; i < 148; i++) expect(from[j * nx + i]).toBe(0);
+    const low = new Float32Array(80 * 80).fill(L.solidMm);
+    expect(legsBelow(low, 80, 80, c, L).every((z) => z === 0)).toBe(true);
+  });
+  it('comes with every lid as a second closed body with the same top, lighter than the block', () => {
+    const l = lid(table());
+    expect(l.legs).not.toBeNull();
+    expect(closed(l.legs!.mesh)).toBe(true);
+    expect(topAt(l.legs!.mesh, 25, 12)).toBeCloseTo(topAt(l.mesh, 25, 12), 6);
+    expect(l.legs!.mm3).toBeLessThan(0.4 * l.mm3);
+    // Its walls stand on the plate.
+    let lowest = Infinity;
+    for (let i = 2; i < l.legs!.mesh.positions.length; i += 3) lowest = Math.min(lowest, l.legs!.mesh.positions[i]!);
+    expect(lowest).toBeCloseTo(0, 6);
+    // A lid that stands low has none.
+    expect(lid(table(2)).legs).toBeNull();
+  });
+  it('is taken by itself only where the block takes long or stands tall, and where it is clearly quicker', () => {
+    expect(lidKind(30, 10, 10, false, L)).toBe('lid');
+    expect(lidKind(125, 85, 36, false, L)).toBe('legs');
+    // Tall, but hardly quicker: the block, which came off more easily.
+    expect(lidKind(16, 11, 17, false, L)).toBe('lid');
+    expect(lidKind(28, 35, 14, false, L)).toBe('lid');
+    expect(lidKind(60, 60 - L.gainMin, 5, false, L)).toBe('legs');
+    // What was asked for, where there is one.
+    expect(lidKind(125, 85, 36, 'lid', L)).toBe('lid');
+    expect(lidKind(28, 35, 14, 'legs', L)).toBe('legs');
+    expect(lidKind(125, null, 36, 'legs', L)).toBe('lid');
+  });
+});
+
 describe('the closed lid in the file', () => {
   const basic = cat.filaments[0]!, part = table();
   const make = (more: Partial<FigurePart>, layoutOnly = true) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), ...more }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r; };
@@ -124,6 +206,30 @@ describe('the closed lid in the file', () => {
     const cube = boxes([[0, 0, 0], [20, 20, 20]]), r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'cube', filament: 1, positions: Float64Array.from(cube.positions), indices: Uint32Array.from(cube.indices), own: { own_cradle: '1' } }] });
     if (!r.ok) throw new Error(r.issues[0]!.message);
     expect(r.cradles![0]!.lid).toMatchObject({ not: 'no-room' });
+  });
+  it('says which kind it is and what the other would cost, and makes the thin lid on walls where that was asked for', () => {
+    const block = make({ own: { own_cradle: '1' } }).cradles![0]!.lid!, thin = make({ own: { own_cradle: '6' } }).cradles![0]!;
+    expect(block.kind).toBe('lid');
+    expect(thin).toMatchObject({ asked: true, lid: { kind: 'legs' } });
+    expect(block.other).toEqual({ grams: thin.lid!.grams, minutes: thin.lid!.minutes });
+    expect(thin.lid!.other).toEqual({ grams: block.grams, minutes: block.minutes });
+    // In the file the support is then the lighter body.
+    const size = (choice: string): number => Object.values(unzipSync(make({ own: { own_cradle: choice } }, false).bytes)).reduce((n, b) => n + b.length, 0);
+    expect(size('6')).not.toBe(size('1'));
+    // By itself this small one is the block.
+    expect(make({ noSlicer: true }).cradles![0]!.lid).toMatchObject({ kind: 'lid', self: true });
+  });
+  it('is not made by itself where it would add hours: it is offered with its time, and the part stays as it is', () => {
+    const big = boxes([[0, 0, 0], [20, 150, 150]], [[20, 0, 150], [170, 150, 154]]);
+    const ask = (own?: Record<string, string>) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'big', filament: 1, positions: Float64Array.from(big.positions), indices: Uint32Array.from(big.indices), noSlicer: true, ...(own && { own }) }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
+    const said = ask();
+    expect(said).toMatchObject({ can: true, asked: false, lid: { offered: true } });
+    expect(said.lid!.minutes).toBeGreaterThan(B.offerFromMin);
+    expect(said.lid!.self).toBeUndefined();
+    // Asked for, it is made.
+    const asked = ask({ own_cradle: '1' });
+    expect(asked.lid!.offered).toBeUndefined();
+    expect(asked).toMatchObject({ asked: true, lid: { kind: 'lid' } });
   });
   it('takes the layer height that is printed', () => {
     const top = (own: Record<string, string>): number => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, own, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!.lid!.grams; };

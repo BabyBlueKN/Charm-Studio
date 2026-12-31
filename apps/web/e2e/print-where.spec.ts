@@ -250,6 +250,13 @@ test('smooth support is made by itself for parts that hang, goes into the file i
   await more.getByTestId('ribs-on').first().uncheck();
   await row.getByTestId('own-support-on').check();
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
+  // The row says what the thin lid on thin walls would cost, and one press changes to it and back.
+  await expect(row.getByTestId('own-support-says')).toContainText(/On thin walls: about [\d.]+ g, \d+ min\./, { timeout: 90_000 });
+  await row.getByTestId('own-support-kind').click();
+  await expect(row.getByTestId('own-support-says')).toContainText(/^Smooth support on thin walls, made to lift off: about [\d.]+ g, \d+ min\. As a closed block: /, { timeout: 90_000 });
+  await expect(row.getByTestId('own-support-kind')).toHaveText('Use a closed block');
+  await row.getByTestId('own-support-kind').click();
+  await expect(row.getByTestId('own-support-says')).toContainText(/^Smooth support, made to lift off: /, { timeout: 90_000 });
   // The samples, and what was found with them.
   await id(page, 'print-let-go').click();
   const [samples] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'let-go-save').click()]);

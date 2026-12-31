@@ -123,14 +123,15 @@ export function carried(tops: ArrayLike<number>, wallTop: ArrayLike<number>, s: 
 
 export interface Lid { mesh: Mesh; mm2: number; mm3: number }
 /**
- * The lid as one closed body: a block from the plate up to `tops` or, with `thickMm`, a thin lid that thick. Every cell is a column; where two of them
+ * The lid as one closed body: a block from the plate up to `tops` or, with `thickMm`, a thin lid that thick, or, with `bottoms`, from there up in each
+ * cell (a thin lid on walls: 0 where a wall stands). Every cell is a column; where two of them
  * meet, only what one has more than the other is a wall, and the walls are cut where a neighbour's corner lies, so that every edge has its partner.
  */
-export function lidMesh(s: Skin, tops: ArrayLike<number>, thickMm?: number): Lid {
+export function lidMesh(s: Skin, tops: ArrayLike<number>, thickMm?: number, bottoms?: ArrayLike<number>): Lid {
   const { nx, ny, cellMm: c } = s, positions: number[] = [], indices: number[] = [], ids = new Map<string, number>();
   const has = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < nx && j < ny && tops[j * nx + i]! > 0;
   // Heights in steps of a ten-thousandth, the same everywhere: a height kept as a short number is not found again among the corners otherwise.
-  const step = (z: number): number => Math.round(z * 1e4) / 1e4, span = (i: number, j: number): [number, number] => { const t = step(tops[j * nx + i]!); return [thickMm === undefined ? 0 : step(Math.max(0, t - thickMm)), t]; };
+  const step = (z: number): number => Math.round(z * 1e4) / 1e4, span = (i: number, j: number): [number, number] => { const t = step(tops[j * nx + i]!); return [bottoms ? step(Math.max(0, Math.min(t, bottoms[j * nx + i]!))) : thickMm === undefined ? 0 : step(Math.max(0, t - thickMm)), t]; };
   /** Corner i, j is the lower left one of cell i, j. */
   const at = (i: number, j: number, z: number): number => {
     const key = `${i} ${j} ${Math.round(z * 1e4)}`;
