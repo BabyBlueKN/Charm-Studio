@@ -14,15 +14,18 @@ const V1 = 'n_00000000000001', V2 = 'n_00000000000002', ID = 'n_0000000000000a';
 const made = (width: number): Project => { const s = new DocumentStore(createProject('Cat')); commands.addPrimitive(s, 'box', { params: { width, depth: 5, height: 5 } }); return s.project; };
 const card = (version: string, savedAt: string) => ({ id: ID, version, name: 'Cat', about: '1 part', savedAt, picture: null });
 let answer: () => { ok: boolean; status: number; json: () => Promise<unknown> } = () => { throw new TypeError('no connection'); }, stop = (): void => undefined;
+/** The version that the folder's list says. */
+let listed = V2;
 const good = (json: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(json) });
 
 beforeEach(async () => {
+  listed = V2;
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
   vi.stubGlobal('window', { addEventListener: () => undefined, matchMedia: () => ({ matches: true }) });
   vi.stubGlobal('document', { addEventListener: () => undefined, visibilityState: 'visible' });
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); }, key: () => null, length: 0 });
-  vi.stubGlobal('fetch', async (path: string) => (path === '/__charm_status' ? good({ designs: true }) : path === '/__charm_designs' ? good({ designs: [card(V2, '2026-12-29T12:00:00.000Z')], deleted: [], most: 1e9 }) : answer()));
+  vi.stubGlobal('fetch', async (path: string) => (path === '/__charm_status' ? good({ designs: true }) : path === '/__charm_designs' ? good({ designs: [card(listed, '2026-12-29T12:00:00.000Z')], deleted: [], most: 1e9 }) : answer()));
   useApp.setState({ toasts: [] });
   if (!(await designs.has(ID))) await designs.take(card(V1, '2026-12-28T12:00:00.000Z'), serializeProject(made(10)), null);
   newProject();
@@ -72,6 +75,14 @@ it.each([ID, 'n_0000000000000b'])('warns when the folder sends the old version o
   expect(width()).toBe(10);
   expect(told()).toHaveLength(1);
   expect(told()[0]!.action?.label).toBe('Try again');
+});
+
+it('says nothing when only the list was old: what is here is what the folder has', async () => {
+  await onlyEarlier();
+  listed = V1;
+  answer = () => good({ card: card(V1, '2026-12-28T12:00:00.000Z'), design: serializeProject(made(10)) });
+  await openDesign(ID);
+  expect([width(), told().length]).toEqual([10, 0]);
 });
 
 it('one that the browser does not take is told too, with the reason', async () => {
