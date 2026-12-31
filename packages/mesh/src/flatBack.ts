@@ -189,6 +189,8 @@ function flare(engine: Engine, ring: Ring, over: readonly { h: number; at: Cross
 
 /** A clean wall is made in steps this high, mm: far less than a printed layer. With 0.1 its edge on the hair looked like a comb. */
 const CLEAN_STEP_MM = 0.05;
+/** The walls lie this far inside the outline of what is above them, mm, as in the cuts by hand: flush with a petal they showed at its edge. */
+const WITHIN_MM = 0.03;
 /** Two steps lie over each other by this much, mm. */
 const LAP_MM = 0.002;
 /**
@@ -206,7 +208,7 @@ function cleanWalls(engine: Engine, own: Own, level: Manifold, inside: CrossSect
       const here = keep(level.slice(at(i))), there = keep(keep(here.intersect(above)).intersect(inside)), up = at(i) - from;
       above = here;
       // Never beside the part, seen from in front, nor out of its front by what two steps lie over each other: a cleft between two petals stays open.
-      const over = keep(own(level.trimByPlane([0, 0, 1], at(i + 1) + 2 * LAP_MM)).project());
+      const over = keep(keep(own(level.trimByPlane([0, 0, 1], at(i + 1) + 2 * LAP_MM)).project()).offset(-WITHIN_MM, 'Round'));
       now = keep(keep(even(keep((up < s.wallMm ? now : keep(now.offset(-CLEAN_STEP_MM, 'Round'))).add(there))).intersect(inside)).intersect(over));
       // The lower edge is slanted, as that of every flat back.
       const step = up < edgeMm ? keep(now.offset(up - edgeMm, 'Round')) : now;
