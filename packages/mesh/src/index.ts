@@ -140,6 +140,9 @@ export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
 export { Pose, PoseJoint, POSE_STEPS, poseFacts, poseTable, shareAt, shortestTurn, thenTurned, triangleAt, turned, whatHolds, type JointFacts, type PoseFacts, type PoseHeld, type PosePlace, type PoseSizes, type PoseTable, type PoseWhy } from './bendPose';
+export { findHands, type FoundHands, type HandOf, type HandsWhy, type HandSkinSizes, type Wrist } from './handSkin';
+export { partTwoHands, type PartHandsSizes, type TwoHands } from './partHands';
+export type { OpenSizes } from './openArms';
 export { SKIN_STEPS, skinTurns, type SoftSkin } from './softSkin';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
