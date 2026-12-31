@@ -14,37 +14,43 @@ Each time the pointer lets go is one step of Undo, and Undo puts the handle back
 
 Under **More**: how soft the joint is (0 to 100 % of what this joint has room for, so the slider does something on a short neck too), and two brushes, **Goes along** and **Stays**, for when the app chose too much or too little. No word like skeleton or rig anywhere.
 
-When something cannot move, it says why in one sentence. An arm that has grown together with the dress offers **Free it first**, which opens *Free what touches* in Prepare with the same model. It makes room between an arm and a dress; two hands that are joined to each other it takes as one, so such arms do not move, and the panel says so.
+When something cannot move, it says why in one sentence. When a limb has grown to something else, it names that by its color ("has grown to the yellow part beside it") and an orange ring in the picture shows the place; **Free it first** opens *Free what touches* in Prepare with the same model. That makes room between an arm and a dress; two hands that are joined to each other it takes as one, so such arms do not move, and the panel says that they are joined. It does not say "hand" or "dress": from the shape alone nobody can tell a hand from the end of a curl for sure, and a wrong name is worse than a color.
 
 ## What moves (packages/mesh/src/bendPose.ts)
 
-The app looks for the narrowest ring round the limb near the first click that parts the second click from the rest of the figure. The ring is flat and is followed through the triangles, not through space, so a hand that lies beside a skirt never takes the skirt along: there is no way over the skin from one to the other that does not pass the ring. No such ring means that it has grown together (`grown`). The same goes for a limb that is part of a closed loop, such as an arm whose hand is joined to the other hand: a narrow ring round it parts nothing, and a much longer one that goes across both arms is not taken (`loop`). Pieces that are not joined to the skin, such as eyes, go with the skin nearest to them. Two clicks on separate pieces are `apart`, two clicks at the same place are `near`.
+The app looks for the narrowest ring round the limb near the first click that parts the second click from the rest of the figure. The ring is flat and is followed through the triangles, not through space, so a hand that lies beside a skirt never takes the skirt along: there is no way over the skin from one to the other that does not pass the ring. No such ring means that it has grown together (`grown`). The same goes for a limb that is part of a closed loop, such as an arm whose hand is joined to the other hand: a narrow ring round it parts nothing, and a much longer one that goes across both arms is not taken (`loop`). To show what holds it, the ring round the limb at the first click is shut: the way over the skin from the end to the rest then goes through the place where it has grown on, and there the narrowest ring round the way gets much wider (`whatHolds`). Pieces that are not joined to the skin, such as eyes, go with the skin nearest to them. Two clicks on separate pieces are `apart`, two clicks at the same place are `near`.
 
-**The shoulder and the hip.** From the ring by the click the app follows the limb towards the body. Where it widens into the body is its root. A click within about one and a half half-widths of the root, or on the body beside it, means the root: the whole arm turns at the shoulder, the whole leg at the hip. A click further down means the elbow or the knee and bends there, so both are possible. No colors are used for this. A click on the hand or the foot itself means the wrist or the ankle, not a cap of the fingers or the toes.
+**The shoulder and the hip.** From the ring by the click the app follows the limb towards the body. Where it widens into the body is its root. A click within about one and a half half-widths of the root, or on the body beside it, means the root: the whole arm turns at the shoulder. A click further down means the elbow or the knee and bends there, so both are possible. No colors are used for this. A click on the hand or the foot itself means the wrist or the ankle, not a cap of the fingers or the toes.
 
 ## How it bends
 
-There are two kinds of joint, and the app chooses.
+There are three kinds of joint, and the app chooses.
 
-### Elbow, knee, a neck in long hair, a braid: like a tube
+### Elbow, knee, hip, a neck in long hair, a braid: like a tube
 
 Like a tube, not like a hinge. Between "stays" and "goes along" lies a stretch of the limb; every cross-section of it keeps its shape and turns by its share, and the middle line keeps its length. That is why a joint does not pinch and why the volume stays. The usual ways (blending two positions, or two turns about one point) make the elbow thin or bulge.
 
 - The stretch begins a little before the click and ends where the limb gets 1.3 times as wide, so a shoulder does not pull the chest along. It grows with the angle, so that the inside of the bend has room.
 
-### Shoulder and hip: about one place inside the body
+A leg with the other one beside it is such a tube too, from just below the hip. Turning it whole like an arm was tried: the fold was deeper (87 % of the area left at 60 degrees against 99 %) and the top of the other leg came along by a millimeter. The other leg is told by a ring round the skin beside the limb, a little past its root, that is about as narrow as the limb.
 
-The whole limb turns about one place, the middle of its root, a little inside the body. The skin round it follows less and less: fully on the limb, not at all a little way into the body.
+### Shoulder: about one place inside the body, with a skin that fits best
 
-- "A little way" is measured along the skin (fast marching over the triangles, Kimmel and Sethian 1998), not through the air. So a skirt, hair or a hand that hangs close by is not pulled along.
-- Every point turns by its own share about the same place and keeps its distance from it (one turn, no mixing of positions), so the shoulder does not get thin as with the usual mixing of two positions.
-- Only a short piece of the arm itself is soft, eight tenths of half its width. A longer one leaves a notch above a lifted arm, a shorter one makes a thick arm touch sooner. A wide turn needs more room and takes it from both sides, the body and the arm.
-- The joint ends where the skin of the body lies one and a quarter half-widths past the root: that skin belongs to something else, such as the other leg. The limb gives more instead. Without this rule the other leg was pulled along by 2.6 mm at its top on a figure of 100 mm; now by about 1 mm. Ending it at one half-width made a raised leg go through the body.
-- How far it may turn before the skin folds is known beforehand for each triangle, from how quickly the share changes there.
-- A limb that comes out of something, such as a leg from under a skirt, is told by the skin round its root: it is mostly a flat face square to the limb. What it comes out of stays as it is, and only the limb's own skin gives way. Short or curled limbs, such as a short leg or a curled tail, do the same.
-- Before the app settles for this kind of joint it tries it by 8° about its own length and to two sides, each both ways. When that touches at once and bending like a tube does not, as for a head with long hair that lies on the back, it bends like a tube, and as softly as it can, so that the hair gets no kinks.
+The whole arm turns about one place, the middle of its root, a little inside the body. The skin round it follows less and less: fully on the arm, not at all a little way into the body.
 
-### Both
+- "A little way" is measured along the skin (fast marching over the triangles, Kimmel and Sethian 1998), not through the air. So a skirt, hair or a hand that hangs close by is not pulled along. It is three half-widths into the body and eight tenths of one into the arm.
+- Skin beside the arm counts as further away than skin above it. So the side of the chest stays, while the top of the shoulder follows.
+- Moving each point by its own share of the turn left a notch on top of a lifted arm and pulled the chest out. Now each edge of a triangle is turned by its share, and the skin is what fits all turned edges best (a Poisson surface). It is worked out once for each joint, in five steps of the turn (`softSkin`); any turn after that is a sum of five turned vectors for each point.
+- The arm stops before a notch comes: when skin over a small area (half of the half-width squared) is squeezed to less than half its length. How far that is, is worked out beforehand in 24 directions. On the figure of the tests it is about 80 degrees upwards.
+
+### A leg from under a skirt, a tail: about one place, with its own skin only
+
+- A limb that comes out of something is told by the skin round its root: it is mostly a flat face square to the limb. What it comes out of stays as it is, and only the limb's own skin gives way. Short or curled limbs, such as a short leg or a curled tail, do the same.
+- Every point turns by its own share about the same place and keeps its distance from it. How far it may turn before the skin folds is known beforehand for each triangle, from how quickly the share changes there.
+
+Before the app settles for a shoulder or such a limb it tries it by 8° about its own length and to two sides, each both ways. When that touches at once and bending like a tube does not, as for a head with long hair that lies on the back, it bends like a tube, and as softly as it can, so that the hair gets no kinks.
+
+### All
 
 - The turn stops before the skin on the inside would fold (`allowed`), and it is taken back to the last good place when the skin would go through itself or anything else of the figure (`free`).
 - A shape is always made from the figure as it was when the joint was chosen. Ten drags are as exact as one.
@@ -53,7 +59,7 @@ All numbers are in `poseDefaults` (packages/defaults/src/pose.ts).
 
 ## Live and exact
 
-While the pointer moves, only 33 turns and places of the middle line go to the graphics card, which bends the points itself (packages/render/src/posedPart.ts). When it lets go, a worker (apps/web/src/pose/pose.worker.ts) makes the exact shape from the same 33 steps and looks for places where the skin goes through itself. A newer drag drops the answer to an older one.
+While the pointer moves, only 33 turns and places of the middle line go to the graphics card, which bends the points itself (packages/render/src/posedPart.ts). For a shoulder it also has the five vectors of each point of the joint, in a table of their own, which the worker makes again when the softness or the painting changes. When it lets go, a worker (apps/web/src/pose/pose.worker.ts) makes the exact shape from the same 33 steps and looks for places where the skin goes through itself. A newer drag drops the answer to an older one.
 
 A figure that stood on the plate stands on it again after a pose, and none reaches below it; that is part of the same step of Undo.
 
@@ -64,7 +70,7 @@ When the model was split before, the panel says so. The split itself is safe: go
 ## Limits of the first version
 
 - One joint at a time; a whole leg is a hip and then a knee.
-- A shoulder lifted by 90° gets a notch on top, where the skin is pushed together, and the side of the chest is pulled out below the arm. A real shoulder blade would move along; here it does not.
+- An arm goes up to about the height of the shoulder and a little more, not straight up beside the head: there a notch would come. A real shoulder blade would move along; here it does not.
 - A limb stops where it touches something, such as the head or a shell, and the panel says so. It is not pushed aside.
 - A click in the middle of a face means a place in the head, not the neck: click the neck, or low on the head.
 - Finding the joint takes longer on a very detailed model, because it is tried first (see the test results).
@@ -75,4 +81,4 @@ When the model was split before, the panel says so. The split itself is safe: go
 
 ## Where the ideas are from
 
-The rod with cross-sections that stay as they are is long known (Euler, Bernoulli). Distances along the skin are measured as Kimmel and Sethian described (Computing geodesic paths on manifolds, 1998). The way it is used, by two clicks, follows what the owner showed. Nothing was copied from any other program.
+The rod with cross-sections that stay as they are is long known (Euler, Bernoulli). Distances along the skin are measured as Kimmel and Sethian described (Computing geodesic paths on manifolds, 1998). The best fit of turned triangles is a published method (Yu and others, Mesh editing with Poisson-based gradient field manipulation, 2004; Zayer and others, Harmonic guidance for surface deformation, 2005). The way it is used, by two clicks, follows what the owner showed. Nothing was copied from any other program.

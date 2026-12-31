@@ -251,7 +251,10 @@ test('an arm that has grown together with the skirt is said, and the tool that f
   const before = await shape(page);
   await id(page, 'tool-pose').click();
   await twoClicks(page, SHOULDER, HAND);
-  await expect(id(page, 'pose-why')).toContainText('grown together');
+  await expect(id(page, 'pose-why')).toContainText('has grown to the');
+  // The ring stands where the hand reaches the skirt, and turns with the view.
+  const ring = await middle(page, 'pose-held'), [hx, hy] = await seen(page, [16, 0, 33]);
+  expect(Math.hypot(ring[0] - hx, ring[1] - hy)).toBeLessThan(45);
   await snap(page, '8-grown');
   expect((await shape(page)).positions).toBe(before.positions);
   await id(page, 'pose-free').click();
