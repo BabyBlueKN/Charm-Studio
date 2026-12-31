@@ -97,6 +97,31 @@ it('tells a seam that lies 0.5 mm off over a few millimeters, by how long that i
   expect(strayed(0.9, 10, 11).off!.lengthMm).toBeLessThan(limits.runMm);
   expect(strayed(0.35, 0, 40).off).toBeNull();
 });
+/** Skin of the rest, 12 by 6 mm, whose upper half comes off along the line at 3 mm. `bare`: triangles that are cut face, on the rest and on what comes off. */
+function besides(line: boolean, bare: (group: number, t: number) => boolean) {
+  const m = sheet(48, 24, 0.25), positions = m.positions.map((v, i) => (i % 3 ? v : v / 4)), all = { ...m, positions }, on = m.source.map((t) => Number(t >= 48 * 24));
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...all, source: m.source.map((s, t) => (on[t] === group && !bare(group, t) ? s : -1)) } }));
+  return cutCheck(all, parts, line ? { line: [[0, 3, 0], [12, 3, 0]], open: true } : { areas: [{ mesh: all, on, group: 1 }] }, limits);
+}
+const square = (t: number, col: number, line: number, wide: number) => { const x = Math.floor((t % 96) / 2), y = Math.floor(t / 96); return x >= col && x < col + wide && y >= line && y < line + wide; };
+it('does not take a closed crease in the skin for seam, however far it is from the line', () => {
+  // Six creases, each 1 mm round, 2 mm from the line: 6 of 30 mm of rim, so more than 5 % of it.
+  const crease = (group: number, t: number) => !group && [4, 10, 16, 22, 28, 34].some((x) => square(t, x, 3, 1));
+  for (const line of [false, true]) {
+    const r = besides(line, crease), clean = besides(line, () => false);
+    expect([r.p95!.mm, r.max!.mm, r.off, r.patches]).toEqual([clean.p95!.mm, clean.max!.mm, null, clean.patches]);
+  }
+  // One that is as long as what is told of a seam stays seam.
+  expect(besides(false, (group, t) => !group && square(t, 10, 2, 4)).off?.lengthMm).toBeCloseTo(4);
+});
+it('keeps the warning of a small part that was cut beside its line', () => {
+  // Asked for: a button of 0.5 by 0.5 mm. It was cut 1 mm beside that, so its whole seam, 2 mm round, lies off the line, on it and on the rest.
+  const m = sheet(48, 24, 0.25), all = { ...m, positions: m.positions.map((v, i) => (i % 3 ? v : v / 4)) }, on = m.source.map((t) => Number(square(t, 10, 10, 2)));
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...all, source: m.source.map((s, t) => (Number(square(t, 15, 10, 2)) === group ? s : -1)) } }));
+  const r = cutCheck(all, parts, { areas: [{ mesh: all, on, group: 1 }] }, limits);
+  expect(r.p95!.mm).toBeGreaterThan(limits.spreadMm);
+  expect(r.off?.lengthMm).toBeCloseTo(2);
+});
 it('holds the seam against the even line it was cut along, also where that divides the triangles of the color', () => {
   // The color ends in teeth 2 mm high; the cut goes straight through the middle of them.
   const p = (x: number, y: number): [number, number, number] => [x, y, 0], old: number[] = [], fine: number[] = [], source: number[] = [], on: number[] = [];

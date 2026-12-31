@@ -35,6 +35,8 @@ export interface ShellWaySizes {
   marksShare: number;
   /** Among ways round whose flat skin is within this many times the least, the one with fewest marks is taken. */
   nearShare: number;
+  /** So many of those ways round are tried, the one with fewest marks first, until the support holds. */
+  tries: number;
   /** A dome: its hidden face, seen straight on, covers at least this share of what the part covers. */
   openShare: number;
   /** And it is no higher over its opening than this many times its width, which is the side of a square as large as what it covers. */
@@ -660,12 +662,22 @@ export function shellWay(engine: Engine, part: Local, stand: StandSizes, sizes: 
     const a = (2 * Math.PI * i) / sizes.ways;
     return look(part, faces, hidden, gate.out.map((v, k) => c * v + s * (Math.cos(a) * side[k]! + Math.sin(a) * third[k]!)) as Vec3, sizes, props.layerMm);
   });
-  const flattest = Math.min(...round.map((r) => r.flatMm2)), few = (w: ShellLook): number => w.skinMm2 + 0.1 * w.hiddenMm2, tilted = round.filter((r) => r.flatMm2 <= sizes.nearShare * flattest + 1).reduce((a, b) => (few(b) < few(a) ? b : a));
-  const saved = open.flatMm2 - tilted.flatMm2, cm2 = (v: number): string => (v / 100).toFixed(1);
+  const flattest = Math.min(...round.map((r) => r.flatMm2)), few = (w: ShellLook): number => w.skinMm2 + 0.1 * w.hiddenMm2, near = round.filter((r) => r.flatMm2 <= sizes.nearShare * flattest + 1).sort((a, b) => few(a) - few(b));
+  let tilted = near[0]!;
+  let saved = open.flatMm2 - tilted.flatMm2;
+  const cm2 = (v: number): string => (v / 100).toFixed(1);
   if (open.flatMm2 < sizes.leastMm2) return no(`Not worth tilting: only ${cm2(open.flatMm2)} cm² that shows lies nearly level on its opening.`, open, tilted);
   if (saved < Math.max(sizes.leastMm2, sizes.leastShare * open.flatMm2)) return no(`Not worth tilting: ${cm2(tilted.flatMm2)} cm² that shows would still lie nearly level, against ${cm2(open.flatMm2)} cm² on its opening. On a round part some place always faces up.`, open, tilted);
-  const laid = turnedTo(part, tilted.down) as Local, made = supported(engine, laid, hidden, keepOff, stand, sizes, props);
+  const hold = (w: ShellLook): ShellSupport | null => supported(engine, turnedTo(part, w.down) as Local, hidden, keepOff, stand, sizes, props), wins = (w: ShellLook): boolean => open.flatMm2 - w.flatMm2 >= Math.max(sizes.leastMm2, sizes.leastShare * open.flatMm2);
+  let made = hold(tilted);
+  // One wall that is too thin for its height gives, and no neck helps it: a little further round the walls stand elsewhere.
+  for (const w of near.slice(1, sizes.tries)) {
+    if (made) break;
+    if (!wins(w) || !(made = hold(w))) continue;
+    tilted = w;
+  }
   if (!made) return no('Not worth tilting: no support of our own was found that holds it.', open, tilted);
+  saved = open.flatMm2 - tilted.flatMm2;
   if (made.marks.finishedMm2 > sizes.marksShare * saved) return no(`Not worth tilting: its support would come near ${made.marks.finishedMm2.toFixed(0)} mm² that shows, which is too much for what is won.`, open, tilted);
   const seen = made.marks.finishedMm2 < 1 ? 'nothing that shows' : `${made.marks.finishedMm2.toFixed(0)} mm² that shows, at the lowest places of its rim`;
   return { worth: true, words: `Tilted ${Math.round(sizes.tiltDeg)}°: ${cm2(tilted.flatMm2)} cm² that shows lies nearly level instead of ${cm2(open.flatMm2)}, so the layer steps are finer. Its own support (${made.grams.toFixed(1)} g) breaks off the hidden face and comes near ${seen}.${made.leftMm2 > sizes.patchMm2 ? ' Leave the slicer\'s support on as well: some places are not held.' : ''}${made.stands.verdict === 'stands' ? '' : ' It may wobble: print it slowly.'} Not tested in print.`, open, tilted, made };

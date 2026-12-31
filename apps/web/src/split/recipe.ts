@@ -9,6 +9,7 @@ import { eyeDefaults, magnetDefaults, slitDefaults, smallGapDefaults, splitterDe
 import type { BrushSizes, BrushStroke, EyeAsk, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
+import { LINES_MOST, LINE_POINTS_MOST } from './givenLine';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
 import type { Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
@@ -53,6 +54,11 @@ export interface ObjectStep {
   /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 25. Missing: it stays on. */
   apart?: true;
   /**
+   * Of an object that a line drawn by hand goes round: that line, where it lies on the skin (`givenOf`). The cut divides the skin on it, and not in
+   * the middle of the teeth of the triangles along the edge of the object (`evenSeam`). From cleanup 30. Missing: the edge gets an even line of its own.
+   */
+  line?: { points: readonly Vec3[]; closed: boolean }[];
+  /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
    */
@@ -82,7 +88,7 @@ export const STAYS = 'It cannot come off cleanly, so it stays on.';
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
-export const CLEANUP = 29;
+export const CLEANUP = 31;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -99,10 +105,12 @@ const SLANT_CLEANUP = 27;
 const LAST_TRIES_CLEANUP = 17;
 /** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
 const JOIN_CLEANUP = 25;
+/** From it on a cut keeps the line it was drawn along (`ObjectStep.line`): `SEAM_CLEANUP` of packages/mesh. A number of its own that stays, so that a line kept with it still opens when the newest number goes up. */
+export const LINE_CLEANUP = 30;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true; line?: ObjectStep['line'] } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.slant && { slant: true as const }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.slant && { slant: true as const }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }), ...(step.line && { line: step.line }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -297,17 +305,18 @@ export const DRAWN_CLEANUP = 7;
 /**
  * A part cut along a closed line on its skin that was worked out, not drawn (Split it for me: a limb where it goes into another colour, a
  * shell along its rim): the line, in the part's own place, and the way the piece comes off. Its flat floor lies across that way.
- * `rim`: the line is the rim of a shell, in a groove, and the cut goes on outward through that groove. `foot`: points round
+ * `rim`: the line lies in a groove, that of a shell or of a limb, and the cut goes on outward through that groove. `shell`: it is a shell's,
+ * whose rim is left thicker from cleanup 31 on; a step without it is cut as before. `foot`: points round
  * the root of the limb beyond the line (a tail under the rim of a shell); what lies inside them comes off with the piece. A foot came
  * with cleanup 5, and a step with one is kept with its `cleanup` beside it: a version from before refuses a cleanup on such a step,
  * and so does not leave the foot out without a word. A step kept without a foot has no cleanup, and is cut as it was.
  */
-export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
+export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; shell?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
 /** The step for a cut along a line that was worked out, kept with the cleanup of now when it has a foot. */
 /** A band round a part cut off as a ring of its own, the bead of another colour round a shell (CX-64): `points` the line between the two, `way` the way the middle looks. Builds before it refuse a recipe with it. */
 export interface BandStep { part: string; band: { points: [number, number, number][]; way: [number, number, number] } }
-export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
-  ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });
+export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; shell?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
+  ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.shell && { shell: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });
 /**
  * A part cut along any closed line with the splitting tools (CX-56): the line in the part's own place, about the way the piece comes off, and the
  * plug that has the outline of the cut (`shape`; null: none), on the piece or on the body. With all numbers it was made with, so that it is made
@@ -606,6 +615,8 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
     && (c.slant === undefined || (c.slant === true && typeof c.object === 'string' && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= SLANT_CLEANUP))
     && (c.apart === undefined || (c.apart === true && Number.isInteger(c.cleanup) && (c.cleanup as number) >= JOIN_CLEANUP))
+    && (c.line === undefined || (Array.isArray(c.line) && c.line.length > 0 && c.line.length <= LINES_MOST && c.line.every((l) => typeof l?.closed === 'boolean' && Array.isArray(l.points) && l.points.length >= 2 && l.points.length <= LINE_POINTS_MOST && l.points.every(vec))
+      && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= LINE_CLEANUP))
     && (c.whole === undefined || ((c.whole === true || (c.whole === 2 && (c.cleanup as number) >= LAST_TRIES_CLEANUP)) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)
@@ -693,7 +704,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (DIVIDE_SIZE_LISTS as readonly string[]).includes(k) ? Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every((x) => num(x, lo, hi)) : num(v, lo, hi);
   }));
   const band = (c: BandStep): boolean => !!c.band && typeof c.band === 'object' && Array.isArray(c.band.points) && c.band.points.length >= 6 && c.band.points.length <= OUTLINE_MOST && c.band.points.every(vec) && way(c.band.way);
-  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean')
+  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean') && (c.loop.shell === undefined || typeof c.loop.shell === 'boolean')
     // A foot came with cleanup 5, and is kept with it; a cleanup on a cut along a line without a foot is damaged.
     && (c.loop.footStop === undefined || (c.loop.foot !== undefined && !!c.loop.footStop && typeof c.loop.footStop === 'object' && way(c.loop.footStop.normal) && vec(c.loop.footStop.point)))
     && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);

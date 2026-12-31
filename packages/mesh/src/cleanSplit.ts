@@ -72,7 +72,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 29;
+export const CLEANUP = 31;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -90,6 +90,12 @@ export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CL
  * place of a film that follows the seam (`flat` in `pull.ts`). Nothing in this file changes with it; the app asks for it.
  */
 export const flatJointIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
+/**
+ * Cleanup 30 (2026-12-29): the seam of a whole part taken off by hand is made even once more after the cut, on every part (`trueSeams` in
+ * `smoothSeam.ts`). Nothing in this file changes with it; the app does it. 26 to 29 are other work.
+ */
+export const SEAM_CLEANUP = 30;
+export const seamsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= SEAM_CLEANUP;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -160,6 +166,8 @@ export const flatBackIn = (cleanup: number | undefined): boolean => (cleanup ?? 
 export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 28;
 /** Cleanup 29 (2026-12-29): the inside of a wide open mouth comes out through its opening (`OutSizes.pocket`). Nothing in this file changes with it; the app does it. */
 export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 29;
+/** Cleanup 31 (2026-12-30): the rim of a shell stays thick where the flat face behind it lies near under its groove (`GrooveSizes.shallow`). Nothing in this file changes with it; the app asks for it. */
+export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 31;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

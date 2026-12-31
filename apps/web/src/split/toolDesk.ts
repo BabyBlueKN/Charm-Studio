@@ -4,6 +4,8 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
+import type { GivenLine } from '@charm-studio/mesh';
+import { givenOf } from './givenLine';
 import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type WholeFigure, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
 import { facingOf, PickJob, type PickName, type PickShape, type PickShown, type PickTouch, type PickAsk, type PickStroke } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
@@ -48,7 +50,7 @@ function away(at: Vec3, line: readonly Vec3[]): number {
 }
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 /** `why`: nothing stands in the way; what does could not be told from the part; or a side would be in pieces. */
-export type AreaBehind = { ok: true; text: string; shape: PickShape; front: { text: string; shape: PickShape } } | { ok: false; why: 'nothing'; front: null; /** Over the skin all the way. */ line: Vec3[] } | { ok: false; why: 'front' | 'pieces'; front: { text: string; shape: PickShape } | null };
+export type AreaBehind = { ok: true; text: string; shape: PickShape; front: { text: string; shape: PickShape }; /** The line where it lies on the skin, for the cut to follow. */ given: GivenLine[] } | { ok: false; why: 'nothing'; front: null; /** Over the skin all the way. */ line: Vec3[] } | { ok: false; why: 'front' | 'pieces'; front: { text: string; shape: PickShape } | null };
 export type CutAsked = { outline: OutlineStep['outline'] } | { taper: TaperStep['taper']; /** Where the raised side has no room, the other one may have it. */ either?: true } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
 export type CutTried = { ok: true; on?: CutLine['on']; /** Of a taper: which side it is on, how deep it is, and the face of the cut as it is made. */ taper?: { on: 'part' | 'body'; deepMm: number; face: TriMesh; flatMm2: number } } | { ok: false; message: string; stretch: { from: number; to: number } | null; /** The piece itself is too thin to print: no other way of cutting helps. */ thin?: true };
@@ -272,7 +274,7 @@ export function toolDesk({ part, whole, faces, colours, engine, keep, around, sk
       const side = sideBehind(mesh, near, line, by, front, splitterDefaults.goesBehind, splitterDefaults.cutTools.besideLineMm.map((bandMm) => ({ ...splitterDefaults.planFix.line, bandMm })));
       if (!side) return Comlink.transfer({ ok: false, why: 'pieces', front: own }, buffers(own.shape));
       const shape = choiceShape(mesh, near, side.on);
-      return Comlink.transfer({ ok: true, text: packChoice(mesh, side.on), shape, front: own }, [...buffers(shape), ...buffers(own.shape)]);
+      return Comlink.transfer({ ok: true, text: packChoice(mesh, side.on), shape, front: own, given: givenOf(line, by.map((b) => b !== null)) }, [...buffers(shape), ...buffers(own.shape)]);
     },
 
     /** The line of a straight cut, for `cutLine`. */

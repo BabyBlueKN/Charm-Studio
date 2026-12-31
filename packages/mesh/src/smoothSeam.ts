@@ -12,6 +12,9 @@
  * so does what has a colour of its own, such as the rim of an eye. And so does what the seam does not run along the edge of: skin that was
  * chosen to come off but that the cut left behind, the inside of a lip, and what hangs on a patch where two colours meet across the seam.
  */
+import { roundingOf } from './bodies';
+import { sealed } from './cleanSplit';
+import { crossings } from './crossings';
 import type { Local } from './cut';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
@@ -35,6 +38,30 @@ export interface EvenSeamSizes {
   speckMm2: number;
   /** A ring too short for `evenMm` is made even with a line as stiff as it can bear, down to this, mm; 0 or none: it stays as it is. */
   leastEvenMm?: number;
+  /**
+   * A ring is bent all the way round, and a stiff line draws it in: one of 5 mm across lost 0.12 mm all round to `evenMm` 3. With this, the line of a
+   * ring is no stiffer than this share of the ring's length over 2 pi, its steps and corners as much finer; none: as stiff as it can bear.
+   */
+  ringShare?: number;
+  /**
+   * The line is laid on the skin where a curtain through it meets the skin: the curtain hangs the way the skin faces on average within
+   * this of the line, mm, as a knife held to the line would cut. None: every point of the skin says by its own facing how far beside the
+   * line it lies, and on skin with relief (strands of hair) the points do not agree: the edge then lies up to 0.6 mm beside the line,
+   * with loops and slivers.
+   */
+  curtainMm?: number;
+  /**
+   * Where the even line of an edge lies within this of a line that is given with the choice (`given` of `evenSeam`), one drawn by hand, mm,
+   * it is that line: the skin is divided where it was drawn, not in the middle of the teeth of the triangles. None: a given line counts for nothing.
+   */
+  givenMm?: number;
+  /**
+   * Along a given line the skin is divided where a curtain hung through the line meets it (as with `curtainMm`), the curtain hanging the way the
+   * skin faces on average within this of the line, mm: through pleats and what stands on the skin a drawn line then cuts as a knife held to it,
+   * where the points of the skin, each by its own facing, do not agree on which side of the line they lie. Only along the given line: the rest
+   * of the edge is divided as without. None: as everywhere else.
+   */
+  givenCurtainMm?: number;
 }
 export interface SeamColourSizes {
   /** A sliver of the other side's colour is recoloured when it lies within this of the seam, mm. */
@@ -65,7 +92,9 @@ export interface SeamColourSizes {
 }
 
 /** One stretch of the edge that was made even: closed, or between two places where it meets a face made by an earlier cut. */
-export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number }
+export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number; /** Some of it lies on a line that was given with the choice: for each of its points, whether that one does. */ given?: boolean[] }
+/** A line that is given with a choice: `closed`, or with two ends, beyond which it says nothing. */
+export interface GivenLine { points: readonly Vec3[]; closed: boolean }
 /** Where a colour goes on beyond what is chosen, it ends at a plane instead of at an edge of colour. */
 export interface SeamEnd { /** What is chosen lies on the side its normal points away from. */ normal: Vec3; point: Vec3; /** Whether a triangle has the colour of what is chosen. */ same: (triangle: number) => boolean }
 export interface EvenSeam {
@@ -99,6 +128,8 @@ const FOLD_MM = 1.5;
 const PULL = 4, PULLS = 8;
 /** An edge shorter than this many times `evenMm` goes round too little to be made even: it stays as it is. */
 const SHORT = 2;
+/** A ring with a softer line of its own (`ringShare`): so many steps to the length its line is stiff over, and its corners looked for over this share of that. */
+const RING_STEPS = 5, RING_CORNER = 0.75;
 
 /** The edge of what is chosen on the skin, its area on the left: closed rings, and stretches that end at faces made by earlier cuts. */
 export function edgesOf({ indices: x, source }: Local, on: Uint8Array, near: Int32Array): { corners: number[]; closed: boolean }[] {
@@ -194,11 +225,54 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
   return least;
 }
 
+/** Where a given line crosses the side of a triangle is looked for so many times over, and taken when it then lies within so much of the line, mm. */
+const CROSS_ROUNDS = 10, CROSS_MM = 0.02;
+/** Over this length an even line goes over from its own course onto a line that is given, mm. */
+const GIVEN_BLEND_MM = 2;
+/**
+ * An even line laid onto the lines that are given, where it runs along one: each of its points within `givenMm` of a given line goes to the
+ * nearest place on it. Beyond the end of a given line, where one drawn by hand goes behind something, and where the edge leaves it, the line
+ * keeps its own course, and goes over from one to the other over `GIVEN_BLEND_MM`. The ends of an open line stay: they lie on a cut face.
+ */
+function ontoGiven(line: EvenLine, edge: readonly Vec3[], given: readonly GivenLine[], sizes: EvenSeamSizes): EvenLine {
+  const { points, closed } = line, n = points.length, feet = points.map((q): Vec3 | null => {
+    let best: Vec3 | null = null, least = sizes.givenMm!;
+    for (const g of given) {
+      const m = g.points.length, last = g.closed ? m : m - 1;
+      for (let j = 0; j < last; j++) {
+        const a = g.points[j]!, d = sub(g.points[(j + 1) % m]!, a), f = Math.max(0, Math.min(1, dot(sub(q, a), d) / (dot(d, d) || 1))), at: Vec3 = [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]], off = far(q, at);
+        // The end of a line that has ends is the nearest place for all that lies beyond it: there it says nothing.
+        if (off <= least) { least = off; best = !g.closed && ((j === 0 && f === 0) || (j === last - 1 && f === 1)) ? null : at; }
+      }
+    }
+    return best;
+  });
+  if (!feet.some(Boolean)) return line;
+  // How far along the line each point lies from one that keeps its own course.
+  const free = new Float64Array(n).fill(Infinity), step = (i: number, j: number): number => far(points[i]!, points[j]!);
+  for (let i = 0; i < n; i++) if (!feet[i] || (!closed && (i === 0 || i === n - 1))) free[i] = 0;
+  for (let round = 0; round < (closed ? 2 : 1); round++) {
+    for (let i = closed ? 0 : 1; i < n; i++) { const o = (i + n - 1) % n; free[i] = Math.min(free[i]!, free[o]! + step(o, i)); }
+    for (let i = closed ? n - 1 : n - 2; i >= 0; i--) { const o = (i + 1) % n; free[i] = Math.min(free[i]!, free[o]! + step(o, i)); }
+  }
+  let offMm = line.offMm;
+  const on = points.map(() => false), moved = points.map((q, i): Vec3 => {
+    const g = feet[i], t = Math.min(1, free[i]! / GIVEN_BLEND_MM), w = t * t * (3 - 2 * t);
+    if (!g || !w) return q;
+    on[i] = true;
+    const at: Vec3 = [q[0] + w * (g[0] - q[0]), q[1] + w * (g[1] - q[1]), q[2] + w * (g[2] - q[2])];
+    offMm = Math.max(offMm, offLine(at, edge, closed, 0, edge.length));
+    return at;
+  });
+  return { ...line, points: moved, offMm, given: on };
+}
+
 /** One even line through one edge. */
 /** `folds`: for each point of the edge, whether the surface folds along it there. */
 function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
   const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0), bears = long / (SHORT * Math.PI);
-  const sizes = closed && wanted.leastEvenMm && bears >= wanted.leastEvenMm && bears < wanted.evenMm ? { ...wanted, evenMm: bears, mostMm: Math.min(wanted.mostMm, bears / 2) } : wanted;
+  const soft = (wanted.ringShare ?? 1) * bears;
+  const sizes = closed && wanted.leastEvenMm && soft >= wanted.leastEvenMm && soft < wanted.evenMm ? { ...wanted, evenMm: soft, mostMm: Math.min(wanted.mostMm, soft / 2), ...(wanted.ringShare && { stepMm: Math.min(wanted.stepMm, soft / RING_STEPS), cornerMm: Math.min(wanted.cornerMm, RING_CORNER * soft) }) } : wanted;
   if (long < SHORT * Math.PI * sizes.evenMm && closed) return { points: [...edge], closed, corners: [], offMm: 0 };
   const raw = inSteps(edge, closed, sizes.stepMm), n = raw.length, ones = new Float64Array(n).fill(1), none = new Set<number>(), stiffness = (mm: number): number => (mm / (2 * sizes.stepMm)) ** 4;
   // Corners: where the line without its teeth turns sharply, each at the sharpest place of its turn.
@@ -242,6 +316,296 @@ function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes,
   return { points, closed, corners: [...corners].sort((a, b) => a - b), offMm };
 }
 
+export interface TrueSeamSizes {
+  /** The even line has a point this often, mm. */
+  stepMm: number;
+  /** How stiff it is: teeth shorter than about three times this fade, mm. */
+  evenMm: number;
+  /** No point of the seam moves further than this, mm. */
+  mostMm: number;
+  /** As for `evenSeam`: a turn that stays a corner. */
+  cornerDeg: number;
+  cornerMm: number;
+  /** The skin and the cut face beside the seam go along with it, less the further off they are, up to here, mm. */
+  bandMm: number;
+}
+/**
+ * A point may turn a triangle beside it by this much, as the cosine of the angle. One that is left with less than this share of its size is
+ * flat, a tooth pressed into the line, and may lie any way; so may a splinter smaller than `SPLINTER`, twice its mm2: a cut leaves many
+ * along a seam, a hundredth of a mm wide, and which way such a one faces says nothing.
+ */
+const TURN = 0.1, FLAT = 0.05, SPLINTER = 2e-3;
+/** A point of the seam that would do more goes half as far, this often; then it stays. And so many times all of them are looked at again. */
+const HALVES = 3, LOOKS = 40;
+/**
+ * A point held back beside one that goes all its way would be a tooth of its own. So how far the points go changes slowly along the seam:
+ * from all to nothing over no less than `EASE` times `mostMm`. And no point may stand out from the seam more than it did, measured against
+ * the points `SPAN` mm before and after it, but for `SPIKE` mm: where the skin has relief a point can come down on another strand than
+ * the one beside it.
+ */
+const EASE = 3, SPAN = 0.5, SPIKE = 0.03;
+/** A point comes no further from where it was than this many times `mostMm`: sideways once, and back onto the skin from within twice that. */
+const REACH = 3;
+
+/** The point of a triangle that is nearest to a point. */
+function onTriangle(q: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(q, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = sub(q, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3 || 1); return [a[0] + v * ab[0], a[1] + v * ab[1], a[2] + v * ab[2]]; }
+  const cp = sub(q, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6 || 1); return [a[0] + w * ac[0], a[1] + w * ac[1], a[2] + w * ac[2]]; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6) || 1); return [b[0] + w * (c[0] - b[0]), b[1] + w * (c[1] - b[1]), b[2] + w * (c[2] - b[2])]; }
+  const all = va + vb + vc || 1, v = vb / all, w = vc / all;
+  return [a[0] + v * ab[0] + w * ac[0], a[1] + v * ab[1] + w * ac[1], a[2] + v * ab[2] + w * ac[2]];
+}
+
+/**
+ * The seam of a finished part made even. A cutter is a mesh some tenths of a mm wide, and where it meets the skin its facets leave teeth
+ * of that size on the part, however even the line was that it followed. So each stretch of the seam, the edge between skin and cut face,
+ * gets an even line of its own, and its points go sideways onto that line, none further than `mostMm`. What lies beside the seam within
+ * `bandMm` goes along, less the further off it is, so that the small triangles there are carried and not turned over; skin stays on the
+ * skin (`skin`, the model before the cut). The part keeps its triangles and stays closed: only points move. Where that would turn a
+ * triangle over, leave a point standing out from the seam more than before, or make two triangles pass through each other that did not
+ * before (or deeper than they did), the seam there goes less far, or stays. Corners of the
+ * seam stay corners, and so does a place where more than two stretches meet. `stays`: triangles of the part that stay as they are with all
+ * their points, the faces of cuts made before: the part that was cut off there has the same edge.
+ */
+export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree = new TriTree(skin.positions, skin.indices), stays?: (triangle: number) => boolean): { mesh: Local; movedMm: number; points: number } {
+  const p0 = part.positions, x = part.indices, source = part.source, count = p0.length / 3, same = { mesh: part, movedMm: 0, points: 0 };
+  // Points at one place are one point: the two sides of a sharp edge may each have their own.
+  const first = new Map<string, number>(), one = new Int32Array(count), group = new Map<number, number[]>();
+  for (let v = 0; v < count; v++) {
+    const key = `${p0[3 * v]},${p0[3 * v + 1]},${p0[3 * v + 2]}`, o = first.get(key);
+    if (o === undefined) first.set(key, v);
+    one[v] = o ?? v;
+    if (o !== undefined) (group.get(o) ?? group.set(o, [o]).get(o)!).push(v);
+  }
+  // The seam: every edge with skin on one side and a face of this cut on the other. The edge of a face that stays is none, and its points stay.
+  const sides = new Map<number, number>(), pinned = new Uint8Array(count);
+  for (let t = 0; t < source.length; t++) {
+    const kind = stays?.(t) ? 4 : source[t]! < 0 ? 2 : 1;
+    for (let k = 0; k < 3; k++) {
+      const a = one[x[3 * t + k]!]!, b = one[x[3 * t + ((k + 1) % 3)]!]!;
+      if (kind === 4) pinned[a] = 1;
+      if (a === b) continue;
+      const key = a < b ? a * count + b : b * count + a;
+      sides.set(key, (sides.get(key) ?? 0) | kind);
+    }
+  }
+  const next = new Map<number, number[]>();
+  for (const [key, kinds] of sides) {
+    if (kinds !== 3) continue;
+    const a = Math.floor(key / count), b = key % count;
+    (next.get(a) ?? next.set(a, []).get(a)!).push(b);
+    (next.get(b) ?? next.set(b, []).get(b)!).push(a);
+  }
+  // Its stretches: from one place where more than two meet to the next, and the rings that have none.
+  const gone = new Set<number>(), edge = (a: number, b: number): number => (a < b ? a * count + b : b * count + a), chains: { at: number[]; closed: boolean }[] = [];
+  const walk = (from: number, to: number): number[] => {
+    const at = [from, to];
+    gone.add(edge(from, to));
+    for (let was = from, now = to; next.get(now)!.length === 2 && now !== from; ) {
+      const on = next.get(now)!.find((o) => o !== was && !gone.has(edge(now, o))) ?? next.get(now)!.find((o) => !gone.has(edge(now, o)));
+      if (on === undefined) break;
+      gone.add(edge(now, on));
+      at.push(on);
+      was = now;
+      now = on;
+    }
+    return at;
+  };
+  for (const [a, list] of next) if (list.length !== 2) for (const b of list) if (!gone.has(edge(a, b))) chains.push({ at: walk(a, b), closed: false });
+  for (const [a, list] of next) if (list.length === 2 && !gone.has(edge(a, list[0]!))) { const at = walk(a, list[0]!); chains.push(at.length > 3 && at.at(-1) === a ? { at: at.slice(0, -1), closed: true } : { at, closed: false }); }
+  // The triangles round each point.
+  const starts = new Uint32Array(count + 1);
+  for (const v of x) starts[one[v]! + 1]!++;
+  for (let v = 0; v < count; v++) starts[v + 1]! += starts[v]!;
+  const round = new Uint32Array(x.length), filled = starts.slice(0, count);
+  for (let c = 0; c < x.length; c++) round[filled[one[x[c]!]!]!++] = Math.floor(c / 3);
+  const face = (q: ArrayLike<number>, t: number): Vec3 => { const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!; return cross([q[b]! - q[a]!, q[b + 1]! - q[a + 1]!, q[b + 2]! - q[a + 2]!], [q[c]! - q[a]!, q[c + 1]! - q[a + 1]!, q[c + 2]! - q[a + 2]!]); };
+  // Where each point of the seam is to go: to the place of its even line that is as far along as it is, but only sideways in the skin. In
+  // depth the even line leaves a skin with relief, strands of hair, and put back onto it the points would come to lie unevenly.
+  const was = (v: number): Vec3 => [p0[3 * v]!, p0[3 * v + 1]!, p0[3 * v + 2]!], aim = new Map<number, Vec3>(), steps: number[][] = [];
+  for (const { at: chain, closed } of chains) {
+    const raw = chain.map(was), along = [0];
+    for (let i = 1; i < raw.length + (closed ? 1 : 0); i++) along.push(along[i - 1]! + far(raw[i - 1]!, raw[i % raw.length]!));
+    steps.push(along);
+    if (raw.length < 4) continue;
+    const line = evenLine(raw, closed, { ...sizes, foldMm: sizes.mostMm, foldDeg: 180, speckMm2: 0 }, raw.map(() => false)).points, n = line.length;
+    if (n === raw.length && line.every((q, i) => q === raw[i])) continue;
+    const all = along.at(-1)!, pieces = closed ? n : n - 1;
+    for (let i = closed ? 0 : 1; i < raw.length - (closed ? 0 : 1); i++) {
+      const s = (along[i]! / (all || 1)) * pieces, k = Math.min(pieces - 1, Math.floor(s)), f = s - k, a = line[k]!, b = line[(k + 1) % n]!, from = raw[i]!;
+      const to: Vec3 = [a[0] + f * (b[0] - a[0]) - from[0], a[1] + f * (b[1] - a[1]) - from[1], a[2] + f * (b[2] - a[2]) - from[2]], v = chain[i]!, faces: Vec3 = [0, 0, 0];
+      for (let j = starts[v]!; j < starts[v + 1]!; j++) if (source[round[j]!]! >= 0) { const m = face(p0, round[j]!); faces[0] += m[0]; faces[1] += m[1]; faces[2] += m[2]; }
+      const across = unit(cross(faces, sub(b, a))), off = dot(to, across), less = Math.abs(off) > sizes.mostMm ? sizes.mostMm / Math.abs(off) : 1;
+      if (Math.abs(off) >= ON_MM && !pinned[v]) aim.set(v, [across[0] * off * less, across[1] * off * less, across[2] * off * less]);
+    }
+  }
+  if (!aim.size) return same;
+  // What lies beside the seam, by the paths along the sides of the triangles, with the point of the seam each is nearest to.
+  const far0 = new Float64Array(count).fill(Infinity), from = new Int32Array(count).fill(-1), queue = [...next.keys()];
+  for (const v of queue) { far0[v] = 0; from[v] = v; }
+  for (let q = 0; q < queue.length; q++) {
+    const v = queue[q]!, a = was(v);
+    for (let j = starts[v]!; j < starts[v + 1]!; j++) for (let k = 0; k < 3; k++) {
+      const u = one[x[3 * round[j]! + k]!]!, d = u === v ? Infinity : far0[v]! + far(a, was(u));
+      if (d < far0[u]! - 1e-9 && d < sizes.bandMm) { far0[u] = d; from[u] = from[v]!; queue.push(u); }
+    }
+  }
+  // Each goes the way of the seam at the place nearest to it, between two of its points: a splinter that lies along the seam is carried whole.
+  const mate = new Int32Array(count).fill(-1), between = new Float32Array(count), band: number[] = [], follows = new Map<number, number[]>();
+  for (const u of new Set(queue)) {
+    const v = from[u]!, a = was(v), q = was(u);
+    let least = far(q, a);
+    if (u !== v) for (const o of next.get(v)!) {
+      const d = sub(was(o), a), f = Math.max(0, Math.min(1, dot(sub(q, a), d) / (dot(d, d) || 1))), off = far(q, [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]]);
+      if (off < least) { least = off; mate[u] = o; between[u] = f; }
+    }
+    if (pinned[u] || (!aim.has(v) && !(mate[u]! >= 0 && aim.has(mate[u]!)))) continue;
+    band.push(u);
+    for (const o of mate[u]! >= 0 ? [v, mate[u]!] : [v]) (follows.get(o) ?? follows.set(o, []).get(o)!).push(u);
+  }
+  const skinned = new Uint8Array(count);
+  source.forEach((s, t) => { if (s >= 0) for (let k = 0; k < 3; k++) skinned[one[x[3 * t + k]!]!] = 1; });
+  // Each goes as far as its share of that way, by how much of its own way the seam goes there (`hold`); skin goes back onto the skin.
+  const p = Float32Array.from(p0), hold = new Float32Array(count).fill(1), none: Vec3 = [0, 0, 0], sx = skin.positions, si = skin.indices;
+  const corner = (t: number, k: number): Vec3 => { const v = 3 * si[3 * t + k]!; return [sx[v]!, sx[v + 1]!, sx[v + 2]!]; };
+  const place = (u: number): void => {
+    const v = from[u]!, o = mate[u]!, f = 1 - far0[u]! / sizes.bandMm, w = f * f * (3 - 2 * f), a = was(u);
+    const mine = aim.get(v) ?? none, other = o < 0 ? none : aim.get(o) ?? none, k = w * (1 - between[u]!) * hold[v]!, l = o < 0 ? 0 : w * between[u]! * hold[o]!;
+    let to: Vec3 = [a[0] + k * mine[0] + l * other[0], a[1] + k * mine[1] + l * other[1], a[2] + k * mine[2] + l * other[2]];
+    if (far(to, a) > 0 && skinned[u]) { const [, t] = tree.near(to[0], to[1], to[2], 2 * sizes.mostMm); to = t < 0 ? a : onTriangle(to, corner(t, 0), corner(t, 1), corner(t, 2)); }
+    for (const each of group.get(u) ?? [u]) p.set(to, 3 * each);
+  };
+  band.forEach(place);
+  // How far each point of the seam stands out from it: off the straight way between the points `SPAN` before and after it.
+  const spans = chains.map(({ at, closed }, c): [number, number][] => {
+    const along = steps[c]!, n = at.length;
+    const reach = (i: number, way: 1 | -1): number => {
+      let j = i;
+      for (let gone = 0; gone < SPAN && (closed ? Math.abs(j - i) < n - 1 : j + way >= 0 && j + way < n); j += way) { const a = ((Math.min(j, j + way) % n) + n) % n; gone += along[a + 1]! - along[a]!; }
+      return ((j % n) + n) % n;
+    };
+    return at.map((_, i): [number, number] => (closed && along.at(-1)! < 4 * SPAN ? [i, i] : [reach(i, -1), reach(i, 1)]));
+  });
+  const out = (q: ArrayLike<number>, v: number, a: number, b: number): number => {
+    const at = (o: number): Vec3 => [q[3 * o]!, q[3 * o + 1]!, q[3 * o + 2]!], from = at(a), d = sub(at(b), from), here = at(v), f = Math.max(0, Math.min(1, dot(sub(here, from), d) / (dot(d, d) || 1)));
+    return far(here, [from[0] + f * d[0], from[1] + f * d[1], from[2] + f * d[2]]);
+  };
+  const stood = chains.map(({ at }, c) => at.map((v, i) => out(p0, v, at[spans[c]![i]![0]]!, at[spans[c]![i]![1]]!)));
+  // No triangle may be turned over by it, no point of the seam may stand out more, no two points that were apart may come to lie at one
+  // place, where the part would touch itself (a triangle without size, two on each other), and no two triangles may come to pass through
+  // each other that did not before, or deeper than they did: there the seam goes half as far, and in the end stays.
+  const touched = [...new Set(band.flatMap((u) => [...round.subarray(starts[u]!, starts[u + 1]!)]))], halved = new Uint8Array(count);
+  const before = touched.map((t) => face(p0, t)), sized = before.map((b) => Math.hypot(...b));
+  const placeOf = (q: ArrayLike<number>, v: number): string => `${q[3 * v]},${q[3 * v + 1]},${q[3 * v + 2]}`, moving = new Set(band), still = new Map<string, number>();
+  for (let v = 0; v < count; v++) if (one[v] === v && !moving.has(v)) still.set(placeOf(p0, v), v);
+  // What can be met: the triangles that move, and those that lie as near as a point can come. Splinters count here as all others do.
+  const joined = Uint32Array.from(x, (v) => one[v]!), whole = new TriTree(p0, joined), listed = new Int32Array(x.length / 3).fill(-1), near = [...touched], reach = REACH * sizes.mostMm;
+  touched.forEach((t, j) => { listed[t] = j; });
+  for (const t of touched) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let c = 3 * t; c < 3 * t + 3; c++) for (let k = 0; k < 3; k++) { const q = p0[3 * joined[c]! + k]!; lo[k] = Math.min(lo[k]!, q); hi[k] = Math.max(hi[k]!, q); }
+    whole.query(lo[0]! - reach, lo[1]! - reach, lo[2]! - reach, hi[0]! + reach, hi[1]! + reach, hi[2]! + reach, (u) => { if (listed[u]! < 0) { listed[u] = near.length; near.push(u); } });
+  }
+  const met = new Uint32Array(3 * near.length), deep = 4 * roundingOf(p0), pair = (a: number, b: number): number => (a < b ? a * near.length + b : b * near.length + a);
+  near.forEach((t, j) => met.set(joined.subarray(3 * t, 3 * t + 3), 3 * j));
+  const through = new Map<number, number>();
+  for (const c of crossings(p0, met, (j) => j < touched.length)) through.set(pair(c.a, c.b), c.depthMm);
+  // Looked at: all that moves the first time, after that what was put elsewhere since.
+  let moved: Uint8Array | null = null;
+  for (let look = 0; ; look++) {
+    const less = new Set<number>();
+    touched.forEach((t, j) => {
+      const now = face(p, t), l = Math.hypot(...now);
+      if (l < SPLINTER || l < FLAT * sized[j]! || dot(before[j]!, now) >= TURN * sized[j]! * l) return;
+      for (let k = 0; k < 3; k++) { const u = one[x[3 * t + k]!]!; if (from[u]! >= 0) { less.add(from[u]!); if (mate[u]! >= 0) less.add(mate[u]!); } }
+    });
+    chains.forEach(({ at }, c) => at.forEach((v, i) => {
+      const [a, b] = spans[c]![i]!;
+      if (a !== b && out(p, v, at[a]!, at[b]!) > stood[c]![i]! + SPIKE) for (const o of [v, at[a]!, at[b]!]) less.add(o);
+    }));
+    const places = new Map<string, number>();
+    for (const u of band) {
+      const key = placeOf(p, u), other = still.get(key) ?? places.get(key);
+      if (other === undefined) { places.set(key, u); continue; }
+      for (const o of [u, other]) if (from[o]! >= 0) { less.add(from[o]!); if (mate[o]! >= 0) less.add(mate[o]!); }
+    }
+    const asked = moved;
+    for (const c of crossings(p, met, asked ? (j) => !!asked[j] : (j) => j < touched.length)) {
+      // As deep as before at most, or no deeper than points are rounded, which the mesh check does not count.
+      if (c.depthMm <= Math.max(deep, through.get(pair(c.a, c.b)) ?? 0)) continue;
+      for (const j of [c.a, c.b]) for (let k = 0; k < 3; k++) { const u = met[3 * j + k]!; if (from[u]! >= 0) { less.add(from[u]!); if (mate[u]! >= 0) less.add(mate[u]!); } }
+    }
+    const changed = new Set<number>();
+    for (const v of less) if (hold[v]! > 0 && aim.has(v)) { hold[v] = halved[v]!++ < HALVES ? hold[v]! / 2 : 0; changed.add(v); }
+    if (!less.size) break;
+    if (look === LOOKS || !changed.size) return same;
+    // Slowly along the seam.
+    chains.forEach(({ at, closed }, c) => {
+      const along = steps[c]!, n = at.length, slope = 1 / (EASE * sizes.mostMm);
+      const ease = (i: number, j: number, apart: number): void => { const most = hold[at[j]!]! + apart * slope; if (hold[at[i]!]! > most) { hold[at[i]!] = most; changed.add(at[i]!); } };
+      for (let turn = closed ? 2 : 1; turn--; ) {
+        for (let i = 1; i < n; i++) ease(i, i - 1, along[i]! - along[i - 1]!);
+        if (closed) ease(0, n - 1, along[n]! - along[n - 1]!);
+        for (let i = n - 2; i >= 0; i--) ease(i, i + 1, along[i + 1]! - along[i]!);
+        if (closed) ease(n - 1, 0, along[n]! - along[n - 1]!);
+      }
+    });
+    moved = new Uint8Array(near.length);
+    for (const u of new Set([...changed].flatMap((v) => follows.get(v) ?? []))) {
+      place(u);
+      for (let j = starts[u]!; j < starts[u + 1]!; j++) moved[listed[round[j]!]!] = 1;
+    }
+  }
+  let movedMm = 0, points = 0;
+  for (const u of band) { const d = far([p[3 * u]!, p[3 * u + 1]!, p[3 * u + 2]!], was(u)); movedMm = Math.max(movedMm, d); if (!far0[u] && d >= ON_MM) points++; }
+  return { mesh: { ...part, positions: p }, movedMm, points };
+}
+
+/** A face of a part lies on a face of the model this near, mm. */
+const ON_FACE = 1e-3;
+/**
+ * `trueSeam` for each part of a cut of `skin`, after all else was counted on them: it slides skin a little along itself, and what is told
+ * by the size of each triangle (`lostSkin`) would no longer be true. The face of a cut made before, `source` -1 in `skin`, stays as it is
+ * on every part, with its edge: what was cut off there has the same. `hold`: places round which every part stays as it was cut, each
+ * triangle with a corner within `reachMm` of one: where its seam made even would be in the way of the part coming off (`evenOff`).
+ */
+export function trueSeams<P extends { mesh: Local }>(parts: readonly P[], skin: TriMesh & { source?: Int32Array }, sizes: TrueSeamSizes, hold?: { at: readonly Vec3[]; reachMm: number }): P[] {
+  const tree = new TriTree(skin.positions, skin.indices), old = skin.source?.includes(-1) ? skin.source : null;
+  // The places by where they are, and the box round all of them: nearly every point of a part lies outside it.
+  const reach = hold?.at.length ? hold.reachMm : 0, cells = new Map<string, Vec3[]>(), cell = (v: number): number => Math.floor(v / reach), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  if (reach > 0) for (const at of hold!.at) {
+    const key = `${cell(at[0])},${cell(at[1])},${cell(at[2])}`;
+    (cells.get(key) ?? cells.set(key, []).get(key)!).push(at);
+    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, at[k]! - reach); hi[k] = Math.max(hi[k]!, at[k]! + reach); }
+  }
+  const held = (x: number, y: number, z: number): boolean => {
+    if (x < lo[0]! || y < lo[1]! || z < lo[2]! || x > hi[0]! || y > hi[1]! || z > hi[2]!) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if (cells.get(`${cell(x) + i},${cell(y) + j},${cell(z) + k}`)?.some((a) => Math.hypot(a[0] - x, a[1] - y, a[2] - z) <= reach)) return true;
+    return false;
+  };
+  return parts.map((part) => {
+    const { positions: q, indices: y, source } = part.mesh;
+    const fixed = reach > 0 ? Uint8Array.from({ length: q.length / 3 }, (_, v) => Number(held(q[3 * v]!, q[3 * v + 1]!, q[3 * v + 2]!))) : null, kept = fixed?.includes(1) ? (t: number): boolean => !!(fixed[y[3 * t]!] || fixed[y[3 * t + 1]!] || fixed[y[3 * t + 2]!]) : null;
+    const before = (t: number): boolean => {
+      if (source[t]! >= 0) return false;
+      const [a, b, c] = [3 * y[3 * t]!, 3 * y[3 * t + 1]!, 3 * y[3 * t + 2]!], [off, on] = tree.near((q[a]! + q[b]! + q[c]!) / 3, (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3, 10 * ON_FACE);
+      return on >= 0 && off < ON_FACE && old![on] === -1;
+    };
+    const mesh = trueSeam(part.mesh, skin, sizes, tree, kept ? (old ? (t) => kept(t) || before(t) : kept) : old ? before : undefined).mesh;
+    // Looked at once more as it will be saved: a part that was a closed solid is one after this too, or it stays as it was cut.
+    return mesh === part.mesh || (!sealed(mesh) && sealed(part.mesh)) ? part : { ...part, mesh };
+  });
+}
+
 /** Looks up the nearest of many short stretches by where they are. */
 class Stretches {
   private readonly cells = new Map<string, number[]>();
@@ -250,8 +614,15 @@ class Stretches {
   /** The way a line runs at the start and at the end of each stretch: the mean of the two that meet there. */
   readonly from: Vec3[] = [];
   readonly to: Vec3[] = [];
-  constructor(lines: readonly EvenLine[], private readonly cell: number) {
-    for (const { points, closed } of lines) {
+  /** The way out of the skin at the start and at the end of each stretch, where the line hangs a curtain (`curtainMm`). */
+  readonly upFrom: (Vec3 | null)[] = [];
+  readonly upTo: (Vec3 | null)[] = [];
+  /** How far the nearest line was from the place last asked for with `side`, whichever way. */
+  least = 0;
+  /** Whether that place was told its side by a curtain. */
+  hung = false;
+  constructor(lines: readonly EvenLine[], private readonly cell: number, ups: readonly (readonly (Vec3 | null)[])[] | null = null) {
+    for (const [l, { points, closed }] of lines.entries()) {
       const n = points.length, count = closed ? n : n - 1, way = Array.from({ length: count }, (_, i) => unit(sub(points[(i + 1) % n]!, points[i]!)));
       const at = (i: number): Vec3 => { const u = way[closed ? (i + count - 1) % count : Math.max(0, i - 1)]!, v = way[closed ? i % count : Math.min(count - 1, i)]!; return unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]]); };
       for (let i = 0; i < count; i++) {
@@ -260,6 +631,8 @@ class Stretches {
         this.b.push(b);
         this.from.push(at(i));
         this.to.push(at(i + 1));
+        this.upFrom.push(ups?.[l]![i] ?? null);
+        this.upTo.push(ups?.[l]![(i + 1) % n] ?? null);
         const lo = a.map((v, k) => Math.floor(Math.min(v, b[k]!) / cell)), hi = a.map((v, k) => Math.floor(Math.max(v, b[k]!) / cell));
         for (let u = lo[0]!; u <= hi[0]!; u++) for (let v = lo[1]!; v <= hi[1]!; v++) for (let w = lo[2]!; w <= hi[2]!; w++) {
           const key = `${u},${v},${w}`, list = this.cells.get(key);
@@ -278,7 +651,13 @@ class Stretches {
       if (l < least) [best, least, where, foot] = [i, l, f, at];
     }
     if (best < 0 || least > this.cell) return null;
-    const way = where <= 0 ? this.from[best]! : where >= 1 ? this.to[best]! : unit(sub(this.b[best]!, this.a[best]!)), off = sub(q, foot), left = dot(cross(normal, way), off);
+    this.least = least;
+    this.hung = false;
+    const way = where <= 0 ? this.from[best]! : where >= 1 ? this.to[best]! : unit(sub(this.b[best]!, this.a[best]!)), off = sub(q, foot), up = this.upFrom[best], to = this.upTo[best];
+    // Beside the curtain that hangs from the line: the same for every point, whichever way the skin faces at it.
+    if (up && to) this.hung = true;
+    if (up && to) return dot(cross(unit([up[0] + where * (to[0] - up[0]), up[1] + where * (to[1] - up[1]), up[2] + where * (to[2] - up[2])]), way), off);
+    const left = dot(cross(normal, way), off);
     // How far along the surface: what the line lies above or below it does not count.
     const flat = Math.sqrt(Math.max(0, least * least - dot(off, normal) ** 2));
     return left >= 0 ? flat : -flat;
@@ -286,17 +665,49 @@ class Stretches {
 }
 
 /**
+ * The way the skin faces along each line, for the curtain that hangs from it (`curtainMm`): at every point of a line the mean of the skin
+ * within `within` of it, by area, and that made even along the line over `along` to both sides. Null where there is no skin so near.
+ */
+function facing(lines: readonly EvenLine[], p: Float32Array, normal: Float64Array, at: Float64Array, within: number, along: number, step: number): (Vec3 | null)[][] {
+  const cells = new Map<string, number[]>(), key = (a: number, b: number, c: number): string => `${Math.floor(a / within)},${Math.floor(b / within)},${Math.floor(c / within)}`;
+  for (let v = 0; v < at.length; v++) if (at[v]! < Infinity) { const k = key(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!), list = cells.get(k); if (list) list.push(v); else cells.set(k, [v]); }
+  return lines.map(({ points, closed }) => {
+    const n = points.length, raw = points.map((q): Vec3 => {
+      const sum: Vec3 = [0, 0, 0];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const v of cells.get(key(q[0] + a * within, q[1] + b * within, q[2] + c * within)) ?? []) {
+        if (Math.hypot(p[3 * v]! - q[0], p[3 * v + 1]! - q[1], p[3 * v + 2]! - q[2]) > within) continue;
+        for (let k = 0; k < 3; k++) sum[k]! += normal[3 * v + k]!;
+      }
+      return sum;
+    });
+    // Along the line: a line of points 0.25 mm apart would else turn its curtain with every strand it crosses.
+    const half = Math.max(1, Math.round(along / step));
+    return raw.map((_, i): Vec3 | null => {
+      const sum: Vec3 = [0, 0, 0];
+      for (let j = -half; j <= half; j++) {
+        const o = closed ? (((i + j) % n) + n) % n : i + j;
+        if (o < 0 || o >= n) continue;
+        const w = half + 1 - Math.abs(j);
+        for (let k = 0; k < 3; k++) sum[k]! += w * raw[o]![k]!;
+      }
+      return Math.hypot(...sum) > 1e-12 ? unit(sum) : null;
+    });
+  });
+}
+
+/**
  * The edge of a choice made even, and the surface divided on it (see the top of this file). Null when there is nothing to make even
  * (no edge on the skin), or when the line could not be laid without changing what is chosen elsewhere: then the choice stays as it is.
  * Where the choice ends at a face made by an earlier cut (source -1), its edge is that of the cut and stays. `end`: there it ends
- * exactly on a plane. `which`: only these stretches of the edge, given by their points; the others stay as they are.
+ * exactly on a plane. `which`: only these stretches of the edge, given by their points; the others stay as they are. `given`: lines on the
+ * skin, as drawn by hand: where an edge runs along one of them (`givenMm`), the skin is divided on that line itself.
  */
-export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null, which?: (corners: readonly number[]) => boolean): EvenSeam | null {
+export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null, which?: (corners: readonly number[]) => boolean, given?: readonly GivenLine[]): EvenSeam | null {
   if (end) return endedAt(mesh, chosen, sizes, end);
   const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
   const whole = sizes.speckMm2 ? withoutPinholes(mesh, chosen, sizes.speckMm2, near) : chosen;
   for (const by of [1, 0.6, 0.35]) {
-    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near, which);
+    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near, which, given);
     if (made !== 'no') return made;
   }
   return null;
@@ -360,8 +771,10 @@ function withoutPinholes({ positions: p, indices: x, source }: Local, chosen: Ui
 /**
  * A surface divided where `f`, given for its points, is 0: over 0 is the side of what is chosen. Where it is not known (NaN), or `look`
  * says no, nothing is divided. `side`: whether a new triangle is chosen, from the one it lies on and the sum of `f` on its corners.
+ * `where`: the share of the way from point `lo` to point `hi` at which the side between them is crossed, given where `f` at its ends puts it;
+ * none: there.
  */
-export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, was: (t: number) => number, look: (t: number) => boolean, side: (t: number, s: number) => number = (t, s) => (s ? Number(s > 0) : was(t))): { mesh: Local; on: Uint8Array } {
+export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, was: (t: number) => number, look: (t: number) => boolean, side: (t: number, s: number) => number = (t, s) => (s ? Number(s > 0) : was(t)), where?: (lo: number, hi: number, s: number) => number): { mesh: Local; on: Uint8Array } {
   const points = p.length / 3, n = x.length / 3;
   // A new point where the line crosses a side: one for the two triangles beside it.
   const more: number[] = [], made = new Map<number, number>(), between = (a: number, b: number): number => {
@@ -369,7 +782,7 @@ export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, 
     if (!(u * v < 0)) return -1;
     const lo = Math.min(a, b), hi = Math.max(a, b), key = lo * points + hi, known = made.get(key);
     if (known !== undefined) return known;
-    const s = f[lo]! / (f[lo]! - f[hi]!), id = points + more.length / 3;
+    const even = f[lo]! / (f[lo]! - f[hi]!), s = where ? where(lo, hi, even) : even, id = points + more.length / 3;
     for (let k = 0; k < 3; k++) more.push(p[3 * lo + k]! + s * (p[3 * hi + k]! - p[3 * lo + k]!));
     made.set(key, id);
     return id;
@@ -400,7 +813,7 @@ export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, 
   return { mesh: { positions: Float32Array.from([...p, ...more]), indices: Uint32Array.from(tris), source: Int32Array.from(from) }, on: Uint8Array.from(on) };
 }
 
-function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array, which?: (corners: readonly number[]) => boolean): EvenSeam | null | 'no' {
+function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array, which?: (corners: readonly number[]) => boolean, given?: readonly GivenLine[]): EvenSeam | null | 'no' {
   const { positions: p, indices: x, source } = mesh, n = x.length / 3, points = p.length / 3, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const all = edgesOf(mesh, chosen, near), edges = which ? all.filter((e) => which(e.corners)) : all, stays = new Set<number>();
   if (!edges.length) return null;
@@ -422,7 +835,9 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     }
     return dot(unit(sides[0]), unit(middles[1])) + dot(unit(sides[1]), unit(middles[0])) > 0 && dot(unit(sides[0]), unit(sides[1])) < Math.cos((sizes.foldDeg * Math.PI) / 180) && Math.hypot(...sides[0]) > 0 && Math.hypot(...sides[1]) > 0;
   };
-  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes, corners.map(folds))), reach = sizes.mostMm + BAND_MM, stretches = new Stretches(lines, reach + sizes.mostMm);
+  // A line drawn by hand that the edge follows is the line; it may lie further from the edge than an even one, as far as the triangles are long.
+  const lines = edges.map(({ corners, closed }) => { const edge = corners.map(corner), own = evenLine(edge, closed, sizes, corners.map(folds)); return given?.length && sizes.givenMm ? ontoGiven(own, edge, given, sizes) : own; });
+  const reach = Math.max(sizes.mostMm, ...lines.map((l) => (l.given ? l.offMm : 0))) + BAND_MM;
   // The skin around the edge: what lies within reach of it over the surface.
   const band = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), todo: number[] = [];
   for (const { corners } of edges) for (const v of corners) if (at[v] !== 0) { at[v] = 0; todo.push(v); }
@@ -449,16 +864,39 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     const [a, b, c] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], q = cross(sub(corner(b), corner(a)), sub(corner(c), corner(a)));
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) normal[3 * v + k]! += q[k]!;
   }
+  // A curtain hangs from all of the lines, or only from where they lie on a given line.
+  const alongGiven = !sizes.curtainMm && sizes.givenCurtainMm && lines.some((l) => l.given) ? sizes.givenCurtainMm : 0;
+  const hangs = sizes.curtainMm ? facing(lines, p, normal, at, sizes.curtainMm, sizes.evenMm / 2, sizes.stepMm) : alongGiven ? facing(lines, p, normal, at, alongGiven, sizes.evenMm / 2, sizes.stepMm).map((ups, l) => ups.map((up, i) => (lines[l]!.given?.[i] ? up : null))) : null;
+  const stretches = new Stretches(lines, reach + sizes.mostMm, hangs);
   for (let t = 0; t < n; t++) if (band[t]) for (let k = 0; k < 3; k++) {
     const v = x[3 * t + k]!;
     if (f[v]! === f[v]!) continue;
     const d = at[v] === Infinity ? null : stretches.side(corner(v), unit([normal[3 * v]!, normal[3 * v + 1]!, normal[3 * v + 2]!]));
     if (d === null) f[v] = was[v]! * reach || (stays.size ? 0 : NaN);
+    else if (sizes.curtainMm || stretches.hung) f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && stretches.least > sure ? was[v]! * stretches.least : d;
     else f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && Math.abs(d) > sure ? was[v]! * Math.abs(d) : d;
   }
   // The ends of a line lie on the edge of a cut face, and stay there.
   edges.forEach(({ corners, closed }) => { if (!closed) f[corners[0]!] = f[corners.at(-1)!] = 0; });
-  const { mesh: out, on: now } = divided(mesh, f, (t) => chosen[t]!, (t) => band[t] === 1), from = out.source;
+  // Beside a line that bends, how far a point lies from it does not change evenly along a long side of a triangle: the crossing read off the
+  // two ends lay up to 0.17 mm beside a given line on triangles 5 mm long. There the place is looked for, between the ends, a few times over.
+  const crossing = lines.some((l) => l.given) ? (lo: number, hi: number, even: number): number => {
+    const a = corner(lo), b = corner(hi), up = (k: number): number => normal[3 * lo + k]! + normal[3 * hi + k]!, facing = unit([up(0), up(1), up(2)]);
+    let s = even, [s0, f0, s1, f1] = [0, f[lo]!, 1, f[hi]!];
+    for (let round = 0; round < CROSS_ROUNDS; round++) {
+      const d = stretches.side([a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), a[2] + s * (b[2] - a[2])], facing);
+      if (d === null) return even;
+      if (Math.abs(d) < ON_MM / 4) return s;
+      if (d * f0 > 0) [s0, f0] = [s, d];
+      else [s1, f1] = [s, d];
+      // Every other time the middle, so that it also comes near where one end stays far off.
+      s = round % 2 ? (s0 + s1) / 2 : s0 + ((s1 - s0) * f0) / (f0 - f1);
+    }
+    const d = stretches.side([a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), a[2] + s * (b[2] - a[2])], facing);
+    // Where the ends were only told their side, there may be no such place between them.
+    return d !== null && Math.abs(d) < CROSS_MM && s > 0 && s < 1 ? s : even;
+  } : undefined;
+  const { mesh: out, on: now } = divided(mesh, f, (t) => chosen[t]!, (t) => band[t] === 1, undefined, crossing), from = out.source;
   // In a tight fold, the side of a point on the wall across from the line can be read the wrong way round. What so became an island on the
   // other side, though it was not on it before, goes back.
   const beside = neighboursOf(out.indices, out.positions.length / 3), seen = new Uint8Array(now.length);

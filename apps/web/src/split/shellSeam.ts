@@ -13,10 +13,12 @@ type Edge = NonNullable<PlanItemData['edge']>;
 
 /** The seam a part of the plan has now; null when there is nothing to choose. */
 export const seamOf = (i: Item): ShellSeam | null => (i.edge && i.widest ? (i.shellSeam ?? 'groove') : null);
+/** A line through a groove with those to try after it when it cannot be cut. */
+export const withOthers = (e: Edge): Edge[] => [e, ...(e.others ?? []).map((loop, k, all) => ({ ...e, loop, others: all.slice(k + 1) }))];
 /** The lines its cut is tried along, in turn: the one chosen, and the groove when the cut cannot be made on the rim. */
 export function seamLines(i: Item): Edge[] {
   if (!i.edge) return [];
-  return seamOf(i) === 'rim' ? [{ ...i.edge, loop: i.widest!.loop, way: i.widest!.way, offMm: i.widest!.offMm }, i.edge] : [i.edge];
+  return seamOf(i) === 'rim' ? [{ ...i.edge, others: undefined, loop: i.widest!.loop, way: i.widest!.way, offMm: i.widest!.offMm }, i.edge] : [i.edge];
 }
 /** What comes off with the seam chosen, as it is coloured on the model. */
 export const seamObject = (i: Item): string => (seamOf(i) === 'rim' ? i.widest!.object : i.object);
