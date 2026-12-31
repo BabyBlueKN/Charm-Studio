@@ -49,6 +49,13 @@ const api = {
     open!.now = { positions: pose.bent(turn, pose.reach(turn, soft)), indices: pose.mesh.indices };
     open!.tree = null;
   },
+  /** How low the shape reaches that was made last, along a direction of the part. */
+  low([x, y, z]: Vec3): number {
+    const p = open!.now.positions;
+    let low = Infinity;
+    for (let i = 0; i < p.length; i += 3) low = Math.min(low, x * p[i]! + y * p[i + 1]! + z * p[i + 2]!);
+    return low;
+  },
   /** `what`: 1 goes along, -1 stays, 0 as it was found. */
   paint(places: readonly Vec3[], radiusMm: number, what: 1 | 0 | -1): Float32Array {
     const { pose, now } = open!, { near } = model!, tree = (open!.tree ??= new TriTree(now.positions, now.indices)), on = new Uint8Array(now.indices.length / 3), points = new Set<number>();

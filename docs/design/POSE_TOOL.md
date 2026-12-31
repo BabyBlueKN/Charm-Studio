@@ -34,6 +34,10 @@ All numbers are in `poseDefaults` (packages/defaults/src/pose.ts).
 
 While the pointer moves, only 33 turns and places of the middle line go to the graphics card, which bends the points itself (packages/render/src/posedPart.ts). When it lets go, a worker (apps/web/src/pose/pose.worker.ts) makes the exact shape from the same 33 steps and looks for places where the skin goes through itself. A newer drag drops the answer to an older one.
 
+A figure that stood on the plate stands on it again after a pose, and none reaches below it; that is part of the same step of Undo.
+
+When the model was split before, the panel says so. The split itself is safe: going to Split with another shape asks first, as after any change of the shape ([SHARED_3D_SPACE.md](SHARED_3D_SPACE.md)), and the one that was made is kept.
+
 `positions` of the part change and nothing else: triangles keep their numbers, so colors and painting stay. Text on the part is bent with it and is from then on part of the model. Parts with screw holes or extra shaping are refused with the reason: pose first, holes after. Parts of a cookie set are never posed.
 
 ## Limits of the first version

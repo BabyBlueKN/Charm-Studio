@@ -188,15 +188,19 @@ export function letGo(): void {
   const work = made.catch(() => undefined).then(async () => {
     if (mine !== job) return;
     const from = known.get((docStore.project.nodes[base.id] as MeshNode | undefined)?.positions ?? '')?.turn ?? [0, 0, 0];
+    const m = matrixOf(base.id), up: Vec3 = [m[2]!, m[6]!, m[10]!], before = await working().low(up);
     const out = turn.every((v) => v === 0) ? { positions: base.positions, turn, stopped: false } : await working().make(turn, soft, from);
     if (turn.every((v) => v === 0)) await working().shown(turn, soft);
-    const now = docStore.project.nodes[base.id];
+    const after = await working().low(up), now = docStore.project.nodes[base.id];
     if (mine !== job || now?.kind !== 'mesh' || !known.has(now.positions)) return;
     repaint = false;
     known.set(out.positions, { turn: out.turn, soft });
     if (now.positions !== out.positions) docStore.transact('Pose', (d) => {
       const n = d.nodes[base.id] as MeshNode;
       n.positions = out.positions;
+      // A figure that stood on the plate stands on it again, and none reaches below it.
+      const high = after + transformToMatrix(n.transform)[14]!;
+      if (high < 0 || Math.abs(before + transformToMatrix(n.transform)[14]!) < 0.1) n.transform.position[2] -= high;
       // The letters on it are part of the figure from now on: they were bent with it.
       if (out.positions === base.positions && base.texts) n.texts = base.texts; else delete n.texts;
     });

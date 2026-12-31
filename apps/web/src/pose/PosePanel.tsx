@@ -4,7 +4,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Undo2, 
 import { poseDefaults as D } from '@charm-studio/defaults';
 import { canFree, openFree } from '../split/free';
 import { useModel } from '../split/model';
-import { arrived } from '../state/sharedModel';
+import { useApp } from '../state/app';
+import { arrived, designOfModel } from '../state/sharedModel';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
@@ -32,6 +33,7 @@ async function freeFirst(): Promise<void> {
 export function PosePanel() {
   const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow();
   const usual = Math.round((100 * (D.sizes.soft.usual - D.sizes.soft.least)) / (D.sizes.soft.most - D.sizes.soft.least)), soft = s.soft === null ? usual : Math.round(100 * s.soft);
+  const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
   const says = s.finding ? 'Looking for what goes along…'
     : step === 'start' ? 'Click where the movement starts, such as the shoulder.'
     : step === 'end' ? 'Now click what should move, such as the hand.'
@@ -46,6 +48,7 @@ export function PosePanel() {
         {(['start', 'end', 'move'] as const).map((id, i) => <li key={id} aria-current={step === id ? 'step' : undefined} className={step === id ? 'on' : ''}>{i + 1}. {['Start', 'End', 'Drag'][i]}</li>)}
       </ol>
       <p className="pose-says" role="status" data-testid="pose-says"><Tap>{says}</Tap></p>
+      {split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
       {s.why && (
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
           <p>{WHY[s.why]}</p>

@@ -143,6 +143,32 @@ test('a head is turned about its own length, softly, and a part of it is told to
   await expect(id(page, 'pose-panel')).toHaveCount(0);
 });
 
+test('a bent leg leaves the figure on the plate, and one Undo takes both back', async ({ page }) => {
+  test.setTimeout(120_000);
+  await figure(page);
+  const stands = () => page.evaluate(() => { const n = Object.values((window.__charmStudio!.docStore as unknown as { project: { nodes: Record<string, { positions: string; transform: { position: number[] } }> } }).project.nodes)[0]!, b = [...(window.__charmStudio!.useApp as unknown as { getState: () => { project: unknown; resultsProject: unknown; results: Map<string, { bounds: { min: number[] } }> } }).getState().results.values()][0]!.bounds; return { low: Math.abs(b.min[2]!) < 0.05, z: n.transform.position[2]!, shape: n.positions.length + n.positions.slice(0, 4000) }; });
+  const before = await stands(), was = await shape(page);
+  // Seen from the side, both legs are behind each other; one is bent forwards, which lifts its foot, and then down past the other.
+  await page.evaluate(() => { const vp = window.__charmStudio!.viewport as unknown as { fit(b: unknown, d: number[]): void }; vp.fit({ min: [-45, -40, -10], max: [45, 40, 100] }, [0.5, -1, 0.1]); });
+  await page.waitForTimeout(700);
+  await id(page, 'tool-pose').click();
+  await twoClicks(page, [8, -5.4, 14], [8, -12, 4]);
+  await expect(id(page, 'pose-end')).toBeVisible();
+  const [x, y] = await middle(page, 'pose-end');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y + 12, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await shape(page)).positions !== was.positions).toBe(true);
+  await done(page);
+  await expect.poll(async () => (await reach(page)).length).toBe(3);
+  expect((await stands()).low).toBe(true);
+  await snap(page, '7b-leg');
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await shape(page)).positions === was.positions).toBe(true);
+  expect((await stands()).z).toBe(before.z);
+});
+
 test('an arm that has grown together with the skirt is said, and the tool that frees it opens', async ({ page }) => {
   test.setTimeout(120_000);
   await figure(page, true);
