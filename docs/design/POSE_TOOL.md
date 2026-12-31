@@ -20,11 +20,30 @@ When something cannot move, it says why in one sentence. An arm that has grown t
 
 The app looks for the narrowest ring round the limb near the first click that parts the second click from the rest of the figure. The ring is flat and is followed through the triangles, not through space, so a hand that lies beside a skirt never takes the skirt along: there is no way over the skin from one to the other that does not pass the ring. No such ring means that it has grown together (`grown`). The same goes for a limb that is part of a closed loop, such as an arm whose hand is joined to the other hand: a narrow ring round it parts nothing, and a much longer one that goes across both arms is not taken (`loop`). Pieces that are not joined to the skin, such as eyes, go with the skin nearest to them. Two clicks on separate pieces are `apart`, two clicks at the same place are `near`.
 
+**The shoulder and the hip.** From the ring by the click the app follows the limb towards the body. Where it widens into the body is its root. A click within about one and a half half-widths of the root, or on the body beside it, means the root: the whole arm turns at the shoulder, the whole leg at the hip. A click further down means the elbow or the knee and bends there, so both are possible. No colors are used for this. A click on the hand or the foot itself means the wrist or the ankle, not a cap of the fingers or the toes.
+
 ## How it bends
+
+There are two kinds of joint, and the app chooses.
+
+### Elbow, knee, a neck in long hair, a braid: like a tube
 
 Like a tube, not like a hinge. Between "stays" and "goes along" lies a stretch of the limb; every cross-section of it keeps its shape and turns by its share, and the middle line keeps its length. That is why a joint does not pinch and why the volume stays. The usual ways (blending two positions, or two turns about one point) make the elbow thin or bulge.
 
 - The stretch begins a little before the click and ends where the limb gets 1.3 times as wide, so a shoulder does not pull the chest along. It grows with the angle, so that the inside of the bend has room.
+
+### Shoulder and hip: about one place inside the body
+
+The whole limb turns about one place, the middle of its root, a little inside the body. The skin round it follows less and less: fully on the limb, not at all a little way into the body.
+
+- "A little way" is measured along the skin (fast marching over the triangles, Kimmel and Sethian 1998), not through the air. So a skirt, hair or a hand that hangs close by is not pulled along.
+- Every point turns by its own share about the same place and keeps its distance from it (one turn, no mixing of positions), so the shoulder does not get thin as with the usual mixing of two positions.
+- How far it may turn before the skin folds is known beforehand for each triangle, from how quickly the share changes there.
+- A limb that comes out of something, such as a leg from under a skirt, is told by the skin round its root: it is mostly a flat face square to the limb. What it comes out of stays as it is, and only the limb's own skin gives way. Short or curled limbs, such as a short leg or a curled tail, do the same.
+- Before the app settles for this kind of joint it tries it by 8° about its own length and to two sides, each both ways. When that touches at once and bending like a tube does not, as for a head with long hair that lies on the back, it bends like a tube, and as softly as it can, so that the hair gets no kinks.
+
+### Both
+
 - The turn stops before the skin on the inside would fold (`allowed`), and it is taken back to the last good place when the skin would go through itself or anything else of the figure (`free`).
 - A shape is always made from the figure as it was when the joint was chosen. Ten drags are as exact as one.
 
@@ -43,7 +62,10 @@ When the model was split before, the panel says so. The split itself is safe: go
 ## Limits of the first version
 
 - One joint at a time; a whole leg is a hip and then a knee.
-- A bend needs length: it begins where the arm leaves the body and takes more of the arm the further it is lifted. On a short, thick arm its middle comes to lie in the upper arm, near the elbow, and the shoulder itself does not turn.
+- A shoulder lifted by 90° keeps a small dip on top, where the skin is pushed together. A real shoulder blade would move along; here it does not.
+- A limb stops where it touches something, such as the head or a shell, and the panel says so. It is not pushed aside.
+- A click in the middle of a face means a place in the head, not the neck: click the neck, or low on the head.
+- Finding the joint takes longer on a very detailed model, because it is tried first (see the test results).
 - Arms whose hands are joined to each other do not move.
 - Cloth does not swing: a sleeve goes along with the arm as far as it is joined to it.
 - Nothing is said about how the new pose prints. That is for Print, as with any other model.
@@ -51,4 +73,4 @@ When the model was split before, the panel says so. The split itself is safe: go
 
 ## Where the ideas are from
 
-The rod with cross-sections that stay as they are is long known (Euler, Bernoulli). The way it is used, by two clicks, follows what the owner showed. Nothing was copied from any other program.
+The rod with cross-sections that stay as they are is long known (Euler, Bernoulli). Distances along the skin are measured as Kimmel and Sethian described (Computing geodesic paths on manifolds, 1998). The way it is used, by two clicks, follows what the owner showed. Nothing was copied from any other program.

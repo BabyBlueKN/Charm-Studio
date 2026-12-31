@@ -26,11 +26,11 @@ export interface PoseSizes {
   loop: { narrower: number; along: number; /** A ring that leans more than this cosine and is so much longer than a circle of its size is none. */ across: number; ragged: number };
   /**
    * A shoulder or a hip, in halves of the width of the limb: how much skin of the body follows as it comes and at most, how much of the limb itself
-   * is soft, how far inside the body it turns about, how long the limb must at least be (a neck is none), and how near to the root a click means
+   * is soft as it comes and at most, and how much of what a wide turn needs more it takes, how far inside the body it turns about, how long the limb must at least be (a neck is none), and how near to the root a click means
    * the root. `steady`: a limb is about as wide for so long before its root. A limb comes out of something, such as a skirt, when the skin round its root faces along the limb by more than `flat`.
    * `alone`: how much of its own skin such a limb takes at most. `tryDeg`: so far it is tried in each direction, to see whether it touches at once.
    */
-  root: { body: number; most: number; limb: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number };
+  root: { body: number; most: number; limb: number; limbMost: number; limbGrows: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -137,8 +137,11 @@ export class PoseJoint {
   }
   facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, ball, gives, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], ball, gives, bodyMm, folds: [...folds] }; }
 
-  /** What the graphics card and `bent` go by. A bend like a tube grows away from the body, a shoulder into it. */
-  table(turn: Vec3, softMm: number): PoseTable { return this.bodyMm ? poseTable(this.middleWay, turn, this.mostMm, this.mostMm - softMm) : poseTable(this.middleWay, turn, softMm); }
+  /** What the graphics card and `bent` go by. A bend like a tube grows away from the body. A shoulder starts with little of the limb, as a long soft piece leaves a notch above a lifted arm, and grows both ways. */
+  table(turn: Vec3, softMm: number): PoseTable {
+    const { body, limb, limbGrows } = this.sizes.root, h = this.halfMm, to = this.bodyMm ? Math.max(softMm, Math.min(this.mostMm, this.bodyMm + limb * h + limbGrows * Math.max(0, softMm - (body + limb) * h))) : softMm;
+    return poseTable(this.middleWay, turn, to, to - softMm);
+  }
   /** How far the joint reaches for a softness of 0 to 1. A wide turn takes more by itself, so that the inside is not folded. */
   reach(turn: Vec3, soft: number | null): number {
     const [low, high] = this.range(), own = low + (high - low) * (soft ?? this.usualSoft());
@@ -279,12 +282,12 @@ export class Pose extends PoseJoint {
    * limb alone, along the skin and so also round a bend, as far as the limb does not get wide. Gives how long that is, mm.
    */
   private asBall(ring: Ring, moves: Uint8Array, onBody: boolean): number {
-    const { positions: p, indices: x } = this.mesh, { most, limb, inside, alone } = this.sizes.root, bodyMm = onBody ? Math.min(most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
+    const { positions: p, indices: x } = this.mesh, { most, limbMost, inside, alone } = this.sizes.root, bodyMm = onBody ? Math.min(most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
     const far = (v: number): number => dot(sub([p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], ring.centre), ring.along);
     for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
     for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(far(v))); }
     const mm = alongSkin(this.mesh, this.near, ring.triangles, first, Math.max(bodyMm, alone * ring.halfMm)), goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
-    let own = limb * ring.halfMm;
+    let own = limbMost * ring.halfMm;
     if (!onBody) {
       // The outline of the limb at each distance: where it gets much longer the limb has got wide.
       const steps = 24, long_ = new Array<number>(steps).fill(0), step = (alone * ring.halfMm) / steps;

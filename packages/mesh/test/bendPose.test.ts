@@ -216,4 +216,9 @@ describe('a shoulder and a hip', () => {
     for (const z of [34, 36]) expect(between(figure, [29, 0, z], [25, 0, 29.3]).centre[2]).toBeGreaterThan(37);
     for (const y of [-2, -5]) expect(between(trousers, [6.6, y, 7.5], [6.6, -13, 3]).centre[1]).toBeGreaterThan(-7);
   });
+  it('only a short piece of a lifted arm is soft, and more of it when the turn is wide', () => {
+    const pose = take('shoulder', 'hand'), soft = (deg: number): number => { const { turn, held } = pose.allowed([0, -deg * DEG, 0]); expect(held).toBe(false); return (pose.table(turn, pose.reach(turn, null)).softMm - pose.bodyMm) / pose.halfMm; };
+    expect(soft(30)).toBeLessThan(0.9);
+    expect(soft(90)).toBeGreaterThan(1.1);
+  });
 });
