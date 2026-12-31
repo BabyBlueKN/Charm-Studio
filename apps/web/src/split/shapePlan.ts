@@ -34,10 +34,13 @@ export interface ShapePlanSizes {
   speckMm2: number;
   /** A small thing with this much of its skin right behind something else, within so many mm, is not seen: it stays on what it lies on. */
   hidden: { farMm: number; share: number };
-  /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
-   * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
   /** Hair on both sides of a band is two parts where the line between them is up to this share of what each has along the band (`bandBetween`). */
   bandBetween: { share: number; /** At least so much of the edge of the band lies on hair: a collar under a braid is none. */ onHair: number };
+  /** A small piece is a stain between two others where no color has this share of it, `most`, and all of them together lie up to `off` (0 to 255) beside the
+   * line between the colors of the two, at least `between` of the way from each (`stainOf`). */
+  stain: { most: number; off: number; between: number };
+  /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
+   * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
   skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number; /** Two pieces of skin hang together by a thread where the square of the line between them is up to this share of the smaller one (`byThread`). */ thread: number };
   /** When the list says that a part takes the underside along (`undersideWith`). */
   under: UndersideSizes;
@@ -264,6 +267,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     if (q.name === 'Mouth' && mm2 < many.leastMm2 && i !== openMouth?.id) q.worth = 0.02;
     if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
   });
+  // The end of a band where its color runs into that of the hair is no part of its own.
+  pieces.forEach((q, i) => { const to = q.small && !q.name && !split.cuts[i - base.length] && !gems.has(i) ? stainOf(pieces, i, colours, sizes.stain) : -1; if (to >= 0) { q.from = to; q.worth = Math.min(q.worth, 0.02); } });
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);
   pieces.forEach((q, i) => { if (q.small && q.mm2 && q.worth > 0.02 && !q.name && hidden(mesh, tree, split.of, i, sizes.hidden.farMm * mm) > sizes.hidden.share) { q.worth = 0.02; q.unseen = true; } });
@@ -299,6 +304,22 @@ export function byThread(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside' | 
     const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
     return skin >= 0 && o && q.from !== face && i !== face && line > 0 && least >= leastMm2 && most(q) === skin && most(o) === skin && line * line <= thread * least ? [i] : [];
   });
+}
+
+/**
+ * The piece that a small one is a part of, when it is only where the colors of two larger ones run into each other: the smaller of the two, -1 for
+ * none. It has no color of its own: none covers much of it, and all of them mixed lie between the two.
+ */
+export function stainOf(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside'>[], i: number, colours: readonly (readonly [number, number, number])[], { most, off, between }: ShapePlanSizes['stain']): number {
+  const mixed = (q: Pick<Piece, 'by'>): Vec3 => { const sum: Vec3 = [0, 0, 0]; let all = 0; for (const [k, mm2] of q.by) { const rgb = colours[k]; if (rgb) { all += mm2; for (const e of [0, 1, 2] as const) sum[e] += mm2 * rgb[e]; } } return sum.map((v) => v / (all || 1)) as Vec3; };
+  const q = pieces[i]!, own = mixed(q), sides = [...q.beside.keys()].filter((k) => pieces[k]!.mm2 > q.mm2).sort((a, b) => pieces[a]!.mm2 - pieces[b]!.mm2);
+  if (!q.mm2 || Math.max(...q.by.values()) >= most * q.mm2) return -1;
+  for (const a of sides) for (const b of sides) {
+    if (pieces[b]!.mm2 <= pieces[a]!.mm2) continue;
+    const from = mixed(pieces[a]!), way = mixed(pieces[b]!).map((v, e) => v - from[e]!), long = way.reduce((s, v) => s + v * v, 0), at = way.reduce((s, v, e) => s + v * (own[e]! - from[e]!), 0) / (long || 1);
+    if (Math.sqrt(long) > 2 * off && at >= between && at <= 1 - between && Math.hypot(...way.map((v, e) => own[e]! - from[e]! - at * v)) <= off) return a;
+  }
+  return -1;
 }
 
 /**
