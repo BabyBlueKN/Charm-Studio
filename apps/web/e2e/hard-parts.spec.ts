@@ -75,4 +75,15 @@ test('a part that hooks into its neighbors is marked, left on with one press or 
   await page.keyboard.press('ArrowRight');
   await expect(id(page, 'plan-number')).toHaveText(String(number));
   await expect.poll(() => rows(page)).toEqual(first);
+
+  // Readable in the dark theme and in a narrow window too, and nothing sticks out to the side.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.setViewportSize({ width: 768, height: 900 });
+  const note = id(page, 'plan-hard');
+  await note.scrollIntoViewIfNeeded();
+  await expect(id(page, 'plan-leave-on')).toBeInViewport();
+  expect(await note.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await shot(page, 'dark-narrow');
+  expect((await new AxeBuilder({ page }).include('.plan-hard-note').include('[data-testid="plan-list"]').analyze()).violations).toEqual([]);
 });

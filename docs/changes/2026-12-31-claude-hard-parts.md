@@ -12,6 +12,6 @@
 
 ### 2026-12-31 Parts that may come out rough
 
-`packages/mesh/test/hardParts.test.ts` (4): a clasp round a column is told from an end and a slice that come off; the same for a larger print. `apps/web/src/split/hardParts.test.ts` (8): the button is one step, the slider goes down and back over the same parts, a drag is one step, what a person changed stays. `e2e/hard-parts.spec.ts` (1, with axe) on a doll made for the test.
+`packages/mesh/test/hardParts.test.ts` (4): a clasp round a column is told from an end and a slice that come off; the same for a larger print. `apps/web/src/split/hardParts.test.ts` (8): the button is one step, the slider goes down and back over the same parts, a drag is one step, what a person changed stays. `e2e/hard-parts.spec.ts` (1, with axe, light at 1280 px and dark at 768 px) on a doll made for the test, with a sash that hooks.
 
 Ten signs were tried on 80 parts of six private figures that had been cut whole, and one was kept (`docs/research/HARD_PARTS.md`). The limit was chosen on the same figures. Looking a plan over takes about 2 s once and 0.3 s for each change, in the background. No print was made for this change.
