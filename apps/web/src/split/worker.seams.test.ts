@@ -141,7 +141,10 @@ it('a part of a plan that would leave a bare place is not cut off: it waits, the
   // The post is 60 mm tall: what may be missing goes with the square of that.
   const most = splitterDefaults.plannedCut.bareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
   expect(await cut(0.9 * most, false, true)).toEqual(['0.1', '0.2']);
-  await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
+  // While it can still wait it has to come off better than that.
+  const { whileWaiting } = splitterDefaults.plannedCut;
+  expect(await cut(0.9 * whileWaiting * most, true, true)).toEqual(['0.1', '0.2']);
+  await expect(cut(1.1 * whileWaiting * most, true, true)).rejects.toThrow(HELD);
   for (const mayWait of [false, 'last'] as const) await expect(cut(1.1 * most, mayWait, true)).rejects.toThrow(BARE);
   // Off a small part, as a cuff off a sleeve, no less may be missing: the figure is as tall as it was.
   expect(await cut(0.9 * most, false, true, 0, true)).toHaveLength(2);
