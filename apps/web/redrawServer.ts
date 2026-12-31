@@ -171,7 +171,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       // Untrusted text only. The page filters it before any image is created.
       job.done = { svg: result.result };
     } catch {
-      job.error = job.cancelled ? 'Cancelled.' : 'Claude could not draw this. Check your sign-in or try a smaller photo.';
+      job.error = job.cancelled ? 'Canceled.' : 'Claude could not draw this. Check your sign-in or try a smaller photo.';
     } finally {
       job.child = null;
       job.finished = Date.now();
@@ -207,7 +207,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       if (!done.length) throw new Say(job.failed[0] ?? 'The redraw failed.');
       job.done = { items: done, failed: job.failed };
     } catch (e) {
-      job.error = e instanceof Stop || job.cancelled ? 'Cancelled.' : wordsOf(e);
+      job.error = e instanceof Stop || job.cancelled ? 'Canceled.' : wordsOf(e);
     } finally {
       job.finished = Date.now();
       if (active === job) active = null;

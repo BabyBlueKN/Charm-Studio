@@ -15,7 +15,7 @@ export function readySizes(shells?: NearShells): ReadySizes {
 /** The buttons, each with the jobs it does. */
 export const READY_BUTTONS = [
   { id: 'smooth', title: 'Smooth and repair', jobs: ['repair', 'through', 'smooth'] },
-  { id: 'colours', title: 'Fix colours', jobs: ['picture', 'colours'] },
+  { id: 'colours', title: 'Fix colors', jobs: ['picture', 'colours'] },
   { id: 'loose', title: 'Remove loose bits', jobs: ['loose'] },
   { id: 'simplify', title: 'Simplify', jobs: ['simplify'] },
 ] as const satisfies readonly { id: string; title: string; jobs: readonly ReadyJob[] }[];
@@ -66,12 +66,12 @@ export function doneLines({ repair, through, loose, smooth, coarse, colours, sim
   }
   if (coarse) out.push(`Flat faces left flat: rounded, they would move by up to ${coarse.movedMm.toFixed(1)} mm. Enhance can still do it`);
   if (colours) {
-    if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
-    if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
-    if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
+    if (colours.lines) out.push(`${count(colours.lines, 'color line')} made even`);
+    if (colours.grooves) out.push(`Colors brought into the groove beside them in ${count(colours.grooves, 'place')}`);
+    if (colours.specks) out.push(`${count(colours.specks, 'speck')} of color cleaned away`);
     if (colours.shadows) out.push(`${count(colours.shadows.length, 'shadow')} in folds cleaned away`);
-    if (!colours.lines && !colours.specks && !colours.grooves && !colours.shadows) out.push('Blended colours cleaned');
-    if (colours.unlaid) out.push('Colour lines left as they were: moving them would have folded the surface');
+    if (!colours.lines && !colours.specks && !colours.grooves && !colours.shadows) out.push('Blended colors cleaned');
+    if (colours.unlaid) out.push('Color lines left as they were: moving them would have folded the surface');
   }
   if (simplify) {
     const less = percent(from ?? simplify.before, simplify.after);
@@ -80,7 +80,7 @@ export function doneLines({ repair, through, loose, smooth, coarse, colours, sim
   }
   return out;
 }
-const NAMES: Record<ReadyJob, string> = { repair: 'repairs', through: 'places where the surface goes through itself', loose: 'loose bits', smooth: 'smoothing', picture: 'colours', colours: 'colours', simplify: 'simplifying' };
+const NAMES: Record<ReadyJob, string> = { repair: 'repairs', through: 'places where the surface goes through itself', loose: 'loose bits', smooth: 'smoothing', picture: 'colors', colours: 'colors', simplify: 'simplifying' };
 const listed = (l: string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** What was done to the model in all, what it did not need, and what was left as it was. */
 export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: string | null; left: string | null } | null {
@@ -121,11 +121,11 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
 /** Why it is worth doing first, in one sentence for Split it for me; null when there is nothing that would spoil a split. */
 export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string | null {
   if (!look) return null;
-  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') || (!look.sound && todo.includes('through')) ? ['faults to repair'] : todo.includes('through') ? ['places where it goes through itself'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven colour lines'] : [])];
+  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') || (!look.sound && todo.includes('through')) ? ['faults to repair'] : todo.includes('through') ? ['places where it goes through itself'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven color lines'] : [])];
   if (!what.length) return null;
   return `This model has ${listed(what)}. ${look.sound ? 'It splits better when it is made ready first.' : 'It has to be made ready before it can be split.'}`;
 }
-const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', picture: 'Making the colour lines even…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
+const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', picture: 'Making the color lines even…', colours: 'Making the color lines even…', simplify: 'Simplifying…' };
 const THROUGH: Record<ThroughStage, string> = { looking: 'finding the places', cutting: 'cutting along the line', checking: 'checking the result' };
 export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage): string => (job === 'through' && stage ? `Repairing where the surface goes through itself: ${THROUGH[stage as ThroughStage]}…` : stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage as LightenStage]}…` : STAGES[job]);
 

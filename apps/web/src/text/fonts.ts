@@ -31,7 +31,7 @@ const BUNDLED: (FontEntry & { url: string })[] = [
   { id: 'itim', name: 'Itim', source: 'bundled', license: 'SIL Open Font License 1.1 · Cadson Demak', url: `${base}fonts/itim/Itim-Regular.ttf` },
   { id: 'patrick-hand', name: 'Patrick Hand', source: 'bundled', license: 'SIL Open Font License 1.1 · Patrick Wagesreiter', url: `${base}fonts/patrick-hand/PatrickHand-Regular.ttf` },
   { id: 'pacifico', name: 'Pacifico', source: 'bundled', license: 'SIL Open Font License 1.1 · The Pacifico Project Authors', url: `${base}fonts/pacifico/Pacifico-Regular.ttf` },
-  { id: 'dejavu-sans', name: 'DejaVu Sans', source: 'bundled', license: 'Bitstream Vera / DejaVu licence (free to redistribute)', url: `${base}fonts/dejavu-sans/DejaVuSans.ttf` },
+  { id: 'dejavu-sans', name: 'DejaVu Sans', source: 'bundled', license: 'Bitstream Vera / DejaVu license (free to redistribute)', url: `${base}fonts/dejavu-sans/DejaVuSans.ttf` },
 ];
 if (!BUNDLED.some((f) => f.id === textDefaults.defaultFontId)) throw new Error('The default font is not bundled');
 
@@ -76,7 +76,7 @@ export class FontService {
   async list(): Promise<FontEntry[]> {
     let user: FontEntry[] = [];
     try {
-      user = (await this.library.list()).map((f) => ({ id: f.id, name: f.style && f.style !== 'Regular' ? `${f.family} ${f.style}` : f.family, source: 'user' as const, license: f.license || 'No licence text in the file', fileName: f.fileName }));
+      user = (await this.library.list()).map((f) => ({ id: f.id, name: f.style && f.style !== 'Regular' ? `${f.family} ${f.style}` : f.family, source: 'user' as const, license: f.license || 'No license text in the file', fileName: f.fileName }));
     } catch {
       /* storage unavailable: bundled fonts still work */
     }
@@ -153,7 +153,7 @@ export class FontService {
     const { family, style, license } = report.info;
     await this.library.put({ id, family: family || file.name, style: style || '', fileName: file.name, license: license ?? '', bytes, addedAt: new Date().toISOString() });
     const name = style && style !== 'Regular' ? `${family} ${style}` : family || file.name;
-    return { entry: { id, name, source: 'user', license: license || 'No licence text in the file', fileName: file.name }, report };
+    return { entry: { id, name, source: 'user', license: license || 'No license text in the file', fileName: file.name }, report };
   }
 
   async remove(id: string): Promise<void> {

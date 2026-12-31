@@ -4,7 +4,7 @@ import { boundaryGrid, crossingPoints, draftProfile, draftRegion } from '../src/
 import type { Region } from '../src/types';
 
 describe('crossingPoints', () => {
-  it('finds crossings and touches, ignores neighbouring segments and separate collinear segments', () => {
+  it('finds crossings and touches, ignores neighboring segments and separate collinear segments', () => {
     // A bow tie: segments 0 (0,0)-(2,2) and 2 (2,0)-(0,2) cross.
     const bow: [number, number][] = [[0, 0], [2, 2], [2, 0], [0, 2]];
     expect([...crossingPoints([bow])].sort()).toEqual(['0:0', '0:1', '0:2', '0:3']);

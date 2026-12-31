@@ -355,8 +355,8 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     if (!mayTouch(contact, used.map(kind))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
     if (touching) used.push(touch);
   }
-  if (used.some((f) => !filaments[f - 1])) return fail('A part has a colour without a filament.');
-  if (used.length > MOST_PAINTED) return fail(`Bambu Studio takes at most ${MOST_PAINTED} colours. Choose fewer colours.`);
+  if (used.some((f) => !filaments[f - 1])) return fail('A part has a color without a filament.');
+  if (used.length > MOST_PAINTED) return fail(`Bambu Studio takes at most ${MOST_PAINTED} colors. Choose fewer colors.`);
   const numberOf = (f: number): number => used.indexOf(f) + 1, slots = used.map((f, i) => ({ ...filaments[f - 1]!, id: `colour-${i + 1}` }));
 
   const setup = { ...makeSetup(model, way.nozzleMm ?? splitterDefaults.project.nozzleMm), ...(way.bedType && { bedType: way.bedType }) }, { width, depth } = modelingDefaults.buildPlate, geometry = plateGeometry(model, { width, depth, height: width }, printingDefaults.plateGapRatio);

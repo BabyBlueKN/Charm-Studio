@@ -94,7 +94,7 @@ describe('check before printing: walls too thin for the nozzle', () => {
       expect(find([box(20, 15, 0.06)], [], flake)).toHaveLength(1);
     });
   });
-  it('does say so of an edge as flat as paper, which would be missing for many millimetres', () => {
+  it('does say so of an edge as flat as paper, which would be missing for many millimeters', () => {
     expect(find([wedge(3)]).map((f) => f.kind)).toEqual(['thin']);
   });
   it('says from where a thin wall is seen, although it faces two ways: not through the part, nor through another one', () => {
@@ -323,7 +323,7 @@ describe('check before printing: what the splitter makes itself', () => {
     expect(cut.parts).toHaveLength(2);
     expect(find(cut.parts.map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] })))).toEqual([]);
   });
-  it('has nothing to say of a thin patch of colour with slanted edges, set into the surface', () => {
+  it('has nothing to say of a thin patch of color with slanted edges, set into the surface', () => {
     // 1.2 mm thick, its edges at 45 degrees; the room for it 0.15 mm wider and 0.4 mm deeper.
     const patch = (by: number, deep: number): Manifold => engine.CrossSection.square([16 - 2 * deep + 2 * by, 10 - 2 * deep + 2 * by], true).extrude(deep, 0, 0, [(16 + 2 * by) / (16 - 2 * deep + 2 * by), (10 + 2 * by) / (10 - 2 * deep + 2 * by)]).translate([0, 0, -deep]);
     const body = block([-20, -20, -20], [20, 20, 0]).subtract(patch(0.15, 1.6));

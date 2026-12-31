@@ -228,7 +228,7 @@ function nameHands(names: string[], facts: readonly Placed[], parts: readonly Pi
 /** A colour in one plain word, for a thing nobody can name more surely. */
 export function colourWord([r, g, b]: readonly [number, number, number]): string {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), light = (hi + lo) / 510, strong = hi - lo;
-  if (strong < 28 || strong < 0.14 * hi) return light > 0.75 ? 'White' : light < 0.2 ? 'Black' : 'Grey';
+  if (strong < 28 || strong < 0.14 * hi) return light > 0.75 ? 'White' : light < 0.2 ? 'Black' : 'Gray';
   const hue = (60 * (hi === r ? ((g - b) / strong + 6) % 6 : hi === g ? (b - r) / strong + 2 : (r - g) / strong + 4)) % 360;
   if (light < 0.13) return 'Black';
   if (hue < 14 || hue >= 345) return light > 0.68 ? 'Pink' : 'Red';

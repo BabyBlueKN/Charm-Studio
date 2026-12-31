@@ -34,7 +34,7 @@ async function doll(): Promise<Buffer> {
   return Buffer.from([...v, ...f].join('\n'));
 }
 
-test('every colour its own part: what stays is listed with its reason, and can be taken off anyway', async ({ page }) => {
+test('every color its own part: what stays is listed with its reason, and can be taken off anyway', async ({ page }) => {
   await page.goto('/');
   await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });

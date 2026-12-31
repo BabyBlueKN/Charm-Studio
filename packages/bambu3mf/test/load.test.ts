@@ -75,7 +75,7 @@ describe('the roll outside', () => {
     // Black on the main nozzle would change with red there, white alone on the other never flushes.
     expect(r.outside).toEqual([1, 1]);
   });
-  it('is left empty for one colour, and a printer with one nozzle has none', () => {
+  it('is left empty for one color, and a printer with one nozzle has none', () => {
     const one = make('N6', [{ ...steps('White', [1, 1]) }]), a1 = make('N2S', [steps('Two', [3, 3])]);
     if (!one.ok || !a1.ok) throw new Error('not made');
     expect([one.outside, plates(one.bytes)[0]]).toEqual([[null], { mode: 'Manual', maps: '1' }]);

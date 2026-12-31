@@ -100,7 +100,7 @@ describe('Make lighter', () => {
     expect(lighten(engine, m, null, { ...sizes, again: { ...again, frozen: '' } })).toMatchObject({ mesh: null, reason: 'other' });
   });
 
-  it('keeps a speck smaller than the tolerance with its colour, and makes the rest lighter all the same', () => {
+  it('keeps a speck smaller than the tolerance with its color, and makes the rest lighter all the same', () => {
     const plain = connect(sphere(30, 160)), m = hairy(plain, [20000], 0.005), size = (t: number): number => triangleArea(m.positions, m.indices, t);
     const speck = [...m.source.keys()].reduce((a, b) => (size(b) < size(a) ? b : a)), p = paint(m, (_, t) => (t === speck ? RED : t === speck - 6 || t === speck - 5 ? BLUE : WHITE)), r = lighten(engine, m, p, sizes), l = r.mesh!;
     // On the border of two other colours, so that its own border is not missed: only its area tells.
@@ -112,7 +112,7 @@ describe('Make lighter', () => {
     expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
   });
 
-  it('keeps a narrow stripe and a speck of a colour that is elsewhere too', () => {
+  it('keeps a narrow stripe and a speck of a color that is elsewhere too', () => {
     // Between two other colours: without it there is still an edge of colours at the same place, and most of the red is still there.
     const m = stripe(0.009), at = (t: number): RGB => middle(m, t), z = (t: number): number => at(t)[2];
     const p = paint(m, (_, t) => (z(t) > 15 || Math.abs(z(t)) < 0.0091 ? RED : z(t) > 0 ? WHITE : BLUE)), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
@@ -201,7 +201,7 @@ describe('Make lighter', () => {
     expect(lighten(engine, m, p, { ...sizes, mostLeft: 0.4, again: { toleranceMm: k.toleranceMm, frozen: k.frozen, print: k.print, movedMm: k.movedMm } }).mesh).toEqual(k.mesh);
   });
 
-  it('says at once that there is nothing to gain when nearly every triangle has several colours', () => {
+  it('says at once that there is nothing to gain when nearly every triangle has several colors', () => {
     const m = fineBox(20, 10), r = lighten(engine, m, { ...paint(m, () => WHITE), keep: new Uint8Array(m.source.length).fill(1) }, sizes);
     expect(r).toMatchObject({ mesh: null, reason: 'nothing', tries: [], own: { painted: m.source.length, near: 0 } });
   });
@@ -214,7 +214,7 @@ describe('Make lighter', () => {
     for (const x of [0, 20]) for (const y of [0, 20]) for (const z of [0, 20]) expect([...Array(l.positions.length / 3).keys()].some((i) => l.positions[3 * i] === x && l.positions[3 * i + 1] === y && l.positions[3 * i + 2] === z)).toBe(true);
   });
 
-  it('keeps the border between two colours where it is, and both colours', () => {
+  it('keeps the border between two colors where it is, and both colors', () => {
     const m = connect(sphere(30, 160)), wave = ([x, y, z]: RGB): RGB => (z > 6 * Math.sin(4 * Math.atan2(y, x)) ? RED : BLUE), p = paint(m, wave), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
     expect(r.after).toBeLessThan(0.7 * r.before);
     for (const c of [RED, BLUE]) expect(Math.abs(areaOf(l, rgb, c) / areaOf(m, p.rgb, c) - 1)).toBeLessThan(0.005);
@@ -226,7 +226,7 @@ describe('Make lighter', () => {
     expect(r.movedMm).toBeLessThanOrEqual(0.02);
   });
 
-  it('leaves a triangle with several colours painted on it as it is', () => {
+  it('leaves a triangle with several colors painted on it as it is', () => {
     const m = fineBox(20, 10), keep = new Uint8Array(m.source.length), chosen = [3, 50, 51, 200];
     for (const t of chosen) keep[t] = 1;
     const r = lighten(engine, m, { ...paint(m, () => WHITE), keep }, sizes), l = r.mesh!;
@@ -241,7 +241,7 @@ describe('Make lighter', () => {
   });
 
   // CX-35b, review 2: a speck could come back as a large patch.
-  it('keeps a speck a speck: it neither goes nor becomes the colour of the surface around it', () => {
+  it('keeps a speck a speck: it neither goes nor becomes the color of the surface around it', () => {
     const m = fineBox(40, 40), speck = 1234, near = [2, 3], p = paint(m, (_, t) => (t === speck ? RED : near.includes(t) ? [225, 240, 215] : WHITE)), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
     expect(r.after).toBeLessThan(0.1 * r.before);
     expect(areaOf(l, rgb, RED)).toBeCloseTo(triangleArea(m.positions, m.indices, speck), 5);
@@ -251,7 +251,7 @@ describe('Make lighter', () => {
   });
 
   // CX-35b, review 2: simplified bodies could overlap when put back together.
-  it('keeps shells that touch from reaching into each other, and parts cut by colour afterwards fit', () => {
+  it('keeps shells that touch from reaching into each other, and parts cut by color afterwards fit', () => {
     // A ball in a socket: the inside of the outer shell is the ball's own surface, turned over.
     const n = 120, inner = sphere(15, n), outer = sphere(20, n), wall: TriMesh = { positions: inner.positions, indices: inner.indices.map((_, i, x) => x[i - (i % 3) + [0, 2, 1][i % 3]!]!) };
     const m = connect(join(inner, outer, wall));

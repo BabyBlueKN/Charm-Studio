@@ -70,7 +70,7 @@ describe('a claw with a flat underside', () => {
     expect(standing(was, PLA).verdict).not.toBe('stands');
   });
 
-  it('keeps its edge on the edge of its colour, and takes its own skin only', () => {
+  it('keeps its edge on the edge of its color, and takes its own skin only', () => {
     for (const { claw, stand, from, on, cut } of off) {
       const segments = (m: TriMesh, inside: (t: number) => boolean, above: number): [Vec3, Vec3][] => {
         const beside = neighboursOf(m.indices, m.positions.length / 3), at = (i: number): Vec3 => [m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!], out: [Vec3, Vec3][] = [];

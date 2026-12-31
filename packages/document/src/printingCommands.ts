@@ -142,7 +142,7 @@ export const printingCommands = {
     const of = (id: NodeId) => { const f = p.nodes[id]?.filamentId; return f && slots.some((x) => x.id === f) ? f : first; };
     const part = p.nodes[ids[0]!];
     const ink = part?.kind === 'mesh' && colour !== undefined ? part.paint?.colours[colour] : undefined;
-    if (colour !== undefined && (!ink || ids.length !== 1)) throw Error('Choose a colour on one part.');
+    if (colour !== undefined && (!ink || ids.length !== 1)) throw Error('Choose a color on one part.');
     const before = new Set(ink ? [ink.filamentId] : ids.map(of));
     const used = new Set(Object.values(p.nodes).filter((n) => !chosen.has(n.id) && (n.parentId === null || n.filamentId)).map((n) => of(n.id)));
     for (const n of Object.values(p.nodes)) if (n.kind === 'mesh') {

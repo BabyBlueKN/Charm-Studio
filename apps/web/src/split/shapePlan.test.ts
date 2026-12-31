@@ -25,7 +25,7 @@ beforeAll(async () => {
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
 
-it('a small open mouth is a part with all its colour, and nothing else of the plan changes; a closed smile stays on the face', async () => {
+it('a small open mouth is a part with all its color, and nothing else of the plan changes; a closed smile stays on the face', async () => {
   const engine = await loadEngine(), { smallMouth } = D.shapeParts, at = (doll: Doll, sizes: ShapePlanSizes = D.shapeParts) => { const { figure } = planOf(doll, sizes), id = figure.pieces.findIndex((q) => q.name === 'Mouth'), roots = rootsAt(figure, figure.natural); return { figure, id, apart: id >= 0 && figure.pieces[id]!.mm2 > 0 && roots[id] === id }; };
   const doll = makeDoll(engine, 'tall', { edgeMm: 0.9 }), open = at(doll), before = at(doll, { ...D.shapeParts, smallMouth: { ...smallMouth, openMm: 99 } });
   expect(open.apart).toBe(true);
@@ -57,7 +57,7 @@ it('neck and shoulders stay on the face, with no seam under the chin, and are a 
   expect(stays(0.5)).toBe(false);
 }, 120_000);
 
-it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colours meet; a crumb and a patch of its own stay', async () => {
+it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colors meet; a crumb and a patch of its own stay', async () => {
   // A rod along x: arm (skin) up to 20, the sleeve from there on, whose first 3 mm are skin too.
   const { Manifold: Solid } = await loadEngine(), q = Solid.cylinder(50, 5, 5, 48).rotate([0, 90, 0]).refineToLength(0.8).getMesh(), mesh = { positions: Float32Array.from(q.vertProperties), indices: q.triVerts }, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), n = near.length / 3;
   const at = (t: number): number => [0, 1, 2].reduce((s, k) => s + mesh.positions[3 * mesh.indices[3 * t + k]!]! / 3, 0), run = (paint: (x: number) => number): Int32Array => { const of = Int32Array.from({ length: n }, (_, t) => (at(t) < 20 ? 1 : 2)); skinHome(mesh, near, of, Uint8Array.from({ length: n }, (_, t) => paint(at(t))), 7, [3, 7, 4], [], D.shapeParts.skin, 1); return of; };
@@ -86,7 +86,7 @@ describe.each(['round', 'tall'] as const)('the %s doll', (look) => {
     expect(new Set(names).size).toBe(names.length);
     expect(names.length).toBeLessThanOrEqual(16);
   });
-  it('tells the bodice from the skirt, also of one colour, and keeps the hair with its braid whole', () => {
+  it('tells the bodice from the skirt, also of one color, and keeps the hair with its braid whole', () => {
     const { doll, plan } = made[look], { items } = planAt(plan, plan.figure.natural), of = (name: string): Uint8Array => unpackChoice(doll.mesh, items.find((i) => i.name === name)!.object), is = (...p: DollPart[]) => (t: number): boolean => p.includes(DOLL_PARTS[doll.truth[t]!]!);
     const all = new Uint8Array(doll.truth.length).fill(1), bodice = of('Bodice'), hair = of('Hair');
     expect(skin(doll, bodice, is('bodice')) / skin(doll, bodice)).toBeGreaterThan(0.85);

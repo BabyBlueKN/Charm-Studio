@@ -10,7 +10,7 @@ function block([x, y, z]: readonly [number, number, number], [w, d, h]: readonly
   return { positions: p, indices: sides.flatMap(([a, b, e, f]) => [a!, b!, e!, a!, e!, f!]), of: sides.flatMap((_, i) => { const f = typeof ink === 'number' ? ink : ink[i]!; return [f, f]; }) };
 }
 
-describe('Colours that meet', () => {
+describe('Colors that meet', () => {
   it('finds two that share an edge on one part, not those on opposite sides', () => {
     expect(coloursThatMeet([block([0, 0, 0], [10, 10, 10], [0, 1, 2, 2, 2, 2])], SIZES)).toEqual({ colours: [[0, 2], [1, 2]], parts: [] });
   });
@@ -18,7 +18,7 @@ describe('Colours that meet', () => {
     const near = coloursThatMeet([block([0, 0, 0], [10, 10, 10], 0), block([10.3, 0, 0], [10, 10, 10], 1), block([40, 0, 0], [10, 10, 10], 2)], SIZES);
     expect(near).toEqual({ colours: [[0, 1]], parts: [[0, 1]] });
   });
-  it('tells parts of the same colour that meet, for when each part gets one colour', () => {
+  it('tells parts of the same color that meet, for when each part gets one color', () => {
     expect(coloursThatMeet([block([0, 0, 0], [10, 10, 10], 3), block([10.1, 0, 0], [10, 10, 10], 3)], SIZES)).toEqual({ colours: [], parts: [[0, 1]] });
   });
   it('counts no face of a cut, and no speck', () => {

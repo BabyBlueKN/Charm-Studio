@@ -9,7 +9,7 @@ import { openView } from './ribbon';
 import { create } from './places';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
-test('kernel, modelling, STL export, text and photorealistic rendering work without console errors', async ({ page }) => {
+test('kernel, modeling, STL export, text and photorealistic rendering work without console errors', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('console', (m) => {

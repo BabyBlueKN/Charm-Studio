@@ -299,7 +299,7 @@ describe('loose pegs to print', () => {
     expect(box.min[2]).toBeCloseTo(0, 4);
     expect(box.max[2]).toBeCloseTo(10, 4);
   });
-  it('are bevelled at both ends', () => {
+  it('are beveled at both ends', () => {
     const { pegs: [p] } = jointOf(block(), lying).joint, end = solidOf(pegMesh(engine, { ...p!, side: [1, 0, 0] }, sizes)).slice(p!.at[2] + p!.lengthMm / 2 - 0.01).bounds();
     expect(end.max[0] - end.min[0]).toBeCloseTo(3, 1);
   });

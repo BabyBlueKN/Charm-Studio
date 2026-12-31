@@ -198,7 +198,7 @@ export function StampSection({ n, result, locked, rest = false }: { n: StampNode
             <NumberField label="Wall chamfer" value={s.recess.chamferDeg} unit="deg" min={0} step={1} disabled={locked} testId="recess-chamfer" onCommit={(v) => setRecess({ chamferDeg: v })} />
             {s.recess.chamferDeg > 0 && <NumberField label="Straight part" value={s.recess.straightMm} min={0} step={0.1} disabled={locked} testId="recess-straight" onCommit={(v) => setRecess({ straightMm: v })} />}
             <label className="check">
-              <input type="checkbox" checked={s.recess.pin.enabled} disabled={locked} data-testid="recess-pin" onChange={(e) => void setRecess({ pin: { ...s.recess.pin, enabled: e.target.checked } })} /> Locating pin in the centre
+              <input type="checkbox" checked={s.recess.pin.enabled} disabled={locked} data-testid="recess-pin" onChange={(e) => void setRecess({ pin: { ...s.recess.pin, enabled: e.target.checked } })} /> Locating pin in the center
             </label>
             {s.recess.pin.enabled && (
               <>
@@ -227,7 +227,7 @@ export function StampSection({ n, result, locked, rest = false }: { n: StampNode
                     void setRecess({ manual: e.target.checked ? null : { x: info?.recessX ?? 0, y: info?.recessY ?? 0, angleDeg: info?.recessAngleDeg ?? 0 } })
                   }
                 />{' '}
-                Place automatically near the pressing centre
+                Place automatically near the pressing center
               </label>
               {s.recess.manual ? (
                 <div className="xyz">
@@ -418,7 +418,7 @@ function BackingSection({ n, result, locked, open }: { n: StampNode; result: Nod
   const up = (v: number) => Math.ceil(v * 10) / 10;
   // `open` is the panel of the Cookie Cutter, which says it in everyday words.
   const plate = open ? 'stamp' : 'backing';
-  const about = b.shape === 'auto' ? `The ${plate} follows the outside of the design; separate parts are joined into one piece.` : `The design keeps its size and stays centred; it is never cut or scaled to fit the ${plate}.`;
+  const about = b.shape === 'auto' ? `The ${plate} follows the outside of the design; separate parts are joined into one piece.` : `The design keeps its size and stays centered; it is never cut or scaled to fit the ${plate}.`;
   const nameOf = (k: BackingSettings['shape']) => (open && k === 'auto' ? 'Follow the picture' : open && k === 'custom' ? 'Your own shape' : BACKING_SHAPE_NAMES[k]);
   const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
   return (

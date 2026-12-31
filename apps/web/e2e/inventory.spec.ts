@@ -17,7 +17,7 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 
-const HEAD = 'Brand,Product,Material,Colour,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes';
+const HEAD = 'Brand,Product,Material,Color,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes';
 const LIST = `${HEAD}
 Acme,Sunset,PLA,Red and gold,#C12E1F #E0A526,,1,1000,620,,,,
 Bambu Lab,PETG HF,PETG,Cream,,,1,1000,,,,,
@@ -55,7 +55,7 @@ const give = (page: Page, text: string, name = 'list.csv') => id(page, 'stock-fi
 const names = (page: Page) => id(page, 'stock-row').locator('.stock-colour strong, .stock-colour > :first-child').allInnerTexts();
 const row = (page: Page, text: string) => id(page, 'stock-row').filter({ hasText: text });
 
-test('from the catalogue and by hand; changed, removed, taken back, and there after a reload', async ({ page }) => {
+test('from the catalog and by hand; changed, removed, taken back, and there after a reload', async ({ page }) => {
   await start(page);
   await id(page, 'stock-add').click();
   await id(page, 'add-hand').click();
@@ -117,7 +117,7 @@ test('from the catalogue and by hand; changed, removed, taken back, and there af
 
 test('a CSV opens through the check, PLA first, and goes out the same', async ({ page }) => {
   await start(page);
-  await give(page, `${LIST}\nAcme,Broken,PLA,Grey,,,many,1000,,,,,`);
+  await give(page, `${LIST}\nAcme,Broken,PLA,Gray,,,many,1000,,,,,`);
   await expect(id(page, 'check-row')).toHaveCount(4);
   await expect(id(page, 'stock-check')).toContainText('Line 6 is left out');
   // Nothing is on the list before it is agreed to.
@@ -163,7 +163,7 @@ test('an order is read into the table: what is unsure is marked and off, all can
   await expect(id(page, 'stock-sum')).toHaveText('1 filament, 1 roll, 1 kg left');
 });
 
-test('a filament that no catalogue knows can be chosen for a cookie and is in the saved project', async ({ page }) => {
+test('a filament that no catalog knows can be chosen for a cookie and is in the saved project', async ({ page }) => {
   await start(page);
   await give(page, `${HEAD}\nAcme,Glow in the garden,PLA,Seafoam,#5FD3B4,,1,1000,,,,,`);
   await id(page, 'check-add').click();
@@ -275,7 +275,7 @@ test('two windows: both changes stay, and Undo in one leaves what the other did'
   const read = async () => (await storedList(page))!.rows.map((r) => `${r.item.colour} ${r.item.rolls}`).sort();
   await page.goto('/');
   await page.getByTestId('tab-inventory').click();
-  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1\nBambu Lab,PLA Basic,Red,1') });
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Color,Rolls\nBambu Lab,PLA Basic,Blue,1\nBambu Lab,PLA Basic,Red,1') });
   await page.getByTestId('check-add').click();
   await expect(page.getByTestId('stock-row')).toHaveCount(2);
   const other = await context.newPage();
@@ -300,7 +300,7 @@ test('two windows: both changes stay, and Undo in one leaves what the other did'
 test('a number that was typed is not lost when the page is closed right after Enter: the browser asks first', async ({ page, context }) => {
   await page.goto('/');
   await page.getByTestId('tab-inventory').click();
-  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1') });
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Color,Rolls\nBambu Lab,PLA Basic,Blue,1') });
   await page.getByTestId('check-add').click();
   await expect(page.getByTestId('stock-row')).toHaveCount(1);
   // Another window is storing something just then, so the change still waits when the page is to go.

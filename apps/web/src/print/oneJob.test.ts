@@ -32,7 +32,7 @@ it('names the parts of a share by their place among all parts', () => {
   const look = { ok: true, issues: [], plates: [[1]], parts: [{ name: 'B', plate: 0, by: [1, 2, 0], shape, tint: '#ffffff' }], blocks: [], posts: [], feet: [], holds: [], cradles: [], tiny: [], given: [1] } as unknown as FigureLook & { ok: true };
   expect(platesOf(look, { keys: ['a', 'b'], hexes: ['#ffffff'], places: {}, widthMm: 256, depthMm: 256, only: [1] }).plates[0]!.parts).toMatchObject([{ id: '1', name: 'B', at: [1, 2, -2] }]);
 });
-it('shows each plate, its purge pieces and its posts in the colours of the file, where not every filament is used', () => {
+it('shows each plate, its purge pieces and its posts in the colors of the file, where not every filament is used', () => {
   const basic = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 5).map((c) => slotFor(basic, c)), hexes = filaments.map((f) => f.hex);
   const faces = [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], box = (a: number, b: number) => [a, 0, 0, b, 0, 0, b, 20, 0, a, 20, 0, a, 0, 20, b, 0, 20, b, 20, 20, a, 20, 20];
   // Two halves beside each other, each in its own filament.

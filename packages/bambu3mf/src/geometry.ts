@@ -87,7 +87,7 @@ export function geometryPackage(project: Project, meshes: [string, Mesh][], hand
   files['Targets.json'] = strToU8(JSON.stringify({
     status: label, targets: charmProcessTargets,
     instructions: 'Select complete native presets. Arrange parts on the bed and verify orientation. Stamps are single solids. Material separation, assignments and height ranges are not encoded. Inspect bridges and run all release checks.',
-    ...(colourList(project, meshes).length ? { colours: `Each part with a filament of its own carries that colour: ${colourList(project, meshes).join('; ')}. Choose the matching filament in Bambu Studio.` } : {}),
+    ...(colourList(project, meshes).length ? { colours: `Each part with a filament of its own carries that color: ${colourList(project, meshes).join('; ')}. Choose the matching filament in Bambu Studio.` } : {}),
     ...(handles ? { handles: `${HANDLES_FILE} holds print settings: PLA Tough+, 0.4 mm nozzle, fine layers inside the stamp. It has not been sliced; check it in Bambu Studio.` } : {}),
     gates: { geometry: 'NOT RUN', configuration: 'NOT RUN', reimport: 'NOT RUN', slicing: 'NOT RUN', physical: 'NOT RUN' },
   }, null, 2));

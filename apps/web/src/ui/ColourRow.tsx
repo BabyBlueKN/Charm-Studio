@@ -58,13 +58,13 @@ export function ColourRow({ ids, disabled }: { ids: readonly NodeId[]; disabled?
     void navigator.clipboard.writeText(current.toUpperCase()).then(() => toast(`Copied ${current.toUpperCase()}`, 'info'), () => toast('Copying did not work. Select the code and press Ctrl+C.', 'warning'));
   };
   const swatch = (c: string) => (
-    <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} title={c.toUpperCase()} aria-label={`Colour ${c}`} aria-pressed={c === current} disabled={disabled} onClick={() => set(c)} />
+    <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} title={c.toUpperCase()} aria-label={`Color ${c}`} aria-pressed={c === current} disabled={disabled} onClick={() => set(c)} />
   );
   const draftColour = draft === null ? null : parseHex(draft);
 
   return (
     <div className="colour-row">
-      {!current && <p className="colour-mixed" data-testid="colour-mixed">Several colours</p>}
+      {!current && <p className="colour-mixed" data-testid="colour-mixed">Several colors</p>}
       <div className="swatches">{PALETTE.map(swatch)}</div>
       {recent.length > 0 && (
         <div className="colour-recent">
@@ -73,8 +73,8 @@ export function ColourRow({ ids, disabled }: { ids: readonly NodeId[]; disabled?
         </div>
       )}
       <div className="colour-code">
-        <input ref={picker} type="color" aria-label="Pick any colour" title="Pick any colour" data-testid="colour-picker" value={draftColour ?? current ?? '#ffffff'} disabled={disabled} onChange={(e) => { setDraft(e.target.value.toUpperCase()); setError(false); }} />
-        <input type="text" className="text-input" aria-label="Colour code" aria-invalid={error} aria-describedby={error ? 'colour-error' : undefined} data-testid="colour-hex" spellCheck={false} autoComplete="off" maxLength={20} placeholder={current ? '' : '#RRGGBB'} value={draft ?? shown.toUpperCase()} disabled={disabled}
+        <input ref={picker} type="color" aria-label="Pick any color" title="Pick any color" data-testid="colour-picker" value={draftColour ?? current ?? '#ffffff'} disabled={disabled} onChange={(e) => { setDraft(e.target.value.toUpperCase()); setError(false); }} />
+        <input type="text" className="text-input" aria-label="Color code" aria-invalid={error} aria-describedby={error ? 'colour-error' : undefined} data-testid="colour-hex" spellCheck={false} autoComplete="off" maxLength={20} placeholder={current ? '' : '#RRGGBB'} value={draft ?? shown.toUpperCase()} disabled={disabled}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => { setDraft(e.target.value); setError(false); }}
           onBlur={commit}
@@ -85,7 +85,7 @@ export function ColourRow({ ids, disabled }: { ids: readonly NodeId[]; disabled?
           }} />
         <button type="button" className="btn" disabled={!current} data-testid="colour-copy" onClick={copy}><Copy aria-hidden /> Copy</button>
       </div>
-      {error && <p className="field-message" role="alert" id="colour-error" data-testid="colour-error">That is not a colour code, so the colour stays as it was. Type one like #E07B24.</p>}
+      {error && <p className="field-message" role="alert" id="colour-error" data-testid="colour-error">That is not a color code, so the color stays as it was. Type one like #E07B24.</p>}
     </div>
   );
 }
