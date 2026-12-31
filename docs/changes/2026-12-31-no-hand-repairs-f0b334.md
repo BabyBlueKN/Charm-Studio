@@ -10,6 +10,7 @@
 - Where the color of a band runs into that of the hair is no part of its own any more. It goes with the band (`stainOf`, `shapeParts.stain`).
 - A lump of the inside that came loose in a cut is no part of its own any more: it goes back to the part it lies on (`lumpsBack`, `crumbsBack.skinShare`).
 - Only what lies flat in the skin or goes into it is taken for an eye or a mouth and gets lashes and a rim (`liesIn`, `markLies`). An arm, a leg and a flower no longer take skin of their neighbors along.
+- Gloves whose hands touch are one part, as bare hands already were.
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.
 - When cuts are weighed against each other, skin of a triangle that the line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`). Added up, two mistakes in one triangle canceled out.
 - Splits kept with cleanup 31 or before are cut as they were.
@@ -18,5 +19,5 @@
 
 ### Fewer places to mend by hand (2026-12-31)
 
-- New tests: `packages/mesh/test/liesIn.test.ts` (3), `packages/mesh/test/crumbsBack.test.ts` (5), two in `lostSkin.test.ts`, three in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and two in `worker.seams.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
+- New tests: `packages/mesh/test/liesIn.test.ts` (3), `packages/mesh/test/crumbsBack.test.ts` (5), two in `lostSkin.test.ts`, four in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and two in `worker.seams.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
 - NOT TESTED in print.
