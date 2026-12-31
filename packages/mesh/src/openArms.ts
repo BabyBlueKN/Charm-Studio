@@ -5,7 +5,7 @@ import { neighboursOf } from './regions';
 import { alongSkin } from './rootJoint';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
-import { at, cross, dot, length, middle, plus, scale, sub } from './vectors';
+import { at, cross, dot, length, middle, normal, plus, scale, sub } from './vectors';
 
 export interface OpenSizes {
   /** Air between the two hands, in widths of the wrist. */
@@ -15,33 +15,81 @@ export interface OpenSizes {
   mostDeg: number;
   /** The arm ends where it gets so much wider than its wrist. */
   widens: number;
+  /** When something is in the way the arms go forward or back as well, by one of these angles, tried in this order. */
+  tiltsDeg: readonly number[];
 }
 /** An arm that can be turned: where each point of the part is then, and where a place on the hand is. */
-interface Turning { points: (turn: Vec3) => Float32Array; place: (v: Vec3, turn: Vec3) => Vec3; pivot: Vec3; held: (turn: Vec3) => boolean; /** Whether the part would go through itself. */ through: (points: Float32Array) => boolean; /** The same arm, turned about a place further down. */ lower: (() => Turning) | null }
+interface Turning {
+  points: (turn: Vec3) => Float32Array;
+  place: (v: Vec3, turn: Vec3) => Vec3;
+  pivot: Vec3;
+  held: (turn: Vec3) => boolean;
+  /** Whether the part would go through itself. */
+  through: (points: Float32Array) => boolean;
+  /** The same arm, turned about a place further down. */
+  lower: (() => Turning) | null;
+  /** Its triangles, with the hand. */
+  own: ReadonlySet<number>;
+  /** Points on it that go along whole. */
+  spots: Vec3[];
+}
+export interface Opened { positions: Float32Array; from: (v: Vec3) => Vec3; to: (v: Vec3) => Vec3; deg: number; /** There was no room: an arm or a hand reaches into something now. */ touches: boolean }
+/** So many points of an arm or a hand are looked at. */
+const SPOTS = 1200;
+const thinned = (all: Vec3[]): Vec3[] => { const step = Math.max(1, Math.ceil(all.length / SPOTS)); return all.filter((_, i) => i % step === 0); };
 
-export function openArms(rest: TriMesh, from: Wrist, to: Wrist, hand: TriMesh, mirror: (v: Vec3) => Vec3, sizes: OpenSizes, pose: PoseSizes, tick: () => void = () => undefined): { positions: Float32Array; from: (v: Vec3) => Vec3; to: (v: Vec3) => Vec3; deg: number } {
-  const near = neighboursOf(rest.indices, rest.positions.length / 3), was = rest.positions, copy = Float32Array.from(Array.from({ length: hand.positions.length / 3 }, (_, i) => mirror(at(hand.positions, i))).flat()), across = sub(to.centre, from.centre);
-  let good = armOf(rest, near, from, to, sizes, pose), other = armOf(rest, near, to, from, sizes, pose);
+/** `others`: the parts beside it, in the same coordinates. */
+export function openArms(rest: TriMesh, from: Wrist, to: Wrist, hand: TriMesh, mirror: (v: Vec3) => Vec3, sizes: OpenSizes, pose: PoseSizes, others: readonly TriMesh[] = [], tick: () => void = () => undefined): Opened {
+  const { positions: was, indices: x } = rest, near = neighboursOf(x, was.length / 3), across = sub(to.centre, from.centre), side = scale(across, 1 / length(across)), lift = cross(side, plus(from.up, to.up)), front = scale(lift, 1 / (length(lift) || 1));
+  const copy = thinned(Array.from({ length: hand.positions.length / 3 }, (_, i) => mirror(at(hand.positions, i))).filter((v) => dot(sub(v, to.centre), to.up) < -0.4 * to.wide));
+  const axis = (arm: Turning, w: Wrist, away: Vec3): Vec3 => { const a = cross(sub(w.centre, arm.pivot), away), l = length(a); return l > 1e-9 ? scale(a, 1 / l) : [0, 0, 1]; };
+  /** The least turn that frees the hands, straight to the side when there is room, or as much forward or back as it takes. `clear`: nothing else may be in the way. */
+  const attempt = (good: Turning, other: Turning, clear: boolean): Opened | null => {
+    const still = wall([{ positions: was, indices: x.filter((_, i) => { const t = Math.floor(i / 3); return !good.own.has(t) && !other.own.has(t); }) }, ...others]), kept = new TriTree(was, x.filter((_, i) => good.own.has(Math.floor(i / 3)))), rim = 0.03 * to.wide;
+    const into = (v: Vec3): boolean => still(v, 0.6 * to.wide, rim), spots = [good, other].map((arm) => arm.spots.filter((v) => !into(v))) as [Vec3[], Vec3[]], most = 0.004 * (spots[0].length + spots[1].length + copy.length);
+    let tries = 0;
+    for (let deg = sizes.stepDeg; deg <= sizes.mostDeg; deg += sizes.stepDeg) for (const tilt of sizes.tiltsDeg) {
+      const [c, s] = [Math.cos, Math.sin].map((f) => f((tilt * Math.PI) / 180)) as [number, number], [a, b] = ([[good, from, -1], [other, to, 1]] as const).map(([arm, w, way]) => scale(axis(arm, w, plus(scale(side, way * c), front, s)), (deg * Math.PI) / 180)) as [Vec3, Vec3];
+      if (good.held(a) || other.held(b)) continue;
+      const [ga, back] = rigid((v) => good.place(v, a)), [ob] = rigid((v) => other.place(v, b));
+      if (copy.some((v) => { const q = back(ob(v)); return kept.nearest(q[0], q[1], q[2], sizes.air * to.wide) !== Infinity; })) continue;
+      if (clear) {
+        let in_ = 0;
+        for (const [list, go] of [[spots[0], ga], [spots[1], ob], [copy, ob]] as const) for (const v of list) if (in_ <= most && into(go(v))) in_++;
+        if (in_ > most) continue;
+      }
+      tick();
+      const first = good.points(a), second = other.points(b);
+      if (good.through(first) || other.through(second)) { if (++tries > 3) return null; continue; }
+      // Each arm moves its own points; the other one leaves them where they are.
+      return { positions: Float32Array.from(was, (v, i) => first[i]! + second[i]! - v), from: ga, to: ob, deg, touches: !clear };
+    }
+    return null;
+  };
+  const arms = [armOf(rest, near, from, to, sizes, pose), armOf(rest, near, to, from, sizes, pose)] as const;
   tick();
-  /** The turn that takes the hand away from the other one, straight to the side. */
-  const axis = (arm: Turning, w: Wrist, away: Vec3): Vec3 => { const reach = sub(w.centre, arm.pivot), a = cross(reach, away), l = length(a); return l > 1e-9 ? scale(a, 1 / l) : [0, 0, 1]; };
-  let one = axis(good, from, scale(across, -1)), two = axis(other, to, across);
-  const lowerGood = (): boolean => { if (!good.lower) return false; good = good.lower(); one = axis(good, from, scale(across, -1)); return true; }, lowerOther = (): boolean => { if (!other.lower) return false; other = other.lower(); two = axis(other, to, across); return true; };
-  for (let deg = sizes.stepDeg; deg <= sizes.mostDeg; deg += sizes.stepDeg) {
-    const a = scale(one, (deg * Math.PI) / 180), b = scale(two, (deg * Math.PI) / 180);
-    if (good.held(a) && lowerGood() || other.held(b) && lowerOther()) { deg = 0; continue; }
-    if (good.held(a) || other.held(b)) break;
-    // Each arm moves its own points; the other one leaves them where they are.
-    const first = good.points(a), second = other.points(b), positions = Float32Array.from(was, (v, i) => first[i]! + second[i]! - v);
-    tick();
-    const tree = new TriTree(positions, rest.indices), stub = other.place(to.centre, b), up = sub(other.place(plus(to.centre, to.up), b), stub);
-    let free = true;
-    for (let i = 0; i < copy.length && free; i += 3) { const v = other.place([copy[i]!, copy[i + 1]!, copy[i + 2]!], b); free = dot(sub(v, stub), up) > -0.4 * to.wide || tree.nearest(v[0], v[1], v[2], sizes.air * to.wide) === Infinity; }
-    if (!free) continue;
-    if (good.through(first) && lowerGood() || other.through(second) && lowerOther()) { deg = 0; continue; }
-    return { positions, from: (v) => good.place(v, a), to: (v) => other.place(v, b), deg };
+  for (const clear of [true, false]) for (let [good, other] = arms as readonly [Turning, Turning]; ;) {
+    const found = attempt(good, other, clear);
+    if (found) return found;
+    if (!good.lower && !other.lower) break;
+    [good, other] = [good.lower?.() ?? good, other.lower?.() ?? other];
   }
-  throw new MeshError('held', 'The arms cannot be turned far enough apart here. Turn them apart with Pose first, as far as the hands let them.');
+  throw new MeshError('held', 'There is no room to turn the arms apart here, so nothing was changed.');
+}
+/** Tells whether a place lies inside of any of these by more than `rim`. They need not be closed: it goes by the side of the nearest skin, no further than `within`. */
+function wall(all: readonly TriMesh[]): (v: Vec3, within: number, rim: number) => boolean {
+  const trees = all.filter((m) => m.indices.length).map((m) => ({ m, tree: new TriTree(m.positions, m.indices) }));
+  return (v, within, rim) => trees.some(({ m, tree }) => {
+    const [mm, t] = tree.near(v[0], v[1], v[2], within);
+    if (t < 0 || mm < rim) return false;
+    const [a, b, c] = at(m.indices, t).map((q) => at(m.positions, q)) as [Vec3, Vec3, Vec3], n = normal(a, b, c);
+    return dot(sub(v, a), n) < -0.5 * mm;
+  });
+}
+/** A turn with a move, worked out once, and the way back. */
+function rigid(place: (v: Vec3) => Vec3): [(v: Vec3) => Vec3, (v: Vec3) => Vec3] {
+  const o = place([0, 0, 0]), [i, j, k] = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((e) => sub(place(e), o)) as [Vec3, Vec3, Vec3];
+  return [(v) => plus(plus(plus(o, i, v[0]), j, v[1]), k, v[2]), (v) => { const d = sub(v, o); return [dot(d, i), dot(d, j), dot(d, k)]; }];
 }
 
 function armOf(rest: TriMesh, near: Int32Array, w: Wrist, other: Wrist, sizes: OpenSizes, pose: PoseSizes): Turning {
@@ -56,7 +104,7 @@ function armOf(rest: TriMesh, near: Int32Array, w: Wrist, other: Wrist, sizes: O
     mine.forEach((yes, v) => { if (yes) far = Math.max(far, high(v)); });
     mine.forEach((yes, v) => { if (yes && high(v) > far - 0.5 * w.wide) { sum = plus(sum, at(p, v)); count++; } });
     const pivot = scale(sum, 1 / count), place = (v: Vec3, turn: Vec3): Vec3 => plus(pivot, turned(turn, sub(v, pivot)));
-    return { pivot, place, held: () => false, through: () => false, lower: null, points: (turn) => { const out = Float32Array.from(p); mine.forEach((yes, v) => { if (yes) out.set(place(at(p, v), turn), 3 * v); }); return out; } };
+    return { pivot, place, held: () => false, through: () => false, lower: null, own: piece, spots: thinned([...mine.keys()].filter((v) => mine[v]).map((v) => at(p, v))), points: (turn) => { const out = Float32Array.from(p); mine.forEach((yes, v) => { if (yes) out.set(place(at(p, v), turn), 3 * v); }); return out; } };
   }
   // Up the arm, ring by ring, to where it gets wide: there it turns.
   const first = new Map(at(x, above).map((v) => [v, 0])), mm = alongSkin(rest, near, [above], first, 60 * w.wide), far = (v: number): number => mm.get(v) ?? Infinity, step = 0.3 * w.wide;
@@ -73,8 +121,13 @@ function armOf(rest: TriMesh, near: Int32Array, w: Wrist, other: Wrist, sizes: O
   const from_ = (i: number): Turning => {
     const found = Pose.between(rest, place(starts[i]!), place(on(w.centre)), pose, near), half = Math.floor(i / 2), lower = half > 2 ? (): Turning => from_(half) : null;
     if ('why' in found) { if (lower) return lower(); throw new MeshError('held', 'The arm has grown to something else, so it cannot be turned aside. Free it first with Small gaps.'); }
-    const joint = found.pose, soft = (turn: Vec3): number => joint.reach(turn, null);
-    return { pivot: joint.centre, lower, place: (v, turn) => joint.placed(v, turn, soft(turn)), held: (turn) => joint.allowed(turn).held, through: (points) => joint.through(points), points: (turn) => joint.bent(turn, soft(turn)) };
+    // Down from there it is the arm; the hand hangs on it.
+    const joint = found.pose, end = (2.5 + 0.3 * (i - 1)) * w.wide, own = new Set([above]), down = (t: number): boolean => { const v = at(x, t); return v.every((q) => far(q) < end) || dot(sub(at(p, v[0]), w.centre), w.up) < 0; };
+    for (const t of own) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && down(u)) own.add(u); }
+    const points = new Set<number>();
+    for (const t of own) for (const v of at(x, t)) if (far(v) < 0.6 * end) points.add(v);
+    const soft = (turn: Vec3): number => joint.reach(turn, null);
+    return { pivot: joint.centre, lower, own, spots: thinned([...points].map((v) => at(p, v))), place: (v, turn) => joint.placed(v, turn, soft(turn)), held: (turn) => joint.allowed(turn).held, through: (points) => joint.through(points), points: (turn) => joint.bent(turn, soft(turn)) };
   };
   return from_(starts.length - 1);
 }

@@ -16,8 +16,8 @@ export const partHandsDefaults = {
     /** The copy is joined to the arm over so much skin that is made anew, half above and half below the wrist, which keeps close to the skin at both ends (`seamStiff`, `seamMiss`). It is as large as the hand: a person's hands are alike. */
     seam: 0.6, seamStiff: 0.06, seamMiss: 0.005,
   },
-  /** The arms are turned apart by themselves until there is `air` between the hands (widths of the wrist), in steps of `stepDeg`, at most `mostDeg` each. An arm ends where it is `widens` times as wide as its wrist. */
-  open: { air: 0.35, stepDeg: 5, mostDeg: 70, widens: 2 },
+  /** The arms are turned apart by themselves until there is `air` between the hands (widths of the wrist), in steps of `stepDeg`, at most `mostDeg` each. An arm ends where it is `widens` times as wide as its wrist. When something is in the way they also go forward or back by one of `tiltsDeg`. */
+  open: { air: 0.35, stepDeg: 5, mostDeg: 70, widens: 2, tiltsDeg: [0, 25, -25, 50, -50, 75, -75] },
   /** While one looks at it: the hand that stays, the one that gets its mirror image, what is made new, and the rest of the part. */
   colours: { keep: '#2f7de1', copy: '#ff8a00', made: '#a14fd0', rest: '#d9d4cd' },
   /** The brush, mm. */

@@ -25,7 +25,7 @@ After that Pose goes on, and both arms can be moved like any other. All of it is
 - What lay on the other hand is closed. Under the back of the hand a palm is wished for, about half a wrist thick and round towards the rim. The skin that fits the known skin and this wish best, and bends the least, is taken (smooth signed distance: Calakli and Taubin, 2011).
 - The other hand is taken away down to its wrist, and its arm ends flat there.
 - The good hand is mirrored so that one arm becomes the other, and put on. It has the same size: a person's hands are alike. Over 0.6 of the wrist's width around the join the skin is made new in the same way, close to the skin at both ends, so there is no step.
-- Both arms are turned aside in steps of 5 degrees, until there is about a third of a wrist of air between the hands: an arm of a body at its shoulder, as Pose does it; a glove that is a piece of its own about its far end. When the shoulder would touch the body, the arm bends further down instead.
+- Both arms are turned aside in steps of 5 degrees, until there is about a third of a wrist of air between the hands: an arm of a body at its shoulder, as Pose does it; a glove that is a piece of its own about its far end. When the shoulder would touch the body, the arm bends further down instead. When a skirt or another part of the design is in the way, the arms also go forward or back. When there is no room at all they are turned all the same, and the tool says that an arm touches something.
 - The mirror image has the colors of the good hand, and new skin the color of the skin beside it.
 
 All sizes are shares of the wrist's width (`partHandsDefaults`), so a small figure is treated like a large one.
@@ -35,6 +35,7 @@ All sizes are shares of the wrist's width (`partHandsDefaults`), so a small figu
 - The hands must have grown to each other only. Hands that have grown to a dress as well must come free of it first, or the figure is split first and the arms are parted after that.
 - It is for two arms of about the same thickness. Hands holding a flower or a cup are not meant.
 - The palm is a guess: a plain, slightly hollow palm without lines or a separate thumb underneath.
+- An arm that is a part of its own, such as a glove, turns about its far end. Its seam to the next part, and any peg there, does not fit any more after that and must be made again.
 - A model with holes in its skin must be repaired first.
 - Nothing is known yet about how such hands print. No print was made.
 - Computer sizes only.

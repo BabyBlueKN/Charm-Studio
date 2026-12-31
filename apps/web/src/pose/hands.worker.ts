@@ -11,7 +11,9 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 /** Whose skin: 1 and 2 the two hands, 3 nobody's, which is made new. */
 export type HandMark = 1 | 2 | 3;
 export interface HandsFound { shape: Omit<PosedShape, 'id'>; good: 1 | 2; made: boolean }
-export interface HandsParted { positions: string; indices: string; of?: string; deg: number }
+export interface HandsParted { positions: string; indices: string; of?: string; /** There was no room, so an arm or a hand reaches into something now. */ touches: boolean }
+/** Another part of the design. `at`: from its coordinates into those of the part with the hands. */
+export interface PartBeside { shape: Pick<MeshNode, 'positions' | 'indices'>; at: readonly number[] }
 
 let open: { node: MeshNode; mesh: TriMesh; near: Int32Array; found: FoundHands; of: Uint8Array; good: 1 | 2; tree: TriTree | null; /** The triangles that can be marked, in the order in which their corners come last on the screen. */ hands: Int32Array; points: number } | null = null;
 
@@ -24,6 +26,12 @@ function colours(): Uint8Array {
   for (let v = 0; v < first; v++) out.set(REST, 3 * v);
   hands.forEach((t, i) => { const c = of[t] === 0 ? REST : of[t] === 3 ? NEW : of[t] === good ? KEEP : COPY; for (let k = 0; k < 3; k++) out.set(c, 3 * (first + 3 * i + k)); });
   return Comlink.transfer(out, [out.buffer]);
+}
+
+function placed({ shape, at }: PartBeside): TriMesh {
+  const { positions: p, indices } = triangles(shape), out = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) for (let d = 0; d < 3; d++) out[i + d] = at[d]! * p[i]! + at[4 + d]! * p[i + 1]! + at[8 + d]! * p[i + 2]! + at[12 + d]!;
+  return { positions: out, indices };
 }
 
 const api = {
@@ -54,11 +62,11 @@ const api = {
   },
   /** As it was found. */
   clear(): Uint8Array { open!.of.set(open!.found.of); return colours(); },
-  async part(): Promise<HandsParted | { why: string }> {
+  async part(beside: readonly PartBeside[]): Promise<HandsParted | { why: string }> {
     const { node, mesh, found, of, good } = open!;
     try {
-      const engine = await loadEngine(wasmUrl), { mesh: made, deg } = partTwoHands(engine, mesh, { wrists: found.wrists, of }, good, D.sizes, D.open, poseDefaults.sizes), paint = node.paint?.of;
-      return { positions: packed(made.positions), indices: packed(made.indices), deg, ...(paint && { of: Array.from(made.source, (s) => paint[Math.max(0, s, likeOf(s))]).join('') }) };
+      const engine = await loadEngine(wasmUrl), { mesh: made, touches } = partTwoHands(engine, mesh, { wrists: found.wrists, of }, good, D.sizes, D.open, poseDefaults.sizes, beside.map(placed)), paint = node.paint?.of;
+      return { positions: packed(made.positions), indices: packed(made.indices), touches, ...(paint && { of: Array.from(made.source, (s) => paint[Math.max(0, s, likeOf(s))]).join('') }) };
     } catch (e) {
       if (e instanceof MeshError) return { why: e.message };
       throw e;

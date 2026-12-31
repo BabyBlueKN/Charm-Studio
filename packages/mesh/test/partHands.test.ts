@@ -7,7 +7,7 @@ import { plus } from '../src/vectors';
 import { claspedFigure, CLICKS, type Clasped } from './claspedFigure';
 
 /** Coarser than the app makes it, so that it is quick. */
-const SIZES = { ...D.sizes, cell: 0.05 };
+const SIZES = { ...D.sizes, cell: 0.05, step: 0.08 };
 let engine: Engine, figure: Clasped, gloves: Clasped;
 const treeOf = (m: TriMesh): TriTree => new TriTree(m.positions as Float32Array, m.indices as Uint32Array), corner = (m: TriMesh, v: number): Vec3 => [m.positions[3 * v]!, m.positions[3 * v + 1]!, m.positions[3 * v + 2]!];
 const click = (m: TriMesh, name: keyof typeof CLICKS): number => treeOf(m).nearestTriangle(...CLICKS[name]);
@@ -68,6 +68,7 @@ describe('parted', () => {
     expect(checkMesh(engine, two.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
     expect(two.deg).toBeGreaterThan(0);
     expect(two.deg).toBeLessThan(45);
+    expect(two.touches).toBe(false);
     // Each place of the good hand is there again on the other arm, as a mirror shows it, and turned aside with the arm.
     const { from, to, rest, hand } = parted, mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, D.open, poseDefaults.sizes), made = treeOf(two.mesh), high = (c: Vec3, w: typeof from): number => c.reduce((s, v, d) => s + (v - w.centre[d]!) * w.up[d]!, 0);
     expect(arms.deg).toBe(two.deg);
@@ -98,6 +99,16 @@ describe('parted', () => {
     expect(low.filter(([, i]) => red(i)).length / low.length).toBeGreaterThan(0.97);
     expect(there.every((c, i) => c[2] < 40 || !red(i))).toBe(true);
   });
+  it('with a skirt right behind the hands the arms go forward instead of into it, and it says so when there is no room at all', () => {
+    const { from, to, rest, hand } = parted, mirror = mirrored(from, to), M = engine.Manifold, box = (size: Vec3, at: Vec3): TriMesh => { const g = M.cube(size, true).translate(at).getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
+    /** How far forward the middle of the good hand went. */
+    const open = (others: TriMesh[]) => { const o = openArms(rest, from, to, hand, mirror, D.open, poseDefaults.sizes, others), low = plus(from.centre, from.up, -4), other = plus(to.centre, to.up, -4); return { ...o, front: (low[1] - o.from(low)[1] + other[1] - o.to(other)[1]) / 2 }; };
+    const free = open([]), skirt = open([box([60, 10, 40], [0, -7.2, 18])]), none = open([box([60, 10, 40], [0, -7.2, 18]), box([60, 10, 40], [0, -25, 18]), box([10, 40, 34], [-12, -16, 9]), box([10, 40, 34], [12, -16, 9])]);
+    expect(free.touches).toBe(false);
+    expect(skirt.touches).toBe(false);
+    expect(skirt.front).toBeGreaterThan(free.front + 0.5);
+    expect(none.touches).toBe(true);
+  }, 120_000);
   it('gloves without a body come off as two pieces, each with its hand', () => {
     const g = find(gloves, 'back'), r = partTwoHands(engine, gloves, g, g.good, SIZES, D.open, poseDefaults.sizes);
     expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2, issues: [] });

@@ -4,6 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
+import { mat4 } from '@charm-studio/core';
 import { partHandsDefaults as D, poseDefaults } from '@charm-studio/defaults';
 import { rootOf, type MeshNode, type NodeId } from '@charm-studio/document';
 import { PoseJoint } from '@charm-studio/mesh';
@@ -11,7 +12,7 @@ import { colourPosed, setPosed, turnPosed } from '@charm-studio/render';
 import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { arrive } from '../state/arriving';
 import { inPart, matrixOf, nextPose, shownNow, usePose, whyNoPose } from './pose';
-import type { HandMark, HandsApi, HandsFound } from './hands.worker';
+import type { HandMark, HandsApi, HandsFound, PartBeside } from './hands.worker';
 
 export interface HandsState {
   busy: 'finding' | 'parting' | null;
@@ -108,12 +109,14 @@ export async function partThem(): Promise<void> {
   if (!part || get().busy) return;
   set({ busy: 'parting', brush: null, why: null });
   await coat.catch(() => undefined);
+  // The arms are not turned into the parts beside them, as far as there is room.
+  const p = docStore.project, back = mat4.invertRigid(matrixOf(part.id)), beside = Object.values(p.nodes).flatMap((n): PartBeside[] => (n.kind === 'mesh' && n.id !== part.id && n.role !== 'hole' && n.visible ? [{ shape: { positions: n.positions, indices: n.indices }, at: mat4.multiply(back, matrixOf(n.id)) }] : []));
   let r: Awaited<ReturnType<HandsApi['part']>>;
-  try { r = await working().part(); } catch (e) { console.warn('The hands could not be parted:', e); r = { why: 'The hands could not be parted here, so nothing was changed.' }; }
+  try { r = await working().part(beside); } catch (e) { console.warn('The hands could not be parted:', e); r = { why: 'The hands could not be parted here, so nothing was changed.' }; }
   if (mine !== job) return;
   if (docStore.project.nodes[part.id] !== part) return closeHands();
   if ('why' in r) return set({ busy: null, why: r.why });
-  const { positions, indices, of } = r;
+  const { positions, indices, of, touches } = r;
   arrive(() => docStore.transact('Part two hands', (d) => {
     const n = d.nodes[part.id] as MeshNode;
     n.positions = positions; n.indices = indices;
@@ -125,7 +128,8 @@ export async function partThem(): Promise<void> {
   await shownNow();
   if (mine !== job) return;
   nextPose();
-  toast('The hands are apart. The arms can be posed now.', 'success');
+  if (touches) toast('The hands are apart, but there was little room: an arm touches something now. Move it with Pose.', 'warning', 9000);
+  else toast('The hands are apart. The arms can be posed now.', 'success');
 }
 
 // The part changed under it, by Undo for one: look again.
