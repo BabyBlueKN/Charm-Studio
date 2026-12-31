@@ -9,11 +9,14 @@ const slit = (mm: number, turn = 0): Region[] => {
   const w = mm + 2 * clearanceMm + 0.01, c = Math.cos(turn), s = Math.sin(turn);
   return difference([rect(-20, -20, 20, 20)], [rect(-w / 2, 8, w / 2, 21)]).map((g) => ({ outer: g.outer.map(([x, y]): Vec2 => [x * c - y * s, x * s + y * c]), holes: [] }));
 };
+// The older profile leaves the slits in place so the independent check can measure them.
+const old = { ...settings, standard: 'R23.3-P1' as const };
 const measure = (stamp: Region[], p = settings) => measureBlade(silhouetteCutter(stamp, p).solids, p);
 
 describe('the finished cutter is measured', () => {
   it.each([[0.005, 0], [0.0212, 0], [0.039, 0], [0.0212, 0.4], [0.0212, 1.1]])('a wall of %f mm (turned %f) is found, with its place and its length', (mm, turn) => {
-    const { blade } = measure(slit(mm, turn));
+    if (mm >= 0.02) expect(measure(slit(mm, turn)).blade).toEqual([]);
+    const { blade } = measure(slit(mm, turn), old);
     expect(blade).toHaveLength(1);
     expect(blade[0]!.leastMm).toBeCloseTo(mm, 2);
     expect(blade[0]!.lengthMm).toBeGreaterThan(11);
@@ -26,7 +29,8 @@ describe('the finished cutter is measured', () => {
   it.each([
     ['at the cutting edge', 2 * cuttingEdgeMm], ['at the foot of the walls', 2 * baseWallMm], ['at the lip', 2 * (baseWallMm + lipExtensionMm)],
   ])('a slot of 0.02 mm %s is found', (_, walls) => {
-    const { blade, slots } = measure(slit(walls + 0.0212));
+    expect(measure(slit(walls + 0.0212)).slots).toEqual([]);
+    const { blade, slots } = measure(slit(walls + 0.0212), old);
     expect(blade).toEqual([]);
     expect(slots).toHaveLength(1);
     expect(slots[0]!.leastMm).toBeLessThan(0.05);
@@ -35,23 +39,22 @@ describe('the finished cutter is measured', () => {
     const heart = normalize([rect(-14, -14, 14, 14), { outer: Array.from({ length: 90 }, (_, i): Vec2 => [14 + 14 * Math.cos(i * Math.PI / 45), 14 * Math.sin(i * Math.PI / 45)]), holes: [] }, { outer: Array.from({ length: 90 }, (_, i): Vec2 => [14 * Math.cos(i * Math.PI / 45), 14 + 14 * Math.sin(i * Math.PI / 45)]), holes: [] }]);
     for (const stamp of [[rect(-20, -20, 20, 20)], heart, slit(cuttingEdgeMm + 0.05), slit(2 * cuttingEdgeMm + cutterDefaults.minBladeGapMm + 0.05), slit(14)]) expect(measure(stamp)).toEqual({ blade: [], slots: [] });
   });
-  it('leaves the pointed end of an inside corner alone, also between two round sides, and not a place that is a hair wide in the middle', () => {
+  it('leaves the pointed end of an inside corner alone, also between two round sides, and closes a gap that is a hair wide in the middle', () => {
     /** Two round lobes on a block, `mm` apart where they are nearest; their centres lie at the height of the block's edge or above it. */
     const lobes = (mm: number, up: number) => normalize([rect(-20, -20, 20, 0), ...[-1, 1].map((s): Region => ({ outer: Array.from({ length: 180 }, (_, i): Vec2 => [s * (8 + clearanceMm + mm / 2) + 8 * Math.cos((i * Math.PI) / 90), up + 8 * Math.sin((i * Math.PI) / 90)]), holes: [] }))]);
     expect(measure(lobes(-0.6, 9)).blade).toEqual([]);
-    expect(measure(lobes(0.03, 9)).blade).toHaveLength(1);
+    expect(measure(lobes(0.03, 9)).blade).toEqual([]);
   });
   it('a valley over a slot that was closed at the foot of the walls is no slot', () => {
     const { slots } = measure(slit(2 * baseWallMm + 0.3));
     expect(slots).toEqual([]);
   });
   it('allows no more than the set tolerance', () => {
-    const old = { ...settings, standard: 'R23.3-P1' as const };
     expect(measure(slit(cuttingEdgeMm - bladeCheckDefaults.toleranceMm - 0.01), old).blade).toHaveLength(1);
     expect(measure(slit(cuttingEdgeMm - bladeCheckDefaults.toleranceMm + 0.01), old).blade).toEqual([]);
   });
   it('stops a set of the current standard, and warns about one that is older', () => {
-    const found = measure(slit(0.0212));
+    const found = measure(slit(0.0212), old);
     expect(bladeIssues(found, cuttingEdgeMm, true)).toMatchObject([{ severity: 'error', code: 'cutter-blade-thin', at: [found.blade[0]!.at] }]);
     expect(bladeIssues(found, cuttingEdgeMm, true)[0]!.message).toContain('only about 0.02 mm thick');
     expect(bladeIssues(found, cuttingEdgeMm, false)[0]!.severity).toBe('warning');
