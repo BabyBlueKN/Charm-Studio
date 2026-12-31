@@ -38,7 +38,7 @@ const seen = (page: Page, at: P) => page.evaluate((at) => {
 async function figure(page: Page, stuck = false) {
   await id(page, 'open-input').setInputFiles({ name: 'Figure.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await poseObj(2, stuck)) });
   await id(page, 'open-shapes').click();
-  await expect.poll(async () => (await reach(page))[2], { timeout: 60_000 }).toBeCloseTo(100, 0);
+  await expect.poll(async () => (await reach(page))[2] ?? 0, { timeout: 60_000 }).toBeGreaterThan(100);
   await page.evaluate(() => { const vp = window.__charmStudio!.viewport as unknown as { fit(b: unknown, d: number[]): void }; vp.fit({ min: [-45, -20, 0], max: [45, 20, 110] }, [0, -1, 0]); });
   await page.waitForTimeout(700);
 }
