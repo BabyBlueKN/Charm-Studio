@@ -794,7 +794,7 @@ export class Evaluator {
         const seen = this.meshKeys.get(id);
         const key = seen && seen.p === n.positions && seen.i === n.indices ? seen.key : 'mesh-' + hashString(n.positions) + '-' + hashString(n.indices);
         this.meshKeys.set(id, { p: n.positions, i: n.indices, key });
-        const palette = n.paint?.colours.map(c => req.filamentColours?.[c.filamentId ?? ''] ?? c.hex);
+        const palette = n.paint?.colours.map(c => { const f = req.filamentColours?.[c.filamentId ?? '']; return f && f !== c.near ? f : c.hex; });
         const meshKey = key + ':triangles' + (n.texts || n.holes ? ':text' : '') + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
         const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey), palette);
         this.meshes.set(meshKey, mesh);

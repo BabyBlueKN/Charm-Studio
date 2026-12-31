@@ -179,13 +179,18 @@ export interface MechanicalNode extends NodeBase {
   part: MechanicalPart;
 }
 
+/**
+ * A colour of a painted model and the filament it prints with. `near`: the colour of the filament that was put in by itself, as the nearest. While it is that one,
+ * the model is shown in its own colour; once another is chosen, or the same one by hand, in that of the filament. A file without it opens as before.
+ */
+export interface PaintedColour { hex: string; filamentId: string | null; near?: string }
 /** Packed local millimetre coordinates and triangle indices. No B-rep. */
 export interface MeshNode extends NodeBase {
   kind: 'mesh';
   positions: string;
   indices: string;
   /** One hexadecimal palette digit per triangle, in source order. */
-  paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
+  paint?: { of: string; colours: PaintedColour[] };
   /** Texts on its surface. The triangles above have the letters in them. */
   texts?: MeshTexts;
   /** Holes for hardware (schema 32). The triangles above have them in them. */
