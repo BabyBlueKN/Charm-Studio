@@ -61,6 +61,27 @@ describe('what each filament gives', () => {
     }
     expect(a1.binGrams).toBeGreaterThan(4 * three.binGrams);
   });
+  it('builds the tower up to a change high up, wider the higher it is', () => {
+    // A column 20 mm wide with another color on top, sliced: the tower took 1.2, 10.8 and 25.8 g for a change at 10, 100 and 200 mm.
+    const tower = (at: number): number => {
+      const objects = [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: (([low, top]) => ({ positions: Float32Array.from([...Array.from(low!.positions), ...Array.from(top!.positions)]), indices: Uint32Array.from([...Array.from(low!.indices), ...Array.from(top!.indices, (i) => i + low!.positions.length / 3)]), paint: Uint8Array.from([...Array<number>(12).fill(1), ...Array<number>(12).fill(2)]) }))([box(0, 0, 0, 20, 20, at), box(0, 0, at, 20, 20, at + 10)]) }] as unknown as ObjectInput[];
+      const of = (on: string) => estimatePlates({ objects, plates: [{ objects: [0] } as unknown as PlateInput], settings: { handle_hotend_as_extruder: ['1'], enable_prime_tower: on, layer_height: '0.2', prime_tower_infill_gap: '150%' }, filaments: ['#000000', '#FFFFFF'].map((hex) => ({ hex, gramsPerCm3: 1.24, flow: 21, coolSeconds: 4, primeMm3: 30 })) as unknown as EstimateFilament[] })[0]!;
+      expect(of('1').changes).toBe(1);
+      expect(of('1').seconds - of('0').seconds).toBeGreaterThan(0.4 * 5 * at);
+      return of('1').grams - of('0').grams;
+    };
+    for (const [at, g] of [[10, 1.2], [100, 10.8], [200, 25.8]] as const) { expect(tower(at)).toBeGreaterThan(0.75 * g); expect(tower(at)).toBeLessThan(1.15 * g); }
+  });
+  it('counts the colors a purge piece needs, and what of it is higher than its part', () => {
+    const solid = (b: ReturnType<typeof box>) => ({ positions: Float32Array.from(b.positions), indices: Uint32Array.from(b.indices) }), of = (high: number, own = 10) => estimatePlates({ objects: [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: solid(box(0, 0, 0, 20, 20, own)), extra: [1, 2].map((filament) => ({ mesh: solid(box(30 * filament, 0, 0, 30 * filament + 10, 20, high)), filament, settings: {} })) } as unknown as ObjectInput], plates: [{ objects: [0], printSequence: 'by object' } as unknown as PlateInput], settings: { handle_hotend_as_extruder: ['1'], enable_prime_tower: '0', layer_height: '0.2' }, filaments: ['#000000', '#FFFFFF'].map((hex) => ({ hex, gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 30 })) as unknown as EstimateFilament[] })[0]!;
+    // The part has one color; its piece two on every layer.
+    expect(of(10).changes).toBe(50);
+    expect(of(15).changes).toBe(75);
+    // Half as much again of the piece, but for its floor and roof.
+    expect(of(15).binGrams).toBeGreaterThan(1.25 * of(10).binGrams);
+    expect(of(15).grams - of(15).binGrams).toBeCloseTo(of(10).grams - of(10).binGrams, 6);
+    expect(Math.max(...of(15).causes.map((c) => c.ofMm))).toBeCloseTo(10, 6);
+  });
   it('flushes less than the file says by what an A1 pulls back before it cuts, and just that on two nozzles', () => {
     // Read from the G-code: 620 mm3 in the file came out as 577, 900 as 858 and 255 as 212.
     const box1 = { mesh: { positions: box(0, 0, 0, 10, 20, 0.4).positions, indices: box(0, 0, 0, 10, 20, 0.4).indices, paint: Uint8Array.from(Array.from({ length: 12 }, (_, i) => 1 + (i % 2))) }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput;
@@ -196,6 +217,22 @@ describe('what each filament gives', () => {
     expect(all.grams).toBeCloseTo(touch.grams, 6);
     const slow = plain(table, { ...on, ...two, support_filament: '2', default_acceleration: ['4000', '1000'] }, turns, 2).seconds, even = plain(table, { ...on, ...two, support_filament: '2', default_acceleration: ['4000', '4000'] }, turns, 2).seconds;
     expect(slow).toBeGreaterThan(even + 30);
+  });
+  it('counts a brim once where the rings of two feet meet', () => {
+    const grams = (gap: number, brim: string) => plain([{ boxes: [box(0, 0, 0, 10, 10, 5), box(10 + gap, 0, 0, 20 + gap, 10, 5)], settings: { brim_type: brim, brim_width: '5' } }]).grams, ring = (gap: number) => (grams(gap, 'outer_only') - grams(gap, 'no_brim')) / (0.2 * 0.00124);
+    const one = 4 * 10 * 5 + Math.PI * 25;
+    // Bambu Studio lays 0.82 to 0.92 of the plain area on eight sliced plates, as only whole lines fit.
+    const fits = (is: number, area: number) => { expect(is / area).toBeGreaterThan(0.85); expect(is / area).toBeLessThan(1); };
+    fits(ring(20), 2 * one);
+    // Two mm apart: a strip of 2 mm between them, and one ring round both.
+    fits(ring(2), 2 * 10 + 2 * (22 + 10) * 5 + Math.PI * 25);
+  });
+  it('gives no support to what hangs over by next to nothing, unless the file asks for it', () => {
+    const shape = (mm: number) => [{ boxes: [box(0, 0, 0, 10, 10, 20), box(10, 4, 10, 10 + mm, 4 + mm, 12)] }], grams = (mm: number, on: object) => plain(shape(mm), { support_type: 'tree(auto)', support_threshold_angle: '30', ...on }).grams;
+    const more = (mm: number, on: object = {}) => grams(mm, { enable_support: '1', ...on }) - grams(mm, { enable_support: '0' });
+    expect(more(1.2)).toBeCloseTo(0, 9);
+    expect(more(1.2, { support_remove_small_overhang: '0' })).toBeGreaterThan(0.001);
+    expect(more(4)).toBeGreaterThan(0.01);
   });
   it('sees walls that run along x where two shapes reach into each other', () => {
     const whole = plain([{ boxes: [box(0, 0, 0, 30, 20, 20)] }]), two = plain([{ boxes: [box(0, 0, 0, 20, 20, 20), box(10, 0, 0, 30, 20, 20)] }]);

@@ -14,7 +14,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { printerById, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
+import { buildFigureProject, type FigureInput, type FigurePart } from '@charm-studio/bambu3mf';
 import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
 import { doll, lathe, readGcode } from './figures';
 import { table } from './numberCases';
@@ -35,9 +35,16 @@ function block(name: string, inks: readonly number[], high: number, wide = 12): 
   quad([0, 16, 0], [0, 0, 0], [0, 0, high], [0, 16, high], inks[0]!); quad([W, 0, 0], [W, 16, 0], [W, 16, high], [W, 0, high], inks.at(-1)!);
   return { name, filament: inks[0]!, positions, indices, paint: Uint8Array.from(paint) };
 }
+/** A block 20 mm wide with a stripe of 0.5 mm in another color. */
+function stripe(high: number): FigurePart {
+  const wide = 19.5, b = block('stripe', [1, 2], high, 10);
+  return { ...b, positions: Array.from(b.positions, (v, i) => (i % 3 ? v : v === 10 ? wide : v)) };
+}
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = basic.colours.slice(0, 16).map((c) => slotFor(basic, c));
 const only1 = (name: string): ReturnType<typeof slotFor> => { const f = catalog.filaments.find((p) => p.name === name)!; return slotFor(f, f.colours[0]!); };
-interface Case { /** Its last filament is this one, and only touches: the layers of the support that the part lies on. */ touch?: string; count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
+interface Case { /** Its last filament is this one, and only touches: the layers of the support that the part lies on. */ touch?: string; count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string>; /** What the tower becomes. */ shape?: FigureInput['shape'] }
+/** A column 20 mm wide with another color from a height up. */
+const column = (from: number): FigurePart => lathe('column', [[14, 0], [14, from], [14, from + 10]], (z) => (z > from ? 2 : 0), 4);
 /** A skirt, a neck and a head with a chin, tilted back by so many degrees and on the plate. */
 function tilted(deg: number): FigurePart {
   const part = lathe('tilted', [[24, 0], [14, 22], [6, 45], [5, 52], [14, 56], [14, 74], [4, 80]], () => 0), p = Float64Array.from(part.positions), s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
@@ -75,13 +82,21 @@ const cases: Record<string, Case> = {
   // A figure tilted back, on the foot of our own under the face it stood on: alone, and with contact layers that must stay away from that face.
   tilted: { count: 1, parts: [tilted(25)] },
   'tilted-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [tilted(25)] },
+  // One change alone, low and high up, with the tower and without; and with a second color low down too.
+  'late-10': { count: 2, parts: [column(10)] },
+  'late-100': { count: 2, parts: [column(100)] },
+  'late-200': { count: 2, parts: [column(200)] },
+  'late-100-off': { count: 2, parts: [column(100)], own: { enable_prime_tower: '0' } },
+  // A stripe thinner than two lines, and the tower that is of use: a pencil cup, and a castle that is higher than its part.
+  'stripe-cup': { count: 2, inTurn: true, shape: 'cup', parts: [stripe(50)] },
+  castle: { count: 2, inTurn: true, shape: 'castle', parts: [{ ...block('castle', upTo(2), 50, 10) }] },
   // As wide as the plate takes it.
   wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
 };
 const model = printerById(catalog, printerId)!;
 for (const [name, c] of Object.entries(cases)) {
   if (only && !only.split(',').includes(name)) continue;
-  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: c.touch ? [...slots.slice(0, c.count - 1), only1(c.touch)] : slots.slice(0, c.count), parts: c.parts, ...(c.touch && { touch: c.count }), estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
+  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: c.touch ? [...slots.slice(0, c.count - 1), only1(c.touch)] : slots.slice(0, c.count), parts: c.parts, ...(c.touch && { touch: c.count }), estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.shape && { shape: c.shape, keepAlone: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
   if (!r.ok) { console.log(`${model.name}, ${name}: not written. ${r.issues.map((i) => i.message).join(' ')}`); continue; }
   const dir = join(out, name), code = join(dir, 'plate_1.gcode'), order = /<plate>[\s\S]*?key="print_sequence" value="([^"]+)"/.exec(strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!))?.[1] ?? 'by layer';
   console.log(`${model.name}, ${name}: written, ${r.estimate!.length} ${r.estimate!.length === 1 ? 'plate' : 'plates'}, ${order}`);
