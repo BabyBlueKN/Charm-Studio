@@ -10,7 +10,7 @@ import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { reloadForLibrary, exportAs, toSplit } from './places';
+import { startFresh, reloadForLibrary, exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -56,6 +56,7 @@ const turtle = () => {
 
 async function start(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light' })); });
+  await startFresh(page);
   await page.goto('/');
   await toSplit(page);
 }

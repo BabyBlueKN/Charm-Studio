@@ -10,7 +10,7 @@ import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
 import { bare } from './bare';
-import { reloadForLibrary, exportAs, toEdit, toSplit } from './places';
+import { startFresh, reloadForLibrary, exportAs, toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -73,6 +73,7 @@ async function look(page: Page, { theme, width, height }: Look) {
 async function start(page: Page, theme: 'light' | 'dark' | 'both' = 'light', small = SMALL) {
   if (theme === 'both') await look(page, small);
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme === 'both' ? 'system' : theme);
+  await startFresh(page);
   await page.goto('/');
   await toSplit(page);
 }

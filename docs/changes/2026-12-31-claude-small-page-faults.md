@@ -4,7 +4,7 @@
 
 - Reloading Prepare or Split reopens the saved model at the same step in that browser tab.
 - Turning the view while a model comes into Edit keeps the chosen view.
-- The Paint clip stays clear of the tool panel and hides when there is no room.
+- A clip that comes by itself, as that of Paint does, lies close to its button and hides nothing that can be pressed in the panel. Where there is no such place it does not come.
 - The design file warning about loose pegs also works after reloading Edit. The browser records whether the model had loose pegs when linking it to the design. Older links acquire that information the next time the model and design are linked.
 
 ## Test results
@@ -14,3 +14,4 @@
 - Unit coverage uses a synthetic block, simulated browser storage and the model workers. Clip placement uses a 1280-pixel window.
 - Shared model and clip suites passed 77 tests in 312.21 seconds. Project recovery, joined workspaces and file settings passed 13 tests in 5.93 seconds. `npm run typecheck` and ESLint on the changed web files passed.
 - Browser tests were not run. The reload spec checks both steps. Tests for explicit library opening now set the model aside first.
+- The clip: unit tests for a free place in the panel and for a panel without one; `clips.spec.ts` checks in the browser that nothing one can press is under it. `model-split.spec.ts` and `clean-split.spec.ts` begin every load with the start page, as they are not about opening the model again.

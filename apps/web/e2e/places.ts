@@ -14,10 +14,14 @@ export const toEdit = (page: Page): Promise<void> => tile(page, 'edit');
 /** Where a 3D model is split. */
 export const toSplit = (page: Page): Promise<void> => tile(page, 'split');
 
-/** Tests that open a card of My designs need the start page after a reload: the note of the model on screen goes before the app reads it.
- * No import from /src, so that it works on the finished build too. It holds for every later load of this page. */
-export async function reloadForLibrary(page: Page): Promise<void> {
+/** From here on each load of this page begins with the start page, not with the 3D model that was open: the note of it goes before the app reads it.
+ * No import from /src, so that it works on the finished build too. one-editor.spec.ts tests that the model comes back. */
+export async function startFresh(page: Page): Promise<void> {
   await page.addInitScript(() => sessionStorage.removeItem('charm-studio:model-in-view'));
+}
+/** Tests that open a card of My designs need the start page after a reload. */
+export async function reloadForLibrary(page: Page): Promise<void> {
+  await startFresh(page);
   await page.reload();
 }
 
