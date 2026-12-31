@@ -22,6 +22,9 @@ export * from './bolts.ts';
 export * from './gears.ts';
 export * from './fittings.ts';
 
+/** Bending a leg, lifting an arm, turning a head (W-88). */
+export * from './pose.ts';
+
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
  * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
