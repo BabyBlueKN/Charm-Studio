@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Move, RotateCw } from 'lucide-react';
 import { poseDefaults as D } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
+import { modelPlace } from '../clips/ClipPop';
 import { useApp, viewportRef } from '../state/app';
 import { useAppTab } from '../state/uiMode';
 import { Tap } from '../ui/Tap';
@@ -18,6 +19,18 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
   const s = usePose(), { step, start, brush, turn, nodeId, soft } = s, project = useApp((a) => a.project), tab = useAppTab(), [at, setAt] = useState<{ start?: Px; end?: Px; hinge?: Px }>({}), place = useRef<() => void>(() => undefined), keyed = useRef(0);
 
   useEffect(() => { if (tab !== 'editor') closePose(); }, [tab]);
+  // The clip of the tool leaves the model free (ClipPop).
+  useEffect(() => {
+    if (tab !== 'editor') return;
+    const of = () => {
+      const vp = viewportRef.current, all = [...useApp.getState().results.values()].flatMap(({ bounds: b }) => (b ? [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vec3 => [i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]]) : []));
+      if (!vp || !all.length) return null;
+      const r = vp.renderer.domElement.getBoundingClientRect(), at = all.map((p) => vp.screenPoint(p)), x = at.map((p) => p[0]), y = at.map((p) => p[1]);
+      return { left: r.left + Math.min(...x), right: r.left + Math.max(...x), top: r.top + Math.min(...y), bottom: r.top + Math.max(...y) };
+    };
+    modelPlace.of = of;
+    return () => { if (modelPlace.of === of) modelPlace.of = null; };
+  }, [tab]);
   useEffect(() => {
     place.current = () => {
       const vp = viewportRef.current, now = placesNow();

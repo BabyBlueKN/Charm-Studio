@@ -175,7 +175,7 @@ export const SCENES: Record<string, Scene> = {
     near: 0.92,
     before: async (page) => {
       await page.getByTestId('tile-edit').dispatchEvent('click');
-      await page.locator('[data-testid="tool-pose"]:not([aria-disabled="true"])').waitFor();
+      await page.locator('[data-testid="tool-pose"]:enabled').waitFor();
       await page.waitForTimeout(3000);
       // Room above for the arm that goes up.
       await page.evaluate(() => {
