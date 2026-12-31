@@ -74,7 +74,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null), note = useRef<HTMLDivElement>(null);
   const thin = useThinLines();
-  /** The step Picture put the drawing beside the 3D view: the step Cutter takes it away again. */
+  /** With few tools, the step Picture put the drawing beside the 3D view: the step Cutter takes it away again. */
   const beside = useRef(false);
   useEffect(() => { if (view !== 'split') beside.current = false; }, [view]);
   const flow = useMemo(() => cookieFlow(project, selection, results, current, thin), [project, selection, results, current, thin]);
@@ -130,7 +130,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
     closePages();
     if (id === 'artwork') {
       // The 2D editor must be on screen; the pieces being edited and their keys stay as they are.
-      if (view === '3d') { setPrefs({ view: 'split' }); beside.current = true; }
+      if (view === '3d') { setPrefs({ view: 'split' }); beside.current = simple; }
       showStamp(stamp.id);
     } else {
       // The 3D view must be on screen. Choosing the cutter is choosing an object: keys go to objects.
