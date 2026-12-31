@@ -758,11 +758,11 @@ function HollowSection() {
 /** The parts, small, above every step: a click chooses one. */
 /** The list has its place also while there is nothing to list, so that the model stays where it is when it is cut. */
 function PartsHead() {
-  const n = useModel((s) => s.now.parts.length);
+  const n = useModel((s) => s.now.parts.length), name = useModel((s) => s.name);
   return (
     <div className="parts-head">
       <h2>Parts{n > 1 && <span className="count">{n}</span>}</h2>
-      {n < 2 && <p className="hint" data-testid="parts-one">In one piece. Once it is split, its parts are listed here.</p>}
+      {n < 2 && <p className="hint" data-testid="parts-one"><strong>{name || 'This model'}</strong> is in one piece. Once it is split, its parts are listed here.</p>}
     </div>
   );
 }
