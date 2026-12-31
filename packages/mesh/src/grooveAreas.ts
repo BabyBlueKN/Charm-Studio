@@ -8,15 +8,15 @@ import { settleSeams, shapeSplit, type ShapeCut, type ShapeSizes } from './shape
 import { triangleArea } from './topology';
 import type { TriMesh } from './types';
 
-/** `groove`: from how sharp on a fold counts, and in full (`grooveDepths`). `shape`: as for the split, with small areas let in. `usual`: from this sureness on an area is there from the start. `evenFold`: how much a border that is made even still keeps to its groove, 0 to 1. */
-export interface GrooveAreaSizes { groove: readonly [number, number]; shape: ShapeSizes; usual: number; evenFold: number }
+/** `groove`: from how sharp on a fold counts, and in full (`grooveDepths`). `shape`: as for the split, with small areas let in. `usualMm`: an area is there from the start when its sureness times its width (the root of its skin), mm, comes to this: a large one with a faint groove is one, a crumb is not. `evenFold`: how much a border that is made even still keeps to its groove, 0 to 1. */
+export interface GrooveAreaSizes { groove: readonly [number, number]; shape: ShapeSizes; usualMm: number; evenFold: number }
 export interface GrooveAreas {
   /** The piece of each triangle, -1 for the face of a cut. */
   of: Int32Array;
-  /** The sure ones first, and of those the large and sure ones: without the last ones there are fewer areas, and a head of hair stays longer than a button. Only those that are still there. */
+  /** The large and sure ones first: without the last ones there are fewer areas, and a head of hair stays longer than a button. Only those that are still there. */
   cuts: ShapeCut[];
-  /** So many of them are sure. */
-  sure: number;
+  /** So many of them are there from the start. */
+  usual: number;
   near: Int32Array;
   groove: Float32Array;
   /** One mm of a figure 150 mm tall. */
@@ -31,9 +31,9 @@ export function grooveAreas(mesh: TriMesh, source: Int32Array | null, sizes: Gro
   const { of, cuts } = shapeSplit(mesh, near, groove, Int32Array.from({ length: n }, (_, t) => (source && source[t]! === -1 ? -1 : 0)), [1], sizes.shape, { left: [1, 0, 0], centre: [0, 1, 2].map((k) => (lo[k]! + hi[k]!) / 2) as [number, number, number] });
   // Two pieces that were one thing after all are joined again: a cut of nothing goes, and what came off it came off what it is in now.
   const there = new Set(of), from = new Map(cuts.map((c) => [c.piece, c.from])), still = (i: number): number => { while (i && !there.has(i)) i = from.get(i)!; return i; };
-  const skin = areaSkin(mesh, of), worth = (c: ShapeCut): number => c.apart * Math.sqrt(skin.get(c.piece)!), isSure = (c: ShapeCut): boolean => c.apart >= sizes.usual;
-  const left = cuts.filter((c) => there.has(c.piece)).map((c) => ({ ...c, from: still(c.from) })).sort((a, b) => Number(isSure(b)) - Number(isSure(a)) || worth(b) - worth(a));
-  return { of, cuts: left, sure: left.filter(isSure).length, near, groove, mm };
+  const skin = areaSkin(mesh, of), worth = (c: ShapeCut): number => c.apart * Math.sqrt(skin.get(c.piece)!);
+  const left = cuts.filter((c) => there.has(c.piece)).map((c) => ({ ...c, from: still(c.from) })).sort((a, b) => worth(b) - worth(a));
+  return { of, cuts: left, usual: left.filter((c) => worth(c) >= sizes.usualMm).length, near, groove, mm };
 }
 
 /** With so many areas, or as near to that as it goes; `evenMm`: a border may move so far to become shorter and smoother. The area of each triangle, by the number of its piece. */

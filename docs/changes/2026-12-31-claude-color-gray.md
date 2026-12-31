@@ -12,6 +12,6 @@
 ### Colors by grooves and faulty edges (2026-12-31)
 
 - A made-up figure with grooves 1 mm deep, one color (80.4 % of the skin right to begin with): two eyes, mouth, belly and two arms each found as an area, 99.5 % of the skin in the right one of 8 areas. With grooves 0.5 mm deep 99.0 %; the mouth is not found then.
-- Two made-up dolls without their colors: 99.4 % of the skin right with 40 areas (45.8 % to begin with) and 99.4 % with 34 (58.8 %). With only 12 areas 93.0 % and 97.6 %: the large ones stay the longest, the eyes come later.
+- Two made-up dolls without their colors: 99.4 % of the skin right with 40 areas (45.8 % to begin with) and 99.2 % with 24 (58.8 %). With only 12 areas 93.0 % and 97.6 %: the large ones stay the longest, the eyes come later.
 - New tests: `grooveAreas.test.ts`, `worker.grooves.test.ts`, `grooveDesk.test.ts`, one more in `check.test.ts`, browser test `groove-colors.spec.ts`, and more steps in `one-editor.spec.ts` and `model-split.spec.ts`.
 - Not tested: prints. Borders follow the triangles of the model, so on a coarse model they show small steps.

@@ -17,7 +17,7 @@ const edges = (of: Int32Array): number => of.reduce((s, a, t) => { for (let k = 
 
 describe('the areas of a plain figure between its grooves', () => {
   it('finds eyes, mouth, belly and arms, each as an area of its own, and hardly anything else', () => {
-    const count = found.sure + 1, each = alike(areasWith(mesh, found, count, sizes));
+    const count = found.usual + 1, each = alike(areasWith(mesh, found, count, sizes));
     each.forEach((v, a) => expect(v, GROOVED_AREAS[a]).toBeGreaterThan(0.9));
     expect(count).toBeLessThanOrEqual(GROOVED_AREAS.length + 2);
   }, 60_000);

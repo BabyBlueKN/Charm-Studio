@@ -16,7 +16,7 @@ export function groovePaint(mesh: Mesh, { count, evenMm, pool }: GrooveAsk): Gro
   if (!found) known.set(mesh, (found = grooveAreas(mesh, mesh.source, D.sizes)));
   const most = found.cuts.length + 1;
   if (most < 2 || !pool.length) return null;
-  const n = Math.max(2, Math.min(most, Math.round(count ?? Math.min(D.usualMost, found.sure + 1))));
+  const n = Math.max(2, Math.min(most, Math.round(count ?? Math.min(D.usualMost, found.usual + 1))));
   // Smoothed, two tiny ones beside each other can become one. The filaments by all areas there are, so that more or fewer of them do not change the others.
   const tints = tintAreas(found.of, found.near, pool.length), of = areasWith(mesh, found, n, D.sizes, evenMm);
   return { hand: packCoats<FilamentCoat>(Uint8Array.from(of, (a) => (a < 0 ? 0 : tints.get(a)! + 1)), pool), count: new Set(of).size - (of.includes(-1) ? 1 : 0), most };
