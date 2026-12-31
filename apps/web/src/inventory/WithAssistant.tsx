@@ -14,6 +14,7 @@ export function WithAssistant({ onBack }: { onBack: () => void }) {
     <section className="stock-picture" aria-label="With Claude or Codex" data-testid="stock-assistant">
       <div className="stock-say"><h2>With Claude or Codex</h2><HelpMark name="What can it see and do?" testId="assistant-help">It can read the names, rolls and grams of your list, but no prices, shops or notes. A picture you give it goes to the company of your assistant. It can only propose: you check every row, and only your button adds them.</HelpMark></div>
       <div className="stock-drop">
+        <p>Your assistant reads the picture of an order and proposes the filaments in it. You check them here.</p>
         <label className="check"><input type="checkbox" checked={on} data-testid="stock-link" onChange={(e) => { if (e.target.checked) void linkStock(); else unlinkStock(); }} /> Let it read my list and propose filaments</label>
         {on ? (
           <>
