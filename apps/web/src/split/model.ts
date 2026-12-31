@@ -5133,17 +5133,19 @@ export const byHand = (i: PlanItem, gaps?: FitGaps): boolean => !!i.mine || !!i.
 const planGaps = ({ gaps, hadGaps }: PlanState): FitGaps | undefined => gaps ?? hadGaps;
 const hadParts = (plan: PlanState): HadPart[] => plan.items.map((i) => ({ object: i.object, keep: byHand(i, planGaps(plan)), off: !i.on, ...(i.lined && { lined: true as const }) }));
 /** Numbers of parts asked for and not made yet. `move`: one drag of the slider, which is one step to take back; a press of a button or a key has none. */
-let wanting: { count: number; move?: object | undefined }[] = [], levelling: Promise<void> | null = null;
+let wanting: { count: number; move?: object | undefined; first?: PlanFirst | undefined }[] = [], levelling: Promise<void> | null = null;
 /** The parts made last, and by which move: moved on from there, it is still that step. */
 let slid: { items: PlanItem[]; move: object } | null = null;
 /** Undo while a number of parts is worked out calls it off. */
 let levelsOff = 0;
+/** The list to start from in place of the one that is there; `only`: it is taken as it is, no part is joined or divided (`hardParts.ts`). */
+export interface PlanFirst { items: PlanItem[]; only: boolean }
 /** The plan with this many parts in all (owner, 2026-12-27), at once. While one is worked out only the last number of a drag waits; each press is made. */
-export function setPlanCount(count: number, move?: object): Promise<void> {
+export function setPlanCount(count: number, move?: object, first?: PlanFirst): Promise<void> {
   const from = get().plan;
   if (!from?.levels || from.edit || get().busy) return Promise.resolve();
   if (move && wanting.at(-1)?.move === move) wanting.pop();
-  wanting.push({ count, move });
+  wanting.push({ count, move, first });
   set({ plan: { ...from, asked: count } });
   return (levelling ??= (async () => {
     const me = session, turn = levelsOff;
@@ -5151,15 +5153,16 @@ export function setPlanCount(count: number, move?: object): Promise<void> {
       for (let next = wanting.shift(); next; next = wanting.shift()) {
         const plan = get().plan;
         if (me !== session || !plan?.levels || plan.edit) return;
-        const mine = ++showing, want = next.count, r = await ask((a) => a.planLevel(plan.part, want, hadParts(plan))), now = get().plan;
+        const mine = ++showing, want = next.count, start = next.first?.items ?? plan.items, r = await ask((a) => a.planLevel(plan.part, want, hadParts({ ...plan, items: start }))), now = get().plan;
         if (me !== session || turn !== levelsOff || now?.part !== plan.part || now.edit) return;
         // Something was changed in the list meanwhile: once more, from what is there now.
-        if (now.items !== plan.items || now.gaps !== plan.gaps || mine !== showing) { if (!next.move || wanting[0]?.move !== next.move) wanting.unshift(next); continue; }
+        if (now.items !== plan.items || now.gaps !== plan.gaps || mine !== showing) { if (!next.move || wanting[0]?.move !== next.move) wanting.unshift({ count: next.count, move: next.move }); continue; }
         const { lit: _, unsplit: __, ...rest } = now;
         // A part that comes out as it was is the same row.
-        const items = r.items.map(({ had, ...i }): PlanItem => (had === undefined ? plan.items.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : plan.items[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
+        const items = next.first?.only ? start : r.items.map(({ had, ...i }): PlanItem => (had === undefined ? start.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : start[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
         const goesOn = !!next.move && slid?.move === next.move && slid.items === plan.items;
-        set({ problem: null, finding: null, plan: { ...(same ? rest : stepped(rest, items, goesOn ? undefined : plan.items)), items, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: plan.items.filter((i) => !i.on).length } } });
+        set({ problem: null, finding: null, plan: { ...(same ? rest : stepped(rest, items, goesOn ? undefined : plan.items)), items, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: start.filter((i) => !i.on).length } } });
+        if (next.first?.only) void showPlan();
         slid = next.move && !same ? { items, move: next.move } : goesOn ? { items, move: next.move! } : null;
       }
     } catch (e) {
@@ -5537,6 +5540,13 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (items.every((it, i) => i === index || it === plan.items[i]) && next.name === item.name && next.on === item.on && next.connector === item.connector && next.shellSeam === item.shellSeam && next.slant === item.slant && next.ownGap === item.ownGap && JSON.stringify(next.tune ?? {}) === JSON.stringify(item.tune ?? {})) return;
   set({ plan: history === 'withCut' ? { ...plan, items } : stepped(plan, items, plan.items) });
   if (change.on !== undefined || change.shellSeam) void showPlan();
+}
+/** Several parts taken in or out of the plan at once, as one step. */
+export function tickPlan(items: PlanItem[]): void {
+  const plan = get().plan;
+  if (!plan || plan.edit || plan.asked !== undefined || get().busy || (items.length === plan.items.length && items.every((i, k) => i === plan.items[k]))) return;
+  set({ plan: stepped(plan, items, plan.items) });
+  void showPlan();
 }
 /** The roof belongs to the part receiving the connector. A loose peg has two receivers.
  * Before cutting, use the planned cut direction in the body's print coordinates. */

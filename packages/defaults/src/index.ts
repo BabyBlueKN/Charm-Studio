@@ -141,6 +141,11 @@ export const splitterDefaults = {
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
   /**
+   * Parts of a plan that are likely to come out badly, told before they are cut (`HardParts`; measured in docs/research/HARD_PARTS.md). `ways`, `triangles`,
+   * `cell`: how the skin is looked at. `catches`: a part is told of when, whichever way it comes off, so much of its skin is in the way.
+   */
+  hardParts: { ways: 80, triangles: 40000, cell: 0.01, catches: 0.11, lookAfterMs: 300 },
+  /**
    * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
    * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
    * stand apart at first. `free`: pulled apart they lie free of each other: compared in cells of this share of the model, moved on in steps of that share, so many at most; `front`: the way the view looks at a model first.
