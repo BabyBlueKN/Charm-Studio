@@ -13,7 +13,8 @@
 - On a narrow window the parts stand with the tools; on a phone, in the layout for computers, the model is above and the step below it, and no words lie over each other.
 - The plan of "Split it for me" asks "How many parts?" over the slider for fewer or more, and says after each change which parts are new and which were joined to another or divided.
 - The name of the chosen part is read whole in the list of parts, also in Edit.
-- An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine.
+- An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine. A design that was emptied stays there, as Undo can bring it back.
+- "Open a 3D file" takes 3D files on the empty Print step too, and the model opens at Prepare.
 - While the place for a word on the model is chosen, the arrows of Move are away.
 - From Print, Edit shows the model from the side one looked from last, as from the other steps.
 - A gray step says why when it is pressed, and offers to open a 3D file.
