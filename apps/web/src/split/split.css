@@ -549,3 +549,5 @@
 .model-side .plan-new { align-self: flex-start; }
 .joints-alike .peg-joint svg { width: 16px; height: 16px; vertical-align: -3px; transition: transform 0.15s; transform: rotate(-90deg); }
 .joints-alike .peg-joint[aria-expanded='true'] svg { transform: none; }
+/* Only there to put the other ways to split away together: it takes no part in the layout. */
+.other-ways:not([hidden]) { display: contents; }
