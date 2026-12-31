@@ -139,7 +139,7 @@ export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
-export { Pose, POSE_STEPS, poseFacts, poseTable, shareAt, shortestTurn, thenTurned, turned, type PoseFacts, type PosePlace, type PoseSizes, type PoseTable, type PoseWhy } from './bendPose';
+export { Pose, PoseJoint, POSE_STEPS, poseFacts, poseTable, shareAt, shortestTurn, thenTurned, triangleAt, turned, type JointFacts, type PoseFacts, type PosePlace, type PoseSizes, type PoseTable, type PoseWhy } from './bendPose';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
 export { LookPlaces } from './lookPlaces';
