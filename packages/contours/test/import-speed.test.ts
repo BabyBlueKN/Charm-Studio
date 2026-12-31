@@ -7,11 +7,14 @@ import { checkWidened, widen } from '../src/thicken';
 import { countHoles } from '../src/clip';
 import { decodePng } from './png';
 
+/** Everything but the words of the messages: those may be written anew, the points may not. */
+const mark = (value: unknown): string => createHash('sha256').update(JSON.stringify(value, (key, v: unknown) => (key === 'message' ? undefined : v))).digest('hex');
+
 // First sizing trial at f2a386711, including every ordered point of the traced
 // rings, pen strokes, widened lines, width checks and settled footprint.
 for (const [name, hash] of [
-  ['jumpsuit-decoded', '378789efc613c3ba86bc5277d3c2c0bc8060ae2b3af1c197a7817e680a528b37'],
-  ['goat', 'd3a1789ffbcb2f13dfacb1bb11ed203c433268f7ea00d0b8c0be6d0b71f6c0f2'],
+  ['jumpsuit-decoded', '391e522d23d6f14405ff785731c1d597f2144dbe04233337c4968bc0bfa90a8f'],
+  ['goat', '94ad75aaa0dfe477c7d3ca9e20911228b5d1e4fde3f3ecfff2c081012cb813ef'],
 ] as const) {
   it(`keeps the same outline and line points when importing ${name}`, () => {
     const img = decodePng(readFileSync(new URL(`../../../fixtures/artwork/${name}.png`, import.meta.url)));
@@ -23,7 +26,7 @@ for (const [name, hash] of [
     const check = checkWidened(grown.regions, options);
     const footprint = settleFootprint(art, grown.regions);
     expect(validateRegions(grown.regions).valid).toBe(true);
-    expect(createHash('sha256').update(JSON.stringify([art, grown, check, footprint])).digest('hex')).toBe(hash);
+    expect(mark([art, grown, check, footprint])).toBe(hash);
   }, 90_000);
 }
 
@@ -31,7 +34,7 @@ for (const [name, hash] of [
 // The fixed Node size gives 31 thin parts. Chrome solves the size separately.
 for (const [name, regions, holes, thin, hash] of [
   ['jumpsuit-decoded', 25, 24, 31, 'f074a10eb31c54f0f23746408141f38d69e72055a155299e7392f9d5d693507c'],
-  ['goat', 5, 17, 0, 'a1910db0a63b55eef164c17e7a8b1ba15282c105e26232e3a973b6e9323f18e0'],
+  ['goat', 5, 17, 0, '92fb437eb7b1a55858d3805f9dcdb7bdeac7b39b2dbef4b9852352d2784f9704'],
 ] as const) {
   it.runIf(process.env.PERF === '1')(`imports ${name} in under 3 s`, () => {
     const img = decodePng(readFileSync(new URL(`../../../fixtures/artwork/${name}.png`, import.meta.url)));
@@ -49,7 +52,7 @@ for (const [name, regions, holes, thin, hash] of [
     expect(result.regions).toHaveLength(regions);
     expect(countHoles(result.regions)).toBe(holes);
     expect(result.remainingThin).toHaveLength(thin);
-    expect(createHash('sha256').update(JSON.stringify(result)).digest('hex')).toBe(hash);
+    expect(mark(result)).toBe(hash);
     expect(end - start).toBeLessThan(3000);
   }, 60000);
 }
