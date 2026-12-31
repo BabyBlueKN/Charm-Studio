@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
-import { toSplit, toPrint } from './places';
+import { reloadForLibrary, toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
@@ -157,7 +157,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
 
   // Kept with the split, and the same file after it was opened again.
   await page.waitForTimeout(3000);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });

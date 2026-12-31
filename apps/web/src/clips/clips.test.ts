@@ -41,6 +41,12 @@ describe('the clips of the tools', () => {
 describe('where a clip goes', () => {
   const sizes = workspaceDefaults.clips.widthsPx.map((w) => ({ width: w, height: Math.round(w * 0.625) + 60 })), at = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
   const apart = (a: Box, b: Box): boolean => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  it('keeps the Paint panel clear at 1280 even when the rail fallback runs', () => {
+    const panel = at(0, 70, 360, 730), view = at(360, 70, 920, 730), tile = at(100, 10, 80, 50);
+    const args = [tile, tile, view, sizes, { width: 1280, height: 800 }, view, [view]] as const;
+    expect(placeClip(...args)).not.toBeNull();
+    expect(placeClip(...args, panel)).toBeNull();
+  });
   const check = (button: Box, model: Box | null, room: { width: number; height: number }, tools = button) => {
     const to = placeClip(button, tools, model, sizes, room);
     if (!to) return null;

@@ -13,7 +13,7 @@ const within = (v: number, size: number, from: number, to: number): number => Ma
  * `others`: more tools that stay free as long as there is any place for it beside them.
  * Null: it would cover the tools or the model wherever it is.
  */
-export function placeClip(button: Box, tools: Box, model: Box | null, sizes: readonly Room[], room: Room, view?: Box, others: readonly Box[] = []): { left: number; top: number; size: number } | null {
+export function placeClip(button: Box, tools: Box, model: Box | null, sizes: readonly Room[], room: Room, view?: Box, others: readonly Box[] = [], panel?: Box): { left: number; top: number; size: number } | null {
   const all: Box = { left: 0, top: 0, right: room.width, bottom: room.height };
   for (const area of view ? [view, all] : [all]) for (const [size, { width: w, height: h }] of sizes.entries()) {
     const beside = within(button.top, h, area.top, area.bottom), along = within((button.left + button.right - w) / 2, w, area.left, area.right), low = area.bottom - h - EDGE, right = area.right - w - EDGE, high = area.top + EDGE, next = Math.max(tools.right + GAP, area.left + EDGE);
@@ -24,8 +24,9 @@ export function placeClip(button: Box, tools: Box, model: Box | null, sizes: rea
     for (const [left, top] of at) {
       const box = { left, top, right: left + w, bottom: top + h };
       if (left < area.left + EDGE || top < high || box.right > area.right - EDGE || box.bottom > area.bottom - EDGE) continue;
+      if (panel && meet(box, panel, CLEAR)) continue;
       if (!meet(box, tools) && (!model || !meet(box, model, CLEAR)) && !others.some((o) => meet(box, o, CLEAR))) return { left, top, size };
     }
   }
-  return others.length ? placeClip(button, tools, model, sizes, room, view) : null;
+  return others.length ? placeClip(button, tools, model, sizes, room, view, [], panel) : null;
 }

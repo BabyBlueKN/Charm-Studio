@@ -10,7 +10,7 @@ import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { exportAs, toSplit } from './places';
+import { reloadForLibrary, exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -199,7 +199,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
 
   // Another day: made again from what was kept, the same parts and the same connector.
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await expect(page.getByTestId('kept-model')).toContainText('2 parts');
   await page.getByTestId('kept-model').click();
@@ -271,7 +271,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await fits(page);
   // Another day: made again from what was kept, the same two parts.
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(parts).toHaveCount(2);
@@ -399,7 +399,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   };
   const again = async () => {
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(parts).toHaveCount(2, { timeout: 120_000 });

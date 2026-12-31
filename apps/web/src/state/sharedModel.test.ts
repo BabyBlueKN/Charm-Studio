@@ -112,6 +112,54 @@ const SETTINGS = ['support', 'brim', 'seam', 'ironing', 'filePrint'] as const;
 const settingsOf = (n: Project['nodes'][string]): string => JSON.stringify(SETTINGS.map((k) => (k === 'support' && n[k] === 'off' ? null : n[k] ?? null)));
 const PLAIN = JSON.stringify(SETTINGS.map(() => null));
 
+it.each(['ready', 'cut'] as const)('reopens the model in %s after a reload of this window', async (step) => {
+  const w = await openWindow();
+  await toy(w);
+  (await import('../split/side')).goToStep(step);
+  (await import('./modelReload')).noteModel();
+  const next = await openWindow(w.session), side = await import('../split/side');
+  const stop = next.model.useModel.subscribe((s, was) => {
+    if (s.phase === 'opening' && was.phase !== 'opening') side.firstStep();
+  });
+  await (await import('./modelReload')).restoreModel(() => false);
+  stop();
+  expect(next.model.modelInView()).toBe(true);
+  expect(model(next).id).toBe(model(w).id);
+  expect(side.useSide.getState()).toMatchObject({ step, wish: null });
+});
+
+it('keeps a view turned while the worker brings the model to Edit', async () => {
+  const w = await openWindow();
+  await toy(w);
+  const seen = { target: [0, 0, 0], direction: [1, 0, 0], half: 40 } as const;
+  let direction = [0, 1, 0];
+  const setCameraView = vi.fn();
+  w.app.viewportRef.current = { cameraView: () => ({ ...seen, direction }), setCameraView, setWorkplane: vi.fn(), setDropPreview: vi.fn(), setPlacing: vi.fn() } as unknown as NonNullable<typeof w.app.viewportRef.current>;
+  w.inside.late = (job) => { if (job === 'nodes') direction = [0, 0, 1]; };
+  w.ui.setAppTab('editor');
+  await w.shared.toEditor({ target: [0, 0, 0], direction: [1, 0, 0], half: 40 });
+  expect(doc(w).rootIds).toHaveLength(1);
+  expect(direction).toEqual([0, 0, 1]);
+  expect(setCameraView).not.toHaveBeenCalled();
+});
+
+it('remembers loose pegs for just the linked design on a reload directly into Edit', async () => {
+  const w = await openWindow();
+  await toy(w);
+  await cut(w, 0.5);
+  w.model.setAllJoints('peg');
+  await rest(w);
+  const parts = model(w).now.parts;
+  w.model.setPegJoint(w.model.jointKey(parts[0]!.key, parts[1]!.key), { mode: 'on', loose: true });
+  await rest(w);
+  expect(model(w).joined?.pegs.length).toBeGreaterThan(0);
+  await go(w, 'editor');
+  const next = await openWindow(w.session);
+  expect(model(next).phase).toBe('none');
+  expect(await next.shared.savedLoosePegs(doc(w).id)).toBe(true);
+  expect(await next.shared.savedLoosePegs('another')).toBe(false);
+});
+
 describe('what the fourth review found', () => {
   const tree = { support: 'tree', brim: 'ears', seam: 'back', ironing: 'top' } as const;
   const set = (w: Win, ids: string[], own: Partial<Mesh>): void => void w.app.docStore.transact('Settings', (d) => { for (const id of ids) Object.assign(d.nodes[id]!, own); });

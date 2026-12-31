@@ -7,7 +7,7 @@ import { box, join, sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
-import { exportAs, toSplit } from './places';
+import { reloadForLibrary, exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -115,7 +115,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Kept, and made again the same.
     const said = (await report.textContent())!;
     await page.waitForTimeout(1500);
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(report).toHaveText(said, { timeout: 90_000 });
@@ -159,7 +159,7 @@ test('a surface that goes through itself: found, repaired in one step, seen befo
   await fits(page);
   const said = (await report.textContent())!;
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(report).toHaveText(said, { timeout: 90_000 });
@@ -291,7 +291,7 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(width).toHaveValue(String(now));
   // Kept, and opened again as it was.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 90_000 });
@@ -343,7 +343,7 @@ test('Fix colours on a model painted by a picture: round spots stay round, undon
   await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
   await expect(busy).toHaveCount(0);
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });

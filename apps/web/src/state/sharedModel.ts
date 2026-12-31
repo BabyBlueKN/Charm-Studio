@@ -57,6 +57,8 @@ interface Both {
 const sizeOf = ({ paint: _, ...steps }: Recipe): string => stampOf({ ...steps, cuts: [] });
 const paintMark = ({ paint }: Pick<Recipe, 'paint'>): string => short(JSON.stringify(readPaint(paint)));
 interface Link extends Both {
+  /** Loose pegs made for the model, absent from the design file. */
+  loose?: boolean;
   /** Filaments that hand-overs brought into the design, by their ids, each as it was then (`slotMark`): they go again once nothing uses them. */
   brought?: Record<string, string>;
   /** The design in the 3D Editor. */
@@ -77,7 +79,7 @@ let links: Link[] = [];
 const library = new LinkLibrary(undefined, MOST);
 /** Which `rev` of each this window has read or written last: with another one than is there nothing is written. */
 const revs = new Map<string, string>();
-type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts' | 'paint' | 'brought'>;
+type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts' | 'paint' | 'brought' | 'loose'>;
 const isStored = (l: Stored | null): l is Stored => !!l && typeof l === 'object' && [l.project, l.source, l.model, l.stamp, l.size].every((v) => typeof v === 'string') && Array.isArray(l.sent) && l.sent.length > 0 && l.sent.every((x) => typeof x?.id === 'string' && Array.isArray(x.turn) && Array.isArray(x.at) && Array.isArray(x.size) && typeof x.own === 'string');
 let writing: Promise<unknown> = Promise.resolve();
 /** Those of this window and those written down. What another window wrote since counts, unless this window has that model open: then its own is what is on screen. */
@@ -118,14 +120,20 @@ export async function onlySplitParts(p: Project): Promise<boolean> {
   const link = (await known()).find((l) => l.project === p.id), seen = p.rootIds.filter((id) => p.nodes[id]!.visible);
   return !!link && [link, ...link.earlier].some((b) => b.parts && seen.every((id) => b.sent.some((x) => x.id === id)));
 }
+export async function savedLoosePegs(project: string): Promise<boolean> {
+  await writing;
+  const link = (await library.all().catch(() => [])).find((row) => row.project === project)?.link as Stored | null;
+  return isStored(link) && link.loose === true;
+}
 function writeDown(link: Link): void {
   const { project, source, model, stamp, size, sent, parts, paint, brought } = link;
   if (!model) return;
-  const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts, ...(paint !== undefined && { paint }), ...(brought && { brought }) });
+  const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts, ...(link.loose && { loose: true }), ...(paint !== undefined && { paint }), ...(brought && { brought }) });
   // Without room, or in private mode, the two go together until the page closes.
   writing = writing.then(() => library.put(project, put, revs.get(project) ?? null)).then((rev) => { if (rev !== null) revs.set(project, rev); }, () => undefined);
 }
 function remember(link: Link): void {
+  if (link.opening === openingNow()) link.loose = !!useModel.getState().joined?.pegs.length;
   links = [link, ...links.filter((l) => l !== link && l.project !== link.project)].slice(0, MOST);
   useShared.setState((s) => ({ links: s.links + 1 }));
   writeDown(link);
@@ -393,8 +401,11 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
   return { into: true, full: false, brought: Object.fromEntries([...Object.entries(brought), ...added.map((f) => [f.id, slotMark(f)] as const)].slice(-BROUGHT)) };
 }
 
-/** From the 3D Splitter to the 3D Editor, with the model in view. */
-export const toEditor = (seen: CameraView | null): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in Edit. It is still in the other tiles.', async (mine) => {
+/** Take the starting view before even waiting for a previous transfer. */
+const cameraNow = () => JSON.stringify(viewportRef.current?.cameraView());
+export const toEditor = (seen: CameraView | null): Promise<void> => bringToEditor(seen, cameraNow());
+const bringToEditor = (seen: CameraView | null, start: string | undefined): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in Edit. It is still in the other tiles.', async (mine) => {
+  const unchanged = () => mine() && cameraNow() === start;
   const instead = (): void => { if (mine()) ownWorkspace('editor'); };
   if (!(await modelRests('editor')) || !mine()) return instead();
   // Brush strokes are kept as a step first, and a rebuilt place without an answer goes.
@@ -420,7 +431,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     const tab = await tabOfProject(l.project, s.name);
     if (!still()) return instead();
     if (tab === null) continue;
-    await showTab(tab);
+    await showTab(tab, () => !seen && unchanged());
     if (!still()) return instead();
     if (docStore.project.id !== l.project) continue;
     link = { ...l, tab, opening, model: model ?? l.model };
@@ -438,7 +449,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     link.sent = link.sent.map((x) => { const to = others.find((o) => o.x === x)?.to; return to ? { ...x, name: to } : x; });
     remember(Object.assign(link, before?.from?.project === link.project ? {} : cameFrom(link.project)));
     const view = beside(seen, link.sent[0], docStore.project);
-    if (view) viewportRef.current?.setCameraView(view);
+    if (view && unchanged()) viewportRef.current?.setCameraView(view);
     return;
   }
   // The design may have shown it so before: then it goes there by its own steps. A new one would end what Redo has there.
@@ -453,7 +464,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
         useApp.setState({ selection: [] });
         same({ project: link.project, tab: link.tab, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent: base.sent, parts: base.parts, paint: paintMark(steps) }, link);
         const view = beside(seen, base.sent[0], docStore.project);
-        if (view) viewportRef.current?.setCameraView(view);
+        if (view && unchanged()) viewportRef.current?.setCameraView(view);
         return;
       }
     }
@@ -485,7 +496,8 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) nameFromCut(key, names[i]!); });
   }
   const view = into ? beside(seen, sent[0], docStore.project) : seen;
-  if (view) viewportRef.current?.setCameraView(view); else void fitWhenReady();
+  if (!view) void fitWhenReady(unchanged);
+  else if (unchanged()) viewportRef.current?.setCameraView(view);
 });
 
 /** Whether the design on screen is a 3D model that the 3D Splitter can take: opened triangles, perhaps with exact shapes on them. */
