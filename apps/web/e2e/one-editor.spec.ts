@@ -148,6 +148,25 @@ test('files that are asked about first are asked about from Print as well', asyn
   await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
 });
 
+test('a saved design and a 3D file chosen together on Print: the design opens, and the 3D file beside it', async ({ page }) => {
+  await page.goto('/');
+  await tile(page, 'edit');
+  const saved = await page.evaluate(async () => {
+    const { commands, createProject, DocumentStore, serializeProject } = await import(/* @vite-ignore */ '/@id/@charm-studio/document' as string) as typeof import('@charm-studio/document');
+    const store = new DocumentStore(createProject('Kept'));
+    commands.addPrimitive(store, 'box');
+    return serializeProject(store.project);
+  });
+  await tile(page, 'print');
+  await choose(page, id(page, 'print-nothing').getByRole('button', { name: 'Open a 3D file' }), [{ name: 'Kept.wcad', mimeType: 'application/json', buffer: Buffer.from(saved) }, await toyFile()]);
+  await expect(id(page, 'shape-size')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'open-shapes').click();
+  await expect(page.locator('.doc-tab').filter({ hasText: 'Toy' })).toHaveCount(1, { timeout: 60_000 });
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  await id(page, 'doc-name').first().click();
+  await expect(page.locator('.tree-row')).toHaveText([/Box/]);
+});
+
 test('a design that was emptied by mistake stays in the row, and Undo brings it back', async ({ page }) => {
   await page.goto('/');
   await tile(page, 'edit');

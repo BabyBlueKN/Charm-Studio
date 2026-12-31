@@ -20,6 +20,10 @@
 - In Print the "?" of a setting stands beside its choice and no longer on it in a small window.
 - A gray step says why when it is pressed, and offers to open a 3D file.
 - Messages lie over the model and no longer over the buttons of a step; the quick preview's note and the hints in Edit keep clear of "Ask AI".
+- Settings that came with a file from Bambu Studio have a line of their own, "Settings from boat.3mf", in Edit and in Print, also once they are not used. It opens the window where they are seen, used or left out.
+- For a 3D model, Edit shows the printer and its plates again when there is a second plate, when a part does not fit, or when the file brought settings. Otherwise they are in Print, and under Download in "Printer, filaments and plates…".
+- A saved design and a 3D file chosen together on Print both open.
+- With large letters the two choices "Natural parts" and "Every color its own part" stand below one another, and the names of the four ways to cut no longer lie on their text.
 
 ## Test results
 

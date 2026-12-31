@@ -46,7 +46,7 @@ export function openFiles(files: readonly File[], toEdit = false): void {
   const design = files.find((f) => /\.(wcad|json)$/i.test(f.name)), shapes = files.filter((f) => SHAPE_FILE.test(f.name));
   if (design) {
     // Dropped together with shapes: the project first, then they open beside it, in a design of their own.
-    if (shapes.length) return void A.openProjectFile(design).then(() => { window.dispatchEvent(new CustomEvent('open-shapes', { detail: shapes })); });
+    if (shapes.length) return void A.openProjectFile(design).then(() => askAbout(shapes));
     return void A.openProjectFile(design);
   }
   if (isJoined() && !shapes.length && files[0] && isPicture(files[0])) return pictureFile(files[0]);

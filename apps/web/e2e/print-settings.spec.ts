@@ -217,6 +217,8 @@ for (const theme of ['light', 'dark'] as const) test(`every setting can be read 
   await expect(id(page, 'my-settings-text')).toBeFocused();
   await page.keyboard.type('Sturdy');
   await page.keyboard.press('Enter');
+  // The keyboard goes on at the choice a moment after the name is saved; nobody types a value before that.
+  await expect(id(page, 'my-settings-choice')).toBeFocused();
   await type(page, 'brim_width', '7');
   await id(page, 'my-settings-name').click();
   await id(page, 'set-part-choice').selectOption({ index: 1 });
