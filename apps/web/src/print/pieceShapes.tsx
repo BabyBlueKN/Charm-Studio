@@ -27,4 +27,4 @@ export function staysBlock(shape: PieceShape, pieces: readonly { piece: PieceSha
   return n === pieces.length ? `${n === 1 ? 'The piece here is' : 'All pieces here are'} ${why} for ${n === 1 ? one : many}: still ${n === 1 ? 'a block' : 'blocks'}.` : `${n} of ${pieces.length} ${n === 1 ? 'stays a block' : 'stay blocks'}: ${why}.`;
 }
 /** What follows in the older windows after "each part gets". */
-export const pieceSentence = (shape: PieceShape): string => (shape === 'block' ? 'a block next to it that takes the first plastic after every colour change. Throw the block away afterwards.' : `${shapeWords(shape).one} next to it, as chosen on the Print page, or a block where that has no place. It takes the first plastic after every colour change.`);
+export const pieceSentence = (shape: PieceShape): string => (shape === 'block' ? 'a block next to it that takes the first plastic after every color change. Throw the block away afterwards.' : `${shapeWords(shape).one} next to it, as chosen on the Print page, or a block where that has no place. It takes the first plastic after every color change.`);

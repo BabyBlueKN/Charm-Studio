@@ -119,7 +119,7 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
 });
 
-test('true colour: a surface facing up shows the colour that was chosen, also while selected', async ({ page }) => {
+test('true color: a surface facing up shows the color that was chosen, also while selected', async ({ page }) => {
   const id = await page.evaluate(async () => {
     const w = (window as unknown as W).__charmStudio;
     const made = w.commands.addPrimitive!(w.docStore, 'box', {}) as string;

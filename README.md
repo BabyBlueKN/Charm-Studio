@@ -35,7 +35,7 @@ Open http://localhost:5173 (set `CHARM_DEV_PORT` to run a second worktree on ano
 | `npm run clips` | Records the short clips of the tools in the real app ([TOOL_CLIPS](docs/design/TOOL_CLIPS.md)) |
 | `npm run validate` | Exports fixtures and checks them independently (FreeCAD, trimesh, real Bambu Studio slicing) |
 | `npm run typecheck` | TypeScript, strict |
-| `npm run lint` | ESLint, including the module-boundary rules of `docs/ARCHITECTURE.md` §3 |
+| `npm run lint` | ESLint, including the module-boundary rules of `docs/ARCHITECTURE.md` §3; change notes; American spelling in shown texts |
 
 Deployment: `docs/DEPLOYMENT.md`. Security review: `docs/SECURITY_REVIEW.md`.
 

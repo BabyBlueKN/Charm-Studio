@@ -53,14 +53,14 @@ export async function paintAs(project: Project, bodies: readonly { of?: Uint8Arr
     const s = slots[f] ?? match!(hexes[f]!);
     let slot = have.find((h) => h.productId === s.productId && h.name === s.name && h.colourName === s.colourName);
     if (!slot) have.push(slot = { ...s, id: newId('f') });
-    return [f, slot.id] as const;
+    return [f, { filamentId: slot.id, ...(!slots[f] && { near: slot.hex }) }] as const;
   }));
   return new Map(shapes.map((shape, i) => {
     const of = bodies[i]!.of!, count = new Map<number, number>();
     for (const f of of) count.set(f, (count.get(f) ?? 0) + 1);
     // The one with most triangles first, as the part itself is in that one.
     const list = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([f]) => f), digit = new Map(list.map((f, k) => [f, '0123456789abcdef'.charCodeAt(k)]));
-    return [shape, { of: new TextDecoder().decode(Uint8Array.from(of, (f) => digit.get(f)!)), colours: list.map((f) => ({ hex: hexes[f]!.toLowerCase(), filamentId: ids.get(f)! })) }];
+    return [shape, { of: new TextDecoder().decode(Uint8Array.from(of, (f) => digit.get(f)!)), colours: list.map((f) => ({ hex: hexes[f]!.toLowerCase(), ...ids.get(f)! })) }];
   }));
 }
 
@@ -77,7 +77,7 @@ export async function matchPaint(project: Project, shapes: Shape[], owned: Owned
     const f = match(hex);
     let slot = slots.find(s => s.productId === f.productId && s.colourName === f.colourName);
     if (!slot) slots.push(slot = { ...f, id: newId('f') });
-    return { hex, filamentId: slot.id };
+    return { hex, filamentId: slot.id, near: slot.hex };
   });
   let start = 0;
   for (const shape of painted) {

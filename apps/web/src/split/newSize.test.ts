@@ -331,7 +331,7 @@ it('keeps a deleted part out of the shared model, including on reopen, and undoe
   expect(s().rest).toEqual([]);
 }, 60_000);
 
-it('cancelling a second size preserves Redo, filament strokes, clean colours and the stored steps', async () => {
+it('canceling a second size preserves Redo, filament strokes, clean colors and the stored steps', async () => {
   await straight();
   const [key, other] = keys() as [string, string], skin = (await desk().paintSkin(key, 1))!, all = (await desk().paintSkin(other, 1))!;
   const coat = { productId: 'test', colour: 'Blue', hex: '#0000ff' };

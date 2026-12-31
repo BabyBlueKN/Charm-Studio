@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { aabb } from '@charm-studio/core';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import type { GizmoMode } from '@charm-studio/render';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { slotOf } from '../printing/printing';
 import { MeshSize } from './MeshSize';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
@@ -14,7 +16,7 @@ import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { HelperNote } from './HelperNote';
 import { ImportedSize } from './ImportedSize';
-import { Section } from './Section';
+import { Section, unfold } from './Section';
 import { ColourRow } from './ColourRow';
 import { FilamentChoice, MeshColours } from './FilamentChoice';
 import { SimpleInspector } from './SimpleInspector';
@@ -142,6 +144,11 @@ function TeardropButton({ id, locked }: { id: NodeId; locked: boolean }) {
   );
 }
 
+/** Of size, place, turn, measure and colour one is open at a time: what is worked on, with the values of the others on their lines. */
+const ONE = 'part';
+/** Move, Rotate or Resize was pressed: its numbers open. */
+const OF_TOOL: Readonly<Record<GizmoMode, string>> = { translate: 'Position', rotate: 'Rotation', scale: 'Dimensions' };
+
 function NodeInspector({ node: n }: { node: SceneNode }) {
   const L = useLengths();
   const project = useApp((s) => s.project);
@@ -151,7 +158,10 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   // A child of a locked group is locked too (enforced again in the commands).
   const locked = isEffectivelyLocked(project, n.id);
   // A cookie set's parts: everyday settings first, placement and appearance folded.
-  const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle', drawn = stampFor(n, project.nodes);
+  const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle', one = part ? undefined : ONE, group = one ? { one } : {}, drawn = stampFor(n, project.nodes);
+
+  const mode = useApp((s) => s.gizmoMode), was = useRef(mode);
+  useEffect(() => { if (was.current !== mode && one && (mode !== 'scale' || ['primitive', 'mesh', 'imported'].includes(n.kind))) unfold(OF_TOOL[mode]); was.current = mode; }, [mode, one, n.kind]);
 
   return (
     <section className="panel inspector" aria-label="Properties">
@@ -182,7 +192,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {n.kind !== 'mesh' && <HistorySection n={n} locked={locked} />}
 
       {n.kind === 'primitive' && (
-        <Section kind="size" title="Dimensions">
+        <Section {...group} kind="size" title="Dimensions">
           {primitiveDefs[n.primitive].params.map((d) => (
             <NumberField
               key={d.key}
@@ -203,8 +213,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      {n.kind === 'mesh' && <Section kind="size" title={`Dimensions, ${L.unit}`} id="Dimensions"><div className="axes"><MeshSize n={n} locked={locked} /></div></Section>}
-      {n.kind === 'imported' && <Section kind="size" title="Size"><ImportedSize n={n} result={result} locked={locked} /></Section>}
+      {n.kind === 'mesh' && <Section {...group} kind="size" title={`Dimensions, ${L.unit}`} id="Dimensions"><div className="axes"><MeshSize n={n} locked={locked} /></div></Section>}
+      {n.kind === 'imported' && <Section {...group} kind="size" title="Size" id="Dimensions"><ImportedSize n={n} result={result} locked={locked} /></Section>}
 
       {n.kind === 'profile' && (
         <Section kind="size" title="Outline">
@@ -253,36 +263,38 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      <PlacementSections n={n} result={result} locked={locked} fold={part} />
+      <PlacementSections n={n} result={result} locked={locked} fold={part} one={one} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
-      {n.kind === 'mesh' && n.paint ? <Section kind="colour" title="Colours in this file" defaultOpen>
+      {n.kind === 'mesh' && n.paint ? <Section {...group} kind="colour" title="Colors in this file" id="file-colours" defaultOpen={false} hint={<span className="colour-now">{n.paint.colours.slice(0, 6).map((c, i) => <i key={i} style={{ background: c.hex }} aria-hidden />)}</span>}>
         <MeshColours key={n.id} node={n} disabled={locked} />
       </Section> : <>
-        <ColorRow ids={[n.id]} disabled={locked} fold={part} />
-        {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
+        <ColorRow ids={[n.id]} disabled={locked} fold={part} one={one} />
+        {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} one={one} />}
       </>}
       <NumberHint />
     </section>
   );
 }
 
-function ColorRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
+/** The color it is drawn in: that of its filament, as in the view. */
+const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => slotOf(s.project, ids[0]!)?.hex ?? s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
+function ColorRow({ ids, disabled, fold = false, one }: { one?: string | undefined; ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
-    <Section kind="colour" title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
+    <Section {...(one && { one })} kind="colour" title="Color" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold && !one} hint={one && <span className="colour-now"><Dot ids={ids} /></span>}>
       <ColourRow ids={ids} disabled={disabled} />
     </Section>
   );
 }
 
 /** Filament a top-level part prints with (spec §14.2); its colour is shown in the viewport. */
-function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
+function FilamentRow({ ids, disabled, fold = false, one }: { one?: string | undefined; ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   const project = useApp((s) => s.project);
   const slots = project.printing.filaments;
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={false} hint={value === 'mixed' ? 'Several' : slots.find((f) => f.id === value)?.colourName ?? slots[0]?.colourName ?? 'Not chosen'}>
+    <Section {...(one && { one })} kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={false} hint={value === 'mixed' ? 'Several' : slots.find((f) => f.id === value)?.colourName ?? slots[0]?.colourName ?? 'Not chosen'}>
       <FilamentChoice ids={ids} disabled={disabled} />
       {slots.length === 0 ? (
         <p className="hint">

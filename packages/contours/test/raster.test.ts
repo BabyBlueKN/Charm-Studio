@@ -34,7 +34,7 @@ describe('marching squares', () => {
     expect(Math.min(...ys)).toBe(1);
     expect(Math.max(...ys)).toBe(3);
   });
-  it('keeps diagonal neighbours apart or together according to the saddle centre', () => {
+  it('keeps diagonal neighbors apart or together according to the saddle center', () => {
     // Checkerboard 2 × 2: centre average 0.5 is not above iso 0.5 → two separate pixels.
     const rings = marchingSquares([1, 0, 0, 1], 2, 2, 0.5);
     expect(rings).toHaveLength(2);
@@ -75,7 +75,7 @@ describe('raster tracing with known geometry', () => {
     expect(totalArea(a.detail)).toBeCloseTo(65 * 32.5, 1);
   });
 
-  it('a black ring on white: colour background removed, one region with one hole, radii within 0.5 %', () => {
+  it('a black ring on white: color background removed, one region with one hole, radii within 0.5 %', () => {
     const img = render(160, 160, WHITE, [{ color: BLACK, inside: ring(80, 80, 30, 60) }]);
     const a = traceRaster(img, opts());
     expect(a.background).toBe('color');
@@ -163,7 +163,7 @@ describe('raster tracing with known geometry', () => {
   });
 });
 
-describe('layered artwork: line art over coloured fills (1.1.1: goat horns and hooves became blobs)', () => {
+describe('layered artwork: line art over colored fills (1.1.1: goat horns and hooves became blobs)', () => {
   const CREAM: [number, number, number, number] = [250, 235, 215, 255];
   const FILL: [number, number, number, number] = [171, 91, 41, 255]; // brown horn, luminance ≈ 106
   const STRIPE: [number, number, number, number] = [112, 62, 30, 255]; // darker ridge on it, ≈ 70
@@ -188,7 +188,7 @@ describe('layered artwork: line art over coloured fills (1.1.1: goat horns and h
     expect(inkAt(f, 140, 140)).toBe(false); // cream
   });
 
-  it('a threshold set by hand still raises the fill (the previous behaviour)', () => {
+  it('a threshold set by hand still raises the fill (the previous behavior)', () => {
     const f = computeFields(img, { ...opts, threshold: 150 });
     expect(f.issues.map((i) => i.code)).not.toContain('layered');
     expect(inkAt(f, 75, 55)).toBe(true);

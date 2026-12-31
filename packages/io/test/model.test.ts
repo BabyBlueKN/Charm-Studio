@@ -23,7 +23,7 @@ const triangle = (more: object = {}): Uint8Array => glb({
 }, Uint8Array.from([...bytesOf(POINTS), ...bytesOf(INDEX)]));
 
 describe('GLB', () => {
-  it('a triangle, in metres and with y up', () => {
+  it('a triangle, in meters and with y up', () => {
     const m = readModel('a.GLB', triangle());
     expect([...m.positions]).toEqual([...POINTS]);
     expect([...m.indices]).toEqual([0, 1, 2]);
@@ -54,7 +54,7 @@ describe('GLB', () => {
   it('a used twice mesh comes twice; one outside the scene does not come', () => {
     expect(readModel('a.glb', triangle({ scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { mesh: 0, translation: [0, 0, 5] }, { mesh: 0 }] })).indices).toHaveLength(6);
   });
-  it('colour of the material', () => {
+  it('color of the material', () => {
     const m = readModel('a.glb', triangle({ meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0.5, 0, 1] } }] }));
     expect(m.materials).toEqual([{ colour: [1, 0.5, 0] }]);
     expect(m.coloured).toBe(true);
@@ -177,7 +177,7 @@ describe('OBJ', () => {
     expect([...m.indices]).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 2]);
     expect(m.coloured).toBe(false);
   });
-  it('colours beside the points', () => {
+  it('colors beside the points', () => {
     const m = readModel('a.obj', text('v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'));
     expect([...m.colours!]).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   });
@@ -265,4 +265,75 @@ it('a long name is not cut in the middle of a sign, and stays the same when it i
 
 it('knows files by their ending', () => {
   expect([modelFormat('x.Glb'), modelFormat('my.figure.obj'), modelFormat('a.3mf'), modelFormat('stl')]).toEqual(['glb', 'obj', null, null]);
+});
+
+describe('numbers in a GLB that say where something is', () => {
+  const [POINT, CORNER] = [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }];
+  const views = (first: object): object => ({ bufferViews: [{ buffer: 0, byteLength: 36, ...first }, { buffer: 0, byteOffset: 36, byteLength: 6 }] });
+  /** The most that is asked for at once while a file is read, in numbers. */
+  const most = (work: () => unknown): number => {
+    let n = 0;
+    const { Float32Array: F, Uint32Array: U } = globalThis, seen = <T extends object>(T: T): T => new Proxy(T, { construct: (t, a: unknown[]) => { if (typeof a[0] === 'number') { n = Math.max(n, a[0]); if (a[0] > 1e6) throw new RangeError('too much'); } return Reflect.construct(t as never, a) as object; } });
+    Object.assign(globalThis, { Float32Array: seen(F), Uint32Array: seen(U) });
+    try { work(); } catch { /* It may be refused. */ } finally { Object.assign(globalThis, { Float32Array: F, Uint32Array: U }); }
+    return n;
+  };
+  it('a small file cannot ask for gigabytes', () => {
+    const steps = [{ byteStride: -12 }, { byteStride: 1e-9 }, { byteStride: 0.5 }, { byteStride: 4 }];
+    for (const step of steps) {
+      const file = triangle({ ...views(step), accessors: [{ ...POINT, count: 300_000_000 }, CORNER] });
+      expect(file.length).toBeLessThan(900);
+      expect(most(() => readModel('a.glb', file)), JSON.stringify(step)).toBeLessThan(1000);
+      expect(() => readModel('a.glb', file)).toThrow(ModelFileError);
+    }
+  });
+  it('places and counts have to be whole numbers from 0 on', () => {
+    const wrong: object[] = [
+      ...[-1, 1.5, '3', null, 1e300].map((count) => ({ accessors: [{ ...POINT, count }, CORNER] })),
+      ...[-4, 0.5, '0', 1e300].map((byteOffset) => ({ accessors: [{ ...POINT, byteOffset }, CORNER] })),
+      ...[-4, 0.5, '0'].map((byteOffset) => views({ byteOffset })), ...[-36, 35.5, '36', null].map((byteLength) => views({ byteLength })),
+    ];
+    for (const more of wrong) expect(() => readModel('a.glb', triangle(more)), JSON.stringify(more)).toThrow(ModelFileError);
+    // One that is 0 says nothing, as before.
+    expect(readModel('a.glb', triangle(views({ byteStride: 0 }))).indices).toHaveLength(3);
+  });
+});
+
+describe('colors in a binary STL', () => {
+  /** One triangle for each value, beside one another. `head`: what the file begins with. */
+  const stl = (values: number[], head: number[] = []): Uint8Array => {
+    const out = new Uint8Array(84 + 50 * values.length), v = new DataView(out.buffer);
+    out.set(head);
+    v.setUint32(80, values.length, true);
+    values.forEach((value, i) => { [i, 0, 0, i + 1, 0, 0, i, 1, 0].forEach((n, k) => v.setFloat32(84 + 50 * i + 12 + 4 * k, n, true)); v.setUint16(84 + 50 * i + 48, value, true); });
+    return out;
+  };
+  const colors = (m: ReturnType<typeof readModel>): number[][] => [...m.material].map((n) => m.materials[n]!.colour.map((c) => Math.round(100 * c) / 100));
+  it('as VisCAM and SolidView write them: blue in the lowest places, and a sign that they count', () => {
+    const m = readModel('a.stl', stl([0xfc00, 0x8000 | (31 << 5), 0x801f, 0xfc00]));
+    expect(m.coloured).toBe(true);
+    expect(colors(m)).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]]);
+    expect(m.materials.length).toBeLessThanOrEqual(4);
+    // In linear light, as all colors of a model are.
+    expect(readModel('a.stl', stl([0x8000 | (16 << 10)])).materials.at(-1)!.colour[0]).toBeCloseTo(((16 / 31 + 0.055) / 1.055) ** 2.4, 5);
+  });
+  it('as Magics writes them: red in the lowest places, and one color for the rest', () => {
+    const head = [...text('Made here COLOR='), 0, 0, 255, 255], m = readModel('a.stl', stl([31, 0xffff, 31 << 10], head));
+    expect(m.coloured).toBe(true);
+    expect(colors(m)).toEqual([[1, 0, 0], [0, 0, 1], [0, 0, 1]]);
+    // With nothing behind any triangle all have the one color, and are not black.
+    expect(colors(readModel('a.stl', stl([0, 0], head)))).toEqual([[0, 0, 1], [0, 0, 1]]);
+  });
+  it('a triangle without one stays plain, and a file without any is as before', () => {
+    expect(colors(readModel('a.stl', stl([0xfc00, 0])))).toEqual([[1, 0, 0], [0.6, 0.6, 0.6]]);
+    const plain = readModel('a.stl', stl([0, 0]));
+    expect(plain).toMatchObject({ coloured: false, materials: [{ colour: [1, 1, 1] }] });
+    expect(plain.leftOut).toBeUndefined();
+  });
+  it('numbers there that are no colors are not taken for them', () => {
+    for (const values of [[1, 2, 3], [0xfc00, 7], [0x7c00]]) expect(readModel('a.stl', stl(values)).coloured, String(values)).toBe(false);
+    // Only where some look like colors it is said.
+    expect(readModel('a.stl', stl([1, 2, 3])).leftOut).toBeUndefined();
+    expect(readModel('a.stl', stl([0xfc00, 7])).leftOut).toEqual([expect.stringContaining('opens without them')]);
+  });
 });

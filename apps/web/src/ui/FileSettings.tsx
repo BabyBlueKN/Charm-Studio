@@ -75,7 +75,7 @@ export function FileSettingsChoice({ use, onUse }: { use: boolean; onUse: (use: 
       <label className={`strategy ${use ? '' : 'on'}`}><input type="radio" name="file-settings" checked={!use} onChange={() => onUse(false)} data-testid="open-only-shapes" />
         <span><strong>Only the shapes</strong><span className="hint block">You choose the print settings yourself.</span></span></label>
       <label className={`strategy ${use ? 'on' : ''}`}><input type="radio" name="file-settings" checked={use} onChange={() => onUse(true)} data-testid="open-with-settings" />
-        <span><strong>Shapes and print settings</strong><span className="hint block">You can stop using them later under Printing, Optimise.</span></span></label>
+        <span><strong>Shapes and print settings</strong><span className="hint block">You can stop using them later under Printing, Optimize.</span></span></label>
     </div>
   );
 }

@@ -12,7 +12,7 @@ export function AlikeShades({ offers, done, disabled }: { offers: readonly Alike
           <span className="print-dots" aria-hidden>{o.hexes.map((h, i) => <i key={i} style={{ background: h }} />)}</span>
           <p><strong>{o.from} looks like {o.into}.</strong> <span role="status">{o.saving ?? 'Working out what one filament saves…'}</span></p>
           <button type="button" className="btn" disabled={disabled || o.saving === null} aria-label={`Print ${o.from} in ${o.into}`} data-testid="alike-use" onClick={o.use}>Use one</button>
-          <HelpMark what={`${o.from} and ${o.into}`}>Both are printed in {o.into}. They do not touch each other on the figure, so nothing runs together. You can undo it for this colour alone.</HelpMark>
+          <HelpMark what={`${o.from} and ${o.into}`}>Both are printed in {o.into}. They do not touch each other on the figure, so nothing runs together. You can undo it for this color alone.</HelpMark>
         </div>
       ))}
       {done.map((a) => (

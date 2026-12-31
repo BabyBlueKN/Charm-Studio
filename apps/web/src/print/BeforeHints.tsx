@@ -75,12 +75,19 @@ export function HardSupportBefore({ here, support }: { here: Here; support: Excl
   return <p className="print-fact" data-testid="hard-support-before">Hard to take off in {said.hard === said.of ? said.of : `${said.hard} of ${said.of}`} {said.of === 1 ? 'print' : 'prints'}.{better && ` ${better} came off well.`}</p>;
 }
 
+/** Whether `HoldSays` has something about holding on the plate. 'seen': a part like one of these came off before, which is said without being asked. */
+export function heldSaidOf(parts: readonly HeldPart[], shaky: readonly ShakyPart[], moved: MovedHint | null, here: HereOf): 'seen' | 'more' | null {
+  const own = parts.filter((p) => !shaky.some((q) => q.key === p.key));
+  return cameOffHint(own.filter((p) => !moved?.keys.includes(p.key)), here) ? 'seen' : moved || own.some((p) => !p.hold.fine || p.hold.need !== 'ok' || p.hold.has.small) ? 'more' : null;
+}
+
 /** All that is said of how the parts stand, by the button that saves. What cannot stand is named there only, with what became of parts like it. One like a part that moved higher up is still warned of when it may come off the plate; only the hint about earlier prints that came off, which offers a brim or foot too, leaves it out. */
-export function HoldSays({ parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: HereOf; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+export function HoldSays({ about, parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { /** `stands`: only what may fall over; `held`: only what may come off the plate. Without, both. */ about?: 'stands' | 'held'; parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: HereOf; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
   const own = parts.filter((p) => !shaky.some((q) => q.key === p.key)), plate = [...worstFirst(weakOf(own)), ...own.filter((p) => p.hold.fine)];
+  if (about === 'stands') return <InOrder shaky={shaky} ways={ways} disabled={disabled} />;
   return <>
     {moved && <MovedBeforeWarning hint={moved} lower={lower} disabled={disabled} onLower={onLower} />}
     <CameOffBefore parts={own.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
-    <InOrder shaky={shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />}</InOrder>
+    <InOrder shaky={about ? [] : shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />}</InOrder>
   </>;
 }

@@ -14,7 +14,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { closedSpaceAdvice, cutterContourTolerance, cutterDefaults, cutterRevision, cutterTaperToleranceMm, cutterTightLengthMm, cutterTightSearch } from '@charm-studio/defaults';
+import { bladeCheckDefaults, closedSpaceAdvice, cutterContourTolerance, cutterDefaults, cutterRevision, cutterTaperToleranceMm, cutterTightLengthMm, cutterTightSearch } from '@charm-studio/defaults';
 import { crowdedGaps } from './analysis';
 import { bounds, difference, intersection, offset, opening, regionArea, simplify, fillPockets, union } from './clip';
 import { slopingRim } from './rim';
@@ -80,11 +80,21 @@ export function cutterProfile(p: CutterParams) {
 /** Closes what is narrower than `widthMm` between two sides over more than `cutterTightLengthMm`, and the space behind it. The same array when there is nothing. */
 function closeTight(rs: Region[], widthMm: number): { shape: Region[]; behind: Region[] } {
   const { arcMm, hairMm } = cutterTightSearch;
-  const tight = opening(crowdedGaps(rs, widthMm, arcMm), hairMm, arcMm)
-    .filter((g) => g.outer.some((a) => g.outer.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > cutterTightLengthMm)));
+  const overlap = hairMm / 4, crowded = crowdedGaps(rs, widthMm, arcMm);
+  const across = (g: Region): number => g.outer.reduce((m, a) => g.outer.reduce((n, b) => Math.max(n, Math.hypot(a[0] - b[0], a[1] - b[1])), m), 0);
+  const seen = opening(crowded, hairMm, arcMm), long = seen.filter((g) => across(g) > cutterTightLengthMm);
+  // This opening takes away what is narrower than twice its radius, so the finer one looks for gaps as narrow as a hair. It leaves the pointed
+  // end of an inside corner longer as well: only what is that narrow for a good part of its length is added, so no other cutter changes.
+  const hair = opening(crowded, overlap, arcMm).filter((g) => {
+    const all = across(g);
+    if (all <= cutterTightLengthMm || intersection(long, [g]).length) return false;
+    const wide = Math.max(0, ...intersection(seen, [g]).map(across));
+    return all - wide > wide * bladeCheckDefaults.pointShare;
+  });
+  const tight = [...long, ...hair];
   // The search leaves out hairlines along the sides: the piece goes in as much larger as they are wide.
   if (!tight.length) return { shape: rs, behind: [] };
-  const shut = union(rs, offset(tight, hairMm / 4, arcMm)), shape = fillPockets(shut);
+  const shut = union(rs, offset(tight, overlap, arcMm)), shape = fillPockets(shut);
   return { shape, behind: filledIn(shape, shut) };
 }
 

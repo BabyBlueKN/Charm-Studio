@@ -121,8 +121,8 @@ export function checkPrompt(spec: RedrawSpec, round: { reference?: boolean } = {
     'Step 2: for each element, say whether the drawing has it and whether its shape, count, position and proportion match (allowing for the mirror).',
     'Step 3: list anything in the drawing that is not in the design (extra).',
     'Step 4: sort the problems.',
-    `- hard: an element missing; an extra element; a clear difference in an element the customer's request names and stresses (words such as "especially", "exactly" or "make sure"; if the request stresses nothing, this rule does not apply); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
-    '- soft: every other difference of shape, curvature, styling, line weight or proportion that keeps the element recognisable. Most differences are soft: a hand redraw never matches exactly.',
+    `- hard: an element missing; an extra element; a clear difference in an element the customer's request names and stresses (words such as "especially", "exactly" or "make sure"; if the request stresses nothing, this rule does not apply); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; color, gray or shading present.`,
+    '- soft: every other difference of shape, curvature, styling, line weight or proportion that keeps the element recognizable. Most differences are soft: a hand redraw never matches exactly.',
     'Step 5: fixes: one specific instruction for the redraw per hard problem, naming the element and what to change. Do not list fixes for soft notes.',
     'Answer with JSON only, matching the given schema.',
   ].join('\n');
@@ -152,7 +152,7 @@ export interface LineArtMeasure {
 const where = (p: { x: number; y: number }) => {
   const v = p.y < 0.34 ? 'upper' : p.y > 0.66 ? 'lower' : '';
   const h = p.x < 0.34 ? 'left' : p.x > 0.66 ? 'right' : '';
-  return v && h ? `${v} ${h}` : v ? `${v} middle` : h ? `middle ${h}` : 'centre';
+  return v && h ? `${v} ${h}` : v ? `${v} middle` : h ? `middle ${h}` : 'center';
 };
 
 /**

@@ -489,7 +489,7 @@ export function roomFor(heldBytes: number, triangles: number, step: HeavyStep): 
   const { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
   if (heldBytes > mostBytes) throw new Error(FULL);
   if (step === 'enhance' || bytesPerTriangle[step] * triangles <= mostBytes) return;
-  throw new Error(`${step === 'colour' ? 'This model is too large to split by colour' : step === 'divide' ? 'This part is too large to divide' : step === 'lighten' ? 'This model is too large to make lighter' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
+  throw new Error(`${step === 'colour' ? 'This model is too large to split by color' : step === 'divide' ? 'This part is too large to divide' : step === 'lighten' ? 'This model is too large to make lighter' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
 }
 
 const part = (key: string): Mesh => {
@@ -551,9 +551,9 @@ export type CheckColors = { clean: ColourAsk | null; print: InFilaments | null }
 /** The filament chosen for each triangle of a part. `to`: the filament of each of the `colours` that `inks` gives. `from`: the part as it is, or finished. What was put on by hand lies over them, by the triangles of `from`. */
 async function inksIn(most: number, to: readonly number[], colours: readonly string[], hand: HandNow): Promise<(key: string, from: Mesh, was: Was) => Filaments> {
   const palette = await paletteNow(most), put = handInks(hand);
-  if (!palette) throw new Error('This file has no colours.');
+  if (!palette) throw new Error('This file has no colors.');
   const hexes = palette.colours.map((c) => hexOf(c.rgb)), place = (h: string): number => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }, filamentOf = hexes.map(place), handTo = put.map(({ id }) => place(id));
-  if (filamentOf.includes(undefined as never) || handTo.includes(undefined as never) || !colours.every((h) => hexes.includes(h) || put.some((i) => i.id === h))) throw new Error('The colours have changed. Try again.');
+  if (filamentOf.includes(undefined as never) || handTo.includes(undefined as never) || !colours.every((h) => hexes.includes(h) || put.some((i) => i.id === h))) throw new Error('The colors have changed. Try again.');
   return (key, from, was) => {
     const c = coated(key, hand), held = coatsAsSaved(from, coatsOnFinished(part(key), c, from, from !== part(key) && isBall(key)), was.base ?? was.mesh), on = was.base ? coatsOnRoomy(was.base, held, was.mesh) : held, of = was.of && on ? Uint8Array.from(was.of, (t) => (t < 0 ? 0 : on[t]!)) : on;
     return { palette, filamentOf, coat: c && of && { of, to: placesOf(c.coats, put).map((i) => handTo[i] ?? 0) } };
@@ -1713,11 +1713,11 @@ const api = {
 
   async byColour(key: string, limit: number): Promise<ChoiceData> {
     const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
-    if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
+    if (!rgb) throw new Error('This model has no colors. Try splitting at joints.');
     const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
     const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 }, { groups, masks } = shownGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
-    if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
+    if (groups.length < 2) throw new Error('Only one color covers enough of this part. Try splitting at joints.');
     const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
     // As whole numbers, so that every value stays the same to the last bit.
     const from = new Uint32Array(mesh.positions.buffer, mesh.positions.byteOffset, mesh.positions.length), to = new Uint32Array(positions.buffer), indices = new Uint32Array(mesh.indices.length);
@@ -1946,7 +1946,7 @@ const api = {
       roomFor(engineBytes(engine), mesh.indices.length / 3, 'lighten');
       const rgb = await (triangleColours ??= coloursByTriangle());
       // Colours that cannot be read cannot be kept, and a saved step would come out otherwise without them.
-      if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
+      if (missing || (look && !rgb)) throw new Error('The colors of this model could not be read, so they could not be kept. Nothing was changed.');
       const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
       worker = new Worker(new URL('./lighten.worker.ts', import.meta.url), { type: 'module', name: 'lighter' });
       worker.onerror = () => fails(new Error(LIGHTER_STOPPED));
@@ -1961,7 +1961,7 @@ const api = {
       if (!r || lightening !== mine) return null;
       if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
       if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
-      if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
+      if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colors, so nothing was changed.');
       if (!keptDesk.holds(mesh, r.mesh as Mesh)) throw new Error(KEPT_WOULD_CHANGE);
       putUnder(`${key}.1`, r.mesh as Mesh);
       const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
@@ -2098,8 +2098,8 @@ const api = {
    */
   async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string, protect?: Spared, fresh = false): Promise<{ part: PartData | null; why?: HealWhy; cutCheck?: CutReport }> {
     const from = part(key), paint = await paintToTouch(sizes);
-    if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
-    if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
+    if (!paint) throw new Error('The colors of this model could not be read, so nothing was changed.');
+    if (from.source.includes(-1)) throw new Error('Only the colors of the whole model can be touched up, before it is cut.');
     const all = on === undefined ? marks : marks.slice(-1), kept = keptDesk.of(from, protect), before = on === undefined ? from : part(on), start = roomForKept(before, kept);
     let mesh = start, why: HealWhy | undefined;
     all.forEach((m, i) => { ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes, kept, fresh && i === all.length - 1) }); });

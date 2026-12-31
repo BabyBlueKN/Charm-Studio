@@ -65,7 +65,7 @@ const pixel = (page: Page, p: [number, number]) => page.evaluate(async ([x, y]) 
 const tap = async (page: Page, p: [number, number]) => { await page.mouse.move(...p); await page.mouse.down(); await page.mouse.up(); };
 const blue = ([r, , b]: number[]) => b! - r!;
 
-test('a chosen piece is coloured whole, the stamp around it is not outlined, and Escape gives the stamp back', async ({ page }) => {
+test('a chosen piece is colored whole, the stamp around it is not outlined, and Escape gives the stamp back', async ({ page }) => {
   const id = await setup(page);
   const top = await at(page, id, -12, 0, 3), wall = await at(page, id, -12, -5.12, 1.5), ground = await at(page, id, 0, 0, 0);
   await page.mouse.move(...top);
@@ -129,7 +129,7 @@ test('the width and height of a piece show from every side, clear of the box wit
   await expect(page.getByTestId('dimension-z')).toHaveCount(0);
 });
 
-test('an engraved piece is chosen by its recess, and its place on the cookie is coloured too', async ({ page }) => {
+test('an engraved piece is chosen by its recess, and its place on the cookie is colored too', async ({ page }) => {
   const id = await setup(page, 'emboss', true);
   await tap(page, await at(page, id, 12, 1, -3));
   await expect.poll(() => tint(page, 'chosen')).toMatchObject({ id, colour: ACCENT });

@@ -44,7 +44,7 @@ it('leaves out a crumb that nobody sees, one that hangs on nothing, and one that
   expect(crumbsBack(engine, parts, [away], skin, D.crumbsBack)).toBeNull();
   expect(crumbsBack(engine, parts, [crumb!], skin, { ...D.crumbsBack, heldShare: 5 })).toBeNull();
 });
-it('hands on the colours a part is shown with', () => {
+it('hands on the colors a part is shown with', () => {
   const { pieces: [crumb, upper, lower] } = cut([[0, 0, 9.5, 2, 2, 2], [-1, -1, 10, 22, 22, 11]]), as = (p: typeof crumb, by: number) => ({ ...p!, mesh: { ...p!.mesh, shown: p!.mesh.source.map((s) => (s < 0 ? -1 : s + by)) } });
   const [made] = crumbsBack(engine, [as(upper, 100), as(lower, 200)], [as(crumb, 300)], skin, D.crumbsBack)!, { source, shown } = made!.mesh as { source: Int32Array; shown: Int32Array };
   expect(source.every((s, t) => (s < 0 ? shown[t] === -1 : shown[t] === s + 100 || shown[t] === s + 300))).toBe(true);

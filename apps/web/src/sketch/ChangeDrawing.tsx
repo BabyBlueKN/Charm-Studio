@@ -21,7 +21,7 @@ export function AskFirst({ onOpen, onLeave }: { onOpen: () => void; onLeave: () 
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onLeave(); else trapTab(e, e.currentTarget); }}>
         <div className="modal-head"><h2 id="redraw-title">This cookie was changed after it was drawn</h2></div>
         <p id="redraw-text">The drawing brings back the shape and the lines as you drew them.{' '}
-          <HelpMark name="What does the drawing bring back?" testId="drawing-ask-help">{helpLines('Pieces you moved, added, made thicker or took apart since then are replaced.', 'The size, name, colours, handle and settings stay.', 'Nothing changes until you press “Use this drawing”, and Undo takes that back.')}</HelpMark>
+          <HelpMark name="What does the drawing bring back?" testId="drawing-ask-help">{helpLines('Pieces you moved, added, made thicker or took apart since then are replaced.', 'The size, name, colors, handle and settings stay.', 'Nothing changes until you press “Use this drawing”, and Undo takes that back.')}</HelpMark>
         </p>
         <div className="modal-actions">
           <button type="button" className="btn" data-testid="drawing-leave" onClick={onLeave}>Leave the cookie as it is</button>

@@ -63,7 +63,7 @@ async function both(page: Page): Promise<void> {
   await expect(page.getByTestId('join-model-join')).toBeEnabled();
 }
 
-for (const theme of ['light', 'dark'] as const) test(`joins, cuts out and keeps the overlap, with colours and one step back, ${theme}`, async ({ page }) => {
+for (const theme of ['light', 'dark'] as const) test(`joins, cuts out and keeps the overlap, with colors and one step back, ${theme}`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await both(page);
   await expect(page.getByTestId('join-model-keep')).toBeInViewport({ ratio: 1 });

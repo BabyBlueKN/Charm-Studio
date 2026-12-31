@@ -25,7 +25,7 @@ async function openPicker(page: Page) {
   await expect(page.getByTestId('filament-status')).toContainText(/^\d+ filaments/, { timeout: 20_000 });
 }
 
-test('a G-Flex colour is found, added with Polymaker\'s settings, kept after a reload and written to the project file', async ({ page }) => {
+test('a G-Flex color is found, added with Polymaker\'s settings, kept after a reload and written to the project file', async ({ page }) => {
   expect(vendorFiles, 'other brands are not loaded at the start').toEqual([]);
   await openPicker(page);
   expect(vendorFiles.length).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ for (const theme of ['light', 'dark'] as const)
     await page.screenshot({ path: info.outputPath(`picker-${theme}.png`) });
   });
 
-test('filter by finish before adding a colour', async ({ page }) => {
+test('filter by finish before adding a color', async ({ page }) => {
   await openPicker(page);
   const picker = page.getByTestId('filament-picker');
   await picker.getByRole('combobox', { name: 'Finish', exact: true }).selectOption('Matte');

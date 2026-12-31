@@ -121,8 +121,8 @@ function tailOff(engine: Engine, mesh: Model, paint: Uint8Array, front?: Vec3): 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
-describe('a tail of the colour of the body that comes out from under the rim of a shell', () => {
-  it('has too little of its edge at a change of colour for a limb, and enough for a tail', () => {
+describe('a tail of the color of the body that comes out from under the rim of a shell', () => {
+  it('has too little of its edge at a change of color for a limb, and enough for a tail', () => {
     const { mesh, paint } = figure(engine, 0), tail = findLimbs(mesh, D.limbs).find((l) => l.kind === 'tail')!;
     const sizes = { ...D.limbEdge, outlineMm: D.partPlan.outlineMm };
     // As an arm or a leg it would be cut flat, out along itself, and its root would stay under the shell.
@@ -259,7 +259,7 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(open.parts[0].volumeMm3).toBeLessThan(1.02 * closed.parts[0].volumeMm3);
   }, 60_000);
 
-  it('finds the root of a tail whose own colour runs on beyond the line, with points round all of it, and none where the colour goes on over the body', () => {
+  it('finds the root of a tail whose own color runs on beyond the line, with points round all of it, and none where the color goes on over the body', () => {
     const { mesh, paint } = rooted(engine), near = neighboursOf(mesh.indices, mesh.positions.length / 3);
     const tail = findLimbs(mesh, { ...D.limbs, front: [0, -1, 0] }).find((l) => l.kind === 'tail')!, found = limbLoop(mesh, paint, tail, LIMB_LOOP, near)!;
     expect(found).not.toBeNull();
@@ -298,7 +298,7 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(its.foot).toBeNull();
   }, 120_000);
 
-  it('ends the foot before skin of another colour that lies inside it, when that costs little of the root, and not when it costs much', () => {
+  it('ends the foot before skin of another color that lies inside it, when that costs little of the root, and not when it costs much', () => {
     // A round patch of another colour on the side of the root: the root's own skin goes round it, so it lies inside what the root spans.
     const { mesh, paint: plain } = rooted(engine), near = neighboursOf(mesh.indices, mesh.positions.length / 3), PATCH = 3, AT: Vec3 = [THICK, -6, 7];
     const paint = Uint8Array.from(plain, (c, t) => (c === TAILC && apart(middle(mesh, t), AT) < 2.2 ? PATCH : c));
@@ -537,7 +537,7 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(piece).toHaveLength(1);
     for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
   }, 90_000);
-  it('is left as it was where its colour goes on over the body', () => {
+  it('is left as it was where its color goes on over the body', () => {
     const { mesh, paint } = figure(engine, 0), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tail = findLimbs(mesh, D.limbs).find((l) => l.kind === 'tail')!, sizes = { ...D.limbEdge, outlineMm: D.partPlan.outlineMm };
     expect(wholeTail(mesh, paint, tail, sizes, near)).toEqual(limbAtColour(mesh, paint, tail, { ...sizes, leastColourShare: sizes.tailColourShare }, near)!.triangles);
   }, 60_000);

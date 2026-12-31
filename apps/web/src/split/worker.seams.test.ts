@@ -192,7 +192,7 @@ it('the ring of a band comes off against the way its middle looks', async () => 
   for (const way of [seat.way!, seat.out!]) expect(way[2]).toBeCloseTo(-1, 6);
 });
 // As a cut kept from before the number was kept has it, and as a new one.
-it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
+it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the color right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
   await fresh();
   const was = two((await cut(0)).parts!), before = skin(was[0], CREAM);
   await fresh();
@@ -245,7 +245,7 @@ it('lays the seam of a part taken off with the brush or by clicks along one line
   }
 }, 120_000);
 
-it('does the same for a split by colour, which still loses no colour', async () => {
+it('does the same for a split by color, which still loses no color', async () => {
   await fresh();
   const { groups = [] } = await api.byColour('0', 6), masks = groups.slice(1).map((g) => g.object);
   expect(groups).toHaveLength(3);
@@ -307,10 +307,10 @@ it('marks a new cut and no other step, and reads the mark back', () => {
 });
 
 it('says it in plain words, and says nothing when there is nothing to see', () => {
-  expect(seamWords({ even: true, fixedMm2: 12 })).toBe('Seams made smooth, colour fixed along them.');
+  expect(seamWords({ even: true, fixedMm2: 12 })).toBe('Seams made smooth, color fixed along them.');
   expect(seamWords({ even: true, fixedMm2: 0.1 })).toBe('Seams made smooth.');
-  expect(seamWords({ even: false, fixedMm2: 3 })).toBe('Colour fixed along the seam.');
+  expect(seamWords({ even: false, fixedMm2: 3 })).toBe('Color fixed along the seam.');
   expect(seamWords({ even: false, fixedMm2: 0.1 })).toBe('');
-  expect(seamWords(joinSeams(undefined, joinSeams({ even: true, fixedMm2: 0.3 }, { even: false, fixedMm2: 0.3 })))).toBe('Seams made smooth, colour fixed along them.');
+  expect(seamWords(joinSeams(undefined, joinSeams({ even: true, fixedMm2: 0.3 }, { even: false, fixedMm2: 0.3 })))).toBe('Seams made smooth, color fixed along them.');
   expect(splitterDefaults.seamColour.sliverMm).toBeLessThan(splitterDefaults.seamColour.lookMm);
 });

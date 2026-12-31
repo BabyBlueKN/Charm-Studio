@@ -48,7 +48,7 @@ function table(): string {
 async function open(page: Page, rolls: readonly string[], shape = table()) {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
-  await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
+  await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Color,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-row')).toHaveCount(rolls.length);
   await toSplit(page);

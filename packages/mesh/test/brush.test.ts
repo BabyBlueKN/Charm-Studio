@@ -30,7 +30,7 @@ const roof = (x: number): number => -0.7 * Math.abs(x);
 const bump = (x: number, y: number, cx: number, cy: number, r: number, h: number): number => { const d = Math.hypot(x - cx, y - cy) / r; return d < 1 ? h * (1 - d * d) ** 2 : 0; };
 
 describe('lines that are held', () => {
-  it('finds a fold, a groove and a colour line, and not a bump, a finger or noise', () => {
+  it('finds a fold, a groove and a color line, and not a bump, a finger or noise', () => {
     const m = slab((x, y) => roof(x) + bump(x, y, 6, 3, 1.5, 0.4) + 0.02 * noise(Math.round(x * 7), Math.round(y * 7))), { held } = tool(m).folds, on = (v: number) => held[v] === FOLD;
     const crest: number[] = [], panel: number[] = [];
     for (let v = 0; v < m.top; v++) { const [x, y] = at(m.positions, v); if (Math.abs(y) > 10 || Math.abs(x) > 10) continue; if (Math.abs(x) < 0.2) crest.push(v); else if (Math.abs(x) > 1.5) panel.push(v); }

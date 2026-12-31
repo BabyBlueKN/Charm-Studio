@@ -233,8 +233,8 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               <button type="button" className="btn" onClick={() => setSaving(null)}>Cancel</button>
             </form>
           )}
-          <NumberField label="Centre X" value={(sel.min[0] + sel.max[0]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-x" onCommit={(v) => void place({ cx: v }, 'Move pieces')} />
-          <NumberField label="Centre Y" value={(sel.min[1] + sel.max[1]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-y" onCommit={(v) => void place({ cy: v }, 'Move pieces')} />
+          <NumberField label="Center X" value={(sel.min[0] + sel.max[0]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-x" onCommit={(v) => void place({ cx: v }, 'Move pieces')} />
+          <NumberField label="Center Y" value={(sel.min[1] + sel.max[1]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-y" onCommit={(v) => void place({ cy: v }, 'Move pieces')} />
           <NumberField label="Width" value={sel.max[0] - sel.min[0]} min={0.1} step={0.1} disabled={lockedSel} testId="design-sel-width" onCommit={(v) => void place({ width: v }, 'Resize pieces')} />
           <NumberField label="Height" value={sel.max[1] - sel.min[1]} min={0.1} step={0.1} disabled={lockedSel} testId="design-sel-height" onCommit={(v) => void place({ height: v }, 'Resize pieces')} />
           <NumberField label="Rotate by" value={0} unit="°" step={5} disabled={lockedSel} testId="design-sel-rotate" onCommit={(v) => { if (v !== 0) place({ rotateDeg: v }, 'Rotate pieces'); }} />
@@ -288,7 +288,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             ))}
             <GroupButtons stampId={n.id} design={d} ids={live} disabled={lockedSel} />
             {anyShapes && (
-              <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
+              <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (center line and width); wider parts stay shapes"
                 onClick={() => {
                   let made: string[] = [];
                   if (!report(editDesign(n, 'Make lines', (x) => { made = convertToLines(x, live); }))) return;

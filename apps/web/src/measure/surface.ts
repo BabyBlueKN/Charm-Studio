@@ -3,7 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { Vec3 } from '@charm-studio/core';
 
 export interface Source { id: string; positions: Float32Array; indices: Uint32Array }
-export interface Spot { point: Vec3; normal: Vec3; kind: 'Surface' | 'Face' | 'Corner' | 'Edge' | 'Centre'; diameter?: number }
+export interface Spot { point: Vec3; normal: Vec3; kind: 'Surface' | 'Face' | 'Corner' | 'Edge' | 'Center'; diameter?: number }
 export interface Reading { id: string; a: Spot; b?: Spot }
 export interface Scan { min?: Reading; thin: Float32Array; missed: number }
 
@@ -105,7 +105,7 @@ export class Surface {
       const t = centre.clone().sub(ray.origin).dot(axis) / angle;
       if (t > 0 && t <= distance + epsilon && (t < distance - epsilon || 2 * r < result!.diameter!) && ray.at(t, new Vector3()).distanceTo(centre) < r) {
         distance = t;
-        result = { ...spot(centre, axis, 'Centre'), diameter: 2 * r };
+        result = { ...spot(centre, axis, 'Center'), diameter: 2 * r };
       }
     }
     return result;
@@ -125,7 +125,7 @@ export class Surface {
       const score = side ? off : rim;
       if ((side || end || rim <= tolerance) && score < best) {
         best = score;
-        result = { ...spot(side ? middle : centre, n, 'Centre'), diameter: 2 * r };
+        result = { ...spot(side ? middle : centre, n, 'Center'), diameter: 2 * r };
       }
     }
     if (result.diameter) return result;

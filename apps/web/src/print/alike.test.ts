@@ -9,7 +9,7 @@ const input = (more: Partial<AlikeInput> = {}): AlikeInput => ({
 });
 
 describe('alike shades as one filament', () => {
-  it('offers two that look alike, into the one that covers more, and never a different colour', () => {
+  it('offers two that look alike, into the one that covers more, and never a different color', () => {
     expect(alikeOffers(input())).toEqual([{ from: 1, into: 2, hexes: ['#c00000'] }]);
   });
   it('keeps the one at home, also when it covers less', () => {
@@ -19,7 +19,7 @@ describe('alike shades as one filament', () => {
     expect(alikeOffers(input({ meets: { colours: [['#c80808', '#c00000']], parts: [] } }))).toEqual([]);
     expect(alikeOffers(input({ spools: [spool('#c00000'), spool('#c80808', 'PETG'), spool('#0000c0')] }))).toEqual([]);
   });
-  it('goes by the parts that sit against each other when each part has one colour', () => {
+  it('goes by the parts that sit against each other when each part has one color', () => {
     const mains = new Map([['a', 0], ['b', 1], ['c', 2]]);
     // The colours meet somewhere, but not as they are printed.
     expect(alikeOffers(input({ mains, meets: { colours: [['#c00000', '#c80808']], parts: [['a', 'c']] } }))).toHaveLength(1);

@@ -307,6 +307,6 @@ describe('project files', () => {
     expect(() => parseProject(JSON.stringify(bad))).toThrow(/non-numeric/);
     const proto = structuredClone(good);
     proto.project.nodes[id].color = 'red; background:url(x)';
-    expect(() => parseProject(JSON.stringify(proto))).toThrow(/colour/);
+    expect(() => parseProject(JSON.stringify(proto))).toThrow(/color/);
   });
 });

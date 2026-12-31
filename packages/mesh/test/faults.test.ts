@@ -27,7 +27,7 @@ function grooved(high: number): Local {
   return { ...ball, positions: p };
 }
 
-describe('places whose colour looks wrong', () => {
+describe('places whose color looks wrong', () => {
   it('names a patch, from where it is seen, and no longer once it is put right', () => {
     const { mesh, paint, found } = look(round(A, 2.5, YELLOW));
     expect(found.map((f) => f.kind)).toEqual(['patch']);
@@ -98,13 +98,13 @@ describe('places whose colour looks wrong', () => {
     expect(ring({ rimMm: 0.5, tint: 0.15, aside: 40 })).toBeGreaterThan(30);
     expect(ring({})).toBeLessThan(15);
   });
-  it.each([['orange', [230, 140, 50]], ['beige', [205, 170, 130]]] as [string, Rgb][])('takes nothing of a third colour beside the place, such as an %s ribbon', (_, ribbon) => {
+  it.each([['orange', [230, 140, 50]], ['beige', [205, 170, 130]]] as [string, Rgb][])('takes nothing of a third color beside the place, such as an %s ribbon', (_, ribbon) => {
     const on = (c: Vec3): boolean => c[2] > 2 && c[2] < 6.5, { mesh, found } = look((c) => (on(c) ? ribbon : round(spot(1, 0.42), 2.6, YELLOW)(c)), connect(sphere(R, 140)));
     expect(found.map((f) => f.kind)).toEqual(['patch']);
     expect(found[0]!.triangles.filter((t) => on(middle(mesh, t)))).toEqual([]);
   });
   it.each([
-    ['a shade of the same colour', round(A, 2.5, SHADE)],
+    ['a shade of the same color', round(A, 2.5, SHADE)],
     ['two alike at one height, as brows and buttons', (c: Vec3) => round(A, 2.5, YELLOW)(c) ?? round(spot(2.2, 0.6), 2.5, YELLOW)(c)],
     ['a large area', round(A, 9, YELLOW)],
     ['a dark pupil in the white of an eye', (c: Vec3) => round(A, 1.5, BLACK)(c) ?? round(A, 3.5, WHITE)(c) ?? (c[2] > -5 ? SKIN : null)],

@@ -269,7 +269,8 @@
 .piece-controls .field-input { height: 32px; }
 .piece-controls .icon-btn, .tree .piece-row .icon-btn { width: 32px; height: 32px; }
 .part-title h2 { display: flex; gap: 4px; align-items: center; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
-.part-title .name-input { field-sizing: content; width: auto; min-width: 0; max-width: 100%; height: 32px; font: inherit; padding-right: 0; }
+/* A long name goes on over more lines, whole. */
+.part-title .name-input { field-sizing: content; display: block; width: auto; min-width: 0; max-width: 100%; height: auto; min-height: 32px; max-height: 8.5em; font: inherit; line-height: 1.35; padding-block: 6px; padding-right: 0; resize: none; overflow: hidden auto; overflow-wrap: anywhere; }
 .part-title p { margin: 0; }
 .inspector .section-toggle { min-height: 32px; font-size: 14px; padding-block: 2px; }
 .inspector .section-body { padding-bottom: 4px; }
@@ -300,7 +301,6 @@
 .inspector .part-title h2 > span { overflow-wrap: anywhere; }
 .inspector .part-title h2 > .part-kind { flex: none; white-space: nowrap; }
 .inspector .part-title h2 > .tag { flex-shrink: 1; white-space: normal; }
-.inspector .name-input:not(:focus) { text-transform: capitalize; }
 .quality-picker { display: grid; gap: 6px; margin: 10px 0; }
 .quality-picker h4 { margin: 0; }
 .quality-picker .segmented { flex-wrap: wrap; }

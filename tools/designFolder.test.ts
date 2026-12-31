@@ -349,7 +349,7 @@ describe('my filaments and my shapes in the folder', () => {
     await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint')], [goneRoll('Sand')]));
     await f.joinShapes(send([shape()], [{ id: S2, at: T }]));
     expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-shapes.json']);
-    expect(csv().split('\r\n')).toEqual(['\uFEFFBrand,Product,Material,Colour,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes', 'Acme,PLA Glow,PLA,Plum,,,2,1000,,,,,', 'Acme,PLA Glow,PLA,Mint,,,1,1000,,,,,', '']);
+    expect(csv().split('\r\n')).toEqual(['\uFEFFBrand,Product,Material,Color,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes', 'Acme,PLA Glow,PLA,Plum,,,2,1000,,,,,', 'Acme,PLA Glow,PLA,Mint,,,1,1000,,,,,', '']);
     expect(readShapesFile(readFileSync(at('shapes'), 'utf8'), new Date()).shapes.map((s) => s.name)).toEqual(['Star']);
     const g = await DesignFolder.open(folder);
     expect(await g.filaments()).toEqual(await f.filaments());

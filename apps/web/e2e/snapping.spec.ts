@@ -142,7 +142,7 @@ test('3D move: equal gaps between three parts, and the same pull on the screen a
   }
 });
 
-test('3D turn: steps of 15 degrees and parallel to a neighbour, in the flat view too; Alt is free', async ({ page }) => {
+test('3D turn: steps of 15 degrees and parallel to a neighbor, in the flat view too; Alt is free', async ({ page }) => {
   const [a] = await blocks(page, [{ size: [20, 20, 10], at: [0, 0, 0] }, { size: [30, 14, 10], at: [40, 20, 0], turn: 20 }], 'rotate');
   // The ring about z is grabbed at its near side; the pointer goes along it.
   const near: V3 = [Math.SQRT1_2, -Math.SQRT1_2, 0], along: V3 = [Math.SQRT1_2, Math.SQRT1_2, 0];
@@ -169,7 +169,7 @@ test('3D turn: steps of 15 degrees and parallel to a neighbour, in the flat view
   }
 });
 
-test('3D resize: to the size of a neighbour, else a round size, and what is shown is what it becomes', async ({ page }) => {
+test('3D resize: to the size of a neighbor, else a round size, and what is shown is what it becomes', async ({ page }) => {
   const [a] = await blocks(page, [A, { size: [30.25, 14, 25], at: [50.3, 7.7, 0] }], 'scale');
   await look(page, [20, 0, 10], [0.5, -1.4, 1], 60);
   /** The pointer goes so far that the side `size` / 2 from the middle would be there. */

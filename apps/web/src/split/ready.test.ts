@@ -32,10 +32,10 @@ const look = (over: Partial<Found> = {}): Found => ({ sound: true, mendable: tru
 describe('the words', () => {
   it('say what was done with numbers people understand', () => {
     expect(doneLines({ repair: { holes: 2, doubled: 0, turned: 0, joined: 1 }, loose: { crumbs: 3, hollows: 1 }, smooth: { places: 14, levels: 1 }, colours: { lines: 28, specks: 437, mm2: 9 }, simplify }, 1000)).toEqual([
-      'Filled 2 holes', 'Joined 2 pieces that ran into each other', 'Removed 3 loose crumbs', 'Filled 1 hidden hollow inside', '14 rough places made smooth', 'Flat facets made round', '28 colour lines made even', '437 specks of colour cleaned away', 'Half as many triangles, nothing moved more than 0.02 mm',
+      'Filled 2 holes', 'Joined 2 pieces that ran into each other', 'Removed 3 loose crumbs', 'Filled 1 hidden hollow inside', '14 rough places made smooth', 'Flat facets made round', '28 color lines made even', '437 specks of color cleaned away', 'Half as many triangles, nothing moved more than 0.02 mm',
     ]);
     // Not fewer than at the start, as the jobs before it made some: not called fewer.
-    expect(doneLines({ colours: { lines: 0, specks: 2, mm2: 9, unlaid: true } })).toEqual(['2 specks of colour cleaned away', 'Colour lines left as they were: moving them would have folded the surface']);
+    expect(doneLines({ colours: { lines: 0, specks: 2, mm2: 9, unlaid: true } })).toEqual(['2 specks of color cleaned away', 'Color lines left as they were: moving them would have folded the surface']);
     expect(doneLines({ simplify }, 470)[0]).toBe('Kept light: 480 triangles, nothing moved more than 0.02 mm');
     expect(doneLines({ simplify: { ...simplify, after: 700 } })[0]).toContain('30 % fewer triangles');
   });
@@ -47,17 +47,17 @@ describe('the words', () => {
   });
   it('say what was not needed, and what could not be done', () => {
     expect(readyReport([])).toBeNull();
-    expect(readyReport([step({ simplify, left: ['smooth'] }, { jobs: ['smooth', 'simplify'] })])).toEqual({ done: ['Half as many triangles, nothing moved more than 0.02 mm'], not: 'Not needed: repairs, loose bits and colours.', left: 'Left as it was, as it could not be changed without harm: smoothing.' });
+    expect(readyReport([step({ simplify, left: ['smooth'] }, { jobs: ['smooth', 'simplify'] })])).toEqual({ done: ['Half as many triangles, nothing moved more than 0.02 mm'], not: 'Not needed: repairs, loose bits and colors.', left: 'Left as it was, as it could not be changed without harm: smoothing.' });
   });
   it('tell of a surface that goes through itself: to do, done, and left as it was', () => {
     expect(doneLines({ through: { places: 3, joined: 0, left: 0 } })).toEqual(['3 places where the surface went through itself: repaired']);
     expect(doneLines({ through: { places: 1, joined: 1, left: 0 } })).toEqual(['1 place where the surface went through itself: repaired', 'Joined 2 pieces that ran into each other']);
     const jobs = ['repair', 'through', 'smooth'], did = step({ through: { places: 2, joined: 0, left: 1 } }, { jobs });
     // Repairs were needed, so they are not among what was not.
-    expect(readyReport([did])).toEqual({ done: ['2 places where the surface went through itself: repaired'], not: 'Not needed: loose bits, colours and simplifying.', left: 'Left as it was, as it could not be changed without harm: 1 place where the surface goes through itself.' });
+    expect(readyReport([did])).toEqual({ done: ['2 places where the surface went through itself: repaired'], not: 'Not needed: loose bits, colors and simplifying.', left: 'Left as it was, as it could not be changed without harm: 1 place where the surface goes through itself.' });
     expect(readyReport([step({ left: ['through'] }, { jobs })])!.left).toContain('places where the surface goes through itself');
     // Not needed is said of repairs as a whole.
-    expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).toBe('Not needed: repairs, loose bits, smoothing and colours.');
+    expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).toBe('Not needed: repairs, loose bits, smoothing and colors.');
     const l = look({ through: { places: 3, joined: 0, left: 0 } }), pieces = look({ sound: false, through: { places: 0, joined: 1, left: 0 } });
     expect(buttonState('smooth', l, [])).toEqual({ text: 'Goes through itself in 3 places', todo: true });
     expect(buttonState('smooth', pieces, [])).toEqual({ text: 'Pieces run into each other', todo: true });
@@ -76,7 +76,7 @@ describe('the words', () => {
     expect(buttonState('loose', l, [])).toEqual({ text: 'Not needed', todo: false });
     expect(buttonState('simplify', l, [step({ simplify })])).toEqual({ text: 'Done', todo: false });
     expect(readyToDo(l, [step({ simplify })])).toEqual(['smooth', 'colours']);
-    expect(readyFirst(l, [])).toBe('This model has rough places and uneven colour lines. It splits better when it is made ready first.');
+    expect(readyFirst(l, [])).toBe('This model has rough places and uneven color lines. It splits better when it is made ready first.');
     expect(readyFirst(look({ sound: false, repair: { holes: 1, doubled: 0, turned: 0, joined: 0 } }), [])).toContain('has to be made ready before it can be split');
     // Many triangles alone spoil no split.
     expect(readyFirst(look({ simplify: { triangles: 90000 } }), [])).toBeNull();
@@ -106,11 +106,11 @@ describe('the version of the step', () => {
     const old = step({ repair: { holes: 0, doubled: 0, turned: 0, joined: 1 } }, { sizes: before });
     expect(read(old)!.cuts).toEqual([old]);
   });
-  it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
+  it('colors fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
     const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, shadows: _w, ownShade: _o, details: _d, hold: _l, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
-    expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
+    expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colors brought into the groove beside them in 4 places');
     expect(read(step({ colours: { ...colours, grooves: -1 } }, { jobs: ['colours'] }))).toBeNull();
     expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, softMm: -1 } } }))).toBeNull();
     // From the days before the share of one shade was kept, and one whose lines stayed as they were.
@@ -128,14 +128,14 @@ describe('the version of the step', () => {
     for (const shadows of [[], 2, [{ like: -1, faces: [2, 3] }], [{ like: 1, faces: [2] }], [{ like: 1, faces: [4, 3, 5, 1] }], [null]]) expect(read(step({ colours: { ...colours, shadows: shadows as never } }, { jobs: ['colours'] }))).toBeNull();
     expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
   });
-  it('colours fixed before small details were kept and lines were held are read without either, so that they come out as they did', () => {
+  it('colors fixed before small details were kept and lines were held are read without either, so that they come out as they did', () => {
     const colours = { lines: 2, specks: 5, mm2: 3 }, { details, hold, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours }, { jobs: ['colours'] });
     expect([details, hold]).toEqual([expect.objectContaining({ seenMm2: 0.04 }), expect.objectContaining({ offMm: 0.2 })]);
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
     for (const bad of [{ ...lines, details, hold: { ...hold!, offMm: 300 } }, { ...lines, details: { ...details!, far: -1 }, hold }]) expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: bad } }))).toBeNull();
   });
-  it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {
+  it('colors fixed before there was a picture to follow stay as they were, and a new step names it', () => {
     const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
@@ -148,7 +148,7 @@ describe('the version of the step', () => {
     const without = step({ colours }, { jobs });
     expect(read(without)!.cuts).toEqual([without]);
     // It is a part of the colours, never a line of its own.
-    expect(readyReport([now])).toEqual({ done: ['2 colour lines made even', '1 speck of colour cleaned away'], not: 'Not needed: repairs, loose bits, smoothing and simplifying.', left: null });
+    expect(readyReport([now])).toEqual({ done: ['2 color lines made even', '1 speck of color cleaned away'], not: 'Not needed: repairs, loose bits, smoothing and simplifying.', left: null });
     expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).not.toContain('undefined');
   });
   it('one from before low ridges, splinters and near surfaces were looked for is read as it was, and a choice is kept', () => {
@@ -231,7 +231,7 @@ it('gives the same parts when it is asked for at once and when all was found bef
   expect(atOnce.corners.every((c, i) => c === later.corners[i])).toBe(true);
 }, 120_000);
 
-it('plans the parts of a model with its colours fixed and made lighter as it plans those of the same model before', async () => {
+it('plans the parts of a model with its colors fixed and made lighter as it plans those of the same model before', async () => {
   const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 }, planned = () => useModel.getState().plan!.items.map(({ object: _, id: _tag, ...i }) => i); // the tag only tells the parts of one page from one another
   await open(false);
   await found();

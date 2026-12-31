@@ -24,7 +24,7 @@ const store = (items: Filament[], joined = false) => put(JSON.stringify({ ...toS
 const raw = async (place = 'filaments') => (await shelf.read()).kept.get(place) as string;
 /** What a new window would open. */
 const opens = async () => readSent(FILAMENTS, JSON.parse(await raw()));
-const many = (n: number) => Array.from({ length: n }, (_, i) => f(`Colour ${i}`));
+const many = (n: number) => Array.from({ length: n }, (_, i) => f(`Color ${i}`));
 
 beforeEach(async () => { kept.clear(); shelf = new InventoryShelf(`stock-${n++}`); setShelf(shelf); await store([f('Blue'), f('Red')]); });
 
@@ -119,7 +119,7 @@ describe('a list of an older version that holds too much', () => {
     await over(many(2100));
     expect(stockNow().size).toBe(2101);
     expect((await addRows([f('One')])).why).toMatch(/2000 filaments at most/);
-    expect((await removeRow(FILAMENTS.keyOf(f('Colour 3')))).kept).toBe(true);
+    expect((await removeRow(FILAMENTS.keyOf(f('Color 3')))).kept).toBe(true);
     expect([useStock.getState().rows.length, useStock.getState().over]).toEqual([2099, expect.stringMatching(/2099 filaments.*remove 99/)]);
   });
   it('is not joined with the computer until then, so that nothing is lost there', async () => {

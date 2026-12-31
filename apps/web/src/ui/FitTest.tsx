@@ -60,7 +60,7 @@ function FitCard({ project }: { project: Project }) {
   }}>
     <strong>Handle fit test</strong>
     <p>Print this in the filament you'll use. Try the loosest ring first (+0.10). <HelpMark name="How does the fit test work?">Try the handle in each ring. Pick the one that turns in firmly and locks without forcing. Turning can wear down the ribs. Recording a fit leaves the shapes unchanged.</HelpMark></p>
-    {([[ 'Printer', printer, setPrinter ], [ 'Filament', filament, setFilament ], [ 'Colour', colour, setColour ]] as const).map(
+    {([[ 'Printer', printer, setPrinter ], [ 'Filament', filament, setFilament ], [ 'Color', colour, setColour ]] as const).map(
       ([label, value, change]) => <label key={label}>{label}
         <input required maxLength={100} value={value} onChange={e => change(e.target.value)} />
       </label>)}
