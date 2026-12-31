@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { commands, createProject, type MeshNode } from '@charm-studio/document';
+import { chosen, commands, createProject, firstChoice, type MeshNode } from '@charm-studio/document';
 import { partsOfShapes } from '../export/sheetParts';
 import { docStore } from '../state/app';
 import { changeOwn, designSubject } from '../printing/ownPrint';
@@ -47,6 +47,22 @@ it('brings along what a part keeps in the design itself, its filament, and says 
   expect(own).toEqual({ all: { wall_loops: '4' }, parts: { [a]: { brim_type: 'outer_only', ironing_type: 'top' } } });
   expect(spools).toEqual({ '#FF0000': { productId: 'GFA00', colour: 'Red' } });
   expect(left).toEqual(['Support was on for Lid. Here it is off until you turn it on.']);
+});
+it('hands over where a part is solid round a metal insert, where it stands in the design', async () => {
+  const [a] = [commands.addPrimitive(docStore, 'box'), commands.addPrimitive(docStore, 'box')], hole = chosen(firstChoice('insert'), {});
+  change(a!, { transform: { position: [5, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] }, features: [{ kind: 'hardware', id: 'f', ...hole, point: [1, 2, 0], normal: [0, 0, 1], turnDeg: 0 }] });
+  const { solid } = await shapesOfDesign(docStore.project);
+  expect(solid).toHaveLength(1);
+  expect(solid[0]!.holeMm).toBeCloseTo(hole.holeMm, 6);
+  expect(solid[0]!.wideMm).toBeGreaterThan(hole.holeMm);
+  expect(solid[0]!.at[0]).toBeCloseTo(6, 6);
+});
+it('names what was chosen for its whole file and is one choice for all parts here', async () => {
+  const a = commands.addPrimitive(docStore, 'box');
+  change(a, { seam: 'back' });
+  changeOwn(designSubject(docStore.project), null, 'layer_height', '0.12');
+  changeOwn(designSubject(docStore.project), null, 'wall_loops', '4');
+  expect((await shapesOfDesign(docStore.project)).left).toEqual(['Not brought along, as here it is one choice for all parts: layer height, where each layer starts.']);
 });
 it('leaves cookie parts to their own page', async () => {
   const id = commands.addPrimitive(docStore, 'box');

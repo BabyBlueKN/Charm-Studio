@@ -9,12 +9,14 @@ test.use({ actionTimeout: 30_000, viewport: { width: 1440, height: 900 } });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
 /** Designs of plain blocks, as text of their files. */
 const made = (page: Page) => page.evaluate(async () => {
-  const { commands, createProject, DocumentStore, serializeProject } = await import(/* @vite-ignore */ '/@id/@charm-studio/document' as string) as typeof import('@charm-studio/document');
+  const { chosen, commands, createProject, DocumentStore, firstChoice, serializeProject } = await import(/* @vite-ignore */ '/@id/@charm-studio/document' as string) as typeof import('@charm-studio/document');
   const design = (name: string, blocks: readonly (readonly [string, string, number, boolean])[]): string => {
     const store = new DocumentStore(createProject(name));
     blocks.forEach(([called, color, width, visible], i) => {
       const one = commands.addPrimitive(store, 'box', { params: { width, depth: 20, height: 12 } as never, offset: [i * 60, 0, 0] });
       store.transact('Name', (d) => { d.nodes[one] = { ...d.nodes[one]!, name: called, color, visible }; });
+      // For a metal insert.
+      if (called === 'Board') commands.addFeature(store, one, { kind: 'hardware', ...chosen(firstChoice('insert'), {}), own: false, point: [0, 0, 12], normal: [0, 0, 1], turnDeg: 0 } as never);
     });
     return serializeProject(store.project);
   };
@@ -88,6 +90,8 @@ test('saved designs print together with files, and none of them is opened', asyn
   const first = await settings();
   expect(first).toContain('key="top_shell_layers" value="7"');
   expect(first).toContain('key="wall_loops" value="4"');
+  // Solid round the insert, as in a file from its own page.
+  expect(first.split('solid round the thread')).toHaveLength(2);
   await of.getByTestId('sheet-brought-off').click();
   await expect(of.getByTestId('sheet-brought')).toHaveCount(0);
   const then = await settings();

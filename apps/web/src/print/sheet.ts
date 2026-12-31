@@ -100,7 +100,7 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
 const triangles = sheetDefaults.mostTriangles;
 /** The shapes of a saved design. It is not opened. */
 async function shapesIn(id: string, name: string, design: Project): Promise<Read> {
-  const { shapes, left, own, nodes, spools } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, triangles });
+  const { shapes, solid, left, own, nodes, spools } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, solid, triangles });
   const hows = howsOf(a.parts, own.all, (_, i) => own.parts[nodes[i]!]);
   return { ...a, hows, spools, ...(left.length && { left: left.join(' ') }) };
 }

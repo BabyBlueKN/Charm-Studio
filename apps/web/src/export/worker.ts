@@ -245,9 +245,9 @@ const api = {
     return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
   },
   /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
-  sheetShapes({ id, name, shapes, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; triangles: number }): SheetAdded {
+  sheetShapes({ id, name, shapes, solid, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; /** Where it prints solid round a thread or an insert, as in a GLB file. */ solid: Parameters<typeof partsOfShapes>[4]; triangles: number }): SheetAdded {
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${name} has too many triangles for one list. Print it by itself.`);
-    return { parts: ontoSheet(id, name, partsOfShapes(shapes, 1, true)), heightMm: 0, guess: false, ignored: false };
+    return { parts: ontoSheet(id, name, partsOfShapes(shapes, 1, true, null, solid)), heightMm: 0, guess: false, ignored: false };
   },
   /** Puts the held parts of the model in view into the list, as they lie there. Null: another one is in view by now. */
   sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
