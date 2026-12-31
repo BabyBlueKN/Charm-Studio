@@ -47,7 +47,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.goto('/');
   await page.getByTestId('open-input').setInputFiles({ name: 'figure.glb', mimeType: 'model/gltf-binary', buffer: await figure() });
   await page.getByTestId('open-shapes').click();
-  await openCard(page, 'Colours in this file');
+  await openCard(page, 'Colors in this file');
   await expect(page.getByTestId('mesh-colour')).toHaveCount(3);
   const openSave = async () => { await page.getByTestId('export-menu').click(); await page.getByTestId('export-bambu').click(); await expect(page.getByTestId('export-dialog')).toBeVisible(); };
   // One part alone has no order.

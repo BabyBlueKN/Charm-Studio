@@ -6,7 +6,7 @@
 - In Print each check that needs a look is one line, such as "6 parts may fall over", with Show for what there is to do about it. One is open at a time, "All 8" lists the good ones too, and the button that saves stays in sight, also when Print asks before it saves.
 - A very long name of a part is read whole at the head of its settings in Edit, on up to several lines. The word "Part" no longer follows it.
 - Edit draws a 3D model in its own colors, as the other steps do, until a filament is chosen for it by hand or with "Paint with these filaments". Before, it drew the nearest filament at once. The filament it prints with is the same as before.
-- After a cut the message says how many parts there are once, and no longer the same number twice. What is left of an unfinished cut says "9 of 10 cuts are made". A message about one step goes when another step is chosen.
+- After a cut the message says how many parts there are once, and no longer the same number twice. What is left of an unfinished cut says "9 of 10 cuts are made". A message about one step goes when another step is chosen; a warning, an error and what has a button stay.
 - In the list of parts the dot in the color of "Color by part" is there only while the model is shown that way. Beside it stood the real color of the part, and the two did not match.
 - In Print the name of the printer at the top leads to where it is chosen.
 - Numbers in Edit have two decimals. The position keeps all of its own. "Min Z" is "Lowest point", and a volume that is not known is left out.
