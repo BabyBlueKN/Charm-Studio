@@ -129,9 +129,8 @@
 
 /* The tools for one place, two in a row. */
 .ready-hand { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
-.model-side .ready-hand .simple-line { gap: 2px; min-width: 0; }
 .model-side .ready-hand .btn { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 3px 6px; line-height: 1.2; text-align: left; white-space: normal; }
-.ready-hand > :not(.simple-line) { grid-column: 1 / -1; }
+.ready-hand > :not(.btn) { grid-column: 1 / -1; }
 .model-side .ready-jobs, .model-side .ready-jobs li { min-width: 0; }
 .model-side .ready-job { flex: 1 1 0; }
 .model-side .ready-job.ready-job :is(span, small) { min-width: 0; white-space: normal; }

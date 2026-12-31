@@ -13,8 +13,10 @@ function unpack(text: string): ArrayBuffer {
 
 export function triangles(node: Pick<MeshNode, 'positions' | 'indices'>) {
   const positions = new Float32Array(unpack(node.positions)), indices = new Uint32Array(unpack(node.indices));
-  if (!positions.length || !indices.length || positions.length % 3 || indices.length % 3 ||
-      !positions.every(Number.isFinite) || indices.some(i => i >= positions.length / 3)) throw Error('Invalid mesh');
+  if (!positions.length || !indices.length || positions.length % 3 || indices.length % 3) throw Error('Invalid mesh');
+  for (let i = 0; i < positions.length; i++) if (!Number.isFinite(positions[i])) throw Error('Invalid mesh');
+  const points = positions.length / 3;
+  for (let i = 0; i < indices.length; i++) if (indices[i]! >= points) throw Error('Invalid mesh');
   return { positions, indices };
 }
 

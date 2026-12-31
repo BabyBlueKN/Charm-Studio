@@ -5,6 +5,7 @@ import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
 import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
+import { nearestFree } from './nearestFree';
 import {
   commands,
   hasFixedPrintPart,
@@ -161,6 +162,16 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
   });
+}
+
+/** One click in the list of Edit (owner's walk, 2026-12-31): in sight and free, whatever stands in the middle. */
+export async function addNear(kind: PrimitiveKind): Promise<void> {
+  if (project().settings.workplane) return addPrimitive(kind);
+  const here = staysHere('Add'), ok = await kernel.whenIdle();
+  if (!here()) return;
+  const boxes = ok && resultsAreCurrent() ? project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  const { snapEnabled, snapMm } = project().settings;
+  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults), snapEnabled ? snapMm : 0));
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
@@ -668,10 +679,10 @@ export function roomForSet(): void {
 }
 
 /** Show the whole design once it is built, if it is still the one on screen. */
-export async function fitWhenReady(): Promise<void> {
+export async function fitWhenReady(stillWanted = () => true): Promise<void> {
   const epoch = docStore.loadEpoch;
   await kernel.whenIdle();
-  if (docStore.loadEpoch === epoch) fitAll();
+  if (docStore.loadEpoch === epoch && stillWanted()) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {

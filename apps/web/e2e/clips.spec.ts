@@ -50,6 +50,13 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await id(page, 'tile-paint').click();
   await expect(id(page, 'clip-pop')).toBeVisible();
   await clear(page, 'tile-paint');
+  // It came by itself, and the next press is in the panel: it hides nothing that can be pressed there, nor is it far from its button.
+  const lies = () => page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect(), pop = box(document.querySelector('[data-testid="clip-pop"]')!), tile = box(document.querySelector('[data-testid="tile-paint"]')!);
+    const hidden = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label)')].filter((e) => { const b = box(e); return b.width > 0 && Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top); });
+    return { hidden: hidden.map((e) => e.textContent), beside: pop.left - tile.right < 30 || pop.left - box(document.querySelector('.model-view')!).left < 30 };
+  });
+  await expect.poll(lies).toEqual({ hidden: [], beside: true });
   await shot(page, 'chosen-paint');
   await id(page, 'paint-done').click();
   await expect(id(page, 'clip-pop')).toHaveCount(0);
