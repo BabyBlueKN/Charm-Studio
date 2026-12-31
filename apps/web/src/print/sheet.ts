@@ -67,9 +67,11 @@ export function sortFiles<F extends { name: string }>(files: readonly F[]): { mo
 }
 let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const take = (id: string, name: string, a: SheetAdded & { left?: string }): void => set((s) => ({ before: null, files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.left && { left: a.left }), parts: a.parts }] }));
+/** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
+type Read = SheetAdded & { left?: string; hows?: Sheet['hows'] };
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
-interface Reading { name: string; read: (id: string) => Promise<SheetAdded & { left?: string }> }
+interface Reading { name: string; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
 function addAll(list: readonly Reading[], problems: readonly string[]): Promise<void> {
   set({ on: true, problems });
@@ -94,9 +96,10 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
 }
 const triangles = sheetDefaults.mostTriangles;
 /** The shapes of a saved design. It is not opened. */
-async function shapesIn(id: string, name: string, design: Project): Promise<SheetAdded & { left?: string }> {
-  const { shapes, left } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, triangles });
-  return { ...a, ...(left.length && { left: left.join(' ') }) };
+async function shapesIn(id: string, name: string, design: Project): Promise<Read> {
+  const { shapes, left, own, nodes } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, triangles });
+  const hows = howsOf(a.parts, own.all, (_, i) => own.parts[nodes[i]!]);
+  return { ...a, hows, ...(left.length && { left: left.join(' ') }) };
 }
 export function addFiles(list: readonly File[]): Promise<void> {
   const { models, beside, no } = sortFiles(list);
@@ -105,13 +108,17 @@ export function addFiles(list: readonly File[]): Promise<void> {
 }
 /** Saved designs, each read when its turn comes. */
 export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
+/** Here other files are beside it: what counted for all of its parts is now of each of them, but for what it had of its own. Its print order was of other plates. */
+const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: SheetPartSaid, i: number) => OwnValues | undefined): Sheet['hows'] => Object.fromEntries(parts.flatMap((p, i) => {
+  const mine = [...Object.entries(all), ...Object.entries(ownOf(p, i) ?? {})].filter(([k]) => k !== 'print_turn' && EACH_KEYS.includes(k as OwnKey)).reduce((v: OwnValues, [k, x]) => withChange(v, k as OwnKey, x), {});
+  return Object.keys(mine).length ? [[p.id, { own: mine }]] : [];
+}));
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
 export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {
   const id = `file${++made}`, a = await sheetHeldInWorker({ ...ask, id });
   if (!a) return false;
   take(id, name, a);
-  // Here other files are beside it: what counted for all of its parts is now of each of them, but for what it had of its own.
-  const each = Object.entries(own).filter(([k]) => EACH_KEYS.includes(k as OwnKey)), hows = Object.fromEntries(a.parts.flatMap((p) => { const mine = [...each, ...Object.entries(p.own ?? {})].reduce((v: OwnValues, [k, x]) => withChange(v, k as OwnKey, x), {}); return Object.keys(mine).length ? [[p.id, { own: mine }]] : []; }));
+  const hows = howsOf(a.parts, own, (p) => p.own);
   set((s) => ({ on: true, problems: [], hows: { ...s.hows, ...hows }, chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
   return true;
 }

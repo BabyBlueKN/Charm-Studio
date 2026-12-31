@@ -42,6 +42,11 @@ test('saved designs print together with files, and none of them is opened', asyn
   await id(page, 'open-input').setInputFiles(file('Old.wcad', shelf));
   await expect(page.locator('.doc-tab').filter({ hasText: 'Shelf' })).toHaveCount(1, { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { renameProject(n: string): void } } }).__charmStudio.actions.renameProject('New shelf'));
+  // Chosen on its own page.
+  await page.evaluate(async () => {
+    const { changeOwn, designSubject } = await import('/src/printing/ownPrint.ts' as string), { project } = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore;
+    changeOwn(designSubject(project), project.rootIds[1], 'follow_layers', '1');
+  });
   const tabs = await page.locator('.doc-tab').count();
   await toPrint(page);
   const chooser = page.waitForEvent('filechooser');
@@ -67,6 +72,8 @@ test('saved designs print together with files, and none of them is opened', asyn
   await expect(id(page, 'sheet-problem')).toHaveCount(0);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   await expect(id(page, 'print-colours')).toContainText('Foot (Lamp) and 1 more');
+  await expect(of.getByTestId('sheet-part').filter({ hasText: 'Foot' })).toContainText('own settings');
+  await expect(id(page, 'sheet-part').filter({ hasText: 'own settings' })).toHaveCount(1);
   await of.getByTestId('sheet-name').first().click();
   await expect(of.getByTestId('sheet-more')).toContainText('50 × 20 × 12 mm');
   await settle(page);

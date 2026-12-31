@@ -1,5 +1,7 @@
 /** What a saved design brings to the list of several files: each shape that prints is a part, with its name and its colors, as it stands there. The design itself is not opened. */
 import { hasFixedPrintPart, type Project, type SceneNode } from '@charm-studio/document';
+import type { OwnChanges } from '@charm-studio/printopt';
+import { designSubject, ownOf } from '../printing/ownPrint';
 import type { Shape } from '../state/read3mf';
 import { colourOf } from '../state/sameShape';
 import { plural } from '../state/wording';
@@ -17,14 +19,15 @@ export function colorsOf(n: SceneNode, p: Project, triangles: number): Uint8Arra
   for (let t = 0; t < triangles; t++) out.set((list && list[parseInt(paint!.of[t]!, 16)]) ?? own, 3 * t);
   return out;
 }
-export async function shapesOfDesign(p: Project): Promise<{ shapes: Shape[]; left: string[] }> {
+/** `nodes`: whose shape each is. `own`: how they print, as it was chosen on the page of the design. */
+export async function shapesOfDesign(p: Project): Promise<{ shapes: Shape[]; nodes: string[]; own: OwnChanges; left: string[] }> {
   const { nodes, left } = designParts(p);
   if (!nodes.length) throw new Error(left.join(' ') || 'There is no part to print in it.');
   // Only here: it starts the engine of the page.
   const { kernel } = await import('../state/app'), made = new Map((await kernel.exportMeshes(p, nodes.map((n) => n.id))).map((m) => [m.id, m]));
-  return { left, shapes: nodes.map((n): Shape => {
+  return { left, own: ownOf(designSubject(p)), nodes: nodes.map((n) => n.id), shapes: nodes.map((n): Shape => {
     const m = made.get(n.id);
-    if (!m) throw new Error(`“${n.name}” could not be made.`);
+    if (!m?.indices.length) throw new Error(`“${n.name}” could not be made.`);
     return { name: n.name, positions: m.positions, indices: m.indices, rgb: colorsOf(n, p, m.indices.length / 3) };
   }) };
 }
