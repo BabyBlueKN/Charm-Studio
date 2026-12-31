@@ -13,7 +13,8 @@ import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
 import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
-import { useThinLines } from '../state/thinLines';
+import { useCloseLines, useThinLines } from '../state/thinLines';
+import { CLOSE_LINES } from './plainIssues';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { handleNote } from './handleWords';
@@ -41,12 +42,13 @@ const TILES: Partial<Record<FlowStepId, { name: string; icon: LucideIcon }>> = {
 export const problemWords = (errors: number, warnings: number): string => checkSummary({ building: false, errors, warnings });
 
 /** The small line under a step in simple mode. */
-function plainHint(id: FlowStepId, state: FlowState, errors: number, warnings: number, set: boolean, next: boolean): string {
+function plainHint(id: FlowStepId, state: FlowState, errors: number, warnings: number, set: boolean, next: boolean, /** Its page is open: nobody has to be sent there. */ there: boolean): string {
   if (state === 'busy') return 'Working…';
   if (state === 'off') return 'Not in this set';
   if (id === 'check' && set) return problemWords(errors, warnings);
   if (state === 'error') return 'Needs a fix';
   if (state === 'done' || state === 'warn') return 'Done';
+  if (there) return '';
   if (!set) return id === 'start' ? 'Start here' : '';
   return errors ? 'Fix first' : next ? 'Next step' : '';
 }
@@ -72,6 +74,9 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null), note = useRef<HTMLDivElement>(null);
   const thin = useThinLines();
+  /** With few tools, the step Picture put the drawing beside the 3D view: the step Cutter takes it away again. */
+  const beside = useRef(false);
+  useEffect(() => { if (view !== 'split') beside.current = false; }, [view]);
   const flow = useMemo(() => cookieFlow(project, selection, results, current, thin), [project, selection, results, current, thin]);
 
   // The check list closes on a click elsewhere or Escape.
@@ -94,6 +99,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
   }, [checking, tiles]);
 
   const { stamp, cutterId, handleIds, ready, loose } = flow;
+  const close = useCloseLines(checking && simple ? stamp : null);
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
   const at: FlowStepId | null = (printing || more) && !checking ? null : page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
 
@@ -124,13 +130,14 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
     closePages();
     if (id === 'artwork') {
       // The 2D editor must be on screen; the pieces being edited and their keys stay as they are.
-      if (view === '3d') setPrefs({ view: 'split' });
+      if (view === '3d') { setPrefs({ view: 'split' }); beside.current = simple; }
       showStamp(stamp.id);
     } else {
       // The 3D view must be on screen. Choosing the cutter is choosing an object: keys go to objects.
       const part = cutterId ?? handleIds[0];
       if (!part) return;
       if (view === '2d') setPrefs({ view: 'split' });
+      else if (beside.current) setPrefs({ view: '3d' });
       A.setSelection([part]);
     }
   };
@@ -172,6 +179,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
           ))}
         </ul>
       )}
+      {current && close && <p className="hint" data-testid="flow-close-lines">{CLOSE_LINES}</p>}
       {stamp && handleIds.length > 0 && <p className="hint">{handleNote(handleRevision(stamp.settings.recess.enabled, stamp.settings.standard))}</p>}
     </div>
   );
@@ -183,7 +191,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
           const idle = s.id === 'artwork' ? !stamp : s.id === 'cutter' ? !cutterId && !handleIds.length : s.id === 'check' ? !ready : s.id === 'export' && simple && empty;
           const on = here === s.id;
           const tile = tiles ? TILES[s.id] : undefined, Icon = tile?.icon;
-          const hint = simple ? plainHint(s.id, s.state, errors, warnings, ready, next === s.id) : s.hint;
+          const hint = simple ? plainHint(s.id, s.state, errors, warnings, ready, next === s.id, page === s.id) : s.hint;
           return (
             <li key={s.id} className={s.state === 'done' ? 'done' : undefined}>
               {i > 0 && !simple && <ChevronRight size={14} className="flow-sep" aria-hidden="true" />}
@@ -213,7 +221,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
         {simple && (
           <li>
             <button type="button" className={`${tiles ? 'tile' : 'flow-step'}${printing ? ' on is-todo' : ''}`} data-testid="flow-print" aria-current={printing ? 'step' : undefined} title="Colors, quality and plates in one place" onClick={() => { setChecking(false); goToTab('print'); }}>
-              {tiles ? <Printer aria-hidden="true" /> : <span className="flow-mark"><Printer size={12} aria-hidden="true" /></span>}
+              {tiles ? <Printer aria-hidden="true" /> : <span className="flow-mark"><Mark state="todo" n={flow.steps.length + 1} /></span>}
               <span className="flow-label">Print</span>
             </button>
           </li>

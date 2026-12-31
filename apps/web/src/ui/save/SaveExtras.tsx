@@ -7,6 +7,7 @@ import { useApp } from '../../state/app';
 import { CookieDownload } from './CookieDownload';
 import { loadCatalog, savesShapesOnly, slotOf, usePrinting } from '../../printing/printing';
 import { cost, grams, paperSize, type Drawing } from './estimate';
+import { aboutGrams } from '../../print/costs';
 import { Tap } from '../Tap';
 import './print.css';
 
@@ -55,7 +56,8 @@ function Paper({ stamp, cutter, materials, card }: {
   </>;
 }
 
-export function SaveExtras() {
+/** `file`: what the file to save takes, with its walls, filling and brim; null while that is worked out. Without it the parts count as solid. */
+export function SaveExtras({ file }: { file?: number | null }) {
   const project = useApp(s => s.project);
   const results = useApp(s => s.results);
   const catalog = usePrinting(s => s.catalog);
@@ -86,28 +88,31 @@ export function SaveExtras() {
       weight: volume && known ? grams(volume, density) : null };
   });
   const total = rows.reduce<number | null>((sum, r) => sum === null || r.weight === null ? null : sum + r.weight, 0);
+  // One weight on the page: that of the file, as long as nobody weighs with another filament here.
+  const ofFile = file !== undefined && (project.printing.filaments.length > 0 || product === printingDefaults.cookieFilament.productId);
+  const whole = ofFile ? file : total, says = whole === null ? '' : 'about ' + (ofFile ? aboutGrams(whole).replace('≈ ', '') : whole.toFixed(1) + ' g');
   const cardParts = pair && new Set([pair.stamp.id, pair.cutter.id, ...setPartsOf(project, pair.stamp.id).handleIds]);
   const materials = [...new Set(rows.filter(r => cardParts?.has(r.id)).map(r => r.material))].join(', ');
   return <details className="save-extras finish-card" data-testid="save-extras">
-    <summary><span>Filament, cost and care card</span><small>{total === null ? 'Weight unknown' : `about ${total.toFixed(1)} g`}</small></summary>
+    <summary><span>Filament, cost and care card</span><small>{says || (ofFile ? 'Working…' : 'Weight unknown')}</small></summary>
     {!project.printing.filaments.length && <label>Filament for this estimate <select value={product} onChange={e => setProduct(e.target.value)}>
       <option value="">Choose filament</option>
       {catalog?.filaments.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
     </select></label>}
     {/* A choice here never reaches the file: a person who picks the filament they have would print it with the settings of another. */}
     {!project.printing.filaments.length && !savesShapesOnly(project, quality) && <p data-testid="estimate-only"><Tap>This choice changes the weight only. The file is made for {catalog?.filaments.find(f => f.id === printingDefaults.cookieFilament.productId)?.name ?? 'Bambu PLA Tough+'}. To print with another filament, click a part in your design, open Color and choose Filament.</Tap></p>}
-    {[...rows, { name: 'Whole set', weight: total, material: '', missing: 'Total unavailable' }].map(({ name, weight, material, missing }, i) => {
+    {[...rows, { name: 'Whole set', weight: whole, material: '', missing: ofFile ? 'Working…' : 'Total unavailable' }].map(({ name, weight, material, missing }, i) => {
       const amount = weight === null ? null : cost(weight, price);
       return <div className="cookie-row" key={i}>
         <span>{name} {material && <small>{material}</small>}</span>
-        <span>{weight === null ? missing : 'about ' + weight.toFixed(1) + ' g'}{amount !== null && ' · Cost ' + amount.toFixed(2)}</span>
+        <span>{weight === null ? missing : i === rows.length ? says : 'about ' + weight.toFixed(1) + ' g'}{amount !== null && ' · Cost ' + amount.toFixed(2)}</span>
       </div>;
     })}
     <div className="price-line"><label>Price per kg (optional) <input type="number" min="0" step="any" value={price} onChange={e => {
       const value = e.target.value;
       setPrice(value);
       try { localStorage.setItem(priceKey, value); } catch { /* Still usable for this visit. */ }
-    }} /></label> <HelpMark what="the estimate">Estimates before slicing assume solid parts. Walls and infill can change the weight and cost.</HelpMark></div>
+    }} /></label> <HelpMark what="the estimate">{ofFile ? 'Each part is weighed as if it were solid. The whole set is what the file takes, with its walls, its filling and all else that is in it.' : 'Estimates before slicing assume solid parts. Walls and infill can change the weight and cost.'}</HelpMark></div>
     {Number(price) < 0 && <span role="status">Enter zero or a higher price.</span>}
     {pairs.length > 1 && <label>Cookie <select value={pair?.cutter.id} onChange={e => setChoice(e.target.value)}>
       {pairs.map(p => <option key={p.cutter.id} value={p.cutter.id}>{p.stamp.name}</option>)}
