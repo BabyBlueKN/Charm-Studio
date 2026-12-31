@@ -598,6 +598,11 @@ describe('a long narrow joint, as that of a hair band', () => {
     expect(astray(m, on, cut)).toBeLessThan(0.85 * astray(m, on, flat));
     expect(inTheWay(cut)).toBeLessThan(0.1);
   }, 240_000);
+  it('and one that gets no flat face, as a band with steep ends, is cut as it was before', () => {
+    const { m, on } = ball((c) => c[2] > 4, engine.Manifold.cylinder(6, 21, 21, 128, true).rotate([90, 0, 0]).trimByPlane([0, 0, 1], 4)), was = cutPull(engine, m, on, asked, undefined, false, new Set()), cut = cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set());
+    expect(was.flat).toBeUndefined();
+    expect(cut.parts.map((p) => p.mesh.positions)).toEqual(was.parts.map((p) => p.mesh.positions));
+  }, 240_000);
   it('and a round one is cut as it was before', () => {
     const { m, on } = ball((c) => c[2] > 12, engine.Manifold.sphere(21.5, 96).trimByPlane([0, 0, 1], 12)), flat = cutPull(engine, m, on, asked, undefined, false, new Set()), cut = cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set());
     expect(cut.parts.map((p) => p.mesh.positions)).toEqual(flat.parts.map((p) => p.mesh.positions));

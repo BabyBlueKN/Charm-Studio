@@ -50,7 +50,7 @@ export interface PullSizes {
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
   flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /**
-   * From cleanup 34 a long narrow joint, that of a hair band or a belt, gets no flat face: on it that was a shallow back in lumps with torn
+   * From cleanup 34 a long narrow joint, that of a hair band or a belt, gets no flat face where it would have had one: on it that was a shallow back in lumps with torn
    * edges. Its hidden face is the film held by its two edges, with no peg in it, and its edges are found on the skins themselves (`sharp`).
    * Such a joint covers at least `times` as much as the largest circle that fits into it.
    */
@@ -287,8 +287,14 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
   const middle = count ? sum / count : n[2] / 2;
   for (let c = 0; c < many; c++) sheet[c] = Math.min(most[c]!, Math.max(least[c]!, middle));
   relax(n, sheet, least, most, high.map((v) => Number(v < FAR / 2)), swells ? step / (2 * sizes.swellMm) : 0);
-  if (sizes.strip) told.strip = isStrip({ n, solid, rim }, sheet, sizes.strip.times);
-  if (sizes.flat && !swells && !told.strip) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
+  const film = sizes.strip && isStrip({ n, solid, rim }, sheet, sizes.strip.times) ? sheet.slice() : null;
+  if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
+  // Only in place of a flat face: a joint that gets none has a peg, or is cut in another way, as before.
+  if (film && told.flat) {
+    sheet.set(film);
+    told.flat = undefined;
+    told.strip = true;
+  }
   told.low = low;
   told.high = high;
   return sheet;
