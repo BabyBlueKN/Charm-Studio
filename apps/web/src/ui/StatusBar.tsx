@@ -17,6 +17,7 @@ import { piecesBounds } from '../state/design';
 import { useOnPhone } from '../state/phoneLayout';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
 import { useHasStamp, useShownView } from '../state/shownView';
+import { usePrintWork } from './workSteps';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 /** Everything the status bar says to someone who is not technical. */
@@ -42,7 +43,7 @@ function SimpleStatus({ print }: { print: boolean }) {
   const autosavedAt = useApp((s) => s.autosavedAt);
   const dirty = useApp((s) => s.dirty);
   const current = useApp((s) => s.resultsProject === s.project);
-  const artBusy = useWorkspace((w) => w.artBusy);
+  const artBusy = useWorkspace((w) => w.artBusy), printWork = usePrintWork((w) => w.says), says = print ? printWork : null;
   const empty = project.rootIds.length === 0;
   const thin = useThinLines();
   const issues = useMemo(() => (current ? flowIssues(project, results, Object.keys(project.nodes), thin) : []), [current, project, results, thin]);
@@ -65,9 +66,9 @@ function SimpleStatus({ print }: { print: boolean }) {
       {size && !print && <span className="sb-item" data-testid="selection-size">Selected: {L.size(size, 1)}</span>}
       <span className="sb-spacer" />
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Working on your picture…</span>}
-      <span className={`sb-item kernel-${status}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
+      <span className={`sb-item kernel-${says && status === 'ready' ? 'busy' : status}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
-        {status === 'loading' ? 'Getting ready…' : status === 'busy' ? 'Working…' : status === 'ready' ? 'Ready' : 'Something went wrong. Reload this page; your work is kept.'}
+        {says && status === 'ready' ? says : status === 'loading' ? 'Getting ready…' : status === 'busy' ? 'Working…' : status === 'ready' ? 'Ready' : 'Something went wrong. Reload this page; your work is kept.'}
       </span>
     </footer>
   );

@@ -17,6 +17,8 @@ import { roomForModel } from '../ui/openFiles';
 import { useOpenProject } from '../ui/Welcome';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
+import { WorkSteps, WorkTime } from '../ui/WorkSteps';
+import { atWork, usePrintWork, useSteps } from '../ui/workSteps';
 import type { Made } from '../printing/madeFiles';
 import type { ShownPlate } from '../printing/shownLayers';
 import { DesignPrint } from './DesignPrint';
@@ -145,10 +147,14 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
   const takes = plates.map((p) => { const l = fresh ? kept.plates.get(p.key) : undefined; return l ? { seconds: l.seconds, grams: l.grams, about: false } : p.takes ?? null; });
   const show = (): void => { if (source) void showLayers(source); };
   const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, risky: saving.risky, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
-  const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
+  // What is being worked on stands in one place, over the plate, with its steps; Save rests until it is done, and the status bar says the same.
+  const working = run ? null : [stage, fresh ? null : saving.wait].find(atWork) ?? null, tells = run ? run.says : saving.busy ? 'Saving…' : working;
+  useEffect(() => { usePrintWork.setState({ says: tells }); }, [tells]);
+  useEffect(() => () => usePrintWork.setState({ says: null }), []);
+  const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh || atWork(saving.wait) ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
   const drawn = plate && !layers && how ? how.plate(plate) : plate;
-  const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;
+  const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : working ?? stage;
   return (
     <>
       <div className="print-main">
@@ -174,7 +180,9 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
           {work ?? (layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={(plate.size ?? shown).widthMm} depthMm={(plate.size ?? shown).depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
           ) : beside && hand && shown ? <AllPlates shown={shown} takes={takes} hand={hand} onto={onto} taking={taking} onOpen={(k) => { setKey(k); setSeen(null); setAll(false); }} /> : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={drawn ?? NO_PLATE} purge={purge} seen={seen} how={how} {...(hand && { hand })} onLost={() => setNoView(true)} />)}
-          <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over || !!work}>{over}</p>
+          <div className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} data-working={!!over && over === working} hidden={!over || !!work}>
+            {!!over && over === working ? <Working says={over} /> : over}
+          </div>
           {plate && !layers && !work && !beside && how?.legend}
           {run && <Progress />}
           {hand && !work && !beside && plate && !layers && plates.length > 1 && <label className="check sheet-keep"><input type="checkbox" checked={hand.held(plates.indexOf(plate))} disabled={hand.disabled} data-testid="sheet-hold-plate" onChange={(e) => hand.hold(plates.indexOf(plate), e.target.checked)} /> Hold this plate</label>}
@@ -211,8 +219,8 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <p role="status" className="print-unchecked" data-testid="print-unchecked" hidden={!unchecked}>{unchecked && `This file was not checked: ${unchecked}. Look through its layers in Bambu Studio.`}</p>
           <div className="print-buttons">
-            {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
-            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy || !!run} data-testid="print-save" onClick={checked.press}><Download aria-hidden /> {busy && !run ? 'Saving…' : checked.checking ? 'Checking the layers…' : held ? 'Save anyway' : saving.label ?? 'Save for Bambu Studio'}</button>
+            {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} title={working ?? saving.wait ?? undefined} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
+            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!(saving.wait || working) && !fresh) || busy || !!run} title={(!fresh && (working ?? saving.wait)) || undefined} data-testid="print-save" onClick={checked.press}><Download aria-hidden /> {busy && !run ? 'Saving…' : checked.checking ? 'Checking the layers…' : held ? 'Save anyway' : saving.label ?? 'Save for Bambu Studio'}</button>
             {fresh && before}
           </div>
         </div>
@@ -221,14 +229,21 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
   );
 }
 
+/** What is being worked on over the plate, with the steps before it. On its own, as it is drawn each second. */
+function Working({ says }: { says: string }) {
+  const work = useSteps(says);
+  return <><WorkSteps steps={work.steps} /><p><span className="spinner" aria-hidden="true" />{says} <WorkTime {...work} /></p></>;
+}
+
 /** How far it is, for how long, and a way to stop it. */
 function Progress() {
-  const run = useLayers((s) => s.run), [now, setNow] = useState(Date.now());
+  const run = useLayers((s) => s.run), [now, setNow] = useState(Date.now()), { steps } = useSteps(run?.says ?? null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   if (!run) return null;
   const s = Math.max(0, Math.floor((now - run.since) / 1000));
   return (
     <div className="layers-run" data-testid="layers-run">
+      <WorkSteps steps={steps} />
       <p role="status" data-testid="layers-says">{run.saving ? 'Checking the layers. ' : ''}{run.says}</p>
       <progress aria-label="Working out the layers" {...(run.all > 0 && run.ready > 0 && { value: run.ready, max: run.all })} />
       <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colors take a few minutes. ' : ''}{run.saving ? 'It is saved when nothing is found. ' : ''}You can go on meanwhile; a change stops it.</p>
