@@ -11,7 +11,7 @@ import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, 
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { useJoined } from '../state/joined';
 import { useOnPhone } from '../state/phoneLayout';
-import { modelInView, showModel, useModel, viewOfModel } from '../split/model';
+import { lookBefore, modelInView, showModel, useModel, viewOfModel } from '../split/model';
 import { goToStep, useSide } from '../split/side';
 import { designSubject, ownOf } from '../printing/ownPrint';
 import { lookForPrinters, usePrinters } from '../printers/printers';
@@ -98,7 +98,8 @@ export function goToTab(tab: AppTab): void {
   const was = workspaceOf(from), space = workspaceOf(tab);
   // A 3D model goes along between the tile Edit and the others of the 3D Editor, with where one looks from.
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
-  const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
+  // Print shows its plates and not the model, so from there it is where one looked last.
+  const seen = along ? viewOfModel.view?.cameraView() ?? lookBefore() : bring ? viewportRef.current?.cameraView() ?? null : null;
   // With another design on screen, also in Cookie Cutter, it is still the model with what was done last in either: that can have been in its design.
   const pair = !bring && was !== 'splitter' && space !== was && space !== 'cookie' && modelInView() ? tabOfModel() : null;
   if (pair !== null && space === 'splitter') {

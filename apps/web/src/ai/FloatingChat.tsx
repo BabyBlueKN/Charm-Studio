@@ -29,7 +29,7 @@ function useChatArea() {
       let left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
       const props = document.querySelector<HTMLElement>('.props-window')?.getBoundingClientRect();
       // Only where it lies over the view.
-      if (target.matches('main.center') && props && props.top < box.bottom - 1) right = Math.min(right, props.left);
+      if (target.matches('main.center') && props && props.right > left + 1 && props.top < box.bottom - 1) right = Math.min(right, props.left);
       // On a phone the button is at the left, away from the cube and from what is at the right edge below it, and with a model at the lower right (phone/small.css).
       const phone = target.matches('.on-phone *');
       let top = box.top, bottom = Math.min(innerHeight, box.bottom), atLeft = phone && target.matches('main.center');
@@ -114,9 +114,9 @@ export function FloatingChat({ hidden }: { hidden: boolean }) {
     bubble.current?.focus();
   }
   return <div className="chat-area" ref={area} hidden={hidden}>
-    <button className="chat-bubble btn btn-primary" ref={bubble} aria-label="AI: Charm design assistant" title="Charm design assistant"
+    <button className="chat-bubble btn btn-primary" ref={bubble} aria-label="Ask AI: Charm design assistant" title="Charm design assistant"
       aria-expanded={open} aria-controls="design-assistant" data-testid="open-assistant" onClick={() => open ? close() : show(true)}>
-      <Sparkles size={18} aria-hidden /> AI
+      <Sparkles size={18} aria-hidden /> <span><span className="chat-ask">Ask </span>AI</span>
     </button>
     <div id="design-assistant" className="assistant" role={open ? 'dialog' : undefined} aria-label="Charm design assistant" tabIndex={-1} hidden={!open}
       ref={panel} style={position && { left: 'clamp(0px,' + position.x + 'px,100% - var(--w))', top: 'clamp(0px,' + position.y + 'px,100% - var(--h))' }}

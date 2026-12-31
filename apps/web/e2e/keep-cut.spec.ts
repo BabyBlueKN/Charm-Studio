@@ -26,7 +26,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
     await openToy(page, 3);
     await side(page, 'cut', 'model-auto');
-    await id('auto-plan').click();
+    await id('tool-split').click();
     await expect(id('plan-list')).toBeVisible({ timeout: 200_000 });
     await id('plan-cut').click();
     await expect(id('quick-count')).toHaveText(/^[1-9]/, { timeout: 200_000 });

@@ -355,7 +355,11 @@
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
 .strays h4 { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 6px; font-size: var(--fs-md); }
 .plan-count { flex-wrap: nowrap; white-space: nowrap; }
-.plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-parts { margin: 0 0 8px; padding: 4px 8px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); }
+.plan-how-many { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.plan-how-many output { min-width: 2ch; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-changed { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.plan-changed:empty { display: none; }
 .plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .plan-group-head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
@@ -501,21 +505,16 @@
 .look-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .look-behind .hint { flex: 1 1 160px; margin: 0; }
 .look-behind .hint:empty { display: none; }
-/* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
+/* On a phone in the computer layout: the model above, the open step below. */
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
   .model-split .model-side { border-top: 1px solid var(--border); border-left: 0; }
-  .model-view > .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
-  .model-view > .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
-  .model-split .model-foot { inset: auto 4px 58px; justify-content: flex-start; }
+  .model-split .six-views { display: none; }
+  .model-split .model-foot { inset: auto 4px 4px; justify-content: flex-start; }
   /* What the app is doing, with its Cancel, is never under the cube. */
   .model-note { z-index: 5; }
-  .with-tiles .model-view:not(:has(> .tool-rail-3d)) > .model-foot { bottom: 4px; }
   .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
-  .model-split .tool-about { display: none; }
 }
-/* A phone on its side: the row of tools slides up and down in what height there is. */
-@media (max-height: 500px) and (min-width: 641px) { .model-view > .tool-rail-3d { max-height: calc(100% - 2 * var(--sp-3)); overflow-y: auto; } }
 /* Move a seam: the parts to choose from, and the points of the one that was chosen. */
 .seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .seam-list li:has(small) { flex-basis: 100%; }

@@ -252,12 +252,12 @@ test('a reloaded design remains unsaved, and closing it asks when it cannot be k
   await noRoom(page);
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   await page.reload();
   await kernelReady(page);
   await expect(page.getByTestId('tree-Box')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   // The question comes when keeping the design has failed, a moment after the press; a second press meanwhile does not ask again.
   let asked = 0, yes = false;
   page.on('dialog', (dialog) => { asked++; void (yes ? dialog.accept() : dialog.dismiss()); });
@@ -266,12 +266,12 @@ test('a reloaded design remains unsaved, and closing it asks when it cannot be k
   await page.waitForTimeout(600);
   expect(asked).toBe(1);
   await expect(page.getByTestId('tree-Box')).toBeVisible();
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   yes = true;
   await page.getByTestId('doc-close').click();
   await expect.poll(() => asked).toBe(2);
   await expect.poll(() => rootCount(page)).toBe(0);
-  await expect(page.getByText('Not yet autosaved')).toBeVisible();
+  await expect(page.getByText('Not saved yet')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
 });
 
@@ -279,7 +279,7 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await setField(page, 'param-width', '33');
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   await page.waitForTimeout(1500); // autosave debounce
 
   await page.reload();
@@ -547,7 +547,7 @@ async function dismissClosedTabOffer(page: Page): Promise<void> {
 test('after opening an empty project, a reload does not bring back the previous design', async ({ page }) => {
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   await page.waitForTimeout(1500);
   const empty = await page.evaluate(() => {
     const w = window as unknown as { __charmStudio: { docStore: { project: Record<string, unknown> } } };
@@ -555,7 +555,7 @@ test('after opening an empty project, a reload does not bring back the previous 
   });
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'empty.wcad', mimeType: 'application/json', buffer: Buffer.from(empty) });
-  await expect(page.getByText('Not yet autosaved')).toBeVisible();
+  await expect(page.getByText('Not saved yet')).toBeVisible();
   await expect.poll(() => rootCount(page)).toBe(0);
   await page.waitForTimeout(300);
   // No clean shutdown: whatever autosave this tab holds is what the reload reopens.

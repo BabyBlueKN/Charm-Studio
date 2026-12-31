@@ -202,7 +202,7 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   for (const name of ['paint-from-mine', 'paint-row-open', 'paint-again']) await expect(id(page, name).first()).toBeDisabled();
   await expect(id(page, 'hand-chip').first()).toBeEnabled();
   await work({ waiting: 0, failed: 1 });
-  await id(page, 'paint-print').click();
+  await id(page, 'next-step').click();
   await expect(id(page, 'paint-missing')).toContainText('A stroke is missing');
   await expect(id(page, 'paint-panel')).toBeVisible();
   await shot(page, 'stroke-missing');

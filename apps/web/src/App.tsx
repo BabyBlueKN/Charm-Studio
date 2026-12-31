@@ -22,7 +22,7 @@ import { InventoryTab } from './inventory/InventoryTab';
 import { PrintersTab } from './printers/PrintersTab';
 import { TileRail } from './ui/TileRail';
 import { PrintPlace } from './ui/PrintPlace';
-import { ToolPanel } from './ui/ToolPanel';
+import { ToolPanel, useToolNames } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
@@ -31,7 +31,6 @@ import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
 import { ContextMenu } from './ui/ContextMenu';
 import { openImport, usePage } from './state/pages';
-import { useRibbon } from './state/ribbon';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -61,8 +60,6 @@ import { Phone, ToPhone } from './phone/Phone';
 import { chooseLayout, useOnPhone, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
-/** How wide the tiles are (`tiles.css`). */
-const TILES_PX = 76;
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
 function radioKeys(e: React.KeyboardEvent) {
@@ -116,7 +113,7 @@ export function App() {
   const tiles = cookieTiles || editor || splitter || sketch || (print && in3d);
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-  const toolNames = useRibbon((s) => s.names), tools3d = editor || sketch, railWidth = !tools3d ? 56 : toolNames ? 160 : 52;
+  const toolNames = useToolNames(), tools3d = editor || sketch;
 
   useEffect(() => {
     let cancelled = false;
@@ -162,8 +159,8 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}${onPhone ? ' on-phone' : ''}`}
-      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${tools3d && toolNames ? ' named-tools' : ''}${flowOpen ? '' : ' flow-closed'}${onPhone ? ' on-phone' : ''}`}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': !tools3d ? 'max(56px, var(--fs-xs) * 4.6)' : toolNames ? 'var(--step-w)' : '52px' } as React.CSSProperties}
     >
       <Toolbar />
       {onPhone && <ToPhone />}
@@ -175,7 +172,7 @@ export function App() {
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />
-          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth - (tiles ? TILES_PX : 0) })} />
+          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - (document.querySelector('.sidebar-left')?.getBoundingClientRect().left ?? 0) })} />
         </aside>
       )}
       <main className="center">

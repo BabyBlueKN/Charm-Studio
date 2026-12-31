@@ -367,7 +367,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   /** The plan with the shell alone taken. */
   const plan = async () => {
     await side(page, 'cut', 'model-auto');
-    await page.getByTestId('auto-plan').click();
+    await page.getByTestId('tool-split').click();
     await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
     await idle();
     for (const item of await page.getByTestId('plan-item').all()) await item.getByRole('checkbox').first().setChecked((await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent)) === 'Shell');

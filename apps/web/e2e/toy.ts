@@ -30,6 +30,8 @@ export async function openObj(page: Page, file: string): Promise<void> {
   await page.getByTestId('model-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  // A model opens at Prepare; the splitting tools are in Split.
+  await page.getByTestId('tile-split').click();
   await expect(page.getByTestId('tool-click')).toBeEnabled({ timeout: 60_000 });
 }
 /** A place in the view, as shares of the largest square in its middle: the same whatever its size, seen from one of the six view buttons. */

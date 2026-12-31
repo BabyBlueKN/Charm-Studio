@@ -230,7 +230,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   await open(page, 'ring.glb', ringGlb());
   await shot(page, 'opened');
   // Straight from the front the ring is red on its left and blue on its right.
-  const red = await colourAt(page, 0.335, 0.5), blue = await colourAt(page, 0.665, 0.5);
+  const red = await colourAt(page, 0.285, 0.5), blue = await colourAt(page, 0.715, 0.5);
   expect(red[0]).toBeGreaterThan(red[2]! + 60);
   expect(blue[2]).toBeGreaterThan(blue[0]! + 60);
   const box = (await page.getByTestId('parts-view').boundingBox())!, at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
@@ -244,9 +244,9 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   await page.waitForTimeout(600); // the view tips a little, so that the places show
   await shot(page, 'drawn');
   // A click on a red spot leaves that place whole; another click takes it back.
-  await page.mouse.click(...at(0.343, 0.487));
+  await page.mouse.click(...at(0.295, 0.488));
   await expect(page.locator('[data-testid="cut-place"]:checked')).toHaveCount(1);
-  await page.mouse.click(...at(0.343, 0.487));
+  await page.mouse.click(...at(0.295, 0.488));
   await expect(page.locator('[data-testid="cut-place"]:checked')).toHaveCount(2);
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -255,7 +255,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   // A click on a part chooses it; beside the model chooses nothing.
   await page.mouse.click(...at(0.05, 0.8));
   await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(0);
-  await page.mouse.click(...at(0.42, 0.28));
+  await page.mouse.click(...at(0.396, 0.295));
   await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(1);
   // Cutting a part again gives three, and Escape puts a cut away.
   await page.getByTestId('model-cut-side').click();
@@ -301,7 +301,8 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('model-height')).toHaveValue('20');
   await expect(page.getByTestId('model-size-note')).toContainText('20 × 40 × 20 mm');
   // Going to a design and back leaves the model as it is.
-  await page.getByTestId('model-back').click();
+  await page.getByTestId('new-project').click();
+  await toSplit(page);
   await expect(page.getByTestId('split-start')).toBeVisible();
   await toEdit(page);
   await toSplit(page);
@@ -425,7 +426,8 @@ test('a file that cannot be opened leaves the open model as it is', async ({ pag
   await start(page);
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await cutFlat(page, 2);
-  await page.getByTestId('model-back').click();
+  await page.getByTestId('new-project').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'bad.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('this is no model at all, only words') });
   await expect(page.getByText('This is not a GLB file.')).toBeVisible();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -1857,7 +1859,7 @@ test('Simplify: fewer triangles before a cut, its picture kept, the same again w
   await open(page, 'dense.glb', ringGlb(m));
   const row = page.getByTestId('ready-simplify'), go = page.getByTestId('ready-simplify-go'), done = page.getByTestId('ready-report');
   await expect(row).toContainText(`${n(before)} triangles`);
-  const colours = (): Promise<number[][]> => Promise.all([colourAt(page, 0.335, 0.5), colourAt(page, 0.665, 0.5)]);
+  const colours = (): Promise<number[][]> => Promise.all([colourAt(page, 0.285, 0.5), colourAt(page, 0.715, 0.5)]);
   // Stopped: the model stays as it was, without a problem, and it can be done again.
   const busy = page.getByTestId('model-busy'), stop = page.getByTestId('step-stop');
   await go.click();
@@ -2466,7 +2468,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
   // Only the eyes, to keep it short.
   let eyes = 0;
@@ -2507,7 +2509,7 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   const list = page.getByTestId('plan-list'), items = page.getByTestId('plan-item'), dots = page.getByTestId('dots-list').getByRole('button');
   await expect(list).toBeVisible({ timeout: 120_000 });
   // One limb only, to keep it short.

@@ -59,11 +59,13 @@ test('six sides by click and by key, beside everything else at every size', asyn
     await expect.poll(async () => (await eye(page)).mm).toBeCloseTo(whole, 0);
   }
   // A number that is typed is a number.
+  await id(page, 'tile-prepare').click();
   await id(page, 'model-height').focus();
   await page.keyboard.press('1');
   await page.waitForTimeout(500);
   await from(page, [0, 0, -1]);
   await page.keyboard.press('Escape');
+  await id(page, 'tile-split').click();
 
   // While a cut is checked, the cut stays in the middle and as near as it was.
   await id(page, 'tool-click').click();

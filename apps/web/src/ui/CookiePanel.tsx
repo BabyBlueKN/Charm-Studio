@@ -49,7 +49,7 @@ export function CookiePanel() {
   const errors = useApp((s) => [...s.results].some(([id, r]) => r.error && s.project.nodes[id]));
   const [peek, setPeek] = useState(false);
   const host = useRef<HTMLElement>(null), tile = useRef<HTMLButtonElement>(null);
-  const props = simple ? !empty : chosen && propsPref, list = simple || pinned || peek, name = simple ? 'Parts' : 'Objects';
+  const props = simple ? !empty : chosen && propsPref, list = simple || pinned || peek, name = 'Parts';
   const open = pinned || peek || (simple ? chosen : props);
   useEffect(() => { if (pinned) setPeek(false); }, [pinned]);
   useEffect(() => {

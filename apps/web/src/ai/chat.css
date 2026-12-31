@@ -1,6 +1,9 @@
 .chat-area { position: fixed; pointer-events: none; z-index: 18; }
 .chat-area > * { position: absolute; pointer-events: auto; right: 0; top: 0; }
 .chat-area.at-left > .chat-bubble { right: auto; left: 0; }
+/* A phone has the room for the short name. */
+.on-phone .chat-ask { display: none; }
+.chat-ask { white-space: pre; }
 .chat-area .chat-bubble { border-radius: 24px; height: 40px; padding: 0 14px; gap: 6px; font-size: 14px; box-shadow: 0 3px 12px #0002; }
 #design-assistant {
   --w: min(360px, 100%); --h: min(486px, 100%);

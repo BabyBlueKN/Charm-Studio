@@ -103,7 +103,7 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 | Workspace | Left: tools | Under the tabs |
 |---|---|---|
 | Cookie Cutter (first, the default) | Add, Move, Turn, Resize, Copy, Delete, Handles | The steps, from choosing a cookie to saving for printing |
-| 3D Editor | One slim column: Add, Open, the change tools, shapes, Text, Sketch; the other groups open beside it | Nothing; the cookie cutter steps only for those who ask for them |
+| 3D Imagine, Edit | A panel as wide as that of every other step, each tool with its name: Add, Open, the change tools, shapes, Text, Sketch; the other groups are a line each and open under it. "Hide names" makes it one slim column; a design with a stamp starts with that | Nothing; the cookie cutter steps only for those who ask for them |
 | 3D Splitter | Cut, Move, Turn, Copy, Delete | Nothing |
 
 **Beside the workspaces.** Print (W-65), the Inventory (W-71) and, only where printers were added, Printers (W-85, [PRINTER_LINK.md](PRINTER_LINK.md)). They have no designs of their own.
