@@ -101,10 +101,10 @@ export const splitterDefaults = {
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
    * purpose for `runMm` in one stretch, a little under the 0.5 mm that is a fault, so that one is not missed; or, in short stretches all along it,
    * where less than 95 % of it lies within `spreadMm` (the seams of good parts of a made-up doll: 0.49 at most). A closed ring shorter than `runMm`, on one
-   * part only (the room left round the joint counted in) and nowhere near the line, is a crease in the skin or a hole, and no seam. A patch of the wrong part: from `patchMm2` that
+   * part only (the room left round the joint counted in) and nowhere near the line, is a crease in the skin or a hole, and no seam; a hole under `leastHoleMm` round, 0.2 mm wide, closes in the print of the finest nozzle. A patch of the wrong part: from `patchMm2` that
    * shows, wider than `widthMm`. A loose piece: up to `looseMm3`; one under `leastLooseMm3`, a millimetre of the finest line (0.2 nozzle, 0.1 high), does not print.
    */
-  cutCheck: { seamMm: 0.4, runMm: 3, spreadMm: 0.7, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1, leastLooseMm3: 0.02 },
+  cutCheck: { seamMm: 0.4, runMm: 3, spreadMm: 0.7, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, leastHoleMm: 0.6, looseMm3: 1, leastLooseMm3: 0.02 },
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   /** A height in a file between these is taken as the one to print at. Any other, or a guess, is asked for before connectors are chosen, since these go by the real size (owner, 2026-12-27). */

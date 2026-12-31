@@ -330,7 +330,7 @@ function reachesSeam(m: Skin, near: Int32Array, ring: readonly number[], creases
 }
 
 export function cutCheck(before: Skin, parts: readonly Part[], request: CutRequest,
-  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number }): CutCheck {
+  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number; leastHoleMm: number }): CutCheck {
   const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [],
     smoothed: !!request.smoothed, fallbacks: request.fallbacks ?? [] };
   const old = before.source.includes(-1) ? earlierRims(before) : null, meant = areas && groupsOf(areas);
@@ -364,8 +364,8 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
   const sides = parts.map(({ mesh }) => adjacent(mesh)), found = distance && creasesOf(parts, sides.map((q) => q.near), distance, sizes, request.gapMm ?? 0), creases = found?.creases;
   for (const { part, ring, aroundMm } of found?.holes ?? []) {
     const { mesh: m } = parts[part]!, corners = ring.map((e) => point(m, e)), centre = [0, 1, 2].map((k) => corners.reduce((sum, q) => sum + q[k]! / corners.length, 0)) as Vec3;
-    // Not one of an earlier cut, and not one nobody can see.
-    if ((old && corners.every((q) => old.nearest(...q) < 1e-4)) || hides?.(centre)) continue;
+    // Not one that closes in the print, not one of an earlier cut, and not one nobody can see.
+    if (aroundMm < sizes.leastHoleMm || (old && corners.every((q) => old.nearest(...q) < 1e-4)) || hides?.(centre)) continue;
     const shows = request.seen && (seen ??= request.seen());
     if (!shows || ring.some((e) => shows[original.get(m.source[(e / 3) | 0]!)])) result.holes.push({ ...place(m, part, (ring[0]! / 3) | 0, centre), aroundMm });
   }

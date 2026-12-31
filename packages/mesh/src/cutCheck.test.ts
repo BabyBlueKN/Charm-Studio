@@ -151,6 +151,9 @@ it('tells a small hole that a pocket broke through the skin, and does not take i
   expect(hole.holes[0]!.centre).toEqual([expect.closeTo(5.125, 1), expect.closeTo(1.125, 1), expect.closeTo(0, 1)]);
   expect([hole.off, hole.p95!.mm]).toEqual([null, crease.p95!.mm]);
   expect([crease.holes, check(true, 0).holes]).toEqual([[], []]);
+  // One that is narrower than the finest line closes in the print.
+  positions.forEach((v, i) => { positions[i] = v * 0.5; });
+  expect(cutCheck({ ...all, positions: all.positions.map((v) => v * 0.5) }, [{ group: 0, mesh: rest(true) }], { line: [[0, 1.5, 0], [6, 1.5, 0]], open: true }, limits).holes).toEqual([]);
 });
 it('holds the seam against the even line it was cut along, also where that divides the triangles of the color', () => {
   // The color ends in teeth 2 mm high; the cut goes straight through the middle of them.
