@@ -88,6 +88,8 @@ export const STAYS = 'It cannot come off cleanly, so it stays on.';
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
+/** Of a part of a plan whose cut leaves skin that shows on neither part, more than `plannedBareMm2`: a hole with no colour that somebody would have to mend by hand. */
+export const BARE = 'Cutting it off would leave a bare place on the figure.';
 export const CLEANUP = 32;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';

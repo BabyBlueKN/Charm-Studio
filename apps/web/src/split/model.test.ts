@@ -1,5 +1,5 @@
 import { useSplitPrinter } from './plates';
-import { HELD, STAYS, WAITS } from './recipe';
+import { BARE, HELD, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
@@ -370,6 +370,21 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts.map((p) => p.key)).toEqual(['0.1']);
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
+  });
+  it('leaves a part of a plan on, and says so, when every way of cutting it off would leave a bare place', async () => {
+    open();
+    const asked: unknown[][] = [];
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (...given: unknown[]) => { asked.push(given); throw new Error(BARE); },
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Hair band', object: 'Hair band', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    // Each way is tried, and the worker is told that it is a part of a plan.
+    expect(asked).toHaveLength(3);
+    expect(asked.map((a) => a[10])).toEqual([true, true, true]);
+    expect(now().now.parts).toHaveLength(1);
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as cutting it off would leave a bare place on the figure: Hair band.');
   });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();

@@ -9,7 +9,7 @@ import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type TriMesh, type 
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { CLEANUP, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
+import { BARE, CLEANUP, HELD, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep, type MayWait } from './recipe';
 import { ROOM_CLEANUP } from '@charm-studio/mesh';
 import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
@@ -125,6 +125,22 @@ it('measures an outline and a touch-up once each, without counting new paint as 
   const changed = await api.touch('0', [mark], sizes);
   expect(cutCheck).toHaveBeenCalledTimes(2);
   expect(changed.cutCheck?.missingMm2).toBeLessThan(0.1);
+}, 120_000);
+
+it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {
+  const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean): Promise<string[]> => {
+    await fresh();
+    vi.mocked(cutCheck).mockImplementationOnce((...a) => ({ ...real(...a), missingMm2 }));
+    return (await api.cutOut('0', top, null, undefined, null, false, undefined, CLEANUP, mayWait, false, plan)).parts.map((p) => p.key);
+  };
+  // The post is 60 mm tall: what may be missing goes with the square of that.
+  const most = splitterDefaults.plannedBareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
+  expect(await cut(0.9 * most, false, true)).toEqual(['0.1', '0.2']);
+  await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
+  for (const mayWait of [false, 'last'] as const) await expect(cut(1.1 * most, mayWait, true)).rejects.toThrow(BARE);
+  // The part it was to come off is whole and can be cut another way.
+  expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
+  expect(await cut(100 * most, false, false)).toEqual(['0.1', '0.2']);
 }, 120_000);
 
 it('the ring of a band comes off against the way its middle looks', async () => {
