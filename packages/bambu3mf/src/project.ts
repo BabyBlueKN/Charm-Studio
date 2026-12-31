@@ -511,7 +511,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name, ...(inp.note && { note: inp.note }) });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
   const estimate = inp.estimate && estimatePlates(forEstimate, works);
-  const solid = objects.reduce((n, o) => n + (o.extra ?? []).filter((e) => e.name === SOLID_NAME).length, 0);
+  const solid = objects.reduce((n, o) => n + (o.extra ?? []).reduce((sum, e) => sum + (e.name === SOLID_NAME ? e.fills?.holes ?? 1 : 0), 0), 0);
   return {
     ok: true,
     bytes,
