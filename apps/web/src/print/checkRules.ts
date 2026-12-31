@@ -45,8 +45,8 @@ export interface Asked {
   /** Parts with stripes or spots too thin for their color: named there too. */
   tiny: readonly string[];
   support: 'none' | 'own' | 'studio';
-  /** What helps where no side is better: whether our own support reaches that part; it can be cut too. Without, as for parts of several files, neither can be done here. */
-  ways?: { ours: (key: string) => boolean };
+  /** What helps where no side is better: whether our own support reaches that part; it can be cut too. Without, neither can be done here. */
+  ways?: { ours: (key: string) => boolean; /** It cannot be cut from here. */ cut?: false };
   /** Position for me found no better side for it as it lies. */
   laid: (key: string) => boolean;
   /** Parts are in each other's way, or the print head would hit one: said by the button, which waits until it is put right. */
@@ -80,7 +80,7 @@ export function answersOf(a: Asked): Answer[] {
   /** Another side for all of them first. Where none is better, one line for each part, as what helps is not the same. */
   const helped = (key: string, of: readonly HeldPart[], line: (of: readonly HeldPart[]) => string): CheckRow[] => {
     if (!a.ways || of.some((p) => !a.laid(p.key))) return row(key, of, line(of), of.some((p) => !a.laid(p.key)) ? 'lay' : undefined);
-    return of.flatMap((p) => row(`${key} ${p.key}`, [p], line([p]), a.ways!.ours(p.key) ? 'ours' : 'cut').map((r) => (r.fix === 'ours' ? { ...r, also: 'cut' as const } : r)));
+    return of.flatMap((p) => row(`${key} ${p.key}`, [p], line([p]), a.ways!.ours(p.key) ? 'ours' : a.ways!.cut === false ? undefined : 'cut').map((r) => (r.fix === 'ours' && a.ways!.cut !== false ? { ...r, also: 'cut' as const } : r)));
   };
   const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length;
   const cool = layers('cool');

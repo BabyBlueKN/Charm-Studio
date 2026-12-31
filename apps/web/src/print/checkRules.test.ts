@@ -66,6 +66,9 @@ describe('the one check before saving', () => {
     const ways = (ours: boolean) => ({ laid: () => true, ways: { ours: () => ours } });
     expect(of(ask({ parts, ...ways(true) }), 'air').rows).toMatchObject([{ fix: 'ours', also: 'cut', parts: ['a'] }]);
     expect(of(ask({ parts, ...ways(false) }), 'air').rows).toMatchObject([{ fix: 'cut', parts: ['a'] }]);
+    // Parts of several files: our support, but no cut.
+    const here = (ours: boolean) => of(ask({ parts, laid: () => true, ways: { ours: () => ours, cut: false } }), 'air').rows.map((r) => [r.fix, r.also]);
+    expect([here(true), here(false)]).toEqual([[['ours', undefined]], [[undefined, undefined]]]);
     // One line for each, as what helps one does not help the other.
     expect(of(ask({ parts: [parts[0]!, part('c', { leg: LEG })], laid: () => true, ways: { ours: (key) => key === 'c' } }), 'air').rows.map((r) => [r.parts, r.fix])).toEqual([[['a'], 'cut'], [['c'], 'ours']]);
     expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach.', undefined, ['a']]]);

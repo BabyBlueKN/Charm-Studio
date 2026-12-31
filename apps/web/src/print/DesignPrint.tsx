@@ -1,5 +1,5 @@
 /** The Print page for a design of the Cookie Cutter or the 3D Editor. Saves with `exportBambu`, like the older windows. */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
 import { fileInUse, fileRules, fitting, NO_CHANGES } from '@charm-studio/printopt';
@@ -25,6 +25,9 @@ import { holdWith } from '@charm-studio/bambu3mf/hold';
 import { HoldCheck, weakOf, type HeldPart } from './HoldCheck';
 import { OneLine } from './OneCheck';
 import { useDesignHolds } from './useDesignHolds';
+import { designLaid, layable, layDesign, layDesignBack, stopDesignLay, useDesignLay } from './designLay';
+import { LayParts } from './LayParts';
+import { addOpenDesign } from './sheet';
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
@@ -64,6 +67,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   // Handles and locks keep the brim of their standard. Their first layer was settled there.
   const checked = useMemo(() => (shapes || handlesOnly || !printer || inFile || plates.problem ? [] : plates.shown.plates.flatMap((p) => p.parts.map((q) => q.id)).filter((id) => !fixed.has(id))), [plates.shown, plates.problem, fixed, shapes, handlesOnly, printer, inFile]), holds = useDesignHolds(project, results, checked, !plates.working);
   const holding = checked.flatMap((id): HeldPart[] => { const h = holds.get(id), n = project.nodes[id]; return h && n ? [{ key: id, part: id, name: n.name, feet: false, hold: holdWith(h, { brimMm: n.brim === 'full' ? Number(changes.parts[id]?.brim_width ?? changes.all.brim_width ?? ownPrintDefaults.usualBrimMm) : 0, foot: false }) }] : []; });
+  // Cookie parts keep the side of their standard, and an opened file its own places.
+  const lay = useDesignLay(), turnable = useMemo(() => (cookie || shapes || handlesOnly || inFile || !printer ? [] : layable(project)), [cookie, shapes, handlesOnly, inFile, printer, project]), laid = useMemo(() => designLaid(lay, project, results), [lay, project, results]);
+  useEffect(() => stopDesignLay, []);
   if (!parts.length) return <Nothing title="All parts are hidden" go="your design" onGo={() => goToTab(useApp.getState().project.rootIds.length ? 'editor' : 'cookie')}>Show a part first, then come back here.</Nothing>;
 
   const done = saved && saved.project === project && saved.quality === quality && saved.order === `${order} ${shape}` && saved.changes === changes ? saved.files : null;
@@ -96,6 +102,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </div>
       )}
       {ask && <Group title="Which printer do you have?"><DesignPrinter catalog={catalog} only /></Group>}
+      {turnable.length > 0 && <LayParts parts={turnable.map((n) => ({ key: n.id, name: n.name }))} idOf={(id) => id} state={{ busy: lay.busy, problem: lay.problem, said: laid.length ? laid : null }} helped={() => null} stays="Parts that are locked stay as they are. In Edit, Undo takes it back too."
+        ways={{ lay: (keys, whole) => void layDesign(keys, whole), stop: stopDesignLay, undo: () => void layDesignBack(), back: (id) => void layDesignBack([id]), ours: (id) => () => void addOpenDesign(designName(project), project, [id]) }} disabled={exporting} />}
       <Group title="How should it print?">
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
@@ -125,6 +133,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       <Group title="Order and support">
         <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} stops={rinsing} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} back={!!rules?.stuck.size} />}
+        {turnable.length > 0 && <p className="print-hint">Our own smooth support is made on the page for several files. <button type="button" className="link-btn" disabled={exporting} data-testid="design-ours" onClick={() => void addOpenDesign(designName(project), project, laid.filter((p) => p.lies.stands === 'held').map((p) => p.key))}>Take this design there</button></p>}
       </Group>
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}
       {settable && <SettingGroups h={host} parts={settableNodes(project, fixed).filter((n) => !known.plan?.fromFile?.partOf.some((pair) => pair.includes(n.id))).map((n) => ({ id: n.id, name: n.name }))} />}

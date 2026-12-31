@@ -17,7 +17,7 @@ import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
-import { howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
+import { canTurn, howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { saferWay, type Shape } from './saferWay';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
 import { asPainted, bareOf, greenSeen, shapeIdOf, type OnBare, type PartMarks } from './partMarks';
@@ -59,6 +59,8 @@ let held: { key: string; parts: readonly LookPart[]; /** As they came, without w
 let waiting: WaitingFigure<LookPart>[] = [];
 /** The list of parts from several files, each by its id. */
 const sheet = new Map<string, SheetPart>();
+/** How parts lay before "Position for me", and as they lie since. */
+const laidFrom = new Map<string, { was: SheetPart; now: SheetPart }>();
 /** One print of a part of the list. `stay`: where somebody put it. */
 export interface SheetItem { id: string; /** Its number, when there are several of it. */ copy: number; stay?: SheetStay }
 /** `filamentOf`: the filament of each colour, from 1. */
@@ -287,6 +289,31 @@ const api = {
     sheet.set(id, next); known.clear();
     return saidOf(id, next);
   },
+  /** A part as it lies, to look for its best side beside this worker. Null: it is not turned, or not there any more. */
+  sheetShape(id: string): Shape | null {
+    const p = sheet.get(id);
+    return p && canTurn(p) ? { positions: Float32Array.from(p.part.positions), indices: Uint32Array.from(p.part.indices), ...(p.part.hidden && { hidden: Uint8Array.from(p.part.hidden) }) } : null;
+  },
+  /** Lays parts with the given side on the plate: "Position for me". How each was before is kept for `sheetLaidBack`. */
+  sheetLay(downs: Readonly<Record<string, Vec3>>): SheetPartSaid[] {
+    known.clear();
+    return Object.entries(downs).flatMap(([id, down]) => {
+      const p = sheet.get(id), turned = p && turnedAway(p, down);
+      if (!turned) return [];
+      const next = withPlaces(p, turned);
+      sheet.set(id, next); laidFrom.set(id, { was: p, now: next });
+      return [saidOf(id, next)];
+    });
+  },
+  /** As they lay before, but for a part that was changed since. */
+  sheetLaidBack(ids: readonly string[]): SheetPartSaid[] {
+    return ids.flatMap((id) => {
+      const from = laidFrom.get(id);
+      if (!from || sheet.get(id) !== from.now) return [];
+      sheet.set(id, from.was); laidFrom.delete(id); known.clear();
+      return [saidOf(id, from.was)];
+    });
+  },
   /** What speaks against a shape standing while it prints, as it lies. */
   safer: (m: Shape, from: [number, number, number]) => saferWay(m, from),
   /** Begins to paint support on a part, as it lies. `shape`: the part, with what hangs in another colour. Null: it is not there any more. */
@@ -339,7 +366,7 @@ const api = {
     return keep && now?.part ? { marks: now.on.marks, of: shapeIdOf(now.part) } : null;
   },
   sheetDrop(ids: readonly string[]): void {
-    for (const id of ids) sheet.delete(id);
+    for (const id of ids) { sheet.delete(id); laidFrom.delete(id); }
   },
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {
