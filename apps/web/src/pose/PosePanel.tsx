@@ -10,7 +10,7 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
-import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, turnAbout, usePose, usualNow } from './pose';
+import { aboutNow, closePose, firstAgain, letGo, movedMm, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, turnAbout, usePose, usualNow } from './pose';
 import { HandsPanel } from './HandsPanel';
 import { heldWords } from './held';
 import './pose.css';
@@ -33,7 +33,7 @@ async function freeFirst(): Promise<void> {
 
 export function PosePanel() { return usePose((s) => s.step === 'hands') ? <HandsPanel /> : <Posing />; }
 function Posing() {
-  const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow();
+  const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow(), grown = s.why === 'grown' || s.pulls;
   const soft = Math.round(100 * (s.soft ?? usualNow()));
   const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
   const says = s.finding ? 'Looking for what goes along…'
@@ -43,7 +43,7 @@ function Posing() {
     : brush ? (brush > 0 ? 'Brush over what should go along.' : 'Brush over what should stay.')
     : s.stopped === 'through' ? 'It stopped where it touches the rest.'
     : s.stopped === 'fold' ? 'It goes no further here without folding the skin.'
-    : moved ? 'Drag on, or press Done.' : 'Drag the round handle. What is blue goes along.';
+    : moved ? `Moved ${movedMm().toFixed(1)} mm. Drag on, or press Done.` : 'Drag the round handle. What is blue goes along.';
   return (
     <section className="panel inspector simple pose" aria-label="Pose" data-testid="pose-panel" aria-busy={s.finding || s.making}>
       <h2 className="simple-title">Pose <HelpMark name="How do I pose a figure?">Two clicks and a drag: a shoulder and a hand lift an arm, a knee and a foot bend a leg, a neck and the top of the head turn a head. It works for a toe or a lock of hair too. The arrow with the round line turns it about its own length. Undo takes back one drag at a time. By keyboard: turn the figure until the place is in the middle and press Enter; the arrow keys move a handle that is chosen.</HelpMark></h2>
@@ -52,11 +52,11 @@ function Posing() {
       </ol>
       <p className="pose-says" role="status" data-testid="pose-says"><Tap>{says}</Tap></p>
       {split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
-      {s.why && (
+      {(s.why || (s.pulls && !moved)) && (
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
-          <p>{s.why === 'grown' ? heldWords(s.held) : WHY[s.why]}</p>
-          {s.why === 'grown' && !s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
-          {s.why === 'grown' && s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-part" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
+          <p>{s.why && s.why !== 'grown' ? WHY[s.why] : heldWords(s.held, s.pulls)}</p>
+          {grown && !s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
+          {grown && s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-part" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
         </div>
       )}
       {step === 'start' && !(s.why === 'grown' && s.held?.limb) && <button type="button" className="btn" data-testid="pose-hands" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}

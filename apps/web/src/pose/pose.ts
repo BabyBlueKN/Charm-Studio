@@ -29,8 +29,10 @@ export interface PoseState {
   finding: boolean;
   /** Why the two clicks did not work. `grown`: grown together with the rest. */
   why: 'grown' | 'apart' | 'near' | 'failed' | null;
-  /** `grown`: what holds it and where, in the part's own coordinates; null when that place was not found. */
+  /** `grown` or `pulls`: what holds it and where, in the part's own coordinates; null when that place was not found. */
   held: HeldBy | null;
+  /** It has grown to something and moves all the same: the skin there is pulled along. */
+  pulls: boolean;
   /** How it is turned now: about an axis, by its length in radians. */
   turn: Vec3;
   /** How soft the joint is, 0 to 1; null as it comes. */
@@ -44,7 +46,7 @@ export interface PoseState {
   brushMm: number;
   painted: boolean;
 }
-const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false };
+const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, pulls: false, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false };
 export const usePose = create<PoseState>(() => CLOSED);
 const get = usePose.getState, set = usePose.setState;
 
@@ -159,7 +161,7 @@ export function posePick(hit: PickHit | null, ev: { clientX: number; clientY: nu
 }
 async function find(end: Vec3): Promise<void> {
   const { nodeId, start } = get(), mine = opened, p = docStore.project, node = p.nodes[nodeId!] as MeshNode, slots = slotsOf(p, node.id);
-  set({ finding: true, why: null, held: null });
+  set({ finding: true, why: null, held: null, pulls: false });
   let found: PoseFound | { why: 'grown' | 'apart' | 'near' | 'failed'; held: HeldBy | null };
   try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
   if (mine !== opened || docStore.project.nodes[node.id] !== node) { if (mine === opened) nextPose(); return; }
@@ -168,7 +170,7 @@ async function find(end: Vec3): Promise<void> {
   part = node; worn = null;
   known = new Map([[node.positions, { turn: [0, 0, 0], soft: null, paint: 0 }]]);
   if (viewportRef.current) setPosed(viewportRef.current, { ...found.shape, id: node.id });
-  set({ finding: false, step: 'move', turn: [0, 0, 0] });
+  set({ finding: false, step: 'move', turn: [0, 0, 0], pulls: !!found.pulls, held: found.pulls?.held ?? null });
   draw();
 }
 /** Back to the first click. */
@@ -210,6 +212,13 @@ export function placesNow(): { end: Vec3; hinge: Vec3 } | null {
   if (!joint || step !== 'move' || !docStore.project.nodes[nodeId!]) return null;
   const softMm = joint.reach(turn, soft);
   return { end: inWorld(joint.placed(joint.end, turn, softMm)), hinge: inWorld(joint.hinge(softMm)) };
+}
+/** How far the end is from where it was, mm. */
+export function movedMm(): number {
+  const { turn, soft } = get();
+  if (!joint) return 0;
+  const end = joint.placed(joint.end, turn, joint.reach(turn, soft));
+  return Math.hypot(...end.map((v, d) => v - joint!.end[d]!));
 }
 /** How soft the joint is by itself, 0 to 1. */
 export const usualNow = (): number => joint?.usualSoft() ?? 0;

@@ -7,7 +7,7 @@ import { importedDisplay } from '@charm-studio/kernel/display';
 import { brushArea, neighboursOf, Pose, triangleAt, TriTree, whatHolds, type JointFacts, type PoseWhy, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PosedShape, PosedSkin } from '@charm-studio/render';
 
-export interface PoseFound { joint: JointFacts; shape: Omit<PosedShape, 'id'> }
+export interface PoseFound { joint: JointFacts; shape: Omit<PosedShape, 'id'>; /** It has grown to something, which is pulled along. */ pulls: { held: HeldBy | null } | null }
 export interface PoseMade { positions: string; turn: Vec3; softMm: number; /** It would have gone through something, so it stopped before that. */ stopped: boolean; /** It would have folded or got a notch, so it stopped before that. */ held: boolean }
 
 /** What holds the limb: where, how wide it is there, whether that is another limb, and else the color of it when the limb has another one. */
@@ -46,18 +46,24 @@ const api = {
   ready(node: MeshNode): void { read(node); },
   find(node: MeshNode, palette: string[] | undefined, start: Vec3, end: Vec3): PoseFound | { why: PoseWhy; held: HeldBy | null } {
     const { mesh, near } = read(node), at = (p: Vec3) => ({ triangle: triangleAt(mesh, p), at: p }), found = Pose.between(mesh, at(start), at(end), poseDefaults.sizes, near);
+    let pose = 'why' in found ? null : found.pose, pulls: PoseFound['pulls'] = null;
     if ('why' in found) {
       const by = found.why === 'grown' ? whatHolds(mesh, at(start), at(end), poseDefaults.sizes, near) : null, { of, colours } = node.paint ?? { of: '', colours: [] }, colour = (t: number): string | undefined => { const i = parseInt(of[t]!, 16); return palette?.[i] ?? colours[i]?.hex; };
       const many = new Map<string, number>();
       for (const t of by?.other ?? []) { const c = colour(t); if (c) many.set(c, (many.get(c) ?? 0) + 1); }
       const [most] = [...many].sort((a, b) => b[1] - a[1]);
-      return { ...found, held: by && { at: by.at, halfMm: by.halfMm, limb: by.limb, hex: most && most[0] !== colour(triangleAt(mesh, end)) ? most[0] : null } };
+      const held = by && { at: by.at, halfMm: by.halfMm, limb: by.limb, hex: most && most[0] !== colour(triangleAt(mesh, end)) ? most[0] : null };
+      // It moves all the same, and what it has grown to gives way.
+      if (found.why === 'grown') pose = Pose.held(mesh, at(start), at(end), poseDefaults.sizes, near);
+      if (!pose) return { ...found, held };
+      pulls = { held };
     }
+    if (!pose) return { why: 'grown', held: null };
     const { mesh: shown } = importedDisplay(node, undefined, palette), of = new Uint32Array(shown.positions.length / 3);
     shown.indices.forEach((q, i) => { of[q] = mesh.indices[i]!; });
-    open = { pose: found.pose, of, now: mesh, tree: null, paints: [{ marks: found.pose.marks(), softMm: 0 }] };
-    const shape = { positions: shown.positions, normals: shown.normals, indices: shown.indices, ...(shown.colours && { colours: shown.colours }), follow: followShown(), centre: found.pose.centre, middleWay: found.pose.middleWay, skin: skinShown(null) };
-    return Comlink.transfer({ joint: found.pose.facts(), shape }, [...new Set([shape.positions, shape.normals, shape.indices, shape.follow, ...(shape.colours ? [shape.colours] : []), ...(shape.skin ? [shape.skin.spots, shape.skin.parts] : [])].map((a) => a.buffer as ArrayBuffer))]);
+    open = { pose, of, now: mesh, tree: null, paints: [{ marks: pose.marks(), softMm: 0 }] };
+    const shape = { positions: shown.positions, normals: shown.normals, indices: shown.indices, ...(shown.colours && { colours: shown.colours }), follow: followShown(), centre: pose.centre, middleWay: pose.middleWay, skin: skinShown(null) };
+    return Comlink.transfer({ joint: pose.facts(), shape, pulls }, [...new Set([shape.positions, shape.normals, shape.indices, shape.follow, ...(shape.colours ? [shape.colours] : []), ...(shape.skin ? [shape.skin.spots, shape.skin.parts] : [])].map((a) => a.buffer as ArrayBuffer))]);
   },
   /** The skin of a shoulder that is made softer or stiffer. */
   skin(soft: number | null): Skinned { return sent(skinned(soft)); },

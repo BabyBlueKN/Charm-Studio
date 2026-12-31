@@ -35,6 +35,8 @@ export interface PoseSizes {
    * see whether it touches at once.
    */
   root: { body: number; limb: number; least: number; most: number; flank: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; twin: number; tryDeg: number; /** What it holds with, such as a hand, is at most so long. */ hand: number; /** A lifted arm stops when skin is squeezed to less than `squeezed` of its length over an area of `notch` (halves of the width, squared): there a notch begins. */ squeezed: number; notch: number };
+  /** A limb that has grown to something: all within `round` halves of its width of its middle line is its own, and `beyond` that along the skin, where a crease counts `crease` a radian past `even`. */
+  held: { round: number; beyond: number; crease: number; even: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -242,8 +244,8 @@ export class PoseJoint {
   }
 }
 
-/** A ball with skin of the body, one of the limb alone where a tube is too short, or always a tube. */
-type PoseKind = 'body' | 'limb' | 'tube';
+/** A ball with skin of the body, one of the limb alone where a tube is too short, always a tube, or a ball for a limb that has grown to something beside it. */
+type PoseKind = 'body' | 'limb' | 'tube' | 'held';
 export class Pose extends PoseJoint {
   /**
    * Three numbers a point: how far it is into the joint, mm (0: stays; more than the joint: goes along whole), how much painting counts there,
@@ -314,7 +316,7 @@ export class Pose extends PoseJoint {
       const q = add(own(v), this.middleWay, -this.follow[3 * v]!), a = dot(q, this.sideX), b = dot(q, this.sideY);
       for (let i = 0; i < 48; i++) this.wide[i] = Math.max(this.wide[i]!, a * round[i]![0] + b * round[i]![1]);
     }
-    if (kind === 'body') this.asBall(ring, moves, true);
+    if (kind === 'body' || kind === 'held') this.asBall(ring, moves, true, kind === 'held');
     else if (kind === 'limb' && most < sizes.root.long * ring.halfMm) {
       // Longer along the skin than straight on: it curls, or it is short.
       const { centre, middleWay, follow } = this, was = follow.slice();
@@ -327,13 +329,13 @@ export class Pose extends PoseJoint {
    * It turns about one place, and the skin round it follows less and less: that of the body and the root of the limb (`onBody`), or that of the
    * limb alone, along the skin and so also round a bend, as far as the limb does not get wide. Gives how long that is, mm.
    */
-  private asBall(ring: Ring, moves: Uint8Array, onBody: boolean): number {
+  private asBall(ring: Ring, moves: Uint8Array, onBody: boolean, held = false): number {
     const { positions: p, indices: x } = this.mesh, { body, limb, most, inside, alone, flank } = this.sizes.root, bodyMm = onBody ? Math.min(body * most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
     const far = (v: number): number => dot(sub([p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], ring.centre), ring.along);
     for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
     for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(far(v))); }
     const mm = alongSkin(this.mesh, this.near, ring.triangles, first, Math.max(bodyMm, alone * ring.halfMm)), goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
-    if (onBody && this.hasTwin(ring, mm, goes, far)) return 0;
+    if (onBody && !held && this.hasTwin(ring, mm, goes, far)) return 0;
     let own = limb * most * ring.halfMm;
     if (!onBody) {
       // The outline of the limb at each distance: where it gets much longer the limb has got wide.
@@ -355,6 +357,7 @@ export class Pose extends PoseJoint {
     if (own <= 0) return 0;
     for (let v = 0; v < mine.length; v++) { const d = mm.get(v) ?? Infinity; f[3 * v] = goes(v) ? bodyMm + d : Math.max(0, bodyMm - d - (onBody ? flank * Math.max(0, far(v)) : 0)); }
     this.centre = onBody ? add(ring.centre, ring.along, -Math.min(inside * ring.halfMm, 0.5 * behindMm(this.mesh, ring))) : ring.centre;
+    if (held) this.stretches(ring, moves, bodyMm + own);
     this.middleWay = [0, 0, 0];
     this.ball = true;
     this.bodyMm = bodyMm;
@@ -364,6 +367,20 @@ export class Pose extends PoseJoint {
     for (let t = 0; t < x.length / 3; t++) { const u = [f[3 * x[3 * t]!]!, f[3 * x[3 * t + 1]!]!, f[3 * x[3 * t + 2]!]!]; if (Math.max(...u) > 0 && Math.max(...u) < this.mostMm) joint.push(t); }
     this.folds = foldPlaces(this.mesh, joint, (v) => f[3 * v]!, this.centre);
     return own;
+  }
+  /** What the limb has grown to follows it less and less, along the skin from the places where the two hang together. `whole`: so far into the joint all goes along. */
+  private stretches(ring: Ring, moves: Uint8Array, whole: number): void {
+    const { indices: x } = this.mesh, f = this.follow, root = new Set(ring.triangles), first = new Map<number, number>(), rim: number[] = [];
+    for (let t = 0; t < moves.length; t++) if (moves[t] && !root.has(t)) for (let k = 0; k < 3; k++) {
+      const u = this.near[3 * t + k]!;
+      if (u < 0 || moves[u] || root.has(u)) continue;
+      rim.push(u);
+      for (const v of [x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!]) first.set(v, Math.max(0, whole - f[3 * v]!));
+    }
+    if (!rim.length) return;
+    const mm = alongSkin(this.mesh, this.near, rim, first, whole), mine = new Uint8Array(f.length / 3);
+    for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
+    for (const [v, d] of mm) if (!mine[v]) f[3 * v] = Math.max(f[3 * v]!, whole - d);
   }
   /** Whether the nearest skin of the body beside the limb is that of another limb like it, such as the other leg. */
   private hasTwin(ring: Ring, mm: ReadonlyMap<number, number>, goes: (v: number) => boolean, far: (v: number) => number): boolean {
@@ -460,6 +477,17 @@ export class Pose extends PoseJoint {
     if (!pose) return { why: 'grown' };
     if (long(sub(end.at, pose.centre)) < 0.5 * pose.halfMm) return { why: 'near' };
     return { pose };
+  }
+
+  /**
+   * For a limb that `between` calls grown: it turns at the narrowest ring near the start all the same. Its own skin goes along, told by the middle
+   * line from there to the end and by the creases beside it; what it has grown to is stretched. Nothing when there is no ring at the start.
+   */
+  static held(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3)): Pose | null {
+    const to = unit(sub(end.at, start.at)), ring = ways(200).filter((d) => dot(d, to) > 0.3).map((d) => ringAt(mesh, near, start.triangle, start.at, d, 1e9)).filter((q) => q !== null).sort((a, b) => a.aroundMm - b.aroundMm)[0];
+    if (!ring || long(sub(end.at, ring.centre)) < 2 * ring.halfMm) return null;
+    const moves = ownSkin(mesh, near, ring, start, end, sizes), pose = moves && new Pose(mesh, near, ring, moves, end, sizes, 'held');
+    return pose?.bodyMm ? pose : null;
   }
 
   /** Paints what goes along (1), stays (-1) or is as it was found (0). */
@@ -915,6 +943,50 @@ export function whatHolds(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes
   const limb = missed < 3 || way.farOf(path[last]!) > sizes.root.hand * ring.halfMm;
   const from = way.farOf(path[last]!) + 0.5 * ring.halfMm, other = path.slice(last).filter((v) => { const mm = way.farOf(v); return mm > from && mm < from + ring.halfMm; }).map((v) => beside.get(v)!);
   return { at: limb ? end.at : pointAt(path[last]!), halfMm: ring.halfMm, limb, other };
+}
+
+/**
+ * The triangles of a limb that has grown to something. Its middle line goes through the rings round the way over the skin from the start to the end;
+ * where no narrow ring is left it runs as deep below the skin as before. The limb is what lies round that line, and from there on along the skin
+ * until a crease: the way over an edge that goes inwards counts for more.
+ */
+function ownSkin(mesh: TriMesh, near: Int32Array, ring: Ring, start: PosePlace, end: PosePlace, { widens, held }: PoseSizes): Uint8Array | null {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, pointAt = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], h = ring.halfMm, all = ways(120);
+  const way = new SkinWay(mesh, end.triangle);
+  if (!way.reached(x[3 * start.triangle]!)) return null;
+  const path = way.path(x[3 * start.triangle]!), on = new Set(path), beside = new Map<number, number>();
+  for (let i = 0; i < x.length; i++) if (on.has(x[i]!) && !beside.has(x[i]!)) beside.set(x[i]!, Math.floor(i / 3));
+  const flat = (t: number): Vec3 => unit(cross(sub(pointAt(x[3 * t + 1]!), pointAt(x[3 * t]!)), sub(pointAt(x[3 * t + 2]!), pointAt(x[3 * t]!)))), mid = (t: number): Vec3 => [0, 1, 2].map((d) => (p[3 * x[3 * t]! + d]! + p[3 * x[3 * t + 1]! + d]! + p[3 * x[3 * t + 2]! + d]!) / 3) as Vec3;
+  const line: Vec3[] = [ring.centre];
+  let gone = way.farOf(path[0]!);
+  for (let i = 0; i < path.length; i++) {
+    const v = path[i]!;
+    if (gone - way.farOf(v) < h / 2 && i < path.length - 1) continue;
+    gone = way.farOf(v);
+    const at = pointAt(v), t = beside.get(v)!, d = unit(sub(pointAt(path[Math.min(path.length - 1, i + 6)]!), pointAt(path[Math.max(0, i - 6)]!)));
+    let least: Ring | null = null;
+    for (const q of all) if (dot(q, d) > 0.6) least = ringAt(mesh, near, t, at, q, least ? (least as Ring).aroundMm : widens * ring.aroundMm) ?? least;
+    line.push(least ? (least as Ring).centre : add(at, flat(t), -h));
+  }
+  /** How far a place is from the line. */
+  const off = (q: Vec3): number => { let best = Infinity; for (let i = 1; i < line.length; i++) { const a = line[i - 1]!, e = sub(line[i]!, a), k = Math.max(0, Math.min(1, dot(sub(q, a), e) / (dot(e, e) || 1))); best = Math.min(best, long(sub(q, add(a, e, k)))); } return best; };
+  const root = new Set(ring.triangles), cost = new Float64Array(n).fill(Infinity), moves = new Uint8Array(n), work: number[][] = [], step = h / 20, most = Math.ceil((held.beyond * h) / step);
+  const push = (t: number, c: number): void => { if (c >= cost[t]!) return; cost[t] = c; (work[Math.floor(c / step)] ??= []).push(t); };
+  for (const v of path) { const t = beside.get(v)!; if (!root.has(t) && dot(sub(mid(t), ring.centre), ring.along) > 0) push(t, 0); }
+  for (let i = 0; i <= most; i++) for (const t of work[i] ?? []) {
+    if (moves[t]) continue;
+    moves[t] = 1;
+    const a = mid(t), n1 = flat(t);
+    for (let k = 0; k < 3; k++) {
+      const u = near[3 * t + k]!;
+      if (u < 0 || moves[u] || root.has(u)) continue;
+      const b = mid(u), e = sub(b, a), l = long(e), turn = Math.acos(Math.max(-1, Math.min(1, dot(n1, flat(u))))), inwards = dot(e, n1) > 0 ? turn : 0;
+      // Round the line it is the limb, whatever the way; beyond it each mm counts, and a crease for much more.
+      push(u, cost[t]! + (off(b) < held.round * h ? 0 : l) + held.crease * h * Math.max(0, inwards - held.even));
+    }
+  }
+  for (const t of ring.triangles) moves[t] = 1;
+  return moves;
 }
 
 /** Pieces of their own, such as eyes or buttons: they go with the skin they lie on. */
