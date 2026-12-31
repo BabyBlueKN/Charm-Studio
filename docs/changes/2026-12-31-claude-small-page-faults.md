@@ -14,6 +14,7 @@
 
 - Unit coverage uses a synthetic block, simulated browser storage and the model workers. Clip placement uses a 1280-pixel window.
 - Shared model and clip suites passed 77 tests in 312.21 seconds. Project recovery, joined workspaces and file settings passed 13 tests in 5.93 seconds. `npm run typecheck` and ESLint on the changed web files passed.
-- Browser tests were not run. The reload spec checks both steps. Tests for explicit library opening now set the model aside first.
+- Browser tests of the first version were not run; those of this one are below. The reload spec checks both steps. Tests for explicit library opening now set the model aside first.
 - The clip: unit tests for a free place in the panel and for a panel without one; `clips.spec.ts` checks in the browser that nothing one can press is under it. `model-split.spec.ts` and `clean-split.spec.ts` begin every load with the start page, as they are not about opening the model again.
 - `nearestFree.test.ts`: twenty shapes round a wide one at a grid step of 10 and of 20 mm, none touches another.
+- Browser: `clips` 3 of 3, `clean-split` 4 of 4 and `model-split` 40 of 40 in full, the first 20 of them before 572 came in.
