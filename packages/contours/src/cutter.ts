@@ -80,11 +80,14 @@ export function cutterProfile(p: CutterParams) {
 /** Closes what is narrower than `widthMm` between two sides over more than `cutterTightLengthMm`, and the space behind it. The same array when there is nothing. */
 function closeTight(rs: Region[], widthMm: number): { shape: Region[]; behind: Region[] } {
   const { arcMm, hairMm } = cutterTightSearch;
-  const tight = opening(crowdedGaps(rs, widthMm, arcMm), hairMm, arcMm)
+  // Opening removes gaps up to twice its radius. Use the small overlap below
+  // so a long gap as wide as hairMm survives the search and gets filled.
+  const overlap = hairMm / 4;
+  const tight = opening(crowdedGaps(rs, widthMm, arcMm), overlap, arcMm)
     .filter((g) => g.outer.some((a) => g.outer.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > cutterTightLengthMm)));
   // The search leaves out hairlines along the sides: the piece goes in as much larger as they are wide.
   if (!tight.length) return { shape: rs, behind: [] };
-  const shut = union(rs, offset(tight, hairMm / 4, arcMm)), shape = fillPockets(shut);
+  const shut = union(rs, offset(tight, overlap, arcMm)), shape = fillPockets(shut);
   return { shape, behind: filledIn(shape, shut) };
 }
 
