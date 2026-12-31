@@ -34,7 +34,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     const open = id('cut-open');
     await expect(open).toBeVisible({ timeout: 200_000 });
     await expect(id('plan-list')).toHaveCount(0);
-    await expect(open).toContainText(/^[1-9]\d* of \d+ parts are cut/);
+    await expect(open).toContainText(/^[1-9]\d* of \d+ cuts are made/);
     await expect(id('cut-rest')).toBeEnabled();
     const parts = id('model-part'), some = await parts.count();
     expect(some).toBeGreaterThan(1);

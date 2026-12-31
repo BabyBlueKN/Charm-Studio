@@ -14,7 +14,7 @@ let back = false;
 export function FreeStart() {
   const busy = useModel((s) => !!s.busy), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (back && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); back = false; }, []);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="free-start" onClick={openFree}><Wind aria-hidden /> Free what touches</button><HelpMark what="Free what touches">For an arm, a braid, a flower or something held that lies against the figure. It gets a small gap, so that it does not print as one lump. It stays joined where it belongs.</HelpMark></div>;
+  return <button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="free-start" onClick={openFree}><Wind aria-hidden /> Free what touches</button>;
 }
 
 /** The model as it would be, while that is looked at. */

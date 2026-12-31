@@ -5,6 +5,7 @@ import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
 import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
+import { nearestFree } from './nearestFree';
 import {
   commands,
   hasFixedPrintPart,
@@ -161,6 +162,16 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
   });
+}
+
+/** One click in the list of Edit (owner's walk, 2026-12-31): in sight and free, whatever stands in the middle. */
+export async function addNear(kind: PrimitiveKind): Promise<void> {
+  if (project().settings.workplane) return addPrimitive(kind);
+  const here = staysHere('Add'), ok = await kernel.whenIdle();
+  if (!here()) return;
+  const boxes = ok && resultsAreCurrent() ? project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  const { snapEnabled, snapMm } = project().settings;
+  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults), snapEnabled ? snapMm : 0));
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
@@ -668,10 +679,10 @@ export function roomForSet(): void {
 }
 
 /** Show the whole design once it is built, if it is still the one on screen. */
-export async function fitWhenReady(): Promise<void> {
+export async function fitWhenReady(stillWanted = () => true): Promise<void> {
   const epoch = docStore.loadEpoch;
   await kernel.whenIdle();
-  if (docStore.loadEpoch === epoch) fitAll();
+  if (docStore.loadEpoch === epoch && stillWanted()) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {
@@ -798,13 +809,18 @@ function readLargeProject(file: File): Promise<Project> {
   });
 }
 
+/** Reads a design that was saved as a file. It is not opened. */
+export async function readDesignFile(file: File): Promise<Project> {
+  // Refuse oversized files before reading them (the parser checks the exact limit).
+  // Letters with accents take more than one byte, and up to here every file still fits in one text.
+  if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
+  return file.size > 4 * 1024 * 1024 ? readLargeProject(file) : readProjectFile(file);
+}
+
 export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
-    // Refuse oversized files before reading them (the parser checks the exact limit).
-    // Letters with accents take more than one byte, and up to here every file still fits in one text.
-    if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
-    const p = await (file.size > 4 * 1024 * 1024 ? readLargeProject(file) : readProjectFile(file));
+    const p = await readDesignFile(file);
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
     closePages();

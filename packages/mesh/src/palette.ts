@@ -25,9 +25,13 @@ export interface Details { /** mm2; without it `least` is where it starts. */ se
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
 export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE, whites: Whites | null = null, details: Details | null = null): Palette {
   const lab = labOf(rgb), n = rgb.length / 3, bin = new Map<number, number>(), binOf = new Uint32Array(n), w: number[] = [], sum: number[][] = [];
+  // Save the exact areas for the final shares without another large buffer.
+  // Each 8-byte area fits behind the 12 bytes of Lab just consumed.
+  const areas = new Float64Array(lab.buffer, lab.byteOffset, n);
   let all = 0;
   for (let t = 0; t < n; t++) {
-    const area = triangleArea(mesh.positions, mesh.indices, t), q = [0, 1, 2].map((k) => Math.round(lab[3 * t + k]! / 5) + 64) as [number, number, number], key = (q[0] << 16) | (q[1] << 8) | q[2];
+    const area = triangleArea(mesh.positions, mesh.indices, t);
+    const key = ((Math.round(lab[3 * t]! / 5) + 64) << 16) | ((Math.round(lab[3 * t + 1]! / 5) + 64) << 8) | (Math.round(lab[3 * t + 2]! / 5) + 64);
     let b = bin.get(key);
     if (b === undefined) {
       bin.set(key, (b = w.length));
@@ -41,6 +45,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
       sum[b]![k]! += area * lab[3 * t + k]!;
       sum[b]![k + 3]! += area * rgb[3 * t + k]!;
     }
+    areas[t] = area;
   }
   // The largest first: each joins the nearest there is, or starts a colour of its own.
   const groups: { w: number; sum: number[] }[] = [], home = new Uint16Array(w.length);
@@ -80,7 +85,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
   const place = groups.map((_, g) => left.indexOf(end(g))), of = new Uint8Array(n), area = new Float64Array(left.length);
   for (let t = 0; t < n; t++) {
     of[t] = Math.max(0, place[home[binOf[t]!]!]!);
-    area[of[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
+    area[of[t]!]! += areas[t]!;
   }
   return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }), ...(details && { rgb }) };
 }

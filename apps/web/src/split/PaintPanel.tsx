@@ -1,6 +1,6 @@
 /** "Paint with filaments", beside the model before and after a split: which filament each colour gets, by itself or by hand, and what is missing. */
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowRight, Brush, ChevronDown, Palette, PaintBucket, Puzzle, RotateCcw, SwatchBook, TriangleAlert, Undo2 } from 'lucide-react';
+import { ArrowRight, Brush, ChevronDown, CircleCheck, Palette, PaintBucket, Puzzle, RotateCcw, SwatchBook, TriangleAlert, Undo2 } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { printerById, type Spool, type SpoolMatch } from '@charm-studio/catalog';
 import { slotsOf } from '@charm-studio/bambu3mf/load';
@@ -18,6 +18,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { BuyList } from './BuyList';
+import { SIDE_STEPS, useSide } from './side';
 import { canPaint, closePaint, finishPaint, openPaint, paintNow, setHand, useByHand, type HandTool } from './byHand';
 import { hasHand, isHandInk, startAgain, type FilamentCoat } from './handPaint';
 import { joinInks, joinedNow, paintedNow, setInks, splitSubject, undoJoin, useFoundInks, useInkPlan, useInks, usePaintWay } from './inkChoice';
@@ -139,6 +140,8 @@ export function PaintPanel() {
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
   const waits = h.waiting > 0 || h.ending;
+  // Beside “Next: Join” a plain “Done” did not say where it leads.
+  const step = useSide((p) => p.step), backTo = step === 'paint' ? 'Done' : `Back to ${SIDE_STEPS.find((p) => p.id === step)!.name}`;
   const done = (): void => { back = true; if (waiting) closePaint(); else void finishPaint(); };
   return (
     <div className="paint-panel" ref={title} tabIndex={-1} role="region" aria-label="Paint with filaments" data-testid="paint-panel">
@@ -155,7 +158,8 @@ export function PaintPanel() {
         {waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
           <>
             <fieldset className="paint-waits" disabled={waits}>
-            {!paint.on && <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !on.length} data-testid="paint-go" onClick={() => setPaint({ ...paint, way, on: true })}><PaintBucket aria-hidden /> Paint with these filaments</button>}
+            {paint.on ? <p className="paint-is" data-testid="paint-is"><CircleCheck aria-hidden className="check-ok" /> Painted with these filaments</p>
+              : <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !on.length} data-testid="paint-go" onClick={() => setPaint({ ...paint, way, on: true })}><PaintBucket aria-hidden /> Paint with these filaments</button>}
             {many > 1 && <Either label="Colors on each part" value={painted ? 'painted' : 'plain'} testId="paint-parts" onChoose={(v) => setInks({ painted: v === 'painted' })} of={[{ value: 'plain', name: 'One for each part' }, { value: 'painted', name: 'Like the model' }]} />}
             <NeedsOf of={needs}>
               <ul className="paint-rows" aria-label="Colors of the model and their filaments" data-testid="paint-rows">
@@ -178,11 +182,11 @@ export function PaintPanel() {
             {h.missing > 0 && <p className="paint-missing" role="alert" data-testid="paint-missing"><TriangleAlert aria-hidden /> {h.missing === 1 ? 'A stroke is missing: it' : `${h.missing} strokes are missing: they`} could not be painted. Paint {h.missing === 1 ? 'it' : 'them'} again, or go on without {h.missing === 1 ? 'it' : 'them'}.</p>}
             <div className="paint-end">
               {hasHand(paint) && <button type="button" className="btn" disabled={waits} title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
-              <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>Done</button>
+              <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>{backTo}</button>
             </div>
           </>
         )}
-        {waiting && <button type="button" className="btn btn-main" data-testid="paint-done" onClick={done}>Done</button>}
+        {waiting && <button type="button" className="btn btn-main" data-testid="paint-done" onClick={done}>{backTo}</button>}
       </Section>
     </div>
   );

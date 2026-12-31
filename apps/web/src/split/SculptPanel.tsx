@@ -27,7 +27,7 @@ let back = false;
 export function SculptStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <><div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><HelpMark what="Brush the shape">Repairs a place by hand: smooth it, fill a dent, sharpen a fold, or pull it a little. You see it change as you brush. Folds and colors beside it stay.</HelpMark></div><KeptLine /></>;
+  return <><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><KeptLine /></>;
 }
 
 export function SculptPanel() {

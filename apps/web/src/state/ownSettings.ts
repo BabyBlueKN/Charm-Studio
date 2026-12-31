@@ -31,7 +31,7 @@ const coloursOf = (n: SceneNode, p: Project): { hex: string; filamentId: string 
   (n.kind === 'mesh' && n.paint ? n.paint.colours : [{ hex: p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color, filamentId: n.filamentId ?? null }]).map((c) => ({ hex: c.hex.toLowerCase(), filamentId: c.filamentId }));
 
 /** What a new part takes over. `cut`: it is a piece of the part of then, or several of then in one. */
-export interface Takes { from: SceneNode; cut: boolean; filaments: Map<string, string | null> }
+export interface Takes { from: SceneNode; cut: boolean; filaments: Map<string, string | null>; /** `near` of the colours whose filament nobody chose (`PaintedColour`). */ nears: Map<string, string> }
 
 /**
  * For each new part (`keys`, as the 3D Splitter names them: "0.2" is the second piece of "0") what it takes over from those it is made of.
@@ -64,13 +64,16 @@ export function takesOf(p: Project, sent: readonly Sent[], keys: readonly string
       filaments.set(c.hex, c.filamentId);
     }
     for (const hex of twice) filaments.delete(hex);
-    out.push({ from: from[0]!, cut, filaments });
+    const paints = from.flatMap((n) => (n.kind === 'mesh' ? n.paint?.colours ?? [] : [])), nears = new Map(paints.flatMap((c) => (c.near === undefined ? [] : [[c.hex.toLowerCase(), c.near] as const])));
+    // Chosen by hand on one of them, it is a choice.
+    for (const c of paints) if (c.near === undefined) nears.delete(c.hex.toLowerCase());
+    out.push({ from: from[0]!, cut, filaments, nears });
   }
   return sent.every((x) => used.has(x) || isPlain(nodes.get(x)!)) ? out : null;
 }
 
 /** Puts it on the new part. A piece of a hidden part is shown: else a cut would seem to have come to nothing. */
-export function takeOver(n: MeshNode, { from, cut, filaments }: Takes): void {
+export function takeOver(n: MeshNode, { from, cut, filaments, nears }: Takes): void {
   const to = n as unknown as Record<string, unknown>;
   for (const k of TAKEN) if (!(cut && k === 'visible') && from[k as keyof SceneNode] !== undefined) to[k] = structuredClone(from[k as keyof SceneNode]);
   if (!n.paint) {
@@ -79,6 +82,6 @@ export function takeOver(n: MeshNode, { from, cut, filaments }: Takes): void {
     if (from.filamentId !== undefined) n.filamentId = from.filamentId;
     return;
   }
-  n.paint = { ...n.paint, colours: n.paint.colours.map((c) => ({ ...c, filamentId: filaments.get(c.hex.toLowerCase()) ?? c.filamentId })) };
+  n.paint = { ...n.paint, colours: n.paint.colours.map(({ near, ...c }) => { const hex = c.hex.toLowerCase(), had = filaments.get(hex), of = had ? nears.get(hex) : near; return { ...c, filamentId: had ?? c.filamentId, ...(of !== undefined && { near: of }) }; }) };
   n.filamentId = n.paint.colours[0]!.filamentId;
 }
