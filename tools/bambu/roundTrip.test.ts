@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { commands, DocumentStore, parseProject, serializeProject, type Project } from '@charm-studio/document';
 import { openFile, openWithSettings, planFile } from '../../apps/web/src/printing/fileSettingsHarness';
 import { renumberPaint } from '@charm-studio/io';
+import { NO_CHANGES } from '@charm-studio/printopt';
 import { packMarks } from '../../apps/web/src/state/marks';
 import { caseFile, CASES } from './roundTripCases';
 
@@ -180,6 +181,12 @@ describe('what belongs to heights and plates', () => {
     const saved = await save(project);
     expect(saved.layers).toBe('');
     expect(saved.said).toContain('the layer heights that follow the shape of “Dome”, which was turned or taken apart');
+  });
+  it('starts its layer heights with another first layer when that is changed, else Bambu Studio drops them all', async () => {
+    const at = async (mm: string) => { const f = await planFile(open('layers-follow').project, { ...NO_CHANGES, all: { initial_layer_print_height: mm } }), s = f.save(); return { first: s.cfg.initial_layer_print_height, list: strFromU8(unzipSync(s.bytes)['Metadata/layer_heights_profile.txt']!) }; };
+    expect(await at('0.26')).toEqual({ first: '0.26', list: 'object_id=1|0;0.26;0.26;0.26;0.26;0.2013;4;0.28;9;0.2;13;0.08;15;0.08\n' });
+    expect(await at('0.12')).toEqual({ first: '0.12', list: 'object_id=1|0;0.12;0.12;0.12;0.12;0.2;4;0.28;9;0.2;13;0.08;15;0.08\n' });
+    expect(await at('0.2')).toMatchObject({ list: 'object_id=1|0;0.2;0.2;0.2;4;0.28;9;0.2;13;0.08;15;0.08\n' });
   });
   it('writes brim ears, turned with the part', async () => {
     const { project } = open('ears');

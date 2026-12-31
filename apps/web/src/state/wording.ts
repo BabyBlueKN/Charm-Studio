@@ -261,3 +261,11 @@ export function nextSteps(file: string, o: { /** Stamps and cutters apart: every
     ...glue,
   ];
 }
+
+/** The name of a copy: "Bunny copy", then "Bunny copy 2", also for a copy of a copy. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const first = `${name.replace(/ copy(?: \d+)?$/, '')} copy`;
+  let n = 1, made = first;
+  while (taken.includes(made)) made = `${first} ${++n}`;
+  return made;
+}

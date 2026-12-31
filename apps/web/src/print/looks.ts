@@ -44,6 +44,7 @@ function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help' | 'tells'> {
     case 'loose': return { grade: 3, line: `Brim does not touch: ${listed([name, ...f.others ?? []])}`, help: ['There is a thin gap between the brim and the foot, so the brim holds nothing. Small parts came off the plate that way in a real print.', 'Leave the brim to the app, or choose a joined foot.'] };
     case 'low-support': return { grade: 2, tells: true, line: `Our support ends too low: ${listed([name, ...f.others ?? []])}`, help: [`The slicer left out the top of it${n > 1 ? ` in ${n} places` : ''}, so the part sags there or starts in the air.`, 'Another kind of support or another side down helps.', OURS] };
     case 'fused': return { grade: 2, tells: true, line: `Our support is stuck to it: ${listed([name, ...f.others ?? []])}`, help: [`On about ${area(f.much)} there is no empty layer between the two${n > 1 ? `, in ${n} places` : ''}, so it is hard to take off.`, 'Another kind of support or another side down helps.', OURS] };
+    case 'layers': return { grade: 2, tells: true, line: `Printed in other layers than asked${on}`, help: [`Bambu Studio did not take the layer heights of this part, on about ${mm(f.much)} of its height. Where thin layers were asked for, steps show more.`, 'It can still be printed. For thin layers, save the file and set them in Bambu Studio with Variable layer height.', 'Read from the layers.'] };
     case 'skin': return { grade: 1, line: `Support marks what shows${on}`, help: [`Support touches about ${area(f.much)} of it that can be seen${n > 1 ? `, in ${n} places` : ''}. It leaves a rough surface there.`, 'Turn the part so that it lies on a cut face, or keep it.', OURS] };
     case 'hot': return { grade: 1, line: `${n > 1 ? 'Tips' : 'Tip'} may stay soft${on}`, help: [`Each layer there takes only about ${Math.max(1, Math.round(f.much))} s, too little to cool${most < 3 ? ' so small a tip' : ''}. It may come out blobby.`, 'Something as tall beside it gives it time to cool, such as a thin post. A second one of the same hardly does.', OURS] };
   }
@@ -78,7 +79,7 @@ export function looksOf(p: ShownPlate, own = false): LookRow[] {
     const bin = wasteOf(p);
     rows.push({ key: 'waste', kind: 'waste', grade: 1, line: `${Math.round(bin)} of ${Math.round(p.grams)} g is thrown away`, help: ['Mostly plastic flushed out of the nozzle when the filament changes.', 'Fewer filaments, or parts on plates of their own, need fewer changes.', 'The total is Bambu Studio’s, the share is worked out here.'], places: [], much: 1e9 });
   }
-  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'loose', 'ring', 'wobbles', 'sags', 'low-support', 'fused', 'joined', 'stuck-foot', 'other', 'waste', 'skin', 'unsupported', 'hot'];
+  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'loose', 'ring', 'wobbles', 'sags', 'low-support', 'fused', 'layers', 'joined', 'stuck-foot', 'other', 'waste', 'skin', 'unsupported', 'hot'];
   return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
 }
 /** The part that a row is about, never by its name: a figure has two eyes. */

@@ -362,6 +362,11 @@
 .plan-how-many output { min-width: 2ch; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-changed { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
 .plan-changed:empty { display: none; }
+.plan-hard-note { margin: 0 0 8px; padding: 6px 8px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); }
+.plan-hard-note p { display: flex; gap: 6px; margin: 0 0 6px; font-size: var(--fs-sm); line-height: 1.35; }
+.plan-hard-note svg, .plan-hard-mark svg { flex: none; width: 16px; height: 16px; }
+.plan-hard-mark svg { width: 12px; height: 12px; vertical-align: -1px; }
+.model-side .plan-list small.plan-hard-mark { color: var(--warn-text); }
 .plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .plan-group-head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
