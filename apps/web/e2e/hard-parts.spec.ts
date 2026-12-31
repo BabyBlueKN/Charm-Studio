@@ -19,8 +19,13 @@ const id = (page: Page, i: string) => page.getByTestId(i);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hard-parts-${name}.png` }); };
 const rows = (page: Page) => page.locator('[data-testid="plan-item"]').evaluateAll((l) => l.map((e) => ({ name: e.querySelector<HTMLInputElement>('.plan-name')!.value, on: e.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked, hard: !!e.querySelector('[data-testid="plan-hard-mark"]') })));
 
+/** The doll with a bright sash round its waist that has three claws up and down, so that it hooks whichever way it is taken off. */
 async function doll(): Promise<Buffer> {
   const { mesh: { positions: p, indices: x }, rgb } = makeDoll(await loadEngine(), 'round', { edgeMm: 1.3 }), v: string[] = [], f: string[] = [];
+  for (let t = 0; t < x.length / 3; t++) {
+    const [a, b, up] = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number, number], off = Math.abs(up - 68);
+    if (Math.hypot(a, b) < 26 && (off < 4 || (off < 30 && Math.cos(3 * Math.atan2(b, a)) > 0.4))) rgb.set([250, 220, 60], 3 * t);
+  }
   x.forEach((c, i) => {
     v.push(`v ${p[3 * c]!.toFixed(4)} ${p[3 * c + 2]!.toFixed(4)} ${(-p[3 * c + 1]!).toFixed(4)} ${[0, 1, 2].map((k) => (rgb[3 * Math.floor(i / 3) + k]! / 255).toFixed(4)).join(' ')}`);
     if (i % 3 === 2) f.push(`f ${i - 1} ${i} ${i + 1}`);
@@ -43,7 +48,6 @@ test('a part that hooks into its neighbors is marked, left on with one press or 
   if (await rest.count()) await rest.click();
   await expect(id(page, 'plan-hard')).toBeVisible({ timeout: 60_000 });
   const first = await rows(page), hard = first.filter((r) => r.hard).map((r) => r.name), number = Number(await id(page, 'plan-number').textContent());
-  console.log(JSON.stringify(first));
   await shot(page, 'told');
 
   // Told of only: nothing is taken out of the plan by itself, and every hard part is named.
