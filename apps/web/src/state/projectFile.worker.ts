@@ -1,8 +1,8 @@
-import { parseProject } from '@charm-studio/document';
+import { readProjectFile } from './readProjectFile';
 
 self.onmessage = async ({data}: MessageEvent<File>) => {
   try {
-    self.postMessage({project:parseProject(await data.text())});
+    self.postMessage({ project: await readProjectFile(data) });
   } catch (e) {
     self.postMessage({error:e instanceof Error ? e.message : String(e)});
   }
