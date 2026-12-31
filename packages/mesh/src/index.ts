@@ -11,7 +11,7 @@ export { partPicture, place, type Look, type PartPicture, type Placement } from 
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
-export { comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
+export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
 export { type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';
@@ -77,6 +77,7 @@ export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type 
 export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
 export { keepFeet, type FootRoomSizes } from './footRoom';
+export { evenOff, type EvenOffSizes, type EvenOffSteps } from './evenOff';
 export { evenSeam, oneColour, ownColours, trueSeam, trueSeams, type TrueSeamSizes, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type GivenLine, type SeamColours, type SeamColourSizes } from './smoothSeam';
 export { hangsOut, startsInAir, type DeepSizes } from './deepBack';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
@@ -96,7 +97,7 @@ export { enhance, facetDeg, flatFaces, roundedMm, type Enhanced, type EnhanceSiz
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from './wholeMark';
-export { checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
+export { caughtAt, checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';

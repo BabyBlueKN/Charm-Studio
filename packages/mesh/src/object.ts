@@ -14,7 +14,7 @@ import { heldIn } from './cleanSplit';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes, type PullWayPlan } from './pull';
 import type { PegPlace } from './pegs';
-import { takenOff, type PartsCheckSizes } from './partsCheck';
+import { caughtAt, takenOff, type PartsCheckSizes } from './partsCheck';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
 import { jointFace, pegBoxes, type KeptBox, type SourcedMesh } from './jointRoom';
 import { neighboursOf } from './regions';
@@ -366,6 +366,14 @@ export function comesOffWith(cut: PullCut, parts: PullCut['parts'], sizes: Parts
   if (now.aside) cut.aside = now.aside;
   else delete cut.aside;
   return true;
+}
+/**
+ * Where a cut catches with `parts` in place of its own, along the way it is told to come off by (`aside`, else its own way): places on
+ * what was chosen and on the rest, as `caughtAt` finds them. For who made the seams of a cut even that came off, and finds that it no longer does.
+ */
+export function catchesAt(cut: PullCut, parts: PullCut['parts'], sizes: PartsCheckSizes, leastMm3: number): Vec3[] {
+  const off = parts.filter((p) => p.chosen && volume(p.mesh) >= leastMm3), all = [...off, ...parts.filter((p) => !p.chosen && volume(p.mesh) >= leastMm3)].map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] }));
+  return off.flatMap((_, i) => caughtAt(all, i, cut.aside ?? cut.way, sizes));
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;

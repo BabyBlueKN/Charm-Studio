@@ -575,18 +575,32 @@ const ON_FACE = 1e-3;
 /**
  * `trueSeam` for each part of a cut of `skin`, after all else was counted on them: it slides skin a little along itself, and what is told
  * by the size of each triangle (`lostSkin`) would no longer be true. The face of a cut made before, `source` -1 in `skin`, stays as it is
- * on every part, with its edge: what was cut off there has the same.
+ * on every part, with its edge: what was cut off there has the same. `hold`: places round which every part stays as it was cut, each
+ * triangle with a corner within `reachMm` of one: where its seam made even would be in the way of the part coming off (`evenOff`).
  */
-export function trueSeams<P extends { mesh: Local }>(parts: readonly P[], skin: TriMesh & { source?: Int32Array }, sizes: TrueSeamSizes): P[] {
+export function trueSeams<P extends { mesh: Local }>(parts: readonly P[], skin: TriMesh & { source?: Int32Array }, sizes: TrueSeamSizes, hold?: { at: readonly Vec3[]; reachMm: number }): P[] {
   const tree = new TriTree(skin.positions, skin.indices), old = skin.source?.includes(-1) ? skin.source : null;
+  // The places by where they are, and the box round all of them: nearly every point of a part lies outside it.
+  const reach = hold?.at.length ? hold.reachMm : 0, cells = new Map<string, Vec3[]>(), cell = (v: number): number => Math.floor(v / reach), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  if (reach > 0) for (const at of hold!.at) {
+    const key = `${cell(at[0])},${cell(at[1])},${cell(at[2])}`;
+    (cells.get(key) ?? cells.set(key, []).get(key)!).push(at);
+    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, at[k]! - reach); hi[k] = Math.max(hi[k]!, at[k]! + reach); }
+  }
+  const held = (x: number, y: number, z: number): boolean => {
+    if (x < lo[0]! || y < lo[1]! || z < lo[2]! || x > hi[0]! || y > hi[1]! || z > hi[2]!) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if (cells.get(`${cell(x) + i},${cell(y) + j},${cell(z) + k}`)?.some((a) => Math.hypot(a[0] - x, a[1] - y, a[2] - z) <= reach)) return true;
+    return false;
+  };
   return parts.map((part) => {
     const { positions: q, indices: y, source } = part.mesh;
+    const fixed = reach > 0 ? Uint8Array.from({ length: q.length / 3 }, (_, v) => Number(held(q[3 * v]!, q[3 * v + 1]!, q[3 * v + 2]!))) : null, kept = fixed?.includes(1) ? (t: number): boolean => !!(fixed[y[3 * t]!] || fixed[y[3 * t + 1]!] || fixed[y[3 * t + 2]!]) : null;
     const before = (t: number): boolean => {
       if (source[t]! >= 0) return false;
       const [a, b, c] = [3 * y[3 * t]!, 3 * y[3 * t + 1]!, 3 * y[3 * t + 2]!], [off, on] = tree.near((q[a]! + q[b]! + q[c]!) / 3, (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3, 10 * ON_FACE);
       return on >= 0 && off < ON_FACE && old![on] === -1;
     };
-    const mesh = trueSeam(part.mesh, skin, sizes, tree, old ? before : undefined).mesh;
+    const mesh = trueSeam(part.mesh, skin, sizes, tree, kept ? (old ? (t) => kept(t) || before(t) : kept) : old ? before : undefined).mesh;
     // Looked at once more as it will be saved: a part that was a closed solid is one after this too, or it stays as it was cut.
     return mesh === part.mesh || (!sealed(mesh) && sealed(part.mesh)) ? part : { ...part, mesh };
   });

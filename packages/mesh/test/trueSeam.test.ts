@@ -34,6 +34,27 @@ const volume = ({ positions: p, indices: x }: TriMesh): number => {
 };
 
 describe('the seam of a part made even after the cut', () => {
+  it('stays as it was cut round a place that is given, and is made even everywhere else', () => {
+    const part = slab(0.12), plain = trueSeams([{ mesh: part }], sheet, sizes)[0]!.mesh.positions, at = [1, far, 0] as const, reachMm = 0.5;
+    const held = trueSeams([{ mesh: part }], sheet, sizes, { at: [[...at]], reachMm })[0]!.mesh, p = part.positions, h = held.positions;
+    // Every point within reach of the place is where the cut left it, teeth and all.
+    let near = 0, tooth = 0;
+    for (let v = 0; v < p.length / 3; v++) if (Math.hypot(p[3 * v]! - at[0], p[3 * v + 1]! - at[1], p[3 * v + 2]! - at[2]) <= reachMm) {
+      near++;
+      expect([h[3 * v], h[3 * v + 1], h[3 * v + 2]]).toEqual([p[3 * v], p[3 * v + 1], p[3 * v + 2]]);
+      if (v >= ny * (nx + 1) && v <= ny * (nx + 1) + nx) tooth = Math.max(tooth, Math.abs(h[3 * v + 1]! - far));
+    }
+    expect(near).toBeGreaterThan(10);
+    expect(tooth).toBeCloseTo(0.12, 5);
+    // Further along the seam is as without the place: on this short slab from a little over 2 mm past what was held, and what lies between is made even less.
+    const side = (q: ArrayLike<number>, i: number): number => q[3 * (ny * (nx + 1) + i) + 1]!;
+    for (let i = 37; i <= nx; i++) expect(Math.abs(side(h, i) - side(plain, i))).toBeLessThan(0.005);
+    expect(Array.from({ length: nx + 1 }, (_, i) => i).some((i) => Math.abs(side(plain, i) - side(p, i)) > 0.1)).toBe(true);
+    expect(sealed(held)).toBe(true);
+    // No place, or one that is nowhere near the part: the same as without, to the last bit.
+    expect(trueSeams([{ mesh: part }], sheet, sizes, { at: [], reachMm })[0]!.mesh.positions).toEqual(plain);
+    expect(trueSeams([{ mesh: part }], sheet, sizes, { at: [[50, 50, 50]], reachMm })[0]!.mesh.positions).toEqual(plain);
+  });
   it('presses the teeth a cutter left into the line, and the part stays closed and as large', () => {
     const part = slab(0.12), { mesh, movedMm, points } = trueSeam(part, sheet, sizes);
     expect(teeth(part.positions)).toBeCloseTo(0.12, 5);

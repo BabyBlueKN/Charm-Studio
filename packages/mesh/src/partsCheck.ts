@@ -694,6 +694,19 @@ export function takenOff(given: readonly CheckedPart[], one: number, sizes: Part
 }
 
 /**
+ * Where part `one` catches on the others when it goes off along `way`: the places on it that run into another part, and those on another
+ * part that it runs over, however few. For who changed a part that came off along that way and wants to know where it no longer does.
+ */
+export function caughtAt(given: readonly CheckedPart[], one: number, way: Vec3, sizes: PartsCheckSizes): Vec3[] {
+  const stage: PartsCheckStage = { what: 'stuck', done: 0, of: 1 }, parts = given.map(({ mesh }) => { const g = prepare(mesh, sizes.stepMm, stage); for (let r = g.next(); ; r = g.next()) if (r.done) return r.value; });
+  const along = unit(way), out: Vec3[] = [];
+  if (!along) return out;
+  const A = new Assembly(parts, given.map((q) => q.ways), [], sizes), rest = parts.map((_, i) => i).filter((i) => i !== one), far = A.far(one, rest, along);
+  for (const b of rest) for (const [m, n, w] of [[parts[one]!, parts[b]!, along], [parts[b]!, parts[one]!, back(along)]] as const) for (const [i] of runsInto(m, n, w, far, sizes.snagMm, Infinity).points) out.push(pointAt(m.few, i));
+  return out;
+}
+
+/**
  * Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
  * worst first: parts that do not go together, then those that run into each other, then thin places, the largest first.
  */
