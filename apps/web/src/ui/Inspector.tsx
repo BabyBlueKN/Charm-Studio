@@ -265,7 +265,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <PlacementSections n={n} result={result} locked={locked} fold={part} one={one} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
-      {n.kind === 'mesh' && n.paint ? <Section {...group} kind="colour" title="Colours in this file" defaultOpen={false} hint={<span className="colour-now">{n.paint.colours.slice(0, 6).map((c, i) => <i key={i} style={{ background: c.hex }} aria-hidden />)}</span>}>
+      {n.kind === 'mesh' && n.paint ? <Section {...group} kind="colour" title="Colors in this file" id="Colours in this file" defaultOpen={false} hint={<span className="colour-now">{n.paint.colours.slice(0, 6).map((c, i) => <i key={i} style={{ background: c.hex }} aria-hidden />)}</span>}>
         <MeshColours key={n.id} node={n} disabled={locked} />
       </Section> : <>
         <ColorRow ids={[n.id]} disabled={locked} fold={part} one={one} />
@@ -279,7 +279,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
 function ColorRow({ ids, disabled, fold = false, one }: { one?: string | undefined; ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
-    <Section {...(one && { one })} kind="colour" title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold && !one} hint={one && <span className="colour-now"><Dot ids={ids} /></span>}>
+    <Section {...(one && { one })} kind="colour" title="Color" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold && !one} hint={one && <span className="colour-now"><Dot ids={ids} /></span>}>
       <ColourRow ids={ids} disabled={disabled} />
     </Section>
   );

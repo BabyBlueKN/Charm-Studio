@@ -1,4 +1,7 @@
 import 'fake-indexeddb/auto';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FilamentsPage } from './FilamentsPage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { usePrinting } from '../printing/printing';
@@ -194,4 +197,29 @@ it('shares planned grams across purchases in deduction order', async () => {
   const purchases = [160, 150].map((left, i) => ({ ...r, key: String(i), item: { ...r.item, left } }));
   const byRow = plannedByRow(purchases, new Map(purchases.map((p) => [p.key, refs.get(r.key)!])), plannedFor(useWaiting.getState().jobs, bambuCatalog));
   expect(purchases.map((p) => byRow.get(p.key) ?? 0)).toEqual([0, 80]);
+});
+
+it('shows only the weight the rolls can hold in the list total', async () => {
+  const row = useStock.getState().rows.find((r) => r.item.colour === one.name)!;
+  await setRow(row.key, { ...row.item, left: 1900 }, row.item);
+  const initial = useStock.getInitialState(), saved = { ...initial };
+  // Server rendering reads the initial snapshot.
+  try {
+    Object.assign(initial, useStock.getState(), { ready: true });
+    const html = renderToStaticMarkup(createElement(FilamentsPage));
+    expect(html.match(/data-testid="stock-sum".*?<\/span>/)?.[0]).toContain('2 kg left');
+  } finally {
+    Object.assign(initial, saved);
+  }
+});
+
+it('takes a print from the roll capacity and can undo it without losing the entry', async () => {
+  const row = useStock.getState().rows.find((r) => r.item.colour === one.name)!;
+  await setRow(row.key, { ...row.item, grams: 250, left: 900 }, row.item);
+  await save('plate', [use(one, 200)]);
+  const result = (await printed('plate'))!;
+  expect(result).toMatchObject({ grams: 200, left: [{ grams: 50 }] });
+  expect(left(one)).toEqual([1, 50]);
+  await result.undo();
+  expect(left(one)).toEqual([1, 900]);
 });

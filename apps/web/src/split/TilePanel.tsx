@@ -63,7 +63,7 @@ export function PaintWait() {
   }, [on, painting, may, rests]);
   if (may || !rests) return <p className="hint">One moment…</p>;
   if (!coloured) return <>
-    <p className="hint" data-testid="paint-why"><Tap>This file has no colours of its own to paint over. Give each part its filament in Edit: click the part, then choose under Colour.</Tap></p>
+    <p className="hint" data-testid="paint-why"><Tap>This file has no colors of its own to paint over. Give each part its filament in Edit: click the part, then choose under Color.</Tap></p>
     <button type="button" className="btn btn-main" data-testid="paint-edit" onClick={() => goToTab('editor')}>{cuts ? 'Go to Edit with the parts' : 'Go to Edit'}</button>
   </>;
   return <>

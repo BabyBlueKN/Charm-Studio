@@ -281,7 +281,7 @@ function bar(wide = 4, reach = 0) {
   return { mesh, chosen, stays };
 }
 
-it('leaves no strip of the thing standing where the colour of the body runs up its wall', () => {
+it('leaves no strip of the thing standing where the color of the body runs up its wall', () => {
   const { mesh, chosen, stays } = bar(4, 0.8);
   const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm: 0.4 }, { triangles: stays });
   expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
@@ -359,7 +359,7 @@ it.each([[0.1, 3.02], [0.25, 3.1]])('looks at the far part of a large triangle t
   expect(place(true)).toBe('held');
 });
 
-it('turns no edge between two colours and keeps each colour line where it was', () => {
+it('turns no edge between two colors and keeps each color line where it was', () => {
   const { mesh, chosen, stays } = bar(), p = mesh.positions, x = mesh.indices;
   // Stripes across the bar.
   const stripe = chosen.map((_, t) => Math.floor(((p[3 * x[3 * t]!]! + p[3 * x[3 * t + 1]!]! + p[3 * x[3 * t + 2]!]!) / 3 + 20) / 0.7) % 3), colours = Uint8Array.from({ length: 3 * chosen.length }, (_, i) => 200 * Number(i % 3 === stripe[Math.floor(i / 3)]));
@@ -372,7 +372,7 @@ it('turns no edge between two colours and keeps each colour line where it was', 
   }
 });
 
-it('takes the colour of skin that changes sides from its own contact, not from one that lies nearer', () => {
+it('takes the color of skin that changes sides from its own contact, not from one that lies nearer', () => {
   // Two bars close together, each with the body's colour up its wall on the inside.
   const box = engine.Manifold.cube, one = box([18, 4, 4], true);
   const { mesh, chosen } = fixture(box([24, 16, 5], true).translate([0, 0, -2.5]).add(one.translate([0, -2.35, 2])).add(one.translate([0, 2.35, 2])).refineToLength(0.35)), p = mesh.positions, x = mesh.indices;
@@ -391,7 +391,7 @@ it('takes the colour of skin that changes sides from its own contact, not from o
   expect(changed).toBeGreaterThan(50);
 });
 
-it.each([[4, 4, 0.5], [6, 1.5, Infinity], [2, 1.5, 0.4]])('leaves no triangle folded onto its neighbour and no hollow under a bar %s mm wide and %s mm high', (wide, high, fine) => {
+it.each([[4, 4, 0.5], [6, 1.5, Infinity], [2, 1.5, 0.4]])('leaves no triangle folded onto its neighbor and no hollow under a bar %s mm wide and %s mm high', (wide, high, fine) => {
   const box = engine.Manifold.cube, solid = box([24, 14, 5], true).translate([0, 0, -2.5]).add(box([18, wide, high], true).translate([0, 0, high / 2]));
   const { mesh, chosen, stays } = pinned(fine < 9 ? solid.refineToLength(fine) : solid, x => x < -8.95), { mesh: out } = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
   const { positions: p, indices: x } = out, way = (t: number) => {

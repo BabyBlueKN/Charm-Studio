@@ -16,7 +16,7 @@ it('gives every triangle one filament, and doubles points only where two meet', 
   }));
 });
 it('leaves a shape alone that the filaments are not of', () => expect(flatShape(square, Uint8Array.from([1]))).toBeNull());
-it('takes the plain colour of each filament, and tells silk and see-through apart', () => {
+it('takes the plain color of each filament, and tells silk and see-through apart', () => {
   const { colours, look } = flatColours(Uint8Array.from([1, 2, 2]), [{ hex: '#ff8000', finish: 'matte' }, { hex: '#0000ff', finish: 'clear' }]);
   expect([...colours]).toEqual([255, 128, 0, 0, 0, 255, 0, 0, 255]);
   expect(look[0]).toBeGreaterThan(look[2]!);

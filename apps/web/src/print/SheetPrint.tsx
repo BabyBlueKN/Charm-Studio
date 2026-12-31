@@ -93,7 +93,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room' && c.why !== 'left'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
   /** What the plates are for: the printers that have something to do, and the nozzle where it is not the chosen one. */
   const of = ready ? seen!.runs : [], printersOf = [...new Set(of.map((r) => r.printerId))], on = printersOf.length ? `${printersOf.map((id) => printerById(catalog!, id)?.name ?? id).join(' and ')}${of.length === 1 && of[0]!.nozzleMm && of[0]!.nozzleMm !== p.job?.nozzleMm ? `, ${of[0]!.nozzleMm} mm nozzle` : ''}` : name ?? null;
-  const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each colour.' : !ready ? 'Laying out the plates…' : work ? 'Finish painting the support first.' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
+  const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each color.' : !ready ? 'Laying out the plates…' : work ? 'Finish painting the support first.' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
   const make = async (): Promise<Made | null> => {
     const { job, of } = p;
     if (!job) return null;
@@ -149,7 +149,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
           </ArrangeWays>
         ) : cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
         <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
-        <Group title="Colours" testId="print-colours">
+        <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">{p.plan.map((ink) => {
             const best = spoolFor(ink);
             return <ColourRow key={ink.hex} open={colour === ink.hex} disabled={saving} onOpen={() => setColour(colour === ink.hex ? null : ink.hex)} onPick={(s) => { giveSpool(ink.hex, s); setColour(null); }} line={{ key: ink.hex, where: whose(ink.hex), hex: ink.hex, now: best ? { name: best.spool.product, colour: best.spool.colour, hex: best.spool.hex, productId: catalog && filamentById(catalog, best.spool.productId) ? best.spool.productId : null } : null, have: !owned.length || !best ? null : ink.has, near: !ink.has && ink.own ? { spool: ink.own.spool, words: nearness(ink.own.distance) } : null }} />;

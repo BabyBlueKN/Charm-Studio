@@ -75,7 +75,7 @@ describe('a taper can be pulled out', () => {
     expect(why(1)).toBe('caught');
     expect(why(12)).toBeNull();
   });
-  it('is made less high where it would come to a point, and says so; where it would be hardly a millimetre high there is none, with the reason', () => {
+  it('is made less high where it would come to a point, and says so; where it would be hardly a millimeter high there is none, with the reason', () => {
     const { joint } = make(ring(), { taperDeg: 30, heightMm: 10 });
     expect(joint.taper!.shape.heightMm).toBeLessThan(6);
     expect(joint.taper!.shape.taperDeg).toBe(30);

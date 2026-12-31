@@ -57,6 +57,6 @@ export function readGiven(text: string, cat: BambuCatalog): Reading | { problem:
   const all = plainCatalogue(cat), { found, unknown, saved } = readList(text, all), byId = new Map(all.map((f) => [f.id, f]));
   const rows: Given[] = found.map((o, id) => { const f = byId.get(o.productId)!; return { id, item: { ...rowOf(f, f.colours.find((c) => c.name === o.colour)!), rolls: o.rolls }, unsure: [], on: true }; });
   // Kept to be put right: what the catalogue does not know can be on the list too. Not added by itself, as an order has many other lines.
-  for (const said of unknown) rows.push({ id: rows.length, item: { ...NEW_FILAMENT, more: {}, product: plainText(said.replace(/\s*[x×]\s?\d{1,2}\s*$|^\s*\d{1,2}\s?[x×]\s+/iu, '')), material: materialIn(said, cat) ?? '', rolls: rollsIn(norm(said)) ?? 1 }, said, unsure: ['Not in the catalogue. Write its brand, name and colour if you want to add it.'], on: false });
+  for (const said of unknown) rows.push({ id: rows.length, item: { ...NEW_FILAMENT, more: {}, product: plainText(said.replace(/\s*[x×]\s?\d{1,2}\s*$|^\s*\d{1,2}\s?[x×]\s+/iu, '')), material: materialIn(said, cat) ?? '', rolls: rollsIn(norm(said)) ?? 1 }, said, unsure: ['Not in the catalog. Write its brand, name and color if you want to add it.'], on: false });
   return { rows, bad: [], stock: !!saved };
 }

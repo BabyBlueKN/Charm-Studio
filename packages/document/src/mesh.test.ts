@@ -39,7 +39,7 @@ test('schema 21 preserves unpainted schema 20 meshes and validates paint referen
   expect(() => parseProject(serializeProject(p))).toThrow(/paint/);
 });
 
-test('a colour whose filament is only the nearest one says so, until one is chosen by hand', () => {
+test('a color whose filament is only the nearest one says so, until one is chosen by hand', () => {
   const s = new DocumentStore(createProject()), spool: Omit<FilamentSlot, 'id'> = { custom: null, productId: 'GFA01', name: 'Bambu PLA Matte', vendor: 'Bambu Lab', type: 'PLA', colourName: 'Sky Blue', colourCode: null, hex: '#56b7e6', extruder: 1 };
   const mesh = { ...makePrimitiveNode('box', 'Figure', '#50a0e0'), kind: 'mesh' as const, paint: { of: '01', colours: [{ hex: '#50a0e0', filamentId: null, near: '#56b7e6' }, { hex: '#000000', filamentId: null, near: '#111111' }] },
     positions: packed(Float32Array.of(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9)), indices: packed(Uint32Array.of(0, 2, 1, 0, 1, 3)) };
@@ -56,7 +56,7 @@ test('a colour whose filament is only the nearest one says so, until one is chos
   expect(() => parseProject(serializeProject(bad as never))).toThrow(/paint/);
 });
 
-test('an opened mesh gets another size: each one step back, exact, its triangles and colours as they were', () => {
+test('an opened mesh gets another size: each one step back, exact, its triangles and colors as they were', () => {
   const s = new DocumentStore(createProject());
   const mesh = { ...makePrimitiveNode('box', 'Figure', '#abcdef'), kind: 'mesh' as const, paint: { of: '01', colours: [{ hex: '#abc123', filamentId: null }, { hex: '#000000', filamentId: null }] },
     positions: packed(Float32Array.of(-781.1665, 0, 0, 781.1665, 0, 0, 0, 1642.377, 0, 0, 0, 1905.796)), indices: packed(Uint32Array.of(0, 2, 1, 0, 1, 3)) };

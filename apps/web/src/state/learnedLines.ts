@@ -8,7 +8,7 @@ const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n ==
 const words = (code: Value): string => String(code).replace(/-/g, ' ');
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (l: readonly string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
-const COLOURS: Record<string, string> = { one: 'one colour', two: 'two colours', more: 'three or more colours' };
+const COLOURS: Record<string, string> = { one: 'one color', two: 'two colors', more: 'three or more colors' };
 const FROM = { print: 'A real print', slice: 'A sliced file', 'hand-made': 'Cut by hand', app: 'In the app' } as const;
 export const fromWords = (d: Pick<Decision, 'from'>): string => FROM[d.from ?? 'app'];
 const ROUGH: Record<string, string> = { 'over-support': 'where it lay on support', 'on-top': 'on top', 'on-the-sides': 'on the sides', underneath: 'underneath' };
@@ -18,7 +18,7 @@ function estimates(all: readonly Decision[], about: 'print-minutes' | 'print-gra
   if (!mine.length) return [];
   // The newest way of working it out; what is known of an older one says nothing about it.
   const estimate = Math.max(...mine.map((d) => Number(d.situation.estimate ?? 0))), now = mine.filter((d) => Number(d.situation.estimate ?? 0) === estimate), groups = new Map(now.map((d) => [`${d.situation.printer}|${d.situation.colours}`, d.situation]));
-  const said = [...groups.values()].flatMap((s) => { const f = learnFactor(now, about, s); return f.learned && Math.abs(f.factor - 1) >= 0.02 ? [{ text: `${Math.round(100 * Math.abs(f.factor - 1))} % ${f.factor > 1 ? more : less} with ${COLOURS[String(s.colours)] ?? 'those colours'}`, printer: String(s.printer ?? '') }] : []; });
+  const said = [...groups.values()].flatMap((s) => { const f = learnFactor(now, about, s); return f.learned && Math.abs(f.factor - 1) >= 0.02 ? [{ text: `${Math.round(100 * Math.abs(f.factor - 1))} % ${f.factor > 1 ? more : less} with ${COLOURS[String(s.colours)] ?? 'those colors'}`, printer: String(s.printer ?? '') }] : []; });
   const printers = [...new Set(said.map((s) => s.printer))], text = said.length ? printers.map((p) => `${p ? `${p.toUpperCase().replace(/-/g, ' ')}: ` : ''}${list(said.filter((s) => s.printer === p).map((s) => s.text))} than the app works out.`).join(' ') : byCase(now).length < 3 ? 'Not enough to go by yet.' : 'What the app works out is as near as what was learned, so it stays.';
   return [{ about, title, text: `${text} From ${count(byCase(now).length, 'model')}.`, from: now.length }];
 }
@@ -64,11 +64,11 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
     const h = habits(parts), good = h.filter((x) => x.learned), says = good.slice(0, 3).map((x) => `${cap(words(x.a))} and ${words(x.b)} ${x.choice === 'apart' ? 'are cut apart' : 'stay in one piece'} (${x.agree} of ${x.figures})`);
     out.push({ about: PARTS, title: 'Where figures are cut', from: parts.length, text: `${says.length ? `${says.join('. ')}.` : 'Not enough to go by yet.'} From ${count(byCase(parts).length, 'figure')}.` });
   }
-  if (colours.length) out.push({ about: COLOUR, title: 'Filaments for colours', from: colours.length, text: `${cap(count(colours.length, 'choice'))} on ${count(byCase(colours).length, 'model')}.` });
+  if (colours.length) out.push({ about: COLOUR, title: 'Filaments for colors', from: colours.length, text: `${cap(count(colours.length, 'choice'))} on ${count(byCase(colours).length, 'model')}.` });
   return out;
 }
 
-const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [SUPPORT]: 'Support', [STOOD]: 'While printing', [MEASURED]: 'Measures of a part', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', [RULE_CAME]: 'Limits of the check', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
+const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [SUPPORT]: 'Support', [STOOD]: 'While printing', [MEASURED]: 'Measures of a part', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', [RULE_CAME]: 'Limits of the check', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Color' };
 const num = (v: Value): string => (typeof v === 'number' ? String(Number(v.toFixed(v < 10 ? 1 : 0))) : words(v));
 /** One entry, short enough for one line. `size` writes a length in the unit of the app. */
 export function entryWords(d: Decision, size: (mm: number) => string): string {
@@ -85,7 +85,7 @@ export function entryWords(d: Decision, size: (mm: number) => string): string {
       case EASY: case SMOOTH: return `sample ${num(s.sample ?? 0)}, ${num(k)} of 5`;
       case RULE_CAME: return `sample ${num(s.sample ?? 0)}, ${words(k)}`;
       case PARTS: return `${words(s.a ?? '')} and ${words(s.b ?? '')} ${k === 'apart' ? 'apart' : 'in one piece'}`;
-      case COLOUR: return 'a filament chosen for a colour';
+      case COLOUR: return 'a filament chosen for a color';
       default: return words(k);
     }
   };

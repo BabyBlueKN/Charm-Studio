@@ -67,7 +67,7 @@ const left: Column<Filament, number | null> = {
 };
 const hex: Column<Filament, string[]> = {
   id: 'hex', name: 'Hex', also: ['colour hex', 'color hex', 'hex code', 'hex colour', 'hex color', 'rgb'],
-  read: (c): Read<string[]> => { const all = hexesOf(c); return all ? { value: all } : { why: 'Write a colour such as #1F79E5, or leave it empty.' }; },
+  read: (c): Read<string[]> => { const all = hexesOf(c); return all ? { value: all } : { why: 'Write a color such as #1F79E5, or leave it empty.' }; },
   write: (v) => v.join(' '), fits: (v) => Array.isArray(v) && v.length <= HEX_MAX && v.every((h) => typeof h === 'string' && /^#[0-9A-F]{6}$/.test(h)),
 };
 
@@ -78,7 +78,7 @@ export const FILAMENTS: Kind<Filament> = {
     text('brand', 'Brand', ['maker', 'manufacturer', 'vendor', 'make']),
     text('product', 'Product', ['name', 'filament', 'product name', 'item', 'title']),
     text('material', 'Material', ['type', 'filament type', 'plastic']),
-    text('colour', 'Colour', ['color', 'colour name', 'color name']),
+    text('colour', 'Color', ['colour', 'colour name', 'color name']),
     hex,
     text('code', 'Code', ['colour code', 'color code', 'sku', 'article', 'article number', 'item number']),
     rolls, grams, left,

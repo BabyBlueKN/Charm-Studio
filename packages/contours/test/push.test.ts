@@ -14,7 +14,7 @@ describe('pushing the picture (W-09)', () => {
     expect(pushPoint([0, 0], push([0, 0], [30, 0], 5))[0]).toBeGreaterThan(28);
   });
 
-  it('never folds: neighbours stay in order on any line through the push', () => {
+  it('never folds: neighbors stay in order on any line through the push', () => {
     for (const far of [1, 4, 12, 40]) for (const y of [0, 1, 3]) {
       const p = push([0, 0], [far, 0], 4);
       let last = -Infinity;

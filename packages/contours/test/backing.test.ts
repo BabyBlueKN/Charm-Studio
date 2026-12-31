@@ -59,7 +59,7 @@ describe('backing shapes', () => {
     }
   });
 
-  it('fits are centred on the design, wherever it is', () => {
+  it('fits are centered on the design, wherever it is', () => {
     const off = [rect(100, 50, 140, 60)];
     const f = fitBacking(off, spec({ shape: 'ellipse' }));
     const b = bounds(f.backing)!;

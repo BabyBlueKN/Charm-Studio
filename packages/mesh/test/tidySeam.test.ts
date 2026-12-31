@@ -21,7 +21,7 @@ describe('the corner of a large seat', () => {
     expect(cornersOf(square, D.seatCorner)).toEqual([0, 40, 80, 120]);
     expect(cornersOf(Array.from({ length: 200 }, (_, i): Vec3 => [8 * Math.cos((i * Math.PI) / 100), 8 * Math.sin((i * Math.PI) / 100), 0]), D.seatCorner)).toEqual([]);
   });
-  it('is where the seam goes through: nothing of either colour is cut off there', () => {
+  it('is where the seam goes through: nothing of either color is cut off there', () => {
     // A round patch that ends at a plane, as a belly does where the strip under the tail goes on: two corners.
     const mesh = connect(sphere(20, 72)), even = evenSeam(mesh, pick(mesh, (c) => turnOf(c) < 0.8 && c[2] > 9), D.evenSeam)!, line = outlineOf(even.mesh, even.on)!, corners = cornersOf(line, D.seatCorner).map((i) => line[i]!);
     expect(corners).toHaveLength(2);
@@ -49,14 +49,14 @@ describe('blur beside a seam', () => {
     const shown = (source: Int32Array, is: Vec3): number => source.reduce((s, v, t) => (v >= 0 && colours[v] === is ? s + triangleArea(piece.positions, piece.indices, t) : s), 0);
     return { list, rgb, piece, shown };
   };
-  it('goes, and takes the colour of its own side', () => {
+  it('goes, and takes the color of its own side', () => {
     const { list, rgb, piece, shown } = look((c) => (turnOf(c) >= 0.7 ? RED : turnOf(c) > 0.655 ? SOFT : CREAM)), was = shown(piece.source, SOFT);
     expect(was).toBeGreaterThan(20);
     // As it was before, all of it stays.
     expect(shown(ownColours(list, rgb, null, D.seamColour).sources[0]!, SOFT)).toBeGreaterThan(0.95 * was);
     expect(shown(ownColours(list, rgb, null, SIZES).sources[0]!, SOFT)).toBeLessThan(0.02 * was);
   });
-  it('is not the black rim of an eye, nor anything on a side that has several colours', () => {
+  it('is not the black rim of an eye, nor anything on a side that has several colors', () => {
     const rim = look((c) => (turnOf(c) >= 0.7 ? RED : turnOf(c) > 0.655 ? BLACK : CREAM));
     expect(rim.shown(ownColours(rim.list, rim.rgb, null, SIZES).sources[0]!, BLACK)).toBeGreaterThan(0.99 * rim.shown(rim.piece.source, BLACK));
     const eye = look((c) => (turnOf(c) >= 0.7 ? RED : turnOf(c) > 0.655 ? SOFT : c[2] > 10 ? CREAM : BLACK));
@@ -64,7 +64,7 @@ describe('blur beside a seam', () => {
   });
 });
 
-it('gives a part of one colour that colour: its blurred edge from the nearest skin, the strip all in one tint, its cut faces not', () => {
+it('gives a part of one color that color: its blurred edge from the nearest skin, the strip all in one tint, its cut faces not', () => {
   const m = connect(sphere(10, 24)), mesh: Local = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => (middle(m, t)[2] < -7 ? -1 : t)) }, up = (t: number): boolean => middle(m, t)[2] > 0;
   // Of the skin that was chosen a little has the other colour, blur at its edge: it lends nothing, and goes as well.
   const chosen = (t: number): boolean => middle(m, t)[2] > -1.5, colour = (s: number): Vec3 => (up(s) ? [230, 230, 230] : [200, 90, 40]), made = oneColour(mesh, chosen, colour, D.seamColour.leastDiffers);

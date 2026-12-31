@@ -238,7 +238,7 @@ describe('a smooth seam', () => {
     expect(nearLarge(smooth)).toBe(0);
   });
 
-  it('splits three colours along smooth seams', () => {
+  it('splits three colors along smooth seams', () => {
     const m = connect(sphere(R, 36)), second = unit([-1, 0.5, 0.4]), masks = [patch(m, 0.5), patch(m, 0.3, second)];
     const parts = cutColours(engine, m, masks.map((on) => packChoice(m, on)), undefined, undefined, true);
     expect(parts).toHaveLength(3);
@@ -246,7 +246,7 @@ describe('a smooth seam', () => {
     expect(roughness(parts[1]!.mesh, 0.5).lengthMm).toBeLessThan(1.04 * 2 * Math.PI * R * Math.sin(0.5));
     // Each part shows its own colour and no other: the rest first, then the colours as they were asked for.
     parts.forEach(({ mesh }, i) => painted(mesh).source.forEach((s, t) => {
-      if (s >= 0 && masks.findIndex((on) => on[s]) + 1 !== i) throw new Error(`part ${i} shows triangle ${t} in the colour of part ${masks.findIndex((on) => on[s]) + 1}`);
+      if (s >= 0 && masks.findIndex((on) => on[s]) + 1 !== i) throw new Error(`part ${i} shows triangle ${t} in the color of part ${masks.findIndex((on) => on[s]) + 1}`);
     }));
   });
 
@@ -308,7 +308,7 @@ describe('a smooth seam', () => {
     expectSound(m, smooth);
   });
 
-  it('takes no longer on 400,000 triangles in three colours', () => {
+  it('takes no longer on 400,000 triangles in three colors', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
     // Alternate the two paths and compare their best CPU times. Waiting for a busy core costs no thread time.
     const timed = (smooth: boolean): [number, ObjectPart[]] => {
@@ -359,7 +359,7 @@ describe('filling and connecting after a cut', () => {
 
   // CX-35e review 2, finding 3: what the rest gains under the strip reaches the skin along the seam, and came with the colour the
   // model had there: that of the strip, which the smooth seam had just taken off the rest.
-  it('shows no skin of the other colour after filling and connecting along a smooth seam, and the same when made again', () => {
+  it('shows no skin of the other color after filling and connecting along a smooth seam, and the same when made again', () => {
     const m = strip(5, 30, 1.2, 1.5), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
     const cut = cutObject(engine, m, on, undefined, null, true).parts;
     expect(slivers(cut, on)).toBe(0);

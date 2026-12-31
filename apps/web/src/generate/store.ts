@@ -8,13 +8,13 @@ import { openedPage, openPage } from '../state/pages';
 import { bringAndOpen, splitMade } from './bring';
 import { asBytes, askHelper, asText } from './helper';
 import { dollars, lasted, secondsLeft } from './money';
-import { AFTER, isRun, left, MODEL, newRun, reopened, Runner, type Changed, type Kit } from './run';
+import { AFTER, isRun, left, MODEL, mustStay, newRun, reopened, Runner, type Changed, type Kit } from './run';
 import { answered, askOn, isOld, type Found } from './ownComputer';
 import { serviceOf } from './services';
 import { Fault, Stopped, Unanswered, type Ask, type Run, type StepId, type Work } from './types';
 import { SIDES, type Figure, type Side } from './wishes';
 
-export const runLibrary = new RunLibrary(generateDefaults.keptRuns);
+export const runLibrary = new RunLibrary(generateDefaults.keptRuns, undefined, mustStay);
 /** `runs`: the last first. `shown`: the one on the page; null: a new one is being put together. `loaded`: the store was read. */
 /** `elsewhere`: a run that goes on in another window of the app, which alone may work on it. */
 export const useRuns = create<{ runs: Run[]; shown: string | null; loaded: boolean; elsewhere: boolean }>(() => ({ runs: [], shown: null, loaded: false, elsewhere: false }));

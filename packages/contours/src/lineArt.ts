@@ -128,5 +128,5 @@ export const nearJoinMm = (o: { minGapMm: number }) => 4 * o.minGapMm;
 export function spotWords(p: { x: number; y: number }): string {
   const v = p.y < 0.34 ? 'upper' : p.y > 0.66 ? 'lower' : '';
   const h = p.x < 0.34 ? 'left' : p.x > 0.66 ? 'right' : '';
-  return v && h ? `${v} ${h}` : v ? `${v} middle` : h ? `middle ${h}` : 'centre';
+  return v && h ? `${v} ${h}` : v ? `${v} middle` : h ? `middle ${h}` : 'center';
 }

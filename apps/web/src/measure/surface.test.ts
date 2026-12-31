@@ -58,7 +58,7 @@ test('slanted edges are not walls: a handle with sloped sides, and a stamp with 
   expect(new Surface(shape(new BoxGeometry(12, 11, 0.8).rotateX(0.58))).scan(0.8).thin.length).toBe(0);
 });
 test('sphere shell', () => check(new Surface(shape(new SphereGeometry(10, 128, 64), new SphereGeometry(9.28, 128, 64))), 0.72));
-test('tube and bore centre', () => {
+test('tube and bore center', () => {
   const profile = [[8, -10], [8, 10], [6.75, 10], [6.75, -10], [8, -10]].map(([x, y]) => new Vector2(x, y));
   const s = new Surface(shape(new LatheGeometry(profile, 96)));
   check(s, 1.25);

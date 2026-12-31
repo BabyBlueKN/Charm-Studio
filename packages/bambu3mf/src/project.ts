@@ -151,7 +151,7 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
     const product = cat.filaments.find((f) => f.id === slot.productId);
     const own = product && presetFor(product, machinePreset);
     if (!own) {
-      issues.push({ severity: 'error', message: product ? `${label}: there are no settings for ${machinePreset}.` : `${label} is not in the filament catalogue.` });
+      issues.push({ severity: 'error', message: product ? `${label}: there are no settings for ${machinePreset}.` : `${label} is not in the filament catalog.` });
       return null;
     }
     const s = own.settings;

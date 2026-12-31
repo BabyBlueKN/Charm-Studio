@@ -110,7 +110,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
           <Tool icon={<Copy />} word="Copy" title={tip('Make a copy', 'duplicate')} why={any} testId="rb-copy" onClick={run(A.duplicateSelection)} />
           <MenuButton className="rb-btn" title={any ? `Mirror. ${any}` : 'Mirror'} menu="Mirror" disabled={!!any} testId="rb-mirror" label={<><FlipHorizontal2 /><span>Mirror</span></>} entries={() => mirrorEntries(run)} />
           <Tool icon={ROW} word="In a row" title="Repeat the object in a straight line" why={single} testId="rb-row" onClick={run(() => A.addFeature('linearPattern'))} />
-          <Tool icon={<CircleDashed />} word="In a ring" title="Repeat the object around a centre" why={single} testId="rb-ring" onClick={run(() => A.addFeature('circularPattern'))} />
+          <Tool icon={<CircleDashed />} word="In a ring" title="Repeat the object around a center" why={single} testId="rb-ring" onClick={run(() => A.addFeature('circularPattern'))} />
         </>
       );
     case 'edges':

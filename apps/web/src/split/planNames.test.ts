@@ -21,7 +21,7 @@ async function rows(look: 'plain' | 'limbs', red?: (x: number, up: number) => bo
 }
 
 // Lead review of the names, 2026-12-29: a boot that covers more than half of a leg is the main colour of that leg, and was no longer offered.
-it.each([['boots', (_: number, up: number) => up < -44, 'foot'], ['high boots', (_: number, up: number) => up < -36, 'foot'], ['shoes', (_: number, up: number) => up < -50, 'foot'], ['gloves', (x: number) => Math.abs(x) > 40, 'hand']] as const)('%s in another colour than the limb are offered, each in one piece, and both or neither are in the plan', async (_, red, name) => {
+it.each([['boots', (_: number, up: number) => up < -44, 'foot'], ['high boots', (_: number, up: number) => up < -36, 'foot'], ['shoes', (_: number, up: number) => up < -50, 'foot'], ['gloves', (x: number) => Math.abs(x) > 40, 'hand']] as const)('%s in another color than the limb are offered, each in one piece, and both or neither are in the plan', async (_, red, name) => {
   const items = await rows('limbs', red), two = items.filter((i) => i.name === `Left ${name}` || i.name === `Right ${name}`);
   expect(two.map((i) => i.name).sort()).toEqual([`Left ${name}`, `Right ${name}`]);
   expect(two[0]!.chosen).toBe(two[1]!.chosen);
@@ -40,7 +40,7 @@ it('with few parts allowed the eyes and all that is left out stay in the list wi
 }, 300_000);
 
 // The second band also goes under the body, where the two meet.
-it.each([[-46, -38], [-42, -34]])('a band of colour in the middle of each leg is offered by its leg and colour, and not in the plan by itself (%i to %i)', async (low, high) => {
+it.each([[-46, -38], [-42, -34]])('a band of color in the middle of each leg is offered by its leg and color, and not in the plan by itself (%i to %i)', async (low, high) => {
   const items = await rows('limbs', (_, up) => up > low && up < high), socks = items.filter((i) => /leg, red/.test(i.name));
   expect(socks.map((i) => [i.name, i.chosen]).sort()).toEqual([['Left leg, red', false], ['Right leg, red', false]]);
   expect(items.filter((i) => / leg$/.test(i.name) && i.chosen)).toHaveLength(2);

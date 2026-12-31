@@ -51,7 +51,7 @@ describe('what new parts take over', () => {
     const { p, sent } = design(['0', part('a', { features: [] })]);
     expect(takesOf(p, sent, ['0'])).not.toBeNull();
   });
-  it('each colour keeps the filament it was given; one colour in two filaments cannot', () => {
+  it('each color keeps the filament it was given; one color in two filaments cannot', () => {
     const paint = (...ids: string[]) => ({ of: '0101', colours: ids.map((filamentId, i) => ({ hex: ['#aa0000', '#00bb00'][i]!, filamentId })) });
     const { p, sent } = design(['0', part('a', { paint: paint('mine', 'yours') })]);
     expect(made(p, sent, ['0'], { paint: { of: '0011', colours: [{ hex: '#00BB00', filamentId: 'x' }, { hex: '#123456', filamentId: 'z' }] } })![0]).toMatchObject({ filamentId: 'yours', paint: { colours: [{ filamentId: 'yours' }, { filamentId: 'z' }] } });
