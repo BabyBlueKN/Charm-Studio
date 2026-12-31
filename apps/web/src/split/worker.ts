@@ -38,7 +38,7 @@ import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
-import { seamRough, wentWhole, wrongSkin, piecesIn } from '@charm-studio/mesh';
+import { liesIn, seamRough, wentWhole, wrongSkin, piecesIn } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
@@ -1411,6 +1411,8 @@ async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters
 async function wholeOf(mesh: Mesh, on: Uint8Array, cleanup: number | undefined): Promise<{ on: Uint8Array; isMargin: (source: number) => boolean; isStray: (source: number) => boolean } | null> {
   const rgb = await (triangleColours ??= coloursByTriangle()), model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
   if (!rgb || !smallOn(mesh, on)) return null;
+  // An arm between a sleeve and a glove has no lashes: with the rim of an eye it took a wedge of the bodice along.
+  if (piecesIn(cleanup ?? 0)) { const { flat, out } = liesIn(mesh, on); if (flat < splitterDefaults.markLies.flat && out > splitterDefaults.markLies.out) return null; }
   const mark = wholeMark(mesh, on, (t) => { const s = model(t); return s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]; }, { ...splitterDefaults.wholeMark, ...(looseIn(cleanup) && splitterDefaults.dividedMark) }), its = new Set<number>(), stray = new Set<number>();
   mark?.on.forEach((v, t) => { if (v && !mark.margin[t]) its.add(model(t)); });
   mark?.stray.forEach((v, t) => { if (v) stray.add(model(t)); });

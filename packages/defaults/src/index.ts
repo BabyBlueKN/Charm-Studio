@@ -869,6 +869,12 @@ export const splitterDefaults = {
    * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
+  /**
+   * From cleanup 32 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
+   * `flat` or more, or standing out by no more than `out`. On six figures and a turtle the eyes and mouths had 0.75 or more, or -0.04 or less; arms,
+   * legs, flowers, sleeves and collars had 0.50 or less and 0.03 or more. An arm taken for an eye took a wedge of 36 mm2 of the bodice along.
+   */
+  markLies: { flat: 0.62, out: 0 },
   /** From cleanup 28 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },

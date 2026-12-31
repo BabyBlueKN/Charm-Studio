@@ -5,7 +5,7 @@
  */
 import { onTestFinished, beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, evenSeam, loadEngine, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
@@ -16,7 +16,7 @@ import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck), evenSeam: vi.fn(real.evenSeam) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), evenSeam: vi.fn(real.evenSeam), wholeMark: vi.fn(real.wholeMark) };
 });
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -24,7 +24,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 
 const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLUE: Vec3 = [20, 60, 200];
-let bytes: ArrayBuffer, top: string;
+let bytes: ArrayBuffer, top: string, belt: string, dot: string;
 /** Up the post: red above, cream below, parted triangle by triangle at half height; and a blue stripe up one side. */
 const paint = (c: Vec3): Vec3 => (c[1] > 9 && Math.abs(c[0]) < 3 ? BLUE : c[2] > 30 ? RED : CREAM);
 /** How high a point is above a slanted line round the post, along which a part is chosen: no row of triangles follows it. */
@@ -43,6 +43,9 @@ beforeAll(async () => {
   }
   const mesh: TriMesh = { positions: Float32Array.from(positions), indices: Uint32Array.from({ length: x.length }, (_, i) => i) };
   top = packChoice({ ...mesh, source: Int32Array.from(on.keys()) }, on);
+  const small = (yes: (v: Vec3) => boolean): string => packChoice({ ...mesh, source: Int32Array.from(on.keys()) }, on.map((_, t) => Number(yes([0, 1, 2].map((e) => [0, 1, 2].reduce((sum, k) => sum + positions[9 * t + 3 * k + e]! / 3, 0)) as Vec3))));
+  belt = small((v) => Math.abs(v[2] - 30) < 0.9 && Math.hypot(v[0], v[1]) > 11);
+  dot = small((v) => v[1] < 0 && Math.hypot(v[0], v[2] - 30) < 3);
   bytes = new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer;
 }, 120_000);
 
@@ -126,6 +129,20 @@ it('measures an outline and a touch-up once each, without counting new paint as 
   expect(cutCheck).toHaveBeenCalledTimes(2);
   expect(changed.cutCheck?.missingMm2).toBeLessThan(0.1);
 }, 120_000);
+
+it('only what lies in the skin is taken for an eye with lashes, not what goes round a limb; in a split kept before both were', async () => {
+  const asked = async (what: string, cleanup: number): Promise<boolean> => {
+    await fresh();
+    vi.mocked(wholeMark).mockClear();
+    // Asked for right after: the cut itself says nothing here.
+    vi.mocked(evenSeam).mockImplementationOnce(() => { throw new Error('far enough'); });
+    await api.cutOut('0', what, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup }, true, undefined, cleanup).catch(() => null);
+    return vi.mocked(wholeMark).mock.calls.length > 0;
+  };
+  expect(await asked(dot, CLEANUP)).toBe(true);
+  expect(await asked(belt, CLEANUP)).toBe(false);
+  expect(await asked(belt, 31)).toBe(true);
+}, 240_000);
 
 it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {
   const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean, wrongMm2 = 0, slice = false): Promise<string[]> => {
