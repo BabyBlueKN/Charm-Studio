@@ -190,13 +190,13 @@ export function roomForDesign(): void {
 }
 
 /** Show a tab. One that is only in My designs is read first; it goes away when it is not there any more. */
-export async function showTab(key: number, beforeShow?: () => void): Promise<void> {
+export async function showTab(key: number, { beforeShow, restoreView = () => true }: { beforeShow?: (() => void) | undefined; restoreView?: () => boolean } = {}): Promise<void> {
   const mine = ++opening;
   if (key === useTabs.getState().active) return beforeShow?.();
   const p = parked.get(key);
   if (!p) return;
   if (!('designId' in p) || !p.designId) beforeShow?.();
-  if (!('designId' in p)) return resume(key, p);
+  if (!('designId' in p)) return resume(key, p, restoreView);
   if (!p.designId) {
     park();
     parked.delete(key);
@@ -222,13 +222,13 @@ export async function showTab(key: number, beforeShow?: () => void): Promise<voi
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
     bringDrawingBack();
-    await fitWhenReady();
+    await fitWhenReady(restoreView);
   } catch (e) {
     toast(withDetails('This design did not open.', e), 'error', 8000);
   }
 }
 
-function resume(key: number, p: Parked): void {
+function resume(key: number, p: Parked, restoreView: () => boolean): void {
   park();
   parked.delete(key);
   show(key);
@@ -245,7 +245,7 @@ function resume(key: number, p: Parked): void {
   useApp.setState({ side: p.side, selection: p.selection, fileName: p.fileName });
   // Choosing a part opens its properties; coming back to a chosen one does not.
   if (!rightOpen) setPrefs({ rightOpen });
-  if (p.camera) viewportRef.current?.setCameraView(p.camera);
+  if (p.camera && restoreView()) viewportRef.current?.setCameraView(p.camera);
   bringDrawingBack();
 }
 
@@ -382,7 +382,7 @@ export function movedApart(was: KeptLink, moved: KeptLink, name: string): void {
 export async function showDesign(id: string, beforeShow: () => void): Promise<boolean> {
   const key = tabOfDesign(id);
   if (key === null) return false;
-  await showTab(key, beforeShow);
+  await showTab(key, { beforeShow });
   if (useTabs.getState().active === key) addSpace(key, here());
   return true;
 }

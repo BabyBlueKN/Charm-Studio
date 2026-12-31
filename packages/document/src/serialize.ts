@@ -473,6 +473,7 @@ export function validateProject(raw: unknown): Project {
       const paint = node.paint;
       if (!paint || !Array.isArray(paint.colours) || !paint.colours.length || paint.colours.length > 16 ||
           paint.colours.some(c => !c || typeof c.hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(c.hex) ||
+            (c.near !== undefined && (typeof c.near !== 'string' || !/^#[0-9a-f]{6}$/i.test(c.near))) ||
             (c.filamentId !== null && !slots.has(c.filamentId))) ||
           typeof paint.of !== 'string' || paint.of.length !== node.indices.length / 16 ||
           new RegExp('[^' + '0123456789abcdef'.slice(0, paint.colours.length) + ']').test(paint.of)) fail('Invalid mesh paint');

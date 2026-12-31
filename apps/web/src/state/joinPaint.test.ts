@@ -18,6 +18,13 @@ test('a model of one color stays without paint; when only the color of another p
   expect(paintOf(made([[1, 0]]), [model(), box('#ffffff', 'x')], null)).toEqual({ colour: { hex: '#ffffff', filamentId: 'x' } });
   expect(paintOf(made([[1, 0]]), [model({ of: '0', colours: [{ hex: '#ff0000', filamentId: 'r' }] }), box('#0000ff', 'b')], null)).toEqual({ paint: { of: '0', colours: [{ hex: '#0000ff', filamentId: 'b' }] } });
 });
+test('a filament that is only the nearest one stays that; chosen by hand on one of two, it is a choice', () => {
+  const near = { hex: '#ff0000', filamentId: 'r', near: '#f01010' }, nodes = [model({ of: '0', colours: [near] }), box('#0000ff', 'b')];
+  expect(paintOf(made([[0, 0], [1, 0]]), nodes, null)).toEqual({ paint: { of: '01', colours: [near, { hex: '#0000ff', filamentId: 'b' }] } });
+  expect(paintOf(made([[0, 0], [1, 0]]), [nodes[0]!, box('#ff0000', 'r')], null)).toEqual({ paint: { of: '00', colours: [{ hex: '#ff0000', filamentId: 'r' }] } });
+  expect(nodes[0]).toMatchObject({ paint: { colours: [near] } });
+  expect(paintOf(made([[1, 0]]), [box('#0000ff', 'b'), nodes[0]!], null)).toEqual({ paint: { of: '0', colours: [near] } });
+});
 test('sixteen colors all stay; more are refused and never merged, nor are filaments', () => {
   const sixteen = all(15), r = paintOf(each(sixteen), sixteen, null);
   expect(r).toMatchObject({ paint: { of: '0123456789abcdef' } });

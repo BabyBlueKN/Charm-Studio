@@ -20,7 +20,7 @@ const PICTURES: Readonly<Record<Row, ReactNode>> = {
   fast: <><circle cx="17" cy="12.5" r="8" /><path d="M17 8v4.5l3 2M14.5 1.800h5" /></>,
   hand: <><rect x="8" y="3" width="18" height="18" rx="2" />{DOT(13, 8, 2.5)}<path d="M15.5 15.5h6m-2-2 2 2-2 2" /></>,
 };
-export const WAY_NAMES: Readonly<Record<Row, string>> = { plates: 'Fewest plates', colour: 'By color', small: 'Small parts together', height: 'By height', figure: 'By figure', fast: 'Fastest', hand: 'As you placed them' };
+export const WAY_NAMES: Readonly<Record<Row, string>> = { plates: 'Fewest plates', colour: 'By color', small: 'Small parts together', height: 'By height', figure: 'By file', fast: 'Fastest', hand: 'As you placed them' };
 const MEANS: Readonly<Record<ArrangeBy, string>> = {
   plates: 'Several colors share a plate, one printed after another. The usual way.',
   colour: 'One color on each plate, so no filament is changed while it prints.',
@@ -30,15 +30,16 @@ const MEANS: Readonly<Record<ArrangeBy, string>> = {
   fast: 'The one of these with the least hours.',
 };
 
-export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, onCompare, children }: {
+export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, onCompare, first, children }: {
   ways: readonly ArrangeBy[]; value: ArrangeBy; /** The way that "Fastest" took, when it is chosen. */ took: ArrangeBy | null;
   /** Missing: it is being worked out. */ costs: Readonly<Partial<Record<string, PrintCost>>>;
   /** Parts were moved by hand: what that takes; null: it is being worked out. Undefined: nothing was moved. */ hand: PrintCost | null | undefined;
-  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; /** Opens two ways beside each other. */ onCompare: () => void; children?: ReactNode;
+  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; /** Opens two ways beside each other. */ onCompare: () => void; /** Above the ways. */ first?: ReactNode; children?: ReactNode;
 }) {
   const id = useId(), rows: readonly Row[] = hand === undefined ? ways : ['hand', ...ways], on: Row = hand === undefined ? value : 'hand';
   return (
     <Group title="Arrange by" testId="arrange" help={<HelpMark name="How do these differ?" testId="arrange-help">{helpLines(...ways.map((w) => `${WAY_NAMES[w]}: ${MEANS[w]}`), 'Parts that you hold stay where they are.', 'Waste is what is flushed when the color changes, with support and brim. ≈ is an estimate made here, not by the slicer.')}</HelpMark>}>
+      {first}
       <div role="radiogroup" aria-labelledby={id} data-testid="arrange-ways" data-known={ways.every((w) => costs[w])}>
         <span id={id} hidden>Arrange by</span>
         {rows.map((w) => {

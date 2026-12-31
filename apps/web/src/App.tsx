@@ -5,6 +5,7 @@ import { docStore, kernel, storage, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
 import { hidePage, leavePage, startUp, wouldLose } from './state/startUp';
+import { noteModel, restoreModel } from './state/modelReload';
 import { startSharing } from './state/sharedDesigns';
 import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
 import { isCookieTab, useJoined } from './state/joined';
@@ -114,14 +115,22 @@ export function App() {
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const toolNames = useToolNames(), tools3d = editor || sketch;
+  const phone = usePhone(), onPhone = useOnPhone();
+  const wasPhone = useRef(phone);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       await startUp(() => cancelled);
-      if (!cancelled) welcomeReady();
+      if (!cancelled) {
+        welcomeReady();
+        if (!wasPhone.current) void restoreModel(() => cancelled || wasPhone.current);
+      }
     })();
-    const onHide = leavePage;
+    const onHide = () => {
+      if (!wasPhone.current) noteModel();
+      leavePage();
+    };
     const onHidden = () => { if (document.hidden) hidePage(); };
     const onLeave = (e: BeforeUnloadEvent) => { if (wouldLose()) e.preventDefault(); };
     const onShow = (e: PageTransitionEvent) => {
@@ -145,9 +154,7 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const phone = usePhone(), onPhone = useOnPhone();
   // The page for a phone and the tabs have a 3D view each: the new one shows the whole design, not what lies in the middle of an empty plate.
-  const wasPhone = useRef(phone);
   useEffect(() => { if (wasPhone.current && !phone) void A.fitWhenReady(); wasPhone.current = phone; }, [phone]);
   if (phone) return <Phone computer={() => chooseLayout('computer')} />;
 

@@ -19,7 +19,8 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
   const kind = plainKind(n);
   const mode = n.kind === 'stamp' ? (n.settings.mode === 'emboss' ? 'Emboss' : 'Deboss') : '';
   const type = n.kind === 'cutter' ? 'Cutter' : kind;
-  const suffix = n.name.toLowerCase().includes(type.toLowerCase()) ? '' : type;
+  // "Part" says nothing that the list beside it does not.
+  const suffix = type === 'Part' || n.name.toLowerCase().includes(type.toLowerCase()) ? '' : type;
   const help = plainPurpose(n) ?? kind;
   const nodes = useApp((s) => s.project.nodes);
   const picture = partPicture(n, nodes, 44);
@@ -32,10 +33,10 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
       {picture && <div className="part-frame">{picture}</div>}
       <div className="part-title">
         <h2 aria-description={help}>
-          <input className="name-input" aria-label="Name" title={`${n.name}\nClick to change the name`} defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
+          <textarea rows={1} className="name-input" aria-label="Name" title={`${n.name}\nClick to change the name`} defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
             onBlur={(e) => {
               try {
-                commands.rename(docStore, n.id, e.target.value);
+                commands.rename(docStore, n.id, e.target.value.replace(/\s*\n\s*/g, ' '));
               } catch (x) {
                 toast(x instanceof Error ? x.message : String(x), 'warning');
               }
@@ -44,7 +45,7 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
               // The old name stays. The key goes on to the panel, which hands the keyboard back to the list.
               if (e.key === 'Escape') return void (e.currentTarget.value = n.name);
               e.stopPropagation();
-              if (e.key === 'Enter') e.currentTarget.blur();
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
             }} />
           {suffix && <span className="part-kind">{suffix}</span>}{mode && <span>({mode})</span>}
           {locked && <span className="tag">locked</span>}
