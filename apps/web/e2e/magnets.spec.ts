@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
-import { exportAs, toSplit } from './places';
+import { reloadForLibrary, exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -139,7 +139,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.locator('.toasts')).toContainText(/The magnets are not in it.*Not for children/);
     // Found again another day.
     await page.waitForTimeout(500);
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await side(page, 'join', 'model-pegs');

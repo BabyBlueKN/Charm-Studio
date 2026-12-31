@@ -113,7 +113,8 @@ for (const theme of ['light', 'dark'] as const) {
     // Ticked, also after a reload; and no lesson starts by itself.
     await page.getByTestId('lesson-stop').click();
     await page.reload();
-    await expect(page.getByTestId('kernel-status')).toContainText('Ready', { timeout: 60_000 });
+    // The last lesson ends in Split, and a reload stays in that step, with the model open.
+    await expect(page.getByTestId('help')).toBeVisible({ timeout: 60_000 });
     await expect(card(page)).toHaveCount(0);
     await page.getByTestId('help').click();
     await page.getByTestId('learn-panel').or(page.getByTestId('shortcuts-panel')).getByTestId('learn-open').click();

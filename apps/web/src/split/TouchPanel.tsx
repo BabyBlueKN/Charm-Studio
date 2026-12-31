@@ -18,7 +18,7 @@ let back = false;
 export function TouchStart() {
   const busy = useModel((s) => !!s.busy), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (back && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); back = false; }, []);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colors</button><HelpMark what="Touch up colors">For a wrong color on the model, such as a yellow patch on brown hair. Click it, and it takes the color around it. The shape stays.</HelpMark></div>;
+  return <button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colors</button>;
 }
 
 /** A small picture that the worker drew. */

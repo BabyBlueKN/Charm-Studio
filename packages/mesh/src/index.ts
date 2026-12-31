@@ -6,7 +6,7 @@ export { engineBytes, loadEngine, type Engine } from './engine';
 export { type Bend } from './bentPlane';
 export { findPlaces, cutAtPlane, Cutter, type Plane, type CutPlace, type CutPart, type CutResult } from './cut';
 export { checkCut, GATE_LIMITS, THROUGH_ITSELF, type Gate, type GateReport } from './gates';
-export { connect, volume } from './topology';
+export { connect, placesOf, volume } from './topology';
 export { partPicture, place, type Look, type PartPicture, type Placement } from './display';
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';

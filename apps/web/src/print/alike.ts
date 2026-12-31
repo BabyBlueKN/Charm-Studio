@@ -15,15 +15,16 @@ export interface AlikeInput {
   /** Whether a filament is at home. */ have: (filament: number) => boolean;
   /** With one colour for each part: that of every part, by its place among `hexes`. Null: painted. */ mains: ReadonlyMap<string, number> | null;
   meets: Meets;
+  /** How far apart they may be, where that is not as in the list of filaments. */ most?: number;
 }
-export function alikeOffers({ hexes, share, left, to, spools, have, mains, meets }: AlikeInput): AlikeOffer[] {
-  const { close, alike } = splitterDefaults.filaments, key = (a: number, b: number): string => `${Math.min(a, b)} ${Math.max(a, b)}`;
+export function alikeOffers({ hexes, share, left, to, spools, have, mains, meets, most }: AlikeInput): AlikeOffer[] {
+  const { close, alike } = splitterDefaults.filaments, far = most ?? close, key = (a: number, b: number): string => `${Math.min(a, b)} ${Math.max(a, b)}`;
   const filamentOf = new Map<string, number>(mains ? [...mains].map(([part, i]) => [part, to[i] ?? 0]) : hexes.map((h, i) => [h, to[i] ?? 0])), used = new Set(filamentOf.values());
   const apart = new Set((mains ? meets.parts : meets.colours).map(([a, b]) => key(filamentOf.get(a) ?? 0, filamentOf.get(b) ?? 0)));
   const covers = spools.map((_, f) => to.reduce((n, t, i) => (t === f + 1 ? n + share[i]! : n), 0)), out: (AlikeOffer & { off: number })[] = [];
   for (let a = 1; a <= spools.length; a++) for (let b = a + 1; b <= spools.length; b++) {
     const one = spools[a - 1]!, other = spools[b - 1]!, off = colourDistance(one.hex, other.hex);
-    if (!used.has(a) || !used.has(b) || apart.has(key(a, b)) || one.type !== other.type || off > close) continue;
+    if (!used.has(a) || !used.has(b) || apart.has(key(a, b)) || one.type !== other.type || off > far) continue;
     // One at home stays, else the one that covers more.
     const into = have(a) !== have(b) ? (have(a) ? a : b) : covers[a - 1]! >= covers[b - 1]! ? a : b, from = into === a ? b : a;
     out.push({ from, into, off, hexes: hexes.filter((h, i) => to[i] === from && !left.includes(h)) });
