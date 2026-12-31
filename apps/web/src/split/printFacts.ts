@@ -27,6 +27,8 @@ export interface FigureFacts {
   stands?: readonly (Stand | null)[];
   /** Our own support was made for it. */
   ours: readonly boolean[];
+  /** The smooth support stands below it: it touches nowhere, so it is neither support that holds nor none. */
+  lids?: readonly boolean[];
   noSupport: boolean;
   /** The filament that only the contact of the support is printed in. */
   contact: string | null;
@@ -38,7 +40,7 @@ export function figureFacts(s: ModelState, f: FigureFacts): PrintFacts {
   const keyOf = (name: string): string | null => { const all = names.filter((n) => n.name === name); return all.length === 1 ? all[0]!.key : null; };
   const parts = f.parts.map((p, i): PartFacts => {
     const h = f.holds[i], st = f.stands?.[i], key = keyOf(p.name), material = f.filaments[p.filament - 1]?.name, its = key === null ? undefined : joints.get(key);
-    const support: SupportKind = f.ours[i] ? 'own' : f.noSupport || p.support === false ? 'none' : f.contact ? 'contact' : 'studio';
+    const support: SupportKind = f.ours[i] ? 'own' : f.lids?.[i] ? 'lid' : f.noSupport || p.support === false ? 'none' : f.contact ? 'contact' : 'studio';
     return { name: p.name, ...(h && { lever: h.lever, heightMm: h.heightMm, brim: h.has.brimMm > 0, foot: h.has.foot }), ...(st && { airPlaces: st.count, airMm2: st.mm2, legSlim: st.leg?.slim ?? 0, legMm: st.leg?.aloneMm ?? 0, beside: st.beside, passes: st.passes }), ...(material && { material }), support, ...(key !== null && { way: s.lay.on ? goalOf(s, key) ?? 'laid' : 'as-it-stands' }), ...(its?.length && { joints: its }) };
   });
   return { ...fileFacts(f.printer, f.nozzle, f.result), ...weakestOf(f.holds, holdDefaults.lever, holdDefaults.lowMm), ...(f.contact && { contact: f.contact }), parts };

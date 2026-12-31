@@ -19,12 +19,15 @@ export interface PartHow { /** No support from the slicer, but where it was pain
 const seams = new WeakMap<Uint8Array, Map<number, string>>();
 /** Layers start where this is painted, wherever they pass it. */
 function seamOn(hidden: Uint8Array): Map<number, string> { let known = seams.get(hidden); if (!known) seams.set(hidden, (known = new Map(Array.from(hidden).flatMap((h, t) => (h ? [[t, '4'] as const] : []))))); return known; }
-/** A part with what was chosen and painted for it. `bare`: support is off for all. */
+/**
+ * A part with what was chosen and painted for it. `bare`: support is off for all.
+ * `lidAsked`: the list of several files has no row yet that says the smooth support with its grams and minutes and switches it off, so none comes there by itself.
+ */
 export function howOf(part: Part, how: PartHow | undefined, marks: Marks | undefined, bare: boolean): Part {
   const painted = withPainted(part, marks, bare || how?.support === 'none'), list = new Map<string, ReadonlyMap<number, string>>(painted.marks);
   if (how?.seam && part.hidden) list.set('paint_seam', seamOn(part.hidden));
   const own = { ...part.own, ...how?.own, ...(how?.walls && { wall_loops: String(how.walls) }), ...(how?.smooth && { ironing_type: 'top' }), ...(how?.foot && { brim_type: 'outer_only', brim_width: String(holdDefaults.brimMm), joined_foot: '1' }) };
-  return { ...painted, ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
+  return { ...painted, lidAsked: true as const, ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
 }
 
 const hexOf = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`;
