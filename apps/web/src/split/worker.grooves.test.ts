@@ -33,6 +33,9 @@ it('gives a plain figure filaments that are counted, shown and saved', async () 
   expect(painted.reduce((n, i) => n + i.share, 0)).toBeCloseTo(1, 3);
   const colours = inks.map((i) => i.hex), look = await api.paintLook(['0'], false, 12, colours.map((_, i) => i + 1), colours, true, hand, null);
   expect(new Set(look.parts[0]!.of).size).toBe(r.count);
+  // In the file for the slicer all of them are there, each on its own triangles; the finest edges may take the filament beside them.
+  const saved = (await api.painted([{ key: '0', name: 'egg' }], false, 12, colours.map((_, i) => i + 1), colours, true, hand))[0]!;
+  expect(new Set(saved.paint).size).toBe(r.count);
 }, 60_000);
 it('has fewer areas when that is asked for, in the same filaments', () => {
   const all = api.grooveColours('0', { count: null, evenMm: 0, pool })!, few = api.grooveColours('0', { count: 3, evenMm: 0, pool })!;
