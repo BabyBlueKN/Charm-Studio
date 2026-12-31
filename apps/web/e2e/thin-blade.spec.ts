@@ -1,4 +1,4 @@
-/** A cutter whose wall would be 0.02 mm thick in one place: the app says what is wrong and where, does not save it, and one button puts it right. */
+/** A cutter whose wall would be 0.01 mm thick in one place: the app says what is wrong and where, does not save it, and one button puts it right. */
 import { expect, test } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -12,8 +12,8 @@ test('a wall that is too thin is told in plain words, stops the file, and a larg
   await page.getByTestId('tab-cookie').click();
   const id = await page.evaluate(() => {
     const cs = (window as unknown as W).__charmStudio, box = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: [] });
-    // A slit from above, as wide as the room round the picture and round the stamp on both sides, and 0.02 mm for the wall between them.
-    const half = (0.0312 + 2 * (0.35 + 2.812264694988226)) / 2;
+    // A slit from above, as wide as the room round the picture and round the stamp on both sides, and 0.01 mm for the wall between them.
+    const half = (0.018 + 2 * (0.35 + 2.812264694988226)) / 2;
     const silhouette = [{ outer: [[-22, -22], [22, -22], [22, 22], [half, 22], [half, 4], [-half, 4], [-half, 22], [-22, 22]], holes: [] }];
     const { cutterId } = cs.commands.addCookieSet(cs.docStore, { name: 'Slit', hole: false, artwork: { detail: [box(-15, -15, 15, -8)], silhouette, source: null } });
     cs.actions.setSelection([cutterId]);
@@ -24,7 +24,7 @@ test('a wall that is too thin is told in plain words, stops the file, and a larg
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thin-blade.png` });
   await page.getByTestId('flow-export').click();
   const save = page.getByTestId('export-dialog');
-  await expect(save.getByTestId('export-report')).toContainText('about 0.02 mm thick', { timeout: 60_000 });
+  await expect(save.getByTestId('export-report')).toContainText('about 0.01 mm thick', { timeout: 60_000 });
   await expect(save.getByRole('button', { name: 'Show me' }).first()).toBeVisible();
   await expect(save.getByTestId('export-3mf')).toBeDisabled();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thin-blade-save.png` });
