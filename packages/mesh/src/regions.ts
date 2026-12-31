@@ -370,8 +370,7 @@ function smooth(from: Float32Array, neighbours: Int32Array, unit = false, rounds
 
 /** Colours as the eye tells them apart: CIE Lab. */
 export function labOf(rgb: Uint8Array): Float32Array {
-  const light = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
-  const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), out = new Float32Array(rgb.length);
+  const light = LIGHT, f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), out = new Float32Array(rgb.length);
   for (let i = 0; i < rgb.length; i += 3) {
     const r = light[rgb[i]!]!, g = light[rgb[i + 1]!]!, b = light[rgb[i + 2]!]!;
     const X = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), Y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
@@ -381,6 +380,9 @@ export function labOf(rgb: Uint8Array): Float32Array {
   }
   return out;
 }
+
+/** How light each step of red, green or blue is. Made once: `labOf` is often asked for one color at a time. */
+const LIGHT = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 
 /** The places of numbers of 0 or more from small to large, equal ones as they came: 16 bits at a time, many times faster than comparing on millions of them. */
 export function ascending(numbers: Float64Array): Uint32Array {
