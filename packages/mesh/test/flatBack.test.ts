@@ -91,7 +91,7 @@ describe('the flat back of a small part', () => {
     // Straight down for as long as is asked, over the slanted edge; only where a petal swells out over it there is more. Above that it goes in at 45 degrees as it goes down.
     const { clean } = D.flatEven, high = solidOf(cutFlatBack(engine, model, chosen, { ...sizes, raise: { ...D.flatEven, clean: { ...clean, wallMm: 0.55 } } }, D.heldBy).parts[0]!.mesh), foot = high.boundingBox().min[2];
     expect(high.slice(foot + 0.3).subtract(high.slice(foot + 0.5)).area()).toBeLessThan(0.1);
-    for (let h = 0.3; h < 1.5; h += 0.2) expect(part.slice(low + h + 0.2).subtract(part.slice(low + h).offset(0.28, 'Round')).area()).toBeLessThan(0.6);
+    for (let h = 0.3; h < 1.5; h += 0.2) expect(part.slice(low + h + 0.2).subtract(part.slice(low + h).offset(0.28, 'Round')).subtract(whole.slice(low + h + 0.2)).area()).toBeLessThan(0.1);
     // Seen from in front there is nothing beside the petals.
     expect(part.project().subtract(whole.trimByPlane([0, 0, 1], HEAD + 0.05).project()).area()).toBeLessThan(0.1);
     // Its skin that stays on the head lies behind it, well inside its edge.
