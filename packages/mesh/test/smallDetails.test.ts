@@ -1,7 +1,7 @@
 /** Small details that Fix colours took for specks, borders it moved too far, and a Fill that changed nothing (CX-86), on plates painted by triangle. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
-import { colourLines, detailOn, metAtCorners, detailWidth, fill, groovesOf, healPaint, likeOf, madeLike, platesOf, triangleArea, smallSpots, paintOnly, onlyMark, paletteOf, TriTree, unevenColours, type TriMesh, type Vec3 } from '../src/index';
+import { colourLines, detailOn, metAtCorners, detailWidth, fill, groovesOf, healPaint, likeOf, madeLike, platesOf, triangleArea, volume, smallSpots, paintOnly, onlyMark, paletteOf, TriTree, unevenColours, type TriMesh, type Vec3 } from '../src/index';
 import { neighboursOf } from '../src/regions';
 
 type Local = TriMesh & { source: Int32Array };
@@ -111,6 +111,36 @@ describe('a border that is made even', () => {
     expect(Math.min(...now)).toBeLessThan(6 + off + 0.01);
     expect(Math.max(...now)).toBeGreaterThan(7 - off - 0.01);
     if (step < 1) { const was = border(colourLines(mesh, rgb, null, most, before)!.mesh, rgb); expect(Math.max(...was) - Math.min(...was)).toBeLessThan(0.5); }
+  });
+  it('keeps a requested 0.2 mm limit on coarse steps', () => {
+    const mesh = plate(12, 100, 0.5), rgb = painted(mesh, (c) => c[0] < 6 + Math.floor(c[1]) % 2 ? BLACK : YELLOW);
+    const made = colourLines(mesh, rgb, null, most, { ...D, mostMm: 0.2 })?.mesh ?? mesh;
+    expect(volume(made)).toBeCloseTo(volume(mesh), 5);
+    // At each step, check both ends and the middle of every border edge in both directions.
+    const edges = (m: Local) => {
+      const near = neighboursOf(m.indices, m.positions.length / 3), sides: number[] = [];
+      m.source.forEach((_, t) => {
+        for (let k = 0; k < 3; k++) {
+          const other = near[3 * t + k]!;
+          if (other <= t || shows(m, rgb, t) === shows(m, rgb, other)) continue;
+          const a = m.indices[3 * t + k]!, b = m.indices[3 * t + (k + 1) % 3]!;
+          sides.push(a, b, a);
+        }
+      });
+      return { sides, tree: new TriTree(m.positions, Uint32Array.from(sides)) };
+    };
+    const was = edges(mesh), now = edges(made);
+    for (const [p, { sides }, { tree }] of [[mesh.positions, was, now], [made.positions, now, was]] as const) {
+      let far = 0;
+      for (let i = 0; i < sides.length; i += 3) {
+        const a = 3 * sides[i]!, b = 3 * sides[i + 1]!;
+        for (const f of [0, 0.5, 1]) {
+          const q = [0, 1, 2].map((k) => p[a + k]! + f * (p[b + k]! - p[a + k]!)) as Vec3;
+          far = Math.max(far, tree.nearest(...q));
+        }
+      }
+      expect(far).toBeLessThanOrEqual(0.201);
+    }
   });
   it('is still made even where its teeth are finer than that', () => {
     const mesh = plate(12, 24, 0.2), rgb = painted(mesh, (c) => (c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D)!, now = border(made.mesh, rgb);

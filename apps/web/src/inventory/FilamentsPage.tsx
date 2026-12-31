@@ -158,7 +158,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     setOpen(null);
     tell({ text: `Removed ${spoken(r.item)}.`, undo: () => putBack(done.undo) });
   };
-  const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
+  const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + usableGrams(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
   const add = (
     <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
