@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
+import { openCheck } from './checks';
 import { side } from './side';
 import { toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
@@ -265,6 +266,7 @@ test('a part of a split that was left on its tip is turned by one press, which o
   await expect(leave.first()).toBeVisible();
   while (await leave.count()) await leave.first().click();
   await printing(page);
+  await openCheck(page, 'stands');
   await expect(id(page, 'stand-warning')).toContainText('stands on a tip, 20 mm tall. It may fall over.', { timeout: 90_000 });
   await laid(page);
   await id(page, 'stand-turn').click();

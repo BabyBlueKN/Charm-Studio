@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { ownPrintDefaults } from '@charm-studio/defaults';
 import { fixedPrintPart, type Project, type SceneNode } from '@charm-studio/document';
-import { isUnchanged, NO_CHANGES, readChanges, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
+import { isUnchanged, NO_CHANGES, readChanges, withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 
 const KEY = 'charm-studio:print-changes:v1', MINE = 'charm-studio:print-settings:v1';
 /** Settings of one's own. `profile`: the one they were made on, for each kind of design it was chosen in. */
@@ -64,13 +64,10 @@ export function setOwn(subject: string, next: OwnChanges): void {
   useOwnPrint.setState({ of });
   keep(KEY, [...of]);
 }
-/** How full a part is, by hand or by a level: the one that is chosen takes the place of the other. */
-const INSTEAD: Partial<Record<OwnKey, OwnKey>> = { sparse_infill_density: 'fill_places', fill_places: 'sparse_infill_density' };
 /** One change; null takes it back. `part`: for that part alone. */
 export function changeOwn(subject: string, part: string | null, key: OwnKey, value: string | null): void {
-  const now = ownOf(subject), was = part === null ? now.all : now.parts[part] ?? {};
-  if ((was[key] ?? null) === value) return;
-  const other = value === null ? undefined : INSTEAD[key], { [key]: _, ...kept } = was, rest: OwnValues = other ? Object.fromEntries(Object.entries(kept).filter(([k]) => k !== other)) : kept, next: OwnValues = value === null ? rest : { ...rest, [key]: value };
+  const now = ownOf(subject), was = part === null ? now.all : now.parts[part] ?? {}, next = withChange(was, key, value);
+  if (next === was) return;
   if (part === null) return setOwn(subject, { ...now, all: next });
   const { [part]: _part, ...others } = now.parts;
   setOwn(subject, { ...now, parts: Object.keys(next).length ? { ...others, [part]: next } : others });
