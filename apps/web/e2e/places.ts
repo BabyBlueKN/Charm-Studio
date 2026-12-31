@@ -14,6 +14,17 @@ export const toEdit = (page: Page): Promise<void> => tile(page, 'edit');
 /** Where a 3D model is split. */
 export const toSplit = (page: Page): Promise<void> => tile(page, 'split');
 
+/** Tests that explicitly open a library card need the model set aside before reload.
+ * Keep its stored steps intact, including in tests that simulate damaged storage. */
+export async function reloadForLibrary(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const path = '/src/split/model.ts';
+    const { leaveModel } = await import(/* @vite-ignore */ path) as typeof import('../src/split/model');
+    leaveModel();
+  });
+  await page.reload();
+}
+
 const IN_EDIT = { 'add-text': 'rb-text', 'new-shape': 'add-panel-open' } as const;
 /** Something new: from Create in the Cookie Cutter, from the tools at the left in Edit. */
 export async function create(page: Page, item: keyof typeof IN_EDIT): Promise<void> {

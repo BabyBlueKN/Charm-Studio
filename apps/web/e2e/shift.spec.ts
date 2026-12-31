@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { bare } from './bare';
 import { side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(180_000);
@@ -127,7 +127,7 @@ for (const theme of ['light', 'dark'] as const) test(`a post is chosen, dragged 
   await page.getByTestId('redo').click();
   await expect.poll(async () => (await lies(page)).top).toBeCloseTo(kept.top, 3);
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('shift-start')).toBeEnabled({ timeout: 90_000 });

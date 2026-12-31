@@ -668,10 +668,10 @@ export function roomForSet(): void {
 }
 
 /** Show the whole design once it is built, if it is still the one on screen. */
-export async function fitWhenReady(): Promise<void> {
+export async function fitWhenReady(stillWanted = () => true): Promise<void> {
   const epoch = docStore.loadEpoch;
   await kernel.whenIdle();
-  if (docStore.loadEpoch === epoch) fitAll();
+  if (docStore.loadEpoch === epoch && stillWanted()) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {

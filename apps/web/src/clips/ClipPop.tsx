@@ -75,7 +75,8 @@ export function ClipPop() {
       // The tools beside the model, when the button is one of the panel or a tile.
       const others = [...document.querySelectorAll('.model-view > .tool-rail-3d')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       box.style.width = own;
-      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others) : null;
+      const panel = shown.name === 'paint' ? document.querySelector('.model-side')?.getBoundingClientRect() : undefined;
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others, panel) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
     };
     place();
