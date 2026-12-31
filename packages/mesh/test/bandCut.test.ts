@@ -24,6 +24,14 @@ function radii({ positions: p }: { positions: Float32Array }, low: number, high:
 }
 
 describe('a band round a part comes off as a ring', () => {
+  it('counts distant points in the largest seam gap even when the cut allows them', () => {
+    const model = domeOnDisc(), line = crease();
+    const usual = cutBand(engine, model, line, [0, 0, 1]);
+    const tight = cutBand(engine, model, line, [0, 0, 1], { ...BAND_CUT_SIZES, nearMm: 0.001, farShare: 1 });
+    expect(usual.seamOffMm).toBeGreaterThan(0.001);
+    expect(tight.seamOffMm).toBeCloseTo(usual.seamOffMm, 6);
+  });
+
   it('the ring lies outside the line, on a lip of the middle, with the gap all round but under the line', () => {
     const model = domeOnDisc(), all = volume(model), cut = cutBand(engine, model, crease(), [0, 0, 1]);
     const [ring, middle] = cut.parts;

@@ -89,8 +89,8 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /**
- * How far the points of the line lie from the seam the cut left on the skin of a part, at most among those that have it within `nearMm`,
- * and the share of them that have not. (The cut goes through the whole part, so it meets the skin behind the band as well: that is not asked.)
+ * The largest gap from the line to the seam and the share of points farther than `nearMm`.
+ * Only the share decides whether the cut can be kept.
  */
 function seamAlong({ positions: p, indices: x, source }: Local, line: readonly Vec3[], shown: (triangle: number) => boolean, nearMm: number): { most: number; farShare: number } {
   const skin = new Uint8Array(p.length / 3), seam: number[] = [];
@@ -100,8 +100,9 @@ function seamAlong({ positions: p, indices: x, source }: Local, line: readonly V
   for (const q of line) {
     let least = Infinity;
     for (const c of seam) least = Math.min(least, (p[3 * c]! - q[0]) ** 2 + (p[3 * c + 1]! - q[1]) ** 2 + (p[3 * c + 2]! - q[2]) ** 2);
-    if (Math.sqrt(least) > nearMm) far++;
-    else most = Math.max(most, Math.sqrt(least));
+    const gap = Math.sqrt(least);
+    if (gap > nearMm) far++;
+    most = Math.max(most, gap);
   }
   return { most, farShare: far / line.length };
 }
