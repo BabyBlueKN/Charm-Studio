@@ -43,7 +43,7 @@ import { flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, delet
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
-import type { EyeJoint, FoldSizes, Held, JointTest, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import type { EyeJoint, FoldSizes, Held, JointTest, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, Peg, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
 import { tookOffWords, pegsAfter, sameNames, taperKind, taperSteps, taperWords, type LineAsk } from './taperAll';
@@ -106,6 +106,8 @@ export interface ModelPart {
   flats?: readonly FlatCut[];
 }
 export interface Joined {
+  /** Exact loose peg positions, independent of the preview meshes. */
+  positions?: Map<string, readonly Peg[]>;
   /** The parts they belong to. */
   now: Shown;
   /** Parts as they look with their holes. */
@@ -1663,17 +1665,43 @@ async function tidied(next: DotLoop, from?: DotLoop): Promise<void> {
   let points = next.points;
   try {
     const tidy = await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true), legsBehind(next.points), lieAt(next.points)));
-    points = tidy.dots;
-    for (const i of tidy.behind ?? []) if (points[i]) goesOn.add(points[i]);
+    if (!get().hidden.includes(part) && tidy.dots.every((q) => seen(part, q))) {
+      points = tidy.dots;
+      for (const i of tidy.behind ?? []) if (points[i]) goesOn.add(points[i]);
+    }
     // Made tidy once more, after it was turned off and on: still those that were put by hand.
-    asDrawn.set(points, asDrawn.get(next.points) ?? next.points);
+    if (points !== next.points) asDrawn.set(points, asDrawn.get(next.points) ?? next.points);
   } catch {
     // Nothing to tidy it by: the line stays as it was drawn.
   }
   const now = get().dots;
   if (me !== session || !now || now.points !== was.points || now.part !== was.part) return;
+  if (get().hidden.includes(part)) return;
+  // The fit can cross hidden skin even with visible endpoints. Check the actual
+  // closed line and reuse that fit. Explicit jumps behind a part are intentional.
+  if (now.snap && viewOfModel.view?.seesPlace && !legsBehind(next.points).length) {
+    for (const candidate of new Set([points, next.points])) {
+      const seam = await ask((a) => a.seam(part, candidate, true, now.groove, []));
+      const current = get().dots;
+      if (me !== session || current?.points !== was.points || current.part !== was.part || get().hidden.includes(part)) return;
+      if (!current.snap) break;
+      const { line } = seam;
+      let visible = true;
+      for (let i = 0; i < line.length; i += 3) {
+        if (!seen(part, [line[i]!, line[i + 1]!, line[i + 2]!])) { visible = false; break; }
+      }
+      if (!visible || !candidate.every((q) => seen(part, q))) continue;
+      seamMade.set(seam, { part, points: candidate, closed: true, groove: now.groove, snap: false, follow: '' });
+      changeDots({ ...next, points: candidate, groove: now.groove }, null, true, false, from);
+      set({ dots: { ...get().dots!, seam } });
+      return;
+    }
+    // Never refused: closed by the dots as they were drawn, and said.
+    points = next.points;
+    if (get().dots?.snap) toast('Part of this line runs where you cannot see it. Turn the model to check it before you cut.', 'info');
+  }
   // Turned off while it was made tidy: closed as it was drawn.
-  changeDots({ ...next, points: now.snap ? points : next.points, snap: !!now.snap, groove: now.groove }, null, true, true, from);
+  changeDots({ ...next, points: get().dots?.snap ? points : next.points, snap: !!get().dots?.snap, groove: now.groove }, null, true, true, from);
 }
 /** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
 let choices = 0;
@@ -3068,6 +3096,14 @@ export async function evenModel(share: number): Promise<boolean> {
 async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][], request?: HandRequest): Promise<PlaceData[] | null> {
   const me = session, from = get().now, last = from.cuts.at(-1), goesOn = 'touch' in step && !!last && 'touch' in last && last.part === step.part, old = goesOn ? from.parts[0] : from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
+  // A rapid second cut can arrive before the delayed peg preview. Finish the
+  // original joint while its parts are still current, never during replay.
+  if (remaking !== me && !cuttingPlan() && wanted(get()) && pegsFor(get()) && !get().joined) {
+    await placingNow();
+    if (me !== session) return null;
+    if (get().now !== from) throw new Error('The parts changed. Try the cut again.');
+    if (!get().joined) throw new Error(get().pegProblem ?? 'The original peg holes could not be checked. Try the cut again.');
+  }
   if (remaking !== me) spareLocked([step.part, ...('rejoin' in step ? step.rejoin.gone : [])]);
   const cutAsk = <T extends { parts: { key: string }[] | null }>(job: (a: Desk['api']) => Promise<T>): Promise<T> => {
     if (!desk?.api.handInput || !isCutting() || get().splitting || cuttingPlan() || remaking === me || 'divide' in step) return ask(job);
@@ -3306,6 +3342,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
   stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes), ...(!again && cuttingPlan() && begun?.session === me && from.cuts.length > begun.cuts && { withLast: true as const }) };
   const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...((from.seats || seats) && { seats: [...(from.seats ?? []), ...(seats ?? [])] }), ...(health && { health }) };
+  if (!again && made.length > 1 && s.pegs.on && s.joined?.now === from && s.joined.positions) {
+    const affected = (keys: string[]): boolean => keys.includes(step.part) && !keys.some((k) => k in s.locks);
+    beforeCut.set(now, {
+      name: partNamed(s, old),
+      magnets: s.joined.magnets.filter((m) => affected(m.between)),
+      positions: new Map([...s.joined.positions].filter(([key]) => affected(key.split('|')))),
+    });
+  }
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
@@ -3403,8 +3447,11 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
   }
 }
 export const stopSplitting = (): void => { if (get().splitting) set({ splitting: 'stopping', busy: 'Stopping…' }); };
+/** Keep positions across the state change that clears the old preview. */
+const beforeCut = new WeakMap<Shown, { name: string; magnets: JointMagnets[]; positions: Map<string, readonly Peg[]> }>();
 /** A cut by the user is made: it takes the place of cuts that could not be made again. `busyStill`: the work goes on, so the model stays busy
  * and nothing else can change it in between. */
+
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
@@ -3434,7 +3481,8 @@ function done(part: string, busyStill = false): void {
       if (down && k in down) down[onto(k)] = down[k]!;
     }
     // What holds a joint goes on with the parts that came of its two.
-    const pegs = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)));
+    const previous = beforeCut.get(now);
+    const pegs = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)), previous?.positions, previous?.magnets);
     return { busy: busyStill ? n.busy : null, rest: [], ...(n.spared && n.spared.cuts >= now.cuts.length && { spared: null }), names, locks: others(n.locks), hollow: others(n.hollow), ...(n.paint.hand && { paint: tidyPaint({ ...n.paint, hand: others(n.paint.hand) }) }), hidden, lay: { ...n.lay, stay, ...(tilt && { tilt }), ...(hand && { hand }), ...(down && { down }), ...(posed && { posed }) }, ...(pegs !== n.pegs && { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p, pegs: { there: n.pegs, here: pegs } } : p)) }) };
   });
   keep();
@@ -3518,6 +3566,11 @@ function holdJoints(joints: Record<string, HandChoice>): void {
 /** Changes what holds the joint of two parts by hand, or gives it back to the automatic choice (null). In place of magnets, all of it. */
 export function setPegJoint(key: string, change: HandChoice | null): void {
   const had = get().pegs.joints?.[key], now = change && { ...(isHand(had) && had), ...change };
+  if (now?.shared) {
+    delete now.shared;
+    const count = get().joined?.positions?.get(key)?.length;
+    if ((now.mode === 'on' || now.mode === 'dowel') && !now.count && (count === 2 || count === 3)) now.count = count;
+  }
   for (const k of Object.keys(now ?? {}) as (keyof HandChoice)[]) if (now![k] === undefined) delete now![k];
   chooseJoints({ [key]: now && Object.keys(now).length ? now : null });
 }
@@ -3953,7 +4006,18 @@ function place(): Promise<void> {
       if (!r || !still()) return;
       const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
+      const positions = new Map(r.joints.map((j, i) => [jointKey(...between[i]!), j.pegs] as const));
+      const previous = beforeCut.get(now);
+      if (previous && pegs.on) {
+        beforeCut.delete(now);
+        const present = new Set(r.joints.flatMap((j) => j.pegs.map((p) => p.at.join())));
+        const missing = [...previous.positions.values()].flat().filter((p) => !present.has(p.at.join()));
+        const pockets = new Set(r.magnets.flatMap((m) => m.pairs.flatMap((p) => p.pockets.map((q) => q.at.join()))));
+        const lost = missing.length + previous.magnets.flatMap((m) => m.pairs).filter((p) => !pockets.has(p.pockets[0].at.join())).length;
+        if (lost) toast(`The cut on ${previous.name} crosses a hole or leaves its wall too thin. ${lost === 1 ? 'One connector was' : `${lost} connectors were`} left out of both parts. Undo and move the cut to keep the holes.`, 'warning');
+      }
       set({ pegProblem: null, joined: {
+        positions,
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         boxes: Object.fromEntries(r.parts.map(({ key, min, max }) => [key, { min, max }])),

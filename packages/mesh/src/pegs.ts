@@ -129,7 +129,10 @@ export const NEW_PEG_SHAPES = ['square', 'half'] as const satisfies readonly Peg
  * round its own axis, 0 for level; `count`: one pin or two, or one to three loose pegs; `betweenMm`: from the middle of the one pin to that of the other; `at`: the middle of the
  * connector, to the right of the middle of the joint and up (`acrossOf`), mm. What does not fit is taken back as far as needed, sizes first.
  */
-export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament' | 'dowel'; /** A peg of its own, or part of one of the two (layout 13); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; /** With 'dowel': one pin that the part turns on, for an arm. */ pivot?: boolean; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
+export interface PegOverride {
+  /** Loose connectors before a later cut divided this face. */
+  shared?: readonly Peg[];
+  mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament' | 'dowel'; /** A peg of its own, or part of one of the two (layout 13); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; /** With 'dowel': one pin that the part turns on, for an arm. */ pivot?: boolean; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
 /** `shape`: for every peg not chosen by hand. `joints`: the choices by hand, by the two parts of a joint. */
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
@@ -718,7 +721,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const leaning = (contact: Contact, make: () => PegJoint): PegJoint => {
       const over = layout >= 6 ? options.joints?.(...contact.parts) : undefined;
       // A bit goes straight in: round pins do not lean.
-      if (!over?.tiltDeg || over.mode === 'dowel') return make();
+      if (!over?.tiltDeg || over.shared || over.mode === 'dowel') return make();
       const had = holes.map((h) => new Set<unknown>(h)), joint = make(), was = parts.map((_, i) => holes[i]!.filter((h) => !had[i]!.has(h)));
       leans.push(() => done.set(contact, lean(contact, joint, was, over, sizesFor(over.gapMm))));
       return joint;
@@ -813,6 +816,18 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         for (const i of [a, b]) holes[i]!.push({ peg, solid });
         return true;
       };
+      if (over?.shared) {
+        // A child may touch the same face elsewhere. Require material on both sides
+        // here, then check the complete hole, end clearance and wall together.
+        for (const original of over.shared) {
+          const peg = dot(original.way, main.way) < 0 ? { ...original, way: back(original.way) } : original;
+          if (sizes.loose && (peg.sized || peg.drill || peg.filament || peg.roomMm !== undefined) ? fitsAcross(peg, [a, b], sizes) : fits(peg, main.way)) joint.pegs.push(peg);
+        }
+        if (!joint.pegs.length) return { ...joint, why: 'off' };
+        placed.push({ contact, way: joint.pegs[0]!.way, pegs: joint.pegs });
+        join(a, b);
+        return joint;
+      }
       const drop = (peg: Peg): void => { for (const i of [a, b]) holes[i] = holes[i]!.filter((h) => h.peg !== peg); };
       // A flat face, where a plane cut the two apart: one large peg in its middle. Else small ones, where the face has room. Two
       // parts that meet in several faces, the halves of a ring, get one for each.
@@ -952,6 +967,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       return { ...joint, ...(Object.keys(smaller).length && { smaller }), ...(place && { place: { at: place, ...(turnDeg !== undefined && { turnDeg }) } }), ...(posts && { posts, pegs: [] }) };
     };
     const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
+    // Reserve the old holes before looking for room on the new cut.
+    const shared = (c: Contact): boolean => !!options.joints?.(...c.parts)?.shared;
+    if (free.some(shared)) free.sort((a, b) => Number(shared(b)) - Number(shared(a)));
     for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
     const done = new Map(free.map((contact): [Contact, PegJoint] => {
       let { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));

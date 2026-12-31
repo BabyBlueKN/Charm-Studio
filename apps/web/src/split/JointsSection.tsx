@@ -203,7 +203,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={magnetic ? 'magnet' : kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onMagnet={() => chooseMagnet(key, size)} off={noFilament ? { filament: noFilament } : undefined} onChoose={choose} />
-      {!isMagnet(chosen) && !j.built && kind !== 'dowel' && flat && <PegHoles now={kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
+      {!isMagnet(chosen) && !j.built && kind !== 'dowel' && flat && <PegHoles now={hand?.shared ? j.pegs : kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
           {!own && kind === 'peg' && !isMagnet(chosen) && layout >= LOOSE_LAYOUT && !flatBetween(s.now.parts, j.between) && <PegWay jointKey={key} loose={!ready && hand?.loose !== undefined ? hand.loose : !j.built} disabled={blocked} />}

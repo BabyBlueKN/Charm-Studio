@@ -35,7 +35,7 @@ function newWorker(): void {
     seam: async (_: string, points: Vec3[], closed: boolean) => {
       seams++;
       if (gate) await gate;
-      return { line: Float32Array.from(points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
+      return { line: Float32Array.from(closed && points[0]?.[1] === 1 ? [...points.flat(), 1.5, 1, 0] : points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
     },
     snapped: async (_: string, points: Vec3[], legs: number[], _behind: number[], places: (Vec3 | null)[]) => {
       seams++;
@@ -473,6 +473,17 @@ describe('Draw dots, with a worker that takes its time', () => {
       hidePart('0');
     }
   });
+  it('rejects a fitted edge hidden between two visible dots', async () => {
+    const was = viewOfModel.view;
+    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x !== 1.5 || y < 1 } as never;
+    try {
+      closeDots();
+      await dotsDone();
+      await tick();
+      expect(ys()).toEqual([0, 0, 0, 0, 0]);
+      expect(useModel.getState().dots?.seam?.line).not.toContain(1.5);
+    } finally { viewOfModel.view = was; }
+  });
   it('keeps a dot where the hand put it when the edge beside it cannot be seen from there (Codex, curves 6)', async () => {
     const was = viewOfModel.view;
     viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [, y]: Vec3) => y < 1 } as never;
@@ -483,6 +494,7 @@ describe('Draw dots, with a worker that takes its time', () => {
       expect(shown()).toEqual([1, 1, 1, 1, 1, 0]);
       closeDots();
       await dotsDone();
+      expect(ys()).toEqual([0, 0, 0, 0, 0, 0]);
       dragTo(0, 1.4, true);
       await dotsDone();
       expect([xs()![0], ys()![0]]).toEqual([1.4, 0]);
