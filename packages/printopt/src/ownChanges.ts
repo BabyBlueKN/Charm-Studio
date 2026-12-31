@@ -51,6 +51,9 @@ export function withChange(was: OwnValues, key: OwnKey, value: string | null): O
 }
 /** What can be chosen for one part of a list from several files, beside its walls and its foot (`print/sheet.ts`). */
 export const EACH_KEYS: readonly OwnKey[] = [...HOW_KEYS, 'free_edge', 'sparse_infill_density', 'print_turn'];
+/** What a part brings along from its own page. The list shows it, and it can be taken back there, but not set. */
+export const BROUGHT_KEYS: readonly OwnKey[] = ['wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_pattern', 'brim_type', 'brim_width', 'joined_foot', 'ironing_type'];
+export const LIST_KEYS: readonly OwnKey[] = [...EACH_KEYS, ...BROUGHT_KEYS];
 export const isUnchanged = (o: OwnChanges): boolean => !Object.keys(o.all).length && !Object.values(o.parts).some((v) => Object.keys(v).length);
 
 /* ------------------------------------------------------------------ what may be chosen */

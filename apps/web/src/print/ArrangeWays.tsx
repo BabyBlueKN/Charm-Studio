@@ -30,15 +30,16 @@ const MEANS: Readonly<Record<ArrangeBy, string>> = {
   fast: 'The one of these with the least hours.',
 };
 
-export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, onCompare, children }: {
+export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, onCompare, first, children }: {
   ways: readonly ArrangeBy[]; value: ArrangeBy; /** The way that "Fastest" took, when it is chosen. */ took: ArrangeBy | null;
   /** Missing: it is being worked out. */ costs: Readonly<Partial<Record<string, PrintCost>>>;
   /** Parts were moved by hand: what that takes; null: it is being worked out. Undefined: nothing was moved. */ hand: PrintCost | null | undefined;
-  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; /** Opens two ways beside each other. */ onCompare: () => void; children?: ReactNode;
+  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; /** Opens two ways beside each other. */ onCompare: () => void; /** Above the ways. */ first?: ReactNode; children?: ReactNode;
 }) {
   const id = useId(), rows: readonly Row[] = hand === undefined ? ways : ['hand', ...ways], on: Row = hand === undefined ? value : 'hand';
   return (
     <Group title="Arrange by" testId="arrange" help={<HelpMark name="How do these differ?" testId="arrange-help">{helpLines(...ways.map((w) => `${WAY_NAMES[w]}: ${MEANS[w]}`), 'Parts that you hold stay where they are.', 'Waste is what is flushed when the color changes, with support and brim. ≈ is an estimate made here, not by the slicer.')}</HelpMark>}>
+      {first}
       <div role="radiogroup" aria-labelledby={id} data-testid="arrange-ways" data-known={ways.every((w) => costs[w])}>
         <span id={id} hidden>Arrange by</span>
         {rows.map((w) => {

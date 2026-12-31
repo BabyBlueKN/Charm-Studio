@@ -37,6 +37,17 @@ it('prefers the filament of a part to its color, and keeps what is painted on a 
   // Painted for other triangles than there are now: its own color, not a wrong one.
   expect([...colorsOf(painted, docStore.project, 2)]).toEqual([255, 0, 0, 255, 0, 0]);
 });
+it('brings along what a part keeps in the design itself, its filament, and says that support waits to be asked for', async () => {
+  const [a, b] = [commands.addPrimitive(docStore, 'box'), commands.addPrimitive(docStore, 'box')] as [string, string];
+  docStore.transact('Filaments', (d) => { d.printing = { ...d.printing, filaments: [{ id: 'f1', hex: '#ff0000', productId: 'GFA00', colourName: 'Red' }, { id: 'f2', hex: '#00ff00', productId: null, colourName: 'Own' }] } as never; });
+  change(a, { name: 'Lid', filamentId: 'f1', brim: 'full', ironing: 'top', support: 'tree' });
+  change(b, { name: 'Pot' });
+  changeOwn(designSubject(docStore.project), null, 'wall_loops', '4');
+  const { own, spools, left } = await shapesOfDesign(docStore.project);
+  expect(own).toEqual({ all: { wall_loops: '4' }, parts: { [a]: { brim_type: 'outer_only', ironing_type: 'top' } } });
+  expect(spools).toEqual({ '#FF0000': { productId: 'GFA00', colour: 'Red' } });
+  expect(left).toEqual(['Support was on for Lid. Here it is off until you turn it on.']);
+});
 it('leaves cookie parts to their own page', async () => {
   const id = commands.addPrimitive(docStore, 'box');
   change(id, { kind: 'stamp' });

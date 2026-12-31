@@ -344,6 +344,20 @@ No layer of a part is thinner than 0.08 mm, and from the third layer on they are
 - **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
 - Not compared with prints. The times are estimates for choosing between ways: 1 to 16 % below the slicer on three real plates.
 
+### Fewest plates and filament changes in one press (W-83, 2026-12-31)
+
+The button above the ways (`print/FewestButton.tsx`, rules in `print/fewest.ts`) does several things at once, and one Undo takes them all back:
+
+- The way "Fewest plates": each filament is one object on a plate. Where no filament has to be cut over two plates, the changes are the number of filaments less the number of plates, so no way with as many plates has fewer.
+- The print order goes back to lowest first and tallest last. Parts that are held stay where they are; the others that were put by hand are arranged.
+- Shades of **different files** that look alike print in one filament (`splitterDefaults.filaments.alike.pressed`, 6 by CIEDE2000, judged on a screen): the one at home stays, else the one there is more of. Two shades of one file stay apart, because their difference may be all that tells two parts from each other. Silk and plain filaments are never put together.
+- Plates, changes, time and grams are shown now and then, and before and now once it was pressed. It is only offered for fewer plates, or as many with fewer changes; else the page says that they are the fewest already.
+- Small parts are not taken apart by it, as that needs one more plate. The page offers it, where the printer has a 0.2 mm nozzle.
+
+**Settings of a saved design** (`howFrom` in `print/partHow.ts`): walls, smooth tops and the joined foot go to their rows in the list; solid layers, the filling pattern and another brim are named under "From its design", with one press to print as the others. The filaments of the design are taken over for colors that have none chosen here. Not taken over: its layer heights and its quality, which are of the whole plate, where the seam lies, and support, which comes only where it is asked for here.
+
+**Checked in the slicer:** `tools/bambu/files-check.ts` opens three made-up files in the page, chooses, saves, slices and reads the G-code. Sliced, not printed.
+
 ### What else helps (W-83 d, 2026-12-29)
 
 - **Support right at the part** (`print/SupportStage.tsx`, `export/painting.ts`, `export/supportPaint.ts`, `packages/io/src/brushPaint.ts`). It is the one brush for every page: a page begins a `Painting` in the export worker with the part, the way it lies, its hidden faces and earlier marks, gives `SupportStage` its name and costs, and keeps the marks; `withPainted` puts them on the part for the file. "Paint support" opens the part as it lies on the plate, seen from below. Brown hangs over and gets support by itself; red keeps it away, green adds some. "Whole area" takes the face under a click: over neighbouring triangles that bend up to 20 degrees from one to the next and lie within 45 degrees of the first, and only as far as the hidden faces go where these are known (`supportPaintDefaults`, lead choice). Where the hidden faces are known, one click leaves support only there. The time of that part alone is shown at once, against the same part unpainted; the grams are not, as the estimate counts support about twice. While one paints, nothing in the list can turn, resize or remove the part, Ctrl+Z takes back a stroke and not a step of the design, Escape asks before strokes are lost, and leaving the page keeps them. The model is not changed: the paint is the slicer's own support painting, in the saved file only. It stays with the part when plates are arranged again; a part that was turned says "look at it once more".
