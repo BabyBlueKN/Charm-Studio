@@ -43,6 +43,8 @@ When the model was split before, the panel says so. The split itself is safe: go
 ## Limits of the first version
 
 - One joint at a time; a whole leg is a hip and then a knee.
+- A bend needs length: it begins where the arm leaves the body and takes more of the arm the further it is lifted. On a short, thick arm its middle comes to lie in the upper arm, near the elbow, and the shoulder itself does not turn.
+- Arms whose hands are joined to each other do not move.
 - Cloth does not swing: a sleeve goes along with the arm as far as it is joined to it.
 - Nothing is said about how the new pose prints. That is for Print, as with any other model.
 - Computer sizes only.
