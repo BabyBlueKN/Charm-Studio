@@ -1,10 +1,29 @@
 /** What the Print page says of support of our own: how it comes off, what the thin ribs cost, and what to know before. */
 import type { CradleSaid } from '@charm-studio/bambu3mf';
 
+/** From this height against narrow width a support of ours may fall while it is printed (the bar of `holdDefaults.lever.brimFrom`). */
+const TALL = 2.5;
+/** The smooth support that lifts off: one line, and only what a person has to know more. */
+export function lidWords({ lid, red }: CradleSaid): string {
+  if (!lid) return '';
+  if (lid.not) return red ? 'Painted red where it would stand, so it has no support.' : 'Nothing can stand below what hangs here, so it has no support. Lay it another way or cut it.';
+  const left = Math.round(lid.leftMm2);
+  return [
+    `Smooth support, made to lift off: ${cost(lid)}.`,
+    ...(left >= LEFT ? [`${left} mm² hang over the part itself and have nothing below: lay it another way or cut it.`] : []),
+    ...(lid.layers ? ['Its layers change in height, so the room below it is not one layer everywhere.'] : []),
+    ...(lid.lever >= TALL ? ['The support is tall and narrow: watch this print.'] : []),
+    ...(red ? ['Keeps off where you painted it red.'] : []),
+  ].join(' ');
+}
+/** Less than this left without support is not said. */
+const LEFT = 8;
 /** How it comes off, and what else to know, in one line each. */
-export function comesOff({ asked, made, small, only, idle, red, alone }: CradleSaid): string {
+export function comesOff(said: CradleSaid): string {
+  const { asked, made, small, only, idle, red, alone, lid } = said;
+  if (lid) return lidWords(said);
   if (only) return 'Leans. A thin rib beside it could keep it from tipping.';
-  if (!asked) return 'Leans or hangs. Ours could hold it.';
+  if (!asked) return 'Hangs. Smooth support could go below it.';
   if (red && !made) return 'Painted red where ours would touch, so it gets none of ours.';
   if (idle) return idle === 'foot' ? 'Nothing hidden hangs, so ours does nothing here. It gets a wide foot and a brim instead.' : 'Nothing hidden hangs, so ours does nothing here.';
   if (!made) return 'No room for ours without touching what shows.';

@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
+import { belowDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -16,6 +16,7 @@ import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
+import { lidCost, lidFor, type LidMade, type LidRules } from './lidSupport';
 import { fitEdge, type FitEdge } from './firstLayer';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
@@ -182,21 +183,60 @@ function fanned(p: FigurePart, all: ArrayLike<number>, weak: boolean, { layerMm,
   const ribs = [...beside, own('support', fan.mesh)];
   return { part: { ...p, with: [...(p.with ?? []), ...(slicerToo ? ribs.map(unheld) : ribs)], ...(slicerToo ? { marks: keptOff(p, fan.held, cut) } : { support: false as const }) }, said: { ...said, fan: { ...cost, ...(slicerToo && { slicerToo: true as const }) } } };
 }
-/** How the parts are printed, for the empty layer. */
-interface Printed { layerMm: number; material: string; density: number }
+/** How the parts are printed, for the empty layer. `vary`: the layers of this part change in height. */
+interface Printed { layerMm: number; firstMm: number; material: string; density: number; vary?: boolean }
+const LID: LidRules = { ...belowDefaults, stand: { ...belowDefaults.stand, barFrom: holdDefaults.lever.brimFrom } };
+const lids: Known<Map<string, LidMade | null>> = new WeakMap();
+/**
+ * The closed lid below all of a part that hangs, hidden or not (`belowDefaults.kind`): one empty layer below it, ironed, and it touches nowhere. The slicer makes
+ * no support for such a part: what hangs over the part itself is said, not handed on. Only where green was painted that the lid does not reach, the painting stays.
+ * Null: it was not asked for, and there is nothing for it to do.
+ */
+function lidded(p: FigurePart, cut: PaintedCut | null, { layerMm, firstMm, density, vary }: Printed, asked: boolean): { part: FigurePart; said: CradleSaid } | null {
+  const red = redOf(cut), key = `${layerMm} ${firstMm}`, known = once(lids, p, () => new Map<string, LidMade | null>());
+  if (!known.has(key)) known.set(key, lidFor(cut?.mesh ?? p, { layerMm, firstMm, ...(red && { red }) }, LID));
+  const made = known.get(key)!, said = { can: true, asked, made: null, ...(cut?.state.includes(2) && { red: true as const }) };
+  if (!made) return asked ? { part: p, said: { ...said, lid: { grams: 0, minutes: 0, footMm2: 0, hangMm2: 0, heldMm2: 0, leftMm2: 0, lever: 0, not: 'no-room' } } } : null;
+  const green = !!cut && greenLeft(cut, made.held, GREEN), lid: PartInput = { name: `${p.name}, support`, filament: p.filament, settings: { ...belowDefaults.lid.print }, mesh: made.mesh };
+  return {
+    part: { ...p, with: [...(p.with ?? []), green ? unheld(lid) : lid], ...(green ? { marks: keptOff(p, made.held, cut) } : { support: false as const }) },
+    said: { ...said, lid: { ...lidCost(made, density, layerMm, belowDefaults.cost), footMm2: made.footMm2, hangMm2: made.hangMm2, heldMm2: made.heldMm2, leftMm2: made.leftMm2, lever: made.lever, ...(!asked && { self: true as const }), ...(vary && { layers: 'own' as const }) } },
+  };
+}
+/** No face is hidden: of a model that is not cut. */
+const noneHidden = new WeakMap<object, Uint8Array>(), nothingHidden = (p: FigurePart): Uint8Array => { let z = noneHidden.get(p.indices); if (!z) noneHidden.set(p.indices, (z = new Uint8Array(p.indices.length / 3))); return z; };
+/**
+ * The closed lid where it was asked for (`own_cradle` 1), and by itself where nothing was chosen, the slicer makes no support and enough hangs, hidden or not.
+ * By itself not where a small part can lie flat (that is said), nor for a very small part. Null: there is none.
+ */
+function lidWhere(p: FigurePart, cut: PaintedCut | null, how: Printed): { part: FigurePart; said: CradleSaid } | null {
+  const choice = p.own?.own_cradle, wanted = choice === '1', R = cradleDefaults;
+  if (belowDefaults.kind !== 'lid' || p.fanAnyway || !(wanted || (choice === undefined && p.noSlicer))) return null;
+  if (!wanted) {
+    const body = cut?.mesh ?? p;
+    if (hangingHidden(body, new Uint8Array(body.indices.length / 3).fill(1), { hangDeg: belowDefaults.hangDeg }) < R.worthMm2) return null;
+    if (liesFlat(p, R.flat)) return { part: p, said: { can: false, asked: false, made: null, flat: true } };
+    if (sizesOf(p.positions)[1]! <= R.smallMm) return null;
+  }
+  return lidded(p, cut, how, wanted);
+}
 /** A part with the support it asks for: that has a joined foot always, and a brim unless another was chosen. */
 function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleSaid } {
   const R = cradleDefaults, none = { can: false, asked: false, made: null };
-  if (!p.hidden || p.support === false || p.beside) return { part: p, said: none };
+  if (p.support === false || p.beside) return { part: p, said: none };
+  // A model that is not cut: only the lid is of use.
+  if (!p.hidden) return lidWhere(p, cutOf(p, nothingHidden(p)), how) ?? { part: p, said: none };
   const cut = cutOf(p, p.hidden), body = cut ? { ...cut.mesh, filament: p.filament } : p, hidden = cut?.hidden ?? p.hidden, never = cut && { never: cut.state.map((s) => (s === 2 ? 1 : 0)) };
   const madeOf = (): Cradled | null => {
     // Held up on its support alone where the part holds badly by itself, but only on necks that are one with it; else beside what it stands on.
     return once(cradles, p, () => (weak ? cradleFor(body, hidden, { lift: true, ...never }, R, holdDefaults) : null) ?? cradleFor(body, hidden, { lift: false, weak, ...never }, R, holdDefaults));
   };
-  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', hangs = hangingHidden(body, hidden, R) >= R.worthMm2;
+  // `own_cradle`: nothing chosen, the lid by itself; 0 none; 1 the lid; 2 and 3 the thin ribs; 5 the hollow support with small touches of before.
+  const choice = p.own?.own_cradle, asked = choice === '5', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', hangs = hangingHidden(body, hidden, R) >= R.worthMm2;
   // With only its sole hidden there is something for ours to do where it would tip over.
   const can = asked || hangs || (weak && hangingHidden(body, hidden, R, true) >= R.worthMm2 && !!madeOf()), leans = weak && !can && !!stayOf(p, cut).stay;
-  if ((p.own?.own_cradle === '2' || p.own?.own_cradle === '3')) return fanned(p, p.hidden, weak, how);
+  if (choice === '2' || choice === '3') return fanned(p, p.hidden, weak, how);
+  if (!asked) { const lid = lidWhere(p, cut, how); if (lid) return lid; }
   // Only the rib beside it is of use: it leans, and nothing hidden hangs.
   if (leans) return { part: p, said: { ...none, can: true, only: 'ribs' } };
   if (can && liesFlat(p, R.flat)) return { part: p, said: { ...none, flat: true } };
@@ -337,7 +377,8 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
-  const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, { part, said } = cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), how); return { part: footUnder(part, how), said }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
+  const firstMm = Number([profile.plan.globalSettings.initial_layer_print_height, profile.plan.process.settings.initial_layer_print_height].flat().find((v) => v !== undefined)) || belowDefaults.firstMm;
+  const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, firstMm, ...(ownHeights(p, way.own) && { vary: true }), material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, { part, said } = cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), how); return { part: footUnder(part, how), said }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {

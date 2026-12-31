@@ -69,7 +69,9 @@ describe('the parts of a file', () => {
       expect(said({ own_cradle: kind }, undefined, true)).toEqual({ ours: true, slicer: '0', risk: null });
       expect(said({ own_cradle: kind }, { support: 'none' }, false)).toEqual({ ours: true, slicer: '0', risk: null });
     }
-    expect(said({}, undefined, true)).toEqual({ ours: false, slicer: '0', risk: 'top' });
+    // Nothing chosen and no support of the slicer: the smooth support stands there by itself. Switched off, the part is named as before.
+    expect(said({}, undefined, true)).toEqual({ ours: true, slicer: '0', risk: null });
+    expect(said({ own_cradle: '0' }, undefined, true)).toEqual({ ours: false, slicer: '0', risk: 'top' });
   });
   it('solid plastic round a hole comes along from a model, turned, larger and away again, in the part that has the hole', async () => {
     const { Manifold } = await loadEngine(), hole = Manifold.cylinder(7, 2, 2, 48).translate([20, 5, 4]), block = Manifold.cube([30, 10, 10]).subtract(hole), other = Manifold.cube([10, 10, 10]).translate([60, 0, 0]);

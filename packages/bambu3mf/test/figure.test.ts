@@ -77,7 +77,7 @@ describe('a figure as a Bambu Studio project', () => {
     const leg = block('', 6, 1), slab = block('', 20, 1), n = 8, part: FigurePart = { name: 'Arm', filament: 1, positions: [...(leg.positions as number[]).map((v, i) => (i % 3 === 2 ? 3.6 * v : i % 3 ? v : v - 6)), ...(slab.positions as number[]).map((v, i) => (i % 3 === 2 ? 12 + v / 2 : v))], indices: [...(leg.indices as number[]), ...(slab.indices as number[]).map((v) => v + n)], hidden: Array.from({ length: 24 }, (_, t) => (t < 2 || t === 12 || t === 13 ? 1 : 0)) };
     const at = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own }, block('Body', 20, 1)] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
     expect(at({}, true).cradles).toEqual([{ can: true, asked: false, made: null }, { can: false, asked: false, made: null }]);
-    const look = at({ own_cradle: '1' }, true), said = look.cradles![0]!, z = unzipSync(at({ own_cradle: '1' }).bytes), arm = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!;
+    const look = at({ own_cradle: '5' }, true), said = look.cradles![0]!, z = unzipSync(at({ own_cradle: '5' }).bytes), arm = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!;
     expect(said.made).toMatchObject({ touches: 0, sure: false, slicerToo: false });
     expect(look.holds![0]).toMatchObject({ need: 'ok', fine: true, has: { brimMm: 6, foot: true } });
     expect(arm).toContain('Support of our own');
@@ -86,9 +86,12 @@ describe('a figure as a Bambu Studio project', () => {
     expect(arm).not.toContain('own_cradle');
     // Without the slicer's support ours is still made, and the check for what cannot stand counts it.
     const bare = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own, noSlicer: true }, { ...block('Body', 20, 1), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
-    expect(bare({ own_cradle: '1' }, true).cradles![0]).toMatchObject({ alone: true, made: { touches: 0 } });
-    expect([bare({}, true).risks![0]?.why, bare({ own_cradle: '1' }, true).risks, at({}, true).risks![0]?.why]).toEqual(['top', [null, null], 'top']);
-    const config = strFromU8(unzipSync(bare({ own_cradle: '1' }).bytes)['Metadata/model_settings.config']!);
+    expect(bare({ own_cradle: '5' }, true).cradles![0]).toMatchObject({ alone: true, made: { touches: 0 } });
+    expect([bare({ own_cradle: '0' }, true).risks![0]?.why, bare({ own_cradle: '5' }, true).risks, at({}, true).risks![0]?.why]).toEqual(['top', [null, null], 'top']);
+    // Nothing chosen: the smooth support stands below it by itself, so the part is not named either.
+    expect(bare({}, true).risks).toEqual([null, null]);
+    expect(bare({}, true).cradles![0]!.lid).toMatchObject({ self: true });
+    const config = strFromU8(unzipSync(bare({ own_cradle: '5' }).bytes)['Metadata/model_settings.config']!);
     expect(config).toContain('Support of our own');
     expect(config.split('<object ').slice(1).map((o) => /key="enable_support" value="(\d)"/.exec(o)?.[1])).toEqual(['0', '0']);
   });

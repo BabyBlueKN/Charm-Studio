@@ -68,7 +68,7 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
   fill_places: ['even', ...Object.keys(fillPlaceDefaults.levels)],
   sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
-  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], tilt_foot: ['0', '1'], care_places: ['0', '1'], own_cradle: ['0', '1', '2', '3'], follow_layers: ['0', '1', '2'], free_edge: ['0', '1'], follow_fine: Array.from({ length: 100 / shapeLayerEnds.step + 1 }, (_, k) => String(k * shapeLayerEnds.step)), support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
+  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], tilt_foot: ['0', '1'], care_places: ['0', '1'], own_cradle: ['0', '1', '2', '3', '5'], follow_layers: ['0', '1', '2'], free_edge: ['0', '1'], follow_fine: Array.from({ length: 100 / shapeLayerEnds.step + 1 }, (_, k) => String(k * shapeLayerEnds.step)), support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
 const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
