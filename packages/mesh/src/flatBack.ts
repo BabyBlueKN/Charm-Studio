@@ -23,11 +23,11 @@ export interface FlatBackSizes {
   /** That is measured from where so much of what the part covers has come down: a bump on its back goes into the seat, and the part is no thicker for it. */
   seatFrom: number;
   /**
-   * From cleanup 32, tried before all seats: the back lies flat where `to` of what the part covers has come down, and not below its lowest petal,
+   * From cleanup 35, tried before all seats: the back lies flat where `to` of what the part covers has come down, and not below its lowest petal,
    * where the filling under all the others stood out behind them. What of the part is lower and lies on the rest becomes a pad of it, `inMm`
    * inside its edge, where nobody sees it; the rest of that is left out. Not given: only seats and backs below all of the part.
    */
-  raise?: { to: number; inMm: number; /** From cleanup 34. Missing: as before that. */ clean?: CleanRaise };
+  raise?: { to: number; inMm: number; /** From cleanup 36. Missing: as before that. */ clean?: CleanRaise };
   /** The walls of the seat lean in by this, degrees, over at most so much of their height, mm. */
   leanDeg: number; leanMm: number;
   /** The lower edge of the back is slanted at 45 degrees over this much, mm: petals keep their round look from the side, and the first layer has room to spread. */
@@ -63,7 +63,7 @@ export interface FlatBackSizes {
   leastShare: number;
 }
 /**
- * A raised back with smooth walls and a smooth pad (cleanup 34), as the flowers were cut by hand: straight down from the petals' own outline a
+ * A raised back with smooth walls and a smooth pad (cleanup 36), as the flowers were cut by hand: straight down from the petals' own outline a
  * little above the back, and not along the torn face that the cut by nearest skin leaves under them.
  */
 export interface CleanRaise {

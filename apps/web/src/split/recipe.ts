@@ -90,7 +90,7 @@ export const ROUND = 'It lies round the part it is on, so it could not be put on
 export const THIN = 'A wall beside it would be too thin to print.';
 /** Of a part of a plan whose cut leaves more skin on neither part, or on the wrong one, than `plannedCut` says: a place that somebody would have to mend by hand. */
 export const BARE = 'Cutting it off would leave a bare or torn place on the figure.';
-export const CLEANUP = 34;
+export const CLEANUP = 36;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */

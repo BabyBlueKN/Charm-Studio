@@ -1,5 +1,5 @@
 /**
- * A band that goes half round a ball, split off by the model worker's own code, run here. From cleanup 34 a part with a flat back that leaves much skin on the wrong side
+ * A band that goes half round a ball, split off by the model worker's own code, run here. From cleanup 36 a part with a flat back that leaves much skin on the wrong side
  * is cut a second time as a long narrow one, and keeps that cut where it leaves clearly less there (`splitterDefaults.pullStrip`). One kept before is made as it was.
  */
 import { expect, it, vi } from 'vitest';
@@ -34,7 +34,7 @@ async function split(thing: (c: Vec3) => boolean, shape: 'band' | 'cap', cleanup
 const volumes = (r: Awaited<ReturnType<typeof split>>): number[] => r.parts.map((p) => p.volumeMm3);
 
 it('cuts a band the second way, which leaves less than half as much skin on the wrong side, and one kept before as it was', async () => {
-  const top = (c: Vec3): boolean => c[2] > 0, before = await split(top, 'band', 33), [was] = cuts.list;
+  const top = (c: Vec3): boolean => c[2] > 0, before = await split(top, 'band', 35), [was] = cuts.list;
   expect(cuts.list).toEqual([{ strip: false, wrongMm2: was!.wrongMm2 }]);
   const now = await split(top, 'band', CLEANUP), { leastMm2, share } = splitterDefaults.pullStrip;
   expect(cuts.list).toMatchObject([was, { strip: true }]);
@@ -46,7 +46,7 @@ it('cuts a band the second way, which leaves less than half as much skin on the 
 }, 300_000);
 
 it('leaves a round part as it was: its joint is no long narrow one', async () => {
-  const top = (c: Vec3): boolean => c[2] > 12, before = await split(top, 'cap', 33), now = await split(top, 'cap', CLEANUP);
+  const top = (c: Vec3): boolean => c[2] > 12, before = await split(top, 'cap', 35), now = await split(top, 'cap', CLEANUP);
   expect(cuts.list.some((c) => c.strip)).toBe(false);
   expect(volumes(now)).toEqual(volumes(before));
 }, 300_000);

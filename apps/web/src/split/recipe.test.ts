@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
+import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, backsIn, footsIn, piecesIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
@@ -468,10 +468,17 @@ it('keeps what an eye is, and refuses what it does not know of it', () => {
   for (const bad of [{ mode: 'eye' }, { mode: 'eye', eye: 'square' }, { mode: 'eye', eye: 'turn', tight: 3 }, { mode: 'eye', eye: 'turn', tight: -1 }, { mode: 'eye', eye: 'turn', tight: 0.5 }, { mode: 'eye', eye: 'flat', tight: 1 }]) expect(readRecipe({ ...r, pegs: { ...pegs, joints: { 'a|b': bad } } })).toBeNull();
 });
 
+// Two branches were made side by side: the faster cuts have 33, so what came with them or before has neither the fewer repairs (35) nor the even backs (36).
+it('makes a split kept with 31 or 33 without the fewer repairs and the even backs, and one kept with 35 without the backs', () => {
+  for (const kept of [31, 33]) expect([piecesIn(kept), backsIn(kept)]).toEqual([false, false]);
+  expect([piecesIn(35), backsIn(35)]).toEqual([true, false]);
+  expect([piecesIn(36), backsIn(36), piecesIn(undefined), backsIn(undefined)]).toEqual([true, true, true, true]);
+});
+
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(34);
+  expect(CLEANUP).toBe(36);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);

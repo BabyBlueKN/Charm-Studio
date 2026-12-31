@@ -52,7 +52,7 @@ export interface PullSizes {
   /**
    * Asked for with this, only ways are cut along which the joint is long and narrow, as that of a hair band, and would have had a flat face: there that can be a shallow
    * back in lumps with torn edges. Its hidden face is the film held by its two edges instead, with no peg in it, and its edges are found on the skins themselves (`sharp`).
-   * Whether that is any better is for who asks to tell (`stripInstead` in apps/web/src/split/worker.ts, from cleanup 34).
+   * Whether that is any better is for who asks to tell (`stripInstead` in apps/web/src/split/worker.ts, from cleanup 36).
    * Such a joint covers at least `times` as much as the largest circle that fits into it.
    */
   strip?: { times: number; sharp: { sharpMm: number; skinMm: number; jumpMm: number; seamFineMm: number } };

@@ -452,7 +452,7 @@ export const splitterDefaults = {
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
   /**
-   * From cleanup 32 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
+   * From cleanup 35 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
    * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. So is a lump of any size with no more
    * skin than `skinShare` of its surface, where a part is cut along its own edge (`lumpsBack`): one of 1038 mm3 with 4 % came loose as a part. NOT TESTED in print.
    */
@@ -815,13 +815,13 @@ export const splitterDefaults = {
    */
   flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], seatFrom: 0.25, leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, fillShare: 0.16, slopes: [1, 0.5, 0] as readonly number[], slopeShare: 0.5, slopeTo: 0.08, ownPlane: { thin: 0.35, mostDeg: 15 }, leastMm2: 5, leastShare: 0.35 },
   /**
-   * From cleanup 32 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
+   * From cleanup 35 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
    * with the rest as a pad under it, `inMm` inside its edge. Tried on five flowers of two real figures: 0.2 to 2.6 mm3 of filling behind the petals
    * where there were 1.7 to 18.7, first layers of 34 to 62 mm2; on four of them there were 21 to 35 before, and next to no support. It has no seat to line up in. NOT TESTED in print.
    */
   flatRaise: { to: 0.5, inMm: 0.6 },
   /**
-   * From cleanup 34 the same back has even walls and a smooth pad (`CleanRaise` in packages/mesh/src/flatBack.ts), as five flowers of two real
+   * From cleanup 36 the same back has even walls and a smooth pad (`CleanRaise` in packages/mesh/src/flatBack.ts), as five flowers of two real
    * figures were cut by hand: before, the wall under a petal was the torn face that the cut leaves there. With `wallMm` 0.55, as by hand, filling showed beside the upper petals; with 0.3 none does. On the five: backs of 36 to 60 mm2, 0.5 to 1.9 mm3 to hold up. NOT TESTED in print.
    */
   flatEven: { to: 0.5, inMm: 0.8, clean: { wallMm: 0.3, evenMm: 0.25, padEvenMm: 0.8, padLeastMm2: 2 } },
@@ -838,7 +838,7 @@ export const splitterDefaults = {
   /** The same for a cut kept with cleanup 24 or 25. From 26 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /**
-   * From cleanup 34 a planned part with a flat back that leaves more than `leastMm2` of skin on the wrong side of the cut is cut a second time where its joint is long and
+   * From cleanup 36 a planned part with a flat back that leaves more than `leastMm2` of skin on the wrong side of the cut is cut a second time where its joint is long and
    * narrow, as that of a hair band (`strip` of `PullSizes` in packages/mesh/src/pull.ts), and keeps that cut where no more than `share` of that skin is left there.
    * On a real band the flat back was in lumps, and 12 mm2 of the band stayed on the hair, 3 with this. NOT TESTED in print.
    */
@@ -881,7 +881,7 @@ export const splitterDefaults = {
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
   /**
-   * From cleanup 32 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
+   * From cleanup 35 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
    * `flat` or more, or standing out by no more than `out`. On six figures and a turtle the eyes and mouths had 0.75 or more, or -0.04 or less; arms,
    * legs, flowers, sleeves and collars had 0.50 or less and 0.03 or more. An arm taken for an eye took a wedge of 36 mm2 of the bodice along.
    */

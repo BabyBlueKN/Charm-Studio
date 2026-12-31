@@ -1,5 +1,5 @@
 /**
- * Crumbs of a cut whose skin shows (cleanup 32; owner, 2026-12-30: no repairs by hand after an automatic split). `cutCrumbs` says what is too
+ * Crumbs of a cut whose skin shows (cleanup 35; owner, 2026-12-30: no repairs by hand after an automatic split). `cutCrumbs` says what is too
  * small to be a part. Left out, a crumb with skin of the figure on it leaves a dent with a bare face; joined to the part it lies on, nothing
  * is missing, and at worst a speck has the colour beside it.
  */
