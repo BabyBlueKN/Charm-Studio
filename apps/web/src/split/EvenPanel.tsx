@@ -14,7 +14,7 @@ let back = false;
 export function EvenStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="even-start" onClick={openEven}><Waves aria-hidden /> Even out wide surfaces</button><HelpMark what="Even out wide surfaces">For a skirt or a back that is a little wavy. Folds, hems and hands stay as they are, and so do the face and hair where they have colors of their own. You choose how much, and see it before you keep it. For one deep dent, use Brush the shape.</HelpMark></div>;
+  return <button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="even-start" onClick={openEven}><Waves aria-hidden /> Even out wide surfaces</button>;
 }
 
 export function EvenPanel() {

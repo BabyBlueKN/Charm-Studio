@@ -12,11 +12,12 @@ import {
   ArrowUpFromDot, TextCursorInput, ChevronsLeft, ChevronsRight, FolderOpen,
 } from 'lucide-react';
 import { WayUpPanel, openWayUp } from './WayUpPanel';
-import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
+import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection, type PrimitiveKind } from '@charm-studio/document';
 import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { clickToCarry, solidItem } from '../state/carry';
+import { cancelCarry } from '../state/carry';
+import { setArtDrag } from '../state/artDrag';
 import { useHasStamp, useMakesCookies } from '../state/shownView';
 import { startPlacing, useModelText } from '../state/modelText';
 import { useKeyLabels } from '../state/keyBindings';
@@ -54,9 +55,14 @@ const BEVEL = <Sign><path d="M4 20V10l6-6h10" /><path d="M20 4v16H4" strokeOpaci
 const HOLLOW = <Sign><path d="M4 4v16h16V4" /><path d="M8 4v12h8V4" /><path d="M4 4h4M16 4h4" /></Sign>;
 const ROW = <Sign><rect x="2" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="9" width="5" height="6" rx="1" /><rect x="17" y="9" width="5" height="6" rx="1" /></Sign>;
 
-function Tool({ icon, word, title, why, onClick, on, testId, keys, className = '' }: { icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: (e: React.MouseEvent) => void; on?: boolean; testId: string; /** Its key, beside the name in the slim column. */ keys?: string; className?: string }) {
+function Tool({ icon, word, title, why, onClick, on, testId, keys, className = '', drag, onDropped }: { /** A shape that can also be dragged into the view. */ drag?: { kind: PrimitiveKind; word: string }; onDropped?: () => void; icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: (e: React.MouseEvent) => void; on?: boolean; testId: string; /** Its key, beside the name in the slim column. */ keys?: string; className?: string }) {
   return (
-    <button type="button" className={`rb-btn${className}${on ? ' on' : ''}`} title={why ? `${title}. ${why}` : title} aria-pressed={on} disabled={!!why} data-testid={testId} onClick={onClick}>
+    <button type="button" className={`rb-btn${className}${on ? ' on' : ''}`} title={why ? `${title}. ${why}` : title} aria-pressed={on} disabled={!!why} data-testid={testId} onClick={onClick}
+      {...(drag && {
+        draggable: true,
+        onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('application/x-charm-studio-primitive', drag.kind); setArtDrag({ label: drag.word, outlines: [], primitive: drag.kind }); e.dataTransfer.effectAllowed = 'copy'; },
+        onDragEnd: () => { setArtDrag(null); onDropped?.(); },
+      })}>
       {icon}<span data-keys={keys}>{word}</span>
     </button>
   );
@@ -89,7 +95,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
     case 'shapes':
       return (
         <>
-          {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
+          {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Add a ${s.word.toLowerCase()} in a free place, or drag it to where it should go`} testId={`rb-${s.kind}`} drag={s} onDropped={done} onClick={() => { cancelCarry(); void A.addNear(s.kind); done(); }} />)}
           <Tool icon={<Type />} word="Text" title={cookies ? 'Add text: 3D letters or a text stamp' : 'Add text: 3D letters'} testId="rb-text" onClick={run(() => openPage('text'))} />
           <Tool icon={<TextCursorInput />} word="Text on model" title="Text on model: raised or sunken letters on the surface of a part. Press this, then click the place" on={placing} testId="rb-text-on" onClick={run(startPlacing)} />
           <Tool icon={<PenTool />} word="Sketch" title="Draw a flat shape with exact sizes, then turn it into 3D" testId="tab-sketch" onClick={run(() => goToTab('sketch'))} />

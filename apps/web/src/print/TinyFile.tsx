@@ -8,6 +8,18 @@ import { GoesWhere, type Loaded } from './GoesWhere';
 import { listed } from './HoldCheck';
 import type { Part, Sharing } from './TwoPrinters';
 
+/** At the save button: why there are two files, and the way back to one. The choice itself is further up, where one may not have been yet. */
+export function TinyNote({ sharing: s, parts, disabled }: { sharing: Sharing; parts: readonly Part[]; disabled: boolean }) {
+  const tiny = parts.filter((p) => p.tiny);
+  if (!s.fine || s.files < 2 || !tiny.length) return null;
+  return (
+    <p className="print-hint" data-testid="tiny-note">
+      {tiny.length > 2 ? `${tiny.length} tiny parts print` : `${listed(tiny.map((p) => p.name))} ${tiny.length > 1 ? 'print' : 'prints'}`} from a second file, with a {tinyFileDefaults.nozzleMm} mm nozzle.{' '}
+      <button type="button" className="link-btn" disabled={disabled} data-testid="tiny-one" onClick={() => s.choose({ fine: false })}>Use one file</button>
+    </p>
+  );
+}
+
 export function TinyFile({ sharing: s, parts, can, printer, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; /** There are tiny parts and others, and the printer has the nozzle. */ can: boolean; printer: string; loadedOf: (given: readonly number[], more?: readonly MoreFilament[], contact?: Spool | null) => Loaded[]; disabled: boolean }) {
   if (!can) return null;
   const tiny = parts.filter((p) => p.tiny);

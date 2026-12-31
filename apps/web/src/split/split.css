@@ -426,6 +426,9 @@
 .paint-offer i { flex: none; width: 26px; height: 26px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .paint-acts, .paint-end, .paint-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .paint-end .btn { flex: 1 1 auto; }
+/* As high as the button it takes the place of, so that nothing moves under the pointer. */
+.model-side .paint-is { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; margin: 2px 0; font-size: var(--fs-sm); font-weight: 600; }
+.paint-is svg { width: 16px; height: 16px; }
 :is(.paint-acts, .paint-chips) .btn { width: auto; min-height: 32px; padding: 2px 10px; }
 :is(.paint-acts, .paint-chips) .btn.on { border-color: var(--accent); color: var(--accent); }
 .paint-count { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
