@@ -16,6 +16,10 @@ export interface HandSkinSizes {
   ragged: number;
   /** One arm is at most this much wider than the other. */
   alike: number;
+  /** Two wrists are at least so far from each other, in widths: nearer it is one arm, found twice. */
+  apart: number;
+  /** Two arms straight against each other go on for so many widths above the wrist: a hand does not. */
+  goesOn: number;
   /** The hands reach at most this far beyond the rings. */
   handLong: number;
   /** The wrist is looked for this far up the arm. */
@@ -112,11 +116,15 @@ function search(mesh: TriMesh, near: Int32Array, click: number, sizes: HandSkinS
   };
   /** What lies between two arms, when that is no more than hands. */
   const between = (a: Arm, b: Arm): Set<number> | null => {
-    const cut = new Set([a, b].flatMap(({ wrist: w, arm }) => [...arm].filter((t) => { const h = dot(sub(centreOf(t), w.centre), w.up) / w.wide; return h > 0.1 && h < sizes.armLong; }))), mid = scale(plus(a.wrist.centre, b.wrist.centre), 0.5), reach = sizes.handLong * Math.max(a.wrist.wide, b.wrist.wide) + length(sub(a.wrist.centre, mid));
-    if (cut.has(click) || !cut.size) return null;
-    const out = new Set([click]);
-    for (const t of out) { if (length(sub(centreOf(t), mid)) > reach) return null; for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && !cut.has(u)) out.add(u); } }
-    return out;
+    const [one, two] = [a, b].map(({ wrist: w, arm }) => [...arm].filter((t) => { const h = dot(sub(centreOf(t), w.centre), w.up) / w.wide; return h > 0.1 && h < sizes.armLong; })) as [number[], number[]], cut = new Set([...one, ...two]), mid = scale(plus(a.wrist.centre, b.wrist.centre), 0.5), reach = sizes.handLong * Math.max(a.wrist.wide, b.wrist.wide) + length(sub(a.wrist.centre, mid));
+    if (cut.has(click) || length(sub(a.wrist.centre, b.wrist.centre)) < sizes.apart * Math.min(a.wrist.wide, b.wrist.wide)) return null;
+    const out = new Set([click]), ends = new Set<number>();
+    for (const t of out) { if (length(sub(centreOf(t), mid)) > reach) return null; for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u < 0) continue; if (cut.has(u)) ends.add(u); else out.add(u); } }
+    // The hands reach both. The same arm found twice, further up as well, is no pair.
+    if (cut.size < one.length + two.length || [one, two].some((arm) => !arm.some((t) => ends.has(t)))) return null;
+    // Straight against each other they can be the two ends of one arm. Fingers end soon, an arm goes on.
+    const goesOn = ({ wrist: w }: Arm, arm: readonly number[]): boolean => { const all = new Set(arm); for (const t of all) { if (dot(sub(centreOf(t), w.centre), w.up) > sizes.goesOn * w.wide) return true; for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && !out.has(u)) all.add(u); } } return false; };
+    return dot(a.wrist.up, b.wrist.up) > -0.7 || (goesOn(a, one) && goesOn(b, two)) ? out : null;
   };
   // Outwards from the click, arm by arm, until two of them have only hands between them.
   const arms_: Arm[] = [];

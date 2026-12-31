@@ -1,8 +1,8 @@
 /** The tool "Part two hands" of 3D Imagine (docs/design/PART_HANDS.md). Lengths are shares of the width of the wrist. Start values: no parted hand has been printed yet. */
 export const partHandsDefaults = {
   sizes: {
-    /** Finding both arms from the click. A ring round an arm is at most `ragged` times as long as a circle of its size, one arm at most `alike` times as wide as the other, and the hands reach at most `handLong` beyond the rings. The narrowest place within `wristWithin` is the wrist, and `armLong` of the arm above it is looked at too. */
-    ragged: 1.35, alike: 1.5, handLong: 3, wristWithin: 1, armLong: 1.4,
+    /** Finding both arms from the click. A ring round an arm is at most `ragged` times as long as a circle of its size, one arm at most `alike` times as wide as the other, the wrists at least `apart` widths from each other, and the hands reach at most `handLong` beyond the rings. The narrowest place within `wristWithin` is the wrist, and `armLong` of the arm above it is looked at too. Arms straight against each other go on for `goesOn` widths: fingers do not. */
+    ragged: 1.35, alike: 1.5, apart: 0.9, handLong: 3, wristWithin: 1, armLong: 1.4, goesOn: 3.3,
     /** How hard it is for the skin of one hand to go on over a crease. Measured on two figures and a made-up one: 60 leaves some fingertips to the wrong hand, 1000 none. */
     crease: 1000,
     /** Skin on both sides of the border, looked at `beside` from it, that turns inwards by less than `flatDeg` has no crease. When that goes on for more than `flatLong` (measured: 2.5 and more where hands lay on a dress, 0.5 and less elsewhere), all skin round it that faces the same way, by the cosine `flatTurn`, is nobody's. */
