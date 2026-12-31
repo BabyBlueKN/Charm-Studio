@@ -4,13 +4,14 @@
  */
 import { create } from 'zustand';
 import { arrangeDefaults, sheetDefaults } from '@charm-studio/defaults';
+import type { Project } from '@charm-studio/document';
 import { EACH_KEYS, withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
-import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetTurnInWorker } from '../export/client';
+import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetShapesInWorker, sheetTurnInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import type { SheetAdded, SheetItem, SheetJob } from '../export/worker';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 export interface Sheet {
@@ -39,7 +40,7 @@ export interface Sheet {
 export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
 export const useSheet = create<Sheet>(() => NO_SHEET);
 const set = useSheet.setState, get = useSheet.getState;
-const MODEL = /\.(3mf|stl|obj|glb)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
+const MODEL = /\.(3mf|stl|obj|glb|wcad|json)$/i, DESIGN = /\.(wcad|json)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
 const ONE: SheetChoice = { copies: 1, done: false };
 export const choiceOf = (choices: Sheet['choices'], id: string): SheetChoice => choices[id] ?? ONE;
 /** What each part is called away from the list, by its id: with its file where parts of several files have the same name. */
@@ -66,31 +67,44 @@ export function sortFiles<F extends { name: string }>(files: readonly F[]): { mo
 }
 let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const take = (id: string, name: string, a: SheetAdded): void => set((s) => ({ before: null, files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, parts: a.parts }] }));
+const take = (id: string, name: string, a: SheetAdded & { left?: string }): void => set((s) => ({ before: null, files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
+interface Reading { name: string; read: (id: string) => Promise<SheetAdded & { left?: string }> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
-export function addFiles(list: readonly File[]): Promise<void> {
-  const { models, beside, no } = sortFiles(list);
-  set({ on: true, problems: no.length ? [`${no.join(', ')}: only 3MF, STL, OBJ and GLB files have parts to print.`] : [] });
+function addAll(list: readonly Reading[], problems: readonly string[]): Promise<void> {
+  set({ on: true, problems });
+  const problem = (text: string): void => set((s) => ({ problems: [...s.problems, text] }));
   return (work = work.then(async () => {
-    for (const file of models) {
+    for (const { name, read } of list) {
       const id = `file${++made}`;
-      set({ reading: file.name });
+      set({ reading: name });
       try {
-        const a = await sheetAddInWorker({ id, file, others: /\.obj$/i.test(file.name) ? beside : [], triangles: sheetDefaults.mostTriangles });
+        const a = await read(id);
         const n = get().files.reduce((m, f) => m + f.parts.length, 0);
         if (n + a.parts.length > sheetDefaults.mostParts) { sheetDropInWorker(a.parts.map((p) => p.id)); throw new Error(`A list holds up to ${sheetDefaults.mostParts} parts.`); }
-        take(id, file.name, a);
-        const { leftOut } = a;
-        if (leftOut) set((s) => ({ problems: [...s.problems, `${file.name}: ${leftOut.join(' ')}`] }));
-        if (a.ringsLost) set((s) => ({ problems: [...s.problems, `${file.name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`] }));
+        take(id, name, a);
+        if (a.leftOut) problem(`${name}: ${a.leftOut.join(' ')}`);
+        if (a.ringsLost) problem(`${name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`);
       } catch (e) {
-        set((s) => ({ problems: [...s.problems, `${file.name}: ${said(e)}`] }));
+        problem(`${name}: ${said(e)}`);
       }
     }
     set({ reading: null });
   }));
 }
+const triangles = sheetDefaults.mostTriangles;
+/** The shapes of a saved design. It is not opened. */
+async function shapesIn(id: string, name: string, design: Project): Promise<SheetAdded & { left?: string }> {
+  const { shapes, left } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, triangles });
+  return { ...a, ...(left.length && { left: left.join(' ') }) };
+}
+export function addFiles(list: readonly File[]): Promise<void> {
+  const { models, beside, no } = sortFiles(list);
+  return addAll(models.map((file): Reading => ({ name: file.name, read: async (id) => (DESIGN.test(file.name) ? shapesIn(id, file.name, await (await import('../state/actions')).readDesignFile(file)) : sheetAddInWorker({ id, file, others: /\.obj$/i.test(file.name) ? beside : [], triangles })) })),
+    no.length ? [`${no.join(', ')}: only 3MF, STL, OBJ, GLB and Charm Studio files have parts to print.`] : []);
+}
+/** Saved designs, each read when its turn comes. */
+export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
 export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {
   const id = `file${++made}`, a = await sheetHeldInWorker({ ...ask, id });

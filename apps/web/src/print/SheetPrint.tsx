@@ -36,6 +36,7 @@ import { sameOf, useLayers } from './layers';
 import { looksOf } from './looks';
 import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { SupportStage } from './SupportStage';
+import { SheetDesigns } from './SheetDesigns';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
 import { choiceOf, giveSpool, holdParts, itemKey, itemName, openSheet, painted, partNames, rearrange, runNames, setHow, setSupport, SHEET, stay, turnAway, turnPart, undoArrange, useSheet } from './sheet';
 import { clashWords } from './clashWords';
@@ -129,10 +130,10 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   if (!sheet.files.length) return (
     <div className="print-nothing sheet-start" data-testid="sheet-start" data-over={over} {...drop}>
       <h2>Print several files together</h2>
-      <p>Add 3MF, STL, OBJ or GLB files. Their parts share plates, so there is less to change and to wait for.</p>
+      <p>Add 3MF, STL, OBJ or GLB files, or designs you saved. Their parts share plates, so there is less to change and to wait for.</p>
       {sheet.problems.map((t) => <p key={t} className="sheet-problem" role="alert" data-testid="sheet-problem">{t}</p>)}
       <p role="status" hidden={!sheet.reading}>{sheet.reading && `Reading ${sheet.reading}…`}</p>
-      <div className="sheet-tools"><AddFiles primary disabled={!!sheet.reading}>Add files</AddFiles><button type="button" className="btn" data-testid="sheet-back" onClick={() => openSheet(false)}>Back</button></div>
+      <div className="sheet-tools"><AddFiles primary disabled={!!sheet.reading}>Add files</AddFiles><SheetDesigns disabled={!!sheet.reading} /><button type="button" className="btn" data-testid="sheet-back" onClick={() => openSheet(false)}>Back</button></div>
     </div>
   );
   return (

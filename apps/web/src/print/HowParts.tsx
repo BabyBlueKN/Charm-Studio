@@ -256,6 +256,8 @@ export function HowRows({ h, how, parts, layers, whyEven, careBetter = false, br
       <Row h={h} k="follow_layers" part={part} start={start}>
         <div className="print-row"><span>Layer height</span><Segments label={`Layer height of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v !== '0') setView('layers'); }} /></div>
       </Row>
+      {/* In a list the line is there from the start: what is below it, which may be on its way to a plate, does not jump when the time is known. */}
+      {brief && !layers && !whyEven && drag === null && follow === '0' && <p className="print-hint">Variable: working out the time…</p>}
       {layers && !whyEven && drag === null && <p className="print-hint" role="status" data-testid="how-layer-time">{layers.words}{layers.place !== null && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-layer-least" onClick={() => { h.setAll(withLayers(h.wanted, part, layers.place!)); setView('layers'); }}>{layers.place >= 100 ? 'Choose “Faster”' : 'Choose that'}</button></>}</p>}
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
       {!brief && <EdgeRow h={h} how={how} part={part} />}

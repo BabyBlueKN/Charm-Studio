@@ -70,6 +70,12 @@ const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pic
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
 export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
+function ontoSheet(id: string, name: string, parts: readonly SheetPart[]): SheetPartSaid[] {
+  if (!parts.length) throw new Error(`There is no part to print in ${name}.`);
+  if (parts.length > sheetDefaults.mostParts) throw new Error(`${name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
+  parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
+  return parts.map((p, i) => saidOf(`${id} ${i}`, p));
+}
 let painted = 0;
 /** The part whose support is being painted. */
 let painting: { id: string; on: Painting; /** Of a split figure; else one of the list. */ part?: GivenPart } | null = null;
@@ -236,10 +242,12 @@ const api = {
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
-    if (!parts.length) throw new Error(`There is no part to print in ${file.name}.`);
-    if (parts.length > sheetDefaults.mostParts) throw new Error(`${file.name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
-    parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
-    return { parts: parts.map((p, i) => saidOf(`${id} ${i}`, p)), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+  },
+  /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
+  sheetShapes({ id, name, shapes, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; triangles: number }): SheetAdded {
+    if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${name} has too many triangles for one list. Print it by itself.`);
+    return { parts: ontoSheet(id, name, partsOfShapes(shapes, 1, true)), heightMm: 0, guess: false, ignored: false };
   },
   /** Puts the held parts of the model in view into the list, as they lie there. Null: another one is in view by now. */
   sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
