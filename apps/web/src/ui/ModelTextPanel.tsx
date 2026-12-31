@@ -134,14 +134,14 @@ function Colour({ draft, nodeId }: { draft: WantedText; nodeId: string }) {
   const list = useMemo(() => {
     const own = slots.map((f) => ({ name: `${f.name} ${f.colourName}`, ink: { hex: f.hex, filamentId: f.id as string | null } })), plain = [['Black', '#1a1a1a'], ['White', '#ffffff']].map(([name, hex]) => ({ name: name!, ink: { hex: hex!, filamentId: null as string | null } }));
     const all = own.length ? own : plain;
-    return now && !all.some((c) => sameInk(c.ink, now)) ? [...all, { name: 'The colour it has', ink: now }] : all;
+    return now && !all.some((c) => sameInk(c.ink, now)) ? [...all, { name: 'The color it has', ink: now }] : all;
   }, [slots, now]);
   const chosen = slots.find((f) => f.id === now?.filamentId);
   return (
     <>
-      <div className="segmented" role="group" aria-label="Colour of the text">
-        <button type="button" className={now ? '' : 'on'} aria-pressed={!now} data-testid="text-on-same" onClick={() => { setMore(false); pick(null); }}>Colour of the part</button>
-        <button type="button" className={now ? 'on' : ''} aria-pressed={!!now} data-testid="text-on-own" onClick={() => { if (!now) pick((list.find((c) => c.ink.hex !== (body?.hex ?? project.nodes[nodeId]?.color)) ?? list[0]!).ink); }}>Its own colour</button>
+      <div className="segmented" role="group" aria-label="Color of the text">
+        <button type="button" className={now ? '' : 'on'} aria-pressed={!now} data-testid="text-on-same" onClick={() => { setMore(false); pick(null); }}>Color of the part</button>
+        <button type="button" className={now ? 'on' : ''} aria-pressed={!!now} data-testid="text-on-own" onClick={() => { if (!now) pick((list.find((c) => c.ink.hex !== (body?.hex ?? project.nodes[nodeId]?.color)) ?? list[0]!).ink); }}>Its own color</button>
       </div>
       {now && (
         <>

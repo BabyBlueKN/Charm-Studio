@@ -137,7 +137,7 @@ test('each print order says what it takes, and the purge piece stands on the pla
   await known(page);
   expect((await row(page, 'normal')).grams).toBeLessThan(normal.grams);
   await id(page, 'purge-off').click();
-  await expect(id(page, 'print-purge-none')).toContainText('colours mix');
+  await expect(id(page, 'print-purge-none')).toContainText('colors mix');
   await laid(page);
   await expect(id(page, 'purge-card')).toHaveCount(0);
   await expect(id(page, 'print-order-normal')).toHaveAttribute('aria-checked', 'true');

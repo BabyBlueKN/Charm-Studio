@@ -22,7 +22,7 @@ function edge(m: TriMesh, on: Uint8Array): Vec3[] {
   return out;
 }
 
-describe('an edge of colour made even', () => {
+describe('an edge of color made even', () => {
   it('is one line near the circle that was meant, and the surface is divided exactly on it', () => {
     const mesh = ball(), on = pick(mesh, (c) => turnOf(c) < 0.7), even = evenSeam(mesh, on, D.evenSeam)!;
     // The teeth stand off the circle on both sides of a middle that lies a little beside it.
@@ -48,7 +48,7 @@ describe('an edge of colour made even', () => {
     for (const i of corners) expect(Math.hypot(...across(points[i]!).map((v) => Math.abs(v) - 8))).toBeLessThan(1.5);
   });
 
-  it('ends exactly on a plane where the colour goes on', () => {
+  it('ends exactly on a plane where the color goes on', () => {
     const mesh = ball(), band = (c: Vec3): boolean => Math.abs(c[0]) < 6 && c[1] < 0, on = pick(mesh, (c) => band(c) && c[2] > -7), colour = pick(mesh, band);
     const point: Vec3 = [0, 0, -7], even = evenSeam(mesh, on, D.evenSeam, { normal: [0, 0, -1], point, same: (t) => colour[t] === 1 })!;
     const low = edge(even.mesh, even.on).filter((q) => q[2] < -5 && Math.abs(q[0]) < 5);
@@ -160,7 +160,7 @@ describe('an edge of colour made even', () => {
   });
 });
 
-describe('the colour beside a seam', () => {
+describe('the color beside a seam', () => {
   const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLACK: Vec3 = [10, 10, 10];
   /** A cream patch cut out a little inside its edge, so that a thin ring of it stays on the red ball; and a stripe that runs through the seam. */
   const cutOf = (paint: (c: Vec3) => Vec3): { mesh: Local; body: Local; piece: Local; rgb: (s: number) => Vec3 } => {
@@ -170,7 +170,7 @@ describe('the colour beside a seam', () => {
   const like = (a: Vec3, b: Vec3): boolean => a.every((v, k) => v === b[k]);
   const shown = (m: Local, source: Int32Array, rgb: (s: number) => Vec3, c: Vec3): number => { let sum = 0; source.forEach((s, t) => { if (s >= 0 && like(rgb(s), c)) sum += triangleArea(m.positions, m.indices, t); }); return sum; };
 
-  it('takes a thin sliver of the other side to the colour of its own', () => {
+  it('takes a thin sliver of the other side to the color of its own', () => {
     const { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.7 ? CREAM : RED)), { sources, recolouredMm2 } = ownColours([piece, body], rgb, null, D.seamColour);
     const before = shown(body, body.source, rgb, CREAM);
     expect(before).toBeGreaterThan(20);
@@ -181,7 +181,7 @@ describe('the colour beside a seam', () => {
     expect(sources[1]!.every((s, t) => (s === -1) === (body.source[t] === -1))).toBe(true);
   });
 
-  it('leaves chosen skin its colour where the cut left it behind and runs through that one colour', () => {
+  it('leaves chosen skin its color where the cut left it behind and runs through that one color', () => {
     // Cream was chosen up to its edge, but the piece came off a little inside it: the ring that stayed was chosen, and is no sliver.
     const { mesh, body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.7 ? CREAM : RED)), on = pick(mesh, (c) => turnOf(c) < 0.7), was = shown(body, body.source, rgb, CREAM);
     const kept = ownColours([piece, body], rgb, null, D.seamColour, { mesh, on, rest: [false, true] });
@@ -192,7 +192,7 @@ describe('the colour beside a seam', () => {
     expect(shown(body, less.sources[1]!, rgb, CREAM)).toBeLessThan(0.05 * was);
   });
 
-  it('leaves the inside of a lip its colour, behind the fold, when the piece in the mouth is cut out short of it', () => {
+  it('leaves the inside of a lip its color, behind the fold, when the piece in the mouth is cut out short of it', () => {
     // A block with a hollow, red inside and up to its rim, cream outside. The whole hollow was chosen; the cut leaves a strip 1 mm wide along the rim.
     const M = engine.Manifold, block = M.cube([24, 24, 12], true).subtract(M.cube([12, 12, 8], true).translate([0, 0, 6])).refineToLength(0.5).getMesh(), mesh = connect({ positions: block.vertProperties, indices: block.triVerts });
     const inside = (c: Vec3): boolean => Math.abs(c[0]) < 6.01 && Math.abs(c[1]) < 6.01 && c[2] < 5.999 && c[2] > 1.99, rgb = (t: number): Vec3 => (inside(middle(mesh, t)) ? RED : CREAM), on = pick(mesh, inside);
@@ -202,7 +202,7 @@ describe('the colour beside a seam', () => {
     expect(shown(body, ownColours([piece, body], rgb, null, D.seamColour, { mesh, on, rest: [false, true] }).sources[1]!, rgb, RED)).toBeCloseTo(strip, 5);
   });
 
-  it('changes a patch of colour whole or not at all where it goes on across a straight cut', () => {
+  it('changes a patch of color whole or not at all where it goes on across a straight cut', () => {
     // A bar with a cream band along it, cut across 1 mm before it widens into a red head, where the band goes on only in its middle: that
     // middle is no sliver, and its two ends belong to it.
     const M = engine.Manifold, bar = M.cube([20, 10, 10], true).translate([-10, 0, 0]).add(M.cube([12, 20, 20], true).translate([6, 0, 0])), paint = (c: Vec3): Vec3 => (c[0] < 0.001 && c[2] > 4.99 && c[2] < 5.01 && Math.abs(c[1]) < 4 ? CREAM : Math.abs(c[0]) < 0.001 && c[2] > 5 && c[2] < 7 && Math.abs(c[1]) < 2 ? CREAM : RED);
@@ -214,7 +214,7 @@ describe('the colour beside a seam', () => {
     expect(recolouredMm2).toBe(0);
   });
 
-  it('lends a sliver the colour right beside it: the thin white edge of an eye, not the black further in', () => {
+  it('lends a sliver the color right beside it: the thin white edge of an eye, not the black further in', () => {
     const WHITE: Vec3 = [235, 235, 235], { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.6 ? BLACK : turnOf(c) < 0.635 ? WHITE : RED)), { sources } = ownColours([piece, body], rgb, null, D.seamColour);
     const red = shown(piece, piece.source, rgb, RED), black = shown(piece, piece.source, rgb, BLACK), white = shown(piece, piece.source, rgb, WHITE);
     expect(red).toBeGreaterThan(15);
@@ -223,20 +223,20 @@ describe('the colour beside a seam', () => {
     expect(shown(piece, sources[0]!, rgb, WHITE) - white).toBeGreaterThan(0.9 * red);
   });
 
-  it('leaves the grey between black and white on one triangle, which is no tint of the other side', () => {
+  it('leaves the gray between black and white on one triangle, which is no tint of the other side', () => {
     const ORANGE: Vec3 = [224, 118, 56], GREY: Vec3 = [60, 60, 60], { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.63 ? BLACK : turnOf(c) < 0.7 ? GREY : ORANGE)), grey = shown(piece, piece.source, rgb, GREY);
     expect(grey).toBeGreaterThan(15);
     expect(shown(piece, ownColours([piece, body], rgb, (t) => like(rgb(t), GREY), D.seamColour).sources[0]!, rgb, GREY)).toBeCloseTo(grey, 5);
   });
 
-  it('leaves two colours that meet across the seam as they are', () => {
+  it('leaves two colors that meet across the seam as they are', () => {
     const half = (c: Vec3): Vec3 => (c[2] - 0.4 * c[0] > 6 ? CREAM : RED), { body, piece, rgb } = cutOf(half);
     expect(shown(piece, piece.source, rgb, RED)).toBeGreaterThan(50);
     expect(shown(piece, piece.source, rgb, CREAM)).toBeGreaterThan(50);
     expect(ownColours([piece, body], rgb, null, D.seamColour).recolouredMm2).toBeLessThan(0.1);
   });
 
-  it('leaves a stripe that the seam runs through, and a colour that is of neither side', () => {
+  it('leaves a stripe that the seam runs through, and a color that is of neither side', () => {
     const stripe = (c: Vec3): boolean => Math.abs(c[2] - 10) < 2, { body, piece, rgb } = cutOf((c) => (stripe(c) ? CREAM : turnOf(c) < 0.7 ? (turnOf(c) < 0.6 ? CREAM : BLACK) : RED));
     const { sources } = ownColours([piece, body], rgb, null, D.seamColour), was = shown(body, body.source, rgb, CREAM);
     expect(was).toBeGreaterThan(50);

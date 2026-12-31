@@ -233,7 +233,7 @@ it('cutting again that is stopped or fails keeps what could be redone, with its 
 }, 300_000);
 
 describe('a model that is put away or opened again', () => {
-  it('has the numbers and colours it had, also after Undo and Redo', async () => {
+  it('has the numbers and colors it had, also after Undo and Redo', async () => {
     vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
     await cutBall();
     // One without a name is called by its number.
@@ -429,7 +429,7 @@ describe('names, connectors and locks', () => {
     expect(after).not.toBe(before);
     expect(s().pegs.joints![after]).toMatchObject({ mode: 'pin', widthMm: 3.5 });
   }, 300_000);
-  it('gives one colour chosen by hand on to the part that takes the place of the old one, and to no other; Undo and Stop bring back what was', async () => {
+  it('gives one color chosen by hand on to the part that takes the place of the old one, and to no other; Undo and Stop bring back what was', async () => {
     const [one, two] = await cutBall(), key = (name: string): string => s().now.parts.find((p) => s().names[p.key] === name)!.key, chosen = (): string[] => s().now.parts.filter((p) => inOneColour(s().tidyColours, p.key)).map((p) => s().names[p.key]!).sort(), places = [{ at: [1, 2, 3] as [number, number, number], hex: '#1e1d21', mm2: 41 }], was = { on: false, one: [key(one!), key('Body')], places };
     useModel.setState({ tidyColours: was });
     // It fails on the way: as it was.

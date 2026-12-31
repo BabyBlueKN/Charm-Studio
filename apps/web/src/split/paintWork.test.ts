@@ -22,11 +22,11 @@ describe('the filament of every triangle', () => {
     expect([...coatsOnFinished(eye, coated, ball, true)!].flatMap((c, t) => (c ? [t] : []))).toEqual(Array.from({ length: 10 }, (_, i) => 2 * n - 14 + i));
     expect(coatsOnFinished(eye, { ...coated }, ball)!.some(Boolean)).toBe(false);
   });
-  it('is that of its colour, and over it what was put on by hand', () => {
+  it('is that of its color, and over it what was put on by hand', () => {
     const r = filamentsOn(strip(), { palette, filamentOf: [1, 2], coat: { of: some((t) => t < 10), to: [3] } }, true, 0);
     expect([...r.paint!]).toEqual(Array.from({ length: 2 * n }, (_, t) => (t < 10 ? 3 : t < n ? 1 : 2)));
   });
-  it('keeps a small detail of the file in its filament, and says how wide it is; a hair of a colour and one that hardly differs go (CX-86)', () => {
+  it('keeps a small detail of the file in its filament, and says how wide it is; a hair of a color and one that hardly differs go (CX-86)', () => {
     const mesh = strip(), at = (rgb: [number, number, number], size = 1): ReturnType<typeof filamentsOn> => filamentsOn({ ...mesh, positions: mesh.positions.map((v) => v * size) }, { palette: { of: palette.of.map((v, t) => (t === 60 || t === 61 ? 2 : v)), colours: [...palette.colours, { rgb }] } as unknown as Palette, filamentOf: [1, 2, 3], coat: null }, true, 2 * 2 * size * size + 0.1), spot = (r: ReturnType<typeof filamentsOn>): number[] => [...r.paint!.slice(59, 63)];
     // 0.5 mm2: a button of 0.7 mm. It had gone, as all below 2 mm2 did.
     const button = at([20, 20, 20], 0.35);
@@ -35,7 +35,7 @@ describe('the filament of every triangle', () => {
     expect(spot(at([20, 20, 20], 0.05))).toEqual([2, 2, 2, 2]);
     expect(spot(at([10, 5, 245], 0.35))).toEqual([2, 2, 2, 2]);
   });
-  it('keeps a black dot of 0.4 mm that touches the face of a cut, which has no colour in the file (CX-86)', () => {
+  it('keeps a black dot of 0.4 mm that touches the face of a cut, which has no color in the file (CX-86)', () => {
     const YELLOW = [250, 210, 60], BLACK = [20, 20, 20], cut = strip(true), mesh = { ...cut, positions: cut.positions.map((v) => v * 0.2) }, dot = (t: number): boolean => t === 74 || t === 75;
     const kinds = { of: some(dot), colours: [{ rgb: YELLOW }, { rgb: BLACK }], rgb: Uint8Array.from(Array.from({ length: 2 * n }, (_, t) => (dot(t) ? BLACK : YELLOW)).flat()) } as unknown as Palette, from = { palette: kinds, filamentOf: [1, 2], coat: null };
     // The strip ends in the cut face, 0.32 mm2 of it: more than what counts as small here.
@@ -48,17 +48,17 @@ describe('the filament of every triangle', () => {
     // And a bit of a cut face is no detail to tell of.
     expect(filamentsOn(mesh, from, true, 0.4).fine).toEqual([expect.closeTo(0.4, 2)]);
   });
-  it('keeps a small patch painted by hand, while a hair of a colour of the file takes the one round it', () => {
+  it('keeps a small patch painted by hand, while a hair of a color of the file takes the one round it', () => {
     const spotted = { ...palette, of: palette.of.map((v, t) => (t === 60 || t === 61 ? 0 : v)) } as Palette, r = filamentsOn({ ...strip(), positions: strip().positions.map((v) => v / 20) }, { palette: spotted, filamentOf: [1, 2], coat: { of: some((t) => t === 70), to: [3] } }, true, 5);
     expect(r.paint![60]).toBe(2);
     expect(r.paint![70]).toBe(3);
   });
-  it('gives a colour without a filament the one round it, and not the one that covers most (CX-86)', () => {
+  it('gives a color without a filament the one round it, and not the one that covers most (CX-86)', () => {
     // The second colour covers less, and four triangles in it have a colour that nobody gave a filament.
     const mesh = strip(true), kinds = { ...palette, of: palette.of.map((v, t) => (t < 50 ? 0 : t >= 60 && t < 64 ? 2 : v)), colours: [...palette.colours, { rgb: [20, 20, 20], share: 0 }] } as Palette, from = { palette: kinds, filamentOf: [1, 2, 0], coat: null };
     for (const paint of [filamentsOn(mesh, from, true, 0).paint!, inkOn(mesh, from)]) expect([...paint.slice(58, 66), ...paint.slice(-4)]).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1]);
   });
-  it('names a colour that only a small detail has, but not what is left of one that was touched up (CX-86)', () => {
+  it('names a color that only a small detail has, but not what is left of one that was touched up (CX-86)', () => {
     const mesh = strip(), kinds = { ...palette, of: palette.of.map((v, t) => (t === 60 || t === 61 ? 2 : v)), colours: [...palette.colours, { rgb: [20, 20, 20], share: 0 }] } as Palette, small = (size: number): TriMesh & { source: Int32Array } => ({ ...mesh, positions: mesh.positions.map((v) => v * size) });
     const worn = (size: number, coat: Uint8Array | null = null): number[] => [...coloursWorn(small(size), kinds, [0.5, 0.4999, 0.0001], coat, 0.0002)].sort();
     expect([worn(0.35), worn(0.05), worn(0.35, some((t) => t === 60 || t === 61))]).toEqual([[0, 1, 2], [0, 1], [0, 1]]);
@@ -85,11 +85,11 @@ describe('painting by hand', () => {
     expect([...coatsOfPart(mesh, [{ key: 'gone', paint }, { key: 'whole', paint }], (k) => (k === 'whole' ? whole : undefined))!.of].filter(Boolean)).toHaveLength(10);
     expect(coatsOfPart(strip(), [{ key: 'gone', paint }], () => undefined)).toMatchObject({ lost: true, coats: [] });
   });
-  it('fills an area of one colour, up to another colour or to paint', () => {
+  it('fills an area of one color, up to another color or to paint', () => {
     expect([...areaAt(strip(), palette, null, 5)]).toEqual([...some((t) => t < n)]);
     expect([...areaAt(strip(), palette, some((t) => t >= 20 && t < 30), 5)]).toEqual([...some((t) => t < 20)]);
   });
-  it('counts how much of a part each colour and each filament has', () => {
+  it('counts how much of a part each color and each filament has', () => {
     const { shares } = sharesOf(strip(), palette, { of: some((t) => t < 20), to: placesOf([blue], [{ id: 'x', spool: red }, { id: 'y', spool: blue }]) }, 2);
     expect(shares.map((v) => Math.round(100 * v))).toEqual([25, 50, 0, 25]);
   });

@@ -15,7 +15,7 @@ export function PartsToPrint({ parts, pegs, flat, others, disabled, onDone, onPe
       'Untick a part that is printed already. The plates are made again without it.',
       'Loose pegs are printed only when you tick them. A piece of 1.75 mm filament can take the place of a round one of that size.',
       'The best way up is the one that needs the least support and marks the least of what shows.',
-      'Keep these parts for the next figure: open another one, and both share their plates. A colour that both have is one object.',
+      'Keep these parts for the next figure: open another one, and both share their plates. A color that both have is one object.',
     )}</HelpMark>}>
       <ul className="print-parts">
         {parts.map((p) => <li key={p.key}><label className="check"><input type="checkbox" checked={!p.done} disabled={disabled || (!p.done && left.length === 1)} data-testid="print-part-on" onChange={(e) => onDone(p.key, !e.target.checked)} /> <span>{p.name}</span></label></li>)}

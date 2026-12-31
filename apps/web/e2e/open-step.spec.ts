@@ -63,7 +63,7 @@ test('a STEP file is opened, changed, saved, opened again and saved as STEP and 
 
   // Opened: the same parts, by name, with the same volume, and one undo takes them away again.
   await pick(page, 'two parts.step', step);
-  await expect(page.getByTestId('step-unit')).toHaveText('The file is in millimetres.');
+  await expect(page.getByTestId('step-unit')).toHaveText('The file is in millimeters.');
   await expect(page.getByText('2 parts · Longest side')).toBeVisible();
   await page.screenshot({ path: info.outputPath('preview.png') });
   await page.getByTestId('open-shapes').click();
@@ -122,7 +122,7 @@ test('the units of the file are said, and a file that cannot be opened is explai
   await expect.poll(async () => (await parts(page))[0]?.volume).toBeCloseTo(6, 6);
   const step = (await saved(page, 'export-step')).toString('utf8');
   await pick(page, 'cm.stp', Buffer.from(step.replace('SI_UNIT(.MILLI.,.METRE.)', 'SI_UNIT(.CENTI.,.METRE.)')));
-  await expect(page.getByTestId('step-unit')).toHaveText('The file is in centimetres. We show its sizes in millimetres.');
+  await expect(page.getByTestId('step-unit')).toHaveText('The file is in centimeters. We show its sizes in millimeters.');
   await expect(page.getByText('1 part · Longest side 30 mm')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   for (const [bytes, message] of [['', 'This file is empty.'], [step.slice(0, step.length / 2), 'This file is damaged or not complete.']] as const) {

@@ -37,7 +37,7 @@ export class GpuQueue {
       };
       const cancel=()=>{
         lane.waiting.splice(lane.waiting.indexOf(entry),1);
-        reject(Error('Cancelled'));
+        reject(Error('Canceled'));
       };
       const entry:Entry={priority:job.priority,start:()=>{
         signal.removeEventListener('abort',cancel);
@@ -62,7 +62,7 @@ export const gpuQueue = new GpuQueue();
 function pause(ms:number,signal:AbortSignal) {
   return new Promise<void>((resolve,reject)=>{
     signal.throwIfAborted();
-    const cancel=()=>{clearTimeout(timer);reject(Error('Cancelled'));};
+    const cancel=()=>{clearTimeout(timer);reject(Error('Canceled'));};
     const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},ms);
     signal.addEventListener('abort',cancel,{once:true});
   });
@@ -153,7 +153,7 @@ export function runPod<T>(settings:GpuSettings,job:GpuJob,payload:unknown,signal
         if (id) await request('cancel/'+id,'POST',undefined,AbortSignal.timeout(4000)).catch(()=>undefined);
         // Avoid exposing a fetch error, including its URL, to callers.
         if (!signal.aborted) throw new GpuUnconfirmed('GPU timeout');
-        throw Error('Cancelled',{cause:error});
+        throw Error('Canceled',{cause:error});
       }
       throw error;
     }

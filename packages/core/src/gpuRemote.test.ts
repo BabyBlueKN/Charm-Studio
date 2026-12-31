@@ -33,7 +33,7 @@ it.each([true,false])('sends remote cancellation for manual abort=%s or deadline
   const send=fake('IN_PROGRESS','CANCELLED');
   const pending=runPod(gpu,job,{},controller.signal,{send,timeoutMs:manual?5000:30});
   if(manual) setTimeout(()=>controller.abort(),10);
-  await expect(pending).rejects.toThrow(manual?'Cancelled':'timeout');
+  await expect(pending).rejects.toThrow(manual?'Canceled':'timeout');
   expect(send.mock.calls[1]?.[0]).toBe('/api/gpu/shared/cancel/j-1');
   expect(send.mock.calls[1]?.[1]?.method).toBe('POST');
 });
@@ -79,7 +79,7 @@ it('shares a priority queue across 3D and sticker jobs while other endpoints pro
   const controller=new AbortController();
   const waiting=submit('one','cancel',5,controller.signal);
   controller.abort();
-  await expect(waiting).rejects.toThrow('Cancelled');
+  await expect(waiting).rejects.toThrow('Canceled');
   await submit('two','ocr',2);
   expect(order).toEqual(['image-to-3d','ocr']);
   release();

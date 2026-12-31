@@ -34,7 +34,7 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
   if (!ids.length) return (
     <div className="plan-group" data-testid="plan-group">
       <div className="plan-group-head"><span role="status"><Tap>{several ? 'Click the parts to group' : 'Click a part to group or split it'}</Tap></span>{undo}{many}
-        <HelpMark what="Group and split">Click a part on the model, or its colour in the list. To select several, turn on Select several. With a mouse you can hold Ctrl or Shift instead. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
+        <HelpMark what="Group and split">Click a part on the model, or its color in the list. To select several, turn on Select several. With a mouse you can hold Ctrl or Shift instead. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
     </div>
   );
   const between = one ? null : betweenChosen(plan);
@@ -42,7 +42,7 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
     <div className="plan-group" data-testid="plan-group">
       <div className="plan-group-head"><span role="status" data-testid="plan-chosen">{ids.length} parts selected</span>
         <button type="button" className={between ? 'btn' : 'btn btn-primary'} disabled={wait || !!between} data-testid="plan-make-group" onClick={() => void groupPlanItems()}><Group aria-hidden /> Group</button>{many}{clear}
-        <HelpMark name="What does Group do?">{ids.includes(BODY) ? 'With the body selected, the other parts are not cut off. Tick them in the list to cut them off again.' : 'They come out as one piece, with the name and colour of the largest. Parts that do not touch cannot be one piece: you are told which, and what lies between them can go along.'}</HelpMark></div>
+        <HelpMark name="What does Group do?">{ids.includes(BODY) ? 'With the body selected, the other parts are not cut off. Tick them in the list to cut them off again.' : 'They come out as one piece, with the name and color of the largest. Parts that do not touch cannot be one piece: you are told which, and what lies between them can go along.'}</HelpMark></div>
       {between && <div className="plan-offer" data-testid="plan-between"><span role="status">{between.words}</span><button type="button" className="btn btn-primary" disabled={wait} data-testid="plan-take-between" onClick={() => void groupPlanItems(between.take)}>Take {between.take.length === 1 ? 'it' : 'them'} too</button><button type="button" className="btn" data-testid="plan-leave-between" onClick={leaveBetween}>No</button></div>}
     </div>
   );
@@ -51,17 +51,17 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
     <div className="plan-group" data-testid="plan-group">
       <div className="plan-group-head"><span role="status" data-testid="plan-chosen"><strong>{name}</strong></span>
         {item?.group && !plan.walk && <button type="button" className="btn" disabled={wait || locked} data-testid="plan-ungroup" onClick={() => void ungroupPlanItem(item.id)}><Ungroup aria-hidden /> Ungroup</button>}{undo}{many}{clear}
-        <HelpMark what="Split this part">Only this part is divided; all others stay as they are. By colour makes each colour a part. By shape follows its natural line. Or draw a line across it, or a straight cut. Nothing is cut yet, and Undo takes each step back.</HelpMark></div>
+        <HelpMark what="Split this part">Only this part is divided; all others stay as they are. By color makes each color a part. By shape follows its natural line. Or draw a line across it, or a straight cut. Nothing is cut yet, and Undo takes each step back.</HelpMark></div>
       {locked ? <p className="hint">It is locked. Unlock it under “Go over the parts” to change it.</p> : (
         <>
           <div className="plan-splits" role="group" aria-label={`Split ${name}`}>
-            {colours && colours.items.length > 0 && <button type="button" className="btn" disabled={wait} data-testid="plan-by-colour" onClick={() => void splitByColour(one, colours)}><Palette aria-hidden /> By colour: {n} parts</button>}
+            {colours && colours.items.length > 0 && <button type="button" className="btn" disabled={wait} data-testid="plan-by-colour" onClick={() => void splitByColour(one, colours)}><Palette aria-hidden /> By color: {n} parts</button>}
             {known?.shape && <button type="button" className="btn" disabled={wait} data-testid="plan-by-shape" onClick={() => void splitPlanItem(items.findIndex((i) => i.id === one), known.shape!)}><Shapes aria-hidden /> By shape: 2 parts</button>}
             <button type="button" className="btn" disabled={wait} data-testid="plan-by-line" onClick={() => drawPlanLine('drawn')}><Spline aria-hidden /> Draw a line</button>
             <button type="button" className="btn" disabled={wait} data-testid="plan-by-straight" onClick={() => drawPlanLine('straight')}><Slash aria-hidden /> Straight cut</button>
           </div>
-          {levels && !known && <p className="hint" role="status" data-testid="plan-looking">Looking for its colours and shapes…</p>}
-          {colours?.narrow && <p className="hint" data-testid="plan-narrow">By colour gives {colours.narrow.count === 1 ? 'a narrow part' : `${colours.narrow.count} narrow parts`}, from {colours.narrow.mm.toFixed(1)} mm wide. Those may come out rough or break.</p>}
+          {levels && !known && <p className="hint" role="status" data-testid="plan-looking">Looking for its colors and shapes…</p>}
+          {colours?.narrow && <p className="hint" data-testid="plan-narrow">By color gives {colours.narrow.count === 1 ? 'a narrow part' : `${colours.narrow.count} narrow parts`}, from {colours.narrow.mm.toFixed(1)} mm wide. Those may come out rough or break.</p>}
           {stays.length > 0 && <ul className="plan-stays" data-testid="plan-stays">{stays.map((m) => <li key={`${m.why} ${m.rgb.join()}`}><span className="swatch" style={{ background: `rgb(${m.rgb.join()})` }} aria-hidden /><small>{colourWord(m.rgb)} stays on. {whyMixed(m)}.</small></li>)}</ul>}
         </>
       )}

@@ -31,9 +31,9 @@ beforeAll(async () => {
 const colour = (of: number[]): number => paint.colours.find((c) => Math.abs(c.rgb[1]! - of[1]!) < 12)!.triangle;
 const foot: Vec3 = [2.2, 0.55, 0.3];
 
-describe('a ribbon with a ragged colour edge', () => {
+describe('a ribbon with a ragged color edge', () => {
   it('starts wrong', () => { expect(wrong(mesh).ribbon).toBeGreaterThan(0.15); });
-  it('Patch: a bite that runs into the plate takes the colour of the ribbon, up to its foot', () => {
+  it('Patch: a bite that runs into the plate takes the color of the ribbon, up to its foot', () => {
     const click: HealMark = { lines: [[foot]] };
     expect(healFind(mesh, paint, click, sizes)).toEqual({ ok: false, why: 'large' });
     const mark = onShape(mesh, paint, click, LEAST, plates, F, T, D.heal.mostMm2)!;
@@ -114,7 +114,7 @@ describe('crossed ribbons painted beside where they are (CX-83)', () => {
     its = healPaint(lace, { rgb: dots, mixed: null }, sizes);
   });
   it('starts wrong', () => { for (const w of [1, 2, 3]) { const c = count(lace)[w]!; expect(c.pink / c.all).toBeLessThan(0.85); } });
-  it('Stripe: the ribbon that goes under takes its own colour, and does not run out over its end', () => {
+  it('Stripe: the ribbon that goes under takes its own color, and does not run out over its end', () => {
     const mark = fitted(lace, { lines: [[right]], fill: LEAST }, by, F, T), now = own(lace, mark), c = count(now), was = count(lace);
     expect(mark.raised).toEqual(T.raised);
     expect(c[2]!.pink / c[2]!.all).toBeGreaterThan(0.99);

@@ -220,7 +220,7 @@ test('goat handle fit test opens another tab, records a fit and saves the plate'
   expect(plate.name).toBe('Handle fit test');
   expect(plate.parts.map(p => p.kind)).toEqual(['handle', ...Array(5).fill('primitive')]);
   expect(plate.parts.every(p => !p.error)).toBe(true);
-  await page.getByLabel('Colour', { exact: true }).fill('Red');
+  await page.getByLabel('Color', { exact: true }).fill('Red');
   await page.getByLabel('Which one fitted?').selectOption('0.05');
   await page.getByRole('button', { name: 'Record fit' }).click();
   const result = page.getByText('Fit test: +0.05 mm fitted, PLA Tough+ on A1');

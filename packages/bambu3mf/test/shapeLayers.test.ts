@@ -131,7 +131,7 @@ describe('a figure whose layers follow the shape', () => {
     expect(even.list).toEqual([]);
     expect(r.estimate!.reduce((n, p) => n + p.seconds, 0)).toBeGreaterThan(even.r.estimate!.reduce((n, p) => n + p.seconds, 0));
   });
-  it('stays even for parts of several colours that share a prime tower, and not when they are printed one after another', () => {
+  it('stays even for parts of several colors that share a prime tower, and not when they are printed one after another', () => {
     const two = [part('One', 1, 2), part('Two', 1, 2)];
     expect(at(two).list).toEqual([]);
     expect(at(two, { inTurn: true, noPiece: true }).list).toHaveLength(2);
@@ -173,7 +173,7 @@ describe('a figure whose layers follow the shape', () => {
     expect(seconds({ follow_layers: '2' })).toBeGreaterThan(seconds({}));
     expect(seconds({ follow_layers: '2' })).toBeLessThan(seconds({ layer_height: '0.08' }));
   });
-  it('printed by colour count for all parts of the colour, which stay one object, and the plates say which parts those are', () => {
+  it('printed by color count for all parts of the color, which stay one object, and the plates say which parts those are', () => {
     const parts = [{ ...part('One', 1), own: { follow_layers: '1' } }, part('Two', 1), part('Three', 2)], { r } = at(parts, { own: {}, byColour: true, layoutOnly: true });
     expect(r.objects!.map((o) => o.parts).sort()).toEqual([[0, 1], [2]]);
     expect(r.layering![0]).toBe(r.layering![1]);

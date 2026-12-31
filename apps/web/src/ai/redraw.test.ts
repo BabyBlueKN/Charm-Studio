@@ -63,7 +63,7 @@ describe('redraw instruction', () => {
     expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate parts, or the inside of a small loop, are narrower than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would fill in when printed.`]);
     expect(p.fixes[0]).toContain('At the upper left, lower right of the drawing');
     expect(p.fixes[0]).toContain('as solid dots');
-    expect(p.soft).toEqual([`1 line is thinner than ${spec.minLineMm} mm (at the centre); the import thickens it.`]);
+    expect(p.soft).toEqual([`1 line is thinner than ${spec.minLineMm} mm (at the center); the import thickens it.`]);
     expect(measuredProblems({ gaps: [], thin: [], longestMm: 60 }, spec)).toEqual({ hard: [], soft: [], fixes: [] });
     expect(measuredProblems({ gaps: [], nearJoins: [{ widthMm: 0.1, x: 0.5, y: 0.5 }, { widthMm: 0.2, x: 0.1, y: 0.1 }], thin: [], longestMm: 60 }, spec))
       .toEqual({ hard: [], fixes: [], soft: ['2 places where a line ends just short of the line it meets, or two lines meet at a sharp angle; they join when printed, as drawn.'] });
@@ -266,7 +266,7 @@ describe('redraw server', () => {
       await send({ action: 'cancel', job: body.job });
       let state: Record<string, unknown> = {};
       for (let i = 0; i < 200 && (state = (await send({ action: 'status', job: body.job })).body).state === 'running'; i++) await new Promise((ok) => setTimeout(ok, 50));
-      expect(state).toEqual({ state: 'error', reason: 'Cancelled.' });
+      expect(state).toEqual({ state: 'error', reason: 'Canceled.' });
     } finally { await new Promise((ok) => server.close(ok)); }
   }, 70_000);
 
@@ -317,7 +317,7 @@ describe('redraw server', () => {
     expect((await (await post({ action: 'status', job })).json()).state).toBe('running');
     expect((await post(start)).status).toBe(409);
     await post({ action: 'cancel', job });
-    expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
+    expect(await finish(job)).toEqual({ state: 'error', reason: 'Canceled.' });
   });
 
   it('refuses unpaired calls, bad input, unknown jobs and a second run at once', async () => {
@@ -380,7 +380,7 @@ describe('redraw server', () => {
   it('cancels a running redraw', async () => {
     const { job } = await (await post(start)).json();
     await post({ action: 'cancel', job });
-    expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
+    expect(await finish(job)).toEqual({ state: 'error', reason: 'Canceled.' });
     const again = await (await post(start)).json(); // free again
     expect(again.job).toBeTruthy();
     await post({ action: 'cancel', job: again.job });

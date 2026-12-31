@@ -381,8 +381,8 @@ function ViewBar() {
         <span>Apart</span>
       </label>}
       {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and all that joins the parts (blue-green) inside it" data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><Blend aria-hidden /> See through</button>}
-      {painted && <div className="look-switch" role="group" aria-label="Colours in the view"><button type="button" className={original && !single ? 'btn on' : 'btn'} aria-pressed={original && !single} title="The colours of your file" data-testid="look-original" onClick={() => showOriginal(true)}>Original</button><button type="button" className={original || single ? 'btn' : 'btn on'} aria-pressed={!original && !single} title="The filaments you chose" data-testid="look-printed" onClick={() => showOriginal(false)}>As printed</button></div>}
-      {(several || byPart) && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState((s) => { const q = quickShown(s); return q ? { quick: { ...q, colours: !byPart } } : { byPart: !byPart }; })}><Palette aria-hidden /> Colour by part</button>}
+      {painted && <div className="look-switch" role="group" aria-label="Colors in the view"><button type="button" className={original && !single ? 'btn on' : 'btn'} aria-pressed={original && !single} title="The colors of your file" data-testid="look-original" onClick={() => showOriginal(true)}>Original</button><button type="button" className={original || single ? 'btn' : 'btn on'} aria-pressed={!original && !single} title="The filaments you chose" data-testid="look-printed" onClick={() => showOriginal(false)}>As printed</button></div>}
+      {(several || byPart) && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a color of its own" data-testid="by-part" onClick={() => useModel.setState((s) => { const q = quickShown(s); return q ? { quick: { ...q, colours: !byPart } } : { byPart: !byPart }; })}><Palette aria-hidden /> Color by part</button>}
     </div>
   );
 }
@@ -477,7 +477,7 @@ function SizeSection() {
         </div>
       )}
       {!cut && <div className="simple-line">
-        <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
+        <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimeters.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
         <button type="button" className="btn" disabled={off} data-testid="model-turn" onClick={() => {
           // The same model on its side: its size stays, so its height is another one.
           const next = (turns + 1) % 4;
@@ -530,15 +530,15 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
     focus.current = null;
   });
   // The swatches are for the eye only: the colours are said in words where a part is named for a screen reader.
-  const colours = (m: number[]) => [...new Set(m.map((i) => (groups[i]!.whole ? 'several colours' : colourName(groups[i]!.rgb))))].join(' and ');
+  const colours = (m: number[]) => [...new Set(m.map((i) => (groups[i]!.whole ? 'several colors' : colourName(groups[i]!.rgb))))].join(' and ');
   const swatch = (i: number) => <span key={i} className="swatch" style={{ background: `rgb(${groups[i]!.rgb.join(',')})` }} aria-hidden />;
   const named = (m: number[]) => (m.length === 1 ? `Part ${m[0]! + 1}` : `Parts ${m.slice(0, -1).map((i) => i + 1).join(', ')} and ${m.at(-1)! + 1}, as one`);
-  const about = (m: number[]) => (m.some((i) => groups[i]!.whole) ? <small>small things of several colours, such as the eyes, each whole</small> : null);
+  const about = (m: number[]) => (m.some((i) => groups[i]!.whole) ? <small>small things of several colors, such as the eyes, each whole</small> : null);
   const chosen = picked.filter((i) => units.some((u) => u.members[0] === i && !u.left));
   return (
     <>
       <ul className="choice-list colour-review" data-testid="colour-review" ref={list}>
-        <li data-testid="colour-part">{swatch(0)}<span>Part 1<span className="sr-only">, {colours([0])}</span><small>the body, the largest colour</small></span></li>
+        <li data-testid="colour-part">{swatch(0)}<span>Part 1<span className="sr-only">, {colours([0])}</span><small>the body, the largest color</small></span></li>
         {units.map((u) => {
           const first = u.members[0]!, name = `${named(u.members)}, ${colours(u.members)},`;
           return (
@@ -583,22 +583,22 @@ function ObjectSection({ most }: { most: number }) {
   const full = !!why;
   const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
   return (
-    <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object" one="cut" defaultOpen={false} force={choosing} help={helpLines('Choose an object: take off an arm, an eye or something held in the hands, along its own edge.', 'At joints and By colour look for narrow places or patches of one colour on the chosen part. These are estimates: look at the list before you cut.', `Each makes up to ${most} parts, as set under “Parts, at most”.`)}>
+    <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object" one="cut" defaultOpen={false} force={choosing} help={helpLines('Choose an object: take off an arm, an eye or something held in the hands, along its own edge.', 'At joints and By color look for narrow places or patches of one color on the chosen part. These are estimates: look at the list before you cut.', `Each makes up to ${most} parts, as set under “Parts, at most”.`)}>
       <HideOthers />
       {!choosing ? (
         <>
           <button type="button" className="btn btn-main" disabled={blocked} data-testid="model-choose" onClick={startChoosing}><MousePointerClick aria-hidden /> Choose an object</button>
           <div className="simple-pair">
             <button type="button" className="btn" data-testid="auto-joints" disabled={blocked || full} onClick={() => propose('joints', most)}>Split at joints</button>
-            <button type="button" className="btn" data-testid="auto-colour" disabled={blocked || full} onClick={() => propose('colour', most)}>Split by colour</button>
+            <button type="button" className="btn" data-testid="auto-colour" disabled={blocked || full} onClick={() => propose('colour', most)}>Split by color</button>
           </div>
           {why && <p className="hint" data-testid="auto-why"><Tap>{why}</Tap></p>}
         </>
       ) : choice?.groups ? (
         <>
-          <p className="hint" data-testid="colour-hint">An estimate, by colour. <HelpMark name="What becomes a part?">Small marks and thin lines stay with the colour around them. A part left on the body stays attached to it. Join things that belong together, such as the eyes and the mouth.</HelpMark>{groupWords(choice.notes)}</p>
+          <p className="hint" data-testid="colour-hint">An estimate, by color. <HelpMark name="What becomes a part?">Small marks and thin lines stay with the color around them. A part left on the body stays attached to it. Join things that belong together, such as the eyes and the mouth.</HelpMark>{groupWords(choice.notes)}</p>
           <ColourReview groups={choice.groups} plan={choice.plan} blocked={blocked}>
-            <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours <HelpMark what="a smooth seam">The parts meet along a smooth line where two colours touch, not along the small steps of the model’s triangles.</HelpMark></label>
+            <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colors <HelpMark what="a smooth seam">The parts meet along a smooth line where two colors touch, not along the small steps of the model’s triangles.</HelpMark></label>
           </ColourReview>
           {cleanChoice(blocked)}
           <div className="main-foot"><button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button></div>
@@ -709,7 +709,7 @@ function RepairSection() {
   if ((health && !health.ready) || !s.now.parts.some(isCut)) return null;
   const blocked = !!busy || !health;
   return (
-    <Section kind="shape" icon={Bandage} title="Make it whole again" id="model-repair" one="cut" defaultOpen={false} force={!!mend} help="Fills the places where this part was cut, such as the marks of fingers on an apple. The new surface carries on the shape and the colour around it. A hole that goes right through stays a hole.">
+    <Section kind="shape" icon={Bandage} title="Make it whole again" id="model-repair" one="cut" defaultOpen={false} force={!!mend} help="Fills the places where this part was cut, such as the marks of fingers on an apple. The new surface carries on the shape and the color around it. A hole that goes right through stays a hole.">
       {!part || !isCut(part) ? <p className="hint"><Tap>{part ? 'Nothing was cut off this part. Click another one.' : 'Click the part that should be whole.'}</Tap></p> : !mend ? (
         <>
           <button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="repair-start" onClick={() => void startMend()}><Bandage aria-hidden /> Show the places</button>
@@ -818,7 +818,7 @@ function SheetSection() {
   return (
     <div className="simple-line">
       <button type="button" className="btn btn-main" disabled={!!s.busy} data-testid="save-sheet" onClick={() => void saveSheet()}><ListOrdered aria-hidden /> Save the assembly sheet</button>
-      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Export, at the top, then Save the parts gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
+      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Export, at the top, then Save the parts gives one STL file for each part, hidden ones too. These have the shape but not the colors. For colors, save the project under “Colors and filaments”.')}</HelpMark>
     </div>
   );
 }

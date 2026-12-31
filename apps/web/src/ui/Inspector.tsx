@@ -260,7 +260,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <PlacementSections n={n} result={result} locked={locked} fold={part} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
-      {n.kind === 'mesh' && n.paint ? <Section kind="colour" title="Colours in this file" defaultOpen>
+      {n.kind === 'mesh' && n.paint ? <Section kind="colour" title="Colors in this file" id="Colours in this file" defaultOpen>
         <MeshColours key={n.id} node={n} disabled={locked} />
       </Section> : <>
         <ColorRow ids={[n.id]} disabled={locked} fold={part} />
@@ -273,7 +273,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
 function ColorRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
-    <Section kind="colour" title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
+    <Section kind="colour" title="Color" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
       <ColourRow ids={ids} disabled={disabled} />
     </Section>
   );

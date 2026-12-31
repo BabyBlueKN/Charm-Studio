@@ -1,7 +1,8 @@
 /** The run without the app: stopped, failed, taken up again, and never over its limit. The helper is played by `helper`, and the time by `now`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { dollars } from './money';
 import { computerRequest } from './ownComputer';
-import { changedName, inAll, left, MODEL, newRun, paid, reopened, Runner, seenName, spentSoFar, usedUp, type Kit } from './run';
+import { changedName, inAll, left, MODEL, mustStay, newRun, paid, reopened, Runner, seenName, spentSoFar, totalOf, usedUp, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
 import { Fault, StillThere, Stopped, Unanswered, type Ask, type Run, type Work } from './types';
 import type { Figure } from './wishes';
@@ -44,7 +45,7 @@ const kit: Kit = {
   show: () => undefined,
   describe: async (work) => { asked.push('describe'); await looks(work); if (figure instanceof Error) throw figure; return figure; },
   change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
-  open: async (run, data, _f, _s, know) => { if (openFault === stopLater) { await know('m1'); throw openFault; } if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
+  open: async (run, data, _f, _s, know) => { if (openFault === stopLater) { await know('m1'); throw openFault; } if (openFault) throw openFault; opened.push({ run, data: [...(data ?? [])] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
   split: async () => { if (splitFault) throw splitFault; splits++; return 5; },
   look: async (_, seen) => { if (lookFault) throw lookFault; return { wishes: [true, seen.back![0] !== 4], unsure: ['its back', 'one hand'], parts: [true, false] }; },
   mayOpen: () => mayOpen,
@@ -182,6 +183,8 @@ describe('a run on the rented computer', () => {
     const r = await make().go();
     // One that is connected for it all the same is not wanted any more.
     expect(r).toMatchObject({ state: 'stopped', costs: [], computerOn: false, needs: null, approval: null, unwanted: true });
+    // None was removed, as there was none.
+    expect(states(r)).toContain('end skipped');
     expect(now - r.madeAt).toBeLessThan(60_000);
   });
 
@@ -875,4 +878,97 @@ it('one that has to go still has to after the run was refused for its amount', a
   onAsk = (a) => { if (a === 'status') { expect(runner.now.mustEnd).toBe(false); runner.stop(); } };
   await runner.go();
   expect(count('status')).toBe(1);
+});
+
+describe('what was paid for is neither lost nor left off the receipt', () => {
+  /** A model that is finished 100 seconds before the money is used up: 3000 seconds in all, and the computer goes 90 seconds before that. */
+  const late = (): void => { start(); box!.readyAt = now + 2_600_000; };
+  /** The worker removes itself at its limit, and holds a finished model a moment longer (workers/image-to-3d/server.py). */
+  const worker = (): void => { if (box?.doneAt && now - box.startedAt > (now >= box.doneAt ? 2955 : 2910) * 1000) box = null; };
+  it.each(['model', 'check'])('a finished model is fetched when the line comes back in time, also after "%s" had no answer', async (which) => {
+    late();
+    let back = 0;
+    onAsk = (a) => {
+      worker();
+      if (box?.doneAt && now >= box.doneAt && (a === which || (which === 'check' && a === 'model'))) { back ||= now + 25_000; if (now < back) throw new Unanswered('no answer'); }
+    };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'done', modelId: 'm1', computerOn: false });
+    expect(paid(r)).toBeLessThanOrEqual(0.5);
+    expect(paid(r)).toBeGreaterThan(0.485);
+  });
+  it('one that cannot be fetched at all still ends below the limit', async () => {
+    late();
+    const removed: number[] = [];
+    onAsk = (a) => { if (a === 'model') throw new Unanswered('no answer'); if (a === 'remove') removed.push((now - box!.startedAt) / 1000); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', atLimit: true, computerOn: false });
+    expect(removed[0]).toBeLessThan(2970);
+    expect(paid(r)).toBeLessThanOrEqual(0.5);
+  });
+  it('one that still works at the limit is ended as before', async () => {
+    late();
+    box!.readyAt = now + 2_800_000;
+    const removed: number[] = [];
+    onAsk = (a) => { if (a === 'remove') removed.push((now - box!.startedAt) / 1000); };
+    expect(await make().go()).toMatchObject({ state: 'failed', atLimit: true });
+    expect(removed[0]).toBeLessThan(2920);
+  });
+  it('the receipt has the money when nobody answered the removal, and the true sum once somebody does', async () => {
+    start();
+    onAsk = (a) => { if (a === 'remove') throw new Unanswered('no answer'); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'done', computerOn: true, mustEnd: true });
+    const line = r.costs.filter((c) => c.what === 'RunPod');
+    expect(line).toMatchObject([{ stillOn: true, of: r.since }]);
+    // Until it was last heard of, which is all that is known.
+    expect(line[0]!.usd).toBeCloseTo(r.spentUsd!);
+    expect(r.spentUsd).toBeGreaterThan(0.14);
+    expect(inAll(r.costs)).toBe('at least $0.15');
+    // It counts once, also in what is left.
+    expect(left(r)).toBeCloseTo(0.5);
+    expect(spentSoFar(r)).toBe('$0.15');
+    onAsk = () => undefined;
+    await runner.endComputer();
+    expect(runner.now.costs.filter((c) => c.what === 'RunPod')).toEqual([expect.not.objectContaining({ stillOn: true })]);
+    expect(runner.now).toMatchObject({ computerOn: false, mustEnd: false });
+  });
+  it('the sum is never nothing while a computer may be on', async () => {
+    start();
+    onAsk = (a) => { if (count('check') >= 3 && a !== 'forget') throw new Unanswered('no answer'); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: true, costs: [] });
+    expect(totalOf(r)).toBe(`at least ${dollars(r.spentUsd!)}`);
+    expect(totalOf({ ...r, computerOn: false, mustEnd: true })).toBe('not known');
+    expect(totalOf({ ...r, computerOn: false })).toBe('$0.00');
+  });
+  it('a page that is closed while the model is stored finds it again', async () => {
+    start();
+    let half: Run | null = null;
+    const drop = kit.files.drop;
+    kit.files.drop = async (r, w) => { if (w === MODEL) half ??= structuredClone(kept); return drop(r, w); };
+    await make().go().finally(() => { kit.files.drop = drop; });
+    // When its file goes it is noted already that the model is in the list.
+    expect(half!.steps.find((s) => s.id === 'form')!.state).toBe('done');
+    expect(await new Runner(reopened(half!), kit).go()).toMatchObject({ state: 'done', modelId: 'm1' });
+  });
+  it('a run of before without its file is opened from the list, and only without both it is lost', async () => {
+    start();
+    openFault = stopLater;
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', modelId: 'm1' });
+    files.delete(`r/${MODEL}`);
+    openFault = null;
+    expect(await runner.go()).toMatchObject({ state: 'done', modelId: 'm1' });
+    const lost = new Runner({ ...r, modelId: null }, kit);
+    expect((await lost.go()).problem).toContain('no longer on this computer');
+  });
+  it('a run stays in the store as long as something hangs on it', () => {
+    const r = make().now, done = { ...r, state: 'done' as const, steps: r.steps.map((s) => ({ ...s, state: 'done' as const })) };
+    expect([r, { ...done, modelId: 'm1' }, { ...done, ask: { ...ask, fileName: 'mine.glb' } }, null, 'x', { version: 2 }].map(mustStay)).toEqual([false, false, false, false, false, false]);
+    const still: Partial<Run>[] = [{ computerOn: true }, { mustEnd: true }, { earlier: 'then' }, { state: 'running' }, { state: 'ready' }, { held: { job: 'j' } }, { costs: [{ what: 'RunPod', seconds: 1, usd: 0.1, stillOn: true }] }];
+    for (const s of still) expect(mustStay({ ...r, ...s }), JSON.stringify(s)).toBe(true);
+    // The model is here and in no list yet.
+    expect(mustStay(done)).toBe(true);
+  });
 });

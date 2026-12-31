@@ -68,7 +68,7 @@ describe('names that fit on the parts of a cut bear', () => {
     expect(upper).toEqual(expect.arrayContaining(['Head', 'Left arm', 'Right arm', 'Left eye', 'Right eye']));
     expect(upper.filter((n) => / leg|claw/.test(n))).toEqual([]);
   }, 120_000);
-  it('cut at the neck: the ears on the upper part are no arms, they have a colour and a place', () => {
+  it('cut at the neck: the ears on the upper part are no arms, they have a color and a place', () => {
     const [body, ...rest] = after(2, 30), head = rest.find((l) => l.includes('Left eye'))!;
     // Not both arms on every cut: which limbs are found on a part changes a little with it.
     expect(body).toEqual(expect.arrayContaining(['Left leg', 'Right leg', 'Tail', ...CLAWS('Left'), ...CLAWS('Right')]));

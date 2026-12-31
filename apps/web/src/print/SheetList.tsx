@@ -88,7 +88,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
             {hand && <label className="check"><input type="checkbox" checked={at.held} data-testid="sheet-hold" onChange={(e) => onHold(p.id, e.target.checked)} /> Hold it here</label>}
             {p.flat !== null && <label className="check"><input type="checkbox" checked={p.flat} disabled={disabled} data-testid="sheet-flat" onChange={(e) => void turnPart(p.id, e.target.checked)} /> Best way up</label>}
             <HowRow p={p} how={sheet.hows[p.id]} tall={tall.has(p.id)} disabled={disabled} onPaint={() => onPaint(p.id)} />
-            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colours, so it gets its place by itself.' : ''}</p>
+            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colors, so it gets its place by itself.' : ''}</p>
           </div>
         )}
       </li>
@@ -100,7 +100,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       'Drag a part on the plate to move it, or drag its name to another plate. “All plates” shows them beside each other, to drag parts between them. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
       'Support, walls and smooth tops can be chosen for one part: click its name.',
-      'All parts of one colour on a plate are one object. The lowest is printed first, the tallest last.',
+      'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
       'Print settings and support that was painted in Bambu Studio are not taken over from a file. Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
       <div className="sheet-tools"><AddFiles>Add files</AddFiles>{placed && <button type="button" className="btn" data-testid="sheet-arrange" onClick={onArrange}>Arrange again</button>}</div>

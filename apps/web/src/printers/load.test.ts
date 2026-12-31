@@ -85,7 +85,7 @@ describe('in words', () => {
   });
 });
 
-it('the filament in a slot is found in the catalogue by its number, or not at all', () => {
+it('the filament in a slot is found in the catalog by its number, or not at all', () => {
   const basic = bambuCatalog.filaments.find((f) => f.id === 'GFA00')!, c = basic.colours.find((x) => x.kind === 'single')!, r = { ...roll(1, c.hex[0]!.slice(0, 7), 'PLA Basic'), code: 'GFA00' };
   expect(spoolIn(bambuCatalog, r)).toMatchObject({ productId: 'GFA00', product: basic.name, hex: c.hex[0]!.slice(0, 7) });
   expect([spoolIn(bambuCatalog, { ...r, code: 'GFXX' }), spoolIn(bambuCatalog, { ...r, line: '' }), spoolIn(bambuCatalog, { ...r, hex: '#7a00ff' }), spoolIn(null, r)]).toEqual([null, null, null, null]);

@@ -22,7 +22,7 @@ describe('a crumpled place', () => {
   crumple(part.positions, m.top, 0.5, 0);
   // Two colours that meet at x = 1, and a crumb of a third in the crumple.
   const kindOf = Int32Array.from(part.source, (t) => { const x = m.positions[3 * m.indices[3 * t]!]!, y = m.positions[3 * m.indices[3 * t]! + 1]!; return Math.hypot(x, y) < 0.8 ? 2 : x > 1 ? 1 : 0; }), rgb = [[200, 40, 40], [40, 60, 200], [20, 20, 20]], colours = Uint8Array.from([...kindOf].flatMap((k) => rgb[k]!));
-  it('is as smooth as what is round it, runs through itself nowhere, and has only the colours that come to it', () => {
+  it('is as smooth as what is round it, runs through itself nowhere, and has only the colors that come to it', () => {
     expect(crossed(part)).toBeGreaterThan(20);
     const { mesh, newTriangles } = rebuildArea(engine, part, { sizes, loop: ring(0.5, 0, 4) }, colours, (s) => kindOf[s]!);
     expect(newTriangles).toBeGreaterThan(100);
@@ -68,7 +68,7 @@ it('leaves a fold that runs across the loop, and takes the side with more of it'
   for (let v = 0; v < mesh.positions.length; v += 3) { const [x, y, z] = [mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!]; if (z > -12 && x > 0.3 && Math.hypot(x - 2.6, y) < 2) most = Math.max(most, Math.abs(z - roof(x))); }
   expect(most).toBeLessThan(0.08);
 });
-it('takes no colour from beyond a line of colours it ends at', () => {
+it('takes no color from beyond a line of colors it ends at', () => {
   const m = slab(() => 0), part = whole(m), kindOf = Int32Array.from(part.source, (t) => ([0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]!]!, 0) > 0 && m.indices[3 * t]! < m.top ? 1 : 0)), colours = Uint8Array.from([...kindOf].flatMap((k) => (k ? [70, 120, 200] : [240, 220, 180])));
   const folds = foldsOf(m, netOf(m), splitterDefaults.folds, kindOf), stay = staysOf(m, neighboursOf(m.indices, m.positions.length / 3), folds, null), folded = Uint8Array.from(folds.held, (h) => (h === 1 ? 1 : 0));
   const { mesh } = rebuildArea(engine, part, { sizes, loop: ring(2, 0, 3.5), stay, folded }, colours, (s) => kindOf[s]!), made = [...mesh.source].filter((s) => s < 0).map((s) => kindOf[likeOf(s)]);

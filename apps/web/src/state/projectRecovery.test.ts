@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto';
 import { commands, createProject, parseProject } from '@charm-studio/document';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openProjectFile, saveProject } from './actions';
+import { openDesign, openProjectFile, saveProject } from './actions';
 import { docStore, storage, useApp } from './app';
+import { designs } from './designs';
+import { plainMessage } from './wording';
 
 vi.mock('@charm-studio/kernel/browser', () => ({
   KernelClient: class {
@@ -20,6 +22,7 @@ describe('unsaved project protection', () => {
   });
 
   afterEach(async () => {
+    useApp.setState({ textEditor: null, selection: [] });
     await storage.clearAutosave();
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -45,6 +48,38 @@ describe('unsaved project protection', () => {
     expect(docStore.revision).toBe(revision);
     expect(useApp.getState()).toMatchObject({ dirty: true, autosavedAt: snapshot!.savedAt });
     expect(await storage.loadAutosave()).toEqual(snapshot);
+  });
+
+  it.each(['file', 'library'])('keeps the editor open when a read fails in the %s', async (source) => {
+    const id = commands.addPrimitive(docStore, 'box', { params: { width: 41 } });
+    const project = docStore.project;
+    await storage.saveNow(project);
+    const snapshot = await storage.loadAutosave();
+    useApp.setState({ textEditor: { id: null }, selection: [id] });
+    const error = new DOMException('I/O failure', 'NotReadableError');
+    if (source === 'file') {
+      const file = new File([], 'box.wcad');
+      vi.spyOn(file, 'text').mockRejectedValue(error);
+      await openProjectFile(file);
+    } else {
+      vi.spyOn(designs, 'open').mockRejectedValue(error);
+      await openDesign('missing');
+    }
+    expect(docStore.project).toBe(project);
+    expect(await storage.loadAutosave()).toEqual(snapshot);
+    expect(useApp.getState().textEditor).toEqual({ id: null });
+    expect(useApp.getState().selection).toEqual([id]);
+    expect(plainMessage(useApp.getState().toasts.at(-1)!.text).text).toMatch(/could not read|did not open/i);
+  });
+
+  it('gives the same plain message when a large file cannot be read', async () => {
+    const worker = { postMessage: vi.fn(), onmessage: null as unknown as (event: { data: File }) => Promise<void> };
+    vi.stubGlobal('self', worker);
+    await import('./projectFile.worker');
+    const file = new File([], 'box.wcad');
+    vi.spyOn(file, 'text').mockRejectedValue(new DOMException('I/O failure', 'NotReadableError'));
+    await worker.onmessage({ data: file });
+    expect(worker.postMessage).toHaveBeenCalledWith({ error: expect.stringMatching(/^Could not read this file/) });
   });
 
   it('clears the autosave timestamp after Save even if an earlier autosave completes late', async () => {

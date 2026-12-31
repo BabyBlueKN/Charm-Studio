@@ -358,7 +358,7 @@ export function validateProject(raw: unknown): Project {
     if (n.parentId !== null && !(isStr(n.parentId, 100) && n.parentId in nodes)) fail(`node ${id} has an invalid parent`);
     if (typeof n.visible !== 'boolean' || typeof n.locked !== 'boolean') fail(`node ${id} flags invalid`);
     if (n.role !== 'solid' && n.role !== 'hole') fail(`node ${id} role invalid`);
-    if (!isStr(n.color, 7) || !/^#[0-9a-fA-F]{6}$/.test(n.color)) fail(`node ${id} colour invalid`);
+    if (!isStr(n.color, 7) || !/^#[0-9a-fA-F]{6}$/.test(n.color)) fail(`node ${id} color invalid`);
     if (n.filamentId !== undefined && n.filamentId !== null && !isStr(n.filamentId, 64)) fail(`node ${id} filament invalid`);
     const t = n.transform;
     if (!isObj(t) || !isVec3(t.position) || !isVec3(t.rotation)) fail(`node ${id} transform invalid`);
