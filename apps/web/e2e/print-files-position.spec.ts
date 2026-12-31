@@ -38,6 +38,11 @@ async function lookSmall(page: Page, name: string): Promise<void> {
     await settle(page);
     expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), `${name} at ${width}`).toEqual([]);
     await shot(page, `${name}-${width}`);
+    // Other machines have wider letters.
+    const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+    await settle(page);
+    expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), `${name} at ${width}, wide letters`).toEqual([]);
+    await letters.evaluate((e) => (e as HTMLElement).remove());
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }

@@ -276,7 +276,7 @@
 .sheet-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 var(--sp-2) var(--sp-2) 22px; }
 .sheet-more .print-hint { flex-basis: 100%; padding-top: 0; }
 .sheet-number { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
-.sheet-number > input { width: 4.6em; min-height: 32px; }
+.sheet-number > input { width: 5.4em; min-height: 32px; }
 .sheet-number > select { min-height: 32px; }
 .print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
 
