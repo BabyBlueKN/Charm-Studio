@@ -11,8 +11,8 @@ import type { PartShape } from '@charm-studio/render';
 import type { PrintCost } from '../export/shownPart';
 import { listed } from '../split/goals';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { css, fullAt, layerColors, rampCss } from './bands';
-import { changeNote, costNote, type layerTimes } from './costs';
+import { css, fullAt, layerColors, rampAt, rampCss, sameEverywhere } from './bands';
+import { changeNote, costNote, SAME, type layerTimes } from './costs';
 import { fineMm, fineStart } from './fineStart';
 import type { Over } from './laidNow';
 import { Group, Pick, Segments } from './parts';
@@ -95,10 +95,16 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
     return { ...p, places: layerColors((z) => (list ? thickAt(list, z) : even), high, low, ends!) };
   };
   const legend = (all: readonly PlatePart[]): ReactNode => { const list = [...new Set(all.flatMap((p) => { const { places, full } = fullOf(p); return [full, ...places.map((d) => d.percent)]; }))].sort((a, b) => a - b); return <p className="how-legend" data-testid="how-legend"><span>Filling</span>{list.map((v) => <span key={v}><i data-one style={{ background: css(fullAt(v)) }} aria-hidden /> {v} %</span>)}</p>; };
+  /** A scale where layers differ; where all are alike, only how thick they are. With a part chosen, that is said of it. */
+  const layerLegend = (): ReactNode => {
+    const same = (list: readonly PlatePart[]): number | null => sameEverywhere(list.map((p) => layersOf(p)?.split(';').map(Number) ?? [0, even]), first), every = same(all), mine = all.find((p) => p.id === picked), its = mine && every === null ? same([mine]) : null, two = (v: number): string => String(Number(v.toFixed(2)));
+    if (every !== null) return <p className="how-legend" data-testid="how-legend"><span><i data-one style={{ background: css(rampAt((every - ends!.min) / (ends!.max - ends!.min))) }} aria-hidden /> Same everywhere, {two(every)} mm</span></p>;
+    return <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span>{its !== null && <span>{mine!.name}: same everywhere, {two(its)} mm</span>}</p>;
+  };
   const look: HowShown = {
     tags: () => [], picked, onPart: (id) => { if (!alone) setPart(id === null ? null : keyOf(id) ?? null); },
     plate: (p) => (seen === 'colors' ? p : { ...p, parts: p.parts.map(paint) }),
-    legend: seen === 'colors' ? null : seen === 'filling' ? legend(all) : <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span></p>,
+    legend: seen === 'colors' ? null : seen === 'filling' ? legend(all) : layerLegend(),
   };
     /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
   const orders = (plates ?? []).flatMap((p): PlateOrder[] => {
@@ -311,7 +317,8 @@ function SameColor({ others }: { others: readonly string[] }) {
 /** What it takes without and with all that is chosen here. */
 export function HowCost({ h, before, after }: { h: SettingsHost; before: PrintCost | undefined; after: PrintCost | undefined }) {
   if (!howChanged(h.own)) return null;
-  return <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{changeNote(after, before)}</span></> : 'Working out what it takes…'}</p>;
+  const change = changeNote(after, before);
+  return <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? change === SAME ? 'About the same time and filament' : <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{change}</span></> : 'Working out what it takes…'}</p>;
 }
 /** What the plate shows on the parts. */
 export function ShowOn({ how: { view, setView }, brief = false }: { /** At the name of a part, where there is little room. */ brief?: boolean; how: Pick<ReturnType<typeof useHow>, 'view' | 'setView'> }) {
