@@ -808,13 +808,18 @@ function readLargeProject(file: File): Promise<Project> {
   });
 }
 
+/** Reads a design that was saved as a file. It is not opened. */
+export async function readDesignFile(file: File): Promise<Project> {
+  // Refuse oversized files before reading them (the parser checks the exact limit).
+  // Letters with accents take more than one byte, and up to here every file still fits in one text.
+  if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
+  return file.size > 4 * 1024 * 1024 ? readLargeProject(file) : readProjectFile(file);
+}
+
 export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
-    // Refuse oversized files before reading them (the parser checks the exact limit).
-    // Letters with accents take more than one byte, and up to here every file still fits in one text.
-    if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
-    const p = await (file.size > 4 * 1024 * 1024 ? readLargeProject(file) : readProjectFile(file));
+    const p = await readDesignFile(file);
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
     closePages();

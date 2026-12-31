@@ -247,7 +247,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   /** The parts go into the list of several files, as they lie here. */
   const toSheet = (): void => {
     const job = splitJob(catalog!, plan!), { skip } = wayOf(job!, plates.key!, plates.held);
-    void addHeld({ key: plates.key!, plain: !painted, hexes: job!.filaments.map((f) => f.hex), ...(skip && { skip }) }, s.name, to!.spools)
+    void addHeld({ key: plates.key!, plain: !painted, hexes: job!.filaments.map((f) => f.hex), ...(skip && { skip }) }, s.name, to!.spools, own.all)
       .then((ok) => { if (!ok) toast('The plates are being made. Try again in a moment.', 'info'); }).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
   };
   /** These colours of the model get this filament. */
