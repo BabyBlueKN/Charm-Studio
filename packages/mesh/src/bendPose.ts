@@ -105,7 +105,7 @@ export function poseTable(way: Vec3, turn: Vec3, softMm: number, leadMm = 0): Po
 interface Ring { triangles: number[]; centre: Vec3; along: Vec3; aroundMm: number; /** Half its width, as if it were round. */ halfMm: number; /** How far it is from its middle at most. */ wideMm: number }
 
 /** What is known of a joint without the model: enough to follow a pointer. */
-export interface JointFacts { centre: Vec3; along: Vec3; middleWay: Vec3; halfMm: number; mostMm: number; end: Vec3; wide: number[]; ball: boolean; bodyMm: number; folds: number[] }
+export interface JointFacts { centre: Vec3; along: Vec3; middleWay: Vec3; halfMm: number; mostMm: number; end: Vec3; wide: number[]; ball: boolean; gives: boolean; bodyMm: number; folds: number[] }
 export class PoseJoint {
   centre: Vec3 = [0, 0, 0];
   /** Square to the sections. */
@@ -119,6 +119,8 @@ export class PoseJoint {
   end: Vec3 = [0, 0, 1];
   /** It turns about `centre` like a ball in its socket, as a shoulder or a hip does, and `middleWay` is nothing. Otherwise it bends like a tube. */
   ball = false;
+  /** Hair or a braid that lies against the body: it bends as softly as it can by itself, so that no kinks come into it. */
+  gives = false;
   /** At most so much of the joint is skin of the body, mm. Nothing when the limb comes out of something that must stay. */
   bodyMm = 0;
   /** Where the skin of a shoulder folds first (`foldPlaces`). */
@@ -133,7 +135,7 @@ export class PoseJoint {
     this.sideX = unit(Math.abs(along[0]) < 0.8 ? cross(along, [1, 0, 0]) : cross(along, [0, 1, 0]));
     this.sideY = cross(along, this.sideX);
   }
-  facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, ball, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], ball, bodyMm, folds: [...folds] }; }
+  facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, ball, gives, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], ball, gives, bodyMm, folds: [...folds] }; }
 
   /** What the graphics card and `bent` go by. A bend like a tube grows away from the body, a shoulder into it. */
   table(turn: Vec3, softMm: number): PoseTable { return this.bodyMm ? poseTable(this.middleWay, turn, this.mostMm, this.mostMm - softMm) : poseTable(this.middleWay, turn, softMm); }
@@ -145,7 +147,7 @@ export class PoseJoint {
   /** The shortest and the longest this joint can be: a neck has less room than a braid. */
   private range(): [number, number] { const { least, most } = this.sizes.soft, high = Math.min(this.mostMm, (this.ball ? Infinity : most) * this.halfMm); return [Math.min(least * this.halfMm, high), high]; }
   /** The softness it has by itself, 0 to 1. */
-  usualSoft(): number { const [low, high] = this.range(); return high - low < 1e-9 ? 1 : Math.min(1, Math.max(0, ((this.bodyMm ? this.sizes.root.body + this.sizes.root.limb : this.sizes.soft.usual) * this.halfMm - low) / (high - low))); }
+  usualSoft(): number { const [low, high] = this.range(); return this.gives || high - low < 1e-9 ? 1 : Math.min(1, Math.max(0, ((this.bodyMm ? this.sizes.root.body + this.sizes.root.limb : this.sizes.soft.usual) * this.halfMm - low) / (high - low))); }
   /** What a turn needs so that the inside of the bend keeps its share, mm. */
   private needs(turn: Vec3): number {
     if (this.ball) {
@@ -253,7 +255,7 @@ export class Pose extends PoseJoint {
       middles.push(r && sub(r.centre, this.centre));
     }
     // Hair round a neck gives way as well, although it is wide.
-    if (kind === 'tube') most = Math.max(most, Math.min(reach, sizes.soft.usual * ring.halfMm));
+    if (kind === 'tube') { most = reach; this.gives = true; }
     this.mostMm = most;
     // The middle line of the limb need not stand square on the ring: it goes along with the sections.
     let sum = 0, drift: Vec3 = [0, 0, 0];

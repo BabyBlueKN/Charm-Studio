@@ -109,7 +109,51 @@ test('an arm is lifted live, taken back with Undo, and turned by keyboard', asyn
   await expect(id(page, 'pose-panel')).toHaveCount(0);
 });
 
-, softly, and a part of it is told to stay', async ({ page }) => {
+test('the whole arm turns at the shoulder; a click at the elbow moves only what is below it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await figure(page);
+  const before = await shape(page);
+  /** How far the elbow and the upper arm went up, mm. */
+  const up = () => page.evaluate((was) => {
+    const read = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer), now = read(Object.values((window.__charmStudio!.docStore as unknown as { project: { nodes: Record<string, { positions: string }> } }).project.nodes)[0]!.positions), old = read(was);
+    let low = Infinity, left = Infinity, right = -Infinity;
+    for (let i = 0; i < old.length; i += 3) { low = Math.min(low, old[i + 2]!); left = Math.min(left, old[i]!); right = Math.max(right, old[i]!); }
+    const mean = (x0: number, x1: number, z0: number, z1: number) => { let n = 0, sum = 0; for (let i = 0; i < old.length; i += 3) { const x = old[i]! - (left + right) / 2, z = old[i + 2]! - low; if (x > x0 && x < x1 && z > z0 && z < z1) { n++; sum += now[i + 2]! - old[i + 2]!; } } return n ? sum / n : NaN; };
+    return { elbow: mean(17, 25, 43, 49), upper: mean(14, 21, 51, 54) };
+  }, before.positions);
+  const lift = async (name: string) => {
+    const [x, y] = await middle(page, 'pose-end'), [tx, ty] = await seen(page, [38, -4, 60]);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move((x + tx) / 2 + 15, (y + ty) / 2 + 15, { steps: 5 });
+    await page.mouse.move(tx, ty, { steps: 6 });
+    await page.waitForTimeout(100);
+    await snap(page, name + '-dragging');
+    await page.mouse.up();
+    await expect.poll(async () => (await shape(page)).positions !== before.positions).toBe(true);
+    await done(page);
+    await snap(page, name + '-made');
+  };
+  await id(page, 'tool-pose').click();
+  await twoClicks(page, SHOULDER, HAND);
+  await expect(id(page, 'pose-end')).toBeVisible();
+  await snap(page, 'G-found');
+  await lift('G-shoulder');
+  const whole = await up();
+  expect(whole.elbow).toBeGreaterThan(9);
+  expect(whole.upper).toBeGreaterThan(3);
+  await id(page, 'pose-back').click();
+  await expect.poll(async () => (await shape(page)).positions === before.positions).toBe(true);
+  await id(page, 'pose-next').click();
+  await twoClicks(page, [20.8, -3.7, 46], HAND);
+  await expect(id(page, 'pose-end')).toBeVisible();
+  await lift('G-elbow');
+  const lower = await up();
+  expect(Math.abs(lower.upper)).toBeLessThan(0.01);
+  expect(lower.elbow).toBeLessThan(3);
+});
+
+test('a head is turned about its own length, softly, and a part of it is told to stay', async ({ page }) => {
   test.setTimeout(120_000);
   await figure(page);
   const before = await shape(page);

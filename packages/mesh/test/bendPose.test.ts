@@ -200,4 +200,20 @@ describe('a shoulder and a hip', () => {
       for (const v of crown) expect(shares[v]).toBe(1);
     }
   });
+  it('hair that hangs down close to the back gives way when the head turns, softly, and does not stop it', () => {
+    const mesh = poseFigure(engine, 1.2, 'hair'), pose = take('neck', 'crown', mesh), turn = pose.along.map((v) => v * 20 * DEG) as Vec3, { now, after, facts } = bend(pose, turn, null, mesh);
+    expect(pose.gives).toBe(true);
+    expect(pose.usualSoft()).toBe(1);
+    const { stopped } = pose.free(now, null);
+    expect(stopped).toBe(false);
+    expect(Math.hypot(...now)).toBeGreaterThan(19 * DEG);
+    expect(facts.longest).toBeLessThan(1.7);
+    expect(deep(after, mesh)).toEqual([]);
+    expect(take('neck', 'crown').gives).toBe(false);
+  });
+  it('a click on a hand or a foot means the wrist or the ankle, not a cap of the fingers or the toes', () => {
+    const between = (mesh: PoseFigure, a: Vec3, b: Vec3): Pose => { const r = Pose.between(mesh, clicked(mesh, a), clicked(mesh, b), sizes); if ('why' in r) throw new Error(r.why); return r.pose; };
+    for (const z of [34, 36]) expect(between(figure, [29, 0, z], [25, 0, 29.3]).centre[2]).toBeGreaterThan(37);
+    for (const y of [-2, -5]) expect(between(trousers, [6.6, y, 7.5], [6.6, -13, 3]).centre[1]).toBeGreaterThan(-7);
+  });
 });

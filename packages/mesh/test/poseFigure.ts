@@ -5,8 +5,8 @@ export interface PoseFigure extends TriMesh { colours: Vec3[] }
 /** Places to click, by name: where a movement starts and what should move. */
 export const PLACES: Record<'trouserHip' | 'trouserKnee' | 'trouserFoot' | 'chest' | 'skirt' | 'shoulder' | 'hand' | 'elbow' | 'hip' | 'foot' | 'knee' | 'neck' | 'crown' | 'nose' | 'otherHand' | 'hands' | 'forearm', Vec3> = { trouserHip: [6.6, -5.4, 26], trouserKnee: [6.6, -5.4, 13], trouserFoot: [6.6, -10.5, 4], chest: [9, -4, 58], skirt: [8, -15, 28],  shoulder: [16.5, -4.2, 58], hand: [25, -4.2, 33.5], elbow: [20.8, -3.7, 46], hip: [8, -5.4, 20], foot: [8, -10.5, 4], knee: [8, -5.4, 14], neck: [0, -4.6, 67], crown: [0, 0, 100], nose: [0, -17.2, 83], otherHand: [-25, -4.2, 33.5], hands: [-6, -26, 33.5], forearm: [12, -15, 33.5] } as const satisfies Record<string, Vec3>;
 
-/** `stuck`: the right hand is grown together with the skirt, or the two `hands` with each other in front of it. `trousers`: no skirt, so that its hips show. `edgeMm`: how fine it is. */
-export function poseFigure(engine: Engine, edgeMm = 1.2, stuck: boolean | 'hands' | 'trousers' = false): PoseFigure {
+/** `stuck`: the right hand is grown together with the skirt, or the two `hands` with each other in front of it. `trousers`: no skirt, so that its hips show. `hair`: long hair that hangs down close to its back. `edgeMm`: how fine it is. */
+export function poseFigure(engine: Engine, edgeMm = 1.2, stuck: boolean | 'hands' | 'trousers' | 'hair' = false): PoseFigure {
   const M = engine.Manifold, ball = (at: Vec3, r: number) => M.sphere(r, 64).translate(at), bar = (a: Vec3, b: Vec3, r: number, e = r) => M.hull([ball(a, r), ball(b, e)]);
   const bare = stuck === 'trousers', leg = bare ? 6.6 : 8;
   let all = (bare ? M.sphere(1, 96).scale([12.5, 8.5, 9]).translate([0, 0, 38]) : M.cylinder(26, 18, 8, 96).translate([0, 0, 20])).add(M.sphere(1, 96).scale([12, 8, 13]).translate([0, 0, 52])).add(M.cylinder(12, 4.6, 4.6, 64).translate([0, 0, 61]));
@@ -16,6 +16,7 @@ export function poseFigure(engine: Engine, edgeMm = 1.2, stuck: boolean | 'hands
     all = all.add(M.cylinder(bare ? 36 : 24, 5.4, 5.4, 48).translate([s * leg, 0, 2])).add(M.sphere(1, 64).scale([5.8, 10, 5]).translate([s * leg, -3, 3])).add(M.sphere(1, 48).scale([1.6, 1.2, 2.4]).translate([s * 5.5, -14.8, 87]));
   }
   if (stuck === 'hands') all = all.add(bar([25, 0, 33.5], [0, -24, 33.5], 2.6)).add(bar([-25, 0, 33.5], [0, -24, 33.5], 2.6)).add(ball([0, -24, 33.5], 6));
+  else if (stuck === 'hair') { const round = (x: number, y: number) => M.cylinder(34, 1, 1, 96).scale([x, y, 1]).translate([0, 0, 46]); all = all.add(round(15.4, 11.4).subtract(round(12.4, 8.4)).trimByPlane([0, 1, 0], 4.5)); }
   else if (stuck === true) all = all.add(bar([24, 0, 33], [12, 0, 33], 2.6));
   const g = all.trimByPlane([0, 0, 1], 0).simplify(0.05).refineToLength(edgeMm).getMesh(), p = Float32Array.from(g.vertProperties), indices = Uint32Array.from(g.triVerts), colours: Vec3[] = [];
   for (let i = 0; i < p.length; i += 3) {
