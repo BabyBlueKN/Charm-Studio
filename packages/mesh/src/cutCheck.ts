@@ -52,6 +52,7 @@ export interface CutCheck {
   slivers: (CutPlace & { mm3: number })[];
   /** Small holes where a peg or a pocket broke through the skin. A larger one is told as seam that lies off. */
   holes: (CutPlace & { aroundMm: number })[];
+  scraps: (CutPlace & { aroundMm: number })[];
   smoothed: boolean;
   fallbacks: string[];
 }
@@ -279,7 +280,7 @@ function acrossLine(m: Skin, near: Int32Array, rim: number[], offset: (q: Vec3, 
  * Rings of rim that are no seam of this cut: creases in the skin that were closed with a sliver of cut face. Such a ring closes by itself, lies off
  * the line all round, is shorter than what is told of a seam (`runMm`) and is on one part only. A seam has two sides: that of a small part, which
  * was cut beside its line, is on what it came off as well, and counts; `gapMm`: how far apart its two sides are. The same ring round a small hole is told by itself: the cut face
- * of a crease ends at the ring, that of a pocket goes on to the seam. Gives the edges of all, by part, and the rings round holes.
+ * of a crease ends at the ring, that of a pocket or scrap goes on to the seam.
  */
 function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distance: (q: Vec3) => number, { seamMm, runMm }: { seamMm: number; runMm: number }, gapMm: number): { creases: Set<number>[]; holes: { part: number; ring: number[]; aroundMm: number }[] } {
   const holes: { part: number; ring: number[]; aroundMm: number }[] = [];
@@ -329,9 +330,24 @@ function reachesSeam(m: Skin, near: Int32Array, ring: readonly number[], creases
   return false;
 }
 
+/** Rim edges follow the skin's winding. Their signed area faces the same way as
+ * the adjacent skin for an island and the opposite way for a hole. */
+function skinInside(m: Skin, ring: number[], centre: Vec3): boolean {
+  let area = 0;
+  for (const e of ring) {
+    const a = point(m, e), b = point(m, next(e)), n = skinNormal([a, b, point(m, next(next(e)))]);
+    if (!n) continue;
+    const [x, y, z] = centre, u = a[0] - x, v = a[1] - y, w = a[2] - z;
+    area += n[0] * (v * (b[2] - z) - w * (b[1] - y))
+      + n[1] * (w * (b[0] - x) - u * (b[2] - z))
+      + n[2] * (u * (b[1] - y) - v * (b[0] - x));
+  }
+  return area > 0;
+}
+
 export function cutCheck(before: Skin, parts: readonly Part[], request: CutRequest,
   sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number; leastHoleMm: number }): CutCheck {
-  const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [],
+  const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [], scraps: [],
     smoothed: !!request.smoothed, fallbacks: request.fallbacks ?? [] };
   const old = before.source.includes(-1) ? earlierRims(before) : null, meant = areas && groupsOf(areas);
   const into: { offset?: (q: Vec3, side: Vec3) => number } = {};
@@ -367,13 +383,16 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     // Not one that closes in the print, not one of an earlier cut, and not one nobody can see.
     if (aroundMm < sizes.leastHoleMm || (old && corners.every((q) => old.nearest(...q) < 1e-4)) || hides?.(centre)) continue;
     const shows = request.seen && (seen ??= request.seen());
-    if (!shows || ring.some((e) => shows[original.get(m.source[(e / 3) | 0]!)])) result.holes.push({ ...place(m, part, (ring[0]! / 3) | 0, centre), aroundMm });
+    if (shows && !ring.some((e) => shows[original.get(m.source[(e / 3) | 0]!)])) continue;
+    const findings = skinInside(m, ring, centre) ? result.scraps : result.holes;
+    findings.push({ ...place(m, part, (ring[0]! / 3) | 0, centre), aroundMm });
   }
   const samples: [number, number][] = [], at: { part: number; t: number; q: Vec3 }[] = [];
   for (const [part, { mesh: m, group }] of parts.entries()) {
     const { near, shell, shells } = sides[part]!, x = m.indices, p = m.positions;
     const rim: number[] = [], off: Parameters<typeof longest>[0] = [];
     const wrong = new Int32Array(m.source.length).fill(-2);
+    let portions: Map<number, { share: number; width: number }> | undefined;
     if (shells > 1 || parts.some((b, j) => j !== part && b.group === group)) {
       const v = volumes(m, shell, shells);
       let main = 0;
@@ -391,8 +410,12 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
         if (from !== undefined && from !== group) wrong[t] = from;
       } else if (plane && distance && group) {
         const a = point(m, 3 * t), b = point(m, 3 * t + 1), c = point(m, 3 * t + 2);
-        const d = distance(a) + distance(b) + distance(c);
-        if (d * group < 0) wrong[t] = -group;
+        const sign = -Math.sign(group), d = [sign * distance(a), sign * distance(b), sign * distance(c)];
+        const width = Math.max(...d);
+        if (width > 0) {
+          wrong[t] = -group;
+          if (Math.min(...d) < 0) (portions ??= new Map()).set(t, { share: fraction(d), width });
+        }
       }
       if (!distance) continue;
       for (let e = 3 * t; e < 3 * t + 3; e++) {
@@ -422,7 +445,7 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     const run = longest(off);
     if (run && run.lengthMm > (result.off?.lengthMm ?? 0)) result.off = run;
     const other = parts.find((b) => b.group !== group);
-    const portions = rim.length && into.offset && other ? acrossLine(m, near, rim, into.offset, wrong, other.group) : null;
+    if (rim.length && into.offset && other) portions = acrossLine(m, near, rim, into.offset, wrong, other.group);
     // Count the full connected patch if it reaches past the tolerance, including its first triangle row.
     for (let start = 0; start < wrong.length; start++) {
       const from = wrong[start]!;

@@ -29,6 +29,16 @@ it('locates six square millimetres left on the other part', () => {
   expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1, part: 0 }]);
   expect(r.missingMm2).toBe(0);
 });
+it('measures only the strip across a plane, even when a triangle center misses it', () => {
+  const m = sheet(8, 1, 10);
+  for (const group of [1, -1]) {
+    const r = cutCheck(m, [{ group, mesh: m }], {
+      plane: { normal: [0, 2, 0], point: [0, group === 1 ? 4 : 6, 0] },
+      seen: () => new Uint8Array(m.source.length).fill(1),
+    }, limits);
+    expect(r.patches).toMatchObject([{ from: -group, to: group, mm2: expect.closeTo(32), widthMm: 4 }]);
+  }
+});
 it('counts only the fraction beyond a drawn line through the first row', () => {
   const m = sheet(6, 2, 2);
   const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => Number(s >= 12) === group ? s : -1) } }));
@@ -129,6 +139,14 @@ it('keeps that warning also when room was left round the part', () => {
   parts[1]!.mesh = { ...parts[1]!.mesh, positions: all.positions.map((v, i) => (i % 3 === 2 ? v - 0.5 : v)) };
   const told = (gapMm: number) => cutCheck(all, parts, { areas: [{ mesh: all, on, group: 1 }], gapMm }, limits).off?.lengthMm ?? 0;
   expect([told(0), told(0.3)]).toEqual([0, expect.closeTo(2)]);
+});
+it('reports skin inside a small ring on the cut face as a scrap', () => {
+  const m = sheet(48, 24, 0.25), all = { ...m, positions: m.positions.map((v, i) => i % 3 ? v : v / 4) };
+  const mesh = { ...all, source: m.source.map((t) => t < 48 * 24 || square(t, 20, 18, 1) ? t : -1) };
+  const r = cutCheck(all, [{ group: 0, mesh }], { line: [[0, 3, 0], [12, 3, 0]], open: true }, limits);
+  expect(r.holes).toEqual([]);
+  expect(r.scraps).toMatchObject([{ part: 0, aroundMm: 1, centre: [5.125, 4.625, 0] }]);
+  expect(r.off).toBeNull();
 });
 it('tells a small hole that a pocket broke through the skin, and does not take it for a crease or for seam', () => {
   // The rest: skin of 12 by 3 mm, its cut face along the line at 3 mm, and 1 mm under the skin the floor of the joint. From there a square hole of 0.25 mm goes up through the skin.
