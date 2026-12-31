@@ -38,6 +38,7 @@ The whole limb turns about one place, the middle of its root, a little inside th
 
 - "A little way" is measured along the skin (fast marching over the triangles, Kimmel and Sethian 1998), not through the air. So a skirt, hair or a hand that hangs close by is not pulled along.
 - Every point turns by its own share about the same place and keeps its distance from it (one turn, no mixing of positions), so the shoulder does not get thin as with the usual mixing of two positions.
+- Only a short piece of the arm itself is soft, eight tenths of half its width. A longer one leaves a notch above a lifted arm, a shorter one makes a thick arm touch sooner. A wide turn needs more room and takes it from both sides, the body and the arm.
 - How far it may turn before the skin folds is known beforehand for each triangle, from how quickly the share changes there.
 - A limb that comes out of something, such as a leg from under a skirt, is told by the skin round its root: it is mostly a flat face square to the limb. What it comes out of stays as it is, and only the limb's own skin gives way. Short or curled limbs, such as a short leg or a curled tail, do the same.
 - Before the app settles for this kind of joint it tries it by 8° about its own length and to two sides, each both ways. When that touches at once and bending like a tube does not, as for a head with long hair that lies on the back, it bends like a tube, and as softly as it can, so that the hair gets no kinks.
@@ -62,7 +63,7 @@ When the model was split before, the panel says so. The split itself is safe: go
 ## Limits of the first version
 
 - One joint at a time; a whole leg is a hip and then a knee.
-- A shoulder lifted by 90° keeps a small dip on top, where the skin is pushed together. A real shoulder blade would move along; here it does not.
+- A shoulder lifted by 90° gets a notch on top, where the skin is pushed together, and the side of the chest is pulled out below the arm. A real shoulder blade would move along; here it does not.
 - A limb stops where it touches something, such as the head or a shell, and the panel says so. It is not pushed aside.
 - A click in the middle of a face means a place in the head, not the neck: click the neck, or low on the head.
 - Finding the joint takes longer on a very detailed model, because it is tried first (see the test results).
