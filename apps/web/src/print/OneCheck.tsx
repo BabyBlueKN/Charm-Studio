@@ -7,15 +7,12 @@ import { useLengths } from '../state/units';
 import { ShowPart } from './HoldCheck';
 import { useLookFixes, type PostFix } from './lookFixes';
 import { openRuleTest } from './ruleTest';
-import { allWords, inOrder, lightOfAll, NAMES, type Answer, type CheckFix, type CheckId, type CheckRow, type Light } from './checkRules';
+import { allWords, inOrder, lightOfAll, lineOf, type Answer, type CheckFix, type CheckId, type CheckRow, type Light } from './checkRules';
 
 const ICON = { stop: CircleAlert, look: TriangleAlert, later: CircleDashed, good: CircleCheck } as const;
 /** Never by color alone. */
 const WORD: Readonly<Record<Light, string>> = { stop: 'Not good', look: 'Needs a look', later: 'Not known yet', good: 'Good' };
 const FIX: Readonly<Record<CheckFix, (n: number) => string>> = { lay: (n) => (n === 1 ? 'Find a better side' : 'Find better sides'), ours: () => 'Our support', cut: () => 'Cut it', brim: (n) => (n === 1 ? 'Add a brim' : 'Add a brim to each'), foot: (n) => (n === 1 ? 'Add a joined foot' : 'Add a joined foot to each') };
-/** What was found, in one line that stands without the name of its question. */
-export const lineOf = ({ id, light, says }: Answer): string => (light === 'good' || light === 'later' ? NAMES[id] : id === 'held' && !says.startsWith('Seen') ? `${says} the plate` : ['stands', 'held', 'thin', 'first', 'room'].includes(id) && !says.startsWith('Seen') ? says : `${NAMES[id]}: ${says.toLowerCase()}`);
-
 /** One question in one line; what there is to do about it opens under it. `children`: that. */
 export function CheckLine({ light, line, says, id, open, onOpen, children }: { light: Light; line: string; /** Beside it, for one that is good. */ says?: string | undefined; id: CheckId; open: boolean; onOpen: () => void; children?: ReactNode }) {
   const Mark = ICON[light];

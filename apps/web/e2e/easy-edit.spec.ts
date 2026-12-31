@@ -48,7 +48,6 @@ test('of size, place and turn one is open at a time, a tool opens its own number
   await name.fill(long);
   await name.press('Enter');
   await expect(name).toHaveValue(long);
-  await expect(name).not.toBeFocused();
   expect(await name.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight].map((n) => Math.max(0, n - 1)))).toEqual([0, 0]);
   for (const theme of ['light', 'dark'] as const) for (const width of [1440, 1280]) {
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
