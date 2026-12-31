@@ -113,12 +113,15 @@ for (const theme of ['light', 'dark'] as const) {
     // Ticked, also after a reload; and no lesson starts by itself.
     await page.getByTestId('lesson-stop').click();
     await page.reload();
-    await expect(page.getByTestId('kernel-status')).toContainText('Ready', { timeout: 60_000 });
+    // The last lesson ends in Split, and a reload stays in that step, with the model open.
+    await expect(page.getByTestId('help')).toBeVisible({ timeout: 60_000 });
     await expect(card(page)).toHaveCount(0);
     await page.getByTestId('help').click();
     await page.getByTestId('learn-panel').or(page.getByTestId('shortcuts-panel')).getByTestId('learn-open').click();
     await expect(page.getByTestId('learn-count')).toHaveText(`${LESSONS.length} of ${LESSONS.length} done`);
     await expect(page.getByTestId('learn-panel').locator('button.done')).toHaveCount(LESSONS.length);
+    // Help is there before the app is ready: a lesson that starts late would be here by now.
+    await expect(card(page)).toHaveCount(0);
     await shot(page, `${theme}-list-done`);
     expect((await new AxeBuilder({ page }).include('[data-testid="learn-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations).toEqual([]);
   });

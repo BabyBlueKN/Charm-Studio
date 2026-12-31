@@ -141,6 +141,11 @@ export const splitterDefaults = {
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
   /**
+   * Parts of a plan that are likely to come out badly, told before they are cut (`HardParts`; measured in docs/research/HARD_PARTS.md). `ways`, `triangles`,
+   * `cell`: how the skin is looked at. `catches`: a part is told of when, whichever way it comes off, so much of its skin is in the way.
+   */
+  hardParts: { ways: 80, triangles: 40000, cell: 0.01, catches: 0.11, lookAfterMs: 300 },
+  /**
    * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
    * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
    * stand apart at first. `free`: pulled apart they lie free of each other: compared in cells of this share of the model, moved on in steps of that share, so many at most; `front`: the way the view looks at a model first.
@@ -2712,6 +2717,11 @@ export const ballDefaults = {
  *   Too low is `lowLayers` layers: two were only the crests of a lid, one line wide, on a test plate of 24 supports; three were the short stretches of thin walls that the slicer had left out.
  */
 export const lookDrawnDefaults = { touchMm: 0.02, atMm: 0.1, cellMm: 0.2, smallFootMm2: 12, brimNearMm: 0.6, brimRound: 0.3, brimOn: 0.3, readMm: 0.2, intoMm: 0.3, carriesMm: 1, meantLayers: 0.5, placeMm2: 0.5, lowLayers: 3 } as const;
+/**
+ * Printed layers against those that were asked for (apps/web/src/printing/lookLayers.ts): starting values. A layer is another one when it is `offMm` and `offShare` thicker or thinner than asked:
+ * tops are written rounded to 0.01 mm. A word is said from `leastMm` and `leastShare` of the height on: where thickness changes in a step, one layer always lies across it.
+ */
+export const lookLayersDefaults = { offMm: 0.025, offShare: 0.15, leastMm: 1, leastShare: 0.05, gapLayers: 2.5 } as const;
 /**
  * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
  * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files

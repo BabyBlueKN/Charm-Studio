@@ -373,6 +373,12 @@ export function labOf(rgb: Uint8Array): Float32Array {
   const light = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
   const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), out = new Float32Array(rgb.length);
   for (let i = 0; i < rgb.length; i += 3) {
+    if (i && rgb[i] === rgb[i - 3] && rgb[i + 1] === rgb[i - 2] && rgb[i + 2] === rgb[i - 1]) {
+      out[i] = out[i - 3]!;
+      out[i + 1] = out[i - 2]!;
+      out[i + 2] = out[i - 1]!;
+      continue;
+    }
     const r = light[rgb[i]!]!, g = light[rgb[i + 1]!]!, b = light[rgb[i + 2]!]!;
     const X = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), Y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
     out[i] = 116 * Y - 16;
