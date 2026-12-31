@@ -45,6 +45,11 @@ test('a leg that begins in the air is said in one line, and one press finds the 
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
+  // Nothing is chosen for support, so the smooth support comes by itself and stands below the leg: nothing begins in the air.
+  await light(page, 'good');
+  await expect(id(page, 'check-row')).toHaveCount(0);
+  // Without it the leg does.
+  await id(page, 'own-support-on').first().uncheck();
   await light(page, 'look');
   await expect(id(page, 'check-all')).toHaveText('1 of 8 checks needs a look');
   // One line for what was found; what there is to do about it opens under it.

@@ -53,7 +53,7 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, patchesIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -120,6 +120,7 @@ export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, t
 export { seenPast, type CutAway } from './cutAway';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
 export type { LineBy } from './planFix';
+export { HardParts, type HardSizes } from './hardParts';
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { smallSpots, type SmallSpot, type SpotSizes } from './smallSpots';
@@ -139,6 +140,8 @@ export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
+export { Pose, PoseJoint, POSE_STEPS, poseFacts, poseTable, shareAt, shortestTurn, thenTurned, triangleAt, turned, whatHolds, type JointFacts, type PoseFacts, type PoseHeld, type PosePlace, type PoseSizes, type PoseTable, type PoseWhy } from './bendPose';
+export { SKIN_STEPS, skinTurns, type SoftSkin } from './softSkin';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
 export { LookPlaces } from './lookPlaces';

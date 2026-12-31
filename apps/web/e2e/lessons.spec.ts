@@ -120,6 +120,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('learn-panel').or(page.getByTestId('shortcuts-panel')).getByTestId('learn-open').click();
     await expect(page.getByTestId('learn-count')).toHaveText(`${LESSONS.length} of ${LESSONS.length} done`);
     await expect(page.getByTestId('learn-panel').locator('button.done')).toHaveCount(LESSONS.length);
+    // Help is there before the app is ready: a lesson that starts late would be here by now.
+    await expect(card(page)).toHaveCount(0);
     await shot(page, `${theme}-list-done`);
     expect((await new AxeBuilder({ page }).include('[data-testid="learn-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations).toEqual([]);
   });

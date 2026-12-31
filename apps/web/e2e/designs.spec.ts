@@ -83,6 +83,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cards(page)).toHaveCount(3);
     // It is open in a tab, so it cannot be deleted from here before that tab is closed.
     await expect(page.getByRole('button', { name: 'Delete Wedding hearts', exact: true })).toHaveCount(0);
+    // The button is there and says why.
+    const open = cards(page).filter({ hasText: 'Open in another tab' }).getByTestId('design-open-no-delete');
+    await expect(open).toHaveAttribute('aria-disabled', 'true');
+    await open.click({ force: true });
+    await expect(page.getByText('Close its tab first, then you can delete it.').first()).toBeVisible();
+    await expect(cards(page)).toHaveCount(3);
     await page.getByTestId('doc-tab').filter({ hasText: 'Wedding hearts' }).getByTestId('doc-close').click();
     await menu(page, 'open');
     await page.getByRole('button', { name: 'Delete Wedding hearts', exact: true }).click();
@@ -126,6 +132,28 @@ test('a reload goes on with the same design; two windows never overwrite each ot
   await told;
   await expect(cards(page).filter({ hasText: '3 more' })).toContainText('Open now');
   await expect(cards(page).filter({ hasText: '2 more' })).toHaveCount(1);
+});
+
+test('with no designs it leads to the start; copies count; while choosing several nothing else is offered', async ({ page }) => {
+  await start(page);
+  await menu(page, 'open');
+  await expect(page.getByTestId('designs-none')).toBeVisible();
+  // The page lies over every step of the cookie, and is none of them.
+  await expect(page.locator('[data-testid^="flow-"][aria-current="step"]')).toHaveCount(0);
+  await page.getByTestId('designs-start').click();
+  await expect(page.getByTestId('designs-page')).toHaveCount(0);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await heart(page);
+  await menu(page, 'open');
+  await expect(cards(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Make a copy of Heart', exact: true }).click();
+  await expect(cards(page)).toHaveCount(2);
+  await page.getByRole('button', { name: 'Make a copy of Heart copy', exact: true }).click();
+  await expect(cards(page).filter({ hasText: 'Heart copy 2' })).toHaveCount(1);
+  await page.getByTestId('designs-choose').click();
+  await expect(page.getByTestId('designs-open-file')).toHaveCount(0);
+  await page.getByTestId('designs-cancel').click();
+  await expect(page.getByTestId('designs-open-file')).toBeVisible();
 });
 
 test('a file opens from the page, and is only kept once it changes', async ({ page }) => {

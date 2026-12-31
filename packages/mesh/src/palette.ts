@@ -136,33 +136,37 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
   };
   // Every round adds them up again.
-  const areas = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
+  const areas = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t)), queue = new Int32Array(n), of = new Int32Array(n).fill(-1);
+  /** A patch: its first triangle, its area and how long its outline is. `list`: of a small one. `up`: the one it went to, itself while it is one. */
+  interface Patch { from: number; area: number; perimeter: number; list: number[] | null; up: number }
+  const patches: Patch[] = [], head = (i: number): number => { while (patches[i]!.up !== i) i = patches[i]!.up = patches[patches[i]!.up]!.up; return i; };
+  const patchFrom = (from: number): number => {
+    const id = patches.length, is = paint[from]!;
+    let end = 0, area = 0, perimeter = 0;
+    queue[end++] = from;
+    of[from] = id;
+    for (let i = 0; i < end; i++) {
+      const t = queue[i]!;
+      area += areas[t]!;
+      for (let k = 3 * t; k < 3 * t + 3; k++) {
+        const o = near[k]!;
+        if (o < 0) continue;
+        if (paint[o] !== is) { if (widthMm) perimeter += side(k); }
+        else if (of[o] !== id) { of[o] = id; queue[end++] = o; }
+      }
+    }
+    patches.push({ from, area, perimeter, list: area < leastMm2 || 2 * area < widthMm * perimeter ? Array.from(queue.subarray(0, end)) : null, up: id });
+    return id;
+  };
+  for (let t = 0; t < n; t++) if (of[t]! < 0 && paint[t] !== NO_PAINT) patchFrom(t);
+  let small = patches.map((_, i) => i).filter((i) => patches[i]!.list);
   // The smallest go first, so that specks beside each other end in the colour around all of them.
   for (let round = 0; round < 8; round++) {
-    const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
-    for (let t = 0; t < n; t++) {
-      if (seen[t] || paint[t] === NO_PAINT) continue;
-      const list = [t];
-      let area = 0, perimeter = 0;
-      seen[t] = 1;
-      for (let i = 0; i < list.length; i++) {
-        area += areas[list[i]!]!;
-        for (let k = 0; k < 3; k++) {
-          const o = near[3 * list[i]! + k]!;
-          if (widthMm && o >= 0 && paint[o] !== paint[t]) perimeter += side(3 * list[i]! + k);
-          if (o >= 0 && !seen[o] && paint[o] === paint[t]) {
-            seen[o] = 1;
-            list.push(o);
-          }
-        }
-      }
-      if (area < leastMm2 || 2 * area < widthMm * perimeter) small.push({ area, list });
-    }
-    let changed = false;
-    for (const { area, list } of small.sort((a, b) => a.area - b.area)) {
-      const was = paint[list[0]!]!, edge = new Map<number, number>();
+    const changed: number[] = [];
+    for (const id of small.sort((a, b) => patches[a]!.area - patches[b]!.area || patches[a]!.from - patches[b]!.from)) {
+      const { area, list } = patches[id]!, was = paint[list![0]!]!, edge = new Map<number, number>();
       let long = 0;
-      for (const t of list) for (let k = 0; k < 3; k++) {
+      for (const t of list!) for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
         if (o >= 0 && paint[o] === was) continue;
         const l = side(3 * t + k);
@@ -170,11 +174,36 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
         if (o >= 0 && paint[o] !== NO_PAINT) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + l);
       }
       const to = [...edge].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-      if (!to || stays?.({ list, is: was, mm2: area, edge, long })) continue; // a piece of its own, or one that is meant
-      for (const t of list) paint[t] = to[0];
-      changed = true;
+      if (!to || stays?.({ list: list!, is: was, mm2: area, edge, long })) continue; // a piece of its own, or one that is meant
+      for (const t of list!) paint[t] = to[0];
+      changed.push(id);
     }
-    if (!changed) break;
+    if (!changed.length || round === 7) break;
+    // Only what a changed patch went to is another patch now; all others are as they were.
+    const grown = new Set<number>();
+    for (const id of changed) for (const t of patches[id]!.list!) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0 || paint[o] !== paint[t]) continue;
+      const a = head(id), b = head(of[o]!);
+      if (a === b) continue;
+      const one = patches[a]!, two = patches[b]!;
+      two.up = a;
+      one.area += two.area;
+      one.perimeter += two.perimeter;
+      one.from = Math.min(one.from, two.from);
+      grown.add(a);
+    }
+    small = small.filter((i) => patches[i]!.up === i && !grown.has(i));
+    for (const i of grown) {
+      const { up, area, perimeter, from } = patches[i]!;
+      if (up !== i) continue;
+      // Its outline is no longer than those of all that came together: a large one is surely no speck, and is not gone through again.
+      if (area * SURE >= leastMm2 && 2 * area * SURE >= widthMm * perimeter) { patches[i]!.list = null; continue; }
+      const made = patchFrom(from);
+      if (patches[made]!.list) small.push(made);
+    }
   }
   return paint;
 }
+/** Less than one by far more than sums are rounded by. */
+const SURE = 1 - 1e-9;
