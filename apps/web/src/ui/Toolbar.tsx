@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
-import { useApp } from '../state/app';
+import { toast, useApp } from '../state/app';
 import { useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
@@ -83,6 +83,7 @@ export function Toolbar() {
  * The Cookie Cutter tab's bar: words on the buttons, and one main action, which changes with the
  * design. Where it does not fit, the pictures go first, then New, Open and Save share one button.
  */
+const NOTHING = 'Nothing to save yet. Choose a cookie first.';
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
   const place = useAppTab();
@@ -106,7 +107,7 @@ function SimpleToolbar() {
           <>
             <Btn title={newTitle} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
             <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-            <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
+            <Btn title={empty ? NOTHING : saveTitle} label="Save" onClick={() => (empty ? toast(NOTHING, 'info', 6000) : void A.saveProject())} off={empty} testId="save"><Save /></Btn>
           </>
         ) : step < MORE.some && (
           <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={fileEntries} />

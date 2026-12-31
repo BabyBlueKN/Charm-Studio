@@ -221,7 +221,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
         {simple && (
           <li>
             <button type="button" className={`${tiles ? 'tile' : 'flow-step'}${printing ? ' on is-todo' : ''}`} data-testid="flow-print" aria-current={printing ? 'step' : undefined} title="Colors, quality and plates in one place" onClick={() => { setChecking(false); goToTab('print'); }}>
-              {tiles ? <Printer aria-hidden="true" /> : <span className="flow-mark"><Printer size={12} aria-hidden="true" /></span>}
+              {tiles ? <Printer aria-hidden="true" /> : <span className="flow-mark"><Mark state="todo" n={flow.steps.length + 1} /></span>}
               <span className="flow-label">Print</span>
             </button>
           </li>

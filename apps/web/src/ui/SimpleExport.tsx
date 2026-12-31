@@ -104,7 +104,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
   const waiting = !current || !cat;
-  const subject = designSubject(project), needs = useNeeds(useDesignCosts(cat, ready && !exporting, null, true).now, subject);
+  const subject = designSubject(project), takes = useDesignCosts(cat, ready && !exporting, null, true).now, needs = useNeeds(takes, subject);
   const other = shapesOnly
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
@@ -253,7 +253,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
               </details>
             )}
-            {current && !failed.length && isSet && <SaveExtras />}
+            {current && !failed.length && isSet && <SaveExtras {...(!shapesOnly && !(takes && 'problem' in takes) && { file: takes ? takes.grams : null })} />}
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>

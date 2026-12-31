@@ -64,6 +64,13 @@ test('from a picture to the saved file nothing has to be looked at twice', async
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   const id = (name: string) => page.getByTestId(name), views = id('view-switch');
+  // Nothing is there to save yet, and Save says so. The last step has its number, and the links stand evenly.
+  await expect(id('save')).toHaveAttribute('aria-disabled', 'true');
+  await id('save').click({ force: true });
+  await expect(page.getByText('Nothing to save yet. Choose a cookie first.').first()).toBeVisible();
+  await expect(id('flow-print')).toHaveText(/^6\s*Print$/);
+  const rows = await page.locator('.welcome-more > section:last-child > .link-btn').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(rows[2]! - rows[1]!).toBe(rows[1]! - rows[0]!);
   await id('welcome-picture').click();
   await expect(id('flow-start')).not.toContainText('Start here');
   await id('import-file').setInputFiles(goat);
@@ -73,6 +80,7 @@ test('from a picture to the saved file nothing has to be looked at twice', async
   await expect(id('you-get')).toContainText('Add the handle under “More options”');
   await id('import-add').click();
   await expect(id('flow-export')).toContainText('Next step', { timeout: 90_000 });
+  await expect(id('save')).not.toHaveAttribute('aria-disabled');
   await expect(views).toBeVisible();
 
   // Picture brings the drawing, and Cutter takes it away again; a drawing somebody opened stays.
@@ -105,6 +113,10 @@ test('from a picture to the saved file nothing has to be looked at twice', async
   const down = page.waitForEvent('download');
   await id('export-3mf').click();
   await down;
+  // One weight on the page: that of the file.
+  const grams = async (name: string) => /([\d.]+) g/.exec(await id(name).innerText())?.[1];
+  await expect.poll(() => grams('save-extras'), { timeout: 60_000 }).toBeTruthy();
+  expect(await grams('save-extras')).toBe(await grams('waiting-here'));
   // First how to print it, then whether it is printed.
   const steps = (await id('export-next-steps').boundingBox())!, asked = (await id('waiting-here').boundingBox())!;
   expect(asked.y).toBeGreaterThanOrEqual(steps.y + steps.height);

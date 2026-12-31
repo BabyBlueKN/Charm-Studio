@@ -7,7 +7,8 @@
 - Check repeats what the page of the picture said, when lines are so close together that they may join in the dough.
 - "No handle is in this file" has "Add one here", the same as the switch of the set, and "Take it out again". The page of the picture says where a handle is added.
 - After saving, the steps come first and "Printed" stands below them. The step with the glue has the button "Make handles".
-- "Filament, cost and care card" says that its weight is that of the parts alone.
+- One weight on the page that saves: that of the file. "Filament, cost and care card" counted the parts as solid before, 26.3 g beside the file's 27 g. With another filament chosen for the estimate it still does.
+- Save rests while there is nothing to save and says so. The last step, Print, has its number. The links on the start page stand evenly.
 
 No geometry, no default and nothing of the manufacturing standard changed.
 
