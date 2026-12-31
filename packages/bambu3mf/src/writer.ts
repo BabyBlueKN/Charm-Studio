@@ -6,6 +6,7 @@
  * height-range settings, and project_settings.config for the project's full print configuration.
  */
 import { strToU8, zipSync } from 'fflate';
+import { joinPoints } from './joinPoints';
 import { FIRST_LABEL } from './labels';
 
 export type ConfigValue = string | string[];
@@ -67,6 +68,8 @@ export interface PartInput {
   settings: Config;
   /** One of `PART_KINDS`; printed when left out. */
   kind?: string;
+  /** It touches its part nowhere and holds nothing up, as the smooth support: whether the part can stand is judged without it. Only the checks ask. */
+  loose?: boolean;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
   /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %. `to`: how full it is here, where that does not come from its density. `turnMm`: it is filled with round walls, so wide in the middle (radius); those take longer. Only the estimate asks. */
@@ -136,8 +139,9 @@ function objectModel(id: number, mesh: Mesh): string {
   return out.join('');
 }
 
-export function appendTriangles(out: string[], mesh: Mesh) {
-  const p = mesh.positions;
+/** The points and triangles of a mesh as the file has them. Points that lie at one place are written once (joinPoints.ts). */
+export function appendTriangles(out: string[], given: Mesh) {
+  const mesh = joinPoints(given), p = mesh.positions;
   const side = mesh.mirrored ? -1 : 1, marks = [...(mesh.marks ?? [])];
   for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(side * p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
   out.push('    </vertices>\n    <triangles>\n');
