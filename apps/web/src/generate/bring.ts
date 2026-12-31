@@ -35,13 +35,7 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
   });
 }
 
-<<<<<<< HEAD
-export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
-=======
-/** The splitter's report is still written the British way. */
-const american = (words: string): string => words.replaceAll('colour', 'color').replaceAll('Colour', 'Color');
 export async function bringAndOpen(run: Run, data: Uint8Array | null, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
->>>>>>> origin/claude/generator-mends
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
   // What is open in Edit stays in its own tab: it is not handed over to make place for this one.
   closePages();
