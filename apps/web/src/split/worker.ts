@@ -1159,7 +1159,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     const banded = how >= 4 && paint ? withBands(line.mesh, line.on, paint, splitterDefaults.byHand.bands) : null, wide = how === 2.5 ? line.on : how === 3 ? withUnseen(line.mesh, line.on, unseen, !byHand) : how === 5 && banded ? withUnseen(line.mesh, banded, unseen, false) : banded, from = wide ? { mesh: line.mesh, on: wide } : line;
     if (how > 2 && !wide) continue;
     // What is left of a cut without its crumbs, or null when a part is open. By hand a hole in either part is worse than another way of cutting.
-    const seen = byHand === 2 ? (shows[i] ??= shownFrom(line.mesh, pull.sight)) : null;
+    const seen = byHand === 2 ? (shows[i] ??= shownFrom(line.mesh, pull.sight)) : null, back = (parts: PullCut['parts']): PullCut['parts'] | null => (piecesIn(cleanup) && crumbsOf.get(parts)?.length ? crumbsBack(engine, parts, crumbsOf.get(parts)!, shownOn(line.mesh, shows[i] ??= shownFrom(line.mesh, pull.sight)), splitterDefaults.crumbsBack) : null);
     const kept = (cut: PullCut): PullCut['parts'] | null => {
       const closed = closedParts(whole, cut.parts), crumb = closed && cutCrumbs(closed, byHand === 2 ? { ...crumbs, chosenShare: splitterDefaults.byHand.splinterShare } : crumbs), parts = closed && closed.filter((_, k) => !crumb![k]);
       if (parts) crumbsOf.set(parts, closed!.filter((_, k) => crumb![k]));
@@ -1176,7 +1176,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     try {
       const first = once({}, how > 2 ? undefined : failed[i]);
       if (!first) continue;
-      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && { off: (made, parts) => comesOffWith(made, parts, pull.comesOff!, pull.looseMm3), caught: (made, parts) => catchesAt(made, parts, pull.comesOff!, pull.looseMm3) }, flatOnly, piecesIn(cleanup), piecesIn(cleanup) && seen ? (parts) => crumbsBack(engine, parts, crumbsOf.get(parts) ?? [], shownOn(line.mesh, seen), splitterDefaults.crumbsBack) : undefined) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
+      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && { off: (made, parts) => comesOffWith(made, parts, pull.comesOff!, pull.looseMm3), caught: (made, parts) => catchesAt(made, parts, pull.comesOff!, pull.looseMm3) }, flatOnly, piecesIn(cleanup), back) : withCrumbs(first, back(first.parts), pull.comesOff ? (parts) => comesOffWith(first.cut, parts, pull.comesOff!, pull.looseMm3) : null), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
       const made = { from, parts: even, fallbacks: cut.fallbacks, way: cut.way, ...(cut.flat && { flat: true as const }), keep: apart ? [] : pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way, ...(cut.aside && { aside: cut.aside }) }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } satisfies ReturnType<typeof pullOf>;
@@ -1228,6 +1228,11 @@ function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { me
   // Of the cut that is kept, what was left out as a crumb and shows goes back on the part it lies on, unless the part catches with it.
   const back = crumbs?.(won.parts), full = back && judge({ cut: won.cut, parts: back });
   return full && (full.off !== false || won.off === false) ? full : won;
+}
+/** A cut of a plan with what was left out as a crumb and shows back on its parts (`more`), unless it does not come off so. */
+function withCrumbs(made: Made, more: PullCut['parts'] | null, comes: ((parts: PullCut['parts']) => boolean) | null): Made & { even: PullCut['parts'] } {
+  const parts = more && (!comes || comes(more)) ? more : made.parts;
+  return { ...made, parts, even: parts };
 }
 /** How much of the skin that shows on `mesh` a piece of it has, mm2, told by the triangles of the file. */
 function shownOn(mesh: Mesh, seen: Uint8Array): (piece: Mesh) => number {
