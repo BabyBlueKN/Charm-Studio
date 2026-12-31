@@ -4,7 +4,7 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, hidePart, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, redoDots, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, goBehind, hidePart, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, redoDots, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -473,7 +473,28 @@ describe('Draw dots, with a worker that takes its time', () => {
       hidePart('0');
     }
   });
-  it('rejects a fitted edge hidden between two visible dots', async () => {
+  it('snaps a loop with its back half hidden', async () => {
+    const was = viewOfModel.view;
+    viewOfModel.view = { seesPlace: (_: string, [x]: Vec3) => x <= 3, setAim: () => undefined, looksBehind: () => false } as never;
+    try {
+      closeDots();
+      await dotsDone();
+      expect(ys()).toEqual([1, 1, 1, 1, 1]);
+    } finally { viewOfModel.view = was; }
+  });
+  it('closes the loop on a hidden part', async () => {
+    hidePart('0');
+    try {
+      closeDots();
+      await dotsDone();
+      expect(useModel.getState().dots?.closed).toBe(true);
+    } finally { hidePart('0'); }
+  });
+  it.each([false, true])('rejects a newly hidden segment even with a jump elsewhere (%s)', async (jump) => {
+    if (jump) {
+      goBehind(3, true);
+      await dotsDone();
+    }
     const was = viewOfModel.view;
     viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x !== 1.5 || y < 1 } as never;
     try {

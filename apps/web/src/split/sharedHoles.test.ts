@@ -15,10 +15,36 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { cutWith, modelLibrary, openKeptModel, quiet, redoModel, undoModel, useModel } = await import('./model');
+const { closeDots, dotsDone, viewOfModel, startDots, stopDots, lockPart, resizeSplit, cutWith, modelLibrary, openKeptModel, quiet, redoModel, undoModel, useModel } = await import('./model');
+const { recipeAt } = await import('./newSize');
 const { readRecipe } = await import('./recipe');
 
-it('keeps a shared joint through Undo, Redo and reopening, and explains a lost peg once', async () => {
+it('closes eight dots on the 20 mm neck edge with the back hidden', async () => {
+  const { Manifold } = await loadEngine();
+  const base = Manifold.cylinder(20, 15, 15, 64), neck = Manifold.cylinder(40, 10, 10, 64), solid = base.add(neck), g = solid.getMesh();
+  const data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
+  for (const part of [base, neck, solid]) part.delete();
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Neck' }, fileName: 'neck.stl', data, recipe: { version: 2, checked: 1, tallMm: 40, turns: 0, cuts: [] } } as never);
+  await openKeptModel('neck');
+  await quiet();
+  startDots();
+  const points = Array.from({ length: 8 }, (_, i): [number, number, number] => [10 * Math.cos(i * Math.PI / 4), 10 * Math.sin(i * Math.PI / 4), 21.2]);
+  useModel.setState({ dots: { ...useModel.getState().dots!, part: '0', points } });
+  const was = viewOfModel.view;
+  run.said.length = 0;
+  viewOfModel.view = { seesPlace: (_: string, [, y]: number[]) => y! >= 0, setAim: () => undefined } as never;
+  try {
+    closeDots();
+    await dotsDone();
+    const dots = useModel.getState().dots!;
+    expect(dots.closed).toBe(true);
+    for (const p of dots.points) expect(p[2]).toBeCloseTo(20, 2);
+    expect(run.said).toEqual([]);
+  } finally { viewOfModel.view = was; stopDots(); }
+});
+
+async function block(layout = 11, choice: unknown = { mode: 'on', count: 3, widthMm: 5 }) {
+  run.said.length = 0;
   const engine = await loadEngine(), box = engine.Manifold.cube([90, 60, 40], true), g = box.getMesh();
   const data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
   box.delete();
@@ -32,16 +58,114 @@ it('keeps a shared joint through Undo, Redo and reopening, and explains a lost p
   };
   await open({ version: 2, checked: 1, tallMm: 40, turns: 0, names: { '0.1': 'Top block' },
     cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 20] }, at: null }],
-    pegs: { on: true, layout: 11, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'on', count: 3, widthMm: 5 } } } });
+    pegs: { on: true, layout, gapMm: 0.15, joints: choice ? { '0.1|0.2': choice } : {} } });
   const centers = () => [...state().joined!.positions!.values()].flat().map((p) => p.at.join()).sort();
   const original = centers();
-  expect(original).toHaveLength(3);
+
   const cut = async (x: number): Promise<void> => {
     await cutWith({ part: '0.1', plane: { normal: [1, 0, 0], point: [x, 0, 10] }, at: null }, 1, () => ({ mode: 'off' }));
     await quiet();
     expect(state().problem).toBeNull();
     expect(state().now.parts).toHaveLength(3);
   };
+  return { state, open, centers, original, cut };
+}
+
+it.each([16, 11])('moves shared pegs with the face at three heights in layout %i', async (layout) => {
+  const { state, cut } = await block(layout);
+  await cut(5);
+  const old = [...state().joined!.positions!.values()].flat();
+  expect(old).toHaveLength(3);
+  for (const height of [60, 36, 28]) {
+    await resizeSplit(height);
+    await quiet();
+    const pegs = [...state().joined!.positions!.values()].flat();
+    const choice = state().pegs.joints!['0.1.1|0.2']!;
+    if (!('shared' in choice)) throw new Error('Missing shared positions');
+    expect(choice.shared).toHaveLength(3);
+    for (const p of choice.shared!) {
+      const was = old.find((o) => Math.abs(o.at[0] * height / 40 - p.at[0]) < 0.001)!;
+      expect(was).toBeDefined();
+      p.at.forEach((v, axis) => expect(v).toBeCloseTo(was.at[axis]! * height / 40));
+      expect([p.widthMm, p.lengthMm]).toEqual([was.widthMm, was.lengthMm]);
+    }
+    // At 28 mm some holes would leave too little wall.
+    expect(pegs).toHaveLength(height === 28 ? (layout === 11 ? 1 : 0) : 3);
+    for (const p of pegs) expect(p.at[2]).toBeCloseTo(height / 2);
+    if (height === 28) expect(run.said.join(' ')).toContain('no longer fit');
+  }
+}, 60000);
+
+it('reopens a kept split with shared places beyond the adjustment range', async () => {
+  const { cut } = await block(11);
+  await cut(5);
+  const scaled = recipeAt(readRecipe(run.kept)!, 20).recipe;
+  const saved = readRecipe(JSON.parse(JSON.stringify(scaled)))!;
+  const choice = saved.pegs!.joints!['0.1.1|0.2']!;
+  if (!('shared' in choice)) throw new Error('Missing saved holes');
+  expect(choice.shared!.map((p) => p.at[2])).toEqual([400, 400, 400]);
+});
+
+it('names the empty piece when the other part is locked', async () => {
+  const { cut } = await block(16, null);
+  await lockPart('0.2', true);
+  await cut(5);
+  expect(run.said.join(' ')).toMatch(/has no connector/);
+}, 60000);
+
+it('names a sliver where no automatic connector fits', async () => {
+  const { cut, state } = await block(16, null);
+  await cut(44);
+  const thin = state().now.parts.find((p) => p.max[0] - p.min[0] < 2)!;
+  expect(run.said.join(' ')).toContain(`Part ${thin.number} has no connector`);
+}, 60000);
+
+it('leaves a removed connector off', async () => {
+  const { cut, centers } = await block(16, { mode: 'off' });
+  await cut(5);
+  expect(centers()).toEqual([]);
+  expect(run.said.join(' ')).not.toContain('has no connector');
+}, 60000);
+
+it('cuts even when the old peg worker fails', async () => {
+  const { state, cut } = await block(16);
+  useModel.setState({ joined: null });
+  const make = vi.spyOn(run.pegs, 'make').mockRejectedValueOnce(new Error('No room.'));
+  try {
+    await cut(5);
+    expect(state().now.parts).toHaveLength(3);
+    expect(run.said.join(' ')).toContain('old connector positions');
+  } finally { make.mockRestore(); }
+}, 60000);
+
+it('finishes the cut when the old peg preview stalls', async () => {
+  const { state, cut } = await block(16);
+  useModel.setState({ joined: null });
+  let release!: () => void;
+  let expired = false;
+  const stalled = new Promise<null>((resolve) => { release = () => resolve(null); });
+  const make = vi.spyOn(run.pegs, 'make').mockReturnValueOnce(stalled);
+  const timer = setTimeout(() => { expired = true; release(); }, 4000);
+  try {
+    await cut(5);
+    expect(expired).toBe(false);
+    expect(run.said.join(' ')).toContain('old connector positions');
+    expect(state().joined).toBeTruthy();
+  } finally { clearTimeout(timer); release(); make.mockRestore(); }
+});
+
+it('fills the empty automatic face and keeps the original peg', async () => {
+  const { state, cut, original } = await block(16, null);
+  expect(original).toHaveLength(1);
+  await cut(5);
+  const joints = state().joined!.joints.filter((j) => j.between.includes('0.2'));
+  expect(joints.map((j) => j.built ? 1 : j.pegs)).toEqual([1, 1]);
+  expect([...state().joined!.positions!.values()].flat().map((p) => p.at.join())).toContain(original[0]);
+}, 60000);
+
+it('keeps a shared joint through Undo, Redo and reopening, and explains a lost peg once', async () => {
+  const { open, centers, original, cut } = await block();
+  expect(original).toHaveLength(3);
   await cut(0);
   expect(centers()).toEqual(original);
   undoModel();

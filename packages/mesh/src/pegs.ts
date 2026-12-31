@@ -751,11 +751,17 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v)); };
     // Once all joints are made: how one leans must leave the others a way together too.
     const leans: (() => void)[] = [];
+    // Only positions, with no choice by hand, means the joint was automatic.
+    const automatic = (c: Contact): boolean => {
+      const choice = options.joints?.(...c.parts);
+      return !!choice?.shared && Object.keys(choice).length === 1;
+    };
+    const refill = new Set<Contact>();
     /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
     const jointOf = (contact: Contact, again = false, straight = false): PegJoint => {
       clearOf = clearFor(contact);
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, found = placesOf(contact), joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
-      const over = options.joints?.(a, b), forced = over?.mode === 'on' || over?.mode === 'filament' || over?.mode === 'dowel', sizes = sizesFor(layout >= 6 ? over?.gapMm : undefined);
+      const over = refill.has(contact) ? undefined : options.joints?.(a, b), forced = over?.mode === 'on' || over?.mode === 'filament' || over?.mode === 'dowel', sizes = sizesFor(layout >= 6 ? over?.gapMm : undefined);
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
@@ -823,7 +829,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
           const peg = dot(original.way, main.way) < 0 ? { ...original, way: back(original.way) } : original;
           if (sizes.loose && (peg.sized || peg.drill || peg.filament || peg.roomMm !== undefined) ? fitsAcross(peg, [a, b], sizes) : fits(peg, main.way)) joint.pegs.push(peg);
         }
-        if (!joint.pegs.length) return { ...joint, why: 'off' };
+        if (!joint.pegs.length) return { ...joint, why: automatic(contact) ? 'no-room' : 'off' };
         placed.push({ contact, way: joint.pegs[0]!.way, pegs: joint.pegs });
         join(a, b);
         return joint;
@@ -969,9 +975,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
     // Reserve the old holes before looking for room on the new cut.
     const shared = (c: Contact): boolean => !!options.joints?.(...c.parts)?.shared;
-    if (free.some(shared)) free.sort((a, b) => Number(shared(b)) - Number(shared(a)));
+    const inherited = free.filter(shared);
     for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
-    const done = new Map(free.map((contact): [Contact, PegJoint] => {
+    const makeJoint = (contact: Contact): PegJoint => {
       let { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
       if (clearFor(contact) && !holdsBy(joint)) {
         nearer.add(contact);
@@ -979,8 +985,17 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       }
       if ((joint.why === 'no-room' || joint.why === 'lock') && besides(contact)) ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact, false, true))));
       put.set(contact, made);
-      return [contact, joint];
-    }));
+      return joint;
+    };
+    const done = new Map<Contact, PegJoint>();
+    // Reserve every inherited hole on both parts before filling an empty face.
+    for (const c of inherited) {
+      const joint = makeJoint(c);
+      if (automatic(c) && !holdsBy(joint)) refill.add(c);
+      else done.set(c, joint);
+    }
+    for (const c of refill) done.set(c, makeJoint(c));
+    for (const c of free) if (!done.has(c)) done.set(c, makeJoint(c));
     if (layout >= 8) for (const pinned of free) if (done.get(pinned)!.pins) for (const beside of free) makeWay(pinned, beside);
     leans.forEach((f) => f());
     const lockedOut = (c: Contact): PegJoint => ({ parts: c.parts, centre: c.faces[0]!.centre, areaMm2: c.area, pegs: [], why: walled(c) ? 'seated' : tied[c.parts[0]] === tied[c.parts[1]] ? 'held' : 'locked' });

@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutAtPlane, cutInlay, keepJoints, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PegWorkerApi } from './pegs.worker';
+import { pegsAt } from './newSize';
 import { goOn } from './magnets';
 import { isHand, jointKey, readOverride } from './recipe';
 
@@ -88,6 +89,15 @@ describe('loose pegs across a second cut', () => {
     expect(pairs).toHaveLength(2);
     const inherited = readOverride(JSON.parse(JSON.stringify({ ...choice, sharedPairs: pairs })));
     if (inherited?.mode !== 'magnet') throw new Error('The magnet positions did not reopen.');
+    const scaled = readOverride(pegsAt({ on: true, gapMm: 0.15, joints: { pair: inherited } }, 20).joints!.pair);
+    if (scaled?.mode !== 'magnet') throw new Error('The resized pockets did not reopen.');
+    for (const [i, pair] of pairs.entries()) for (const [j, pocket] of pair.pockets.entries()) {
+      const next = scaled.sharedPairs![i]!.pockets[j]!;
+      expect(next.at).toEqual(pocket.at.map((v) => v * 20));
+      expect(next.depthMm).toBe(pocket.depthMm);
+      expect(next.diameterMm).toBe(pocket.diameterMm);
+      expect(next.magnetAt[2]).toBeCloseTo(pocket.magnetAt[2]);
+    }
     const children = split(a, [1, 0, 0], [10, 0, 0]);
     const after = await api.make([...children, b], sizes, [null, null, null], [], { joints: [[0, 1, { mode: 'off' }], [0, 2, inherited], [1, 2, inherited]] });
     const marks = (list: typeof pairs) => list.flatMap((p) => p.pockets.map((q) => q.at.join() + q.mark)).sort();
