@@ -292,7 +292,7 @@ test('says what it can cost before, what it costs meanwhile, and what was spent 
   await shot('needs');
   await page.getByTestId('generate-stop').click();
   await expect(page.getByTestId('generate-run')).toHaveAttribute('data-state', 'stopped');
-  await expect(page.getByTestId('generate-spent')).toHaveText('$0.00 of at most $0.40');
+  await expect(page.getByTestId('generate-spent')).toHaveText('$0.00 of your $0.40');
   await expect(page.getByTestId('generate-step-end')).toHaveAttribute('data-state', 'skipped');
   await inSight('generate-spent');
   await shot('stopped');
@@ -312,7 +312,7 @@ test('says what it can cost before, what it costs meanwhile, and what was spent 
   await expect(page.getByTestId('generate-receipt')).toContainText('Stand-in, $0.59 an hour');
   await expect(page.getByTestId('generate-step-end')).toHaveAttribute('data-state', 'done');
   expect([lost, computer.how.gone, computer.seen.filter((s) => s.url === '/jobs').length]).toEqual([2, true, 1]);
-  await expect(page.getByTestId('generate-spent')).toHaveText(/^\$0\.1\d of at most \$0\.40$/);
+  await expect(page.getByTestId('generate-spent')).toHaveText(/^\$0\.1\d of your \$0\.40$/);
   await inSight('generate-spent', 'generate-total');
   await shot('after');
   // The two answers that were lost are errors of the browser, and none of the app.

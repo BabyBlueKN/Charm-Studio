@@ -311,7 +311,7 @@ function RunView({ run }: { run: Run }) {
         </div>
         <div className="gen-ask">
           {/* First of all, also afterwards and when it was nothing: the receipt below may be out of sight. */}
-          {cost && <dl className="gen-facts"><div><dt>{on ? 'So far' : 'Spent'}</dt><dd data-testid="generate-spent">{on ? spentSoFar(run) : totalOf(run)} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
+          {cost && <dl className="gen-facts"><div><dt>{on ? 'So far' : 'Spent'}</dt><dd data-testid="generate-spent">{on ? `${spentSoFar(run)} of at most` : `${totalOf(run)} of your`} {dollars(run.ask.limitUsd)}</dd></div></dl>}
           {run.result && <section data-testid="generate-result"><h3>The model</h3>
             <dl className="gen-facts">
               <div><dt>Height</dt><dd>{L.len(tenth(run.result.tallMm))}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>

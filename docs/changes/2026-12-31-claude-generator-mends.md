@@ -6,7 +6,7 @@
 - The list keeps the newest 20 runs, and now also every older one that still has something of value: a model that is in no list yet, or a computer that may still be on.
 - A page that is closed while the model is being stored finds it again when it is opened.
 - The receipt no longer says $0.00 when a computer was on and nobody answered its removal. It says "at least" with what is known, or "not known", and the true sum as soon as the removal is confirmed.
-- What was spent is now the first line beside a run, also when it is over: "Spent $0.11 of at most $0.50", or $0.00. Before, the receipt was below the edge of a small screen. Under the button it says that nothing is rented before you have seen the price of now and said yes. A run that never had a computer no longer says that one was removed.
+- What was spent is now the first line beside a run, also when it is over: "Spent $0.11 of your $0.50", or $0.00. Before, the receipt was below the edge of a small screen. Under the button it says that nothing is rented before you have seen the price of now and said yes. A run that never had a computer no longer says that one was removed.
 
 ### Opening 3D files from elsewhere
 
