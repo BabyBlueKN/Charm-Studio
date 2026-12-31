@@ -278,8 +278,9 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  // The smooth support below a part is saved with it and belongs to it: it is not counted here, its own test looks at it.
   const file = async (count: number) => {
-    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }); };
+    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!).filter((n) => !n.endsWith(', support')) }); };
     const all: Promise<void>[] = [], on = (d: Download) => void all.push(take(d));
     page.on('download', on);
     await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });

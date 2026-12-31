@@ -103,6 +103,8 @@ describe('the closed lid in the file', () => {
   it('is not made by itself where Bambu Studio makes the support, nor where it was switched off', () => {
     expect(make({}).cradles![0]!.lid).toBeUndefined();
     expect(make({ noSlicer: true, own: { own_cradle: '0' } }).cradles![0]!.lid).toBeUndefined();
+    // Tilted onto a foot of ours by someone: the foot stays, the lid does not come by itself.
+    expect(make({ noSlicer: true, own: { tilt_foot: '1' } }).cradles![0]!.lid).toBeUndefined();
     expect(make({ noSlicer: true, hidden: new Uint8Array(24), own: { own_cradle: '0' } }).cradles![0]!.lid).toBeUndefined();
   });
   it('is made where it was asked for, and then the slicer makes none', () => {

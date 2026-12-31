@@ -212,6 +212,8 @@ const noneHidden = new WeakMap<object, Uint8Array>(), nothingHidden = (p: Figure
 function lidWhere(p: FigurePart, cut: PaintedCut | null, how: Printed): { part: FigurePart; said: CradleSaid } | null {
   const choice = p.own?.own_cradle, wanted = choice === '1', R = cradleDefaults;
   if (belowDefaults.kind !== 'lid' || p.fanAnyway || !(wanted || (choice === undefined && p.noSlicer))) return null;
+  // A figure that someone tilted onto a foot of ours keeps that foot (`footUnder`): the lid does not come by itself in its place.
+  if (!wanted && p.own?.tilt_foot === '1') return null;
   if (!wanted) {
     const body = cut?.mesh ?? p;
     if (hangingHidden(body, new Uint8Array(body.indices.length / 3).fill(1), { hangDeg: belowDefaults.hangDeg }) < R.worthMm2) return null;
