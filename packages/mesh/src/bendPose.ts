@@ -21,6 +21,8 @@ export interface PoseSizes {
   widens: number;
   /** The inside of a bend keeps at least this share of its length. */
   keepsInside: number;
+  /** When a limb is part of a loop: a ring round it so much narrower than the one that parts it, and with at least this cosine to the way to the end, parts nothing. */
+  loop: { narrower: number; along: number; /** A ring that leans more than this cosine and is so much longer than a circle of its size is none. */ across: number; ragged: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -484,8 +486,35 @@ function cutOf(p: Float32Array, x: Uint32Array, t: number, side: (v: number) => 
   return ends.length === 2 ? (ends as [Vec3, Vec3]) : null;
 }
 
+/** Whether both sides of a ring hang together somewhere else, so that a cut there would part nothing. */
+function inLoop({ positions: p, indices: x }: TriMesh, near: Int32Array, { triangles, centre, along }: Ring): boolean {
+  const seen = new Uint8Array(x.length / 3), work: [number[], number[]] = [[], []];
+  for (const t of triangles) seen[t] = 3;
+  for (const t of triangles) for (let k = 0; k < 3; k++) {
+    const u = near[3 * t + k]!;
+    if (u < 0 || seen[u]) continue;
+    let far = 0;
+    for (let i = 0; i < 3; i++) { const v = 3 * x[3 * u + i]!, s = (p[v]! - centre[0]) * along[0] + (p[v + 1]! - centre[1]) * along[1] + (p[v + 2]! - centre[2]) * along[2]; if (Math.abs(s) > Math.abs(far)) far = s; }
+    const side = far > 0 ? 0 : 1;
+    seen[u] = side + 1;
+    work[side].push(u);
+  }
+  // Both sides grow in turns: a small bump is done at once.
+  while (work[0].length && work[1].length) for (const side of [0, 1] as const) for (let go = 0; go < 500 && work[side].length; go++) {
+    const t = work[side].pop()!;
+    for (let k = 0; k < 3; k++) {
+      const u = near[3 * t + k]!;
+      if (u < 0 || seen[u] === side + 1 || seen[u] === 3) continue;
+      if (seen[u]) return true;
+      seen[u] = side + 1;
+      work[side].push(u);
+    }
+  }
+  return false;
+}
+
 /** The narrowest ring through or near a place that the way from the end to the rest goes through. */
-function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePlace, path: readonly number[], { widens, soft: { usual: mid } }: PoseSizes): Ring | null {
+function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePlace, path: readonly number[], { widens, soft: { usual: mid }, loop }: PoseSizes): Ring | null {
   const { positions: p, indices: x } = mesh, on = new Set(path), pointAt = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const passes = (r: Ring, at: Vec3): boolean => {
     // Which sides of the triangles of the ring the way goes along: an odd number of them means that it changes sides.
@@ -523,6 +552,14 @@ function bestRing(mesh: TriMesh, near: Int32Array, start: PosePlace, end: PosePl
   for (const d of dirs) look(start, d);
   if (!best) return null;
   closer(start);
+  // A much narrower ring round what was clicked that parts nothing: an arm whose hand is joined to the other hand. The ring found then goes across both.
+  const found = best as Ring, least = loop.narrower * found.aroundMm;
+  // Along the limb and not across it, with an outline that goes in and out: it takes some of the body as well.
+  if (dot(found.along, to) < loop.across && found.aroundMm > loop.ragged * 2 * Math.PI * found.halfMm) return null;
+  for (const d of dirs) if (dot(d, to) > loop.along) {
+    const r = ringAt(mesh, near, start.triangle, start.at, d, least);
+    if (r && inLoop(mesh, near, r)) return null;
+  }
   // The place that was clicked is the middle of the joint: so it begins a little before it, as far as the limb is as narrow there.
   const here = best as Ring, back = (mid * here.halfMm) / 2;
   let from = here, far = 0;

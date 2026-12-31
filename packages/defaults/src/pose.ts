@@ -7,6 +7,8 @@ export const poseDefaults = {
     widens: 1.3,
     /** The inside of a bend keeps at least this share of its length. */
     keepsInside: 0.15,
+    /** A ring round what was clicked, this much narrower than the one that parts it and at most 45 degrees (its cosine) from the way to the end, tells an arm whose hand is joined to the other. */
+    loop: { narrower: 0.7, along: 0.7, /** A ring that runs along the limb (more than 60 degrees from the way) and is this much longer than a circle of its size takes some of the body as well. */ across: 0.5, ragged: 1.4 },
     /** The most it turns about its own length, degrees. */
     mostTurnDeg: 120,
   },

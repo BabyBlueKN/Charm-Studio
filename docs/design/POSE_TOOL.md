@@ -12,13 +12,13 @@ Bends a leg, lifts an arm, turns a head of an opened 3D model, before it is spli
 
 Each time the pointer lets go is one step of Undo, and Undo puts the handle back as well. **As before** straightens it again, **Another place** starts at the next joint, **Done** closes. By keyboard: Enter takes the middle of the view, the arrow keys move a chosen handle by 2° (with Shift 10°), Escape goes back one thing at a time.
 
-Under **More**: how soft the joint is, and two brushes, **Goes along** and **Stays**, for when the app chose too much or too little. No word like skeleton or rig anywhere.
+Under **More**: how soft the joint is (0 to 100 % of what this joint has room for, so the slider does something on a short neck too), and two brushes, **Goes along** and **Stays**, for when the app chose too much or too little. No word like skeleton or rig anywhere.
 
-When something cannot move, it says why in one sentence. An arm that has grown together with the dress offers **Free it first**, which opens *Free what touches* in Prepare with the same model.
+When something cannot move, it says why in one sentence. An arm that has grown together with the dress offers **Free it first**, which opens *Free what touches* in Prepare with the same model. It makes room between an arm and a dress; two hands that are joined to each other it takes as one, so such arms do not move, and the panel says so.
 
 ## What moves (packages/mesh/src/bendPose.ts)
 
-The app looks for the narrowest ring round the limb near the first click that parts the second click from the rest of the figure. The ring is flat and is followed through the triangles, not through space, so a hand that lies beside a skirt never takes the skirt along: there is no way over the skin from one to the other that does not pass the ring. No such ring means that it has grown together (`grown`). Pieces that are not joined to the skin, such as eyes, go with the skin nearest to them. Two clicks on separate pieces are `apart`, two clicks at the same place are `near`.
+The app looks for the narrowest ring round the limb near the first click that parts the second click from the rest of the figure. The ring is flat and is followed through the triangles, not through space, so a hand that lies beside a skirt never takes the skirt along: there is no way over the skin from one to the other that does not pass the ring. No such ring means that it has grown together (`grown`). The same goes for a limb that is part of a closed loop, such as an arm whose hand is joined to the other hand: a narrow ring round it parts nothing, and a much longer one that goes across both arms is not taken (`loop`). Pieces that are not joined to the skin, such as eyes, go with the skin nearest to them. Two clicks on separate pieces are `apart`, two clicks at the same place are `near`.
 
 ## How it bends
 

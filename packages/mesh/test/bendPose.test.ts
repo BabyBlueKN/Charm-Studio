@@ -51,6 +51,12 @@ describe('what goes along', () => {
     const n = figure.positions.length / 3, two = { positions: Float32Array.from([...figure.positions, 60, 0, 0, 70, 0, 0, 60, 10, 0]), indices: Uint32Array.from([...figure.indices, n, n + 1, n + 2]) };
     expect(Pose.between(two, clicked(two, PLACES.neck), { triangle: figure.indices.length / 3, at: [62, 2, 0] }, sizes)).toEqual({ why: 'apart' });
   });
+  it('an arm whose hand is joined to the other hand does not move, whichever hand is clicked; the head and a leg still do', () => {
+    const joined = poseFigure(engine, 1.2, 'hands'), ask = (a: keyof typeof PLACES, b: keyof typeof PLACES) => { const r = Pose.between(joined, clicked(joined, PLACES[a]), clicked(joined, PLACES[b]), sizes); return 'why' in r ? r.why : 'moves'; };
+    for (const from of ['shoulder', 'elbow', 'forearm'] as const) for (const to of ['hands', 'otherHand'] as const) expect(ask(from, to), from + ' to ' + to).toBe('grown');
+    expect(ask('neck', 'crown')).toBe('moves');
+    expect(ask('knee', 'foot')).toBe('moves');
+  });
   it('painting takes a place out of it, softly, and gives it back', () => {
     const pose = take('neck', 'crown'), crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 96), turn: Vec3 = [0, 0, 1], softMm = pose.reach(turn, null), was = pose.bent(turn, softMm);
     pose.paint(crown, -1);

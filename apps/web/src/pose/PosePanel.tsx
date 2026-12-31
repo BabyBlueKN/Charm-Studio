@@ -14,7 +14,7 @@ import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, 
 import './pose.css';
 
 const WHY = {
-  grown: 'What you clicked has grown together with the rest of the figure, so it cannot move alone.',
+  grown: 'This has grown together with something else, so it cannot move alone. An arm can be freed from a dress, but two hands that are joined stay together.',
   apart: 'These two places are on separate pieces that only touch. Click both on the same piece.',
   near: 'These two places are too close together. Click the end that should move further away.',
   failed: 'This place could not be read. Try a place beside it.',
