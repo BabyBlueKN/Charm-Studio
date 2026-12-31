@@ -59,6 +59,7 @@ test('an arm is lifted live, taken back with Undo, and turned by keyboard', asyn
   const before = await shape(page), wide = await right(page);
   await id(page, 'tool-pose').click();
   await expect(id(page, 'pose-says')).toContainText('Click where the movement starts');
+  await expect(id(page, 'tool-move')).toHaveAttribute('aria-pressed', 'false');
   await snap(page, '1-start');
   await twoClicks(page, SHOULDER, HAND);
   await expect(id(page, 'pose-end')).toBeVisible();

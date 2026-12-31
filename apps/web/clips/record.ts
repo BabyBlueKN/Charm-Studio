@@ -23,7 +23,7 @@ const files = join(dirname(fileURLToPath(import.meta.url)), '../src/clips/files'
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1140, height: 500 }, deviceScaleFactor: 2 });
 
 /** What lies over the model in the app and not in a clip. */
-const BARE = '.model-foot, .view-cube-corner, .chat-area, .tool-rail-3d, .model-note, .quick-note, .toasts, .clip-pop { visibility: hidden !important; } *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
+const BARE = '.model-foot, .viewport-hint, .view-cube-corner, .chat-area, .tool-rail-3d, .model-note, .quick-note, .toasts, .clip-pop { visibility: hidden !important; } *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
 
 async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefined): Promise<void> {
   await page.clock.install();
