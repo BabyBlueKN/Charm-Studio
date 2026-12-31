@@ -146,7 +146,7 @@ describe('feature history', () => {
     s.delete();
   });
 
-  it('chamfers only the top edges: removes 4 prisms of d²/2 less the miterd corner overlap', () => {
+  it('chamfers only the top edges: removes 4 prisms of d²/2 less the mitered corner overlap', () => {
     const d = 1;
     const s = applyFeatures(box(), [feat({ kind: 'chamfer', distanceMm: d, edges: 'top' })]);
     expect(valid(s)).toBe(true);

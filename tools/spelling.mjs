@@ -22,7 +22,7 @@ const WORDS = [
   [/\b([Ff])avourite(s?)\b/g, '$1avorite$2'], [/\b([Bb])ehaviour(s?)\b/g, '$1ehavior$2'],
   [/\b([Ll])evell(ed|ing|er)\b/g, '$1evel$2'], [/\b([Bb])evell(ed|ing)\b/g, '$1evel$2'], [/\b(un|Un|re|Re)?([Mm])odeller(s?)\b/g, '$1$2odeler$3'], [/\b([Ll])earnt\b/g, '$1earned'], [/\b([Pp])ractis(e|ed|es|ing)\b/g, '$1ractic$2'],
   [/\b([Uu]til|[Nn]ormal|[Ii]nitial|[Rr]eal|[Mm]inim|[Mm]axim|[Cc]ustom|[Ss]ummar|[Vv]isual|[Pp]ersonal|[Ss]ynchron|[Aa]polog|[Pp]riorit|[Ee]qual|[Ss]tabil)is(e|ed|es|ing|ation)\b/g, '$1iz$2'],
-  [/\b([Aa])luminium\b/g, '$1luminum'], [/\b([Ff])ibre(s?)\b/g, '$1iber$2'], [/\b([Mm])itre(s|d)?\b/g, '$1iter$2'], [/\b([Ff])avour(s|ed)?\b/g, '$1avor$2'], [/\b([Ff])lavour(s|ed)?\b/g, '$1lavor$2'], [/\b([Jj])ewellery\b/g, '$1ewelry'],
+  [/\b([Aa])luminium\b/g, '$1luminum'], [/\b([Ff])ibre(s?)\b/g, '$1iber$2'], [/\b([Mm])itre(s?)\b/g, '$1iter$2'], [/\b([Mm])itred\b/g, '$1itered'], [/\b([Ff])avour(s|ed)?\b/g, '$1avor$2'], [/\b([Ff])lavour(s|ed)?\b/g, '$1lavor$2'], [/\b([Jj])ewellery\b/g, '$1ewelry'],
 ];
 export const american = (text) => WORDS.reduce((t, [british, us]) => t.replace(british, us), text);
 

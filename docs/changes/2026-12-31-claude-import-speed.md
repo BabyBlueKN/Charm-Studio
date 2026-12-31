@@ -2,7 +2,7 @@
 
 ### 2026-12-31 · CX3-IMPORT · Picture import
 
-Recheck a boundary pixel in each thinning phase only when a neighbour disappears. Skip full distance calculations for stroke samples that cannot win, preserving the search order and tie rule. When just two adjacent polygon edges exchange places, send that pair directly to the existing intersection handler. Sampling, precision, size solving and manufacturing settings are unchanged. Thinning uses one extra byte per mask pixel for the two queue flags.
+Recheck a boundary pixel in each thinning phase only when a neighbor disappears. Skip full distance calculations for stroke samples that cannot win, preserving the search order and tie rule. When just two adjacent polygon edges exchange places, send that pair directly to the existing intersection handler. Sampling, precision, size solving and manufacturing settings are unchanged. Thinning uses one extra byte per mask pixel for the two queue flags.
 
 ## Test results
 
