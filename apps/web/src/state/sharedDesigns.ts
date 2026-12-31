@@ -183,7 +183,7 @@ async function bring(id: string): Promise<Older | void> {
   if (here && (here.version !== here.copied || (folder?.get(id)?.version ?? here.version) === here.version)) return;
   try {
     const got = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
-    if (got.card.id !== id) return;
+    if (got.card.id !== id || got.card.version === here?.version) throw new Error('The folder did not send the new copy.');
     await designs.take(got.card, got.design, here?.version ?? null);
     // It was not here, so nothing here tells whether another window got it and deleted it meanwhile. First what is still to be told, then the folder:
     // a deletion that comes after this look finds the design here and takes it away itself.
