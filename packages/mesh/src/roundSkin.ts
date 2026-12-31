@@ -53,10 +53,11 @@ export class Grid {
 /** More than 0 inside. `tick` is called now and then; what it throws stops the work. */
 export function roundSkin(skin: SkinPlaces, room: Room, { stepMm, stiffMm, missMm }: RoundSizes, tick: () => void = () => undefined): Grid {
   let last: Grid | null = null;
-  for (const step of [8 * stepMm, 4 * stepMm, 2 * stepMm, stepMm]) {
-    const grid: Grid = new Grid(room, step), was = last;
+  // The finer the grid, the fewer rounds: what is wide was found on the coarse ones. More change it by less than 0.003 of a wrist.
+  for (const [times, most] of [[8, 1200], [4, 1200], [2, 400], [1, 120]] as const) {
+    const step = times * stepMm, grid: Grid = new Grid(room, step), was = last;
     if (was) grid.fill((x, y, z) => was.read(x, y, z));
-    solve(grid, skin, stiffMm, missMm, step === stepMm ? 250 : 1200, tick);
+    solve(grid, skin, stiffMm, missMm, most, tick);
     last = grid;
   }
   return last!;

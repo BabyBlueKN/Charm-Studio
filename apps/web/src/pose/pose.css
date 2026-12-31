@@ -19,3 +19,9 @@
 .pose-handle:active { cursor: grabbing; }
 .pose-handle.round { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-color: var(--accent); background: var(--panel); color: var(--text); }
 .pose-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* Part two hands: what each color means, and the brush for each. */
+.hands-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.hands-key li { display: flex; align-items: center; gap: 6px; }
+.hands-key i, .hands-brush i { flex: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006; }
+.hands-brush { display: grid; gap: 6px; }
+.hands-brush .btn { justify-content: flex-start; }

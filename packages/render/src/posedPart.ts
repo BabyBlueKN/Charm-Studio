@@ -72,6 +72,7 @@ export function setPosed(vp: Viewport, s: PosedShape | null): void {
     poseTurns: { value: Array.from({ length: STEPS + 1 }, () => new THREE.Vector4(0, 0, 0, 1)) }, poseMiddles: { value: Array.from({ length: STEPS + 1 }, () => new THREE.Vector3()) },
   };
   material.emissive?.set('#000000');
+  if (s.colours) { material.vertexColors = true; material.color.set('#ffffff'); }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = HEAD + shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nposeAt();\nobjectNormal = poseTurn(objectNormal);')
@@ -121,6 +122,14 @@ export function wearPosed(vp: Viewport, skin: PosedSkin): void {
   const mesh = vp.scene.getObjectByName(NAME) as THREE.Mesh | undefined;
   if (!mesh || mesh.geometry.getAttribute('position').count !== skin.spots.length) return;
   wear(mesh, skin);
+  vp.requestRender();
+}
+/** Other colors for the same points, light as the graphics card takes it. */
+export function colourPosed(vp: Viewport, colours: Uint8Array): void {
+  const mesh = vp.scene.getObjectByName(NAME) as THREE.Mesh | undefined, at = mesh?.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (!at || at.array.length !== colours.length) return;
+  at.copyArray(colours);
+  at.needsUpdate = true;
   vp.requestRender();
 }
 /** Something else goes along now. */

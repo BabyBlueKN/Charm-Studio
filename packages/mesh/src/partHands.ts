@@ -119,10 +119,12 @@ export function partHands(engine: Engine, mesh: TriMesh, { of, wrists }: Omit<Fo
   const all = [...skin, ...beyond], near = new Near(all.map((k) => k.at)), known_ = new Grid(room, step), zone = new Grid(room, step), arm = new Grid(room, step);
   const inner = new Near(skin.map((k) => k.at)), outer = beyond.length ? new Near(beyond.map((k) => k.at)) : null, mineOf = new Near(own.map((k) => k.at));
   known_.fill((x, y, z) => { const { i, mm } = near.find([x, y, z], 0.7 * w); if (i < 0 || all[i]!.of !== good) return 0; return smooth(1.6 - mm / (0.18 * w)) * smooth((all[i]!.crease - sizes.trust * w) / (sizes.fade * w)); });
-  zone.fill((x, y, z) => (outer ? outer.find([x, y, z]).mm - inner.find([x, y, z]).mm : w));
+  // By how much the first is further than the second; beyond half a wrist it does not matter how much.
+  const lead = (one: Near, two: Near, v: Vec3): number => { const mm = two.find(v).mm; return Math.min(0.5 * w, one.find(v, mm + 0.5 * w).mm - mm); };
+  zone.fill((x, y, z) => (outer ? lead(outer, inner, [x, y, z]) : w));
   // The other arm down to its wrist, as far as it is nearer to its own skin.
   const second = new Near(skin.filter((k) => k.of === 3 - good && dot(sub(k.at, to.centre), to.up) > 0).map((k) => k.at));
-  arm.fill((x, y, z) => Math.min(mineOf.find([x, y, z]).mm - second.find([x, y, z]).mm, dot(sub([x, y, z], to.centre), to.up) - (sizes.seam / 2) * w));
+  arm.fill((x, y, z) => { const high = dot(sub([x, y, z], to.centre), to.up) - (sizes.seam / 2) * w; return high < -2 * step ? high : Math.min(lead(mineOf, second, [x, y, z]), high); });
   tick();
   return withSolids((own_) => {
     const level = (f: (x: number, y: number, z: number) => number): Manifold => own_(engine.Manifold.levelSet(([x, y, z]) => f(x, y, z), room, step, 0, 0.004 * w));

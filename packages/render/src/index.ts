@@ -21,4 +21,4 @@ export { innermost, PartPictures, type PictureAsk, type PictureItem, type Pictur
 export { colourGap, paintPieces, piecePath, shares, type PieceMask, type PieceTint } from './pieceTint';
 export { type PrintedFilament, type PrintedFinish, type PrintedPaint } from './printedLook';
 export { insideDirection, seenSpan, type InsideRange, type InsideSettings } from './lookInside';
-export { setPosed, turnPosed, followPosed, wearPosed, type PosedShape, type PosedSkin, type PosedTurn } from './posedPart';
+export { setPosed, turnPosed, followPosed, colourPosed, wearPosed, type PosedShape, type PosedSkin, type PosedTurn } from './posedPart';

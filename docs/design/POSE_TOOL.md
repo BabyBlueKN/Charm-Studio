@@ -74,7 +74,7 @@ When the model was split before, the panel says so. The split itself is safe: go
 - A limb stops where it touches something, such as the head or a shell, and the panel says so. It is not pushed aside.
 - A click in the middle of a face means a place in the head, not the neck: click the neck, or low on the head.
 - Finding the joint takes longer on a very detailed model, because it is tried first (see the test results).
-- Arms whose hands are joined to each other do not move.
+- Arms whose hands are joined to each other do not move until the hands are parted: **Part two hands**, also offered beside the reason ([PART_HANDS.md](PART_HANDS.md)).
 - Cloth does not swing: a sleeve goes along with the arm as far as it is joined to it.
 - Nothing is said about how the new pose prints. That is for Print, as with any other model.
 - Computer sizes only.

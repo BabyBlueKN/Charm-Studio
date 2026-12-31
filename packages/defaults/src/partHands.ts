@@ -18,4 +18,8 @@ export const partHandsDefaults = {
   },
   /** The arms are turned apart by themselves until there is `air` between the hands (widths of the wrist), in steps of `stepDeg`, at most `mostDeg` each. An arm ends where it is `widens` times as wide as its wrist. */
   open: { air: 0.35, stepDeg: 5, mostDeg: 70, widens: 2 },
+  /** While one looks at it: the hand that stays, the one that gets its mirror image, what is made new, and the rest of the part. */
+  colours: { keep: '#2f7de1', copy: '#ff8a00', made: '#a14fd0', rest: '#d9d4cd' },
+  /** The brush, mm. */
+  brushMm: { usual: 3, least: 0.5, most: 15 },
 } as const;

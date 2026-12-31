@@ -1,6 +1,6 @@
 /** Pose, beside the view: the next thing to do, the turn about its own length, and under More how soft the joint is and what goes along. */
 import { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Undo2, Wind } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Hand, Minus, Plus, RotateCcw, Undo2, Wind } from 'lucide-react';
 import { poseDefaults as D } from '@charm-studio/defaults';
 import { canFree, openFree } from '../split/free';
 import { useModel } from '../split/model';
@@ -10,7 +10,8 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
-import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, turnAbout, usePose, usualNow } from './pose';
+import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, turnAbout, usePose, usualNow } from './pose';
+import { HandsPanel } from './HandsPanel';
 import { heldWords } from './held';
 import './pose.css';
 
@@ -30,7 +31,8 @@ async function freeFirst(): Promise<void> {
   const stop = setTimeout(() => off(), 60_000), off = useModel.subscribe((s) => { if (canFree(s) && !s.busy) { clearTimeout(stop); off(); openFree(); } });
 }
 
-export function PosePanel() {
+export function PosePanel() { return usePose((s) => s.step === 'hands') ? <HandsPanel /> : <Posing />; }
+function Posing() {
   const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow();
   const soft = Math.round(100 * (s.soft ?? usualNow()));
   const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
@@ -54,8 +56,10 @@ export function PosePanel() {
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
           <p>{s.why === 'grown' ? heldWords(s.held) : WHY[s.why]}</p>
           {s.why === 'grown' && !s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
+          {s.why === 'grown' && s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-part" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
         </div>
       )}
+      {step === 'start' && !(s.why === 'grown' && s.held?.limb) && <button type="button" className="btn" data-testid="pose-hands" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
       {step === 'end' && !s.finding && <button type="button" className="btn" data-testid="pose-first" onClick={firstAgain}><ChevronLeft aria-hidden /> Another start</button>}
       {step === 'move' && (
         <>
