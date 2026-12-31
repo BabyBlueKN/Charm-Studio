@@ -1,5 +1,5 @@
 /** Mechanical parts of their own (W-86): put on the plate and changed. */
-import { commands, isMirrored, mechBox, validateMechanical, worldMatrix, type GearPart, type MechanicalNode, type MechanicalPart } from '@charm-studio/document';
+import { gearPair, fitMechanical, commands, isMirrored, mechBox, validateMechanical, worldMatrix, type GearPart, type MechanicalNode, type MechanicalPart } from '@charm-studio/document';
 import { freePlace, setSelection } from '../state/actions';
 import { docStore, toast } from '../state/app';
 import { besidePlace } from './choices';
@@ -16,14 +16,23 @@ export const addApart = (n: MechanicalNode, part: GearPart): Promise<void> => ad
 /** A second gear where it runs with the first. */
 export function addBeside(n: MechanicalNode, part: GearPart): string | null {
   if (n.part.type !== 'gear') return null;
-  const at = besidePlace(n.part, worldMatrix(docStore.project, n.id), part);
+  const pair = gearPair(n.part, part);
+  if (typeof pair === 'string') return pair;
+  const other = pair.b ?? part;
+  const at = besidePlace(pair.a ?? n.part, worldMatrix(docStore.project, n.id), other);
   if (typeof at === 'string') return at;
-  setSelection([commands.addMechanical(docStore, { part, transform: at })]);
+  // One step for Undo: the collar of the first gear and the second gear.
+  setSelection([docStore.oneStep(() => {
+    if (pair.a) commands.updateMechanical(docStore, n.id, pair.a);
+    return commands.addMechanical(docStore, { part: other, transform: at });
+  })]);
+  if (pair.note) toast(pair.note, 'info');
   return null;
 }
 
-export function changePart(n: MechanicalNode, part: MechanicalPart, key?: string): string | null {
+export function changePart(n: MechanicalNode, raw: MechanicalPart, key?: string): string | null {
+  const { part, note } = fitMechanical(raw);
   const wrong = validateMechanical(part);
   if (wrong) return wrong;
-  try { commands.updateMechanical(docStore, n.id, part, key); return null; } catch (e) { const why = e instanceof Error ? e.message : String(e); toast(why, 'error'); return why; }
+  try { commands.updateMechanical(docStore, n.id, part, key); if (note) toast(note, 'info'); return null; } catch (e) { const why = e instanceof Error ? e.message : String(e); toast(why, 'error'); return why; }
 }

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BOLT_SIZES, BOLT_SOURCES, boltDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
-import { HEADS, isFitting, NUT_SHAPES, type BoltHead, type BoltPart, type HardwarePart, type MechanicalNode, type MechanicalPart, type NutPart, type NutShape, type WasherPart } from '@charm-studio/document';
+import { fitMechanical, HEADS, isFitting, NUT_SHAPES, type BoltHead, type BoltPart, type HardwarePart, type MechanicalNode, type MechanicalPart, type NutPart, type NutShape, type WasherPart } from '@charm-studio/document';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Choice } from './Choice';
@@ -22,7 +22,9 @@ const BOLT_HEADS = (Object.keys(HEADS) as BoltHead[]).filter((h) => h !== 'none'
 
 export function MechFields({ n, locked }: { n: MechanicalNode; locked: boolean }) {
   if (isFitting(n.part)) return <FittingFields n={n} p={n.part} locked={locked} />;
-  return n.part.type === 'gear' ? <GearFields n={n} p={n.part} locked={locked} /> : <HardwareFields n={n} p={n.part} locked={locked} />;
+  if (n.part.type === 'gear') return <GearFields n={n} p={n.part} locked={locked} />;
+  const { part, note } = fitMechanical(n.part);
+  return <>{note && <p className="hint">{note}</p>}<HardwareFields n={n} p={part as HardwarePart} locked={locked} /></>;
 }
 function HardwareFields({ n, p, locked }: { n: MechanicalNode; p: HardwarePart; locked: boolean }) {
   const [own, setOwn] = useState(false), [wrong, setWrong] = useState<string | null>(null), thread = p.type !== 'washer';

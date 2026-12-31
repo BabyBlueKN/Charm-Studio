@@ -2,8 +2,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { gearDefaults as G, GEAR_SOURCES, printingDefaults, SHAFTS } from '@charm-studio/defaults';
-import { GEAR_FORMS, GEAR_HOLES, GEAR_SLANTS, fineFor, gearFine, gearMatch, gearOf, gearUndercut, holeFor, hubFor, shaftHasKey, shaftOf, usualShift, type GearForm, type GearHole, type GearPart, type GearSlant, type MechanicalNode, type Project } from '@charm-studio/document';
-import { useApp } from '../state/app';
+import { GEAR_FORMS, GEAR_HOLES, GEAR_SLANTS, fineFor, gearFine, gearMatch, gearMeasures, minHubMm, gearOf, gearUndercut, holeFor, hubFor, shaftHasKey, shaftOf, usualShift, type GearForm, type GearHole, type GearPart, type GearSlant, type MechanicalNode, type Project } from '@charm-studio/document';
+import { toast, useApp } from '../state/app';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
@@ -24,7 +24,23 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
     // Few teeth stand further out, unless this gear was made for another one; a hole that no longer fits is said in words.
     if (Math.abs(p.shift - usualShift(p)) < 1e-6) next.shift = usualShift(next);
     if (p.hubHighMm > 0 && (patch.hole !== undefined || patch.holeMm !== undefined) && patch.hubMm === undefined) Object.assign(next, hubFor(next, next.hole !== 'none'));
-    setWrong(changePart(n, next, key));
+    const changes: string[] = [];
+    if (next.form === 'wheel' && next.hubHighMm > 0) {
+      const min = Math.ceil(minHubMm(next) * 1000) / 1000;
+      const max = Math.floor(2 * gearMeasures(next).tip * 1000) / 1000;
+      const width = Math.min(max, Math.max(min, next.hubMm));
+      if (width !== next.hubMm) {
+        changes.push('width ' + width);
+        next.hubMm = width;
+      }
+      if (next.screwMm && next.hubHighMm < next.screwMm + 2) {
+        next.hubHighMm = next.screwMm + 2;
+        changes.push('height ' + next.hubHighMm);
+      }
+    }
+    const error = changePart(n, next, key);
+    if (!error && changes.length) toast('Used collar ' + changes.join(' mm and ') + ' mm to fit the gear and screw.', 'info');
+    setWrong(error);
   };
   const wheel = p.form === 'wheel', shaft = shaftOf(p), fits = (f: GearForm): boolean => wheel || f === 'wheel', form = fits(second) ? second : 'wheel';
   const teeth = many ?? (form === 'ring' ? Math.max(36, 2 * p.teeth) : form === 'rack' ? 12 : p.form === 'ring' ? Math.min(20, p.teeth - G.ringMore) : 2 * p.teeth), match = useMemo(() => gearMatch(p, form, teeth), [p, form, teeth]), { other } = match, pair = 'pair' in match ? match.pair : null, why = 'why' in match ? match : null;
@@ -72,6 +88,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
         <p className="hint" data-testid="gear-pair">
           {form === 'rack' || p.form === 'rack' ? <>One turn moves the bar {L.len(Math.PI * (form === 'rack' ? p : other).teeth * p.moduleMm / (p.slant === 'straight' ? 1 : Math.cos(p.slantDeg * Math.PI / 180)), 1)}. From the shaft to the middle of its teeth: </> : <>{teeth === p.teeth ? 'It turns as fast.' : teeth > p.teeth ? `It turns ${times(teeth / p.teeth)} times slower.` : `It turns ${times(p.teeth / teeth)} times faster.`} From shaft to shaft: </>}
           <strong data-testid="gear-apart">{L.len(pair.apartMm, 2)}</strong>
+          {pair.note && ' ' + pair.note}
           {pair.overlap < G.overlap.good && ' With so few teeth it runs a little roughly.'}
         </p>
       )}

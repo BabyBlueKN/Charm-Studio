@@ -5,7 +5,7 @@ import { boltOf, commands, createProject, gearFor, gearOf, isMirrored, pairPlace
 vi.mock('../state/app', async () => { const d = await import('@charm-studio/document'); return { docStore: new d.DocumentStore(d.createProject()), toast: () => undefined }; });
 vi.mock('../state/actions', () => ({ freePlace: async () => [0, 0, 0], setSelection: () => undefined }));
 import { docStore } from '../state/app';
-import { addApart, addBeside } from './parts';
+import { addApart, addBeside, changePart } from './parts';
 
 beforeEach(() => docStore.load(createProject()));
 const at = (x: number): Transform => ({ position: [x, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] });
@@ -28,4 +28,25 @@ it.each(CASES)('a gear %s', async (_, grouped, a) => {
     const apart = await added(() => addApart(n, b));
     expect(isMirrored(docStore.project.nodes, apart)).toBe(mirrored && a.slant !== 'straight');
   }
+});
+
+it('places both corrected collars at the working distance', async () => {
+  const part = gearOf('wheel', { teeth: 20, moduleMm: 2, hubMm: 42, hubHighMm: 7 });
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  const other = await added(() => addBeside(docStore.project.nodes[id] as MechanicalNode, part));
+  expect(seen(other, [0, 0, 0])[0]).toBeCloseTo(40);
+  for (const key of [id, other]) expect((docStore.project.nodes[key] as MechanicalNode).part).toMatchObject({ hubMm: 39.9 });
+  // One Undo takes the second gear away and gives the first its own collar back.
+  docStore.undo();
+  expect(docStore.project.nodes[other]).toBeUndefined();
+  expect((docStore.project.nodes[id] as MechanicalNode).part).toMatchObject({ hubMm: 42 });
+});
+
+it('stores the safe key depth on edit and keeps the old bolt on undo', () => {
+  const part = boltOf('M8', 'flat', { lengthMm: 10 });
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  expect(changePart(docStore.project.nodes[id] as MechanicalNode, { ...part, keyMm: 10, keyDeepMm: 6 })).toBeNull();
+  expect((docStore.project.nodes[id] as MechanicalNode).part).toMatchObject({ keyMm: 10, keyDeepMm: 2.786 });
+  docStore.undo();
+  expect((docStore.project.nodes[id] as MechanicalNode).part).toEqual(part);
 });

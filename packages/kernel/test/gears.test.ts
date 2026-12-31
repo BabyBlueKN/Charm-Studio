@@ -1,7 +1,7 @@
 /** Gears as exact solids (W-86): closed, one piece, with exactly the outline that tools/gear-fit.test.ts rolls. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { gearMeasures, gearOf, gearOutline, holeFor, hubFor, mechPoints, outlinePoints, type GearPart } from '@charm-studio/document';
-import { isSound, volumeOf } from '../src/occt/joining';
+import { gearPair, gearMeasures, gearOf, gearOutline, holeFor, hubFor, mechPoints, outlinePoints, type GearPart } from '@charm-studio/document';
+import { joined, isSound, volumeOf } from '../src/occt/joining';
 import { buildMechanical } from '../src/occt/mechParts';
 import { setupOCCT } from './helpers';
 
@@ -50,4 +50,17 @@ describe('gears', () => {
       expect(v).toBeLessThan(out + ring);
     }
   }, 60_000);
+});
+
+it('3 leaves no common solid between adjusted collars', () => {
+  const gear = gearOf('wheel', { teeth: 20, moduleMm: 2, hubMm: 42, hubHighMm: 7 });
+  const pair = gearPair(gear, gear);
+  if (typeof pair === 'string') throw Error(pair);
+  const a = buildMechanical(pair.a ?? gear);
+  const b = buildMechanical(pair.b ?? gear).rotate(189, [0, 0, 0], [0, 0, 1]).translate([pair.apartMm, 0, 0]);
+  const common = joined(a, b, 'common');
+  expect(common.solids).toHaveLength(0);
+  common.delete();
+  a.delete();
+  b.delete();
 });

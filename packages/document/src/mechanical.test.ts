@@ -97,3 +97,23 @@ describe('a hole in a design', () => {
     expect(() => parseProject(JSON.stringify(bad))).toThrow();
   });
 });
+
+it('1 keeps the blind bore when bearing fit changes', () => {
+  const h = hole({ ...chosen(firstChoice('bearing','608'), {}), holeMm: 17, depthMm: 10, own: true });
+  expect(chosen(h, { fit: 'close' })).toMatchObject({ holeMm: 17, depthMm: 10, topMm: chosen(firstChoice('bearing','608'), { fit: 'close' }).topMm });
+});
+it('5 keeps long and short across equal lengths', () => {
+  const start = firstChoice('insert','M2');
+  expect(chosen(start, { size: 'M4' })).toMatchObject({ insertMm: 8.1, depthMm: 9.5 });
+  expect(chosen(start, { size: 'M2.5' }).insertMm).toBe(5.7);
+  expect(chosen(chosen(start, { size: 'M4', insertMm: 4 }), { size: 'M2' }).insertMm).toBe(3);
+});
+
+it('4 uses the published bore size for each insert length', () => {
+  for (const [size, long, short] of [['M2', 3.2, 3.2], ['M2.5', 4, 3.7], ['M3', 4, 4], ['M4', 5.6, 5.6], ['M5', 6.4, 6.4], ['M6', 8, 7.6]] as const) {
+    const c = firstChoice('insert', size);
+    expect(chosen(c, {}).holeMm).toBe(long);
+    expect(chosen(c, { insertMm: D.inserts[size].lengths[1]! }).holeMm).toBe(short);
+  }
+  expect(chosen(firstChoice('insert','M6'), { insertMm: 8 }).holeMm).toBe(7.6);
+});

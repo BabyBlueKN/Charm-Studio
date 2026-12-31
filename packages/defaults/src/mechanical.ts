@@ -30,6 +30,18 @@ const inserts: Record<InsertSize, { hole: number; outer: number; wall: number; l
   M6: { hole: 8.0, outer: 8.7, wall: 3.3, lengths: [12.7, 8] },
 };
 
+// Short entries correspond to lengths[1] above. Metric hole, outside diameter and wall tables:
+// https://www.albanycountyfasteners.com/media/64/3d/5a/1764619189/heat-set-insert-specs.pdf
+// https://www.3djake.ch/en-CH/cnc-kitchen/threaded-inserts-m4-short
+const shortInserts = {
+  M2: { maker: 'Albany County Fasteners', hole: 3.2, outer: 3.5, wall: 0.75 },
+  'M2.5': { maker: 'Albany County Fasteners', hole: 3.7, outer: 4, wall: 0.75 },
+  M3: { maker: 'CNC Kitchen', hole: 4, outer: 4.6, wall: 1.6 },
+  M4: { maker: 'CNC Kitchen', hole: 5.6, outer: 6.3, wall: 2.1 },
+  M5: { maker: 'CNC Kitchen', hole: 6.4, outer: 7.1, wall: 2.6 },
+  M6: { maker: 'Albany County Fasteners', hole: 7.6, outer: 8.4, wall: 1.55 },
+};
+
 /** Thread pitch, coarse (table of DIN 562 nuts at fasten.it; the pitches of ISO 261; from M8 up ISO 262). */
 const pitch: Sized<number> = { M2: 0.4, 'M2.5': 0.45, M3: 0.5, M4: 0.7, M5: 0.8, M6: 1, M8: 1.25, M10: 1.5, M12: 1.75 };
 
@@ -114,7 +126,7 @@ const solid = { insertWide: 2, screwWall: 1, underMm: 1.2, settings: { sparse_in
 
 export const mechanicalDefaults = {
   size: 'M3' as HardwareSize,
-  inserts,
+  inserts, shortInserts,
   pitch,
   through,
   heads,
