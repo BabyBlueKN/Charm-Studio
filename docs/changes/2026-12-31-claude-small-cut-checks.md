@@ -3,7 +3,7 @@
 ### Cut checks (CX1-CUT-CHECKS)
 
 - A small ring with skin inside it now identifies a scrap on the cut face. A ring with skin outside it still identifies a hole.
-- Plane checks measure the area and width of the portion of each triangle on the wrong side.
+- Plane checks measure the area and width of the portion of each triangle on the wrong side. A rim that is hardly across does not join two places to one.
 
 ## Test results
 

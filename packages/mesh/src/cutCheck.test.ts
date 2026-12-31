@@ -39,6 +39,19 @@ it('measures only the strip across a plane, even when a triangle center misses i
     expect(r.patches).toMatchObject([{ from: -group, to: group, mm2: expect.closeTo(32), widthMm: 4 }]);
   }
 });
+it('does not join places along a plane by a rim that is hardly across', () => {
+  const across = (depth: (x: number) => number) => {
+    const m = sheet(60, 2);
+    for (let x = 0; x <= 60; x++) m.positions[3 * x + 1] = -depth(x);
+    return cutCheck(m, [{ group: 1, mesh: m }], { plane: { normal: [0, 1, 0], point: [0, 0, 0] } }, limits).patches.map((p) => p.mm2);
+  };
+  // One small tip on a rim that is 0.08 mm across all round.
+  const tip = across((x) => (x === 30 ? 0.4 : 0.08));
+  expect(tip).toHaveLength(1);
+  expect(tip[0]).toBeLessThan(0.6);
+  // Two dents, and between them nothing but rounding.
+  expect(across((x) => ((x >= 8 && x <= 12) || (x >= 48 && x <= 52) ? 0.6 : 1e-6))).toEqual([expect.closeTo(3, 1), expect.closeTo(3, 1)]);
+});
 it('counts only the fraction beyond a drawn line through the first row', () => {
   const m = sheet(6, 2, 2);
   const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => Number(s >= 12) === group ? s : -1) } }));

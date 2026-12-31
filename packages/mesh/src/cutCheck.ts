@@ -446,10 +446,12 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     if (run && run.lengthMm > (result.off?.lengthMm ?? 0)) result.off = run;
     const other = parts.find((b) => b.group !== group);
     if (rim.length && into.offset && other) portions = acrossLine(m, near, rim, into.offset, wrong, other.group);
-    // Count the full connected patch if it reaches past the tolerance, including its first triangle row.
+    // Count the full connected patch if it reaches past the tolerance, including its first triangle row. A plane cut's rim that is only a little
+    // across starts no patch and does not join two of them: beside a deeper place it is counted, and there it ends.
+    const shallow = (t: number): boolean => !!plane && (portions?.get(t)?.width ?? Infinity) <= sizes.widthMm;
     for (let start = 0; start < wrong.length; start++) {
       const from = wrong[start]!;
-      if (from === -2) continue;
+      if (from === -2 || shallow(start)) continue;
       const queue = [start];
       wrong[start] = -2;
       let mm2 = 0, widthMm = 0, where = start;
@@ -459,7 +461,7 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
         mm2 += triangleArea(p, x, t) * (portion?.share ?? 1);
         for (let e = 3 * t; e < 3 * t + 3; e++) {
           const o = near[e]!;
-          if (wrong[o] === from) { queue.push(o); wrong[o] = -2; }
+          if (wrong[o] === from && !shallow(t)) { queue.push(o); wrong[o] = -2; }
           const d = portion?.width ?? (distance ? Math.abs(distance(point(m, e))) : Infinity);
           if (d > widthMm) { widthMm = d; where = t; }
         }
