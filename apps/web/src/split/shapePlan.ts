@@ -36,7 +36,7 @@ export interface ShapePlanSizes {
   hidden: { farMm: number; share: number };
   /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
    * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
-  skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number };
+  skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number; /** Two pieces of skin hang together by a thread where the square of the line between them is up to this share of the smaller one (`byThread`). */ thread: number };
   /** When the list says that a part takes the underside along (`undersideWith`). */
   under: UndersideSizes;
   /** The line round a mouth may move so far, mm. */
@@ -273,12 +273,28 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') q.worth = Math.min(q.worth, sizes.skin.hands); });
   // A neck in the skin of the face stays on it, as it always was: no seam under the chin, but when more parts are asked for. With the arms on it, as large as the face, it is a part.
   if (face >= 0) pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut?.from === face && q.beside.has(face) && q.mm2 < sizes.skin.neck * pieces[face]!.mm2) q.worth = Math.min(q.worth, sizes.skin.hands); });
+  // A neck and an arm that hang together by a thread of skin inside the sleeve are two things.
+  for (const i of byThread(pieces, face, sizes.skin.thread, full * mm * mm)) pieces[i]!.worth = Math.max(pieces[i]!.worth, sizes.natural);
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), joins = joined(pieces);
   const natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length;
   return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, ...(figure && { cut: figure }) };
+}
+
+/**
+ * The pieces of bare skin that hang on the skin they were cut from by next to nothing: the square of the line between them is up to `thread` of the
+ * smaller of the two, each of `leastMm2` or more. Such a line lies in no fold, so it is worth little, though nothing holds the two together: a neck
+ * and an arm that touch inside a sleeve would be planned as one part, and the arm would fall off the cut without a name. Not what was cut from the
+ * face, whose neck stays on it. One that touches nowhere is told by what lies between.
+ */
+export function byThread(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside' | 'from'>[], face: number, thread: number, leastMm2: number): number[] {
+  const most = (q: Pick<Piece, 'by'>): number => longest({ beside: q.by })[0], skin = face >= 0 ? most(pieces[face]!) : -1;
+  return pieces.flatMap((q, i) => {
+    const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
+    return skin >= 0 && o && q.from !== face && i !== face && line > 0 && least >= leastMm2 && most(q) === skin && most(o) === skin && line * line <= thread * least ? [i] : [];
+  });
 }
 
 /**

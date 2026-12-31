@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -56,6 +56,23 @@ it('neck and shoulders stay on the face, with no seam under the chin, and are a 
   // As large as the face, with the arms on it, it would be a part.
   expect(stays(0.5)).toBe(false);
 }, 120_000);
+
+it('a neck that hangs on an arm by a thread of skin is a part of its own, and nothing else is', () => {
+  // Pieces: the dress, the face, an arm, and a neck cut from the arm, with a line of so many mm between the last two.
+  const at = (line: number, change: Partial<{ mm2: number; colour: number; from: number }> = {}) => {
+    const piece = (mm2: number, colour: number, from: number, beside: [number, number][]) => ({ mm2, by: new Map([[colour, mm2]]), from, beside: new Map(beside) });
+    return byThread([piece(5000, 1, -1, []), piece(760, 7, -1, [[3, 18]]), piece(295, 7, 1, [[3, line]]), piece(change.mm2 ?? 280, change.colour ?? 7, change.from ?? 2, [[2, line], [1, 18]])], 1, D.shapeParts.skin.thread, 130);
+  };
+  expect(at(1.3)).toEqual([3]);
+  // A wrist or a neck is a line of many mm: such skin goes on.
+  expect(at(12)).toEqual([]);
+  expect(at(4)).toEqual([]);
+  // No line at all, a crumb, something of another colour, and what was cut from the face are as they were.
+  expect(at(0)).toEqual([]);
+  expect(at(1.3, { mm2: 100 })).toEqual([]);
+  expect(at(1.3, { colour: 4 })).toEqual([]);
+  expect(at(1.3, { from: 1 })).toEqual([]);
+});
 
 it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colours meet; a crumb and a patch of its own stay', async () => {
   // A rod along x: arm (skin) up to 20, the sleeve from there on, whose first 3 mm are skin too.
