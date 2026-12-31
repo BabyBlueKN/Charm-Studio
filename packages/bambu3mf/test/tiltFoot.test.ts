@@ -106,6 +106,21 @@ describe('the foot under a tilted figure', () => {
     expect(count(plain, '8')).toBeGreaterThan(0);
     expect([count(plain, '4'), count(painted, '4'), count(painted, '8')]).toEqual([0, 1, count(plain, '8')]);
   });
+  it('stays below a figure for which the smooth support is chosen too: that has a row, and nothing of it stands where the foot is', () => {
+    // By itself the smooth support does not come for a figure on such a foot, but it has a row to choose it.
+    const alone = made(25, { tilt_foot: '1' }, true, { noSlicer: true });
+    expect(alone.cradles![0]).toEqual({ can: true, alone: true, asked: false, made: null });
+    // Chosen: the foot stays and is still what makes the figure stand. All that hangs here is over the foot or over the figure itself, so no lid has room, and that is said.
+    const both = made(25, { tilt_foot: '1', own_cradle: '1' }, true, { noSlicer: true });
+    expect(both.cradles![0]).toMatchObject({ can: true, asked: true, lid: { not: 'no-room' } });
+    expect(both.holds![0]).toEqual(alone.holds![0]);
+    expect(both.risks![0]).toBeNull();
+    const config = strFromU8(unzipSync(made(25, { tilt_foot: '1', own_cradle: '1' }, false, { noSlicer: true }).bytes)['Metadata/model_settings.config']!);
+    expect(config).toContain('value="Figure, foot"');
+    expect(config).not.toContain('value="Figure, support"');
+    // Without the foot the lid would stand where the foot is.
+    expect(made(25, { own_cradle: '1' }, true, { noSlicer: true }).cradles![0]!.lid!.footMm2).toBeGreaterThan(500);
+  });
   it('is left out of the file where the figure stands flat', () => {
     expect(strFromU8(unzipSync(made(0, { tilt_foot: '1' }, false).bytes)['Metadata/model_settings.config']!)).not.toContain('Figure, foot');
     expect(made(0, { tilt_foot: '1' }).holds).toEqual(made(0).holds);

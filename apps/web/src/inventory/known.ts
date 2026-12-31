@@ -125,6 +125,9 @@ export function withOwn(cat: BambuCatalog, own: readonly FilamentProduct[]): Bam
   return { ...cat, filaments };
 }
 
+/** Nothing was said about its color, and its name tells none. */
+export const noColour = (r: Ref): boolean => r.guessed && r.spool.hex[0] === GREY;
+
 /** `whole`: the other brands are there, so what is not found is not in the catalogue. */
 export function resolve(rows: readonly { key: string; item: Filament }[], cat: BambuCatalog, all: readonly FilamentProduct[], whole: boolean): Resolved {
   const refs = new Map<string, Ref>(), own = new Map<string, FilamentProduct>(), waiting: string[] = [], byId = new Map(all.map((f) => [f.id, f]));
