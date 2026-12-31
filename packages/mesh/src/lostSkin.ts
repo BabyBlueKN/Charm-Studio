@@ -43,7 +43,7 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
  * `along`: triangles of the file on pieces that went with another part as asked (`along` of a `PullCut`), which is no fault either.
  * Of a triangle that an earlier line divided, a part says only which one of the file its skin is of: what is missing of it on its side is
  * taken to be what shows, as in `lostSkin`, so that a piece nobody sees never stands in for one that shows and lies on the other part.
- * `byPlace` (cleanup 32): such a triangle is measured where its skin lies instead. Added up, a piece of it that went to the wrong side and
+ * `byPlace` (cleanup 35): such a triangle is measured where its skin lies instead. Added up, a piece of it that went to the wrong side and
  * another that came from there cancel, and both show. Every other triangle counts the same either way.
  */
 export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen?: Uint8Array | null, along?: readonly number[], byPlace = false): number {

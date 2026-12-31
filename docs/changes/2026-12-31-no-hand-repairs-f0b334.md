@@ -1,6 +1,6 @@
 ## Changelog
 
-### Fewer places to mend by hand after an automatic split (cleanup 32)
+### Fewer places to mend by hand after an automatic split (cleanup 35)
 
 - A part of a plan whose cut would leave a bare or torn place on the figure is no longer handed out. The other ways of cutting are tried, then it waits for the other parts, and if nothing helps it stays on and the page says so in plain words (`BARE`, `plannedCut` in the defaults). By hand, or with a connector chosen by hand, it is cut as before. How much may be missing goes by the size of the whole figure, and by the size of the part itself only once it can wait no longer; until then only half as much may be on the wrong part.
 - Small pieces that a cut leaves loose and that show on the figure are no longer thrown away. Each is joined to the part it lies on, so no dent with a bare face stays behind (`packages/mesh/src/crumbsBack.ts`, `crumbsBack` in the defaults). Only for the cut that is kept, and only where the part still comes off with it. This holds for the cuts of a plan too.
@@ -13,7 +13,7 @@
 - Gloves whose hands touch are one part, as bare hands already were.
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.
 - When cuts are weighed against each other, skin of a triangle that the line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`). Added up, two mistakes in one triangle canceled out.
-- Splits kept with cleanup 31 or before are cut as they were.
+- Splits kept with cleanup 34 or before are cut as they were.
 
 ## Test results
 

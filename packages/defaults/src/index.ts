@@ -452,7 +452,7 @@ export const splitterDefaults = {
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
   /**
-   * From cleanup 32 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
+   * From cleanup 35 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
    * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. So is a lump of any size with no more
    * skin than `skinShare` of its surface, where a part is cut along its own edge (`lumpsBack`): one of 1038 mm3 with 4 % came loose as a part. And so is
    * a leftover of up to `leftMm3`, whatever skin it has: chips of 6.6 and 11.5 mm3 became parts, and the smallest part that was asked for had 19.6. NOT TESTED in print.
@@ -816,7 +816,7 @@ export const splitterDefaults = {
    */
   flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], seatFrom: 0.25, leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, fillShare: 0.16, slopes: [1, 0.5, 0] as readonly number[], slopeShare: 0.5, slopeTo: 0.08, ownPlane: { thin: 0.35, mostDeg: 15 }, leastMm2: 5, leastShare: 0.35 },
   /**
-   * From cleanup 32 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
+   * From cleanup 35 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
    * with the rest as a pad under it, `inMm` inside its edge. Tried on five flowers of two real figures: 0.2 to 2.6 mm3 of filling behind the petals
    * where there were 1.7 to 18.7, first layers of 34 to 62 mm2; on four of them there were 21 to 35 before, and next to no support. It has no seat to line up in. NOT TESTED in print.
    */
@@ -871,7 +871,7 @@ export const splitterDefaults = {
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
   /**
-   * From cleanup 32 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
+   * From cleanup 35 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
    * `flat` or more, or standing out by no more than `out`. On six figures and a turtle the eyes and mouths had 0.75 or more, or -0.04 or less; arms,
    * legs, flowers, sleeves and collars had 0.50 or less and 0.03 or more. An arm taken for an eye took a wedge of 36 mm2 of the bodice along.
    */

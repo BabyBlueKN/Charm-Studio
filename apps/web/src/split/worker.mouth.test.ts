@@ -163,9 +163,9 @@ it('a very small mouth gets its seat along a finer outline, from cleanup 29 on',
   expect(await kinds(28)).not.toEqual(['seat']);
 }, 120_000);
 
-it('takes a band that stands out for no open mouth from cleanup 32 on, and cuts a mouth as before', async () => {
+it('takes a band that stands out for no open mouth from cleanup 35 on, and cuts a mouth as before', async () => {
   const asPocket = async (name: string, cleanup: number): Promise<boolean> => { vi.mocked(cutInlayAlong).mockClear(); await split(name, cleanup).catch(() => null); return vi.mocked(cutInlayAlong).mock.calls.some((c) => !!c[4].pocket); };
-  expect(await asPocket('band', 31)).toBe(true);
-  expect(await asPocket('band', 32)).toBe(false);
-  expect((await split('pocket', 32)).told).toBe((await split('pocket', 31)).told);
+  expect(await asPocket('band', 34)).toBe(true);
+  expect(await asPocket('band', 35)).toBe(false);
+  expect((await split('pocket', 35)).told).toBe((await split('pocket', 34)).told);
 }, 300_000);

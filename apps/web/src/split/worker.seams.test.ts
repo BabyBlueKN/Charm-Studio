@@ -141,7 +141,7 @@ it('only what lies in the skin is taken for an eye with lashes, not what goes ro
   };
   expect(await asked(dot, CLEANUP)).toBe(true);
   expect(await asked(belt, CLEANUP)).toBe(false);
-  expect(await asked(belt, 31)).toBe(true);
+  expect(await asked(belt, 34)).toBe(true);
 }, 240_000);
 
 it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {

@@ -23,7 +23,7 @@ export interface FlatBackSizes {
   /** That is measured from where so much of what the part covers has come down: a bump on its back goes into the seat, and the part is no thicker for it. */
   seatFrom: number;
   /**
-   * From cleanup 32, tried before all seats: the back lies flat where `to` of what the part covers has come down, and not below its lowest petal,
+   * From cleanup 35, tried before all seats: the back lies flat where `to` of what the part covers has come down, and not below its lowest petal,
    * where the filling under all the others stood out behind them. What of the part is lower and lies on the rest becomes a pad of it, `inMm`
    * inside its edge, where nobody sees it; the rest of that is left out. Not given: only seats and backs below all of the part.
    */

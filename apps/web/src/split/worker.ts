@@ -1071,7 +1071,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     if (isFatal(e)) throw e;
   }
   // From cleanup 29 the inside of a wide open mouth, with walls all round, comes out through its opening: cut last out of the face, it was held there.
-  // From 32 on nothing that stands out: of a collar with 619 mm2 of skin, that way took a slab through the chest with 19 mm2 of it.
+  // From 35 on nothing that stands out: of a collar with 619 mm2 of skin, that way took a slab through the chest with 19 mm2 of it.
   if (pocketsIn(cleanup) && !standsOut(mesh, on, cleanup)) for (const pocket of D.inlayPocket) try {
     return seated(cutInlayAlong(engine, mesh, on, { ...sizes, deep: undefined, mostAstray }, { ...D.inlayWay, ...pocket, check: checkSizes() }));
   } catch (e) {
@@ -1210,7 +1210,7 @@ interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
  * The cut of a whole part taken off by hand, weighed against others (`weighed`): each is measured with the seam of its parts made even, which is
  * how they are kept, and the seam of each side of the cut on its own too; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
- * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays. `byPlace`: skin of a triangle that the line divided is told by where it lies (cleanup 32). `crumbs`: gives back what of a cut was left out as too small and shows, joined to its parts, or null (cleanup 32 too).
+ * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays. `byPlace`: skin of a triangle that the line divided is told by where it lies (cleanup 35). `crumbs`: gives back what of a cut was left out as too small and shows, joined to its parts, or null (cleanup 32 too).
  */
 function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: { off: (cut: PullCut, parts: PullCut['parts']) => boolean; caught: (cut: PullCut, parts: PullCut['parts']) => Vec3[] }, flatOnly = false, byPlace = false, crumbs?: (parts: PullCut['parts']) => PullCut['parts'] | null): Made & { even: PullCut['parts'] } {
   const { rough, seamAfter, seamBack, wholeShare } = splitterDefaults.byHand;
@@ -1408,7 +1408,7 @@ async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters
   return even ? { mesh: { ...even.mesh, source: even.mesh.source.map((t) => mesh.source[t]!) }, on: even.on, even: true, smoothed: even.lines.length > 0 && even.lines.every((l) => l.offMm > 0) } : { mesh, on, even: false };
 }
 
-/** From cleanup 32: what stands out of the skin, an arm or a collar, is no eye and no mouth (`markLies`). */
+/** From cleanup 35: what stands out of the skin, an arm or a collar, is no eye and no mouth (`markLies`). */
 function standsOut(mesh: Mesh, on: Uint8Array, cleanup: number | undefined): boolean {
   if (!piecesIn(cleanup ?? 0)) return false;
   const { flat, out } = liesIn(mesh, on);
