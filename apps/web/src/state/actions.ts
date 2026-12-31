@@ -1,5 +1,6 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
+import { readProjectFile } from './readProjectFile';
 import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
 import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
@@ -9,7 +10,6 @@ import {
   hasFixedPrintPart,
   FILE_EXTENSION,
   matrixToTransform,
-  parseProject,
   checkLength,
   MAX_PROJECT_CHARS,
   primitiveDefs,
@@ -798,13 +798,18 @@ function readLargeProject(file: File): Promise<Project> {
   });
 }
 
+/** Reads a design that was saved as a file. It is not opened. */
+export async function readDesignFile(file: File): Promise<Project> {
+  // Refuse oversized files before reading them (the parser checks the exact limit).
+  // Letters with accents take more than one byte, and up to here every file still fits in one text.
+  if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
+  return file.size > 4 * 1024 * 1024 ? readLargeProject(file) : readProjectFile(file);
+}
+
 export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
-    // Refuse oversized files before reading them (the parser checks the exact limit).
-    // Letters with accents take more than one byte, and up to here every file still fits in one text.
-    if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
-    const p = file.size > 4 * 1024 * 1024 ? await readLargeProject(file) : parseProject(await file.text());
+    const p = await readDesignFile(file);
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
     closePages();
@@ -826,13 +831,16 @@ export async function openProjectFile(file: File): Promise<void> {
 /** Open one of "My designs": its own tab when it is open already. */
 export async function openDesign(id: string): Promise<void> {
   const epoch = docStore.loadEpoch;
-  try {
+  const leave = () => {
     closePages();
     leaveModel();
-    if (await showDesign(id)) return;
+  };
+  try {
+    if (await showDesign(id, leave)) return;
     const d = await readDesign(id);
     if (!d) throw new Error('This design is not here any more.');
     if (docStore.loadEpoch !== epoch) return;
+    leave();
     roomForDesign();
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
@@ -921,7 +929,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    savedShapes(p, files, made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.');
+    savedShapes(p, files, made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimeters.` : 'Saved the STEP file, with exact shapes in millimeters.');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }

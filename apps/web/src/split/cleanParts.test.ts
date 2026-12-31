@@ -43,7 +43,7 @@ it('shows the clean pictures once they are there, takes them away at once with t
   redoModel();
   expect(now().tidyColours.on).toBe(false);
 });
-it('a part in one colour is one step, and Undo and Redo know it', async () => {
+it('a part in one color is one step, and Undo and Redo know it', async () => {
   setOneColour('0.2', true);
   setOneColour('0.2', true);
   await later();
@@ -97,7 +97,7 @@ it('says that it is working when it takes long, and Stop shows the parts as they
   await later();
   expect([now().tidyColours.on, shapes()]).toMatchObject([true, { '0.1': {} }]);
 });
-it('stays stopped when a part was put in one colour, and Undo brings that back', async () => {
+it('stays stopped when a part was put in one color, and Undo brings that back', async () => {
   setOneColour('0.1', true);
   await later();
   slow = true;
@@ -168,7 +168,7 @@ it('lets a color chosen by hand win over the cleaning, and leaves cut faces alon
   expect(shownPart(mesh, -1, () => cleaned)).toBe(mesh);
 });
 
-it('the one part that is left of a split keeps its clean colours, and what was deleted still counts as lying beside it', async () => {
+it('the one part that is left of a split keeps its clean colors, and what was deleted still counts as lying beside it', async () => {
   useModel.setState({ now: { parts: [part('0.1')], cuts: [{ part: '0' }, { part: '0.2', drop: true }] as never } });
   await later();
   expect(asked.at(-1)).toMatchObject({ keys: ['0.1'], gone: ['0.2'] });

@@ -36,4 +36,4 @@ export function seamOptions(i: Item): SeamOption[] {
   ];
 }
 /** What a seam means for the print, in plain words. Estimates. */
-export const seamHint = (o: SeamOption): string => `${o.marksMm2 < HARDLY_MM2 ? 'Support hardly touches what shows' : `Support touches about ${cm2(o.marksMm2)} that shows`}. ${o.bodyColours > 0 ? `The body has ${o.bodyColours} main ${o.bodyColours === 1 ? 'colour' : 'colours'}.` : ''}`.trim();
+export const seamHint = (o: SeamOption): string => `${o.marksMm2 < HARDLY_MM2 ? 'Support hardly touches what shows' : `Support touches about ${cm2(o.marksMm2)} that shows`}. ${o.bodyColours > 0 ? `The body has ${o.bodyColours} main ${o.bodyColours === 1 ? 'color' : 'colors'}.` : ''}`.trim();

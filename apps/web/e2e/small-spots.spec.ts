@@ -30,7 +30,7 @@ function plate(): Buffer {
   return Buffer.from([...points, ...faces].join('\n'));
 }
 
-for (const [theme, width] of [['light', 1024], ['dark', 768]] as const) test(`small buttons and a thin stripe outlast Fix colours, and a button is cleaned away by a click and brought back (${theme})`, async ({ page }) => {
+for (const [theme, width] of [['light', 1024], ['dark', 768]] as const) test(`small buttons and a thin stripe outlast Fix colors, and a button is cleaned away by a click and brought back (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 760 });
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
@@ -39,7 +39,7 @@ for (const [theme, width] of [['light', 1024], ['dark', 768]] as const) test(`sm
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-colours-go')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('ready-colours-go').click();
-  await expect(page.getByTestId('ready-report')).toContainText('1 colour line made even', { timeout: 60_000 });
+  await expect(page.getByTestId('ready-report')).toContainText('1 color line made even', { timeout: 60_000 });
   await expect(page.getByTestId('ready-report')).not.toContainText('speck');
   await page.getByTestId('touch-start').click();
   await page.getByTestId('stray-find').click();

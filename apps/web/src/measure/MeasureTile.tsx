@@ -88,7 +88,7 @@ function Panel() {
     void load().catch(fail);
     // Null: too near an edge to say exactly which side was meant.
     async function exact(id: string, s: Spot): Promise<Spot | null> {
-      if (project.nodes[id]?.kind === 'mesh' || s.kind === 'Centre') return s;
+      if (project.nodes[id]?.kind === 'mesh' || s.kind === 'Center') return s;
       const hit = await kernel.resolveFace({ nodes: project.nodes, rootIds: project.rootIds, id, point: s.point, normal: s.normal, describe: true });
       if (!hit) return null;
       return { ...s, point: hit.point, normal: hit.normal, kind: s.kind === 'Face' && !hit.face?.planar ? 'Surface' : s.kind };
@@ -172,7 +172,7 @@ function Panel() {
   const min = map?.min;
   return <section className="measure-desk" aria-label="Measure" data-testid="measure-desk">
     <div><strong>Measure</strong>
-      <HelpMark what="Measure">{helpLines('Click near a corner or edge to snap. Click the rim or side of a round hole or pin for its centre and diameter. Parallel flat sides give the gap straight across.',
+      <HelpMark what="Measure">{helpLines('Click near a corner or edge to snap. Click the rim or side of a round hole or pin for its center and diameter. Parallel flat sides give the gap straight across.',
         'Wall thickness goes straight in from the surface. Red marks walls thinner than your limit: places where two sides face each other. A slanted edge is not one. The check samples each triangle in the model and can miss small details. Curves and diameters are approximate. Use closed parts.',
         `The starting limit of ${L.len(smallGapDefaults.wallMm)} leaves room for two lines of ${L.len(smallGapDefaults.wallMm / 2)}. Adjust it for your printer and material.`, 'Press Esc to finish.')}</HelpMark>
       <button className="icon-btn" aria-label="End measuring" onClick={close}><X size={16} /></button>

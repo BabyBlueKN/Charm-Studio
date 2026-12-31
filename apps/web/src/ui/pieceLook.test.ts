@@ -6,7 +6,7 @@ const LIGHT = { chosen: '#3157e0', rest: '#e4e6ea', pale: '#cdd8ff' }, DARK = { 
 const STAMPS = ['#4f8cff', '#ffffff', '#1c1c1e', '#d23b3b', '#6a4fc9', '#f3c623', '#1f2f6b', '#2fa36b', '#8a8f98', '#7c9aff', '#45e685', '#d9fbe6', '#3157e0', '#f2a7c3', null];
 
 for (const [name, theme] of [['light', LIGHT], ['dark', DARK]] as const) for (const stamp of STAMPS) {
-  it(`${name}: chosen, pointed at and the stamp are told apart on ${stamp ?? 'several colours'}`, () => {
+  it(`${name}: chosen, pointed at and the stamp are told apart on ${stamp ?? 'several colors'}`, () => {
     const among = pieceLook(theme, stamp, true), ground = among.quiet ? theme.rest : stamp!;
     expect(among.chosen).toBe(theme.chosen);
     expect(colourGap(among.chosen, ground)).toBeGreaterThan(40);

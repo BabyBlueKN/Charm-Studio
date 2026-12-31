@@ -35,7 +35,7 @@ function footFits(part: TriMesh): boolean {
 }
 
 describe('room for the foot of a peg beside a tapered seat', () => {
-  it('leaves the body the material for it, and the strip all of its colour and its way out', () => {
+  it('leaves the body the material for it, and the strip all of its color and its way out', () => {
     const { mesh, on } = tail(4.6), cut = cutLargeSeat(engine, mesh, on, SEAT), was = [cut.parts[0]!, cut.parts[1]!] as const;
     expect(footFits(was[1].mesh)).toBe(false);
     const [piece, rest] = keepFeet(engine, mesh, on, was, cut.way, SIZES);

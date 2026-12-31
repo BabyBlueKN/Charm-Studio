@@ -18,13 +18,13 @@ const row = (f: Partial<Filament>): Row => { const item = { ...NEW_FILAMENT, mor
 const list = [row({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour: 'Blue', rolls: 2, price: '19.99', shop: 'Example Store', notes: 'top shelf', bought: '2026-12-01' })];
 
 describe('a proposal', () => {
-  it('becomes rows to check, with what the catalogue knows filled in', () => {
+  it('becomes rows to check, with what the catalog knows filled in', () => {
     const { rows, stock } = readingOf({ kind: 'add', rows: [{ brand: 'Bambu Lab', product: 'PLA Matte', colour: 'Plum', rolls: 2, price: '$21.99', bought: '2026-12-14' }] }, cat, list);
     expect(stock).toBe(false);
     expect(rows[0]).toMatchObject({ on: true, unsure: [], item: { product: 'PLA Matte', colour: 'Plum', material: 'PLA', rolls: 2, grams: 1000, left: null, price: '$21.99', bought: '2026-12-14' } });
     expect(rows[0]!.item.hex).toHaveLength(1);
   });
-  it('marks and does not choose what is not in the catalogue or not sure', () => {
+  it('marks and does not choose what is not in the catalog or not sure', () => {
     const { rows } = readingOf({ kind: 'add', rows: [{ brand: 'Nordlicht', product: 'PETG', colour: 'Fjord' }, { brand: 'Bambu Lab', product: 'PLA Matte', colour: 'Plum', unsure: ['The number is covered.'] }] }, cat, list);
     expect(rows.map((r) => [r.on, r.unsure.length])).toEqual([[false, 1], [false, 1]]);
     expect(rows[0]!.item.material).toBe('PETG');

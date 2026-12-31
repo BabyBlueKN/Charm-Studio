@@ -11,14 +11,14 @@ const model = (more: object = {}): JoinPart => { const b = box(20, 20, 20); retu
 const other = (m: number[], size = 10): JoinPart => ({ name: 'Peg', hole: false, at: m, skin: box(size, 5, 5, 0, 5, 5), painted: { color: '#0000ff', filamentId: 'b' } });
 const volume = (r: object): number => { const { positions: p, indices: x } = triangles(r as MeshNode); let v = 0; for (let t = 0; t < x.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => p.subarray(3 * x[t + k]!, 3 * x[t + k]! + 3)) as [Float32Array, Float32Array, Float32Array]; v += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6; } return v; };
 
-test('the parts are joined where they stand, a mirrored one too, and each keeps its colour and filament', () => {
+test('the parts are joined where they stand, a mirrored one too, and each keeps its color and filament', () => {
   for (const [m, more] of [[at(15), 125], [at(25, -1), 125], [at(18), 200]] as const) {
     const r = joinWork(engine, [model(), other(m)], 'join', null);
     expect(volume(r)).toBeCloseTo(8000 + more, 2);
     expect(r).toMatchObject({ paint: { colours: [{ filamentId: 'w' }, { filamentId: 'b' }] } });
   }
 });
-test('when nothing of the skin of the model is left, what is left keeps the colour and filament of the other part', () => {
+test('when nothing of the skin of the model is left, what is left keeps the color and filament of the other part', () => {
   const r = joinWork(engine, [model(), other(at(5))], 'keep', null);
   expect(volume(r)).toBeCloseTo(250, 2);
   expect(r).toMatchObject({ colour: { hex: '#0000ff', filamentId: 'b' } });

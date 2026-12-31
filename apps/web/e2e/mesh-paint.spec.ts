@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { unzipSync, strFromU8 } from 'fflate';
+import { openCard } from './open';
 
 // A 30 mm tetrahedron with two material primitives sharing an edge.
 function tetrahedron() {
@@ -18,12 +19,13 @@ function tetrahedron() {
   return Buffer.concat([words(0x46546c67,2,28+header.length+data.length,header.length,0x4e4f534a),header,words(data.length,0x004e4942),data]);
 }
 
-test('change one imported GLB colour and save painted triangles', async ({page},info) => {
+test('change one imported GLB color and save painted triangles', async ({page},info) => {
   await page.addInitScript(() => localStorage.setItem('charm-studio:my-filaments',JSON.stringify(
     ['Black','Jade White','Red'].map(colour => ({productId:'GFA00',colour,rolls:1})))));
   await page.goto('/');
   await page.getByTestId('open-input').setInputFiles({name:'two.glb',mimeType:'model/gltf-binary',buffer:tetrahedron()});
   await page.getByTestId('open-shapes').click();
+  await openCard(page, 'file-colours');
   const colours = page.getByTestId('mesh-colour');
   await expect(colours).toHaveCount(2);
   await expect(colours.filter({hasText:'Black'})).toBeVisible();
@@ -45,6 +47,7 @@ test('change one imported GLB colour and save painted triangles', async ({page},
   await page.keyboard.press('Escape');
   await page.getByTestId('open-input').setInputFiles(path);
   await page.getByTestId('open-shapes').click();
+  await openCard(page, 'file-colours');
   await expect(colours).toHaveCount(2);
   await expect(colours.filter({hasText:'Red'})).toBeVisible();
   await expect(colours.filter({hasText:'Black'})).toBeVisible();
@@ -52,7 +55,7 @@ test('change one imported GLB colour and save painted triangles', async ({page},
 
 // Isolate import through delivery of the project. Repeated faces are a load fixture,
 // not a printable solid. End the worker before its independent Manifold check.
-test('four million GLB triangles leave the page responsive during colour import', async ({page}) => {
+test('four million GLB triangles leave the page responsive during color import', async ({page}) => {
   await page.goto('/');
   const result = await page.evaluate(async () => {
     const count = 4_000_000;

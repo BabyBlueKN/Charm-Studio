@@ -67,7 +67,7 @@ describe('making a part whole again', () => {
     r.mesh.source.forEach((s, t) => { if (s < 0) for (let k = 0; k < 3; k++) expect(p[3 * r.mesh.indices[3 * t + k]! + 2]!).toBeGreaterThan(15); });
   });
 
-  it('gives the new skin the colour around it', () => {
+  it('gives the new skin the color around it', () => {
     const { part, original } = cutFrom(engine.Manifold.sphere(10, 96), engine.Manifold.sphere(5, 48).translate([11, 0, 0])), n = original.indices.length / 3;
     const red = Uint8Array.from({ length: 3 * n }, (_, i) => [200, 20, 40][i % 3]!), points = Uint8Array.from({ length: original.positions.length }, (_, i) => [200, 20, 40][i % 3]!);
     const { mesh, newTriangles } = repairPart(engine, part, { aroundMm: 1, places: [0] }, red)!;
@@ -167,7 +167,7 @@ describe('making a spot smooth', () => {
   const highest = (m: { positions: Float32Array }): number => m.positions.reduce((h, v, i) => (i % 3 === 2 ? Math.max(h, v) : h), -Infinity);
   const red = (m: { source: Int32Array }, colours: Uint8Array): number => m.source.reduce((n, s) => n + Number(colours[3 * (s >= 0 ? s : likeOf(s))]! > 100), 0);
 
-  it('takes a bump off a ball, with the colour from around it or with its own', () => {
+  it('takes a bump off a ball, with the color from around it or with its own', () => {
     const { part, colours, mid } = bumped(engine.Manifold.sphere(20, 96), engine.Manifold.sphere(2, 32).translate([0, 0, 20]), [0, 0, 20], 2), n = part.source.length;
     const top = part.source.reduce((b, t) => (mid(t)[2]! > mid(b)[2]! ? t : b), 0), spot = { triangle: top, radiusMm: 6 };
     expect(highest(part)).toBeGreaterThan(21.9);

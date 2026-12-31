@@ -30,7 +30,7 @@ describe('the parts of a file', () => {
     const r = partsOfShapes([box('part', [0, 0, 0], [9, 9, 9], undefined, {}), box('blocker', [0, 0, 0], [9, 9, 9], undefined, { kind: 'support_blocker' }), box('off', [30, 0, 0], [9, 9, 9], undefined, { item: 1, printable: false })], 1, true);
     expect(r.map((p) => p.name)).toEqual(['part']);
   });
-  it('keeps a few colours, and prints something with many in its main one', () => {
+  it('keeps a few colors, and prints something with many in its main one', () => {
     const [few, many] = partsOfShapes([box('few', [0, 0, 0], [9, 9, 9], (t) => (t < 4 ? blue : red)), box('many', [0, 0, 0], [9, 9, 9], (t) => (t < 10 ? [200 + t, 10, 10] : [0, 0, 90 * (t - 9)]))], 1, true);
     expect(few!.hexes).toHaveLength(2);
     expect(many).toMatchObject({ many: true, hexes: [expect.stringMatching(/^#C[C-F]0A0A$/)] });
@@ -45,6 +45,7 @@ describe('the parts of a file', () => {
     const part = { ...partsOfShapes([box('part', [0, 0, 0], [9, 9, 9])], 1, true)[0]!.part, hidden: Uint8Array.from({ length: 12 }, (_, t) => (t < 2 ? 1 : 0)), own: { wall_loops: '3', sparse_infill_density: '20' } }, here = new Map([[0, '4']]), none = new Map([[1, '8']]);
     expect(howOf(part, undefined, undefined, false)).toEqual(part);
     expect(howOf(part, { walls: 5, smooth: true }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', ironing_type: 'top' });
+    expect(howOf(part, { walls: 5, own: { fill_range: '2-4:60%' } }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', fill_range: '2-4:60%' });
     expect([...howOf(part, { seam: true }, undefined, false).marks!]).toEqual([['paint_seam', new Map([[0, '4'], [1, '4']])]]);
     // No support for all, or for this part: only where it was painted.
     expect(howOf(part, undefined, undefined, true)).toEqual({ ...part, noSlicer: true });

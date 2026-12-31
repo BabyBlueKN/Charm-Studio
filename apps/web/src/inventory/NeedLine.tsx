@@ -84,7 +84,7 @@ export function NeedWarning({ needs }: { needs: Needs | null }) {
   const all = useLevels(needs), short = all.filter((n) => n.level?.lasts === 'short'), second = all.filter((n) => n.level?.lasts === 'second'), hair = all.filter((n) => n.level?.lasts === 'tight' && n.level.hair);
   if (!needs || (!short.length && !second.length && !hair.length)) return null;
   const list = [...short.map((n) => `Not enough ${n.name}: ${says(n.level!.short, needs.about)} short.`), ...second.map((n) => (n.level!.full ? `${n.name}: take a full roll.` : `${n.name} needs a second roll.`)), ...hair.map((n) => `${n.name}. ${tight(n, n.level!, needs.about)}`)], more = list.length - 2;
-  return <Problem severity="warning" testId="need-warning" message={[...list.slice(0, 2), more > 0 && `And ${more} more, see Colours.`].filter(Boolean).join('\n')} />;
+  return <Problem severity="warning" testId="need-warning" message={[...list.slice(0, 2), more > 0 && `And ${more} more, see Colors.`].filter(Boolean).join('\n')} />;
 }
 
 /** All filaments of the print, for a page without rows of its own for them. Only those on the list. */

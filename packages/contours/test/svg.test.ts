@@ -15,7 +15,7 @@ const native = (o: Partial<ContourOptions> = {}): ContourOptions => ({ ...defaul
 const doc = (body: string, attrs = 'width="100mm" height="100mm" viewBox="0 0 100 100"') => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${body}</svg>`;
 
 describe('SVG geometry is kept as drawn, in physical units', () => {
-  it('a 10 × 20 mm rectangle in a millimetre document is exactly 10 × 20 mm', () => {
+  it('a 10 × 20 mm rectangle in a millimeter document is exactly 10 × 20 mm', () => {
     const a = importSvgArtwork(doc('<rect x="5" y="7" width="10" height="20"/>'), native());
     // Geometry is quantised to 1e-4 mm by the boolean engine, far inside the ±0.01 mm tolerance.
     expect(Math.abs(a.widthMm - 10)).toBeLessThan(1e-4);
@@ -24,7 +24,7 @@ describe('SVG geometry is kept as drawn, in physical units', () => {
     expect(a.detail[0]!.outer).toHaveLength(4); // straight edges are not resampled
   });
 
-  it('units: a 1 in × 72 pt document with a viewBox maps user units to millimetres', () => {
+  it('units: a 1 in × 72 pt document with a viewBox maps user units to millimeters', () => {
     const r = importSvg(doc('<rect width="50" height="50"/>', 'width="1in" height="72pt" viewBox="0 0 100 100"'), svgOpts());
     const b = bounds(r.silhouette)!;
     expect(b.max[0] - b.min[0]).toBeCloseTo(12.7, 4);

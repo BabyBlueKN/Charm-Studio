@@ -14,11 +14,11 @@ const DOWN: Vec3 = [0, 0, -1];
 describe('filament changes', () => {
   // Fine triangles, so that each lies within a colour.
   const block = () => partOf(engine.Manifold.cube([10, 10, 10]).refine(20));
-  it('counts none for colours one above the other, one at the layer where they meet', () => {
+  it('counts none for colors one above the other, one at the layer where they meet', () => {
     const b = block();
     expect(colourChanges(b, paintBy(b, (c) => (c[2] < 5 ? 0 : 1)), null, DOWN, 0.2)).toBeLessThanOrEqual(2);
   });
-  it('counts one in every layer for colours side by side', () => {
+  it('counts one in every layer for colors side by side', () => {
     const b = block(), n = colourChanges(b, paintBy(b, (c) => (c[0] < 5 ? 0 : 1)), null, DOWN, 0.2);
     expect(n).toBeGreaterThanOrEqual(49);
     expect(n).toBeLessThanOrEqual(51);
@@ -29,8 +29,8 @@ describe('filament changes', () => {
   });
 });
 
-describe('areas of colour', () => {
-  it('finds two eyes, each with its pupil, and leaves the main colour', () => {
+describe('areas of color', () => {
+  it('finds two eyes, each with its pupil, and leaves the main color', () => {
     const ball = partOf(engine.Manifold.sphere(30, 160));
     const eye = (c: Vec3, x: number): number => Math.hypot(c[0] - x, c[2] - 10) < 3 ? 2 : Math.hypot(c[0] - x, c[2] - 10) < 7 ? 1 : 0;
     const paint = paintBy(ball, (c) => (c[1] < 0 ? Math.max(eye(c, -10), eye(c, 10)) : 0));
@@ -79,7 +79,7 @@ describe('planning cuts for printing', () => {
       expect(c.supportAfterMm3).toBeLessThan(50);
     }
   });
-  it('cuts off a patch of another colour when the filament changes it saves pay for the seam', () => {
+  it('cuts off a patch of another color when the filament changes it saves pay for the seam', () => {
     const block = partOf(engine.Manifold.cube([40, 40, 40]).refine(40));
     // A square of another colour on the front: in one piece, every layer it reaches has a change.
     const paint = paintBy(block, (c) => (c[1] < 1e-3 && Math.abs(c[0] - 20) < 8 && Math.abs(c[2] - 20) < 8 ? 1 : 0));
@@ -126,7 +126,7 @@ describe('outline of an area', () => {
 });
 
 describe('slivers of a smoothed outline', () => {
-  it('gives the small ones to the colour around them, as the saved project does, and keeps a large one', () => {
+  it('gives the small ones to the color around them, as the saved project does, and keeps a large one', () => {
     const b = partOf(engine.Manifold.cube([40, 40, 4]).refine(80));
     // A square with one thin tooth (a sliver once smoothed) and, joined by a thin neck, a large lobe that stays its own colour.
     const paint = paintBy(b, (c) => Number(c[2] > 3.9 && ((Math.abs(c[0] - 15) < 8 && Math.abs(c[1] - 20) < 8) || (c[0] > 22 && c[0] < 23.5 && Math.abs(c[1] - 20) < 1) || (c[0] >= 23 && c[0] < 26 && Math.abs(c[1] - 20) < 0.5) || (c[0] >= 26 && c[0] < 36 && Math.abs(c[1] - 20) < 6))));
@@ -138,9 +138,9 @@ describe('slivers of a smoothed outline', () => {
   });
 });
 
-describe('parts of a multicolour area', () => {
+describe('parts of a multicolor area', () => {
   const cube = () => partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), all = { ...sizes, leastPatchMm2: 2 };
-  it('also offers each colour of a large area with the smaller pieces it touches, such as a shell with its rim', () => {
+  it('also offers each color of a large area with the smaller pieces it touches, such as a shell with its rim', () => {
     // On top: a plate of colour 2 on each side of a strip of colour 3.
     const b = cube(), paint = paintBy(b, (c) => (c[2] > 40 - 1e-3 ? (Math.abs(c[0] - 20) < 2 ? 3 : 2) : 1));
     const found = colourCandidates(b, paint, all).map((c) => ({ left: [...c.triangles.keys()].filter((t) => c.triangles[t] && mid(b, t)[0] < 18).length, strip: [...c.triangles.keys()].filter((t) => c.triangles[t] && Math.abs(mid(b, t)[0] - 20) < 2).length, right: [...c.triangles.keys()].filter((t) => c.triangles[t] && mid(b, t)[0] > 22).length }));
@@ -164,7 +164,7 @@ describe('parts of a multicolour area', () => {
 });
 
 describe('natural parts', () => {
-  it('takes every limb, an eye on a limb, and a shell of its own colour, but not a patch of the main colour', () => {
+  it('takes every limb, an eye on a limb, and a shell of its own color, but not a patch of the main color', () => {
     const b = partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), n = b.indices.length / 3;
     const mask = (f: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: n }, (_, t) => Number(f(mid(b, t))));
     const top = (c: Vec3): boolean => c[2] > 30, eye = (c: Vec3): boolean => c[2] > 32 && c[2] < 36 && c[1] < 1e-3 && c[0] > 18 && c[0] < 22;

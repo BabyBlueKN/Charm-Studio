@@ -107,7 +107,7 @@ it('keeps a detached closed shell distinct from a hole', () => {
     .toEqual({ closed: true, shells: 2, openMm: 0 });
 });
 
-it('renders six labelled PNGs without writing files', () => {
+it('renders six labeled PNGs without writing files', () => {
   const { input, top } = blocks();
   const html = views('block', input, top, true);
   expect(html.match(/data:image\/png;base64,iVBOR/g)).toHaveLength(6);

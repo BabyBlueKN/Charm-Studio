@@ -254,7 +254,7 @@ function Panel() {
             <h3 className="panel-title">Good to know</h3>
             <LearnButton />
             <p className="hint">
-              All dimensions are millimetres. Geometry is computed with an exact solid-modelling kernel (OpenCascade); the
+              All dimensions are millimeters. Geometry is computed with an exact solid-modeling kernel (OpenCascade); the
               measured sizes in the inspector come from that exact geometry, not from the display mesh. Groups combine their
               solids and subtract their holes, and stay editable.
             </p>

@@ -28,7 +28,7 @@ it('makes the panel smooth and leaves the fold and what is beyond it exactly as 
   const free = off(smoothSpots(engine, part, { spots, keepColours: false }).mesh.positions);
   expect(free.crest).toBeLessThan(was.crest - 0.15);
 });
-it('leaves a colour line alone, and the lines under a loop drawn over more than one panel', () => {
+it('leaves a color line alone, and the lines under a loop drawn over more than one panel', () => {
   const colour = Array.from(part.source, (t) => (m.positions[3 * m.indices[3 * t]!]! > 1.2 ? 1 : 0)), folds = foldsOf(m, net, splitterDefaults.folds, colour), stay = staysOf(m, near, folds, spots);
   part.source.forEach((t) => { if (m.indices[3 * t]! < m.top && !colour[t] && m.positions[3 * m.indices[3 * t]!]! < 0.7) expect(stay[t]).toBe(1); });
   const lines = staysOf(m, near, foldsOf(m, net, splitterDefaults.folds), null), way = (x: number, y: number): [number, number, number] => [x, y, -40], loop = { eye: [0, 0, 38] as [number, number, number], ways: [way(-4, -2), way(5, -2), way(5, 2), way(-4, 2)] };

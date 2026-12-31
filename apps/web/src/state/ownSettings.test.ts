@@ -51,12 +51,21 @@ describe('what new parts take over', () => {
     const { p, sent } = design(['0', part('a', { features: [] })]);
     expect(takesOf(p, sent, ['0'])).not.toBeNull();
   });
-  it('each colour keeps the filament it was given; one colour in two filaments cannot', () => {
+  it('each color keeps the filament it was given; one color in two filaments cannot', () => {
     const paint = (...ids: string[]) => ({ of: '0101', colours: ids.map((filamentId, i) => ({ hex: ['#aa0000', '#00bb00'][i]!, filamentId })) });
     const { p, sent } = design(['0', part('a', { paint: paint('mine', 'yours') })]);
     expect(made(p, sent, ['0'], { paint: { of: '0011', colours: [{ hex: '#00BB00', filamentId: 'x' }, { hex: '#123456', filamentId: 'z' }] } })![0]).toMatchObject({ filamentId: 'yours', paint: { colours: [{ filamentId: 'yours' }, { filamentId: 'z' }] } });
     const two = design(['0', part('a', { paint: paint('mine', 'yours') })], ['0', part('b', { paint: paint('other', 'yours') })]);
     expect(takesOf(two.p, two.sent, ['0'])).toBeNull();
+  });
+  it('where the filament of then stays, so does the color it was the nearest one with, also when another is nearer now', () => {
+    const { p, sent } = design(['0', part('a', { paint: { of: '0000', colours: [{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }] } })]);
+    expect(made(p, sent, ['0'], { paint: { of: '0000', colours: [{ hex: '#aa0000', filamentId: 'x', near: '#ab0101' }] } })![0]!.paint!.colours).toEqual([{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }]);
+  });
+  it('a filament that was only the nearest one stays that, one chosen by hand is a choice in the new part too', () => {
+    const { p, sent } = design(['0', part('a', { paint: { of: '0101', colours: [{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }, { hex: '#00bb00', filamentId: 'mine' }] } })]);
+    expect(made(p, sent, ['0'], { paint: { of: '0011', colours: [{ hex: '#aa0000', filamentId: 'x', near: '#a00000' }, { hex: '#00bb00', filamentId: 'y', near: '#00b000' }] } })![0]!.paint!.colours)
+      .toEqual([{ hex: '#aa0000', filamentId: 'red', near: '#a00000' }, { hex: '#00bb00', filamentId: 'mine' }]);
   });
   it('a piece of a hidden part is shown, the same part stays hidden', () => {
     const { p, sent } = design(['0', part('a', { visible: false })]);

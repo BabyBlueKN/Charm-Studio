@@ -67,7 +67,7 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
       const slots = new Uint8Array(fixed.indices.length / 3);
       for (let t = 0; t < slots.length; t++) {
         const from = out.faceID[t];
-        if (from === undefined || from >= painted.length) throw Error('Repair lost the original colours.');
+        if (from === undefined || from >= painted.length) throw Error('Repair lost the original colors.');
         slots[t] = painted[from]!;
       }
       fixed.from = { ...fixed.from!, slots };
@@ -76,7 +76,7 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
       fixed.rgb = new Uint8Array(fixed.indices.length);
       for (let t = 0; t < fixed.indices.length/3; t++) {
         const from = out.faceID[t];
-        if (from === undefined || from*3 >= shape.rgb.length) throw Error('Repair lost the original colours.');
+        if (from === undefined || from*3 >= shape.rgb.length) throw Error('Repair lost the original colors.');
         for (let k = 0; k < 3; k++) fixed.rgb[3*t+k] = shape.rgb[3*from+k]!;
       }
     }

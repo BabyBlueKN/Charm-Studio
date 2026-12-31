@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import type { Project } from '@charm-studio/document';
 import { ribbonTool } from './ribbon';
+import { openCard } from './open';
 
 type App = { __charmStudio: { docStore: { project: Project; canUndo(): boolean }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { results: Map<string, { volume?: number; error?: string }> } } } };
 const errors: string[] = [];
@@ -34,7 +35,10 @@ async function set(page: Page, id: string, value: string) {
 async function add(page: Page, shape: string, size: Record<string, string>) {
   if (!(await page.getByTestId('add-panel').isVisible())) await page.getByTestId('add-panel-open').click();
   await page.getByTestId(`add-${shape}`).press('Enter');
-  for (const [k, v] of Object.entries(size)) await set(page, k, v);
+  for (const [k, v] of Object.entries(size)) {
+    await openCard(page, k.startsWith('pos') ? 'Position' : 'Dimensions');
+    await set(page, k, v);
+  }
 }
 async function saved(page: Page, id: string): Promise<Buffer> {
   if (id !== 'save') await page.getByTestId('export-menu').click();
@@ -63,7 +67,7 @@ test('a STEP file is opened, changed, saved, opened again and saved as STEP and 
 
   // Opened: the same parts, by name, with the same volume, and one undo takes them away again.
   await pick(page, 'two parts.step', step);
-  await expect(page.getByTestId('step-unit')).toHaveText('The file is in millimetres.');
+  await expect(page.getByTestId('step-unit')).toHaveText('The file is in millimeters.');
   await expect(page.getByText('2 parts · Longest side')).toBeVisible();
   await page.screenshot({ path: info.outputPath('preview.png') });
   await page.getByTestId('open-shapes').click();
@@ -89,6 +93,7 @@ test('a STEP file is opened, changed, saved, opened again and saved as STEP and 
 
   // Changed: twice as big through its height, then rounded.
   await page.getByTestId('tree-Box').click();
+  await openCard(page, 'Dimensions');
   await expect(page.getByTestId('imported-width')).toHaveValue(/^30/);
   await set(page, 'imported-height', '20');
   await expect(page.getByTestId('imported-width')).toHaveValue(/^60/);
@@ -122,7 +127,7 @@ test('the units of the file are said, and a file that cannot be opened is explai
   await expect.poll(async () => (await parts(page))[0]?.volume).toBeCloseTo(6, 6);
   const step = (await saved(page, 'export-step')).toString('utf8');
   await pick(page, 'cm.stp', Buffer.from(step.replace('SI_UNIT(.MILLI.,.METRE.)', 'SI_UNIT(.CENTI.,.METRE.)')));
-  await expect(page.getByTestId('step-unit')).toHaveText('The file is in centimetres. We show its sizes in millimetres.');
+  await expect(page.getByTestId('step-unit')).toHaveText('The file is in centimeters. We show its sizes in millimeters.');
   await expect(page.getByText('1 part · Longest side 30 mm')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   for (const [bytes, message] of [['', 'This file is empty.'], [step.slice(0, step.length / 2), 'This file is damaged or not complete.']] as const) {

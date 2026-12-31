@@ -278,7 +278,7 @@ describe('a flat seat, after review', () => {
     }
   });
 
-  it('counts seats by object, as it counts the objects that lie in the surface: two patches of one colour are two', () => {
+  it('counts seats by object, as it counts the objects that lie in the surface: two patches of one color are two', () => {
     const m = meshOf(engine.Manifold.cube([40, 30, 12], true), 1), on = (c: V): boolean => Math.abs(c[1]) < 5 && c[2] > 5.9 && Math.abs(Math.abs(c[0]) - 10) < 5;
     const made = cleanSplit(engine, m, cutColours(engine, m, [packChoice(m, pick(m, on))]), SEAT), patches = made.parts.filter((p) => p.chosen);
     whole(m, made, 400);
@@ -305,7 +305,7 @@ describe('a flat seat, after review', () => {
     });
   };
 
-  it('keeps faces that a repair made before on the part as it keeps skin: they carry colour too (review 2)', () => {
+  it('keeps faces that a repair made before on the part as it keeps skin: they carry color too (review 2)', () => {
     // A box 30 x 16 x 30, made smooth on both long sides where the side patches of the part will lie: those faces are no longer
     // triangles of the model, but made like them. The part: 10 x 16 x 11 of the top, and the two side patches as above.
     const box = meshOf(engine.Manifold.cube([30, 16, 30], true), 1);

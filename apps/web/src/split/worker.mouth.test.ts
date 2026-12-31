@@ -133,7 +133,7 @@ it('seats a wide open mouth that has walls all round from cleanup 29 on, coming 
   expect(seat!.holeMm - seat!.depthMm).toBeCloseTo(splitterDefaults.inlay.endGapMm, 6);
 }, 300_000);
 
-it('tells of a lip in the colour of the mouth: that the hollow behind it was filled, or how much of it stayed on the face', async () => {
+it('tells of a lip in the color of the mouth: that the hollow behind it was filled, or how much of it stayed on the face', async () => {
   const cleanOf = async (): Promise<unknown> => (await split('lip', 29)).data.parts.find((p) => p.chosen)!.clean;
   const filled = (await cleanOf()) as { behindMm3: number };
   expect(filled.behindMm3).toBeGreaterThan(10);

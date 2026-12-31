@@ -101,7 +101,7 @@ it.each([['ends without a result', false], ['never ends', true]])('keeps nothing
   expect([useEven.getState().open, useModel.getState().now.cuts.length]).toEqual([false, 1]);
 }, 120_000);
 
-it('tells a model of one colour, where hair and face cannot be found, from one with more', () => {
+it('tells a model of one color, where hair and face cannot be found, from one with more', () => {
   expect([null, [], [-1, -1], [2, -1, 2]].map((k) => oneColour(k))).toEqual([true, true, true, true]);
   expect(oneColour([-1, 2, 2, 0])).toBe(false);
 });

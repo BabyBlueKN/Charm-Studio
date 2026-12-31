@@ -137,7 +137,7 @@ describe('a plan of parts that was not cut yet', () => {
     await opened(kept(1, { plan: waits }));
     expect(useModel.getState().plan).toMatchObject({ part: body, reopened: true });
   }, 60_000);
-  it('takes the smoothing made for it back when it is cancelled, also after it was opened again', async () => {
+  it('takes the smoothing made for it back when it is canceled, also after it was opened again', async () => {
     const smooth = { part: '0', smooth: { spots: [], triangles: Array.from({ length: 200 }, (_, i) => 100 + i), keepColours: false } }, recipe = (more: object) => ({ version: 1, checked: 1, tallMm: 81, turns: 0, cuts: [smooth], names: {}, plan: plan(1, '0.1', { smoothed: 1, ...more }) });
     await opened(recipe({}));
     expect(useModel.getState()).toMatchObject({ problem: null, plan: { part: '0.1' } });

@@ -40,7 +40,7 @@ export function ownSeats(parts: readonly { key: string; sits?: Sits }[]): [strin
 export function connectorLine(c: PartClean): string {
   // Said first: it shows, and it can be avoided.
   if (c.leftMm2) return `About ${(c.leftMm2 / 100).toFixed(1)} cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · ${connectorLine({ ...c, leftMm2: undefined })}`;
-  if (c.leftShare) return `About ${Math.round(100 * c.leftShare)} % of what you see of it stayed on the other part, in its colour, because it would come loose on its own. Touch up the colour there · ${connectorLine({ ...c, leftShare: undefined })}`;
+  if (c.leftShare) return `About ${Math.round(100 * c.leftShare)} % of what you see of it stayed on the other part, in its color, because it would come loose on its own. Touch up the color there · ${connectorLine({ ...c, leftShare: undefined })}`;
   if (c.behindMm3) return `The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · ${connectorLine({ ...c, behindMm3: undefined })}`;
   if (c.cameMm2) return `A piece that hung on by it alone came off with it (about ${(c.cameMm2 / 100).toFixed(1)} cm² of it shows) · ${connectorLine({ ...c, cameMm2: undefined })}`;
   if (c.tookMm2) return `What goes round it came off with it, such as a band or a ribbon (about ${(c.tookMm2 / 100).toFixed(1)} cm²). You can split it off afterwards · ${connectorLine({ ...c, tookMm2: undefined })}`;
@@ -76,7 +76,7 @@ export function colourName([r, g, b]: readonly number[]): string {
   const [R, G, B] = [r!, g!, b!].map((v) => v / 255) as [number, number, number], hi = Math.max(R, G, B), lo = Math.min(R, G, B), light = (hi + lo) / 2, d = hi - lo;
   const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * light - 1));
   if (light < 0.15) return 'black';
-  if (sat < 0.18) return light > 0.85 ? 'white' : 'grey';
+  if (sat < 0.18) return light > 0.85 ? 'white' : 'gray';
   const hue = d === 0 ? 0 : hi === R ? (60 * ((G - B) / d) + 360) % 360 : hi === G ? 60 * ((B - R) / d) + 120 : 60 * ((R - G) / d) + 240;
   if ((hue >= 15 && hue < 45) && light < 0.4) return 'brown';
   return hue < 15 || hue >= 340 ? 'red' : hue < 45 ? 'orange' : hue < 70 ? 'yellow' : hue < 165 ? 'green' : hue < 200 ? 'turquoise' : hue < 255 ? 'blue' : hue < 290 ? 'purple' : 'pink';
@@ -91,9 +91,9 @@ export function skippedWords(skipped: readonly { index: number; why: string; col
   const why = (s: { why: string }) => s.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '');
   return skipped.map((s) => `${partWords(s.colours)} could not be cut out, so it stays with the rest: ${why(s)}`).join(' ');
 }
-const WHOLE_WORDS = 'small things of several colours';
+const WHOLE_WORDS = 'small things of several colors';
 function partWords(colours?: readonly ShownColour[]): string {
-  if (!colours?.length) return 'One colour';
+  if (!colours?.length) return 'One color';
   const names = [...new Set(colours.filter((c) => !c.whole).map((c) => colourName(c.rgb)))];
   if (colours.length === 1) return names.length ? `The ${names[0]} part` : `The part of ${WHOLE_WORDS}`;
   if (names.length < colours.length && colours.some((c) => c.whole)) names.push(`the ${WHOLE_WORDS}`);
@@ -103,9 +103,9 @@ function partWords(colours?: readonly ShownColour[]): string {
 /** What the grouping by colour did so that every part can be made, after the line that starts the list. */
 export function groupWords(notes: { nested: number; merged: number; whole: number; limited?: readonly { from: readonly number[]; to: readonly number[]; body?: boolean }[] } | undefined): string {
   if (!notes) return '';
-  const nested = notes.whole === 1 ? ' One small thing of several colours, such as an eye, is not split by its colours: it comes off whole.'
-    : notes.whole ? ` ${notes.whole} small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole.` : '';
-  const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
+  const nested = notes.whole === 1 ? ' One small thing of several colors, such as an eye, is not split by its colors: it comes off whole.'
+    : notes.whole ? ` ${notes.whole} small things of several colors, such as the eyes, are not split by their colors: they come off together as one part, each whole.` : '';
+  const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the color around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
   // Colours that had to go with another to stay within the part limit: said by name, with what to do about it.
   const went = (notes.limited ?? []).map(({ from, to, body }) => {
     const a = colourName(from), b = colourName(to);
@@ -168,5 +168,5 @@ export const joinSeams = (a: Seams | undefined, b: Seams | undefined): Seams | u
 /** What was done to the seams, in words; nothing when there is nothing to see of it. */
 export function seamWords(seams: Seams | undefined): string {
   const fixed = !!seams && seams.fixedMm2 >= 0.5;
-  return seams?.even ? `Seams made smooth${fixed ? ', colour fixed along them' : ''}.` : fixed ? 'Colour fixed along the seam.' : '';
+  return seams?.even ? `Seams made smooth${fixed ? ', color fixed along them' : ''}.` : fixed ? 'Color fixed along the seam.' : '';
 }

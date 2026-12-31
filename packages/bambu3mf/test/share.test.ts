@@ -10,12 +10,12 @@ describe('a figure over two printers', () => {
     const parts = [part(5, [1]), part(3, [2]), part(2, [3]), part(1, [4]), part(1, [5])];
     expect(times(parts, shareParts(parts, [4, 5], R)!)).toEqual([6, 6]);
   });
-  it('keeps parts of one colour together where that costs little time', () => {
+  it('keeps parts of one color together where that costs little time', () => {
     const parts = [part(2, [1]), part(2, [2]), part(2, [1]), part(2, [2])], at = shareParts(parts, [4, 5], R)!;
     expect([at[0], at[1]]).toEqual([at[2], at[3]]);
     expect(at[0]).not.toBe(at[1]);
   });
-  it('never gives a printer more colours than it holds, or a part that does not fit', () => {
+  it('never gives a printer more colors than it holds, or a part that does not fit', () => {
     const parts = [part(1, [1]), part(1, [2]), part(1, [3]), part(6, [4, 5]), part(1, [6], Infinity)], at = shareParts(parts, [2, 5], R)!;
     expect(new Set(parts.flatMap((p, i) => (at[i] === 0 ? p.colours : []))).size).toBeLessThanOrEqual(2);
     expect(at[4]).toBe(0);

@@ -68,11 +68,11 @@ export function Fields({ item, set, maker, numbers = true }: { item: Filament; s
     <div className="stock-fields">
       {column('brand')}{column('product')}{column('material', false, { list })}{column('colour')}
       <datalist id={list}>{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
-      {maker ? <div className="stock-field"><span>Hex <HelpMark name="Where does this colour come from?">It is the maker's own value for this filament.</HelpMark></span><code className="stock-hex" data-testid="stock-maker-hex">{maker.hex.join(' ')}</code></div> : (
+      {maker ? <div className="stock-field"><span>Hex <HelpMark name="Where does this color come from?">It is the maker's own value for this filament.</HelpMark></span><code className="stock-hex" data-testid="stock-maker-hex">{maker.hex.join(' ')}</code></div> : (
         <div className={`stock-field stock-pick${item.hex.length > 1 ? ' several' : ''}`}>
           <span>Hex</span>
           <span>
-            <input type="color" aria-label={`Colour of ${name}`} value={(item.hex[0] ?? '#9E9E9E').toLowerCase()} data-testid="stock-colour-pick" onChange={(e) => set({ ...item, hex: [e.target.value.toUpperCase(), ...item.hex.slice(1)] })} />
+            <input type="color" aria-label={`Color of ${name}`} value={(item.hex[0] ?? '#9E9E9E').toLowerCase()} data-testid="stock-colour-pick" onChange={(e) => set({ ...item, hex: [e.target.value.toUpperCase(), ...item.hex.slice(1)] })} />
             <Draft value={item.hex.join(' ')} aria-label="Hex" placeholder="#1F79E5" data-testid="stock-hex" set={(v) => { const r = FILAMENTS.columns.find((c) => c.id === 'hex')!.read(v.trim()); return 'why' in r ? r.why : set({ ...item, hex: r.value as string[] }); }} />
           </span>
         </div>

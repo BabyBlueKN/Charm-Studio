@@ -177,7 +177,7 @@ export function OpenShapes() {
       {preview.settings && <FileSettings view={preview.settings} use={use} code={code}
         onCode={(id, on) => setCode((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; })} />}
       {preview.leftOut?.map((t) => <p key={t} data-testid="shape-left-out">{t}</p>)}
-      {preview.ignored && <p>Some colours and print settings may be left out. For OBJ, select the MTL file and any pictures with the model.</p>}
+      {preview.ignored && <p>Some colors and print settings may be left out. For OBJ, select the MTL file and any pictures with the model.</p>}
     </>}
     <footer>{preview?.settings?.usable && <FileSettingsChoice use={use} onUse={setUse} />}<button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>
       {!!preview?.repairs && !preview.followup && <button className="btn" onClick={() => open(false)}>Keep original</button>}
@@ -195,7 +195,7 @@ function ExactPreview({ parts, unit, sizeMm, faces, loose, faulty, plate }: Step
   const L = useLengths();
   return <>
     <p>{count(parts.length, 'part', 'parts')} · Longest side {Number(Math.max(...sizeMm).toPrecision(6))} mm</p>
-    <p data-testid="step-unit">{unit === null ? 'This file does not say its units, so we took millimetres.' : unit === 'millimetres' ? 'The file is in millimetres.' : `The file is in ${unit}. We show its sizes in millimetres.`}</p>
+    <p data-testid="step-unit">{unit === null ? 'This file does not say its units, so we took millimeters.' : unit === 'millimetres' ? 'The file is in millimeters.' : `The file is in ${unit.replace('metre', 'meter')}. We show its sizes in millimeters.`}</p>
     <TooLarge size={sizeMm} plate={plate} L={L}>{' You can make it smaller after opening, under Size.'}</TooLarge>
     <p>These are exact shapes: you can round, cut and join them like your own.</p>
     {faces > MANY_FACES && <p>This file has a lot of detail. Showing it can take a minute; you can go on working.</p>}

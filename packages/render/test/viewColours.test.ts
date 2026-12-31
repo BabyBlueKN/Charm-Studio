@@ -31,7 +31,7 @@ describe('the dark 3D view', () => {
     expect(contrast('#2b2b2b', ground)).toBeGreaterThanOrEqual(1.6);
     expect(contrast(viewColours.dark.edge.onDark, '#161616')).toBeGreaterThanOrEqual(3);
   });
-  it('has the colours the page draws with over it', () => {
+  it('has the colors the page draws with over it', () => {
     const css = readFileSync(new URL('../../../apps/web/src/workspace.css', import.meta.url), 'utf8'), at = css.indexOf(":root[data-theme='dark']");
     const has = (part: string, name: string): string | undefined => part.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))?.[1];
     for (const [part, c] of [[css.slice(0, at), viewColours.light], [css.slice(at), viewColours.dark]] as const) {

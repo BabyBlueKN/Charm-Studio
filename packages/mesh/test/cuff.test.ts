@@ -40,7 +40,7 @@ it('retains the previous plan under cleanup 17', () => {
   expect(at(1)?.openings).toBeUndefined();
 });
 
-it('recognises a plain sleeve with a matching ring and no extra part', () => {
+it('recognizes a plain sleeve with a matching ring and no extra part', () => {
   const { at, parts } = figure(3);
   expect(at(1)?.openings).toBe(1);
   expect(at(2) === at(4)).toBe(true);
