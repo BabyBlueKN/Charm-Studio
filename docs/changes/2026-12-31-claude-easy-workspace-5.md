@@ -6,6 +6,7 @@
 - In Edit a click on Box, Cylinder, Ball or Cone adds it at once, in a free place beside what is there, and it is selected; Undo takes it away. Dragged into the view it goes where it is let go, also onto a surface. Before, a click only took it in hand. The Add panel works as before.
 - Paint: once painted, the button's place says "Painted with these filaments", and nothing below it moves. "Done" says where it leads, for example "Back to Split".
 - Split: "Natural parts" and "Every color its own part" show which one is chosen.
+- Edit: a browser that remembers several sections as open, from before, shows only the first of them.
 - Prepare: the six tools by hand have one "?" for all of them in place of one each. The list of parts names the model that is still in one piece.
 
 ## Test results

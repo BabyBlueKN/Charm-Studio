@@ -24,6 +24,8 @@ const block = () => {
 test('of size, place and turn one is open at a time, a tool opens its own numbers, and a long name is there whole', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1440, height: 900 });
+  // This browser remembers more of them as open, from before.
+  await page.addInitScript(() => localStorage.setItem('charm-studio.collapsedSections', JSON.stringify(['+Position', '+Rotation'])));
   await page.goto('/');
   await toEdit(page);
   await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
