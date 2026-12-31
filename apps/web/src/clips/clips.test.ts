@@ -41,6 +41,21 @@ describe('the clips of the tools', () => {
 describe('where a clip goes', () => {
   const sizes = workspaceDefaults.clips.widthsPx.map((w) => ({ width: w, height: Math.round(w * 0.625) + 60 })), at = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
   const apart = (a: Box, b: Box): boolean => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  it('on the panel it hides nothing one can press, and stays close to its button', () => {
+    const tile = at(4, 278, 67, 62), tiles = at(0, 76, 76, 460), view = at(398, 76, 700, 796), model = at(420, 100, 660, 740), room = { width: 1440, height: 900 };
+    const presses = [at(92, 160, 288, 36), at(92, 235, 288, 34), at(92, 320, 288, 200), at(84, 835, 305, 30)];
+    const to = placeClip(tile, tiles, model, sizes, room, view, [], presses, true)!, own = at(to.left, to.top, sizes[to.size]!.width, sizes[to.size]!.height);
+    expect(to).toMatchObject({ left: 86, size: 0 });
+    for (const p of presses) expect(apart(own, p)).toBe(true);
+    // The nearest free place: right under what is pressed there.
+    expect(to.top - 520).toBeGreaterThanOrEqual(0);
+    expect(to.top - 520).toBeLessThan(14);
+  });
+  it('with no free place it does not come by itself; pointed at, it comes beside its button, not in a far corner', () => {
+    const args = [at(4, 278, 67, 62), at(0, 76, 76, 460), at(420, 100, 660, 740), sizes, { width: 1440, height: 900 }, at(398, 76, 700, 796), [], [at(84, 80, 305, 790)]] as const;
+    expect(placeClip(...args, true)).toBeNull();
+    expect(placeClip(...args)).toEqual({ left: 86, top: 278, size: 0 });
+  });
   const check = (button: Box, model: Box | null, room: { width: number; height: number }, tools = button) => {
     const to = placeClip(button, tools, model, sizes, room);
     if (!to) return null;
