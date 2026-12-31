@@ -4,6 +4,11 @@ import { belowDefaults, holdDefaults } from '@charm-studio/defaults';
 
 /** From this height against narrow width a support of ours may fall while it is printed: the bar a part itself is held to. */
 const TALL = holdDefaults.lever.brimFrom;
+/**
+ * Whether the hollow support that stands under a part is offered for it: where it can be made and is not chosen yet. Also beside the smooth support,
+ * chosen or made by itself: that one holds nothing, so a part that hangs and would tip over still needs the other.
+ */
+export const hollowOffered = (said: CradleSaid | undefined): boolean => !!said?.cradle && (!said.asked || !!said.lid) && !said.only;
 /** The smooth support that lifts off: one line, and only what a person has to know more. */
 export function lidWords({ lid, red }: CradleSaid): string {
   if (!lid) return '';

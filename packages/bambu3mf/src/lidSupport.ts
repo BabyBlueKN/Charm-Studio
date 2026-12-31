@@ -36,6 +36,8 @@ export interface LidWish {
    * the middle of a layer for every list whose layers are no thicker, and that layer stays empty.
    */
   vary?: boolean; thickMm?: number;
+  /** The tops of the layers its object really gets, from the plate up, where they are known: the room is counted in them, and one whole layer of that list stays empty. Goes before `vary`. */
+  tops?: readonly number[];
   /** The layers the part is printed with, and its first one. */
   layerMm: number; firstMm: number;
   /** Only these triangles are asked for; without: all. */
@@ -116,6 +118,18 @@ function lowestOver({ positions: p, indices: t }: Mesh, s: Pick<Skin, 'x0' | 'y0
  * which the part prints anything within `reachMm` sideways. The slicer prints the part in whole layers and a thin tip as wide as a line, so the room is
  * counted in layers as they are printed, not from the smooth skin. Infinity where no part is that near, 0 where a lid has no room.
  */
+function roomInList(lowest: Float32Array, s: Skin, reachMm: number, tops: readonly number[]): Float32Array {
+  const room = ceiling({ ...s, lowest }, 0, reachMm), n = tops.length, mid = (k: number): number => (tops[k]! + (k ? tops[k - 1]! : 0)) / 2;
+  for (let k = 0; k < room.length; k++) {
+    if (!Number.isFinite(room[k]!)) continue;
+    // The first layer whose middle is not below the skin prints the part; the one before it stays empty, and the lid ends where that one begins.
+    let a = 0, b = n;
+    while (a < b) { const m = (a + b) >> 1; if (mid(m) >= room[k]! - NEAR) b = m; else a = m + 1; }
+    room[k] = a < 2 ? 0 : tops[Math.min(a, n) - 2]!;
+  }
+  return room;
+}
+/** The same for even layers, without a list. */
 function roomInLayers(lowest: Float32Array, s: Skin, reachMm: number, layerMm: number, firstMm: number): Float32Array {
   const room = ceiling({ ...s, lowest }, 0, reachMm);
   for (let k = 0; k < room.length; k++) {
@@ -183,7 +197,7 @@ export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
   for (let k = 0; k < n; k++) hang += s.hangs[k]!;
   if (hang * c * c < r.leastMm2) return null;
   // The room in whole layers, taken from all of the underside and half a line further than the free room: a thin tip is printed as wide as a line.
-  const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.vary ? ceiling({ ...s, lowest: under }, Math.max(wish.layerMm, wish.thickMm ?? 0) + 2 * NEAR, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
+  const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.tops ? roomInList(under, s, reach, wish.tops) : wish.vary ? ceiling({ ...s, lowest: under }, Math.max(wish.layerMm, wish.thickMm ?? 0) + 2 * NEAR, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
   // Below the second layer the layers are not one height apart: nothing so low.
   const inLayers = { ...s, lowest: room }, rules = { ...r, gapMm: 0, sideMm: 0, lid: { ...r.lid, leastMm: Math.max(r.lid.leastMm, wish.firstMm + wish.layerMm / 2) } };
   const tops = lidTops(inLayers, s.hangs, rules), cols = new Float32Array(n);

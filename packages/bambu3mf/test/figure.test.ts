@@ -77,6 +77,9 @@ describe('a figure as a Bambu Studio project', () => {
     const leg = block('', 6, 1), slab = block('', 20, 1), n = 8, part: FigurePart = { name: 'Arm', filament: 1, positions: [...(leg.positions as number[]).map((v, i) => (i % 3 === 2 ? 3.6 * v : i % 3 ? v : v - 6)), ...(slab.positions as number[]).map((v, i) => (i % 3 === 2 ? 12 + v / 2 : v))], indices: [...(leg.indices as number[]), ...(slab.indices as number[]).map((v) => v + n)], hidden: Array.from({ length: 24 }, (_, t) => (t < 2 || t === 12 || t === 13 ? 1 : 0)) };
     const at = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own }, block('Body', 20, 1)] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
     expect(at({}, true).cradles).toEqual([{ can: true, cradle: true, asked: false, made: null }, { can: false, asked: false, made: null }]);
+    // With the smooth support chosen it is still offered: that one holds nothing, and this part would tip over.
+    expect(at({ own_cradle: '1' }, true).cradles![0]).toMatchObject({ asked: true, cradle: true, lid: { kind: 'lid' } });
+    expect(at({ own_cradle: '6' }, true).cradles![0]).toMatchObject({ asked: true, cradle: true, lid: { kind: 'legs' } });
     const look = at({ own_cradle: '5' }, true), said = look.cradles![0]!, z = unzipSync(at({ own_cradle: '5' }).bytes), arm = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!;
     expect(said.made).toMatchObject({ touches: 0, sure: false, slicerToo: false });
     expect(look.holds![0]).toMatchObject({ need: 'ok', fine: true, has: { brimMm: 6, foot: true } });

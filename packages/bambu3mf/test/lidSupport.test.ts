@@ -293,48 +293,94 @@ describe('the closed lid in the file', () => {
     // A lower lid under thicker layers: a little less of it.
     expect(top({ layer_height: '0.2' })).toBeLessThan(top({ layer_height: '0.08' }));
   });
+  it('leaves the hollow support to a part that would tip over: one that stands well is not offered it beside the smooth one', () => {
+    // A wide block with a ledge at one side, 6 mm up, whose underside is hidden.
+    const sturdy = boxes([[0, 0, 0], [30, 24, 10]], [[30, 0, 6], [40, 24, 10]]), hidden = Uint8Array.from({ length: 24 }, (_, t) => (t === 12 || t === 13 ? 1 : 0));
+    const said = make({ positions: Float64Array.from(sturdy.positions), indices: Uint32Array.from(sturdy.indices), hidden, own: { own_cradle: '1' } }).cradles![0]!;
+    expect(said.lid).toBeDefined();
+    expect(said.cradle).toBeUndefined();
+    // A model that is not cut: only the smooth one is of use.
+    expect(make({ own: { own_cradle: '1' } }).cradles![0]!.cradle).toBeUndefined();
+  });
   describe('and layers that change in height', () => {
+    type Shape = { mesh: Mesh; under: (x: number) => number };
+    /** A closed prism: a convex outline in x and z, counter-clockwise seen from the front, from y = 0 to `wide`. */
+    const prism = (xz: [number, number][], wide = 8): Mesh => { const n = xz.length; return { positions: [...xz.flatMap(([x, z]) => [x, 0, z]), ...xz.flatMap(([x, z]) => [x, wide, z])], indices: [...Array.from({ length: n - 2 }, (_, k) => [0, k + 1, k + 2, n, n + k + 2, n + k + 1]).flat(), ...Array.from({ length: n }, (_, i) => { const j = (i + 1) % n; return [i, n + j, j, i, n + i, n + j]; }).flat()] }; };
+    const both = (a: Mesh, b: Mesh): Mesh => ({ positions: [...Array.from(a.positions), ...Array.from(b.positions)], indices: [...Array.from(a.indices), ...Array.from(b.indices, (t) => t + a.positions.length / 3)] });
+    /** A leg from x = 0 to 10 and a slab from 10 to 40 whose underside is `under(x)` high: flat, rising one in ten, or round like the underside of a lock of hair. */
+    const onLeg = (top: number, slab: [number, number][], under: (x: number) => number): Shape => ({ mesh: both(prism([[0, 0], [10, 0], [10, top], [0, top]]), prism(slab)), under });
+    const flat = (u: number): Shape => onLeg(u + 4, [[10, u], [40, u], [40, u + 4], [10, u + 4]], () => u);
+    const slanted = (u: number): Shape => onLeg(u + 7, [[10, u], [40, u + 3], [40, u + 7], [10, u + 7]], (x) => u + (x - 10) / 10);
+    const arc = (u: number, x: number): number => u + 40 - Math.sqrt(1600 - (x - 25) ** 2);
+    const round = (u: number): Shape => onLeg(u + 8, [...Array.from({ length: 31 }, (_, k): [number, number] => [10 + k, arc(u, 10 + k)]), [40, u + 8], [10, u + 8]], (x) => { const a = Math.floor(x); return arc(u, a) + (x - a) * (arc(u, Math.min(40, a + 1)) - arc(u, a)); });
     // A low hill: its sides rise at 35 degrees, so layers that follow it are thinner than the usual one.
     const hill: Mesh = { positions: [0, 0, 0, 40, 0, 0, 40, 40, 0, 0, 40, 0, 20, 20, 14], indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] };
     /**
-     * A table with its flat underside `u` mm up, read back from the saved file: how many layers of the file's own list stay empty between the top of the smooth support
-     * and the underside, the thickest layer near it and the thinnest below it. A layer prints what its middle cuts; one whose middle is within half a thousandth of either counts as printing it.
+     * Read back from the saved file: its own list of layers, and for every flat piece of the top of the smooth support how many layers of that list stay empty between it and
+     * the lowest of the underside over that piece. `least` and `most` of that over all pieces. A layer prints what its middle cuts;
+     * one whose middle is within half a thousandth of the support's top or of the underside counts as printing it. `thick` and `thin`: the thickest and thinnest layer below the part.
      */
-    const read = (u: number, all: Record<string, string>, beside?: Record<string, string>): { empty: number; thick: number; thin: number; room: number } => {
-      const t = table(u), mesh = (m: Mesh) => ({ positions: Float64Array.from(m.positions), indices: Uint32Array.from(m.indices) });
-      const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], own: all, parts: [{ name: 'table', filament: 1, ...mesh(t), noSlicer: true }, ...(beside ? [{ name: 'hill', filament: 1, ...mesh(hill), own: beside }] : [])], ...(beside && { byColour: true }) });
+    const read = ({ mesh: m, under }: Shape, all: Record<string, string>, beside?: Record<string, string>): { least: number; most: number; thick: number; thin: number; places: number } => {
+      const mesh = (of: Mesh) => ({ positions: Float64Array.from(of.positions), indices: Uint32Array.from(of.indices) });
+      const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], own: all, parts: [{ name: 'table', filament: 1, ...mesh(m), noSlicer: true }, ...(beside ? [{ name: 'hill', filament: 1, ...mesh(hill), own: beside }] : [])], ...(beside && { byColour: true }) });
       if (!r.ok) throw new Error(r.issues[0]!.message);
-      const z = unzipSync(r.bytes), object = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!, names = new Map([...object.matchAll(/<part id="(\d+)"[^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-      const heights = new Map(Object.keys(z).filter((k) => /^3D\/Objects\/.*\.model$/.test(k)).flatMap((k) => strFromU8(z[k]!).split('<object ').slice(1)).map((o) => [names.get(/^id="(\d+)"/.exec(o)![1]!) ?? '', [...o.matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1]))]));
+      const z = unzipSync(r.bytes), object = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!, names = new Map([...object.matchAll(/<part id="(\d+)"[^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((p) => [p[1]!, p[2]!]));
+      const points = new Map(Object.keys(z).filter((k) => /^3D\/Objects\/.*\.model$/.test(k)).flatMap((k) => strFromU8(z[k]!).split('<object ').slice(1)).map((o) => [names.get(/^id="(\d+)"/.exec(o)![1]!) ?? '', { at: [...o.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((p) => [Number(p[1]), Number(p[3])] as [number, number]), faces: [...o.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map((p) => [Number(p[1]), Number(p[2]), Number(p[3])] as [number, number, number]) }]));
       // One object, also by color, and its one list.
       const lists = strFromU8(z['Metadata/layer_heights_profile.txt']!).split('\n').filter(Boolean);
       expect(lists).toHaveLength(1);
-      expect([...names.values()]).toContain('table, support');
-      const profile = lists[0]!.split('|')[1]!.trim(), tops = topsOfProfile(profile, Number(profile.split(';')[1]), u + 4);
-      const top = Math.max(...heights.get('table, support')!) - Math.min(...heights.get('table')!);
-      let empty = 0, thick = 0, thin = Infinity;
-      for (let k = 1; k < tops.length; k++) { const mid = (tops[k]! + tops[k - 1]!) / 2, h = tops[k]! - tops[k - 1]!; if (mid >= top + 5e-4 && mid <= u - 5e-4) empty++; if (tops[k]! > u - 1 && tops[k]! < u + 0.5) thick = Math.max(thick, h); if (tops[k]! > u - 3 && tops[k]! < u) thin = Math.min(thin, h); }
-      return { empty, thick, thin, room: u - top };
+      const part = points.get('table')!.at, lid = points.get('table, support')!, x0 = Math.min(...part.map((p) => p[0])), low = Math.min(...part.map((p) => p[1])), high = Math.max(...part.map((p) => p[1])) - low;
+      // Not turned on the plate: where the support is, is read along x. By color it may be turned, and there the underside is flat.
+      if (!beside) expect(Math.max(...part.map((p) => p[0])) - x0).toBeCloseTo(40, 3);
+      const profile = lists[0]!.split('|')[1]!.trim(), tops = topsOfProfile(profile, Number(profile.split(';')[1]), high), mid = (k: number): number => (tops[k]! + (k ? tops[k - 1]! : 0)) / 2;
+      // The flat pieces of the support's top: from where to where along x, and how high.
+      const top = new Map<string, [number, number, number]>();
+      for (const face of lid.faces) { const [a, b, c] = face.map((v) => lid.at[v]!) as [[number, number], [number, number], [number, number]]; if (a[1] - low > 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6) { const from = Math.min(a[0], b[0], c[0]) - x0, to = Math.max(a[0], b[0], c[0]) - x0; top.set(`${from.toFixed(3)} ${to.toFixed(3)} ${(a[1] - low).toFixed(4)}`, [from, to, a[1] - low]); } }
+      let least = Infinity, most = 0, thick = 0, thin = Infinity, lowest = Infinity;
+      for (const [from, to, t] of top.values()) {
+        let u = Infinity;
+        for (let s = 0; s <= 20; s++) u = Math.min(u, under(Math.min(40, Math.max(10, from + (s / 20) * (to - from)))));
+        let last = -1, first = tops.length;
+        for (let k = 0; k < tops.length; k++) { if (mid(k) < t + 5e-4) last = k; if (mid(k) > u - 5e-4) { first = k; break; } }
+        least = Math.min(least, first - last - 1); most = Math.max(most, first - last - 1); lowest = Math.min(lowest, u);
+      }
+      for (let k = 1; k < tops.length; k++) { const h = tops[k]! - tops[k - 1]!; if (tops[k]! > lowest - 3 && tops[k]! < lowest + 3) { thick = Math.max(thick, h); if (tops[k]! < lowest) thin = Math.min(thin, h); } }
+      return { least, most, thick, thin, places: top.size };
     };
+    /** Undersides from 12 mm up in steps of 0.04 mm. */
     const from12 = (n: number): number[] => Array.from({ length: n }, (_, k) => 12 + k * 0.04);
-    // Until 2026-12-31 the room was one usual layer: with layers of 0.2 mm in a print of 0.12 the lid and the part were in layers that follow each other at 4 of these 10 heights.
-    it('leaves a layer of the file empty at every height where the layers follow the shape', () => {
-      const all = from12(10).map((u) => read(u, { layer_height: '0.12', follow_layers: '1' }));
+    const oneEmpty = (all: ReturnType<typeof read>[]): void => { expect(all.map((a) => [a.least, a.most])).toEqual(all.map(() => [1, 1])); for (const a of all) expect(a.places).toBeGreaterThan(50); };
+    // Until 2026-12-31 the room was one usual layer: with layers of 0.2 mm in a print of 0.12 the support and the part were in layers that follow each other at 10 of these 25 heights.
+    it('leaves just one layer of the file empty below a flat underside, over a millimeter of heights, where the layers follow the shape', () => {
+      const all = from12(25).map((u) => read(flat(u), { layer_height: '0.12', follow_layers: '1' }));
       expect(Math.max(...all.map((a) => a.thick))).toBeGreaterThan(0.19);
-      expect(all.map((a) => a.empty >= 1)).toEqual(all.map(() => true));
-      for (const a of all) expect(a.room).toBeLessThan(0.21);
-    }, 120_000);
-    it('also with the thicker layers of "Faster", and where the app chooses them by itself', () => {
-      const fast = from12(8).map((u) => read(u, { layer_height: '0.2', follow_layers: '1', follow_fine: '100' }));
+      oneEmpty(all);
+    }, 240_000);
+    it('also at 0.16 mm, and with the thicker layers of "Faster" at 0.2 mm', () => {
+      oneEmpty(from12(25).map((u) => read(flat(u), { layer_height: '0.16', follow_layers: '1' })));
+      const fast = from12(25).map((u) => read(flat(u), { layer_height: '0.2', follow_layers: '1', follow_fine: '100' }));
       expect(Math.max(...fast.map((a) => a.thick))).toBeGreaterThan(0.27);
-      expect(fast.map((a) => a.empty >= 1)).toEqual(fast.map(() => true));
-      expect(from12(5).map((u) => read(u, { layer_height: '0.12', follow_layers: '2' }).empty >= 1)).toEqual([true, true, true, true, true]);
-    }, 120_000);
+      oneEmpty(fast);
+    }, 480_000);
+    it('and where the app chooses the layers by itself', () => { oneEmpty(from12(5).map((u) => read(flat(u), { layer_height: '0.12', follow_layers: '2' }))); }, 120_000);
+    it('leaves a layer empty at every place below an underside that slants or is round', () => {
+      const ways: Record<string, string>[] = [{ layer_height: '0.12', follow_layers: '1' }, { layer_height: '0.16', follow_layers: '1' }, { layer_height: '0.2', follow_layers: '1', follow_fine: '100' }];
+      for (const all of ways) {
+        for (const shape of [slanted(12), slanted(12.52), round(12), round(12.52)]) {
+          const a = read(shape, all);
+          expect(a.places).toBeGreaterThan(50);
+          expect(a.least).toBeGreaterThanOrEqual(1);
+          // Never far below it either: three layers at most where the underside rises within a step.
+          expect(a.most).toBeLessThanOrEqual(4);
+        }
+      }
+    }, 240_000);
     it('and by color, where a part with even layers is one object with a part whose layers change', () => {
       // The object takes the finer layers of the two: below the underside they are thinner than the table's own, so they no longer lie where its even ones would.
-      const all = from12(8).map((u) => read(u, { layer_height: '0.12' }, { follow_layers: '1' }));
+      // Its list is put together after the support is made, so here the room is the thickest layer any of its parts may get.
+      const all = from12(8).map((u) => read(flat(u), { layer_height: '0.12' }, { follow_layers: '1' }));
       expect(Math.min(...all.map((a) => a.thin))).toBeLessThan(0.11);
-      expect(all.map((a) => a.empty >= 1)).toEqual(all.map(() => true));
+      for (const a of all) { expect(a.least).toBeGreaterThanOrEqual(1); expect(a.most).toBeLessThanOrEqual(3); }
     }, 120_000);
   });
 });

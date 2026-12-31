@@ -24,7 +24,8 @@
 - Under "Ours, hard to take off" the page said that what it does not reach has no support. It says now that the other parts get smooth support where something hangs.
 - The two numbers of the row are in `packages/defaults`: a tall narrow support is said from `holdDefaults.lever.brimFrom`, and what is left without support from `belowDefaults.saidFromMm2` (the same bar as `cradleDefaults.leftMm2`).
 - **What it costs is said before slicing:** the row gives grams and minutes, worked out from the lid's outline, its foot and the layer height, fitted to sliced lids (below).
-- **Layers that change in height (found by the second reader, 2026-12-31).** The list of layers of such a part is made after its support, so the support cannot count in it. The room left was one usual layer, but layers that follow the shape get up to 0.2 mm thick in a print of 0.12 mm, and 0.28 mm with "Faster": the top of the support and the bottom of the part then lay in two layers that follow each other, with no empty one between. The room is now the thickest layer the part may get, and a little more. The same holds by color for a part with even layers that is one object with a part whose layers change: the object takes the finer layers of the two, so they are no longer where the even ones would be. With even layers nothing changes.
+- **Layers that change in height (found by the second reader, 2026-12-31).** The room below the part was one usual layer, but layers that follow the shape get up to 0.2 mm thick in a print of 0.12 mm, and 0.28 mm with "Faster": the top of the support and the bottom of the part then lay in two layers that follow each other, with no empty one between. The support is now made to the layers its object really gets: when the file is put together and the list of layers is known, it is made once more, so that exactly one layer of that list stays empty. For that the list follows the slopes of the part alone, no longer those of the support below it, or it would change with the support. Until the list is known, and by color (where an object takes the finest layers of its parts, which is settled later still), the room is the thickest layer any of its parts may get. With even layers nothing changes, unless an object has a layer height of its own: then the support is made to that (built, not tested).
+- **The hollow support is offered again beside the smooth one** for a part that hangs and would also tip over, whether the smooth one was chosen or came by itself. The smooth support holds nothing, and its row had taken that button away.
 - **Not in this change:** the walls with nothing joined are not made by Print. A part whose layers change in height gets the room of the thickest layer it may get below the skin, not counted in layers, and the row says that the room is not one layer everywhere. A lid stands on the plate only, not on the part.
 
 ## Test results
@@ -98,17 +99,17 @@ Private models, built by the same code as Print with "Ours, smooth" and nothing 
 
 ### 2026-12-31, layers that change in height
 
-Read from the saved file, nothing sliced: the top of the support and the file's own list of layers, for a table with a flat underside 12.00 to 12.36 mm up in steps of 0.04 mm.
+Read from the saved file, nothing sliced: the top of the support and the file's own list of layers, for a part on a leg with its underside 12.00 to 12.96 mm up in steps of 0.04 mm (25 heights).
 
-| Layers | Before: heights with no empty layer | Now | Room below the part, before and now |
-|---|---|---|---|
-| 0.12 mm, following the shape | 4 of 10 (10 of 25 up to 12.96 mm) | 0 of 10 | 0.12, now 0.20 mm |
-| 0.12 mm, chosen by the app | 4 of 10 | 0 of 10 | 0.12, now 0.20 mm |
-| 0.16 mm, following the shape | 2 of 10 | 0 of 10 | 0.16, now 0.20 mm |
-| 0.2 mm with "Faster" | 4 of 10 | 0 of 10 | 0.20, now 0.28 mm |
-| 0.12 mm even, by color in one object with a part that follows its shape | 1 of 8 | 0 of 8 | one layer, now 0.20 mm |
-| 0.12 mm even | 0 of 10 | 0 of 10 | one layer, unchanged |
-| 0.12 mm with fine layers from a height up | 0 of 10 | 0 of 10 | 0.12 mm, unchanged |
+| Layers | Before: heights with no empty layer | Now |
+|---|---|---|
+| 0.12 mm, following the shape | 10 of 25 | exactly one empty layer at all 25 |
+| 0.16 mm, following the shape | 5 of 25 | exactly one at all 25 |
+| 0.2 mm with "Faster" | 8 of 25 | exactly one at all 25 |
+| 0.12 mm, chosen by the app | 2 of 5 | exactly one at all 5 |
+| Underside rising one in ten, and a round one, at 0.12, 0.16 and 0.2 mm "Faster" | no empty layer at places of the rising one at 0.12 mm (the others were not tried before the mend) | one at least at every place, four at most where the underside rises within a step |
+| 0.12 mm even, by color in one object with a part of finer layers | 1 of 8 | one to three at all 8 (room of the thickest layer) |
 
-- The price: below such a part the support now ends one to two layers lower in place of one, so what lies on it is carried a little less closely. Not sliced and not printed with it.
-- `lidSupport.test.ts`: the three cases of the table read the empty layers from the layer list of the saved file and are red without the mend, as is the test of the distance itself.
+- **Sliced with Bambu Studio 2.9.2, not printed**, three made-up parts with the mend: flat at 12.04 mm with 0.12 mm following the shape, round from 12.52 mm with 0.2 mm "Faster", rising from 12.08 mm with 0.16 mm. Joined places: 0.00 mm² in all three. The flat one as it was before the mend: 93.33 mm² joined, so the fault was real in the slice, not only in the reading. In the flat one the slice has the support's ironed top in the layer up to 11.8 mm, nothing over it up to 12.0 mm and the part's bridge in the layer up to 12.2 mm: one empty layer of the 0.2 mm the list gives.
+- **Known of the check after slicing** (`readBelow`, not changed here): it counts the empty layers by the usual layer height, so with thicker layers it says "two" for one empty layer of 0.2 mm in a print of 0.12 mm. What it says of joined places is right.
+- `lidSupport.test.ts`, "and layers that change in height": five tests read the empty layers from the layer list and the triangles of the saved file, piece by piece of the support's top. They and the test of the distance are red on the code before the mend. One more test and `ownSupportWords.test.ts` cover the button for the hollow support.

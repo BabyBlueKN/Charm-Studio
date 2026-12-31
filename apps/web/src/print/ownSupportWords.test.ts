@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CradleSaid } from '@charm-studio/bambu3mf';
-import { lidWords, ribWords } from './ownSupportWords';
+import { hollowOffered, lidWords, ribWords } from './ownSupportWords';
 
 const said = (more: Partial<CradleSaid>): CradleSaid => ({ can: true, asked: true, made: null, ...more }) as CradleSaid;
 describe('what the page says of thin ribs', () => {
@@ -46,5 +46,22 @@ describe('what the page says of the smooth support', () => {
     const words = lidWords(said({ lid: { ...lid, not: 'no-room' } }));
     expect(words).toBe('Nothing can stand below what hangs here, so it has no support. Lay it another way or cut it.');
     expect(lidWords(said({}))).toBe('');
+  });
+});
+describe('the button for the hollow support', () => {
+  const lid = { grams: 1, minutes: 5, footMm2: 100, hangMm2: 80, heldMm2: 80, leftMm2: 0, lever: 1, kind: 'lid' as const };
+  it('is there where it can be made and is not chosen', () => {
+    expect(hollowOffered(said({ asked: false, cradle: true }))).toBe(true);
+    expect(hollowOffered(said({ asked: false }))).toBe(false);
+    expect(hollowOffered(undefined)).toBe(false);
+    // Chosen already, or only the rib beside it is of use.
+    expect(hollowOffered(said({ asked: true, cradle: true }))).toBe(false);
+    expect(hollowOffered(said({ asked: false, cradle: true, only: 'ribs' }))).toBe(false);
+  });
+  // Until 2026-12-31 the smooth support took the button away from a part that hangs and would also tip over.
+  it('stays beside the smooth support, chosen or made by itself', () => {
+    expect(hollowOffered(said({ asked: true, cradle: true, lid }))).toBe(true);
+    expect(hollowOffered(said({ asked: false, cradle: true, lid: { ...lid, self: true } }))).toBe(true);
+    expect(hollowOffered(said({ asked: true, lid }))).toBe(false);
   });
 });
