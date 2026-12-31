@@ -30,7 +30,7 @@ export interface PoseSizes {
    * the root. `steady`: a limb is about as wide for so long before its root. A limb comes out of something, such as a skirt, when the skin round its root faces along the limb by more than `flat`.
    * `alone`: how much of its own skin such a limb takes at most. `tryDeg`: so far it is tried in each direction, to see whether it touches at once.
    */
-  root: { body: number; most: number; limb: number; limbMost: number; limbGrows: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number };
+  root: { body: number; most: number; limb: number; limbMost: number; limbGrows: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number; };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -138,9 +138,11 @@ export class PoseJoint {
   facts(): JointFacts { const { centre, along, middleWay, halfMm, mostMm, end, wide, ball, gives, bodyMm, folds } = this; return { centre, along, middleWay, halfMm, mostMm, end, wide: [...wide], ball, gives, bodyMm, folds: [...folds] }; }
 
   /** What the graphics card and `bent` go by. A bend like a tube grows away from the body. A shoulder starts with little of the limb, as a long soft piece leaves a notch above a lifted arm, and grows both ways. */
-  table(turn: Vec3, softMm: number): PoseTable {
-    const { body, limb, limbGrows } = this.sizes.root, h = this.halfMm, to = this.bodyMm ? Math.max(softMm, Math.min(this.mostMm, this.bodyMm + limb * h + limbGrows * Math.max(0, softMm - (body + limb) * h))) : softMm;
-    return poseTable(this.middleWay, turn, to, to - softMm);
+  table(turn: Vec3, softMm: number): PoseTable { const to = this.outerMm(softMm); return poseTable(this.middleWay, turn, to, to - softMm); }
+  /** From how far into the joint on all goes along whole, mm. */
+  protected outerMm(softMm: number): number {
+    const { body, limb, limbGrows } = this.sizes.root, h = this.halfMm;
+    return this.bodyMm ? Math.max(softMm, Math.min(this.mostMm, this.bodyMm + limb * h + limbGrows * Math.max(0, softMm - (body + limb) * h))) : softMm;
   }
   /** How far the joint reaches for a softness of 0 to 1. A wide turn takes more by itself, so that the inside is not folded. */
   reach(turn: Vec3, soft: number | null): number {
@@ -210,7 +212,6 @@ export class Pose extends PoseJoint {
    */
   readonly follow: Float32Array;
   private readonly painted: Int8Array;
-  private before: Set<string> | null = null;
   /** The point of the model at the end. */
   private readonly nearest: number;
 
@@ -251,8 +252,10 @@ export class Pose extends PoseJoint {
     for (let t = 0; t < within.length; t++) if (within[t]) { const s = [far(x[3 * t]!), far(x[3 * t + 1]!), far(x[3 * t + 2]!)], high = Math.max(...s); for (let i = Math.max(0, Math.ceil((Math.min(...s) * slices) / reach - 0.5)); i < slices && ((i + 0.5) * reach) / slices < high; i++) at[i]!.push(t); }
     let most = reach, first = 0;
     for (let i = 0; i < slices; i++) {
-      const s = ((i + 0.5) * reach) / slices, plane = add(this.centre, this.along, s), were = middles[i - 1] ?? [0, 0, 0] as Vec3, near_ = (t: number): number => { const q = own(x[3 * t]!); return long(flat(sub(q, were))); };
-      const t = at[i]!.reduce((m, u) => (m < 0 || near_(u) < near_(m) ? u : m), -1), r = t < 0 ? null : ringAt(mesh, near, t, plane, this.along, 2 * sizes.widens * 2 * Math.PI * Math.max(first, ring.halfMm));
+      const s = ((i + 0.5) * reach) / slices, plane = add(this.centre, this.along, s), were = middles[i - 1] ?? [0, 0, 0] as Vec3;
+      let t = -1, nearest = Infinity;
+      for (const u of at[i]!) { const d = long(flat(sub(own(x[3 * u]!), were))); if (d < nearest) { nearest = d; t = u; } }
+      const r = t < 0 ? null : ringAt(mesh, near, t, plane, this.along, 2 * sizes.widens * 2 * Math.PI * Math.max(first, ring.halfMm));
       if (r) first ||= Math.max(r.wideMm, ring.wideMm);
       if (t >= 0 && (!r || r.wideMm > sizes.widens * first)) { most = Math.max(0.35 * ring.halfMm, (i * reach) / slices); break; }
       middles.push(r && sub(r.centre, this.centre));
@@ -265,9 +268,10 @@ export class Pose extends PoseJoint {
     middles.forEach((m, i) => { const s = ((i + 0.5) * reach) / slices; if (m && s < most) { drift = add(drift, flat(m), s); sum += s * s; } });
     this.middleWay = sum ? add(this.along, drift, 1 / sum) : this.along;
     this.wide = new Array<number>(48).fill(0);
+    const round = this.wide.map((_, i) => [Math.cos((i * Math.PI) / 24), Math.sin((i * Math.PI) / 24)] as const);
     for (const v of joint) if (this.follow[3 * v]! <= most) {
       const q = add(own(v), this.middleWay, -this.follow[3 * v]!), a = dot(q, this.sideX), b = dot(q, this.sideY);
-      for (let i = 0; i < 48; i++) this.wide[i] = Math.max(this.wide[i]!, a * Math.cos((i * Math.PI) / 24) + b * Math.sin((i * Math.PI) / 24));
+      for (let i = 0; i < 48; i++) this.wide[i] = Math.max(this.wide[i]!, a * round[i]![0] + b * round[i]![1]);
     }
     if (kind === 'body') this.asBall(ring, moves, true);
     else if (kind === 'limb' && most < sizes.root.long * ring.halfMm) {
@@ -394,13 +398,12 @@ export class Pose extends PoseJoint {
       }
     }
     for (let v = 0; v < n; v++) { this.follow[3 * v + 1] = count[v]!; this.follow[3 * v + 2] = says[v]!; }
-    this.before = null;
     return some;
   }
   /** How much of the movement each point makes, 0 to 1. */
   shares(softMm: number): Float32Array {
     const out = new Float32Array(this.follow.length / 3);
-    const all = this.bodyMm ? this.mostMm : softMm, lead = all - softMm;
+    const all = this.outerMm(softMm), lead = all - softMm;
     for (let v = 0; v < out.length; v++) out[v] = Math.max(0, this.intoJoint(v, all) - lead) / softMm;
     return out;
   }
@@ -436,12 +439,7 @@ export class Pose extends PoseJoint {
 
   /** Whether the skin goes through itself anywhere it did not before. Only what moved is looked at: among what stays or goes stiff nothing changes. */
   through(positions: Float32Array): boolean {
-    const { indices: x, positions: rest } = this.mesh;
-    this.before ??= new Set(this.pairs(rest, true));
-    return this.pairs(positions, false, this.before).length > 0 && x.length > 0;
-  }
-  private pairs(positions: Float32Array, all: boolean, known?: Set<string>): string[] {
-    const { indices: x } = this.mesh, f = this.follow, most = this.mostMm, n = x.length / 3, kind = new Uint8Array(n), out: string[] = [];
+    const { indices: x, positions: rest } = this.mesh, f = this.follow, most = this.mostMm, n = x.length / 3, kind = new Uint8Array(n);
     // 0: stays, 2: goes stiff, 1: within the joint or at the edge of the painting.
     const of = (v: number): number => { const c = f[3 * v + 1]!; if (c > 0 && c < 0.999) return 1; if (c) return f[3 * v + 2]! < 0.001 ? 0 : f[3 * v + 2]! > 0.999 ? 2 : 1; const s = f[3 * v]!; return s <= 0 ? 0 : s >= most ? 2 : 1; };
     for (let t = 0; t < n; t++) { const a = of(x[3 * t]!), b = of(x[3 * t + 1]!), c = of(x[3 * t + 2]!); kind[t] = a === b && b === c ? a : 1; }
@@ -478,15 +476,11 @@ export class Pose extends PoseJoint {
       tree.query(box[6 * t]!, box[6 * t + 1]!, box[6 * t + 2]!, box[6 * t + 3]!, box[6 * t + 4]!, box[6 * t + 5]!, (i) => {
         const u = meet[i]!;
         if (found || u === t || (kind[u] === kind[t] && (kind[t] !== 1 || u < t)) || (kind[t] !== 1 && kind[u] === 1)) return;
-        if (!(crossingDepth(positions, x, t, u) > 1e-4)) return;
-        const name = t < u ? `${t} ${u}` : `${u} ${t}`;
-        if (known?.has(name)) return;
-        out.push(name);
-        if (!all) found = true;
+        found = crossingDepth(positions, x, t, u) > 1e-4 && !(crossingDepth(rest, x, t, u) > 1e-4);
       });
-      if (found) return out;
+      if (found) return true;
     }
-    return out;
+    return false;
   }
   /** Whether it can go a little way (`tryDeg`) in the i-th direction without folding and without touching anything: about its own length and to two sides, each both ways. */
   private hasRoom(i: number): boolean {
