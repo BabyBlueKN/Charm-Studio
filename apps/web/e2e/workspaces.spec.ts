@@ -97,9 +97,8 @@ test('each workspace has its own designs, and each design its own undo steps', a
   await expect.poll(() => names(page)).toEqual(['Star stamp', 'Star cutter']);
   await page.getByTestId('doc-name').nth(1).click({ button: 'right' });
   await page.getByTestId('doc-menu-editor').click();
-  await page.getByTestId('doc-name').filter({ hasText: 'New design' }).click();
-  await page.getByTestId('doc-close').last().click();
-  expect(await docs(page)).toEqual(['Star']);
+  // The empty one that was there is nothing to go to.
+  await expect.poll(() => docs(page)).toEqual(['Star']);
   await page.getByTestId('doc-new').click();
   await page.evaluate(`(${cs})().commands.addPrimitive((${cs})().docStore, 'box', {})`);
   expect(await docs(page)).toHaveLength(2);

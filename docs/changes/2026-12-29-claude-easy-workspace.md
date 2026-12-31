@@ -11,6 +11,12 @@
 - Words: "Export" is "Download", "AI" is "Ask AI", "Objects" are "Parts" in Edit. The line at the bottom of Edit says what is selected and when it was saved; the grid and where new shapes land are behind "Building aids".
 - A step with nothing open says what it is for. "Draw around it" says that the dots go all the way round the part.
 - On a narrow window the parts stand with the tools; on a phone, in the layout for computers, the model is above and the step below it, and no words lie over each other.
+- The plan of "Split it for me" asks "How many parts?" over the slider for fewer or more, and says after each change which parts are new and which were joined to another or divided.
+- The name of the chosen part is read whole in the list of parts, also in Edit.
+- An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine.
+- While the place for a word on the model is chosen, the arrows of Move are away.
+- A gray step says why when it is pressed, and offers to open a 3D file.
+- Messages lie over the model and no longer over the buttons of a step; the quick preview's note and the hints in Edit keep clear of "Ask AI".
 
 ## Test results
 

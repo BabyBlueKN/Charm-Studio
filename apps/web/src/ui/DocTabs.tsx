@@ -32,8 +32,8 @@ export function DocTabs() {
   useShared((s) => s.links);
   const pair = opened ? tabOfModel() : null, modelOn = opened && inView && space === 'splitter', paired = space === 'editor' && pair !== null && pair === active;
   const model = opened && (joined || inEditor(space)) && !paired;
-  // Under a model lies an empty design, which is nothing to go to.
-  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)) && !(joined && t.empty && t.key !== active && !hasDrawing(t.key)));
+  // Under a model lies an empty design, which is nothing to go to; nor is one that was left empty in 3D Imagine.
+  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)) && !((joined || inEditor(space)) && t.empty && t.key !== active && !hasDrawing(t.key)));
   const host = useRef<HTMLUListElement>(null);
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 

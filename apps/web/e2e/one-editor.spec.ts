@@ -160,6 +160,11 @@ test('tiles that have nothing to do with exact shapes say so, and Split cuts the
   await id(page, 'start-box').click();
   await expect(id(page, 'tile-join')).toBeDisabled();
   await expect(id(page, 'tile-join')).toHaveAttribute('title', /3D model from a file/);
+  // Pressed all the same, it says so and offers the file it needs.
+  await id(page, 'tile-join').click({ force: true });
+  const said = page.locator('.toast').filter({ hasText: 'Join is for a 3D model from a file.' }), chooser = page.waitForEvent('filechooser');
+  await said.getByRole('button', { name: 'Open a 3D file' }).click();
+  await chooser;
   await tile(page, 'split');
   await expect(id(page, 'tool-cut')).toBeVisible();
   await tile(page, 'edit');

@@ -137,7 +137,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const failed = useApp(s => s.kernelStatus === 'error');
   const preview = useStampPreview(project, failed ? null : resultsProject);
   const boring = useHoles((s) => !!s.draft || !!s.placing);
-  const writing = useModelText((s) => !!s.draft), textOthers = useModelText((s) => s.others);
+  const writing = useModelText((s) => !!s.draft || s.placing), textOthers = useModelText((s) => s.others);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
   const [pointedPiece, setHover] = useState<PointedPiece | null>(null);

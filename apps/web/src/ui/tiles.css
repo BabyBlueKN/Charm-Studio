@@ -13,12 +13,12 @@
 .tiles [role='tablist'] { display: grid; gap: 4px; }
 .tile { position: relative; display: grid; align-content: center; justify-items: center; gap: 5px; min-height: 62px; padding: 6px 2px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; cursor: pointer; }
 .tile > svg { width: 22px; height: 22px; color: var(--text-2); }
-.tile:hover:not(:disabled, [aria-selected='true'], .on) { background: var(--hover); }
+.tile:hover:not(:disabled, [aria-disabled='true'], [aria-selected='true'], .on) { background: var(--hover); }
 :is(.tile[aria-selected='true'], .tile.on) { background: var(--accent); color: var(--on-accent); }
 :is(.tile[aria-selected='true'], .tile.on) > svg { color: inherit; }
 .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tile:disabled { color: var(--text-3); cursor: default; }
-.tile:disabled > svg { opacity: 0.45; }
+.tile:is(:disabled, [aria-disabled='true']) { color: var(--text-3); cursor: default; }
+.tile:is(:disabled, [aria-disabled='true']) > svg { opacity: 0.45; }
 /* Print is what comes after. */
 :is(.tile[data-testid='tile-print'], .tile[data-testid='flow-print']) { margin-top: 9px; }
 :is(.tile[data-testid='tile-print'], .tile[data-testid='flow-print'])::before { content: ''; position: absolute; inset: -8px 4px auto; border-top: 1px solid var(--border); }
@@ -73,6 +73,16 @@
 .parts-side .model-parts .icon-btn { width: 26px; height: 26px; }
 .parts-side .model-parts .model-part small { flex-basis: 100%; margin: 7px 0 0; }
 .parts-side .model-parts .model-part small + small { padding: 6px 0 3px; }
+/* On a computer the size is level with its buttons, what is said about the chosen part is under both, and its name is read whole. */
+@media (min-width: 768px) and (min-height: 500px) {
+  .parts-side .model-parts li { grid-template-rows: minmax(28px, auto) 26px auto auto; align-items: center; }
+  .parts-side .model-parts li > .model-part { grid-row: 1 / 5; align-self: stretch; display: grid; grid-template-rows: subgrid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 0 6px; min-height: 0; padding: 0 4px; }
+  .parts-side .model-parts .model-part i { grid-area: 1 / 1; }
+  .parts-side .model-parts li .model-part.model-part span:not(.part-dots) { max-width: none; }
+  .parts-side .model-parts li.on .model-part span:not(.part-dots) { padding: 4px 0; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+  .parts-side .model-parts .model-part small { grid-column: 1 / -1; margin: 0; }
+  .parts-side .model-parts .model-part small + small { padding: 0 0 4px; }
+}
 .model-side.parts-side[hidden], .model-side.parts-side:empty { display: none; }
 .model-side.parts-side > .model-parts { flex: 0 1 auto; max-height: none; margin: 0; padding: 4px var(--sp-2); border: 0; }
 .tile-head { min-width: 0; }
@@ -96,7 +106,7 @@
 .parts-head { padding: 9px var(--sp-3) 2px; }
 .parts-head h2 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
 .parts-head .count { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
-.parts-head .hint { margin-top: 4px; }
+.model-side .parts-head .hint { margin-top: 4px; padding: 0; }
 
 /* The foot of every step: what comes next. */
 .next-step { flex: none; margin-top: auto; padding: var(--sp-2); border-top: 1px solid var(--border); background: var(--panel); }
@@ -132,6 +142,7 @@
 .building-aids .sb-item { height: auto; border: 0; }
 
 .with-tiles .print-side > .tile-head { flex: none; padding: 6px var(--sp-2) 2px; }
+.with-tiles .print-side > .tile-head h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.2; }
 /* Print: the settings are where the tools of every other step are, and the plates where the model was. */
 @media (min-width: 768px) {
   .with-tiles .print-tab { grid-template-columns: max(320px, var(--step-w)) minmax(0, 1fr); }
@@ -215,17 +226,26 @@
 .chosen-parts { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
 .chosen-parts > span { flex: 1; color: var(--text-2); }
 .with-tiles .tree:not(.simple) .tree-row:not(.piece-row) { height: 32px; }
+/* The name of the chosen one is read whole. */
+.with-tiles .tree:not(.simple) .tree-row.selected:not(.piece-row) { height: auto; min-height: 32px; }
+.with-tiles .tree:not(.simple) .tree-row.selected :is(.tree-name, .tree-label) { line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
 /* ...and to that beside the button of the assistant. */
-.with-tiles .quick-note { flex-wrap: wrap; max-width: 100%; margin: 0; border-radius: var(--radius); }
+.with-tiles .quick-note { flex-wrap: nowrap; max-width: 100%; margin: 0; line-height: 1.3; white-space: normal; border-radius: var(--radius); }
+/* What to click next, over the plate of Edit: from the left edge to "Ask AI", never under it. */
+@media (min-width: 768px) { .with-tiles .viewport:has(.view-cube-corner) .viewport-hint { left: var(--sp-3); max-width: calc(100% - 266px - var(--hint-over, 0px)); transform: none; } }
+.with-tiles .model-note { grid-template-columns: minmax(0, 1fr); }
 /* What is being worked on, with its Cancel, keeps to the room beside "Ask AI" and the cube. */
 .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 254px; left: var(--sp-3); }
 .with-tiles .model-split:not(.tool-open) > .model-view[data-cube$='-left'] > .model-note { right: 124px; left: 124px; }
 @media (max-width: 1000px) { .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 124px; left: var(--sp-2); justify-items: start; } }
 /* The word about the quick preview keeps to the room beside the view cube, which the tiles made narrower. */
 @media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, 100%); } }
+
+/* A message lies over the model, between the panel and the six views, and never over a button of the step. */
+@media (min-width: 1101px) { body:has(.with-tiles .six-views) .with-tiles > .toasts { right: calc(var(--rw) + 226px); left: calc(var(--tiles-w) + var(--step-w) + var(--sp-3)); transform: none; } }
 
 /* The row of open designs is the same in every tile. */
 .with-tiles .doc-tab { height: 33px; }

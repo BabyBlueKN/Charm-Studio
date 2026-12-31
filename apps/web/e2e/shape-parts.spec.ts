@@ -62,10 +62,13 @@ test('more or fewer parts at once by keyboard, one part split further, and what 
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(least);
   expect(await names(page)).toContain('My top');
   await expect(id(page, 'plan-fewer')).toBeDisabled();
+  // It says by name which parts that changed.
+  await expect(id(page, 'plan-changed')).toContainText(/Joined to another part: .*Face/);
   await shot(page, 'fewest');
   await page.keyboard.press('End');
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
   expect(await names(page)).toContain('My top');
+  await expect(id(page, 'plan-changed')).toContainText(/^New: .*Left eye.* Divided: /);
   await shot(page, 'most');
   // Each key was a step to take back, and to do again.
   const most = Number(await slider.getAttribute('max'));
