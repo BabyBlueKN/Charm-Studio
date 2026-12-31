@@ -460,7 +460,7 @@ export const splitterDefaults = {
    * A part of a plan stays on when its finished cut leaves more skin that shows on neither part than `bareMm2`, or puts more on the wrong one than
    * `wrongMm2` (all patches of `cutCheck`): on a figure of the usual height, as the square of the height on others.
    */
-  plannedCut: { bareMm2: 12, wrongMm2: 40 },
+  plannedCut: { bareMm2: 12, wrongMm2: 40, /** Of what hangs on such a part and would catch, no more may be left out than shows so much, mm2 (`pull.dropsSeenMm2` is for a part cut off by hand): with 20 the slice of an ear was gone. */ dropsSeenMm2: 4 },
   /** From cleanup 28, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
   /**
