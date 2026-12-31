@@ -72,7 +72,7 @@ export interface ColourLineSizes extends EvenSeamSizes {
   /**
    * No line, looked at once it is laid, lies further than `offMm` from where it was, nor where it was from it; where the sides of the
    * triangles are longer than twice that, than `ofSide` of them: an edge painted on triangles of 1 mm is all teeth of that size, and a line through their middle is
-   * half a triangle from their tips. The requested maximum still applies on coarse triangles. Missing in a step from before 2026-12-29: not looked at.
+   * half a triangle from their tips. Missing in a step from before 2026-12-29: not looked at.
    */
   hold?: { offMm: number; ofSide: number };
 }
@@ -533,7 +533,7 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
       // Teeth are as large as the triangles: on a coarse surface the line may go further, and is stiffer.
       // One that was moved into its groove runs along whole triangles again, not along the picture.
       const side = usualSide(points), fine = !!along && side <= along.stepMm && !(moved && 4 * points.filter((q) => moved.has(nameOf(q))).length > points.length), mostMm = fine ? along.mostMm : Math.min(2 * sizes.mostMm, Math.max(sizes.mostMm, 0.75 * side)), evenMm = fine ? along.evenMm : Math.max(sizes.evenMm, 1.5 * Math.min(side, 2 * sizes.mostMm));
-      const hold = sizes.hold && Math.min(fine ? along.mostMm : sizes.mostMm, side <= 2 * sizes.hold.offMm ? sizes.hold.offMm : sizes.hold.ofSide * side);
+      const hold = sizes.hold && (side <= 2 * sizes.hold.offMm ? sizes.hold.offMm : sizes.hold.ofSide * side);
       if (evenOne(line.corners, line.closed, Math.min(mostMm, hold ?? Infinity), evenMm, hold, sizes.shadows && doubt && 2 * points.filter((q) => doubt.has(nameOf(q))).length > points.length ? sizes.shadows.lostShare : sizes.lostShare)) at.push(corner(line.corners[line.corners.length >> 1]!));
       if (mesh !== before) break;
     }
