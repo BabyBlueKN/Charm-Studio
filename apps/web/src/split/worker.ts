@@ -56,6 +56,7 @@ import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, foldShadows, seenFromOutside, takenSkin, type ShadowSizes, type TakenShadow, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes, smallSpots, type SpotSizes } from '@charm-studio/mesh';
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
+import { groovePaint, type GrooveAsk, type GroovePaint } from './groovePaint';
 import { areaAt, coloursWorn, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
 import type { TouchSizes } from './recipe';
 import { fitOf, redOn, type MarksFit, type OnBare, type PartMarks } from '../export/partMarks';
@@ -534,9 +535,13 @@ async function cutterOf(key: string): Promise<Cutter> {
 
 /** The few colours of the model that is open, worked out once for each number of them. */
 let palettes: { of: Mesh; by: Map<number, Palette> } | null = null;
-async function paletteNow(most: number): Promise<Palette | null> {
-  const rgb = await (triangleColours ??= coloursByTriangle());
-  if (!rgb || !placed) return null;
+/** Plain gray, as a file without colours is shown. */
+const BARE = 204;
+/** `bare`: a file without colours has one, plain gray, for what is painted over it. */
+async function paletteNow(most: number, bare = false): Promise<Palette | null> {
+  if (!placed) return null;
+  const rgb = (await (triangleColours ??= coloursByTriangle())) ?? (bare && file && !file.coloured ? new Uint8Array(placed.indices.length).fill(BARE) : null);
+  if (!rgb) return null;
   if (palettes?.of !== placed) palettes = { of: placed as Mesh, by: new Map() };
   let p = palettes.by.get(most);
   if (!p) palettes.by.set(most, (p = paletteOf(placed, rgb, most, undefined, splitterDefaults.filaments.paint.whites, splitterDefaults.filaments.paint.details)));
@@ -551,7 +556,7 @@ const coated = (key: string, hand: HandNow): Coated | null => coatsOfPart(part(k
 export type CheckColors = { clean: ColourAsk | null; print: InFilaments | null } | null;
 /** The filament chosen for each triangle of a part. `to`: the filament of each of the `colours` that `inks` gives. `from`: the part as it is, or finished. What was put on by hand lies over them, by the triangles of `from`. */
 async function inksIn(most: number, to: readonly number[], colours: readonly string[], hand: HandNow): Promise<(key: string, from: Mesh, was: Was) => Filaments> {
-  const palette = await paletteNow(most), put = handInks(hand);
+  const palette = await paletteNow(most, true), put = handInks(hand);
   if (!palette) throw new Error('This file has no colors.');
   const hexes = palette.colours.map((c) => hexOf(c.rgb)), place = (h: string): number => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }, filamentOf = hexes.map(place), handTo = put.map(({ id }) => place(id));
   if (filamentOf.includes(undefined as never) || handTo.includes(undefined as never) || !colours.every((h) => hexes.includes(h) || put.some((i) => i.id === h))) throw new Error('The colors have changed. Try again.');
@@ -575,7 +580,7 @@ async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uin
   if (!mark || at < 0) return null;
   // The face of a cut has the filament that the part has most of.
   if (mesh.source[at] === -1 && ask.tool !== 'brush') return null;
-  if (ask.tool === 'area') { const p = await paletteNow(ask.most); return p && areaAt((await partPaint.over(ask.clean))(key, mesh), p, coated(key, hand)?.of ?? null, at); }
+  if (ask.tool === 'area') { const p = await paletteNow(ask.most, true); return p && areaAt((await partPaint.over(ask.clean))(key, mesh), p, coated(key, hand)?.of ?? null, at); }
   const { mostMm2 } = splitterDefaults.heal, bare = (on: Uint8Array): Uint8Array => on.map((v, t) => (v && mesh.source[t] !== -1 ? 1 : 0));
   if (ask.tool === 'stripe') {
     const m = fitted(mesh, { ...mark, fill: ask.leastMm }, (l, fine, raised) => platesFor(mesh, l, ask.sizes, fine, raised), ask.sizes.fill, splitterDefaults.thinShapes), plates = platesFor(mesh, m.fill!, ask.sizes, m.fine, !!m.raised), its = sizesFor(ask.sizes.fill, m), on = plateAt(mesh, plates, at, its).on;
@@ -2107,7 +2112,7 @@ const api = {
     const was = (key: string): Was => { const mesh = shapeOf(key, pegs), r = roomyOf(key, undefined, mesh); return r ? { mesh: r.mesh, base: mesh } : { mesh }; }, lies = (key: string): Mesh => was(key).mesh, made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [];
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
-    const print = colors?.print, palette = colors && (await paletteNow(print?.most ?? splitterDefaults.filaments.most)), shown = await partPaint.over(palette && colors?.clean), inks = palette && print && (await inksIn(print.most, print.to, print.colours, print.hand));
+    const print = colors?.print, palette = colors && (await paletteNow(print?.most ?? splitterDefaults.filaments.most, !!print)), shown = await partPaint.over(palette && colors?.clean), inks = palette && print && (await inksIn(print.most, print.to, print.colours, print.hand));
     if (checking !== mine) return null;
     // Tiny patches stay: the cleanup of a saved project (`filamentsOn`) would erase the evidence.
     const inkOf = (key: string): Uint8Array | null => { if (!palette) return null; const w = was(key), saved = shown(key, w.mesh); return inkOn(saved, inks ? inks(key, shapeOf(key, pegs), w) : { palette, filamentOf: palette.colours.map((_, i) => i + 1) }); };
@@ -2203,7 +2208,7 @@ const api = {
   async inks(keys: string[], most: number, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<Ink[] | null> {
     const shown = await partPaint.over(clean), put = Object.keys(hand).length ? handInks(hand) : [];
     if (put.length) {
-      const palette = await paletteNow(most);
+      const palette = await paletteNow(most, true);
       if (!palette) return null;
       const of = keys.map((k) => { const c = coated(k, hand); return sharesOf(shown(k, part(k)), palette, c && { of: c.of, to: placesOf(c.coats, put) }, put.length); }), all = of.reduce((n, o) => n + o.all, 0) || 1, wears = keys.map((k, j) => coloursWorn(shown(k, part(k)), palette, of[j]!.shares, coated(k, hand)?.of ?? null, splitterDefaults.heal.goneShare));
       return [...palette.colours.map((c) => hexOf(c.rgb)), ...put.map((i) => i.id)].map((hex, i) => ({ hex, share: of.reduce((n, o) => n + o.mm2[i]!, 0) / all, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]!.shares[i]!])) }))
@@ -2219,7 +2224,7 @@ const api = {
 
   /** Which of the colours of `inks` meet on the figure, and which parts sit against each other: see `nearColours.ts`. With the colours as they are printed: clean, and what was put on by hand over them. Null when the file has no colours. */
   async meeting(keys: string[], most: number, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<{ colours: [string, string][]; parts: [string, string][] } | null> {
-    const palette = await paletteNow(most);
+    const palette = await paletteNow(most, Object.keys(hand).length > 0);
     if (!palette) return null;
     const shown = await partPaint.over(clean), put = handInks(hand), own = palette.colours.length, hexes = [...palette.colours.map((c) => hexOf(c.rgb)), ...put.map((i) => i.id)];
     const met = coloursThatMeet(keys.map((k) => {
@@ -3503,6 +3508,8 @@ const api = {
     const on = await skinFound(key, ask, hand);
     return on?.some(Boolean) ? putOn(part(key), coated(key, hand), on, spool) ?? 'same' : 'missed';
   },
+  /** Every area between grooves in a filament of its own (`groovePaint.ts`). Null when the part has no such areas. */
+  grooveColours: (key: string, ask: GrooveAsk): GroovePaint | null => groovePaint(part(key), ask),
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
   async save(list: ToSave[], title: string, finished: boolean, /** What to cut of filament, joint by joint. */ toCut: string | null = null): Promise<{ name: string; bytes: Uint8Array }> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');

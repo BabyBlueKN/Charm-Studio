@@ -518,6 +518,17 @@ export const splitterDefaults = {
     shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
   },
   /**
+   * Give each area its own color (packages/mesh/src/grooveAreas.ts, apps/web/src/split/grooveDesk.ts): the areas of a plain figure between its grooves, by the
+   * same way as `shapeParts.shape`, but with areas as small as an eye, and flat ones too (`closes`): a belly plate is no thing that stands out by itself.
+   * `usual`: so sure an area has to be to be there from the start, and no more than `usualMost`; the others come with "Areas". Chosen on made-up figures. `evenMm`: how far a border may move to become smooth, with the ends of its slider. `filaments`: so many different ones at most, each at least
+   * `differs` (CIEDE2000) from the others; from those at home when at least `leastOwn` of them are. `body`: about the color of the largest area.
+   */
+  grooveColours: {
+    sizes: { groove: [0.15, 0.6] as readonly [number, number], evenFold: 0.6,
+      shape: { patches: 20000, foldCost: 8, rays: 8, raysDeg: 45, bend: [30, 90] as readonly [number, number], thickTimes: 3, standsOut: 1, closes: [-1, 0] as readonly [number, number], fullMm2: 30, leastMm2: 3, least: 0.15, most: 60, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 1.5, seamFold: 0.95 } },
+    usual: 0.4, usualMost: 40, evenMm: 1, evenRangeMm: [0, 4] as readonly [number, number], evenStepMm: 0.5, filaments: 24, differs: 9, leastOwn: 8, body: '#d9d2c5',
+  },
+  /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.
    */

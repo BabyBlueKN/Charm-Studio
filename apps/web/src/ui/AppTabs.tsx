@@ -57,7 +57,7 @@ async function printsAsModel(): Promise<boolean> {
   if (designOfModel()?.project === p.id && !colored()) return false;
   return seen.length === 1 || onlySplitParts(p);
 }
-const colored = (): boolean => !!useModel.getState().info?.coloured;
+const colored = (): boolean => { const { info, paint } = useModel.getState(); return !!info?.coloured || !!paint.hand; };
 /** The model is still on its way to Edit. */
 const comesToEdit = (): boolean => onTheWay() && !isModel() && useModel.getState().phase !== 'none';
 /**

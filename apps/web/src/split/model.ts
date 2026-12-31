@@ -2725,8 +2725,8 @@ const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now
 /** The filaments of the parts as they are chosen now, when something was chosen: `inkChoice.ts`, which knows them, puts it here. */
 let chosenInks: ((s: ModelState) => Promise<InFilaments | null>) | null = null;
 export const inksFrom = (of: typeof chosenInks): void => { chosenInks = of; };
-/** The file has colors that can be read. */
-const hasColors = ({ info }: ModelState): boolean => !!info?.coloured && !info.pictureMissing;
+/** The file has colors that can be read, or a file without any was painted here. */
+const hasColors = ({ info, paint }: ModelState): boolean => (info?.coloured ? !info.pictureMissing : !!paint.hand);
 /**
  * What a piece of another color is told by: what the parts are printed in, as far as somebody chose that, else the colors of the file. Null
  * when each part is printed in one filament.

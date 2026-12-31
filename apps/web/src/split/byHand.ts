@@ -61,7 +61,7 @@ let turn = 0, life = 0, under: { part: string; from: Vec3; way: Vec3 } | null = 
 let just: { from: Vec3; way: Vec3 } | null = null;
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l) as Vec3; };
 const rests = (from: Vec3, way: Vec3): boolean => { if (!just) return false; const a = unit(just.way), b = unit(way); return Math.hypot(...from.map((v, k) => v - just!.from[k]!)) < 1e-3 && Math.hypot(...a.map((v, k) => v - b[k]!)) < splitterDefaults.filaments.paint.restTurn; };
-export const canPaint = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.info?.coloured && !!s.health?.ready;
+export const canPaint = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.info && !!s.health?.ready;
 export function openPaint(): void {
   const s = useModel.getState();
   if (useInks.getState().panel || s.busy || !canPaint(s)) return;
