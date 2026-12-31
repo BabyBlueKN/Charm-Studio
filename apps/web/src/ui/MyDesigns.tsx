@@ -135,7 +135,7 @@ function MyDesigns() {
         </div>
         <div className="designs-body">
           <div className="designs-top">
-            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : `Your designs are kept here by themselves, in this browser on ${thisDevice()}. Use Save to also keep one as a file.`}</p>
+            <p>{chosen ? 'Choose the designs you want to put together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : `Your designs are kept here by themselves, in this browser on ${thisDevice()}. Use Save to also keep one as a file.`}</p>
             {(cards?.length ?? 0) >= SEARCH_FROM && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a design" aria-label="Find a design by its name" data-testid="designs-find" />}
             {!chosen && (cards?.length ?? 0) > 1 && <button type="button" className="btn" onClick={() => { setNaming(null); setChosen([]); }} data-testid="designs-choose"><LayoutGrid aria-hidden /> Put several together</button>}
             {!chosen && <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>}
@@ -153,13 +153,13 @@ function MyDesigns() {
                   <span>{c.id === open ? 'Open now' : tabOfDesign(c.id) !== null ? 'Open in another tab' : whenKept(c.savedAt)}</span>
                   {shared && c.waiting && <span className="design-waiting">{onlyHere()}</span>}
                 </button>
-                {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : naming === c.id ? <NameField name={c.name} busy={busy} save={(to) => void rename(c, to)} cancel={() => { setNaming(null); toRename(c.id); }} /> : <div className="design-tools">
+                {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <>{naming === c.id && <NameField name={c.name} busy={busy} save={(to) => void rename(c, to)} cancel={() => { setNaming(null); toRename(c.id); }} />}<div className="design-tools">
                   <button type="button" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { const d = await readDesign(c.id); if (d?.older) tellOlder(c.id, d.older); await designs.copy(c.id, copyName(c.name, cards?.map((x) => x.name) ?? [])); void copyDesigns(false); })}>Copy</button>
                   <button type="button" title="Give it another name" aria-label={`Rename ${c.name}`} disabled={busy} data-rename={c.id} data-testid="design-rename" onClick={() => setNaming(c.id)}>Rename</button>
                   {tabOfDesign(c.id) === null
                     ? <button type="button" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}>Delete</button>
                     : <button type="button" title="To delete it, close its tab first" aria-label={`Delete ${c.name}: close its tab first`} aria-disabled disabled={busy} data-testid="design-open-no-delete" onClick={() => toast(`“${c.name}” is open. Close its tab first, then you can delete it.`, 'info', 6000)}>Delete</button>}
-                </div>}
+                </div></>}
               </li>
             ))}
           </ul>

@@ -137,10 +137,11 @@
 @container inventory (min-width: 860px) {
   .stock-hand .filament-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); }
   .stock-hand .filament-detail { margin-top: 0; }
-  /* The page fits the window, both columns end at the same line, and only the list scrolls. */
+  /* The page fits the window and never scrolls, and both columns end at the same line. The colors get the wider one: most filaments then show all of them. */
   .stock-hand { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
   .stock-hand > .filament-picker { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .stock-hand .filament-two { flex: 1; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .stock-hand .filament-two { flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.6fr); min-height: 0; }
+  .stock-hand .filament-row { grid-template-columns: minmax(0, 1fr) auto 92px; }
   .stock-hand .filament-two > :first-child { display: flex; flex-direction: column; min-height: 0; }
   .stock-hand .filament-list { flex: 1; min-height: 0; max-height: none; }
   .stock-hand .filament-detail { min-height: 0; overflow-y: auto; }

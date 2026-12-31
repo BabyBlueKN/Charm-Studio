@@ -308,7 +308,7 @@ test('while there is nothing, the ways to add are all in sight; Undo is for the 
   }
 });
 
-test('the catalog fits the window: both columns end at one line, and only the list scrolls', async ({ page }) => {
+test('the catalog fits the window: the page itself never scrolls, and no color lies below the edge', async ({ page }) => {
   await start(page);
   await toAdd(page, 'add-hand');
   await expect(id(page, 'filament-row').first()).toBeVisible({ timeout: 30_000 });
@@ -317,6 +317,7 @@ test('the catalog fits the window: both columns end at one line, and only the li
     expect(await page.evaluate(() => { const b = document.querySelector('.inventory-body')!; return b.scrollHeight - b.clientHeight; }), `the page scrolls at ${width}`).toBeLessThanOrEqual(1);
     await expect(page.locator('.filament-credit')).toBeInViewport({ ratio: 1 });
     expect((await id(page, 'filament-list').boundingBox())!.height).toBeGreaterThan(250);
+    if (height === 900) expect(await page.locator('.filament-detail').evaluate((e) => e.scrollHeight - e.clientHeight), 'colors below the edge').toBeLessThanOrEqual(1);
   }
 });
 

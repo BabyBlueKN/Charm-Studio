@@ -163,11 +163,14 @@
 /* Under "Ask AI", and with nothing to turn yet the cube and the view buttons wait: nothing lies over the card. */
 .with-tiles .center .welcome-card.editor-start { max-height: calc(100% - 68px); margin-top: 24px; }
 .with-tiles:has(.center .editor-start) .view-cube-corner { display: none; }
+/* In a low window the card needs the room of the printer's chip too. */
+@media (max-height: 760px) { .with-tiles:has(.center .editor-start) .plate-bar { display: none; } }
 .editor-start > section { width: 100%; }
 .editor-start > section h2 { margin-bottom: 6px; }
 /* Six in one row, as the shapes above them; a long name takes two lines at most. */
 .editor-start .split-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
-.editor-start .split-cards > li { flex: 0 1 112px; min-width: 92px; }
+.editor-start .split-cards > li { flex: 1 1 76px; max-width: 112px; }
+.editor-start .split-cards .welcome-shape { height: 100%; align-content: start; }
 .editor-start .split-cards .design-picture { height: 92px; padding: var(--sp-1); }
 .editor-start .split-cards .welcome-shape > span:not(.design-picture) { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 

@@ -306,7 +306,9 @@
 .design-tools > button { min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .design-tools > button:hover { background: var(--hover); }
 .design-tools > button:is(:disabled, [aria-disabled='true']) { color: var(--text-3); cursor: default; }
-.design-name { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: var(--sp-2); border-top: 1px solid var(--border); }
+/* Over what can be done with it, so that no other card grows. */
+.design-name { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: var(--sp-2); border-top: 1px solid var(--border); background: var(--panel); }
+.design-name + .design-tools { visibility: hidden; }
 .design-name > .text-input { width: 100%; height: 32px; }
 .design-name > .btn { min-height: 32px; }
 .welcome-mine { display: flex; gap: var(--sp-3); }

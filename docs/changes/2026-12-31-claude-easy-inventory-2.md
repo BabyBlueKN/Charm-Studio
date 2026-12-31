@@ -6,7 +6,7 @@
 - My designs: Copy, Rename and Delete are words under each design and no longer small signs on its picture. A design gets another name right there, also when it is open in a tab. "Print several together" and "Open together" are now "Put several together" and "Put together".
 - Inventory: with no filaments yet, the five ways to add them are five cards instead of a menu behind one button.
 - Inventory: Undo is always for the last thing, now also for rolls, grams and every other field of a filament. The list stays where it is when that line appears.
-- Inventory, By hand: the catalog fits the window. Both columns end at the same line, and only the list scrolls.
+- Inventory, By hand: the catalog fits the window, and the page itself no longer scrolls. The colors have more room, so on a screen of 1440 x 900 no color lies below the edge.
 
 ## Test results
 
