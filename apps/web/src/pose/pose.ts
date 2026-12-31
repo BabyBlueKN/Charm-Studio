@@ -57,6 +57,9 @@ let job = 0, opened = 0;
 let paint = 0, stroked = false, backs = 0, /** The screen still shows another painting. */ behind = false, painting: Promise<unknown> = Promise.resolve();
 /** A shoulder: the softness of the skin on the screen, and whether another is on its way. The worker makes it anew, so the screen follows the slider a little later. */
 let worn: number | null = null, wearing = false;
+/** The pose at the start of a drag of a slider. The slider works from there, so what it takes away on the way out is there again on the way back. */
+let origin: { by: 'turn' | 'soft'; turn: Vec3 } | null = null;
+const since = (by: 'turn' | 'soft'): Vec3 => (origin?.by === by ? origin : (origin = { by, turn: get().turn })).turn;
 
 const matrixOf = (id: NodeId): number[] => transformToMatrix(docStore.project.nodes[id]!.transform);
 const inPart = (id: NodeId, p: Vec3): Vec3 => mat4.transformPoint(mat4.invertRigid(matrixOf(id)), p);
@@ -111,7 +114,7 @@ export function closePose(): void {
 }
 function letGoOfJoint(): void {
   job++;
-  joint = null; part = null; known = new Map(); paint = 0; worn = null; wearing = false; stroked = behind = false; painting = Promise.resolve();
+  joint = null; part = null; known = new Map(); paint = 0; worn = null; wearing = false; stroked = behind = false; painting = Promise.resolve(); origin = null;
   if (get().making) set({ making: false });
   if (viewportRef.current) setPosed(viewportRef.current, null);
 }
@@ -177,9 +180,9 @@ function wear(): void {
     if (mine !== opened) return;
     wearing = false;
     takeSkin(r, soft);
-    // Stiffer than before, it may stop sooner than where it is now.
-    const { turn, held } = joint!.allowed(get().turn);
-    if (held && get().step === 'move' && !same(turn, get().turn)) { set({ turn, stopped: 'fold' }); draw(); }
+    // Stiffer than before, it may stop sooner than where it is now; softer again, it goes back to where it was.
+    const { turn, held } = joint!.allowed(origin?.by === 'soft' ? origin.turn : get().turn);
+    if (get().step === 'move' && !same(turn, get().turn)) { set({ turn, stopped: held ? 'fold' : null }); draw(); }
     wear();
   }, () => { wearing = false; });
 }
@@ -209,16 +212,18 @@ function turnTo(next: { turn: Vec3; held: boolean }): void {
   draw();
 }
 /** The end is dragged to a place in the world. */
-export function dragTo(place: Vec3): void { if (joint) turnTo(joint.towards(inPart(get().nodeId!, place), get().turn, get().soft)); }
-export function turnAbout(deg: number): void { if (joint) turnTo(joint.allowed(joint.whole(joint.parts(get().turn).bend, (deg * Math.PI) / 180))); }
-export function setSoft(soft: number | null): void { if (!joint) return; set({ soft }); turnTo(joint.allowed(get().turn)); wear(); }
-export const straight = (): void => { turnTo({ turn: [0, 0, 0], held: false }); letGo(); };
+export function dragTo(place: Vec3): void { origin = null; if (joint) turnTo(joint.towards(inPart(get().nodeId!, place), get().turn, get().soft)); }
+export function turnAbout(deg: number): void { if (joint) turnTo(joint.turnedTo(since('turn'), (deg * Math.PI) / 180)); }
+export function setSoft(soft: number | null): void { if (!joint) return; const from = since('soft'); set({ soft }); turnTo(joint.allowed(from)); wear(); }
+export const straight = (): void => { origin = null; turnTo({ turn: [0, 0, 0], held: false }); letGo(); };
 
 let made: Promise<void> = Promise.resolve();
 const same = (a: Vec3, b: Vec3): boolean => a.every((v, d) => Math.abs(v - b[d]!) < 1e-6);
 /** The pointer let go: the exact shape is made and goes into the design. */
 export function letGo(): void {
-  const { nodeId, turn, soft } = get(), node = nodeId ? docStore.project.nodes[nodeId] : undefined;
+  // The worker knows where it stops with this softness, also when the screen does not yet.
+  const { nodeId, soft } = get(), turn = origin?.by === 'soft' ? origin.turn : get().turn, node = nodeId ? docStore.project.nodes[nodeId] : undefined;
+  origin = null;
   set({ dragging: false });
   if (!joint || node?.kind !== 'mesh' || !part) return;
   const was = known.get(node.positions);
@@ -260,7 +265,7 @@ export function letGo(): void {
 /** To a shape that was there before: the handle, what is painted, in the worker and on the screen. */
 function goBack(was: { turn: Vec3; soft: number | null; paint: number }): void {
   const mine = opened, back = ++backs, other = behind || stroked || was.paint !== paint;
-  job++;
+  job++; origin = null;
   paint = was.paint; stroked = false; behind = other;
   set({ turn: was.turn, soft: was.soft, making: false, stopped: null });
   draw();

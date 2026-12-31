@@ -211,6 +211,16 @@ export class PoseJoint {
     for (let go = 0; go < 20 && this.needs(now) > this.mostMm * 1.0001; go++) { k *= 0.95; now = this.whole(bend.map((v) => v * k) as Vec3, round); }
     return { turn: now, held: k < 1 || round !== about };
   }
+  /** `about` radians about its own length, from the pose `from`: its bend stays as it is, and the turn ends where that bend would fold the skin. */
+  turnedTo(from: Vec3, about: number): { turn: Vec3; held: boolean } {
+    const { bend, about: was } = this.parts(from), size = long(bend), at = (a: number): { turn: Vec3; held: boolean } => this.allowed(this.whole(bend, a)), fits = (a: number): boolean => long(this.parts(at(a).turn).bend) >= 0.9999 * size - 1e-9;
+    const most = (this.sizes.mostTurnDeg * Math.PI) / 180, to = Math.max(-most, Math.min(most, about)), steps = Math.ceil(Math.abs(to - was) / 0.02);
+    if (!fits(was)) return at(about);
+    let good = was, bad: number | null = null;
+    for (let i = 1; i <= steps && bad === null; i++) { const a = was + ((to - was) * i) / steps; if (fits(a)) good = a; else bad = a; }
+    if (bad !== null) for (let go = 0; go < 12; go++) { const a = (good + bad) / 2; if (fits(a)) good = a; else bad = a; }
+    return { turn: this.whole(bend, good), held: bad !== null || Math.abs(to - about) > 1e-9 };
+  }
   /** Where a place that goes along whole is then. */
   placed(at: Vec3, turn: Vec3, softMm: number): Vec3 {
     if (this.ball) return add(this.centre, turned(turn, sub(at, this.centre)));
