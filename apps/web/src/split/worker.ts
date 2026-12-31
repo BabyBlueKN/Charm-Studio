@@ -1357,11 +1357,12 @@ function measured(before: Mesh, made: PartData[], list: readonly { mesh: Mesh; s
 
 /**
  * Whether a finished cut left too much skin that shows on neither part, or on the wrong one (`plannedCut`): of a figure of the usual height, or as a
- * share of the skin of what was cut off (`its`), whichever is more. A whole head of hair is not left on for a hole that is next to nothing on it.
+ * share of the skin of what was cut off (`its`), whichever is more: a whole head of hair is not left on for a hole that is next to nothing on it.
+ * The share only counts once the part can wait no longer (`last`), as hair came off without a hole after the parts beside it were gone.
  */
-function isBare(before: Mesh, its: readonly Mesh[], check: CutReport | undefined): boolean {
+function isBare(before: Mesh, its: readonly Mesh[], check: CutReport | undefined, last: boolean): boolean {
   if (!check) return false;
-  const { bareMm2, wrongMm2, bareShare, wrongShare } = splitterDefaults.plannedCut, skin = its.reduce((all, m) => all + m.source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(m.positions, m.indices, t) : 0), 0), 0);
+  const { bareMm2, wrongMm2, bareShare, wrongShare } = splitterDefaults.plannedCut, skin = !last ? 0 : its.reduce((all, m) => all + m.source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(m.positions, m.indices, t) : 0), 0), 0);
   const most = (mm2: number, share: number): number => Math.max(share * skin, lostSkinMost(before.positions, mm2, splitterDefaults.height.usualMm));
   return check.missingMm2 > most(bareMm2, bareShare) || check.patches.reduce((sum, p) => sum + p.mm2, 0) > most(wrongMm2, wrongShare);
 }
@@ -1785,9 +1786,10 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false, whole = false): Promise<ObjectCutData> {
     if (whole) {
       const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait, area);
-      if (!isBare(part(key), r.parts.filter((p) => p.chosen).map((p) => part(p.key)), r.cutCheck)) return r;
+      const waits = !!mayWait && mayWait !== 'last';
+      if (!isBare(part(key), r.parts.filter((p) => p.chosen).map((p) => part(p.key)), r.cutCheck, !waits)) return r;
       for (const p of r.parts) parts.delete(p.key);
-      throw new Error(mayWait && mayWait !== 'last' ? HELD : BARE);
+      throw new Error(waits ? HELD : BARE);
     }
     if (area) {
       const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait), off = r.parts.filter((p) => p.chosen), rest = r.parts.filter((p) => !p.chosen).sort((a, b) => b.volumeMm3 - a.volumeMm3)[0];

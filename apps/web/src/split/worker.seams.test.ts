@@ -145,8 +145,9 @@ it('a part of a plan that would leave a bare place is not cut off: it waits, the
   const torn = (most * splitterDefaults.plannedCut.wrongMm2) / splitterDefaults.plannedCut.bareMm2;
   expect(await cut(0, false, true, 0.9 * torn)).toEqual(['0.1', '0.2']);
   await expect(cut(0, false, true, 1.1 * torn)).rejects.toThrow(BARE);
-  // On a large part more is as little of it.
+  // On a large part more is as little of it, once it can wait no longer.
   shares(0.5, 0.5);
+  await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
   expect(await cut(1.1 * most, false, true, 1.1 * torn)).toEqual(['0.1', '0.2']);
   // The part it was to come off is whole and can be cut another way.
   expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
