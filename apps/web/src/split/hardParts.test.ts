@@ -13,18 +13,20 @@ const plan = (): PlanState => useModel.getState().plan!, on = (): string => plan
 const found = (name: string) => ({ name, kind: 'colour' as const, chosen: true as const, why: 'natural' as const, object: name, rgb: [1, 2, 3] as [number, number, number], suggested: 'peg' as const, supportSavedMm3: 0 as const, changesSaved: 0 as const, gainMm3: 0 as const });
 const item = (name: string): PlanItem => ({ ...found(name), on: true, connector: 'auto', given: name, id: name });
 const over = splitterDefaults.hardParts.catches, NAMES = ['A', 'B', 'C', 'D', 'E'];
-let asked: number[] = [];
+let asked: number[] = [], gate: Promise<void> | null = null;
 /** B is the worst, then D; A only nearly. */
 const CATCHES = new Map([['A', over - 0.01], ['B', over + 0.2], ['C', 0], ['D', over], ['E', 0.01]]);
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   asked = [];
+  gate = null;
   workerForTest({
     planShow: async () => ({}), forget: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand or is not ticked stays, of the rest there are so many as are asked for.
     planLevel: async (_: string, count: number, had: HadPart[]) => {
       asked.push(count);
+      await gate;
       const kept = had.flatMap((h, i) => (h.keep ? [{ ...found(h.object), had: i }] : [])), rest = [...NAMES, 'F', 'G', 'H'].filter((n) => !kept.some((k) => k.object === n)), off = had.filter((h) => h.off).length;
       return { items: [...kept, ...rest.slice(0, Math.max(0, count - 1 - kept.length + off)).map(found)], levels: { at: count, least: 2, most: 9 - off }, shown: {} };
     },
@@ -111,4 +113,39 @@ it('asks for the number as ever while nothing is found', async () => {
   expect(asked).toEqual([4]);
   expect(plan().items.every((i) => i.on)).toBe(true);
   expect(startFor(3, { from: plan().items, hard: [] })).toEqual({ items: plan().items, only: false });
+});
+
+/** What a person does while a number of parts is worked out: `then` runs before the first one is there. */
+async function meanwhile(first: () => Promise<void>, then: () => void): Promise<void> {
+  let open = (): void => undefined;
+  gate = new Promise((done) => { open = done; });
+  const job = first();
+  await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+  then();
+  gate = null;
+  open();
+  await job;
+}
+const change = (name: string, how: Parameters<typeof setPlanItem>[1]): void => setPlanItem(plan().items.findIndex((i) => i.name === name), how);
+it('keeps a name given while a number is worked out, also at the next press', async () => {
+  await meanwhile(() => askParts(5), () => change('A', { name: 'Mine' }));
+  expect(on()).toBe('Mine C D E');
+  await askParts(6);
+  expect(on()).toBe('Mine B C D E');
+});
+it('keeps a part left on by hand while a number is worked out, also at the next press', async () => {
+  await meanwhile(() => askParts(5), () => change('C', { on: false }));
+  expect(on().split(' ')).not.toContain('C');
+  await askParts(4);
+  expect(on().split(' ')).not.toContain('C');
+  await askParts(5);
+  expect(on().split(' ')).not.toContain('C');
+});
+it.each([['one drag', {}], ['two presses', undefined]] as const)('keeps what was changed while a second number waits or comes after it: %s', async (_, move) => {
+  await meanwhile(() => { const job = askParts(5, move); void askParts(4, move); return job; }, () => change('A', { name: 'Mine' }));
+  expect(on().split(' ')).toContain('Mine');
+  await meanwhile(() => askParts(5, move), () => { change('E', { name: 'Yours' }); void askParts(6, move); });
+  expect(on().split(' ')).toEqual(expect.arrayContaining(['Mine', 'Yours']));
+  expect(on().split(' ')).not.toContain('A');
+  expect(on().split(' ')).not.toContain('E');
 });

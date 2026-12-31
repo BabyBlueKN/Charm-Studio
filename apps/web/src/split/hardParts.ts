@@ -44,7 +44,6 @@ const count = (items: readonly PlanItem[]): number => items.filter((i) => i.on).
 interface Slid { from: PlanItem[]; hard: PlanItem[] }
 /** By the list it made, so that it is known again after Undo and Redo. */
 const made = new WeakMap<readonly PlanItem[], Slid>();
-let now: Slid | null = null;
 /** How many parts the slider left on, that it takes off again when it goes back. */
 export const slidOff = (items: readonly PlanItem[]): number => { const s = made.get(items); return s ? s.from.filter((i) => i.on && items.some((o) => o.id === i.id && !o.on)).length : 0; };
 /**
@@ -56,14 +55,10 @@ export function startFor(want: number, { from, hard }: Slid): { items: PlanItem[
   for (const h of hard) { if (count(items) <= want) break; items = leftOn(items, [h]); }
   return { items, only: count(items) === want };
 }
-/** More or fewer parts, as the slider and its buttons ask for them. */
-export async function askParts(want: number, move?: object): Promise<void> {
-  const plan = useModel.getState().plan, found = useHard.getState().found;
-  if (!plan) return;
-  // While a number is worked out the next one starts from the same list.
-  if (plan.asked === undefined || !now) now = made.get(plan.items) ?? { from: plan.items, hard: found?.part === plan.part && found.of === listOf(plan) ? hardIn(plan.items, found.catches).filter((i) => !byHand(i, plan.gaps ?? plan.hadGaps)) : [] };
-  const slid = now, start = slid.hard.length ? startFor(want, slid) : null;
-  await setPlanCount(want, move, start ?? undefined);
-  const after = useModel.getState().plan;
-  if (slid.hard.length && now === slid && after?.part === plan.part && after.asked === undefined) made.set(after.items, slid);
+/** More or fewer parts, as the slider and its buttons ask for them. Each number starts from the list as it is when its turn comes, with all that a person changed until then. */
+export function askParts(want: number, move?: object): Promise<void> {
+  return setPlanCount(want, move, (plan) => {
+    const found = useHard.getState().found, slid = made.get(plan.items) ?? { from: plan.items, hard: found?.part === plan.part && found.of === listOf(plan) ? hardIn(plan.items, found.catches).filter((i) => !byHand(i, plan.gaps ?? plan.hadGaps)) : [] };
+    return slid.hard.length ? { ...startFor(want, slid), came: (items) => made.set(items, slid) } : null;
+  });
 }

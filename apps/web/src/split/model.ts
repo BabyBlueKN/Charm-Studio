@@ -5134,15 +5134,17 @@ export const byHand = (i: PlanItem, gaps?: FitGaps): boolean => !!i.mine || !!i.
 const planGaps = ({ gaps, hadGaps }: PlanState): FitGaps | undefined => gaps ?? hadGaps;
 const hadParts = (plan: PlanState): HadPart[] => plan.items.map((i) => ({ object: i.object, keep: byHand(i, planGaps(plan)), off: !i.on, ...(i.lined && { lined: true as const }) }));
 /** Numbers of parts asked for and not made yet. `move`: one drag of the slider, which is one step to take back; a press of a button or a key has none. */
-let wanting: { count: number; move?: object | undefined; first?: PlanFirst | undefined }[] = [], levelling: Promise<void> | null = null;
+let wanting: { count: number; move?: object | undefined; first?: FirstOf | undefined }[] = [], levelling: Promise<void> | null = null;
 /** The parts made last, and by which move: moved on from there, it is still that step. */
 let slid: { items: PlanItem[]; move: object } | null = null;
 /** Undo while a number of parts is worked out calls it off. */
 let levelsOff = 0;
 /** The list to start from in place of the one that is there; `only`: it is taken as it is, no part is joined or divided (`hardParts.ts`). */
-export interface PlanFirst { items: PlanItem[]; only: boolean }
+export interface PlanFirst { items: PlanItem[]; only: boolean; /** Told of the list that was made from it. */ came?: (items: PlanItem[]) => void }
+/** Asked when the turn of a number comes, and once more when the list was changed meanwhile: so what a person changed is always in it. Null: the list as it is. */
+export type FirstOf = (plan: PlanState) => PlanFirst | null;
 /** The plan with this many parts in all (owner, 2026-12-27), at once. While one is worked out only the last number of a drag waits; each press is made. */
-export function setPlanCount(count: number, move?: object, first?: PlanFirst): Promise<void> {
+export function setPlanCount(count: number, move?: object, first?: FirstOf): Promise<void> {
   const from = get().plan;
   if (!from?.levels || from.edit || get().busy) return Promise.resolve();
   if (move && wanting.at(-1)?.move === move) wanting.pop();
@@ -5154,16 +5156,17 @@ export function setPlanCount(count: number, move?: object, first?: PlanFirst): P
       for (let next = wanting.shift(); next; next = wanting.shift()) {
         const plan = get().plan;
         if (me !== session || !plan?.levels || plan.edit) return;
-        const mine = ++showing, want = next.count, start = next.first?.items ?? plan.items, r = await ask((a) => a.planLevel(plan.part, want, hadParts({ ...plan, items: start }))), now = get().plan;
+        const mine = ++showing, want = next.count, first = next.first?.(plan), start = first?.items ?? plan.items, r = await ask((a) => a.planLevel(plan.part, want, hadParts({ ...plan, items: start }))), now = get().plan;
         if (me !== session || turn !== levelsOff || now?.part !== plan.part || now.edit) return;
         // Something was changed in the list meanwhile: once more, from what is there now.
-        if (now.items !== plan.items || now.gaps !== plan.gaps || mine !== showing) { if (!next.move || wanting[0]?.move !== next.move) wanting.unshift({ count: next.count, move: next.move }); continue; }
+        if (now.items !== plan.items || now.gaps !== plan.gaps || mine !== showing) { if (!next.move || wanting[0]?.move !== next.move) wanting.unshift(next); continue; }
         const { lit: _, unsplit: __, ...rest } = now;
         // A part that comes out as it was is the same row.
-        const items = next.first?.only ? start : r.items.map(({ had, ...i }): PlanItem => (had === undefined ? start.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : start[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
+        const items = first?.only ? start : r.items.map(({ had, ...i }): PlanItem => (had === undefined ? start.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : start[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
         const goesOn = !!next.move && slid?.move === next.move && slid.items === plan.items;
         set({ problem: null, finding: null, plan: { ...(same ? rest : stepped(rest, items, goesOn ? undefined : plan.items)), items, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: start.filter((i) => !i.on).length } } });
-        if (next.first?.only) void showPlan();
+        first?.came?.(items);
+        if (first?.only) void showPlan();
         slid = next.move && !same ? { items, move: next.move } : goesOn ? { items, move: next.move! } : null;
       }
     } catch (e) {
