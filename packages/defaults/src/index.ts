@@ -453,9 +453,10 @@ export const splitterDefaults = {
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
   /**
    * From cleanup 32 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
-   * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. NOT TESTED in print.
+   * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. So is a lump of any size with no more
+   * skin than `skinShare` of its surface, where a part is cut along its own edge (`lumpsBack`): one of 1038 mm3 with 4 % came loose as a part. NOT TESTED in print.
    */
-  crumbsBack: { seenMm2: 0.3, heldShare: 0.3 },
+  crumbsBack: { seenMm2: 0.3, heldShare: 0.3, skinShare: 0.15 },
   /**
    * A part of a plan stays on when its finished cut leaves more skin that shows on neither part than `bareMm2`, or puts more on the wrong one than
    * `wrongMm2` (all patches of `cutCheck`): on a figure of the usual height, as the square of the height on others, or as `bareShare` and `wrongShare`
@@ -875,6 +876,12 @@ export const splitterDefaults = {
    * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
+  /**
+   * From cleanup 32 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
+   * `flat` or more, or standing out by no more than `out`. On six figures and a turtle the eyes and mouths had 0.75 or more, or -0.04 or less; arms,
+   * legs, flowers, sleeves and collars had 0.50 or less and 0.03 or more. An arm taken for an eye took a wedge of 36 mm2 of the bodice along.
+   */
+  markLies: { flat: 0.62, out: 0 },
   /** From cleanup 28 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },

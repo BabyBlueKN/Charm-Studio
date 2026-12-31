@@ -17,7 +17,7 @@ let back = false;
 export function ShiftStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="shift-start" onClick={openShift}><Move3d aria-hidden /> Move a part</button><HelpMark what="Move a part">Moves an arm, a braid or any place you brush over, a little away from the figure or to the side. It bends where it is joined, and all beside it stays. Is it fused to the figure? Use “Free what touches” first.</HelpMark></div>;
+  return <button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="shift-start" onClick={openShift}><Move3d aria-hidden /> Move a part</button>;
 }
 
 const WAYS = ['Left or right', 'Front or back', 'Up or down'] as const;

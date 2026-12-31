@@ -276,8 +276,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const row = pieces.map((q, i) => (i && q.small && q.mm2 && !q.name && !split.cuts[i - base.length] ? { on: longest(q)[0], colour: longest({ beside: q.by })[0], mm2: q.mm2 } : null));
   const alike = row.map((a) => (a ? row.filter((b) => b && b.on === a.on && b.colour === a.colour && Math.max(a.mm2, b.mm2) < sizes.row.times * Math.min(a.mm2, b.mm2)).length : 0));
   pieces.forEach((q, i) => { if (alike[i]! >= sizes.row.least) q.worth = Math.min(q.worth, sizes.row.worth); });
-  // Bare arms that are one thing, as their hands touch: no seam between the hands, but when more parts are asked for.
-  pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') q.worth = Math.min(q.worth, sizes.skin.hands); });
+  // Bare arms that are one thing, as their hands touch, and so gloves: no seam between the hands, but when more parts are asked for.
+  pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && ((fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') || base[source(i)] === 'Gloves')) q.worth = Math.min(q.worth, sizes.skin.hands); });
   // A neck in the skin of the face stays on it, as it always was: no seam under the chin, but when more parts are asked for. With the arms on it, as large as the face, it is a part.
   if (face >= 0) pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut?.from === face && q.beside.has(face) && q.mm2 < sizes.skin.neck * pieces[face]!.mm2) q.worth = Math.min(q.worth, sizes.skin.hands); });
   // A neck and an arm that hang together by a thread of skin inside the sleeve are two things.

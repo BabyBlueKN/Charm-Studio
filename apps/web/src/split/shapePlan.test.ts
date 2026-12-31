@@ -212,3 +212,19 @@ describe('changes by hand', () => {
     expect(partsOf(plan.mesh, f, rootsAt(f, f.most), plan.colours, plan.many)).toHaveLength(f.most);
   });
 });
+
+it('gloves that touch are one part, as bare hands are, and two only when more parts are asked for', async () => {
+  const bare = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3 }), rgb = Uint8Array.from(bare.rgb), { skin } = D.shapeParts;
+  bare.truth.forEach((v, t) => { if (DOLL_PARTS[v] === 'arms') rgb.set([245, 245, 250], 3 * t); });
+  const worth = (hands: number): number => {
+    const { figure } = planOf({ ...bare, rgb }, { ...D.shapeParts, skin: { ...skin, hands } }), much = figure.pieces.map(() => 0);
+    bare.truth.forEach((v, t) => { if (DOLL_PARTS[v] === 'arms') much[figure.of[t]!]! += triangleArea(bare.mesh.positions, bare.mesh.indices, t); });
+    // The two that most of the arms are in: the one is taken off the other.
+    const [a, b] = much.map((_, k) => k).sort((x, y) => much[y]! - much[x]!) as [number, number], [one, other] = figure.pieces[a]!.from === b ? [b, a] : [a, b];
+    expect(figure.pieces[other]!.from).toBe(one);
+    return figure.pieces[other]!.worth;
+  };
+  expect(worth(0.1)).toBe(0.1);
+  expect(worth(1)).toBeGreaterThan(0.1);
+  expect(worth(skin.hands)).toBeLessThan(D.shapeParts.natural);
+}, 120_000);

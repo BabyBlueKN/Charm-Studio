@@ -2968,7 +2968,7 @@ export function stayedWords(stayed: readonly Stayed[]): string {
 let mayWait: MayWait = false;
 /** And that part is one only for its colour: left on where it would be no good part (`colourCut.ts`). */
 let forColour = false;
-/** A part of a plan, not one cut off by hand: left on where its cut would lose skin that shows, or tear (`BARE`). */
+/** A part of a plan that is cut as the app thinks best: left on where its cut would lose skin that shows, or tear (`BARE`). Not one cut off by hand, nor one with a connector chosen by hand: that is cut as asked. */
 let planned = false;
 /** A place that was touched up and kept its colour, and why. */
 /** Which protection the touches of a step were made with: its list of triangles, and the number the worker gave it. */
@@ -6205,7 +6205,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
             mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             forColour = !!item.area && item.connector === 'auto';
-            planned = true;
+            planned = item.connector === 'auto';
             await cutNow(step, 0).finally(() => { mayWait = forColour = planned = false; });
             if (gone()) return null;
             done(at, true);

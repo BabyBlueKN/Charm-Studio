@@ -4,6 +4,7 @@ import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, p
 import type { GizmoMode } from '@charm-studio/render';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { slotOf } from '../printing/printing';
 import { MeshSize } from './MeshSize';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
@@ -276,7 +277,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   );
 }
 
-const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
+/** The color it is drawn in: that of its filament, as in the view. */
+const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => slotOf(s.project, ids[0]!)?.hex ?? s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
 function ColorRow({ ids, disabled, fold = false, one }: { one?: string | undefined; ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
     <Section {...(one && { one })} kind="colour" title="Color" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold && !one} hint={one && <span className="colour-now"><Dot ids={ids} /></span>}>
