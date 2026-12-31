@@ -15,7 +15,7 @@
  */
 import { alongPicture, type PaintedPicture } from './alongPicture';
 import { faceIn } from './faults';
-import { isShadow, maybeShadow, shapeOf, streaksIn, takenFrom, withoutShadows, type ShadowSizes, type TakenShadow } from './foldShadow';
+import { isShadow, maybeShadow, shapesOf, streaksIn, takenFrom, withoutShadows, type ShadowSizes, type TakenShadow } from './foldShadow';
 import { knownOf, metBeside } from './metBeside';
 import type { Local } from './cut';
 import { depthsOn, farFromDark, linesToGrooves, type GrooveLineSizes } from './grooveLines';
@@ -234,7 +234,7 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
     if (sizes.shadows) {
       const face = faceIn(mesh, paint, shades.rgb, near, sizes.shadows.eyeMm, sizes.shadows.inMm2);
       const could = streaksIn(mesh, paint, near, own, deep, shades.rgb, NONE, sizes.shadows).filter((s) => maybeShadow(s, sizes.shadows!) && !s.triangles.some((t) => face[t] || held?.[t]));
-      const seen = could.map((s) => ({ s, shape: shapeOf(mesh, s, paint, near, own, deep, sizes.shadows!) })), sure = seen.filter(({ s, shape }) => isShadow(s, shape, sizes.shadows!)).map(({ s }) => s).sort((a, b) => b.mm2 - a.mm2), back = takenFrom(mesh, sure, own, opened, rgb), found = sure.filter((_, i) => back[i]);
+      const shapes = shapesOf(mesh, could, paint, near, own, deep, sizes.shadows), seen = could.map((s, i) => ({ s, shape: shapes[i]! })), sure = seen.filter(({ s, shape }) => isShadow(s, shape, sizes.shadows!)).map(({ s }) => s).sort((a, b) => b.mm2 - a.mm2), back = takenFrom(mesh, sure, own, opened, rgb), found = sure.filter((_, i) => back[i]);
       taken = back.filter((k) => k !== null);
       // A round one, such as a button, would lose the most by an even edge.
       for (const { s, shape } of seen) if (shape.times < sizes.shadows.times) for (const t of s.triangles) for (let k = 0; k < 3; k++) doubt.add(pointAt(3 * mesh.indices[3 * t + k]!));

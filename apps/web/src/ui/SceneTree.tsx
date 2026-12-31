@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, FolderOpen, GripVertical, Image, MoreHorizontal, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, TextCursorInput, Trash2, Type } from 'lucide-react';
 import { commands, isEffectivelyLocked, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
+import { usePose } from '../pose/pose';
 import { deleteSelection, resetWorkplane, setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
 import { ChosenParts } from './ChosenParts';
@@ -40,7 +41,7 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
   const results = useApp((s) => s.results);
   const simple = useSimple();
   const { rows, count } = useListed();
-  const idle = useApp((s) => s.selection.length === 0);
+  const posing = usePose((s) => !!s.step), idle = useApp((s) => s.selection.length === 0) && !posing;
   // A model on its way here from another step: not empty, only not there yet.
   const coming = useShared((s) => !!s.busy);
   return (

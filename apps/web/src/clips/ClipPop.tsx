@@ -13,6 +13,8 @@ import { isSeen, setSeen } from './seen';
 import { ToolClip } from './ToolClip';
 import { Tap } from '../ui/Tap';
 
+/** Longer than the panel takes to change beside a tool that was chosen, ms. */
+const STAYS = 400;
 const { waitMs, widthsPx } = workspaceDefaults.clips;
 /** The place of the model on the screen, told by the view that shows it. */
 export const modelPlace: { of: (() => Box | null) | null } = { of: null };
@@ -41,9 +43,8 @@ export function ClipPop() {
     const chosen = (e: MouseEvent): void => {
       const tool = toolAt(e.target);
       if (!tool || isSeen(tool.name)) return;
-      setSeen(tool.name);
       // The window of such a tool shows it, in its card.
-      if ('own' in TOOLS[tool.name]) return;
+      if ('own' in TOOLS[tool.name]) return setSeen(tool.name);
       setShown({ ...tool, chosen: true });
     };
     const key = (e: KeyboardEvent): void => { if (e.key !== 'Tab' && e.key !== 'Shift') pressed(); };
@@ -75,7 +76,9 @@ export function ClipPop() {
       // The tools beside the model, when the button is one of the panel or a tile.
       const others = [...document.querySelectorAll('.model-view > .tool-rail-3d')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       box.style.width = own;
-      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others) : null;
+      // What can be pressed in the panel. A clip that comes by itself lies on none of it; one that is pointed at goes with the pointer.
+      const presses = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label, [role="slider"])')].filter((e) => !shown.button.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others, presses, shown.chosen) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
     };
     place();
@@ -84,12 +87,19 @@ export function ClipPop() {
     addEventListener('resize', place);
     return () => { clearInterval(again); removeEventListener('resize', place); };
   }, [there, shown]);
+  // It counts as seen once it is there and stays: in a window without room for it, it comes the next time there is some.
+  const lies = !!at, came = there && shown?.chosen ? shown.name : null;
+  useEffect(() => {
+    if (!lies || !came) return;
+    const soon = setTimeout(() => setSeen(came), STAYS);
+    return () => clearTimeout(soon);
+  }, [lies, came]);
   if (!there || !shown) return null;
   const { name, about } = TOOLS[shown.name];
   // What it says is what the button says already to a screen reader.
   return (
     <div ref={pop} className="clip-pop" aria-hidden="true" data-testid="clip-pop" style={at ? { left: at.left, top: at.top, width: widthsPx[at.size] } : { visibility: 'hidden' }}>
-      <ToolClip of={shown.name} onEnd={() => { setSeen(shown.name); if (shown.chosen) setShown(null); }} />
+      <ToolClip of={shown.name} onEnd={() => { if (at) setSeen(shown.name); if (shown.chosen) setShown(null); }} />
       <p><Tap><strong>{name}</strong> {about}</Tap></p>
     </div>
   );

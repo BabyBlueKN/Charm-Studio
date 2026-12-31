@@ -362,6 +362,11 @@
 .plan-how-many output { min-width: 2ch; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-changed { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
 .plan-changed:empty { display: none; }
+.plan-hard-note { margin: 0 0 8px; padding: 6px 8px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); }
+.plan-hard-note p { display: flex; gap: 6px; margin: 0 0 6px; font-size: var(--fs-sm); line-height: 1.35; }
+.plan-hard-note svg, .plan-hard-mark svg { flex: none; width: 16px; height: 16px; }
+.plan-hard-mark svg { width: 12px; height: 12px; vertical-align: -1px; }
+.model-side .plan-list small.plan-hard-mark { color: var(--warn-text); }
 .plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .plan-group-head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
@@ -426,6 +431,9 @@
 .paint-offer i { flex: none; width: 26px; height: 26px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .paint-acts, .paint-end, .paint-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .paint-end .btn { flex: 1 1 auto; }
+/* As high as the button it takes the place of, so that nothing moves under the pointer. */
+.model-side .paint-is { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; margin: 2px 0; font-size: var(--fs-sm); font-weight: 600; }
+.paint-is svg { width: 16px; height: 16px; }
 :is(.paint-acts, .paint-chips) .btn { width: auto; min-height: 32px; padding: 2px 10px; }
 :is(.paint-acts, .paint-chips) .btn.on { border-color: var(--accent); color: var(--accent); }
 .paint-count { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }

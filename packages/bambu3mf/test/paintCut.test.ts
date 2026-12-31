@@ -141,7 +141,7 @@ describe('our own support where support is painted', () => {
     const meshes = text(/\.model$/).split('<object ').slice(1).map((o) => ({ at: [...o.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => m.slice(1).map(Number) as P), marks: [...o.matchAll(/paint_supports="([^"]+)"/g)].map((m) => m[1]!), triangles: o.match(/<triangle /g)?.length ?? 0 })).filter((o) => o.triangles);
     return { meshes, off: text(/model_settings\.config$/).includes('key="enable_support" value="0"') };
   };
-  for (const [name, own] of [['the thin ribs', '2'], ['the cradle', '1']] as const) {
+  for (const [name, own] of [['the thin ribs', '2'], ['the cradle', '5']] as const) {
     it(`keeps ${name} away from red, and holds the rest`, () => {
       const plain = make(table, own), kept = make(table, own, red), wide = (m: ReturnType<typeof make>): number => { const xs = m.meshes[1]!.at.filter((p) => p[2] > m.meshes[1]!.at.reduce((l, q) => Math.max(l, q[2]), -Infinity) - 1).map((p) => p[0]); return Math.max(...xs) - Math.min(...xs); };
       expect(said(table, own).red).toBeUndefined();

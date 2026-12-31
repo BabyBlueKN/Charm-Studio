@@ -15,10 +15,12 @@ async function shot(page: Page, name: string) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
-async function saved(page: Page): Promise<{ parts: number; turns: boolean }> {
+/** The parts of the saved file, and whether it is printed by object. The smooth support that comes by itself below the figure is counted on its own: it is not what this file is about. */
+async function saved(page: Page): Promise<{ parts: number; supports: number; turns: boolean }> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!)), set = strFromU8(z['Metadata/model_settings.config']!);
-  return { parts: set.split('<part ').length - 1, turns: set.includes('value="by object"') };
+  const parts = set.split('<part ').slice(1), supports = parts.filter((p) => p.includes(', support"')).length;
+  return { parts: parts.length - supports, supports, turns: set.includes('value="by object"') };
 }
 
 test('the tower of a whole figure can be something to keep, and the usual one stays the first choice', async ({ page }) => {
@@ -41,7 +43,7 @@ test('the tower of a whole figure can be something to keep, and the usual one st
   const pick = (s: string) => id(page, `tower-use-${s}`);
   await expect(pick('tower')).toHaveAttribute('aria-checked', 'true');
   for (const s of ['cup', 'castle', 'planter']) await expect(id(page, `tower-use-${s}-note`)).toHaveText(/^≈ .+ more$/, { timeout: 120_000 });
-  expect(await saved(page)).toEqual({ parts: 1, turns: false });
+  expect(await saved(page)).toEqual({ parts: 1, supports: 1, turns: false });
 
   await pick('tower').focus();
   await page.keyboard.press('ArrowRight');
@@ -55,7 +57,7 @@ test('the tower of a whole figure can be something to keep, and the usual one st
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   // The figure and one ring for each of its three colors.
-  expect(await saved(page)).toEqual({ parts: 4, turns: true });
+  expect(await saved(page)).toEqual({ parts: 4, supports: 1, turns: true });
   await expect(page.getByText('A pencil cup of about')).toBeVisible();
 
   await pick('castle').click();

@@ -31,6 +31,8 @@ function save(s: Set<string>): void {
 }
 
 const useLast = create<{ one: string | null; key: string | null; asked: { key: string } | null }>(() => ({ one: null, key: null, asked: null }));
+/** For each group with `one`, those on screen that are open. */
+const OPEN = new Map<string, Set<string>>();
 /** Open the section with this id, where something outside it leads to it. */
 export const unfold = (key: string): void => useLast.setState({ asked: { key } });
 
@@ -64,6 +66,14 @@ export function Section({ title, children, id, defaultOpen = true, hint, help, f
   useEffect(() => { if (force && one) useLast.setState({ one, key }); }, [force, one, key]);
   // Closes in the same step as the other opens: never two open at once, not even for a moment.
   useLayoutEffect(() => { if (last && last !== key && mine) put(false); }, [last]); // eslint-disable-line react-hooks/exhaustive-deps -- only as it changes
+  // A browser may remember several as open, from before they were a group: the first one stays.
+  useLayoutEffect(() => { if (one && mine && !force && OPEN.get(one)?.size) put(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- as it comes on screen
+  useLayoutEffect(() => {
+    if (!one || !open) return;
+    const all = OPEN.get(one) ?? new Set<string>();
+    OPEN.set(one, all.add(key));
+    return () => void all.delete(key);
+  }, [one, open, key]);
   const Icon = icon ?? ICONS[kind];
   return (
     <div className={`section${open ? '' : ' collapsed'}`} role="group" aria-label={title} data-kind={kind}>

@@ -4,6 +4,7 @@ import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, p
 import type { GizmoMode } from '@charm-studio/render';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { slotOf } from '../printing/printing';
 import { MeshSize } from './MeshSize';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
@@ -29,6 +30,8 @@ import { useModelText } from '../state/modelText';
 import { ModelTextPanel, TextsOnPart } from './ModelTextPanel';
 import { HolePanel, HolesOnPart } from '../mechanical/HolePanel';
 import { useHoles } from '../mechanical/holes';
+import { PosePanel } from '../pose/PosePanel';
+import { usePose } from '../pose/pose';
 import { MechFields } from '../mechanical/MechFields';
 import { ArtworkSelection, PieceHead } from './ArtworkSelection';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
@@ -66,8 +69,10 @@ export function Inspector() {
   const face = useFace((s) => s.face);
   const writing = useModelText((s) => s.draft?.id);
   const boring = useHoles((s) => (s.draft ? s.nodeId : null));
-  const key = `${part} ${simple} ${pieces} ${!!face} ${writing} ${boring}`;
+  const posing = usePose((s) => !!s.step);
+  const key = `${part} ${simple} ${pieces} ${!!face} ${writing} ${boring} ${posing}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
+  if (posing) return <PosePanel />;
   if (writing) return <ModelTextPanel />;
   if (boring) return <HolePanel />;
   return <>{simple ? <SimpleInspector /> : <FullInspector />}<TextsOnPart /><HolesOnPart /><FitTest /></>;
@@ -276,7 +281,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   );
 }
 
-const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
+/** The color it is drawn in: that of its filament, as in the view. */
+const Dot = ({ ids }: { ids: NodeId[] }) => <i style={{ background: useApp((s) => slotOf(s.project, ids[0]!)?.hex ?? s.project.nodes[ids[0]!]?.color) }} aria-hidden />;
 function ColorRow({ ids, disabled, fold = false, one }: { one?: string | undefined; ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
     <Section {...(one && { one })} kind="colour" title="Color" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold && !one} hint={one && <span className="colour-now"><Dot ids={ids} /></span>}>

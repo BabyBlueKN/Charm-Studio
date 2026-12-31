@@ -12,6 +12,13 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Pose, W-88 (2026-12-31, branch `claude/pose-tool-088f5a`, PR 561)**
+
+- Owner: bend legs, lift arms and turn the head of a model in real time, easier than other tools. First version in Edit: two clicks and a drag, one joint at a time, no word like skeleton. How it works and its limits: `docs/design/POSE_TOOL.md`. [O][L]
+- A shape is always made from the figure as it was when the joint was chosen; the graphics card and the worker use the same table of 33 steps, so what one sees while dragging is what one gets. Change both together (`bendPose.ts`, `posedPart.ts`). [V]
+- Tried on three detailed figures: heads, a bun and a braid that hang free move; arms with joined hands and a head whose hair has grown to the shoulders do not, and Pose says so. Open: parting two joined hands. [V]
+- The true shoulder (branch `claude/pose-shoulder`, PR 585, on top of 561): a click by the root of an arm turns the whole arm about one place inside the body, a click further down bends like a tube. Turning each point by its share left a notch and pulled the chest, whatever the numbers; now each edge is turned by its share and the skin is what fits best (`softSkin.ts`, worked out once for each joint and softness, on the card as a table). It stops where skin is squeezed to half. A leg beside another one bends as a tube below the hip: turning it whole was worse. The app tries the joint by 8 degrees and takes the tube when hair on the back would touch at once. Do not try with a sample of the triangles: a braid that only just touches is missed. A refusal names what holds the limb by its color and rings the place (`whatHolds`); it never says hand or dress, which the shape cannot tell for sure. Open: arms that have grown to a dress. [V]
+
 **One layout for 3D Imagine (2026-12-29, branch `claude/easy-workspace-40dc35`)**
 
 - Owner: the joined workspace felt weird and not intuitive. Now all six steps have the same four places and one button for what comes next; see "One layout for all six steps" in `docs/design/ONE_3D_EDITOR.md`. [O][L]
