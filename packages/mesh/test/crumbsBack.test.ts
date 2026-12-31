@@ -66,6 +66,13 @@ it('a lump of the inside is no part, however large: it goes back to what it lies
 it('a piece with skin of its own stays a part, and so does a lump that hangs on nothing', () => {
   const sizes = { ...D.cutCrumbs, ...D.hiddenCrumb }, { pieces: [corner, upper, lower] } = cut([[0, 0, 8, 6, 6, 6], [-1, -1, 10, 22, 22, 11]]);
   expect(lumpsBack(engine, [{ ...upper!, chosen: true }, lower!, { ...corner!, chosen: false }], skin, D.crumbsBack, sizes)).toBeNull();
+  // Under 15 mm3 that is a chip, not a part. One that was chosen stays.
+  const { block, pieces: [chip, over, under] } = cut([[0, 0, 8, 1.7, 1.7, 5], [-1, -1, 10, 22, 22, 11]]), beside = [{ ...over!, chosen: true }, under!];
+  expect(cutCrumbs([...beside, { ...chip!, chosen: false }], sizes)).toEqual([false, false, false]);
+  const made = lumpsBack(engine, [...beside, { ...chip!, chosen: false }], skin, D.crumbsBack, sizes)!;
+  expect(made).toHaveLength(2);
+  expect(made.reduce((sum, p) => sum + skin(p.mesh), 0)).toBeCloseTo(skin(block), 2);
+  expect(lumpsBack(engine, [...beside, { ...chip!, chosen: true }], skin, D.crumbsBack, sizes)).toBeNull();
   const { pieces: [lump, above, below] } = cut([[1, 0, 9, 18, 18, 5], [-1, -1, 10, 22, 22, 11]]), away = { ...lump!, chosen: false, mesh: { ...lump!.mesh, positions: lump!.mesh.positions.map((v) => v - 40) } };
   expect(lumpsBack(engine, [{ ...above!, chosen: true }, below!, away], skin, D.crumbsBack, sizes)).toBeNull();
 });

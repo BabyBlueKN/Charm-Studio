@@ -8,7 +8,7 @@
 - A flower or another small part on hair gets its flat back at half height, on a pad of the hair that nobody sees (`flatRaise`, `packages/mesh/src/flatBack.ts`). The filling behind the petals is gone. Such a part is glued on flat: it has no seat that lines it up. Where it cannot be raised, the shallow seat is tried as before.
 - Hair in front of a band and hair behind it are two parts, Fringe and Hair (`bandBetween`).
 - Where the color of a band runs into that of the hair is no part of its own any more. It goes with the band (`stainOf`, `shapeParts.stain`).
-- A lump of the inside that came loose in a cut is no part of its own any more: it goes back to the part it lies on (`lumpsBack`, `crumbsBack.skinShare`).
+- A lump of the inside that came loose in a cut is no part of its own any more: it goes back to the part it lies on (`lumpsBack`, `crumbsBack.skinShare`). So does a chip of up to 15 mm³ that nobody asked for (`crumbsBack.leftMm3`).
 - Only what lies flat in the skin or goes into it is taken for an eye or a mouth and gets lashes and a rim (`liesIn`, `markLies`). An arm, a leg and a flower no longer take skin of their neighbors along.
 - Gloves whose hands touch are one part, as bare hands already were.
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.

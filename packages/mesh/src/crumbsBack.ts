@@ -62,12 +62,12 @@ function together<P extends Part>(engine: Engine, part: P, crumb: P): { part: P;
 /**
  * The parts of a cut without the lumps that nobody asked for: what came loose beside the largest piece of its side with at most `skinShare` of its
  * surface skin of the figure, however large, is made one solid with the part it lies on, and so is a crumb (`crumbs`) that shows. One of 1038 mm3 lay
- * between a head of hair and a collar as a part of its own. What hangs on no part stays as it is. Null when there is no such thing.
+ * between a head of hair and a collar as a part of its own. So is one of up to `leftMm3`, whatever skin it has. What hangs on no part stays as it is. Null when there is no such thing.
  */
-export function lumpsBack<P extends Part>(engine: Engine, parts: readonly P[], seenMm2: (mesh: Local) => number, sizes: CrumbsBackSizes & { skinShare: number }, crumbs: CutCrumbSizes): P[] | null {
+export function lumpsBack<P extends Part>(engine: Engine, parts: readonly P[], seenMm2: (mesh: Local) => number, sizes: CrumbsBackSizes & { skinShare: number; leftMm3: number }, crumbs: CutCrumbSizes): P[] | null {
   const small = cutCrumbs(parts, crumbs), largest = (chosen: boolean): number => parts.reduce((b, p, i) => (p.chosen === chosen && !(p.volumeMm3 <= (parts[b]?.volumeMm3 ?? 0)) ? i : b), -1), keep = [largest(true), largest(false)];
   const skinOf = ({ positions, indices, source }: Local): number => source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(positions, indices, t) : 0), 0);
-  const lumps = parts.filter((p, i) => !keep.includes(i) && (small[i] || skinOf(p.mesh) <= sizes.skinShare * areaOf(p.mesh))).sort((a, b) => b.volumeMm3 - a.volumeMm3);
+  const lumps = parts.filter((p, i) => !keep.includes(i) && (small[i] || (!p.chosen && p.volumeMm3 <= sizes.leftMm3) || skinOf(p.mesh) <= sizes.skinShare * areaOf(p.mesh))).sort((a, b) => b.volumeMm3 - a.volumeMm3);
   let now = [...parts], any = false;
   for (const lump of lumps) {
     // Another one may have become a part of it by now.
