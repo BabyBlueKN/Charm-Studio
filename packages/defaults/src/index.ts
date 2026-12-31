@@ -2711,6 +2711,11 @@ export const ballDefaults = {
  */
 export const lookDrawnDefaults = { touchMm: 0.02, atMm: 0.1, cellMm: 0.2, smallFootMm2: 12, brimNearMm: 0.6, brimRound: 0.3, brimOn: 0.3, readMm: 0.2, intoMm: 0.3, carriesMm: 1, meantLayers: 0.5, placeMm2: 0.5, lowLayers: 3 } as const;
 /**
+ * Printed layers against those that were asked for (apps/web/src/printing/lookLayers.ts): starting values. A layer is another one when it is `offMm` and `offShare` thicker or thinner than asked:
+ * tops are written rounded to 0.01 mm. A word is said from `leastMm` and `leastShare` of the height on: where thickness changes in a step, one layer always lies across it.
+ */
+export const lookLayersDefaults = { offMm: 0.025, offShare: 0.15, leastMm: 1, leastShare: 0.05, gapLayers: 2.5 } as const;
+/**
  * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
  * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files
  * (docs/design/PRINT_WORKSPACE.md) and NOT TESTED in print. Rather too few than too many: a list that cries wolf is not read.
