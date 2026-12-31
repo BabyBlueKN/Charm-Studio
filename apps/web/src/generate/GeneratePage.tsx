@@ -206,7 +206,7 @@ function Wanted() {
       </div>
       <Earlier />
       <div className="modal-actions finish-actions">
-        <span className="hint" role="status" data-testid="generate-missing">{missing ?? (service.cost ? `By pressing the button you allow up to ${dollars(d.limitUsd)}.` : '')}</span>
+        <span className="hint" role="status" data-testid="generate-missing">{missing ?? (service.cost ? `By pressing the button you allow up to ${dollars(d.limitUsd)}. Nothing is rented before you have seen the price of now and said yes.` : '')}</span>
         <button type="button" className="btn btn-primary btn-main" disabled={!!missing || starting || !(service.id in why)} onClick={() => void start()} data-testid="generate-start"><WandSparkles aria-hidden /> {pictures ? 'Make the model' : 'Open it at this size'}</button>
       </div>
     </>
@@ -310,7 +310,8 @@ function RunView({ run }: { run: Run }) {
           {run.atLimit && <div className="gen-limit"><label htmlFor="gen-more">At most, in all</label><input id="gen-more" type="range" {...rangeOf} min={least} value={Math.max(limit, least)} aria-valuetext={dollars(Math.max(limit, least))} onChange={(e) => setLimit(Number(e.target.value))} data-testid="generate-more" /><output htmlFor="gen-more">{dollars(Math.max(limit, least))}</output></div>}
         </div>
         <div className="gen-ask">
-          {cost && on && <dl className="gen-facts"><div><dt>So far</dt><dd data-testid="generate-spent">{spentSoFar(run)} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
+          {/* First of all, also afterwards and when it was nothing: the receipt below may be out of sight. */}
+          {cost && <dl className="gen-facts"><div><dt>{on ? 'So far' : 'Spent'}</dt><dd data-testid="generate-spent">{on ? spentSoFar(run) : totalOf(run)} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
           {run.result && <section data-testid="generate-result"><h3>The model</h3>
             <dl className="gen-facts">
               <div><dt>Height</dt><dd>{L.len(tenth(run.result.tallMm))}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>
@@ -329,8 +330,7 @@ function RunView({ run }: { run: Run }) {
             <ul className="gen-list gen-checks gen-parts">{run.figure.parts.map((p, i) => { const seen = run.figure!.seen[i] ?? null; return <li key={i} className={seen ? 'yes' : ''}>{seen ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{p.name}</span><small>{seen === null ? p.color : seen === 'wish' ? 'Left out, as you wished' : seen ? 'On the model' : 'Not on the model'}</small></li>; })}</ul>
           </section>}
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
-          {/* Also when nothing was spent: that is worth to be told. */}
-          {(!!run.costs.length || (cost && !on)) && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
+          {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
             <table className="gen-receipt"><tbody>
               {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{lineCost(c)}</td></tr>)}
               {/* While it goes on, "So far" says it, with the computer that is on. */}

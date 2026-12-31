@@ -183,6 +183,8 @@ describe('a run on the rented computer', () => {
     const r = await make().go();
     // One that is connected for it all the same is not wanted any more.
     expect(r).toMatchObject({ state: 'stopped', costs: [], computerOn: false, needs: null, approval: null, unwanted: true });
+    // None was removed, as there was none.
+    expect(states(r)).toContain('end skipped');
     expect(now - r.madeAt).toBeLessThan(60_000);
   });
 

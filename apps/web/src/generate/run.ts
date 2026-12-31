@@ -254,6 +254,7 @@ export class Runner {
     if (!service.end || !this.open('end')) return;
     this.step('end', { state: 'running', beganAt: this.kit.now() });
     let cost: Cost | null = null, gone = false;
+    const had = this.run.computerOn;
     try {
       cost = await service.end(this.work('end', new AbortController().signal));
       gone = !cost?.stillOn;
@@ -264,7 +265,8 @@ export class Runner {
     }
     this.spent(cost);
     this.set({ computerOn: !gone, mustEnd: !gone, ...(gone && { ...noComputer, held: {} }) });
-    this.finish('end', gone ? 'done' : 'failed');
+    // Where there never was one, none was removed.
+    this.finish('end', !gone ? 'failed' : had || cost ? 'done' : 'skipped');
     await this.keep();
   }
 
