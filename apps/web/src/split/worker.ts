@@ -1211,7 +1211,7 @@ interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
  * The cut of a whole part taken off by hand, weighed against others (`weighed`): each is measured with the seam of its parts made even, which is
  * how they are kept, and the seam of each side of the cut on its own too; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
- * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays. `byPlace`: skin of a triangle that the line divided is told by where it lies (cleanup 35). `crumbs`: gives back what of a cut was left out as too small and shows, joined to its parts, or null (cleanup 32 too).
+ * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays. `byPlace`: skin of a triangle that the line divided is told by where it lies (cleanup 35). `crumbs`: gives back what of a cut was left out as too small and shows, joined to its parts, or null (cleanup 35 too).
  */
 function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: { off: (cut: PullCut, parts: PullCut['parts']) => boolean; caught: (cut: PullCut, parts: PullCut['parts']) => Vec3[] }, flatOnly = false, byPlace = false, crumbs?: (parts: PullCut['parts']) => PullCut['parts'] | null): Made & { even: PullCut['parts'] } {
   const { rough, seamAfter, seamBack, wholeShare } = splitterDefaults.byHand;
