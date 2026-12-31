@@ -53,8 +53,8 @@ const api = {
       for (const t of by?.other ?? []) { const c = colour(t); if (c) many.set(c, (many.get(c) ?? 0) + 1); }
       const [most] = [...many].sort((a, b) => b[1] - a[1]);
       const held = by && { at: by.at, halfMm: by.halfMm, limb: by.limb, hex: most && most[0] !== colour(triangleAt(mesh, end)) ? most[0] : null };
-      // It moves all the same, and what it has grown to gives way.
-      if (found.why === 'grown') pose = Pose.held(mesh, at(start), at(end), poseDefaults.sizes, near);
+      // A curl or a head moves all the same, and what it has grown to gives way. An arm that is joined to the other one would take the dress along.
+      if (found.why === 'grown' && !held?.limb) pose = Pose.held(mesh, at(start), at(end), poseDefaults.sizes, near);
       if (!pose) return { ...found, held };
       pulls = { held };
     }

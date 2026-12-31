@@ -36,7 +36,7 @@ export interface PoseSizes {
    */
   root: { body: number; limb: number; least: number; most: number; flank: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; twin: number; tryDeg: number; /** What it holds with, such as a hand, is at most so long. */ hand: number; /** A lifted arm stops when skin is squeezed to less than `squeezed` of its length over an area of `notch` (halves of the width, squared): there a notch begins. */ squeezed: number; notch: number };
   /** A limb that has grown to something: all within `round` halves of its width of its middle line is its own, and `beyond` that along the skin, where a crease counts `crease` a radian past `even`. */
-  held: { round: number; beyond: number; crease: number; even: number };
+  held: { round: number; beyond: number; crease: number; even: number; /** Of four small turns so many must be free. */ room: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -481,13 +481,14 @@ export class Pose extends PoseJoint {
 
   /**
    * For a limb that `between` calls grown: it turns at the narrowest ring near the start all the same. Its own skin goes along, told by the middle
-   * line from there to the end and by the creases beside it; what it has grown to is stretched. Nothing when there is no ring at the start.
+   * line from there to the end and by the creases beside it; what it has grown to is stretched. Nothing when there is no ring at the start or no room to move.
    */
   static held(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3)): Pose | null {
     const to = unit(sub(end.at, start.at)), ring = ways(200).filter((d) => dot(d, to) > 0.3).map((d) => ringAt(mesh, near, start.triangle, start.at, d, 1e9)).filter((q) => q !== null).sort((a, b) => a.aroundMm - b.aroundMm)[0];
     if (!ring || long(sub(end.at, ring.centre)) < 2 * ring.halfMm) return null;
     const moves = ownSkin(mesh, near, ring, start, end, sizes), pose = moves && new Pose(mesh, near, ring, moves, end, sizes, 'held');
-    return pose?.bodyMm ? pose : null;
+    // One that touches at once whichever way it goes only pulls lumps into what holds it.
+    return pose?.bodyMm && [0, 1, 2, 3].filter((i) => pose.hasRoom(i)).length >= sizes.held.room ? pose : null;
   }
 
   /** Paints what goes along (1), stays (-1) or is as it was found (0). */
