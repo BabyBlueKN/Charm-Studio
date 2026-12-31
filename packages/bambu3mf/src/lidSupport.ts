@@ -30,8 +30,12 @@ export interface LidRules extends BelowRules {
   stand: StandRules;
 }
 export interface LidWish {
-  /** The layers of the part change in height: the room is one layer height below the skin, not counted in layers. */
-  vary?: boolean;
+  /**
+   * The layers of the part change in height, or it is one object with a part whose layers do: the list of layers is made after the support and is not known here.
+   * The room is then the thickest layer the part may get (`thickMm`, the usual layer at least) below the skin: between the top of the lid and the skin there is
+   * the middle of a layer for every list whose layers are no thicker, and that layer stays empty.
+   */
+  vary?: boolean; thickMm?: number;
   /** The layers the part is printed with, and its first one. */
   layerMm: number; firstMm: number;
   /** Only these triangles are asked for; without: all. */
@@ -179,7 +183,7 @@ export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
   for (let k = 0; k < n; k++) hang += s.hangs[k]!;
   if (hang * c * c < r.leastMm2) return null;
   // The room in whole layers, taken from all of the underside and half a line further than the free room: a thin tip is printed as wide as a line.
-  const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.vary ? ceiling({ ...s, lowest: under }, wish.layerMm, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
+  const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.vary ? ceiling({ ...s, lowest: under }, Math.max(wish.layerMm, wish.thickMm ?? 0) + 2 * NEAR, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
   // Below the second layer the layers are not one height apart: nothing so low.
   const inLayers = { ...s, lowest: room }, rules = { ...r, gapMm: 0, sideMm: 0, lid: { ...r.lid, leastMm: Math.max(r.lid.leastMm, wish.firstMm + wish.layerMm / 2) } };
   const tops = lidTops(inLayers, s.hangs, rules), cols = new Float32Array(n);

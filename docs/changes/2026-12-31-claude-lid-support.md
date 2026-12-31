@@ -24,7 +24,8 @@
 - Under "Ours, hard to take off" the page said that what it does not reach has no support. It says now that the other parts get smooth support where something hangs.
 - The two numbers of the row are in `packages/defaults`: a tall narrow support is said from `holdDefaults.lever.brimFrom`, and what is left without support from `belowDefaults.saidFromMm2` (the same bar as `cradleDefaults.leftMm2`).
 - **What it costs is said before slicing:** the row gives grams and minutes, worked out from the lid's outline, its foot and the layer height, fitted to sliced lids (below).
-- **Not in this change:** the walls with nothing joined are not made by Print. A part whose layers change in height gets the room of its usual layer below the skin, not counted in layers, and the row says that the room is not one layer everywhere. A lid stands on the plate only, not on the part.
+- **Layers that change in height (found by the second reader, 2026-12-31).** The list of layers of such a part is made after its support, so the support cannot count in it. The room left was one usual layer, but layers that follow the shape get up to 0.2 mm thick in a print of 0.12 mm, and 0.28 mm with "Faster": the top of the support and the bottom of the part then lay in two layers that follow each other, with no empty one between. The room is now the thickest layer the part may get, and a little more. The same holds by color for a part with even layers that is one object with a part whose layers change: the object takes the finer layers of the two, so they are no longer where the even ones would be. With even layers nothing changes.
+- **Not in this change:** the walls with nothing joined are not made by Print. A part whose layers change in height gets the room of the thickest layer it may get below the skin, not counted in layers, and the row says that the room is not one layer everywhere. A lid stands on the plate only, not on the part.
 
 ## Test results
 
@@ -95,3 +96,19 @@ Private models, built by the same code as Print with "Ours, smooth" and nothing 
 - **The thin lid on walls against the block**, minutes added on hair parts 1 to 3: 12 against 16, 35 against 28, 85 against 125; on whole figure 6: 113 against 86. It is quicker below a narrow, tall lid and slower below a wide one, where its walls are more line than the outline of the block. Walls every 4 mm both ways were slower (12, 40, 98 on the hair parts); walls 6 and 8 mm apart were quicker on hair part 3 (84 and 78) but 4 and 1 pieces of the lid then began in the air. Its estimate is fitted to the three hair parts only: minutes within 11 %, grams within 9 %.
 - **What Print offers on the whole figures now**, not made by itself: figures 1 to 5 would add 261, 388, 147, 253 and 313 minutes by the estimate (sliced: 228, 334, 133, 190, 292), and 583, 347, 371, 275 and 754 mm² hang over the part itself. Figure 6 is below two hours by the estimate (105 minutes; sliced: 86) and gets the lid by itself.
 
+### 2026-12-31, layers that change in height
+
+Read from the saved file, nothing sliced: the top of the support and the file's own list of layers, for a table with a flat underside 12.00 to 12.36 mm up in steps of 0.04 mm.
+
+| Layers | Before: heights with no empty layer | Now | Room below the part, before and now |
+|---|---|---|---|
+| 0.12 mm, following the shape | 4 of 10 (10 of 25 up to 12.96 mm) | 0 of 10 | 0.12, now 0.20 mm |
+| 0.12 mm, chosen by the app | 4 of 10 | 0 of 10 | 0.12, now 0.20 mm |
+| 0.16 mm, following the shape | 2 of 10 | 0 of 10 | 0.16, now 0.20 mm |
+| 0.2 mm with "Faster" | 4 of 10 | 0 of 10 | 0.20, now 0.28 mm |
+| 0.12 mm even, by color in one object with a part that follows its shape | 1 of 8 | 0 of 8 | one layer, now 0.20 mm |
+| 0.12 mm even | 0 of 10 | 0 of 10 | one layer, unchanged |
+| 0.12 mm with fine layers from a height up | 0 of 10 | 0 of 10 | 0.12 mm, unchanged |
+
+- The price: below such a part the support now ends one to two layers lower in place of one, so what lies on it is carried a little less closely. Not sliced and not printed with it.
+- `lidSupport.test.ts`: the three cases of the table read the empty layers from the layer list of the saved file and are red without the mend, as is the test of the distance itself.

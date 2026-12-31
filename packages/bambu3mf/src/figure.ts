@@ -183,8 +183,8 @@ function fanned(p: FigurePart, all: ArrayLike<number>, weak: boolean, { layerMm,
   const ribs = [...beside, own('support', fan.mesh)];
   return { part: { ...p, with: [...(p.with ?? []), ...(slicerToo ? ribs.map(unheld) : ribs)], ...(slicerToo ? { marks: keptOff(p, fan.held, cut) } : { support: false as const }) }, said: { ...said, fan: { ...cost, ...(slicerToo && { slicerToo: true as const }) } } };
 }
-/** How the parts are printed, for the empty layer. `vary`: the layers of this part change in height. */
-interface Printed { layerMm: number; firstMm: number; material: string; density: number; vary?: boolean }
+/** How the parts are printed, for the empty layer. `vary`: the layers of this part change in height, or those of a part it is one object with; `thickMm`: the thickest layer it may then get. */
+interface Printed { layerMm: number; firstMm: number; material: string; density: number; vary?: boolean; thickMm?: number }
 const LID: LidRules = { ...belowDefaults, stand: { ...belowDefaults.stand, barFrom: holdDefaults.lever.brimFrom } };
 const lids: Known<Map<string, LidMade | null>> = new WeakMap();
 /**
@@ -194,9 +194,9 @@ const lids: Known<Map<string, LidMade | null>> = new WeakMap();
  */
 function lidded(p: FigurePart, cut: PaintedCut | null, how: Printed, asked: false | 'lid' | 'legs'): { part: FigurePart; said: CradleSaid } | null {
   // A joined foot is one with the part, and a figure that was tilted stands over a foot of ours: the lid keeps its room from them as from the part, and nothing of it stands on them.
-  const { layerMm, firstMm, density, vary } = how, feet = [p.foot ?? (p.own?.joined_foot === '1' ? joinedFoot(p, holdDefaults) : null), tiltFootOf(p, how)].flatMap((e) => (e ? [e.part.mesh] : [])), body = cut?.mesh ?? p, own = body.indices.length / 3;
-  const red = redOf(cut), key = `${layerMm} ${firstMm} ${vary ? 1 : 0} ${feet.map((m) => m.indices.length).join()}`, known = once(lids, p, () => new Map<string, LidMade | null>());
-  if (!known.has(key)) { const m = lidFor(feet.reduce(asOne, body), { layerMm, firstMm, ...(vary && { vary }), ...(red && { red }) }, LID); known.set(key, m && feet.length ? { ...m, held: m.held.filter((t) => t < own) } : m); }
+  const { layerMm, firstMm, density, vary, thickMm } = how, feet = [p.foot ?? (p.own?.joined_foot === '1' ? joinedFoot(p, holdDefaults) : null), tiltFootOf(p, how)].flatMap((e) => (e ? [e.part.mesh] : [])), body = cut?.mesh ?? p, own = body.indices.length / 3;
+  const red = redOf(cut), key = `${layerMm} ${firstMm} ${vary ? thickMm ?? 1 : 0} ${feet.map((m) => m.indices.length).join()}`, known = once(lids, p, () => new Map<string, LidMade | null>());
+  if (!known.has(key)) { const m = lidFor(feet.reduce(asOne, body), { layerMm, firstMm, ...(vary && { vary, ...(thickMm && { thickMm }) }), ...(red && { red }) }, LID); known.set(key, m && feet.length ? { ...m, held: m.held.filter((t) => t < own) } : m); }
   const made = known.get(key)!, said = { can: true, asked: !!asked, made: null, ...(cut?.state.includes(2) && { red: true as const }) };
   if (!made) return asked ? { part: p, said: { ...said, lid: { grams: 0, minutes: 0, footMm2: 0, hangMm2: 0, heldMm2: 0, leftMm2: 0, lever: 0, not: 'no-room' } } } : null;
   const B = belowDefaults, closed = lidCost(made, density, layerMm, B.cost), thin = made.legs && lidCost({ ...made.legs, footMm2: made.footMm2 }, density, layerMm, B.cost.legs);
@@ -409,7 +409,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   const firstMm = Number([profile.plan.globalSettings.initial_layer_print_height, profile.plan.process.settings.initial_layer_print_height].flat().find((v) => v !== undefined)) || belowDefaults.firstMm;
-  const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, firstMm, ...(ownHeights(p, way.own) && { vary: true }), material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, { part, said } = cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), how); return { part: footUnder(part, how), said }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
+  // The layers of an object are one list: by color a part with even layers may share it with one whose layers change. Its layers are then not where its even ones would be: the room is the thickest layer any of them may get.
+  const someVary = given.some((p) => ownHeights(p, way.own)), nozzleMm = way.nozzleMm ?? splitterDefaults.project.nozzleMm, thickest = (p: FigurePart): number => (wantsShape(p, way.own) ? Math.min(profile.plan.machinePreset.layerHeightMm.max, layerRulesOf(p, way.own).thick * nozzleMm) : profile.plan.structuralLayerMm), thickAll = byColour && someVary ? Math.max(...given.map(thickest)) : 0;
+  const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, firstMm, ...((ownHeights(p, way.own) || (byColour && someVary)) && { vary: true, thickMm: Math.max(thickest(p), thickAll) }), material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, { part, said } = cradled(standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), how); return { part: footUnder(part, how), said }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {

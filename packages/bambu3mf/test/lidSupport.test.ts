@@ -7,6 +7,7 @@ import { belowDefaults as B, holdDefaults } from '@charm-studio/defaults';
 import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
 import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
+import { topsOfProfile } from '../src/shapeLayers';
 
 const R: LidRules = { ...B, stand: { ...B.stand, barFrom: holdDefaults.lever.brimFrom } };
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -65,9 +66,14 @@ describe('the closed lid below a part', () => {
     expect(over(strand)).toBeLessThan(19.4 - 0.12 + 1e-4);
     expect(emptyLayers(over(strand), 19.4, 0.12, 0.2)).toBeGreaterThanOrEqual(1);
   });
-  it('keeps one layer height below a part whose layers change in height, since its layers are not known', () => {
-    const l = lid(table(20.05), 0.12, { vary: true });
-    expect(20.05 - topAt(l.mesh, 25, 12)).toBeCloseTo(0.12, 4);
+  it('keeps the thickest layer the part may get below a part whose layers change in height, since its layers are not known', () => {
+    const room = (more: object): number => 20.05 - topAt(lid(table(20.05), 0.12, { vary: true, ...more }).mesh, 25, 12);
+    // A little more than that layer: a layer whose middle is at the top of the lid or at the skin may go either way.
+    expect(room({ thickMm: 0.2 })).toBeCloseTo(0.202, 4);
+    expect(room({ thickMm: 0.28 })).toBeCloseTo(0.282, 4);
+    // Never less than the usual layer.
+    expect(room({})).toBeCloseTo(0.122, 4);
+    expect(room({ thickMm: 0.08 })).toBeCloseTo(0.122, 4);
   });
   it('makes none where nothing hangs, where it rises at 45 degrees, or too low for a layer to stay empty', () => {
     expect(lidFor(boxes([[0, 0, 0], [10, 10, 10]]), { layerMm: 0.12, firstMm: 0.2 }, R)).toBeNull();
@@ -286,5 +292,49 @@ describe('the closed lid in the file', () => {
     const top = (own: Record<string, string>): number => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, own, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!.lid!.grams; };
     // A lower lid under thicker layers: a little less of it.
     expect(top({ layer_height: '0.2' })).toBeLessThan(top({ layer_height: '0.08' }));
+  });
+  describe('and layers that change in height', () => {
+    // A low hill: its sides rise at 35 degrees, so layers that follow it are thinner than the usual one.
+    const hill: Mesh = { positions: [0, 0, 0, 40, 0, 0, 40, 40, 0, 0, 40, 0, 20, 20, 14], indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] };
+    /**
+     * A table with its flat underside `u` mm up, read back from the saved file: how many layers of the file's own list stay empty between the top of the smooth support
+     * and the underside, the thickest layer near it and the thinnest below it. A layer prints what its middle cuts; one whose middle is within half a thousandth of either counts as printing it.
+     */
+    const read = (u: number, all: Record<string, string>, beside?: Record<string, string>): { empty: number; thick: number; thin: number; room: number } => {
+      const t = table(u), mesh = (m: Mesh) => ({ positions: Float64Array.from(m.positions), indices: Uint32Array.from(m.indices) });
+      const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], own: all, parts: [{ name: 'table', filament: 1, ...mesh(t), noSlicer: true }, ...(beside ? [{ name: 'hill', filament: 1, ...mesh(hill), own: beside }] : [])], ...(beside && { byColour: true }) });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      const z = unzipSync(r.bytes), object = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!, names = new Map([...object.matchAll(/<part id="(\d+)"[^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
+      const heights = new Map(Object.keys(z).filter((k) => /^3D\/Objects\/.*\.model$/.test(k)).flatMap((k) => strFromU8(z[k]!).split('<object ').slice(1)).map((o) => [names.get(/^id="(\d+)"/.exec(o)![1]!) ?? '', [...o.matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1]))]));
+      // One object, also by color, and its one list.
+      const lists = strFromU8(z['Metadata/layer_heights_profile.txt']!).split('\n').filter(Boolean);
+      expect(lists).toHaveLength(1);
+      expect([...names.values()]).toContain('table, support');
+      const profile = lists[0]!.split('|')[1]!.trim(), tops = topsOfProfile(profile, Number(profile.split(';')[1]), u + 4);
+      const top = Math.max(...heights.get('table, support')!) - Math.min(...heights.get('table')!);
+      let empty = 0, thick = 0, thin = Infinity;
+      for (let k = 1; k < tops.length; k++) { const mid = (tops[k]! + tops[k - 1]!) / 2, h = tops[k]! - tops[k - 1]!; if (mid >= top + 5e-4 && mid <= u - 5e-4) empty++; if (tops[k]! > u - 1 && tops[k]! < u + 0.5) thick = Math.max(thick, h); if (tops[k]! > u - 3 && tops[k]! < u) thin = Math.min(thin, h); }
+      return { empty, thick, thin, room: u - top };
+    };
+    const from12 = (n: number): number[] => Array.from({ length: n }, (_, k) => 12 + k * 0.04);
+    // Until 2026-12-31 the room was one usual layer: with layers of 0.2 mm in a print of 0.12 the lid and the part were in layers that follow each other at 4 of these 10 heights.
+    it('leaves a layer of the file empty at every height where the layers follow the shape', () => {
+      const all = from12(10).map((u) => read(u, { layer_height: '0.12', follow_layers: '1' }));
+      expect(Math.max(...all.map((a) => a.thick))).toBeGreaterThan(0.19);
+      expect(all.map((a) => a.empty >= 1)).toEqual(all.map(() => true));
+      for (const a of all) expect(a.room).toBeLessThan(0.21);
+    }, 120_000);
+    it('also with the thicker layers of "Faster", and where the app chooses them by itself', () => {
+      const fast = from12(8).map((u) => read(u, { layer_height: '0.2', follow_layers: '1', follow_fine: '100' }));
+      expect(Math.max(...fast.map((a) => a.thick))).toBeGreaterThan(0.27);
+      expect(fast.map((a) => a.empty >= 1)).toEqual(fast.map(() => true));
+      expect(from12(5).map((u) => read(u, { layer_height: '0.12', follow_layers: '2' }).empty >= 1)).toEqual([true, true, true, true, true]);
+    }, 120_000);
+    it('and by color, where a part with even layers is one object with a part whose layers change', () => {
+      // The object takes the finer layers of the two: below the underside they are thinner than the table's own, so they no longer lie where its even ones would.
+      const all = from12(8).map((u) => read(u, { layer_height: '0.12' }, { follow_layers: '1' }));
+      expect(Math.min(...all.map((a) => a.thin))).toBeLessThan(0.11);
+      expect(all.map((a) => a.empty >= 1)).toEqual(all.map(() => true));
+    }, 120_000);
   });
 });
