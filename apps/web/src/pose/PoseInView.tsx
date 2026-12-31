@@ -126,7 +126,7 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
       {at.start && <div className="pose-dot" data-testid="pose-start" style={{ left: at.start[0], top: at.start[1] }} />}
       {at.end && at.hinge && !brush && (
         <>
-          <svg className="pose-line" aria-hidden="true">{[0, 1].map((i) => <line key={i} x1={at.hinge![0]} y1={at.hinge![1]} x2={at.end![0]} y2={at.end![1]} />)}</svg>
+          <svg className="pose-bone" aria-hidden="true">{[0, 1].map((i) => <line key={i} x1={at.hinge![0]} y1={at.hinge![1]} x2={at.end![0]} y2={at.end![1]} />)}</svg>
           <div className="pose-dot" style={{ left: at.hinge[0], top: at.hinge[1] }} />
           <button type="button" className="pose-handle" aria-label="Move this end. Arrow keys work too" title="Drag this end" data-testid="pose-end" style={{ left: at.end[0], top: at.end[1] }} onPointerDown={grip('bend')} onKeyDown={arrows('bend')}><Move size={18} aria-hidden /></button>
           <button type="button" className="pose-handle round" aria-label="Turn it about its own length. Arrow keys work too" title="Drag left or right to turn it" data-testid="pose-round" style={{ left: at.end[0] + BESIDE, top: at.end[1] }} onPointerDown={grip('turn')} onKeyDown={arrows('turn')}><RotateCw size={15} aria-hidden /></button>
