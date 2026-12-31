@@ -59,6 +59,7 @@ RESULT_TTL = 1800
 MAX_JOBS = 8
 MAX_BOX_FILES = 64
 MAX_BOX_BYTES = 4 * 1024**3
+HOLD = 45  # seconds past its limit a finished model stays that nobody has fetched and dropped; the limit is told 90 s early
 REMOVE_TRIES = 10  # one try every `tick` seconds (30 on a Pod), then the gateway exits
 REMOVE_ANSWER = 70  # seconds /remove waits for what RunPod says (runpodctl gets 60)
 KEY = re.compile(r"[a-f0-9]{32}")
@@ -180,12 +181,25 @@ class State:
                     return True
         return False
 
+    def out_of_money(self) -> bool:
+        """Whether the limit is reached. A finished model is paid for: the line to the client may be broken just now,
+        so it is held a little longer. What the client told leaves room for that (`finishedReserveSeconds`)."""
+        with self.lock:
+            waits = any(j["status"] == "done" for j in self.jobs.values())
+            return self.until is not None and time.monotonic() > self.until + (HOLD if waits else 0)
+
+    def next_look(self) -> float:
+        """Seconds until the next look: not later than the limit, so that a late look costs nothing."""
+        with self.lock:
+            left = [self.until + more - time.monotonic() for more in (0, HOLD)] if self.until is not None else []
+        return min([self.tick, *(s + 0.05 for s in left if s > 0)])
+
     def watch(self):
         while True:
-            if self.leaving.wait(self.tick):
+            if self.leaving.wait(self.next_look()):
                 print("asked to go: removing this Pod", flush=True)
                 return self.remove_or_exit(6)
-            if self.until is not None and time.monotonic() > self.until:
+            if self.out_of_money():
                 print("limit reached: removing this Pod", flush=True)
                 return self.remove_or_exit(7)
             if self.hung():

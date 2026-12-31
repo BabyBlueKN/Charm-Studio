@@ -19,7 +19,7 @@ import { askHelper } from './helper';
 import { dollars, lasted, spentUsd } from './money';
 import { computerRequest, earlierRequest, isOld } from './ownComputer';
 import { readPicture, shareAt, type Ready } from './pictures';
-import { AFTER, inAll, left, lineCost, paid, spentSoFar } from './run';
+import { AFTER, left, lineCost, paid, spentSoFar, totalOf } from './run';
 import { wholeHeight } from './size';
 import { SERVICES, serviceOf } from './services';
 import { busyRun, computerIsGone, goOn, heardOf, loadRuns, makeModel, mayGetOne, pageOpen, removeComputer, removeRun, runOf, showRun, stopRun, useComputer, useRuns, usingRun } from './store';
@@ -206,7 +206,7 @@ function Wanted() {
       </div>
       <Earlier />
       <div className="modal-actions finish-actions">
-        <span className="hint" role="status" data-testid="generate-missing">{missing ?? (service.cost ? `By pressing the button you allow up to ${dollars(d.limitUsd)}.` : '')}</span>
+        <span className="hint" role="status" data-testid="generate-missing">{missing ?? (service.cost ? `By pressing the button you allow up to ${dollars(d.limitUsd)}. Nothing is rented before you have seen the price of now and said yes.` : '')}</span>
         <button type="button" className="btn btn-primary btn-main" disabled={!!missing || starting || !(service.id in why)} onClick={() => void start()} data-testid="generate-start"><WandSparkles aria-hidden /> {pictures ? 'Make the model' : 'Open it at this size'}</button>
       </div>
     </>
@@ -310,7 +310,8 @@ function RunView({ run }: { run: Run }) {
           {run.atLimit && <div className="gen-limit"><label htmlFor="gen-more">At most, in all</label><input id="gen-more" type="range" {...rangeOf} min={least} value={Math.max(limit, least)} aria-valuetext={dollars(Math.max(limit, least))} onChange={(e) => setLimit(Number(e.target.value))} data-testid="generate-more" /><output htmlFor="gen-more">{dollars(Math.max(limit, least))}</output></div>}
         </div>
         <div className="gen-ask">
-          {cost && on && <dl className="gen-facts"><div><dt>So far</dt><dd data-testid="generate-spent">{spentSoFar(run)} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
+          {/* First of all, also afterwards and when it was nothing: the receipt below may be out of sight. */}
+          {cost && <dl className="gen-facts"><div><dt>{on ? 'So far' : 'Spent'}</dt><dd data-testid="generate-spent">{on ? `${spentSoFar(run)} of at most` : `${totalOf(run)} of your`} {dollars(run.ask.limitUsd)}</dd></div></dl>}
           {run.result && <section data-testid="generate-result"><h3>The model</h3>
             <dl className="gen-facts">
               <div><dt>Height</dt><dd>{L.len(tenth(run.result.tallMm))}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>
@@ -333,7 +334,7 @@ function RunView({ run }: { run: Run }) {
             <table className="gen-receipt"><tbody>
               {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{lineCost(c)}</td></tr>)}
               {/* While it goes on, "So far" says it, with the computer that is on. */}
-              {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{inAll(run.costs)}</td></tr>}
+              {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{totalOf(run)}</td></tr>}
             </tbody></table>
           </section>}
         </div>
