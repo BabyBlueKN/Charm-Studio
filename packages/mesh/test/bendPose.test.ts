@@ -101,6 +101,13 @@ describe('how it bends', () => {
     expect(a.reduce((s, c, d) => s + c * b[d]!, 0) / Math.hypot(...a) / Math.hypot(...b)).toBeGreaterThan(0.999);
     expect(pose.bent([0, 0, 0], 8)).toEqual(figure.positions);
   });
+  it('every softness counts, also at a short neck', () => {
+    for (const [from, to] of [['neck', 'crown'], ['shoulder', 'hand']] as const) {
+      const pose = take(from, to), reach = [0, 0.25, 0.5, 0.75, 1].map((soft) => pose.reach([0, 0, 0], soft));
+      reach.slice(1).forEach((mm, i) => expect(mm - reach[i]!).toBeGreaterThan(0.2));
+      expect(pose.reach([0, 0, 0], pose.usualSoft())).toBeCloseTo(pose.reach([0, 0, 0], null), 9);
+    }
+  });
   it('its bend and its turn about its own length are told apart', () => {
     const pose = take('neck', 'crown'), bent: Vec3 = pose.parts([0.3, 0.1, 0]).bend, { bend: b, about } = pose.parts(pose.whole(bent, 0.7));
     expect(about).toBeCloseTo(0.7, 6);

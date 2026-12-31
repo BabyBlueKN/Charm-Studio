@@ -10,7 +10,7 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
-import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, turnAbout, usePose } from './pose';
+import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, turnAbout, usePose, usualNow } from './pose';
 import './pose.css';
 
 const WHY = {
@@ -32,7 +32,7 @@ async function freeFirst(): Promise<void> {
 
 export function PosePanel() {
   const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow();
-  const usual = Math.round((100 * (D.sizes.soft.usual - D.sizes.soft.least)) / (D.sizes.soft.most - D.sizes.soft.least)), soft = s.soft === null ? usual : Math.round(100 * s.soft);
+  const soft = Math.round(100 * (s.soft ?? usualNow()));
   const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
   const says = s.finding ? 'Looking for what goes along…'
     : step === 'start' ? 'Click where the movement starts, such as the shoulder.'

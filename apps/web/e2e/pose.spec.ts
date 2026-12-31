@@ -122,7 +122,7 @@ test('a head is turned about its own length, softly, and a part of it is told to
   await snap(page, '5-head');
   const turned = await shape(page);
   await id(page, 'pose-more').click();
-  await id(page, 'pose-soft').fill('90');
+  await id(page, 'pose-soft').fill('30');
   await id(page, 'pose-soft').press('Enter');
   await expect.poll(async () => (await shape(page)).positions !== turned.positions).toBe(true);
   await done(page);

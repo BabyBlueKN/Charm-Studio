@@ -160,6 +160,8 @@ export function placesNow(): { end: Vec3; hinge: Vec3 } | null {
   const softMm = joint.reach(turn, soft);
   return { end: inWorld(joint.placed(joint.end, turn, softMm)), hinge: inWorld(joint.hinge(softMm)) };
 }
+/** How soft the joint is by itself, 0 to 1. */
+export const usualNow = (): number => joint?.usualSoft() ?? 0;
 /** Its turn about its own length, degrees. */
 export const aboutNow = (): number => (joint ? Math.round((joint.parts(get().turn).about * 180) / Math.PI) : 0);
 

@@ -121,9 +121,13 @@ export class PoseJoint {
 
   /** How far the joint reaches for a softness of 0 to 1. A wide turn takes more by itself, so that the inside is not folded. */
   reach(turn: Vec3, soft: number | null): number {
-    const { usual, least, most } = this.sizes.soft, own = (soft === null ? usual : least + (most - least) * soft) * this.halfMm;
+    const [low, high] = this.range(), own = low + (high - low) * (soft ?? this.usualSoft());
     return Math.min(this.mostMm, Math.max(own, this.needs(turn)));
   }
+  /** The shortest and the longest this joint can be: a neck has less room than a braid. */
+  private range(): [number, number] { const { least, most } = this.sizes.soft, high = Math.min(this.mostMm, most * this.halfMm); return [Math.min(least * this.halfMm, high), high]; }
+  /** The softness it has by itself, 0 to 1. */
+  usualSoft(): number { const [low, high] = this.range(); return high - low < 1e-9 ? 1 : Math.min(1, Math.max(0, (this.sizes.soft.usual * this.halfMm - low) / (high - low))); }
   /** What a turn needs so that the inside of the bend keeps its share, mm. */
   private needs(turn: Vec3): number {
     // The side towards which it bends is the one that gets shorter.
