@@ -25,7 +25,7 @@ describe('American spelling', () => {
     expect(britishNote(note).reduceRight((t, [from, to, text]) => t.slice(0, from) + text + t.slice(to), note)).toBe('- The color stands in the center, see `splitColours` and `filament_colour`.\n');
   });
   it('knows the other words too, and keeps those that only look like them', () => {
-    expect(american('Levelling, bevelled, practise, modeller, utilisation, aluminium, carbon fibre, cancelled')).toBe('Leveling, beveled, practice, modeler, utilization, aluminum, carbon fiber, canceled');
+    expect(american('Levelling, bevelled, practise, modeller, utilisation, aluminium, carbon fibre, cancelled, mitred corners, a mitre')).toBe('Leveling, beveled, practice, modeler, utilization, aluminum, carbon fiber, canceled, mitered corners, a miter');
     for (const s of ['towards the exercise', 'a precise surprise', 'cancellation', 'a cancel button', 'Greyhound', 'model']) expect(american(s)).toBe(s);
   });
 });

@@ -35,7 +35,7 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
   });
 }
 
-export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
+export async function bringAndOpen(run: Run, data: Uint8Array | null, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
   // What is open in Edit stays in its own tab: it is not handed over to make place for this one.
   closePages();
@@ -49,6 +49,7 @@ export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string,
     await openKeptModel(again);
     if (state().id !== again) throw new Fault('The model could not be opened.');
   } else {
+    if (!data) throw new Fault('The model is no longer on this computer. Start again with the same pictures.');
     if ((await openWith(fileName, name, data.slice().buffer, recipe)) === null) throw new Fault('The model could not be opened.');
     const id = await keptId();
     if (id) await know(id);

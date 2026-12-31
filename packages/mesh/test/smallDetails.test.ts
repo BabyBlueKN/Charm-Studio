@@ -112,6 +112,23 @@ describe('a border that is made even', () => {
     expect(Math.max(...now)).toBeGreaterThan(7 - off - 0.01);
     if (step < 1) { const was = border(colourLines(mesh, rgb, null, most, before)!.mesh, rgb); expect(Math.max(...was) - Math.min(...was)).toBeLessThan(0.5); }
   });
+  it('a slanted one on triangles of 1.5 mm loses their teeth, also where they are larger than the usual limit of a line', () => {
+    const mesh = plate(24, 24, 1.5), rgb = painted(mesh, (c) => (c[0] < 3 + c[1] / 8 ? BLACK : YELLOW));
+    /** How far its corners on the top lie from the painted line, the worst of them, away from its ends. */
+    const worst = (m: Local): number => {
+      const near = neighboursOf(m.indices, m.positions.length / 3), { positions: p, indices: x } = m;
+      let far = 0;
+      m.source.forEach((_, t) => {
+        for (let k = 0; k < 3; k++) {
+          const v = 3 * x[3 * t + k]!;
+          if (p[v + 2]! > 4.9 && p[v + 1]! > 4 && p[v + 1]! < 20 && shows(m, rgb, t) !== shows(m, rgb, near[3 * t + k]!)) far = Math.max(far, Math.abs(p[v]! - 3 - p[v + 1]! / 8) / Math.hypot(1, 0.125));
+        }
+      });
+      return far;
+    };
+    expect(worst(mesh)).toBeGreaterThan(0.9);
+    expect(worst(colourLines(mesh, rgb, null, most, D)!.mesh)).toBeLessThan(0.5);
+  });
   it('is still made even where its teeth are finer than that', () => {
     const mesh = plate(12, 24, 0.2), rgb = painted(mesh, (c) => (c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D)!, now = border(made.mesh, rgb);
     expect(made.lines).toBe(1);

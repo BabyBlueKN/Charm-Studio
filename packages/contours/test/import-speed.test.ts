@@ -2,9 +2,30 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
-import { defaultContourOptions, thicken, traceRaster, validateRegions } from '../src/index';
+import { defaultContourOptions, settleFootprint, thicken, traceRaster, validateRegions } from '../src/index';
+import { checkWidened, widen } from '../src/thicken';
 import { countHoles } from '../src/clip';
 import { decodePng } from './png';
+
+// First sizing trial at f2a386711, including every ordered point of the traced
+// rings, pen strokes, widened lines, width checks and settled footprint.
+for (const [name, hash] of [
+  ['jumpsuit-decoded', '378789efc613c3ba86bc5277d3c2c0bc8060ae2b3af1c197a7817e680a528b37'],
+  ['goat', 'd3a1789ffbcb2f13dfacb1bb11ed203c433268f7ea00d0b8c0be6d0b71f6c0f2'],
+] as const) {
+  it(`keeps the same outline and line points when importing ${name}`, () => {
+    const img = decodePng(readFileSync(new URL(`../../../fixtures/artwork/${name}.png`, import.meta.url)));
+    const longestMm = 65;
+    const art = traceRaster(img, { ...defaultContourOptions(), redraw: true, stickerBorder: 'leave-out', size: { mode: 'fit', longestMm } });
+    const { minFeatureWidthMm, minGapMm, thickenStepMm: stepMm } = contourDefaults;
+    const options = { minFeatureWidthMm, minGapMm, stepMm, longestMm, fair: art.fair, pen: art.drawing };
+    const grown = widen(art.detail, options);
+    const check = checkWidened(grown.regions, options);
+    const footprint = settleFootprint(art, grown.regions);
+    expect(validateRegions(grown.regions).valid).toBe(true);
+    expect(createHash('sha256').update(JSON.stringify([art, grown, check, footprint])).digest('hex')).toBe(hash);
+  }, 90_000);
+}
 
 // Full ThickenResult at 54e965b, including coordinates and width analysis.
 // The fixed Node size gives 31 thin parts. Chrome solves the size separately.
