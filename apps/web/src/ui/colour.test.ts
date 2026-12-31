@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseHex } from './colour';
 
-describe('colour codes', () => {
+describe('color codes', () => {
   it('reads the three ways people write one', () => {
     expect(['#E07B24', 'e07b24', ' #e07b24 ', '#0A8'].map(parseHex)).toEqual(['#e07b24', '#e07b24', '#e07b24', '#00aa88']);
   });

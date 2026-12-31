@@ -57,7 +57,7 @@ test('a T needs support under its arms; Show me points there, and turned the lea
   expect(map).toMatchObject({ id, hidden: true, focus: 0 });
   expect(map!.triangles[1]).toBeGreaterThan(0);
   expect(map!.triangles[3]).toBe(0);
-  await expect(panel.getByRole('list', { name: 'Colours on the part' })).toHaveText(/Prints well.*Hangs over/);
+  await expect(panel.getByRole('list', { name: 'Colors on the part' })).toHaveText(/Prints well.*Hangs over/);
   const first = panel.getByTestId('check-issue-0');
   await expect(first).toContainText('Hangs over');
   await expect(first).toContainText('Needs support');

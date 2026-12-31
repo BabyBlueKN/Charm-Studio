@@ -222,7 +222,7 @@ describe('what belongs to heights and plates', () => {
     expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThan(0);
     expect(other.said).toContain('how much is flushed between two filaments');
     const bad = openFile(changed('flushing', PROJECT, '"600"', '"6e99"')).found;
-    expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colours');
+    expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colors');
   });
 });
 

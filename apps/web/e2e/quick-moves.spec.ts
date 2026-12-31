@@ -1,5 +1,6 @@
 /** W-39 quick moves: move by a typed distance; Copy again repeats the last copy's step in one undo step. */
 import { expect, test, type Page } from '@playwright/test';
+import { openCard } from './open';
 
 interface Hook {
   docStore: { undo: () => void; project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> } };
@@ -26,6 +27,7 @@ test('move a part by a typed distance, then copy it again and again by the same 
   });
 
   // Move by 12, -5, 0 from the properties panel: one undo step.
+  await openCard(page, 'Position');
   const move = page.getByTestId('move-by');
   await expect(move).toBeVisible();
   await expect(page.getByTestId('move-by-go')).toBeDisabled();

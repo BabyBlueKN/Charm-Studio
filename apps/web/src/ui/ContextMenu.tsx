@@ -252,7 +252,7 @@ function Entries({ entries, sub, setSub }: { entries: MenuEntry[]; sub: number |
             const Icon = c.icon;
             return (
               <button key={c.label} type="button" role={c.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={c.checked} tabIndex={-1} className={c.colour ? `swatch-btn${c.checked ? ' on' : ''}` : 'ctx-choice'}
-                style={c.colour ? { background: c.colour } : undefined} title={c.colour ? c.label : undefined} aria-label={c.colour ? `Colour ${c.label}` : undefined} onClick={() => { closeAndReturnFocus(); c.run(); }}>
+                style={c.colour ? { background: c.colour } : undefined} title={c.colour ? c.label : undefined} aria-label={c.colour ? `Color ${c.label}` : undefined} onClick={() => { closeAndReturnFocus(); c.run(); }}>
                 {Icon && <Icon size={18} />}{!c.colour && c.label}
               </button>
             );

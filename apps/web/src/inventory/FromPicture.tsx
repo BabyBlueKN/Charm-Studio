@@ -32,7 +32,7 @@ export function FromPicture({ first, onRead, onBack }: { first: readonly File[];
     setNow(null);
     if (!r) return;
     if ('problem' in r) setSaid(r.problem);
-    else if (!r.rows.length) setSaid('No filament was recognised. Try a sharper picture with the names in it, or use “From a list”.');
+    else if (!r.rows.length) setSaid('No filament was recognized. Try a sharper picture with the names in it, or use “From a list”.');
     else done.current(r);
   };
   useEffect(() => { void read(first); }, [first]);  

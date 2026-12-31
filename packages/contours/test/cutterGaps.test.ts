@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { cutterDefaults, cutterSlopeLimitMm, cutterTightLengthMm } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
 import { expect, it } from 'vitest';
 import { boundaryGrid } from '../src/draft';
-import { cutterBore, crowdedGaps, cutterContours, difference, normalize, opening, rect, silhouetteCutter, thinLines, type PolyFace, type Region, type Vec2 } from '../src';
+import { crowdedGaps, cutterBore, cutterContours, defaultContourOptions, difference, importSvgArtwork, normalize, offset, opening, rect, silhouetteCutter, thinLines, type PolyFace, type Region, type Vec2 } from '../src';
 
 const settings = defaultCutterSettings(), { clearanceMm } = settings, edge = settings.cuttingEdgeMm;
 const longest = (g: Region) => Math.max(...g.outer.flatMap((p) => g.outer.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
@@ -121,3 +122,15 @@ it('a slope that does not settle lies at most the set limit beside the true one'
   expect(worst).toBeGreaterThan(0.007);
   expect(worst).toBeLessThan(cutterSlopeLimitMm + 0.004);
 }, 60000);
+
+/** Two ready-made shapes with narrow inside corners. The search for gaps as narrow as a hair must leave them alone: counted before it was there. */
+it.each([['tulip', 45, 420, 2260.28612], ['whale', 100, 523, 6399.35547]] as const)('the bore of the %s at %i mm keeps every point', (name, size, points, area) => {
+  const { silhouette } = importSvgArtwork(readFileSync(new URL(`../../../apps/web/public/library/${name}.svg`, import.meta.url), 'utf8'), defaultContourOptions());
+  const xs = silhouette.flatMap((g) => g.outer.map((p) => p[0])), k = size / (Math.max(...xs) - Math.min(...xs));
+  const scaled = silhouette.map((g) => ({ outer: g.outer.map(([x, y]): Vec2 => [x * k, y * k]), holes: [] }));
+  const { inner } = silhouetteCutter(offset(scaled, 1.2, 0.01), settings);
+  expect(inner).toHaveLength(1);
+  expect(inner[0]!.outer).toHaveLength(points);
+  const twice = inner[0]!.outer.reduce((sum, [x, y], i, ring) => { const q = ring[(i + 1) % ring.length]!; return sum + x * q[1] - y * q[0]; }, 0);
+  expect(Math.abs(twice) / 2).toBeCloseTo(area, 3);
+});

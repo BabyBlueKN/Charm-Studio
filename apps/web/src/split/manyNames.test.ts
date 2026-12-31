@@ -12,7 +12,7 @@ beforeAll(async () => { engine = await loadEngine(); });
 describe.each<{ look: DollLook; has: string[] }>([
   { look: 'round', has: ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye', 'Bodice'] },
   { look: 'tall', has: ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye'] },
-])('a doll of several colours, $look', ({ look, has }) => {
+])('a doll of several colors, $look', ({ look, has }) => {
   it('gets names a person would use, none twice', () => {
     const { mesh, rgb } = makeDoll(engine, look, { edgeMm: 1.3 }), pal = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), colours = pal.colours.map((c) => c.rgb);
     const found = figureParts(mesh, withoutSpecks(mesh, pal.of, D.project.leastPatchMm2), colours, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours)!;
@@ -23,7 +23,7 @@ describe.each<{ look: DollLook; has: string[] }>([
   });
 });
 
-it('Click a part lists no name twice, also of many small things of one colour', () => {
+it('Click a part lists no name twice, also of many small things of one color', () => {
   const { mesh, rgb } = makeDoll(engine, 'tall', { edgeMm: 1.3, buttons: true }), names = new PickJob(mesh, rgb).names().map((q) => q.name);
   expect(names.filter((n) => n.startsWith('Yellow')).length).toBeGreaterThan(6);
   expect(new Set(names).size).toBe(names.length);

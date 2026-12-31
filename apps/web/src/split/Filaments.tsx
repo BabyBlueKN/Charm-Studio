@@ -39,11 +39,11 @@ function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly 
   const { now, busy } = useModel(), missing = useMissing(plan), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), ours = oursChosen(useModel((s) => s.lay)), noSupport = noSlicerNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   return (
     <>
-      <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts lying as Plates shows them, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie together, one colour after another. Each change of colour on a plate still takes some time and filament: the Print tab says how much.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
+      <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts lying as Plates shows them, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one color for each part, a part gets the color it has most of, and parts of one color lie together, one color after another. Each change of color on a plate still takes some time and filament: the Print tab says how much.' : 'With one color, it gets the color it has most of.'}</HelpMark></h3>
       <p className="hint">Bambu Studio’s support is {ours ? 'off, as ours is chosen.' : noSupport ? <>off. <button type="button" className="link-btn" data-testid="project-support-on" onClick={() => setInks({ noSupport: false })}>Turn it on</button></> : 'on.'}</p>
       <PrinterField testId="project-printer" />
       <label className="field long-choice">
-        <span>Colours</span>
+        <span>Colors</span>
         <select value={painted ? 'painted' : 'plain'} data-testid="project-colours" onChange={(e) => setInks({ painted: e.target.value === 'painted' })}>
           <option value="plain">{now.parts.length > 1 ? 'One for each part' : 'One for the model'}</option>
           <option value="painted">Painted like the model</option>
@@ -67,11 +67,11 @@ function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly 
                 <option value="normal">Normal, like a prime tower</option>
                 <option value="medium">Medium</option>
                 <option value="small">Small, uses least filament</option>
-                <option value="bare">None: colours mix in the parts</option>
+                <option value="bare">None: colors mix in the parts</option>
               </select>
             </label>
           )}
-          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
+          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every color change goes into the parts, so their colors mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
       <HoldAsk onSave={() => void saveSplit(catalog, plan)} />
@@ -92,15 +92,15 @@ export function FilamentSection() {
   if (health && !health.ready) return null;
   const plan = all?.filter((p) => !left.includes(p.hex)), missing = plan?.filter((p) => !p.has).length ?? 0, buy = plan ? toBuy(plan) : [];
   return (
-    <Section kind="colour" icon={Palette} title="Colours and filaments" id="model-filaments" one="save" defaultOpen={false} help={helpLines('Finds the colours of the model, and tells which of your filaments fit and which ones to buy.', `Compared with the colours ${D.brand} gives for its ${D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.`)}>
+    <Section kind="colour" icon={Palette} title="Colors and filaments" id="model-filaments" one="save" defaultOpen={false} help={helpLines('Finds the colors of the model, and tells which of your filaments fit and which ones to buy.', `Compared with the colors ${D.brand} gives for its ${D.type}. A printed piece looks a little different from the screen, and a color may be sold out.`)}>
       {!on ? (
         <>
-          <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="inks-start" onClick={() => setInks({ on: true })}><Palette aria-hidden /> Check the colours</button>
+          <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="inks-start" onClick={() => setInks({ on: true })}><Palette aria-hidden /> Check the colors</button>
         </>
-      ) : found?.inks === null ? <p className="hint" data-testid="inks-none">This file has no colours. GLB files usually bring them along.</p> : (
+      ) : found?.inks === null ? <p className="hint" data-testid="inks-none">This file has no colors. GLB files usually bring them along.</p> : (
         <>
           <p className={plan?.length && !missing ? 'inks-verdict good' : 'inks-verdict'} role="status" data-testid="inks-verdict">
-            {found?.failed ?? catalogError ?? (!plan ? 'Looking at the colours…' : !owned.length ? `The model has ${plan.length} ${plan.length === 1 ? 'colour' : 'colours'}. Add your filaments to see which you have.` : plan.length > 0 && !missing ? `You have a filament for ${plan.length === 1 ? 'its one colour' : `all ${plan.length} colours`}.` : !plan.length ? 'No colour is needed.' : plan.length === 1 ? 'Its one colour is missing.' : `${missing} of ${plan.length} colours ${missing === 1 ? 'is' : 'are'} missing.`)}
+            {found?.failed ?? catalogError ?? (!plan ? 'Looking at the colors…' : !owned.length ? `The model has ${plan.length} ${plan.length === 1 ? 'color' : 'colors'}. Add your filaments to see which you have.` : plan.length > 0 && !missing ? `You have a filament for ${plan.length === 1 ? 'its one color' : `all ${plan.length} colors`}.` : !plan.length ? 'No color is needed.' : plan.length === 1 ? 'Its one color is missing.' : `${missing} of ${plan.length} colors ${missing === 1 ? 'is' : 'are'} missing.`)}
           </p>
           <button type="button" className="btn btn-main" data-testid="spools-open" onClick={openInventory}><SwatchBook aria-hidden /> My filaments ({owned.length})</button>
           {all && inks && (
@@ -111,11 +111,11 @@ export function FilamentSection() {
                   <li key={p.hex} className={out ? 'left-out' : undefined} data-testid="ink">
                     <span className="ink-pair" aria-hidden><i style={{ background: p.hex.slice(0, 7) }} /><i style={{ background: best?.spool.hex ?? 'transparent' }} /></span>
                     <span className="ink-says">
-                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : p.open || p.gone ? <><b>Choose a filament</b> for Colour {i + 1}{p.gone ? `. Not in the list any more: ${p.gone}` : ''}</> : <b>Missing</b>}
+                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : p.open || p.gone ? <><b>Choose a filament</b> for Color {i + 1}{p.gone ? `. Not in the list any more: ${p.gone}` : ''}</> : <b>Missing</b>}
                       <small>{best && !out ? `${nearness(best.distance)}, ` : ''}{percent(ink.share)} of the surface{now.parts.length > 1 && at.length ? `, on ${at.length > 3 ? `${at.length} parts` : at.map((q) => partNamed(s, q)).join(', ')}` : ''}</small>
                       {!out && !p.has && p.buy.slice(1).map((m) => <small key={spoolName(m.spool)}>or {spoolName(m.spool)}, {nearness(m.distance)}</small>)}
                     </span>
-                    <input type="checkbox" checked={!out} aria-label={`Colour ${i + 1} is needed`} title="Turn it off when you do not need this colour" data-testid="ink-on" onChange={() => setInks({ left: out ? left.filter((h) => h !== p.hex) : [...left, p.hex] })} />
+                    <input type="checkbox" checked={!out} aria-label={`Color ${i + 1} is needed`} title="Turn it off when you do not need this color" data-testid="ink-on" onChange={() => setInks({ left: out ? left.filter((h) => h !== p.hex) : [...left, p.hex] })} />
                   </li>
                 );
               })}
@@ -128,7 +128,7 @@ export function FilamentSection() {
               {FINISHES.map((f) => <option key={f} value={f}>{FINISH_NAMES[f]}</option>)}
             </select>
           </label>
-          <NumberField label="Colours at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={(most) => setInks({ most })} />
+          <NumberField label="Colors at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={(most) => setInks({ most })} />
           <BuyList buy={buy} />
           <PaintStart />
           {catalog && all && neededOf(all, left).length > 0 && <ProjectSave catalog={catalog} plan={all} />}

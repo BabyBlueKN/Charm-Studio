@@ -212,14 +212,14 @@ export function defaultPrintingSettings(): PrintingSettings {
 }
 
 export function validateOptimisation(o: unknown): string | null {
-  if (!o || typeof o !== 'object') return 'Optimisation: invalid';
+  if (!o || typeof o !== 'object') return 'Optimization: invalid';
   const v = o as OptimisationSettings;
-  if (!STRATEGY_KINDS.includes(v.strategy)) return 'Optimisation: unknown strategy';
+  if (!STRATEGY_KINDS.includes(v.strategy)) return 'Optimization: unknown strategy';
   if (v.custom !== null) {
-    if (!v.custom || typeof v.custom !== 'object') return 'Optimisation: invalid custom strategy';
-    for (const h of [v.custom.structuralLayerMm, v.custom.precisionLayerMm]) if (!finite(h) || h <= 0 || h > 2) return 'Optimisation: invalid layer height';
+    if (!v.custom || typeof v.custom !== 'object') return 'Optimization: invalid custom strategy';
+    for (const h of [v.custom.structuralLayerMm, v.custom.precisionLayerMm]) if (!finite(h) || h <= 0 || h > 2) return 'Optimization: invalid layer height';
   }
-  if (v.strategy === 'custom' && v.custom === null) return 'Optimisation: the custom strategy needs layer heights';
+  if (v.strategy === 'custom' && v.custom === null) return 'Optimization: the custom strategy needs layer heights';
   return null;
 }
 
@@ -257,8 +257,8 @@ export function validateFilamentSlot(s: unknown): string | null {
   if (!text(f.id, 64) || !f.id) return 'Filament: invalid id';
   if (!text(f.vendor) || !text(f.name) || !f.name.trim() || !text(f.type, 40) || !f.type) return 'Filament: name and type are required';
   if (f.productId !== null && !text(f.productId, 40)) return 'Filament: invalid product';
-  if (!text(f.colourName) || (f.colourCode !== null && !text(f.colourCode, 40))) return 'Filament: invalid colour';
-  if (typeof f.hex !== 'string' || !HEX.test(f.hex)) return 'Filament: colour must be #RRGGBB';
+  if (!text(f.colourName) || (f.colourCode !== null && !text(f.colourCode, 40))) return 'Filament: invalid color';
+  if (typeof f.hex !== 'string' || !HEX.test(f.hex)) return 'Filament: color must be #RRGGBB';
   if (f.custom !== null) {
     const e = validateCustomFilament(f.custom);
     if (e) return e;

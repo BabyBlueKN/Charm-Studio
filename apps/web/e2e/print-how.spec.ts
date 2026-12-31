@@ -64,7 +64,7 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await clean(page);
   await id(page, 'how-layers-1').click();
   await expect(id(page, 'how-legend')).toBeVisible();
-  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less|same)/, { timeout: 90_000 });
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less)|About the same time and filament/, { timeout: 90_000 });
   const words = id(page, 'how-fine-words'), middle = await words.textContent();
   // The words follow the slider at once.
   // So do the colors on the parts, before the slider is let go and anything is laid out again. The graphics card draws them.
@@ -207,7 +207,7 @@ test('weak places with care: more walls in a thin neck and slower above it, said
   await id(page, 'how-care-1').click();
   await expect(id(page, 'how-care-words')).toHaveText(/^4 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
   // So small a layer waits to cool anyway, so it may take no longer.
-  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|same)/, { timeout: 90_000 });
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*more|About the same time and filament/, { timeout: 90_000 });
   await laid(page);
   await shots(page, 'care');
   await clean(page);

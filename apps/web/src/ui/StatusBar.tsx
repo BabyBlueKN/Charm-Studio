@@ -132,7 +132,7 @@ function FullStatus() {
         </label>
         <label className="check" title={`Gap between the surface and a dropped basic shape.${stamped ? ' Stamp artwork always sits on the stamp.' : ''}`}>
           Offset
-          <input type="number" className="sb-num" step={shownStep(0.1, L.unit)} value={L.num(placeOffset)} aria-label={`Placement offset in ${L.unit === 'in' ? 'inches' : 'millimetres'}`} data-testid="place-offset"
+          <input type="number" className="sb-num" step={shownStep(0.1, L.unit)} value={L.num(placeOffset)} aria-label={`Placement offset in ${L.unit === 'in' ? 'inches' : 'millimeters'}`} data-testid="place-offset"
             onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) useWorkspace.setState({ placeOffsetMm: toStored(v, L.unit) }); }} />
           {L.unit}
         </label>
@@ -143,7 +143,7 @@ function FullStatus() {
     <footer className="statusbar" aria-label="Status">
       {stamped && <span className="sb-item sb-extra" data-testid="status-mode">{MODE[view]}</span>}
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Outlining artwork…</span>}
-      <button type="button" className="sb-item sb-extra sb-btn" data-testid="units" title={L.unit === 'in' ? 'Show and type sizes in millimetres' : 'Show and type sizes in inches'} onClick={() => setPrefs({ units: L.unit === 'in' ? 'mm' : 'in' })}>Units: {L.unit}</button>
+      <button type="button" className="sb-item sb-extra sb-btn" data-testid="units" title={L.unit === 'in' ? 'Show and type sizes in millimeters' : 'Show and type sizes in inches'} onClick={() => setPrefs({ units: L.unit === 'in' ? 'mm' : 'in' })}>Units: {L.unit}</button>
       {stamped ? aids : (
         <span className="sb-item">
           <Unfold side="above" className="sb-btn" title="Building aids: the grid, and where new shapes land" testId="building-aids" label={<><Magnet aria-hidden /> Building aids</>}>
@@ -152,7 +152,7 @@ function FullStatus() {
         </span>
       )}
       <span className="sb-item sb-give" data-testid="selection-size" title={size ? `Selected: ${L.size(size)}` : 'Nothing is selected'}>
-        {size ? `Selected: ${L.size(size)}` : selection.length ? 'Selected: measuring…' : 'Nothing selected'}
+        {size ? `Selected: ${L.size(size, 2)}` : selection.length ? 'Selected: measuring…' : 'Nothing selected'}
       </span>
       {pb && (
         <span className="sb-item sb-give" data-testid="piece-size">

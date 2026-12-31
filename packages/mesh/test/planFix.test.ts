@@ -119,7 +119,7 @@ describe('bits that seem to belong next door', () => {
   it('says nothing about a clean plan', () => {
     expect(planBits(ball, near, [cap, foot], paint, SIZES)).toEqual([]);
   });
-  it('names skin of the colour beside it, and gives the part it goes to', () => {
+  it('names skin of the color beside it, and gives the part it goes to', () => {
     // The part goes 1 mm over its colour on one side.
     const wide = where((c) => c[2] > 8 || (c[2] > 6 && c[0] > 12)), [bit, more] = planBits(ball, near, [wide, foot], paint, SIZES);
     expect(bit).toMatchObject({ from: 0, to: -1, why: 'colour' });
@@ -133,12 +133,12 @@ describe('bits that seem to belong next door', () => {
     expect(bit).toMatchObject({ from: 0, to: -1, why: 'loose' });
     expect(bit!.triangles).toHaveLength(count(scrap));
   });
-  it('leaves a colour that is no part beside it, a mouth in a face', () => {
+  it('leaves a color that is no part beside it, a mouth in a face', () => {
     expect(planBits(ball, near, [cap, foot], Uint8Array.from(paint, (v, t) => (eye[t] ? 3 : v)), SIZES)).toEqual([]);
   });
 });
 
-it('takes the skin of one colour round a click, not past the part', () => {
+it('takes the skin of one color round a click, not past the part', () => {
   const owner = ownersOf([eye, cap], n), at = owner.indexOf(1);
   expect(count(patchAt(near, owner, null, at))).toBe(count(cap) - count(eye));
   expect(count(patchAt(near, owner, Uint8Array.from({ length: n }, (_, t) => (middle(t)[0] > 0 ? 1 : 0)), at))).toBeLessThan(0.7 * count(cap));

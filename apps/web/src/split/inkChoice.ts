@@ -245,7 +245,7 @@ export function useMissing(plan: readonly InkPlan[] | null): number[] {
 }
 /** `nameOf`: what a colour is called there; else by its place in the list. */
 export function missingWords(plan: readonly InkPlan[], missing: readonly number[], nameOf: (i: number) => string | undefined = () => undefined): string {
-  const gone = [...new Set(missing.flatMap((i) => plan[i]!.gone ?? []))], names = missing.map((i) => nameOf(i) ?? `Colour ${i + 1}`);
+  const gone = [...new Set(missing.flatMap((i) => plan[i]!.gone ?? []))], names = missing.map((i) => nameOf(i) ?? `Color ${i + 1}`);
   return `Choose a filament first for ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.${gone.length ? ` Not in the list any more: ${gone.join(', ')}.` : ''}`;
 }
 

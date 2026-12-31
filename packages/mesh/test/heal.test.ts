@@ -48,7 +48,7 @@ function sound(was: Local, now: Local): void {
 }
 
 const SPOT: Vec3 = [R * Math.cos(2.1), R * Math.sin(2.1), 0];
-describe('a patch of a wrong colour with a smudge round it', () => {
+describe('a patch of a wrong color with a smudge round it', () => {
   /** Yellow, 5 mm wide, in brown; round it a dark smudge that fades over 1.5 mm. */
   const smudged = (c: Vec3): Rgb => { const d = from(c, SPOT); return d < 2.5 ? YELLOW : d < 4 ? mix(mix(BROWN, YELLOW, 0.3), BROWN, (d - 2.5) / 1.5) : BROWN; }, p = onBall(smudged);
 
@@ -75,7 +75,7 @@ describe('a patch of a wrong colour with a smudge round it', () => {
       expect(areaOf(now, (t) => differ(seenAt(p, now, t), BROWN) > 24)).toBeLessThan(0.1);
     }
   });
-  it('takes a chosen colour of the model instead', () => {
+  it('takes a chosen color of the model instead', () => {
     const q = onBall((c) => (c[2] < -8 ? PINK : smudged(c))), pink = q.paint.colours.find((c) => differ(c.rgb.map(Math.round) as Rgb, PINK) < 12)!, now = done(q, { ...click(SPOT), to: pink.triangle });
     sound(ball, now);
     expect(areaOf(now, (t) => from(middle(now, t), SPOT) < 2.3 && differ(seenAt(q, now, t), PINK) > 12)).toBe(0);
@@ -101,7 +101,7 @@ describe('a patch of a wrong colour with a smudge round it', () => {
   });
 });
 
-describe('where two colours meet beside the patch', () => {
+describe('where two colors meet beside the patch', () => {
   // The line between them passes 1 mm beside the middle of the patch, so one side has much more of the rim than the other.
   const half = (c: Vec3): Rgb => (c[2] > 1 ? BROWN : PINK), p = onBall((c) => (from(c, SPOT) < 3 ? YELLOW : half(c)));
   it.each([['a click', click(SPOT)], ['a brush', { lines: [[SPOT]], radiusMm: 3.5, eye: SPOT.map((v) => 5 * v) as Vec3 }]] as const)('the line goes straight on through it, healed by %s', (_, mark) => {
@@ -114,7 +114,7 @@ describe('where two colours meet beside the patch', () => {
   });
 });
 
-it('a brush paints only what is seen from where it is drawn: the other side of a thin part keeps its colour', () => {
+it('a brush paints only what is seen from where it is drawn: the other side of a thin part keeps its color', () => {
   // A wall of 30 x 0.8 x 30 mm, the front brown and the back yellow; one picture for both, each on its half.
   const wall = (() => { const { positions, indices } = box(30, 0.8, 30); return connect({ positions, indices }); })();
   const isBack = (c: Vec3): boolean => c[1] > 0.4, p = painted(wall, (c, mid) => [(isBack(mid) ? 0.5 : 0) + 0.01 + 0.48 * (c[0] / 30), 0.01 + 0.98 * (c[2] / 30)], (u, v) => [((u % 0.5) - 0.01) / 0.48 * 30, u >= 0.5 ? 0.8 : 0, ((v - 0.01) / 0.98) * 30], (c) => (isBack(c) ? YELLOW : BROWN));

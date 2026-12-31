@@ -134,7 +134,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   expect(after[0]!.error).toBeUndefined();
 
   // Cutter: cross-section shown, height edit rebuilds, the cutter follows its stamp.
-  await page.getByText(cutter.name, { exact: true }).click();
+  await page.getByTestId(`tree-${cutter.name}`).click();
   await expect(page.getByTestId('cutter-section')).toBeHidden();
   await page.getByTestId('section-cutter-advanced').click();
   await expect(page.getByTestId('cutter-section')).toBeVisible();
@@ -146,7 +146,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   expect(height(after[1]!)).toBeCloseTo(19, 6);
 });
 
-test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
+test('a stamp given a larger backing shape no longer overlaps its neighbors (moved or re-packed); one undo restores everything', async ({ page }) => {
   await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
@@ -155,7 +155,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
   await page.getByTestId('import-add').click();
   const before = await parts(page);
   const [stamp] = before as [Part, Part, Part];
-  await page.getByText(stamp.name, { exact: true }).click();
+  await page.getByTestId(`tree-${stamp.name}`).click();
   await page.getByTestId('section-stamp-backing').click();
   await mark(page);
   await page.getByTestId('backing-shape').selectOption('pill'); // twice the goat's width: reaches the cutter and the handle

@@ -51,7 +51,7 @@ export function doubtsOf(items: readonly PlanItem[], look: PlanLook, open: reado
     const on = items[s.from < 0 ? s.to : s.from], to = items[s.to];
     if (!on || (s.from >= 0 && items[s.from]!.locked) || to?.locked) return [];
     const it = s.loose ? `A loose bit of ${mm2(s.mm2)}` : `A patch of ${mm2(s.mm2)}`;
-    const words = s.from < 0 ? `${it} beside it looks like it belongs to this part.` : `${it} here ${s.loose ? 'hangs on' : 'has the colour of'} ${to ? partName(to) : 'the body'}.`;
+    const words = s.from < 0 ? `${it} beside it looks like it belongs to this part.` : `${it} here ${s.loose ? 'hangs on' : 'has the color of'} ${to ? partName(to) : 'the body'}.`;
     return [{ id: on.id, size: s.mm2, doubt: { key: `${s.from < 0 ? 'body' : on.id} ${to?.id ?? 'body'} ${s.triangle}`, words, give: { stray: s, to: to?.id ?? null }, at: s.at, way: s.way, radiusMm: s.radiusMm } }];
   });
   const thin = look.parts.flatMap((p, k): (Stop & { size: number })[] => { const i = items[k]!; return p?.thin && !i.locked ? [{ id: i.id, size: p.mm2, doubt: { key: `thin ${i.id}`, words: 'It is very thin everywhere, so it may break. Make it wider, or join it with the part beside it.', at: p.at, way: p.way, radiusMm: p.radiusMm } }] : []; });

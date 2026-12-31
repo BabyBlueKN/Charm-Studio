@@ -23,7 +23,7 @@ export function takeFrom(rows: readonly Held[], grams: number): number[] {
 }
 /** Used: rolls that are empty go. Nothing left is used up, which stays on the list. */
 export function lessGrams(f: Filament, grams: number): Filament {
-  const left = Math.max(0, Math.round(gramsLeft(f) - grams)), rolls = Math.min(f.rolls, Math.ceil(left / f.grams));
+  const left = Math.max(0, Math.round(usableGrams(f) - grams)), rolls = Math.min(f.rolls, Math.ceil(left / f.grams));
   return { ...f, rolls, left: left === rolls * f.grams ? null : left };
 }
 /** What was taken off by mistake comes back. */

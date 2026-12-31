@@ -18,7 +18,7 @@ describe('measureLineArt', () => {
     expect(m.gaps).toHaveLength(1);
     expect(m.gaps[0]!.widthMm).toBeGreaterThan(0.2);
     expect(m.gaps[0]!.widthMm).toBeLessThan(0.6);
-    expect(spotWords(m.gaps[0]!)).toBe('centre');
+    expect(spotWords(m.gaps[0]!)).toBe('center');
     expect(m.thin).toHaveLength(0);
   });
 

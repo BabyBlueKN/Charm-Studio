@@ -148,7 +148,7 @@ export function validateFeature(f: unknown): string | null {
     case 'circularPattern':
       if (!Number.isInteger(f.count) || (f.count as number) < 2 || (f.count as number) > MAX_PATTERN_COUNT) return `Pattern count must be a whole number from 2 to ${MAX_PATTERN_COUNT}.`;
       if (!num(f.angleDeg) || f.angleDeg <= 0 || f.angleDeg > 360) return 'Pattern angle must be between 0° and 360°.';
-      if (!num(f.centreX) || !num(f.centreY) || Math.abs(f.centreX) > 100000 || Math.abs(f.centreY) > 100000) return 'Pattern centre is invalid.';
+      if (!num(f.centreX) || !num(f.centreY) || Math.abs(f.centreX) > 100000 || Math.abs(f.centreY) > 100000) return 'Pattern center is invalid.';
       return null;
     case 'hardware':
       return validateHole(f);

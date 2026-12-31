@@ -32,7 +32,7 @@ describe('ways to arrange parts', () => {
     expect(on(PARTS, 'height')).toEqual(['hat eye nose', 'shoe', 'dress']);
     expect(on(PARTS, 'figure')).toEqual(['hat eye', 'dress shoe nose']);
   });
-  it('changes no filament on plates of one colour', () => {
+  it('changes no filament on plates of one color', () => {
     const changes = (by: Arrange): number => make(PARTS, by).estimate!.reduce((n, e) => n + e.changes, 0);
     expect(changes('colour')).toBe(0);
     expect(changes('plates')).toBeGreaterThan(0);

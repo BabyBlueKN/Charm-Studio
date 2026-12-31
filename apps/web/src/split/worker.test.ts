@@ -40,7 +40,7 @@ describe('room in the browser for a split', () => {
     // The same after a split by colour left 1.65 GiB held: that is reused, so there is room still.
     expect(() => roomFor(1.65 * GiB, 400_000, 'object')).not.toThrow();
     // 700,000 triangles: too many to split by colour (3.6 GiB), not at the joints (2.0 GiB) nor to divide (1.0 GiB).
-    expect(() => roomFor(16 * 2 ** 20, 700_000, 'colour')).toThrow(`This model is too large to split by colour in the browser. ${smaller}`);
+    expect(() => roomFor(16 * 2 ** 20, 700_000, 'colour')).toThrow(`This model is too large to split by color in the browser. ${smaller}`);
     expect(() => roomFor(16 * 2 ** 20, 700_000, 'object')).not.toThrow();
     expect(() => roomFor(16 * 2 ** 20, 700_000, 'divide')).not.toThrow();
     expect(() => roomFor(16 * 2 ** 20, 1_300_000, 'object')).toThrow(`This part is too large to split off this way in the browser. ${smaller}`);
@@ -55,7 +55,7 @@ describe('room in the browser for a split', () => {
     expect(bytesPerTriangle.colour * 700_000).toBeGreaterThan(mostBytes);
   });
 
-  it('is checked by the worker before it splits by colour, full or too large, and the split is made where there is room', async () => {
+  it('is checked by the worker before it splits by color, full or too large, and the split is made where there is room', async () => {
     const opened = await api.open('ball.obj', new TextEncoder().encode(ballObj()).buffer as ArrayBuffer);
     expect(opened.triangles).toBeGreaterThan(4000);
     api.settle(1, 0);
@@ -71,13 +71,13 @@ describe('room in the browser for a split', () => {
     // A part that would need more than is safe: here as if each of its triangles needed a megabyte.
     const factors = splitterDefaults.memory.bytesPerTriangle as Record<string, number>, usual = factors.colour!;
     factors.colour = 2 ** 20;
-    await expect(api.cutOut('0', masks, null, 6, null, false)).rejects.toThrow(/too large to split by colour in the browser/);
+    await expect(api.cutOut('0', masks, null, 6, null, false)).rejects.toThrow(/too large to split by color in the browser/);
     factors.colour = usual;
     const made = await api.cutOut('0', masks, null, 6, null, false);
     expect(made.parts).toHaveLength(2);
   });
 
-  it('makes the opened model lighter with its colours, the same again from what is saved, and refuses what comes out otherwise (CX-45d)', async () => {
+  it('makes the opened model lighter with its colors, the same again from what is saved, and refuses what comes out otherwise (CX-45d)', async () => {
     const rows = ballObj(120);
     const { moveMm, colour } = splitterDefaults.lighten, ask = { moveMm, colour };
     const opened = await api.open('ball.obj', new TextEncoder().encode(rows).buffer as ArrayBuffer);

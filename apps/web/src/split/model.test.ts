@@ -36,7 +36,7 @@ function worker(fails: number[]) {
 
 it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
   const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
-  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [] };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [], scraps: [] };
   const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
   const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
   expect(cutFindings(state)).toEqual([]);
@@ -49,6 +49,9 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
   cutCheck.holes.push({ ...at, aroundMm: 1.2 });
   expect(cutFindings(state)).toMatchObject([{ message: 'The joint broke a small hole through the skin here.', part: 'a', place: { centre: at.centre } }]);
   cutCheck.holes.length = 0;
+  cutCheck.scraps.push({ ...at, aroundMm: 1 });
+  expect(cutFindings(state)).toMatchObject([{ message: 'A scrap of skin is stuck on the cut face here.', part: 'a' }]);
+  cutCheck.scraps.length = 0;
   cutCheck.p95.mm = 0.8;
   expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
   cutCheck.off.lengthMm = 4;
@@ -68,7 +71,7 @@ it('says how far a step moved the surface, from a hundredth of a mm on', () => {
   expect(movedWords(0)).toBe('');
 });
 
-describe('a split by colour, as reviewed, when a colour cannot be cut out', () => {
+describe('a split by color, as reviewed, when a color cannot be cut out', () => {
   beforeEach(() => {
     // What the app puts off for later (keeping the model, placing pegs) is not what is tested: its timers never run.
     vi.stubGlobal('window', globalThis);
@@ -83,7 +86,7 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     vi.unstubAllGlobals();
   });
 
-  it('names a joined part that fails by all its colours, as the list showed them', async () => {
+  it('names a joined part that fails by all its colors, as the list showed them', async () => {
     const asked = worker([0]);
     joinColours([1, 3]);
     await splitOff();
@@ -113,15 +116,15 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     setOwn(store, { all: {}, parts: {} });
   });
 
-  it('names a colour that fails after another was left on the body, and the eyes as that', async () => {
+  it('names a color that fails after another was left on the body, and the eyes as that', async () => {
     const asked = worker([0, 2]);
     leaveColour(1, true);
     await splitOff();
     expect(asked).toEqual([['green', 'black', 'eyes']]);
     const said = toast.mock.calls.at(-1)![0] as string;
     expect(said).toContain('The green part could not be cut out');
-    expect(said).toContain('The part of small things of several colours could not be cut out');
-    expect(said).not.toContain('One colour');
+    expect(said).toContain('The part of small things of several colors could not be cut out');
+    expect(said).not.toContain('One color');
   });
 });
 
@@ -198,7 +201,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(cuts.map((c) => c.loop?.points)).toEqual([kept === 'back' ? back : groove]);
     expect(parts).toHaveLength(2);
     // Only what was done to the seam of the cut that was kept is told.
-    expect((toast.mock.calls.at(-1)![0] as string).includes('Colour fixed along the seam.')).toBe(kept === 'planned');
+    expect((toast.mock.calls.at(-1)![0] as string).includes('Color fixed along the seam.')).toBe(kept === 'planned');
   });
 
   function plannedCheck(checkParts: () => Promise<PartsFault[]>) {
@@ -310,8 +313,8 @@ describe('where the seam of a shell lies (CX-42)', () => {
   it('lies in the groove unless chosen otherwise, and says what each of the two means', () => {
     expect([seamOf(item), seamOf({ ...item, shellSeam: 'rim' }), seamOf(head), seamOptions(head)]).toEqual(['groove', 'rim', null, []]);
     expect(seamOptions(item).map((o) => [o.seam, o.name, seamHint(o)])).toEqual([
-      ['groove', 'Seam in the groove (hardest to see)', 'Support touches about 2.6 cm² that shows. The body has 3 main colours.'],
-      ['rim', 'Seam on the rim (fewest support marks)', 'Support touches about 0.9 cm² that shows. The body has 4 main colours.'],
+      ['groove', 'Seam in the groove (hardest to see)', 'Support touches about 2.6 cm² that shows. The body has 3 main colors.'],
+      ['rim', 'Seam on the rim (fewest support marks)', 'Support touches about 0.9 cm² that shows. The body has 4 main colors.'],
     ]);
     // Colours are only spoken of where they differ.
     expect(seamOptions({ ...item, widest: { ...item.widest!, bodyColours: [3, 3] } }).map((o) => seamHint(o))[1]).toBe('Support touches about 0.9 cm² that shows.');
@@ -325,7 +328,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     const ring: Line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), 0]), band = { ...head, name: 'Shell rim', object: 'rim', why: 'band', chosen: false, on: false, suggested: 'seat', band: { loop: ring, way: [0, 0, 1], round: 'shell' } } as PlanItem;
     const { tried } = open(), on = () => now().plan!.items.map((i) => i.on);
     useModel.setState({ plan: { ...now().plan!, items: [item, { ...head, on: false }, band] } });
-    expect(planWhy(band)).toMatch(/^A band of another colour round it/);
+    expect(planWhy(band)).toMatch(/^A band of another color round it/);
     // It comes off the shell: ticked, the shell is taken too; the shell left on, it goes as well.
     setPlanItem(0, { on: false }); setPlanItem(2, { on: true });
     expect(on()).toEqual([true, false, true]);
@@ -861,7 +864,7 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
     expect(useModel.getState().plan).toMatchObject({ smoothed: 0, stayed: 1 });
   });
 
-  it('takes that smoothing back when it is cancelled, and never what was chosen meanwhile, such as the support on the Print page', async () => {
+  it('takes that smoothing back when it is canceled, and never what was chosen meanwhile, such as the support on the Print page', async () => {
     const found = async (): Promise<number[][]> => [[3]], steps = (): number[] => [useModel.getState().now.cuts.length, useModel.getState().past.length];
     await asks(false, found);
     dropPlan();

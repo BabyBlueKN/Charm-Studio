@@ -9,7 +9,7 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 1. **Show the cookie, not the machine.** Pictures of shapes, cookies and results come before numbers and settings.
 2. **One clear next step.** Every screen has one main button, and it says what happens: "Make my cookie cutter", not "Apply".
 3. **Good without settings.** The defaults already make a good set. Settings are for changing it, never needed to finish.
-4. **Say it in plain words.** Use the word list below. If a baker would not say it, do not show it in simple mode.
+4. **Say it in plain words.** Use the word list below. If a baker would not say it, do not show it in simple mode. American spelling: color, center, gray (`npm run lint` checks it).
 5. **Labels on buttons.** In simple mode an icon alone is allowed only for undo, redo, close and delete, with a tooltip.
 6. **Less at once.** At most about seven choices in view, the everyday ones on top. In a properties panel the rest follows open below them and is reached by scrolling, never behind a "More settings" button (owner, 2026-12-24). In a window or a step with one main button the rest may be behind "More options", closed by default.
 7. **Say what is wrong and how to fix it.** A problem names the thing, why it matters and offers a button that fixes it when the app can. No codes or engine messages; those go under "Details".

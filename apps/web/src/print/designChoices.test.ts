@@ -20,7 +20,7 @@ it('takes the support of all parts back in one step', () => {
   expect(supportOf(docStore.project)).toBe('off');
 });
 
-it('takes a filament that was chosen for several parts and colours back in one step', () => {
+it('takes a filament that was chosen for several parts and colors back in one step', () => {
   const product = { id: 'pla', name: 'PLA Basic', vendor: 'Bambu Lab', type: 'PLA' } as FilamentProduct, colour = { name: 'Red', code: '1', hex: ['#ff0000'] } as unknown as FilamentColour;
   const ids = [commands.addPrimitive(docStore, 'box'), commands.addPrimitive(docStore, 'box')], [plain, painted] = ids as [string, string];
   // A part with two colours, as an opened model has.

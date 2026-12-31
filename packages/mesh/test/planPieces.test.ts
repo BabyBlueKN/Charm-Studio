@@ -16,7 +16,7 @@ const cap = owners((c) => (c[2] > 12 ? 0 : -1));
 const by = (list: PlanPiece[], part: number): PlanPiece => list.find((p) => p.part === part)!;
 
 describe('the pieces of a plan', () => {
-  it('has every triangle in exactly one piece, with its own colour, and closes them', () => {
+  it('has every triangle in exactly one piece, with its own color, and closes them', () => {
     const list = planPieces(mesh, beside, cap, SIZES), from = list.flatMap((p) => Array.from(p.mesh.source).filter((s) => s >= 0));
     expect(list.map((p) => p.part)).toEqual([-1, 0]);
     expect(from.sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, t) => t));

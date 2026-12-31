@@ -22,7 +22,8 @@ import { WordsBackwards } from '../ui/WordsBackwards';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
 import { ownPrintDefaults } from '@charm-studio/defaults';
 import { holdWith } from '@charm-studio/bambu3mf/hold';
-import { HoldCheck, type HeldPart } from './HoldCheck';
+import { HoldCheck, weakOf, type HeldPart } from './HoldCheck';
+import { OneLine } from './OneCheck';
 import { useDesignHolds } from './useDesignHolds';
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
@@ -82,7 +83,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const loaded = project.printing.filaments.map((f): Loaded => { const mine = colours.filter((q) => q.now?.name === f.name && q.now.colour === f.colourName), c = mine[0]; return { name: f.name, colour: f.colourName, hex: f.hex, have: c?.have ?? null, near: c?.near ?? null, ...(c && { use: ({ productId, colour }) => { for (const q of mine) pick(q.on, productId, colour); } }) }; });
   return (
     <PrintPage subject={subject} needs={needs} name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} purge={{ disabled: exporting, move: (part, at) => putPiece(designSubject(project), part, at), off: () => choosePrintOrder('bare') }} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
-      saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.`, warn: holding.length > 0 && <HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(keys) => { for (const k of keys) changeDesign(k, 'brim_type', null, false); }} /> }}>
+      saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.`, warn: holding.some((h) => !h.hold.fine || h.hold.need !== 'ok') && <OneLine id="held" light={weakOf(holding).length ? 'look' : 'good'} line={weakOf(holding).length ? `${weakOf(holding).length} ${weakOf(holding).length > 1 ? 'parts' : 'part'} may come off the plate` : 'Holds on the plate'}><HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(keys) => { for (const k of keys) changeDesign(k, 'brim_type', null, false); }} /></OneLine> }}>
       <WordsBackwards />
       {late.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} testId="print-late" />)}
       {(issues.length > 0 || !shapes) && (
@@ -104,13 +105,13 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       </Group>
       {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}
       {!shapes && (
-        <Group title="Colours" testId="print-colours">
+        <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">
             {rows.map(([k, all]) => {
               if (all.length < 2) return row(all[0]!, false);
               const where = all.map((c) => c.where), hexes = [...new Set(all.flatMap((c) => c.hex ?? []))];
               return (
-                <ColourGroup key={k} line={{ ...all[0]!, where: `${where.slice(0, -1).join(', ')} and ${where.at(-1)!.replace(/^(Stamp|Cookie|Handle|Lock)/, (w) => w.toLowerCase())}`, ...(hexes.length > 1 && { dots: hexes }) }} says={`${all.length} ${hexes.length ? 'colours' : 'kinds of part'}`} open={open === k} disabled={exporting} onOpen={() => setOpen(open === k ? null : k)} onPick={(s) => pick(all.flatMap((q) => q.on), s.productId, s.colour)}>
+                <ColourGroup key={k} line={{ ...all[0]!, where: `${where.slice(0, -1).join(', ')} and ${where.at(-1)!.replace(/^(Stamp|Cookie|Handle|Lock)/, (w) => w.toLowerCase())}`, ...(hexes.length > 1 && { dots: hexes }) }} says={`${all.length} ${hexes.length ? 'colors' : 'kinds of part'}`} open={open === k} disabled={exporting} onOpen={() => setOpen(open === k ? null : k)} onPick={(s) => pick(all.flatMap((q) => q.on), s.productId, s.colour)}>
                   {all.map((c) => row(c, true))}
                 </ColourGroup>
               );

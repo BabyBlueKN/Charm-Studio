@@ -44,9 +44,9 @@ export function Presets({ preset: p, set, apply }: {
   return <>
     <label>Preset<select value={p.name} onChange={e => set({ ...stickerPresets.find(v => v.name === e.target.value)! })}>
       {stickerPresets.map(v => <option key={v.name}>{v.name}</option>)}</select></label>
-    <label>Border colour<input type="color" value={p.color} onChange={e => set({ ...p,color: e.target.value })}/></label>
+    <label>Border color<input type="color" value={p.color} onChange={e => set({ ...p,color: e.target.value })}/></label>
     {(['border','offset','bleed','smoothing','spacing','minArea','minWidth','passes'] as const).map((k,n) =>
-      <Field key={k} label={['Border mm','Cut adjustment mm','Colour bleed mm','Smoothing mm','Spacing mm','Min island mm²','Min feature mm','Passes'][n]!}
+      <Field key={k} label={['Border mm','Cut adjustment mm','Color bleed mm','Smoothing mm','Spacing mm','Min island mm²','Min feature mm','Passes'][n]!}
         min={k === 'offset' ? -100 : k === 'passes' ? 1 : 0} max={k === 'minArea' ? 5000 : 100}
         integer={k === 'passes'} value={p[k]} set={v => set({ ...p,[k]: v })}/>)}
     <label>Cut holes<input type="checkbox" checked={p.holes} onChange={() => set({ ...p,holes: !p.holes })}/></label>

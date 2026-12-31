@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { printerById, resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Vec3 } from '@charm-studio/core';
 import { solidZones, type Project } from '@charm-studio/document';
-import { withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
+import { LIST_KEYS, withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { slotsOf } from '@charm-studio/bambu3mf/load';
 import { MODEL_LIMITS } from '@charm-studio/io';
@@ -70,6 +70,12 @@ const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pic
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
 export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
+function ontoSheet(id: string, name: string, parts: readonly SheetPart[]): SheetPartSaid[] {
+  if (!parts.length) throw new Error(`There is no part to print in ${name}.`);
+  if (parts.length > sheetDefaults.mostParts) throw new Error(`${name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
+  parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
+  return parts.map((p, i) => saidOf(`${id} ${i}`, p));
+}
 let painted = 0;
 /** The part whose support is being painted. */
 let painting: { id: string; on: Painting; /** Of a split figure; else one of the list. */ part?: GivenPart } | null = null;
@@ -236,20 +242,24 @@ const api = {
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
-    if (!parts.length) throw new Error(`There is no part to print in ${file.name}.`);
-    if (parts.length > sheetDefaults.mostParts) throw new Error(`${file.name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
-    parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
-    return { parts: parts.map((p, i) => saidOf(`${id} ${i}`, p)), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+  },
+  /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
+  sheetShapes({ id, name, shapes, solid, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; /** Where it prints solid round a thread or an insert, as in a GLB file. */ solid: Parameters<typeof partsOfShapes>[4]; triangles: number }): SheetAdded {
+    if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${name} has too many triangles for one list. Print it by itself.`);
+    return { parts: ontoSheet(id, name, partsOfShapes(shapes, 1, true, null, solid)), heightMm: 0, guess: false, ignored: false };
   },
   /** Puts the held parts of the model in view into the list, as they lie there. Null: another one is in view by now. */
   sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
     const all = partsOf(key);
     if (!all) return null;
     // What was painted here is painted there, where it can be changed.
-    const parts = kept(plain ? inOne(all) : all, skip).map(({ marks: on, noSlicer: _, asked, ...rest }): SheetPart => { const { paint_supports: put, ...more } = Object.fromEntries(on ?? []), marks = asked ?? put, part = { ...rest, ...(Object.keys(more).length && { marks: new Map(Object.entries(more)) }) }; return { name: part.name, part, hexes, flat: false, ...(marks && { support: { marks } }) }; });
+    const parts = kept(plain ? inOne(all) : all, skip).map(({ marks: on, noSlicer: _, asked, ...rest }): SheetPart => { const { paint_supports: put, ...more } = Object.fromEntries(on ?? []), marks = asked ?? put, own = rest.own && withoutKeys(rest.own, LIST_KEYS), part = { ...rest, ...(own && { own }), ...(Object.keys(more).length && { marks: new Map(Object.entries(more)) }) }; return { name: part.name, part, hexes, flat: false, ...(marks && { support: { marks } }) }; });
     parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
+    // What was chosen for how each prints is changed in the list. Its turn was of other plates.
+    const owns = kept(all, skip).map(({ own }) => Object.fromEntries(Object.entries(own ?? {}).filter(([k]) => k !== 'print_turn' && LIST_KEYS.includes(k as OwnKey))) as OwnValues);
     // Only the colours a part really has.
-    return { parts: parts.map((p, i) => { const used = new Set([p.part.filament, ...Array.from(p.part.paint ?? []), ...(p.part.with ?? []).map((w) => w.filament)].filter(Boolean)); return { ...saidOf(`${id} ${i}`, p), hexes: hexes.filter((_, k) => used.has(k + 1)) }; }), heightMm: 0, guess: false, ignored: false };
+    return { parts: parts.map((p, i) => { const used = new Set([p.part.filament, ...Array.from(p.part.paint ?? []), ...(p.part.with ?? []).map((w) => w.filament)].filter(Boolean)); return { ...saidOf(`${id} ${i}`, p), hexes: hexes.filter((_, k) => used.has(k + 1)), ...(Object.keys(owns[i]!).length > 0 && { own: owns[i]! }) }; }), heightMm: 0, guess: false, ignored: false };
   },
   /** All parts of a file so many times as large. */
   sheetScale(ids: readonly string[], by: number): SheetPartSaid[] {

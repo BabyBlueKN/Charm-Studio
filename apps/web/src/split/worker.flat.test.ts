@@ -54,7 +54,7 @@ it('cuts a flower kept with cleanup 32, before its walls were made even, as it w
   expect((await split(32)).told).toBe('seat/ 72d6622a090c08e7');
 }, 120_000);
 
-it('gives a flower with a colour of its own a flat back too, though its edge is found like that of an eye', async () => {
+it('gives a flower with a color of its own a flat back too, though its edge is found like that of an eye', async () => {
   const { Manifold } = await loadEngine(), petals = Array.from({ length: 5 }, (_, i) => Manifold.sphere(1.7, 24).translate([2.8 * Math.cos((2 * Math.PI * i) / 5), 2.8 * Math.sin((2 * Math.PI * i) / 5), 51.4]));
   const g = Manifold.union([Manifold.sphere(50, 96), ...petals, Manifold.sphere(1.9, 24).translate([0, 0, 51.4])]).refineToLength(1.2).getMesh(), p = g.vertProperties, x = g.triVerts, lines: string[] = [];
   const out = (v: number): boolean => Math.hypot(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!) > 50.05;

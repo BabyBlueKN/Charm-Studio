@@ -144,7 +144,7 @@ describe('a back that leans', () => {
   });
 });
 
-it('gives no filament change to a speck of a colour: under 0.05 mm3 as deep as a printed line', () => {
+it('gives no filament change to a speck of a color: under 0.05 mm3 as deep as a printed line', () => {
   expect(D.project.leastPatchMm2 * D.project.nozzleMm).toBeGreaterThan(0.05);
   const model = partOf(engine.Manifold.cube([10, 10, 5]).refineToLength(0.4)), paint = Uint8Array.from(model.source, (t) => { const q = cornersOf(model, t); return q.every((p) => Math.hypot(p[0] - 5, p[1] - 5, p[2] - 5) < 0.45) ? 2 : q.every((p) => p[2] > 4.99 && p[0] < 3) ? 3 : 1; });
   expect(new Set(paint)).toEqual(new Set([1, 2, 3]));

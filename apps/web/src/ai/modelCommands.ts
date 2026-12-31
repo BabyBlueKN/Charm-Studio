@@ -212,7 +212,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
         added.push(id);
         if (xyz(o).some((v) => v !== null)) placed.add(id);
         const [w, h] = outlineSize(made.regions);
-        lines.push(`Add the 3D text "${o.text!.trim()}" (${f(cap)} mm letters, ${f(w)} × ${f(h)} mm, ${f(o.depthMm ?? 3)} mm thick) centred at ${at.map(f).join(', ')}`);
+        lines.push(`Add the 3D text "${o.text!.trim()}" (${f(cap)} mm letters, ${f(w)} × ${f(h)} mm, ${f(o.depthMm ?? 3)} mm thick) centered at ${at.map(f).join(', ')}`);
         break;
       }
       case 'set_size': {
@@ -262,7 +262,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       }
       case 'color':
         commands.setColor(draft, ids, o.color!);
-        lines.push(`Colour ${names(ids)} ${o.color}`);
+        lines.push(`Color ${names(ids)} ${o.color}`);
         break;
       case 'make_hole':
       case 'make_solid':

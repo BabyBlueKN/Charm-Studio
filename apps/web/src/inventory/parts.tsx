@@ -15,7 +15,7 @@ export function StockName({ item, at, planned = 0, low }: { item: Filament; at: 
     <>
       {at ? <Swatch p={at.product} c={at.spool} /> : <span className="swatch" aria-hidden style={{ background: item.hex[0] ?? 'transparent' }} />}
       <span className="stock-name"><strong>{item.product || item.material || item.brand}</strong><small className="stock-times">{item.rolls !== 1 && words(item.rolls, 'roll')}</small><small>{[item.product || item.material ? item.brand : '', item.product ? item.material : ''].filter(Boolean).join(' · ')}</small></span>
-      <span className="stock-colour"><span>{item.colour || item.code || 'No colour'}</span>{(hex.length > 0 || low || planned >= 0.5) && <small className="stock-marks">{hex.length > 0 && <code>{hex.join(' ')}{at?.guessed && ' guessed'}</code>}{low && <b data-testid="stock-is-low">Running low</b>}{planned >= 0.5 && <span data-testid="stock-planned">{Math.round(planned)} g planned</span>}</small>}</span>
+      <span className="stock-colour"><span>{item.colour || item.code || 'No color'}</span>{(hex.length > 0 || low || planned >= 0.5) && <small className="stock-marks">{hex.length > 0 && <code>{hex.join(' ')}{at?.guessed && ' guessed'}</code>}{low && <b data-testid="stock-is-low">Running low</b>}{planned >= 0.5 && <span data-testid="stock-planned">{Math.round(planned)} g planned</span>}</small>}</span>
     </>
   );
 }

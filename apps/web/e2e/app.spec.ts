@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openCard } from './open';
 import { readFile } from 'node:fs/promises';
 import { ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
@@ -76,13 +77,13 @@ test('adds primitives and edits dimensions numerically with expressions', async 
   await expect.poll(() => rootCount(page)).toBe(1);
   await setField(page, 'param-width', '30+2.5');
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('32.5 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('32.5 × 20 × 20 mm');
   // Invalid input is rejected inline and not committed.
   await setField(page, 'param-depth', '-4');
   await expect(page.getByText(/Minimum is/)).toBeVisible();
   await page.getByTestId('param-depth').press('Escape');
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('32.5 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('32.5 × 20 × 20 mm');
   for (const k of ['cylinder', 'sphere', 'torus'] as const) { await openAdd(page); await page.getByTestId(`add-${k}`).press('Enter'); }
   await expect.poll(() => rootCount(page)).toBe(4);
 });
@@ -150,13 +151,13 @@ test('undo and redo restore exact state', async ({ page }) => {
   await page.getByTestId('add-box').press('Enter');
   await setField(page, 'param-height', '12');
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 12 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('20 × 20 × 12 mm');
   await page.getByTestId('undo').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('20 × 20 × 20 mm');
   await page.getByTestId('redo').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 12 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('20 × 20 × 12 mm');
 });
 
 test('a hole in a group is subtracted and the STL volume matches the analytic value', async ({ page }) => {
@@ -167,6 +168,7 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   await setField(page, 'param-width', '10');
   await setField(page, 'param-depth', '10');
   await setField(page, 'param-height', '30');
+  await openCard(page, 'Position');
   await setField(page, 'pos-x', '0');
   await setField(page, 'pos-y', '0');
   await ribbonTool(page, 'combine', 'rb-hole');
@@ -174,7 +176,7 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   await ribbonTool(page, 'combine', 'rb-group');
   await expect.poll(() => rootCount(page)).toBe(1);
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('20 × 20 × 20 mm');
 
   await page.getByTestId('export-menu').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-stl').click()]);
@@ -185,7 +187,7 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   expect(Math.abs(volume - expected)).toBeLessThan(expected * 5e-4);
 });
 
-test('STEP export produces an AP214 file in millimetres', async ({ page }) => {
+test('STEP export produces an AP214 file in millimeters', async ({ page }) => {
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await idle(page);
@@ -214,7 +216,7 @@ test('save then open round-trips the project', async ({ page }) => {
   await expect.poll(() => rootCount(page)).toBe(2);
   await page.getByTestId('tree-Box').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('42 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('42 × 20 × 20 mm');
 });
 
 /** A browser without room for My designs: only then is the user asked before a design is replaced. */
@@ -306,7 +308,7 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await page.getByTestId('tree-Box').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('34 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('34 × 20 × 20 mm');
 });
 
 test('numeric fields keep full precision, Escape discards, and locked objects are read-only', async ({ page }) => {
@@ -469,7 +471,7 @@ test('a duplicated tab gets its own autosave and never overwrites the original t
   await dismissClosedTabOffer(page);
   await page.getByTestId('tree-Box').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('31 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('31 × 20 × 20 mm');
 });
 
 test('a second tab neither offers recovery for a live tab nor overwrites its autosave', async ({ page, context }) => {
@@ -495,7 +497,7 @@ test('a second tab neither offers recovery for a live tab nor overwrites its aut
   await dismissClosedTabOffer(page);
   await page.getByTestId('tree-Box').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('27 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('27 × 20 × 20 mm');
 });
 
 test('reloading a tab reopens its own design even when another tab crashed (Phase 10 regression)', async ({ page, context }) => {
@@ -524,7 +526,7 @@ test('reloading a tab reopens its own design even when another tab crashed (Phas
   await page.getByRole('button', { name: 'Delete the copy' }).click();
   await page.getByTestId('tree-Box').click();
   await idle(page);
-  await expect(page.getByTestId('measured-size')).toHaveText('29 × 20 × 20 mm');
+  await expect(page.getByTestId('part-size')).toHaveText('29 × 20 × 20 mm');
   await page.waitForTimeout(1500);
   // The design survives another reload (its snapshot was not dropped).
   await page.reload();

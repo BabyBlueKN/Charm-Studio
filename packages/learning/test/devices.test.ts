@@ -88,7 +88,7 @@ describe('results from a file', () => {
     expect(learnFactor(facts, 'print-grams', rest as Record<string, Value>)).toMatchObject({ factor: 1, learned: false });
   });
   it.each([
-    ['minutes below nothing', line('print-minutes', SLICE, -1, 5)], ['a weight as a word', line('print-grams', SLICE, 'much', 'more')], ['a printer that is a number', line('print-grams', { ...SLICE, printer: 5 }, 1, 2)], ['colours nobody knows', line('print-grams', { ...SLICE, colours: 3 }, 1, 2)],
+    ['minutes below nothing', line('print-minutes', SLICE, -1, 5)], ['a weight as a word', line('print-grams', SLICE, 'much', 'more')], ['a printer that is a number', line('print-grams', { ...SLICE, printer: 5 }, 1, 2)], ['colors nobody knows', line('print-grams', { ...SLICE, colours: 3 }, 1, 2)],
     ['no version of the estimate', line('print-grams', { case: 'a', printer: 'x2d', colours: 'one' }, 1, 2)], ['a thousand times as much', line('print-grams', SLICE, 1, 1000)], ['a print by hand', line('print-grams', SLICE, 1, 2, 'hand-made')],
     ['another answer', line('held-on-plate', { case: 'a' }, 'held', 'smooth', 'print')], ['a foot below nothing', line('held-on-plate', { case: 'a', grip: -2 }, 'held', 'came-loose', 'print')], ['held in a sliced file', line('held-on-plate', { case: 'a' }, 'held', 'held')],
     ['a part with itself', line('parts-together', { case: 'a', a: 'head', b: 'head' }, 'apart', 'apart', 'hand-made')], ['a cut without its parts', line('parts-together', { case: 'a' }, 'apart', 'apart', 'hand-made')], ['a surface nobody knows', line('print-surface', { case: 'a' }, 'smooth', 'odd', 'print')],
@@ -100,8 +100,8 @@ describe('results from a file', () => {
   });
 });
 
-describe('a filament for a colour', () => {
-  it('goes by what is known of that colour, not by how well another one went', () => {
+describe('a filament for a color', () => {
+  it('goes by what is known of that color, not by how well another one went', () => {
     let n = 0;
     const chose = (model: string, [r, g, b]: number[], usual: string, kept: string): Decision => one({ about: COLOUR, of: `m-${++n}`, when: n, situation: { case: model, r: r!, g: g!, b: b! }, usual, proposed: usual, kept });
     const red = [200, 20, 20], blue = [20, 40, 200], all = [...['a', 'b', 'c'].map((m) => chose(m, red, 's-rule', 's-red')), chose('d', blue, 's-blue-1', 's-blue-1'), chose('e', blue, 's-blue-2', 's-blue-2')];

@@ -11,7 +11,7 @@ import { validateProfile, type ProfileRegion } from './profile';
 import type { DocumentStore } from './store';
 import { validateTextSpec, type TextSpec } from './text';
 import type { Vec3 } from '@charm-studio/core';
-import type { MeshNode, NodeId, Project, SceneNode } from './types';
+import type { MeshNode, NodeId, PaintedColour, Project, SceneNode } from './types';
 
 export interface ModelText {
   id: string;
@@ -54,7 +54,7 @@ export interface MeshTexts {
   stretched?: true;
 }
 
-export interface Ink { hex: string; filamentId: string | null }
+export type Ink = PaintedColour;
 /** A text as it is asked for, with its colour itself. */
 export type WantedText = Omit<ModelText, 'ink'> & { colour: Ink | null };
 
@@ -111,7 +111,7 @@ export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText
     if (i < 0) full = true;
     return i;
   });
-  if (full) throw new Error('A part can have 16 colours at most. Give this text a colour that is there already.');
+  if (full) throw new Error('A part can have 16 colors at most. Give this text a color that is there already.');
   const inked = inks.some((i) => i !== null), painted = plain.of !== null || inked;
   let of = '';
   if (painted) {

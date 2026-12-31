@@ -362,7 +362,7 @@ test('menus under buttons and submenus: mouse, keys, reasons, and always inside 
   const was = await colour();
   const [x, y] = await pixelOver(page, 'cutter');
   await page.mouse.click(x, y, { button: 'right' });
-  const sub = page.getByRole('menu', { name: 'Colour' });
+  const sub = page.getByRole('menu', { name: 'Color' });
   for (let k = 0; k < 8 && !(await page.getByTestId('menu-colour').evaluate((el) => el === document.activeElement)); k++) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
   const swatches = sub.getByRole('menuitemradio');

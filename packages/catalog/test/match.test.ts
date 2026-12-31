@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bambuCatalog } from '../src/bambu';
 import { colourDistance, colourTurn, findSpool, hueTurn, labDistance, nearestSpools, plainSpools } from '../src/index';
 
-describe('colours and spools', () => {
+describe('colors and spools', () => {
   it('measures differences like the published examples of CIEDE2000', () => {
     // Sharma, Wu, Dalal (2005), table 1: pairs 1, 7, 13, 17 and 25.
     for (const [a, b, d] of [
@@ -12,7 +12,7 @@ describe('colours and spools', () => {
     expect(colourDistance('#a1b2c3', '#A1B2C3')).toBe(0);
     expect(colourDistance('#000000', '#ffffff')).toBeCloseTo(100, 1);
   });
-  it('finds the nearest plain spool, and never support material or a spool of several colours', () => {
+  it('finds the nearest plain spool, and never support material or a spool of several colors', () => {
     const all = plainSpools(bambuCatalog.filaments), products = new Map(bambuCatalog.filaments.map((f) => [f.id, f]));
     expect(all.length).toBeGreaterThan(100);
     for (const s of all) {
@@ -24,12 +24,12 @@ describe('colours and spools', () => {
     expect(hits[0]!.distance).toBe(0);
     expect(hits[1]!.distance).toBeLessThanOrEqual(hits[2]!.distance);
     expect(findSpool(bambuCatalog.filaments, one.productId, one.colour)).toEqual(one);
-    expect(findSpool(bambuCatalog.filaments, one.productId, 'no such colour')).toBeNull();
+    expect(findSpool(bambuCatalog.filaments, one.productId, 'no such color')).toBeNull();
     expect(nearestSpools('#ffffff', [], 3)).toEqual([]);
   });
 });
 
-it('says in which way another colour looks different', () => {
+it('says in which way another color looks different', () => {
   expect(colourTurn('#808080', '#404040')).toBe('darker');
   expect(colourTurn('#808080', '#c0c0c0')).toBe('lighter');
   expect(colourTurn('#cc3333', '#b06060')).toBe('paler');
@@ -43,7 +43,7 @@ it('says in which way another colour looks different', () => {
   expect(colourTurn('#7adac7', '#96dcb9')).toBe('greener');
 });
 
-it('says how far another hue is, and that a grey is none', () => {
+it('says how far another hue is, and that a gray is none', () => {
   // A blue is nearer to another blue than to a violet, a red nearer to a red than to an orange.
   expect(hueTurn('#2040c0', '#0056b8')).toBeLessThan(hueTurn('#2040c0', '#5e43b7'));
   expect(hueTurn('#ef1f2b', '#de4343')).toBeLessThan(hueTurn('#ef1f2b', '#dc3a27'));
