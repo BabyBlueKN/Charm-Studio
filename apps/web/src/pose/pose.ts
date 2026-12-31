@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { poseDefaults as D } from '@charm-studio/defaults';
 import { hasFixedPrintPart, isEffectivelyLocked, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
-import { PoseJoint, poseTable } from '@charm-studio/mesh';
+import { PoseJoint } from '@charm-studio/mesh';
 import { followPosed, setPosed, turnPosed, type PickHit } from '@charm-studio/render';
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
 import { slotsOf } from '../printing/printing';
@@ -151,7 +151,7 @@ export function draw(): void {
   const { step, nodeId, turn, soft, brush } = get(), vp = viewportRef.current;
   if (!vp || !joint || step !== 'move' || !docStore.project.nodes[nodeId!]) return;
   const still = turn.every((v) => v === 0);
-  turnPosed(vp, { ...poseTable(joint.middleWay, turn, joint.reach(turn, soft)), show: brush ? 0.6 : still ? 0.35 : 0, matrix: matrixOf(nodeId!) });
+  turnPosed(vp, { ...joint.table(turn, joint.reach(turn, soft)), show: brush ? 0.6 : still ? 0.35 : 0, matrix: matrixOf(nodeId!) });
 }
 /** Where the end that moves is, and the hinge, in the world. */
 export function placesNow(): { end: Vec3; hinge: Vec3 } | null {

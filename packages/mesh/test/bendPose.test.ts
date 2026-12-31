@@ -1,22 +1,23 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { poseDefaults } from '@charm-studio/defaults';
 import { checkMesh, crossings, loadEngine, Pose, poseFacts, shortestTurn, thenTurned, turned, type Engine, type Vec3 } from '../src';
-import { clicked, PLACES, poseFigure, type PoseFigure } from './poseFigure';
+import { clicked, narrowest, PLACES, poseFigure, type PoseFigure } from './poseFigure';
 
 const { sizes } = poseDefaults, DEG = Math.PI / 180;
-let engine: Engine, figure: PoseFigure;
-beforeAll(async () => { engine = await loadEngine(); figure = poseFigure(engine); });
+let engine: Engine, figure: PoseFigure, trousers: PoseFigure;
+beforeAll(async () => { engine = await loadEngine(); figure = poseFigure(engine); trousers = poseFigure(engine, 1.2, 'trousers'); });
 const take = (from: keyof typeof PLACES, to: keyof typeof PLACES, mesh = figure): Pose => {
   const r = Pose.between(mesh, clicked(mesh, PLACES[from]), clicked(mesh, PLACES[to]), sizes);
   if ('why' in r) throw new Error(`${from} to ${to}: ${r.why}`);
   return r.pose;
 };
+const clickedPoint = (mesh: PoseFigure, at: keyof typeof PLACES): number => mesh.indices[3 * clicked(mesh, PLACES[at]).triangle]!;
 const where = (v: number, p = figure.positions): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 /** The rounding of a file leaves crossings of a billionth of a millimetre in the figure itself. */
-const deep = (p: Float32Array) => crossings(p, figure.indices).filter((c) => c.depthMm > 1e-4);
-function bend(pose: Pose, turn: Vec3, soft: number | null = null) {
+const deep = (p: Float32Array, mesh = figure) => crossings(p, mesh.indices).filter((c) => c.depthMm > 1e-4);
+function bend(pose: Pose, turn: Vec3, soft: number | null = null, mesh = figure) {
   const { turn: now, held } = pose.allowed(turn), softMm = pose.reach(now, soft), after = pose.bent(now, softMm);
-  return { after, held, now, softMm, facts: poseFacts(figure.positions, after, figure.indices) };
+  return { after, held, now, softMm, facts: poseFacts(mesh.positions, after, mesh.indices) };
 }
 
 describe('turning', () => {
@@ -71,7 +72,7 @@ describe('what goes along', () => {
 
 describe('how it bends', () => {
   it.each([
-    ['an arm lifted', 'shoulder', 'hand', [0, -60 * DEG, 0]],
+    ['an arm bent', 'elbow', 'hand', [0, -50 * DEG, 0]],
     ['a leg bent', 'knee', 'foot', [55 * DEG, 0, 0]],
     ['a head turned', 'neck', 'crown', [0, 0, 45 * DEG]],
     ['a head bowed', 'neck', 'crown', [20 * DEG, 0, 0]],
@@ -101,7 +102,7 @@ describe('how it bends', () => {
     expect(deep(positions)).toEqual([]);
   });
   it('the end comes to where it is dragged, and nothing asked is nothing done', () => {
-    const pose = take('shoulder', 'hand'), to: Vec3 = [42, -4, 52], { turn, held } = pose.towards(to, [0, 0, 0], null), softMm = pose.reach(turn, null), hinge = pose.centre.map((c, d) => c + (pose.along[d]! * softMm) / 2) as Vec3, is = pose.placed(pose.end, turn, softMm);
+    const pose = take('shoulder', 'hand'), to: Vec3 = [42, -4, 52], { turn, held } = pose.towards(to, [0, 0, 0], null), softMm = pose.reach(turn, null), hinge = pose.hinge(softMm), is = pose.placed(pose.end, turn, softMm);
     expect(held).toBe(false);
     const a = is.map((c, d) => c - hinge[d]!), b = to.map((c, d) => c - hinge[d]!);
     expect(a.reduce((s, c, d) => s + c * b[d]!, 0) / Math.hypot(...a) / Math.hypot(...b)).toBeGreaterThan(0.999);
@@ -118,5 +119,72 @@ describe('how it bends', () => {
     const pose = take('neck', 'crown'), bent: Vec3 = pose.parts([0.3, 0.1, 0]).bend, { bend: b, about } = pose.parts(pose.whole(bent, 0.7));
     expect(about).toBeCloseTo(0.7, 6);
     b.forEach((c, i) => expect(c).toBeCloseTo(bent[i]!, 6));
+  });
+});
+
+describe('a shoulder and a hip', () => {
+  it.each([
+    ['an arm up 30', 'dress', 'shoulder', 'hand', [0, -30, 0], 0.9],
+    ['an arm up 60', 'dress', 'shoulder', 'hand', [0, -60, 0], 0.85],
+    ['an arm up 90', 'dress', 'shoulder', 'hand', [0, -90, 0], 0.85],
+    ['an arm up 60, by a click on the chest', 'dress', 'chest', 'hand', [0, -60, 0], 0.7],
+    ['a leg forward 30', 'trousers', 'trouserHip', 'trouserFoot', [-30, 0, 0], 0.85],
+    ['a leg forward 60', 'trousers', 'trouserHip', 'trouserFoot', [-60, 0, 0], 0.85],
+    ['a leg back 30', 'trousers', 'trouserHip', 'trouserFoot', [30, 0, 0], 0.8],
+  ] as const)('%s: the whole limb turns about a place in the body; closed, nowhere through itself, not pinched', (name, what, from, to, by, narrow) => {
+    const mesh = what === 'dress' ? figure : trousers, pose = take(from, to, mesh), turn = by.map((v) => v * DEG) as Vec3, { after, facts, now, held, softMm } = bend(pose, turn, null, mesh), shares = pose.shares(softMm);
+    expect(pose.bodyMm).toBeGreaterThan(0);
+    expect(held).toBe(false);
+    now.forEach((v, d) => expect(v).toBeCloseTo(turn[d]!, 6));
+    const left = narrowest(after, mesh, shares, 8) / narrowest(mesh.positions, mesh, shares, 8);
+    if (process.env.POSE_FACTS) console.log(name, { ...facts, softMm, halfMm: pose.halfMm, narrowest: left });
+    expect(left).toBeGreaterThan(narrow);
+    expect(Math.abs(facts.volumeShare)).toBeLessThan(0.006);
+    expect(facts.longest).toBeLessThan(2.2);
+    expect(facts.shortest).toBeGreaterThan(0.3);
+    expect(deep(after, mesh)).toEqual([]);
+    expect(pose.through(after)).toBe(false);
+    expect(checkMesh(engine, { positions: after, indices: mesh.indices })).toMatchObject({ ready: true, shells: 1, issues: [] });
+    // The elbow or the knee and all beyond it keep their shape; every place keeps how far it is from the middle of the socket.
+    const [middle, joint] = what === 'dress' ? [[11, 0, 60], [21, 0, 46]] as const : [[6.6, 0, 34], [6.6, 0, 16]] as const, down = joint.map((c, d) => c - middle[d]!), l = Math.hypot(...down);
+    let stiff = 0;
+    for (let v = 0; v < shares.length; v++) {
+      const q = where(v, mesh.positions), on = q.reduce((sum, c, d) => sum + ((c - middle[d]!) * down[d]!) / l, 0), aside = Math.hypot(...q.map((c, d) => c - middle[d]! - (on * down[d]!) / l));
+      if (on > 0.95 * l && on < 1.1 * l && aside < 5.6) { stiff++; expect(shares[v]).toBeGreaterThan(0.999); }
+      const r = (w: Vec3) => Math.hypot(w[0] - pose.centre[0], w[1] - pose.centre[1], w[2] - pose.centre[2]);
+      if (Math.abs(r(where(v, after)) - r(q)) > 1e-3) throw new Error(`a place came nearer to the socket: ${q}`);
+    }
+    expect(stiff).toBeGreaterThan(20);
+  });
+  it('a click further down is an elbow or a knee: the limb above it stays', () => {
+    for (const [mesh, from, to, x, z] of [[figure, 'elbow', 'hand', 14, 55.8], [trousers, 'trouserKnee', 'trouserFoot', 6.6, 28]] as const) {
+      const pose = take(from, to, mesh), { after } = bend(pose, mesh === figure ? [0, -40 * DEG, 0] : [40 * DEG, 0, 0], null, mesh);
+      let above = 0;
+      expect(pose.bodyMm).toBe(0);
+      for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (Math.hypot(q[0] - x, q[2] - z) < 2.5) { above++; expect(where(v, after)).toEqual(q); } }
+      expect(above).toBeGreaterThan(5);
+    }
+  });
+  it.each([0.8, 1.2, 2])('a leg under a skirt bends from the hem on, also by a click on the skirt, which stays (%s mm)', (edgeMm) => {
+    const mesh = poseFigure(engine, edgeMm);
+    for (const from of ['hip', 'skirt'] as const) {
+      const pose = take(from, 'foot', mesh), { after } = bend(pose, [45 * DEG, 0, 0], null, mesh);
+      expect(pose.bodyMm).toBe(0);
+      expect(pose.halfMm).toBeLessThan(5.6);
+      expect(Math.hypot(...where(clickedPoint(mesh, 'foot'), after).map((c, d) => c - where(clickedPoint(mesh, 'foot'), mesh.positions)[d]!))).toBeGreaterThan(5);
+      for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[2] > 19.99) expect(where(v, after)).toEqual(q); }
+      expect(deep(after, mesh)).toEqual([]);
+    }
+  });
+  it('where the colors change round the root, the limb comes out of something: it bends from there and the rest stays', () => {
+    const at = clicked(figure, PLACES.shoulder), end = clicked(figure, PLACES.hand);
+    /** A bare arm out of a sleeve: only what is round the arm and past its root. */
+    const bare = (t: number): number => {
+      const [x, y, z] = [0, 1, 2].map((d) => [0, 1, 2].reduce((sum, k) => sum + figure.positions[3 * figure.indices[3 * t + k]! + d]! / 3, 0)) as Vec3, on = 0.58 * (x - 11) - 0.81 * (z - 60);
+      return on > 4.5 && Math.hypot(x - 11 - 0.58 * on, y, z - 60 + 0.81 * on) < 6 ? 1 : 0;
+    };
+    const root = Pose.between(figure, at, end, sizes), sleeve = Pose.between(figure, at, end, sizes, undefined, bare);
+    expect('pose' in root && root.pose.bodyMm).toBeGreaterThan(0);
+    expect('pose' in sleeve && sleeve.pose.bodyMm).toBe(0);
   });
 });

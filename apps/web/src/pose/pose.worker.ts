@@ -29,7 +29,7 @@ const api = {
   /** Reads the model, so that the two clicks are answered sooner. */
   ready(node: MeshNode): void { read(node); },
   find(node: MeshNode, palette: string[] | undefined, start: Vec3, end: Vec3): PoseFound | { why: PoseWhy } {
-    const { mesh, near } = read(node), at = (p: Vec3) => ({ triangle: triangleAt(mesh, p), at: p }), found = Pose.between(mesh, at(start), at(end), poseDefaults.sizes, near);
+    const { mesh, near } = read(node), at = (p: Vec3) => ({ triangle: triangleAt(mesh, p), at: p }), colours = node.paint?.of, found = Pose.between(mesh, at(start), at(end), poseDefaults.sizes, near, colours ? (t) => colours.charCodeAt(t) : undefined);
     if ('why' in found) return found;
     const { mesh: shown } = importedDisplay(node, undefined, palette), of = new Uint32Array(shown.positions.length / 3);
     shown.indices.forEach((q, i) => { of[q] = mesh.indices[i]!; });
