@@ -265,7 +265,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <PlacementSections n={n} result={result} locked={locked} fold={part} one={one} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
-      {n.kind === 'mesh' && n.paint ? <Section {...group} kind="colour" title="Colors in this file" id="Colours in this file" defaultOpen={false} hint={<span className="colour-now">{n.paint.colours.slice(0, 6).map((c, i) => <i key={i} style={{ background: c.hex }} aria-hidden />)}</span>}>
+      {n.kind === 'mesh' && n.paint ? <Section {...group} kind="colour" title="Colors in this file" id="file-colours" defaultOpen={false} hint={<span className="colour-now">{n.paint.colours.slice(0, 6).map((c, i) => <i key={i} style={{ background: c.hex }} aria-hidden />)}</span>}>
         <MeshColours key={n.id} node={n} disabled={locked} />
       </Section> : <>
         <ColorRow ids={[n.id]} disabled={locked} fold={part} one={one} />

@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { expect, test, vi } from 'vitest';
 
 vi.stubGlobal('Worker', class { addEventListener() {} postMessage() {} terminate() {} });
