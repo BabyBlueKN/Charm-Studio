@@ -39,7 +39,7 @@ import { HelpMark } from './HelpMark';
 import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
 import { PrintOrder } from './PrintOrder';
-import { OptimiseTab } from './OptimiseTab';
+import { FileOfModel, OptimiseTab } from './OptimiseTab';
 import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
 import { setupForModel } from './printerChoice';
@@ -47,6 +47,8 @@ import { HandleNozzle } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { SimplePrinting } from './SimplePrinting';
 import { ToPrint } from './ToPrint';
+import { printAsFile } from './AppTabs';
+import { PegsLeft, useFileOfModel } from '../print/fileOfModel';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
@@ -395,7 +397,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
 // ---------------------------------------------------------------- dialog
 
 export function PrintingDialog() {
-  const simple = useSimple();
+  const simple = useSimple(), ofModel = useFileOfModel();
   const tab = usePrinting((s) => s.dialog);
   const cat = usePrinting((s) => s.catalog);
   const err = usePrinting((s) => s.catalogError);
@@ -444,7 +446,7 @@ export function PrintingDialog() {
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}
         {tab === 'plates' && <PlatesTab cat={cat} />}
-        {cat && tab === 'optimise' && <OptimiseTab cat={cat} />}
+        {cat && tab === 'optimise' && (ofModel ? <FileOfModel cat={cat} of={ofModel} onUse={() => void printAsFile()}><PegsLeft /></FileOfModel> : <OptimiseTab cat={cat} />)}
       </div>
     </div>
   );

@@ -1,11 +1,12 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), the Inventory (W-71), and the Printers where there are some (W-85). Print is in both workspaces (`PrintPlace`). */
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Box, Cookie, Package, Printer, type LucideIcon } from 'lucide-react';
+import { commands } from '@charm-studio/document';
 import { fileInUse, isUnchanged } from '@charm-studio/printopt';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
 import { closePages, openPage } from '../state/pages';
-import { docStore, viewportRef } from '../state/app';
+import { docStore, toast, viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
@@ -14,6 +15,7 @@ import { useOnPhone } from '../state/phoneLayout';
 import { lookBefore, modelInView, showModel, useModel, viewOfModel } from '../split/model';
 import { goToStep, useSide } from '../split/side';
 import { designSubject, ownOf } from '../printing/ownPrint';
+import { runPrinting } from '../printing/printing';
 import { lookForPrinters, usePrinters } from '../printers/printers';
 import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, isJoined, PRINTERS_TAB, sameTab, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
@@ -81,17 +83,22 @@ export async function printFromEdit(): Promise<void> {
   if (!modelInView() || designOfModel()?.project !== id || !colored()) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
   goToPlace('print');
 }
-/** The settings that came with the opened file, from Print. They are of the design, so a model that is printed as a model is printed as its design from there on. */
-export async function showFileSettings(): Promise<void> {
-  const { tab, from } = useUiMode.getState();
-  if (tab === 'print' && from === 'splitter') {
-    const seen = viewOfModel.view?.cameraView() ?? lookBefore();
-    goToPlace('editor');
-    await bringModel('editor', seen);
-    if (useUiMode.getState().tab !== 'editor') return;
-    goToPlace('print');
-  }
-  openPage('printing', 'optimise');
+/**
+ * Print the 3D model with the settings that came with its file. They are of its design in Edit, so Print goes on with that, as it does from Edit.
+ * Where the model cannot come there, which is said then, or its design has no such settings, Print stays the page of the model.
+ */
+export async function printAsFile(): Promise<void> {
+  const seen = viewOfModel.view?.cameraView() ?? lookBefore();
+  closePages();
+  goToPlace('editor');
+  await bringModel('editor', seen);
+  if (useUiMode.getState().tab !== 'editor') return;
+  const can = isModel() && !!docStore.project.printing.fromFile;
+  if (can) await runPrinting('Settings from the file', () => commands.setFileSettings(docStore, true));
+  else { goToPlace('splitter'); await showModel(); }
+  goToPlace('print');
+  if (can) openPage('printing', 'optimise');
+  else toast('The settings of the file cannot be used for the model as it is now. Nothing was changed here.', 'warning', 8000);
 }
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {

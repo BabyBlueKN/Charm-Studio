@@ -330,6 +330,14 @@ function placeIn(p: Project, link: Link, keys: readonly string[]): Place | 'own'
   if (takes && paint.on && base.paint !== paintMark({ paint })) for (const t of takes) t.filaments.clear();
   return by && (takes ? { base, by, takes } : 'own');
 }
+/** Whether the open model as it is now would come into this design, and not beside it in one of its own. */
+export function comesInto(p: Project): boolean {
+  const link = links.find((l) => l.opening === openingNow() && l.project === p.id), { steps, waiting } = stepsNow();
+  if (!link) return false;
+  if (link.stamp === stampOf(steps) && link.source === sourceNow()) return true;
+  const place = waiting ? null : placeIn(p, link, useModel.getState().now.parts.map((x) => x.key));
+  return place !== null && place !== 'own';
+}
 const slotMark = (f: FilamentSlot): string => short(JSON.stringify([f.vendor, f.name, f.type, f.productId, f.colourName, f.colourCode, f.hex, f.custom, f.extruder]));
 /** Every id and word in it, but the triangles. */
 function wordsIn(v: unknown, out = new Set<string>()): Set<string> {
