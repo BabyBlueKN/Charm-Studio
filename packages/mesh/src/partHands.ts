@@ -12,9 +12,10 @@ import type { Engine } from './engine';
 import type { PoseSizes } from './bendPose';
 import { withSolids } from './engine';
 import { openArms, type OpenSizes } from './openArms';
+import { neighboursOf } from './regions';
 import { Grid, roundSkin, SkinPlaces, type Room } from './roundSkin';
 import { TriTree } from './tree';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { likeOf, madeLike, MeshError, type TriMesh, type Vec3 } from './types';
 import { at, cross, dot, length, middle, normal, plus, scale, sub } from './vectors';
 
 export interface PartHandsSizes extends HandSkinSizes {
@@ -84,10 +85,10 @@ const solid = (engine: Engine, { positions, indices }: TriMesh, id: number): Man
   if (m.status() !== 'NoError' || m.isEmpty()) { m.delete(); throw new MeshError('not-closed', 'This part is not closed. Repair it first.'); }
   return m;
 };
-/** With the triangle that each came from, -1 for what is new. */
-function meshOf(m: Manifold, id: number): TriMesh & { source: Int32Array } {
+/** With what each triangle came from: `of` says it for one of the solid `id`, -1 for what is new. */
+function meshOf(m: Manifold, id: number, of: (own: number, t: number) => number = (_, t) => t): TriMesh & { source: Int32Array } {
   const g = m.getMesh(), count = g.triVerts.length / 3, source = new Int32Array(count).fill(-1);
-  for (let r = 0; r < g.runOriginalID.length; r++) if (g.runOriginalID[r] === id) for (let i = g.runIndex[r]! / 3; i < g.runIndex[r + 1]! / 3; i++) source[i] = g.faceID[i]!;
+  for (let r = 0; r < g.runOriginalID.length; r++) { const own = g.runOriginalID[r]! - id; if (own === 0 || own === 1) for (let i = g.runIndex[r]! / 3; i < g.runIndex[r + 1]! / 3; i++) source[i] = of(own, g.faceID[i]!); }
   const positions = new Float32Array((g.vertProperties.length / g.numProp) * 3);
   for (let v = 0; v < positions.length / 3; v++) for (let d = 0; d < 3; d++) positions[3 * v + d] = g.vertProperties[v * g.numProp + d]!;
   const same = new Map<number, number>();
@@ -125,7 +126,7 @@ export function partHands(engine: Engine, mesh: TriMesh, { of, wrists }: Omit<Fo
   tick();
   return withSolids((own_) => {
     const level = (f: (x: number, y: number, z: number) => number): Manifold => own_(engine.Manifold.levelSet(([x, y, z]) => f(x, y, z), room, step, 0, 0.004 * w));
-    const id = engine.Manifold.reserveIDs(1), whole = own_(solid(engine, mesh, id));
+    const id = engine.Manifold.reserveIDs(2), whole = own_(solid(engine, mesh, id));
     // Out goes all that is near the hands and neither the good hand nor the other arm; in comes the new skin.
     const goes = level((x, y, z) => Math.min(zone.read(x, y, z), -Math.max(field.read(x, y, z) + 0.08 * w * known_.read(x, y, z), arm.read(x, y, z))));
     const comes = level((x, y, z) => Math.min(zone.read(x, y, z), field.read(x, y, z) - 0.011 * w * known_.read(x, y, z)));
@@ -150,7 +151,7 @@ export function mirrored(from: Wrist, to: Wrist): (v: Vec3) => Vec3 {
   return (v) => { const a = sub(v, from.centre); return plus(to.centre, plus(a, out, -2 * dot(a, out))); };
 }
 
-/** Puts the mirror image of `hand`, which begins at `from`, on the arm of `rest` that ends flat above `to`. `source` as in `rest`, -1 for the hand and the join. */
+/** Puts the mirror image of `hand`, which begins at `from`, on the arm of `rest` that ends flat above `to`. `source`: the triangle of `rest`, `madeLike` that of `hand`, -1 for the join. */
 export function giveHand(engine: Engine, rest: TriMesh, hand: TriMesh, from: Wrist, to: Wrist, sizes: PartHandsSizes, place: (v: Vec3) => Vec3 = mirrored(from, to), tick: () => void = () => undefined): TriMesh & { source: Int32Array } {
   const w = from.wide, step = sizes.step * w, cell = sizes.cell * w, seam = (sizes.seam / 2) * w, high = (v: Vec3): number => dot(sub(v, to.centre), to.up), copy: TriMesh = { positions: Float32Array.from(Array.from({ length: hand.positions.length / 3 }, (_, i) => place(at(hand.positions, i))).flat()), indices: Uint32Array.from({ length: hand.indices.length }, (_, i) => hand.indices[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]!) };
   const some = (m: TriMesh, low: number, most: number): number[] => Array.from({ length: m.indices.length / 3 }, (_, t) => t).filter((t) => { const c = middle(...(at(m.indices, t).map((v) => at(m.positions, v)) as [Vec3, Vec3, Vec3])), h = high(c); return h > low && h < most && length(plus(sub(c, to.centre), to.up, -h)) < w; });
@@ -164,14 +165,24 @@ export function giveHand(engine: Engine, rest: TriMesh, hand: TriMesh, from: Wri
     const id = engine.Manifold.reserveIDs(2), size = 4 * Math.max(...[0, 1, 2].map((d) => room.max[d]! - room.min[d]!));
     const below = own(solid(engine, copy, id + 1).intersect(half(engine, own, plus(to.centre, to.up, -seam), scale(to.up, -1), size)));
     const join = own(engine.Manifold.levelSet(([x, y, z]) => Math.min(field.read(x, y, z) - 0.003 * w * sure.read(x, y, z), seam + 0.12 * w - Math.abs(high([x, y, z]))), room, step, 0, 0.001 * w));
-    return meshOf(own(own(own(solid(engine, rest, id)).add(join)).add(below)), id);
+    return meshOf(own(own(own(solid(engine, rest, id)).add(join)).add(below)), id, (own_, t) => (own_ ? madeLike(t) : t));
   });
 }
 
-export interface TwoHands { mesh: TriMesh & { source: Int32Array }; /** How far each arm was turned aside, degrees. */ deg: number }
-/** All of it: the hand `good` made whole, the arms turned apart as little as it takes, and its mirror image on the other arm. `source`: the triangle each came from, -1 for new skin. */
+/** New skin looks like the skin beside it. */
+function lent<M extends TriMesh & { source: Int32Array }>(mesh: M): M {
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), source = mesh.source.slice(), work: number[] = [];
+  source.forEach((s, t) => { if (s !== -1) work.push(t); });
+  for (const t of work) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && source[u] === -1) { source[u] = madeLike(Math.max(source[t]!, likeOf(source[t]!))); work.push(u); } }
+  return { ...mesh, source };
+}
+
+export interface TwoHands { mesh: TriMesh & { /** The triangle each came from, or `madeLike` the one it looks like. */ source: Int32Array }; /** How far each arm was turned aside, degrees. */ deg: number }
+/** All of it: the hand `good` made whole, the arms turned apart as little as it takes, and its mirror image on the other arm. */
 export function partTwoHands(engine: Engine, mesh: TriMesh, found: Omit<FoundHands, 'good'>, good: 1 | 2, sizes: PartHandsSizes, open: OpenSizes, pose: PoseSizes, tick: () => void = () => undefined): TwoHands {
   const { rest, hand, from, to } = partHands(engine, mesh, found, good, sizes, tick), mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, open, pose, tick), centre = arms.to(to.centre);
   const whole = giveHand(engine, { positions: arms.positions, indices: rest.indices }, hand, from, { ...to, centre, up: sub(arms.to(plus(to.centre, to.up)), centre) }, sizes, (v) => arms.to(mirror(v)), tick);
-  return { deg: arms.deg, mesh: { ...whole, source: whole.source.map((t) => (t < 0 ? -1 : rest.source[t]!)) } };
+  // The copy looks like the place of the hand that it shows.
+  const source = whole.source.map((t) => { if (t >= 0) return rest.source[t]!; const like = t === -1 ? -1 : hand.source[likeOf(t)]!; return like < 0 ? -1 : madeLike(like); });
+  return { deg: arms.deg, mesh: lent({ ...whole, source }) };
 }

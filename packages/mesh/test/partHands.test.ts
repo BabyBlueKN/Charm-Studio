@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { partHandsDefaults as D, poseDefaults } from '@charm-studio/defaults';
-import { checkMesh, findHands, loadEngine, partTwoHands, TriTree, type Engine, type FoundHands, type TriMesh, type TwoHands, type Vec3 } from '../src/index';
+import { checkMesh, findHands, likeOf, loadEngine, partTwoHands, TriTree, type Engine, type FoundHands, type TriMesh, type TwoHands, type Vec3 } from '../src/index';
 import { openArms } from '../src/openArms';
 import { mirrored, partHands, type PartedHands } from '../src/partHands';
 import { plus } from '../src/vectors';
@@ -77,17 +77,26 @@ describe('parted', () => {
     expect(good).toBeLessThan(0.02);
     expect(copy).toBeLessThan(0.05);
   }, 120_000);
-  it('knows where each triangle came from, and new skin as new', () => {
-    const { source, indices } = two.mesh;
+  it('every triangle has a color to take: its own, that of the good hand on the copy, and beside new skin that of the skin there', () => {
+    const { source, indices } = two.mesh, count = figure.indices.length / 3, there = middles(two.mesh), was = middles(figure);
     expect(source.length).toBe(indices.length / 3);
-    let kept = 0;
-    source.forEach((t) => { if (t >= 0) { kept++; expect(t).toBeLessThan(figure.indices.length / 3); } });
-    expect(kept / source.length).toBeGreaterThan(0.6);
-    // The body did not move: what came from it lies where it was.
-    const there = middles(two.mesh), was = treeOf(figure);
-    let most = 0;
-    source.forEach((t, i) => { if (t >= 0 && there[i]![2] > 60) most = Math.max(most, was.nearest(...there[i]!)); });
-    expect(most).toBeLessThan(0.02);
+    let kept = 0, most = 0;
+    source.forEach((t, i) => {
+      const from = t >= 0 ? t : likeOf(t);
+      expect(from).toBeGreaterThanOrEqual(0);
+      expect(from).toBeLessThan(count);
+      if (t < 0) return;
+      kept++;
+      // The body did not move: what came from it lies where it was.
+      if (there[i]![2] > 60) most = Math.max(most, Math.hypot(...there[i]!.map((v, d) => v - was[t]![d]!)));
+    });
+    expect(kept / source.length).toBeGreaterThan(0.5);
+    expect(most).toBeLessThan(1);
+    // With the good hand red, the other one is red as well, and the arms are not.
+    const red = (i: number): boolean => { const t = Math.max(source[i]!, likeOf(source[i]!)); return f.of[t] === f.good; }, low = there.map((c, i) => [c, i] as const).filter(([c]) => c[2] < 23);
+    expect(low.length).toBeGreaterThan(500);
+    expect(low.filter(([, i]) => red(i)).length / low.length).toBeGreaterThan(0.97);
+    expect(there.every((c, i) => c[2] < 40 || !red(i))).toBe(true);
   });
   it('gloves without a body come off as two pieces, each with its hand', () => {
     const g = find(gloves, 'back'), r = partTwoHands(engine, gloves, g, g.good, SIZES, D.open, poseDefaults.sizes);
