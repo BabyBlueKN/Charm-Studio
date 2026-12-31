@@ -115,8 +115,8 @@ test('several files: the nozzle of an earlier print is said first, and petals in
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
   const z = unzipSync(new Uint8Array(readFileSync((await d.path())!))), s = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { nozzle_diameter: string[] }, parts = strFromU8(z['Metadata/model_settings.config']!);
   expect(s.nozzle_diameter).toEqual(['0.4']);
-  // The support of the slicer is off for every part.
-  expect(parts.split('<object ').slice(1).map((o) => /key="enable_support" value="(\d)"/.exec(o)?.[1])).toEqual(['0', '0']);
+  // One color is one object, and the support of the slicer is off for it.
+  expect(parts.split('<object ').slice(1).map((o) => /key="enable_support" value="(\d)"/.exec(o)?.[1])).toEqual(['0']);
   // The bowl, the board, and our support as a body of its own.
   expect(parts.split('<part ').length - 1).toBe(3);
 
