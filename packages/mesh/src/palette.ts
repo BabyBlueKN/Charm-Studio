@@ -124,12 +124,14 @@ export interface SmallPatch { list: readonly number[]; is: number; mm2: number; 
  * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
  * `stays`: whether such a patch is meant, and keeps its colour (smallDetails.ts).
  */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean): Uint8Array {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3;
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
   };
+  // Every round adds them up again.
+  const areas = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
   // The smallest go first, so that specks beside each other end in the colour around all of them.
   for (let round = 0; round < 8; round++) {
     const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
@@ -139,7 +141,7 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
       let area = 0, perimeter = 0;
       seen[t] = 1;
       for (let i = 0; i < list.length; i++) {
-        area += triangleArea(p, x, list[i]!);
+        area += areas[list[i]!]!;
         for (let k = 0; k < 3; k++) {
           const o = near[3 * list[i]! + k]!;
           if (widthMm && o >= 0 && paint[o] !== paint[t]) perimeter += side(3 * list[i]! + k);

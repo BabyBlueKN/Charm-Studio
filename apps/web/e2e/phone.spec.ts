@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { scan, unusable } from './phoneUse';
-import { more } from './places';
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -413,13 +412,11 @@ test('designs and shapes from Files', async ({ page }) => {
 
   await input.setInputFiles({ name: 'Two cookies.wcad', mimeType: '', buffer: Buffer.from(files.design) });
   await named(page, 'Two cookies');
-  await expect(page.getByTestId('phone')).toContainText('To change it, open it on a computer.');
+  await expect(page.getByTestId('phone')).toContainText('Change it in the computer layout');
   await expect(page.getByRole('tab')).toHaveCount(0);
   await toSave(page);
 
   await menu(page, 'My designs');
-  await input.setInputFiles({ name: 'bear.stl', mimeType: 'model/stl', buffer: Buffer.from('solid bear') });
-  await expect(page.locator('.toast', { hasText: '3D models open on a computer.' })).toBeVisible();
   await input.setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(page.locator('.toast', { hasText: 'This file cannot be opened here.' })).toBeVisible();
   await mine.tap();
@@ -531,12 +528,13 @@ test('phone breakpoint, the remembered computer layout and the way back', async 
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('more-menu')).toHaveCount(0);
+  await expect(page.getByTestId('to-phone')).toHaveCount(0);
   await page.setViewportSize({ width: 767, height: 900 });
   await menu(page, 'Computer layout');
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await more(page, 'to-phone');
+  await page.getByTestId('to-phone').tap();
   await expect(page.getByTestId('phone')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('phone')).toBeVisible();

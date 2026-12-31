@@ -1,4 +1,5 @@
 /** The tiny parts of a figure in a file of their own, for a fine nozzle: one colour after another, or layer by layer where a part has several. On by itself (owner, 2026-12-28). */
+import type { Spool } from '@charm-studio/catalog';
 import { tinyFileDefaults } from '@charm-studio/defaults';
 import type { MoreFilament } from '../export/shownPart';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -7,7 +8,7 @@ import { GoesWhere, type Loaded } from './GoesWhere';
 import { listed } from './HoldCheck';
 import type { Part, Sharing } from './TwoPrinters';
 
-export function TinyFile({ sharing: s, parts, can, printer, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; /** There are tiny parts and others, and the printer has the nozzle. */ can: boolean; printer: string; loadedOf: (given: readonly number[], more?: readonly MoreFilament[]) => Loaded[]; disabled: boolean }) {
+export function TinyFile({ sharing: s, parts, can, printer, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; /** There are tiny parts and others, and the printer has the nozzle. */ can: boolean; printer: string; loadedOf: (given: readonly number[], more?: readonly MoreFilament[], contact?: Spool | null) => Loaded[]; disabled: boolean }) {
   if (!can) return null;
   const tiny = parts.filter((p) => p.tiny);
   return (
@@ -22,7 +23,7 @@ export function TinyFile({ sharing: s, parts, can, printer, loadedOf, disabled }
         return share && cost && (
           <section key={k} className="two-side" aria-label={s.label(k)} data-testid="tiny-side">
             <h3>{s.label(k)}<span className="goes-note">{'problem' in cost ? cost.problem : costTime(cost)}</span></h3>
-            {!('problem' in cost) && <GoesWhere printer={printer} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} disabled={disabled} inside />}
+            {!('problem' in cost) && <GoesWhere printer={printer} plates={share.plates} filaments={loadedOf(share.given, share.more, s.contacts[k]?.roll ?? null)} outside={share.outside} disabled={disabled} inside />}
           </section>
         );
       }))}

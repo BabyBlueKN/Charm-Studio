@@ -114,3 +114,30 @@ test('six sides by click and by key, beside everything else at every size', asyn
   const { violations } = await new AxeBuilder({ page }).include('.model-view').exclude('.view-cube').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 });
+
+test('the AI button lies on no tool and on no message with its Cancel, also when one comes and goes', async ({ page }) => {
+  await openToy(page);
+  /** What the button lies on, or that it is not there. */
+  const under = () => page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>('.chat-bubble')!, r = b.getBoundingClientRect(), view = document.querySelector('.model-view')!.getBoundingClientRect();
+    if (!b.checkVisibility({ visibilityProperty: true })) return ['not there'];
+    return ['.model-note > *', '.model-view > .tool-rail-3d', '.model-foot > *', '.view-cube-corner'].filter((q) => [...document.querySelectorAll(q)].some((e) => { const o = e.getBoundingClientRect(); return o.height && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top; }))
+      .concat(r.left < view.left || r.right > view.right || r.top < view.top || r.bottom > view.bottom ? ['outside'] : []);
+  });
+  for (const [width, height] of [[1440, 900], [1024, 768], [900, 700], [819, 614], [768, 1024]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const step of ['ready', 'cut'] as const) {
+      await side(page, step);
+      const look = (what: string) => expect.poll(under, `${width} x ${height}, step ${step}, ${what}`).toEqual([]);
+      await look('no message');
+      // One as the app shows while it works.
+      await page.evaluate(() => { const m = document.createElement('span'); m.className = 'model-busy'; m.id = 'said'; m.innerHTML = 'Looking the model over… <button type="button" class="btn">Cancel</button>'; document.querySelector('.model-note')!.append(m); });
+      await page.waitForTimeout(100);
+      await look('a message');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ai-${process.env.FONT ? 'wide-' : ''}${width}-${step}.png` });
+      await page.evaluate(() => document.getElementById('said')!.remove());
+      await page.waitForTimeout(100);
+      await look('the message gone');
+    }
+  }
+});

@@ -15,6 +15,7 @@ import { EditorStart, SplitStart } from './ui/EditorStart';
 import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
+import { RuleTestDialog } from './print/RuleTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { InventoryTab } from './inventory/InventoryTab';
@@ -55,8 +56,8 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone } from './phone/Phone';
-import { chooseLayout, usePhone } from './state/phoneLayout';
+import { Phone, ToPhone } from './phone/Phone';
+import { chooseLayout, useOnPhone, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
@@ -144,7 +145,11 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  if (usePhone()) return <Phone computer={() => chooseLayout('computer')} />;
+  const phone = usePhone(), onPhone = useOnPhone();
+  // The page for a phone and the tabs have a 3D view each: the new one shows the whole design, not what lies in the middle of an empty plate.
+  const wasPhone = useRef(phone);
+  useEffect(() => { if (wasPhone.current && !phone) void A.fitWhenReady(); wasPhone.current = phone; }, [phone]);
+  if (phone) return <Phone computer={() => chooseLayout('computer')} />;
 
   return (
     <div
@@ -154,10 +159,11 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${tools3d && toolNames ? ' named-tools' : ''}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${tools3d && toolNames ? ' named-tools' : ''}${flowOpen ? '' : ' flow-closed'}${onPhone ? ' on-phone' : ''}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': !tools3d ? 'max(56px, var(--fs-xs) * 4.6)' : toolNames ? 'var(--step-w)' : '52px' } as React.CSSProperties}
     >
       <Toolbar />
+      {onPhone && <ToPhone />}
       {(print || !beside) && <DocTabs />}
       {flowOpen && <FlowBar />}
       {cookieTiles ? <FlowBar tiles inert={opened === 'draw'} /> : tiles && <TileRail inert={page} />}
@@ -205,6 +211,7 @@ export function App() {
       <FitTestDialog />
       <CompareSplits />
       <LetGoTestDialog />
+      <RuleTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

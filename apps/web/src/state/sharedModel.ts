@@ -113,6 +113,11 @@ export async function closeOthers(key: number, row: readonly number[]): Promise<
 }
 /** The parts of the model that is open and of a design, each with its name on both sides. Null when they do not belong together. */
 export const partsOnBoth = (project: string): readonly { key: string; id: string }[] | null => links.find((l) => l.parts && l.opening === openingNow() && l.project === project)?.sent ?? null;
+/** Whether what is in sight in the design is the parts of one split model and nothing else, also after a reload or an Undo. */
+export async function onlySplitParts(p: Project): Promise<boolean> {
+  const link = (await known()).find((l) => l.project === p.id), seen = p.rootIds.filter((id) => p.nodes[id]!.visible);
+  return !!link && [link, ...link.earlier].some((b) => b.parts && seen.every((id) => b.sent.some((x) => x.id === id)));
+}
 function writeDown(link: Link): void {
   const { project, source, model, stamp, size, sent, parts, paint, brought } = link;
   if (!model) return;

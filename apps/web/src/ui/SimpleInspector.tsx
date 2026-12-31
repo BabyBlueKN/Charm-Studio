@@ -54,6 +54,7 @@ import { fmt } from './expr';
 import { useLengths } from '../state/units';
 import { useCookieSize } from './cookieSize';
 import { DoughSection } from './Dough';
+import { Tap } from './Tap';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -262,7 +263,7 @@ function NothingChosen() {
   const stamps = useApp((s) => Object.values(s.project.nodes).filter((x) => x.kind === 'stamp').map((x) => x.id).join(' '));
   const project = useApp((s) => s.project), splitter = useAppTab() === 'splitter';
   const stamp = stamps && !stamps.includes(' ') ? project.nodes[stamps] : undefined;
-  if (stamp?.kind !== 'stamp' || splitter || cutPieceOfSet(project, stamp.id)) return <p className="hint pick-hint">Click a part to change it.</p>;
+  if (stamp?.kind !== 'stamp' || splitter || cutPieceOfSet(project, stamp.id)) return <p className="hint pick-hint"><Tap>Click a part to change it.</Tap></p>;
   const locked = isEffectivelyLocked(project, stamp.id), cutter = project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
   return (
     <Panel label="Settings of the set">

@@ -36,6 +36,8 @@ export interface GrooveLineSizes {
   mostLost: number;
   /** A stripe is painted as wide as it is meant to be: it gets narrower or wider by at most this share, unless its other edge lies in a groove as well. */
   stripeShare: number;
+  /** A patch up to this large, mm2, that lies in one colour all round moves only when `inGroove` of its whole edge comes to lie in a groove: of a drop painted across a dent the tip alone went. Missing in a step from before 2026-12-29. */
+  wholeMm2?: number;
   /** Beside a line in a groove the soft edge of the picture is made clean so far, mm: two parts meet there. On flat skin, as round a cheek, it stays. */
   edgeMm: number;
 }
@@ -135,7 +137,8 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
   const taken: number[][] = [];
   // A stripe that would go to both sides leaves next to no new line. A line that gets longer gets more uneven.
   const good = (old: number, oldCost: number, fresh: number, freshIn: number, freshCost: number): boolean => old > 0 && fresh >= 0.25 * old && fresh <= LONGER * old && freshIn >= sizes.inGroove * fresh && freshCost <= sizes.cheaper * oldCost;
-  groupsOf(was, near, (c) => c !== none).forEach((g, i) => { for (const t of g) patch[t] = i; size.push(g.reduce((s, t) => s + triangleArea(p, x, t), 0)); lost.push(0); });
+  const patches = groupsOf(was, near, (c) => c !== none);
+  patches.forEach((g, i) => { for (const t of g) patch[t] = i; size.push(g.reduce((s, t) => s + triangleArea(p, x, t), 0)); lost.push(0); });
   for (const g of groupsOf(Uint8Array.from(flipped, (v, t) => (v ? was[t]! : none)), near, (c) => c !== none)) {
     let third = 0, old = 0, oldCost = 0, fresh = 0, freshIn = 0, freshCost = 0;
     const mine = new Set(g);
@@ -279,20 +282,46 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
   // Two edges of one stripe can be one line round its end: when that may not move, each of its stretches is asked by itself.
   const kept = new Set(settled([...taken.filter((g) => !g.some((t) => within[t])), ...whole]).filter((g) => whole.includes(g)));
   for (const g of whole) if (!kept.has(g)) for (const t of g) { within[t] = 0; to[t] = other[t]!; }
-  for (const g of settled([...taken.filter((g) => !g.some((t) => within[t])), ...kept])) {
-    for (const t of g) { paint[t] = to[t]!; mm2 += triangleArea(p, x, t); }
+  const moving = settled([...taken.filter((g) => !g.some((t) => within[t])), ...kept]);
+  for (const g of moving) for (const t of g) paint[t] = to[t]!;
+  const stays = new Set<number[]>();
+  if (sizes.wholeMm2) for (const [i, those] of byPatch(moving)) {
+    if (size[i]! > sizes.wholeMm2) continue;
+    const c = was[patches[i]![0]!]!, now = new Set<number>();
+    const list = patches[i]!.filter((t) => paint[t] === was[t]).concat(those.flatMap((g) => g.filter((t) => patch[t] !== i)));
+    let edge = 0, inIt = 0;
+    const round = new Set<number>();
+    for (const t of list) now.add(t);
+    for (const t of list) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || now.has(o)) continue; const l = long(3 * t + k); round.add(paint[o]!); edge += l; if (low(3 * t + k) >= sizes.leastMm) inIt += l; }
+    round.delete(c);
+    if (round.size === 1 && inIt < sizes.inGroove * edge) for (const g of those) stays.add(g);
+  }
+  for (const g of moving) {
+    if (stays.has(g)) { for (const t of g) paint[t] = was[t]!; continue; }
+    for (const t of g) mm2 += triangleArea(p, x, t);
     places.push(g[g.length >> 1]!);
   }
   return { mm2, places };
+
+  /** The places that take from a patch or add to it, by patch. */
+  function byPatch(all: readonly number[][]): Map<number, number[][]> {
+    const out = new Map<number, number[][]>(), add = (i: number, g: number[]): void => { const l = out.get(i); if (!l) out.set(i, [g]); else if (l.at(-1) !== g) l.push(g); };
+    for (const g of all) {
+      const seen = new Set<number>();
+      for (const t of g) { seen.add(patch[t]!); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && was[o] === to[t] && patch[o]! >= 0) seen.add(patch[o]!); } }
+      for (const i of seen) add(i, g);
+    }
+    return out;
+  }
 }
 
-/** 1 for each triangle that is further than this from every colour as dark as that, going over the skin. */
-export function farFromDark({ positions: p, indices: x }: TriMesh, paint: Uint8Array, near: Int32Array, colours: readonly (readonly [number, number, number])[], { darkMm, darkLight }: Pick<GrooveLineSizes, 'darkMm' | 'darkLight'>): Uint8Array {
-  const n = paint.length, lab = labOf(Uint8Array.from(colours.flat())), dark = colours.map((_, c) => lab[3 * c]! < darkLight), out = new Uint8Array(n).fill(1), off = new Float32Array(n).fill(Infinity), list: number[] = [], middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
-  for (let t = 0; t < n; t++) if (dark[paint[t]!]) { out[t] = 0; if ([0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !dark[paint[o]!]; })) { off[t] = 0; list.push(t); } }
+/** 1 for each triangle that is further than this from every colour as dark as that, and from what is marked in `small`, going over the skin. A thin edge painted round a lip would grow over the whole lip when its line went to the groove behind it. */
+export function farFromDark({ positions: p, indices: x }: TriMesh, paint: Uint8Array, near: Int32Array, colours: readonly (readonly [number, number, number])[], { darkMm, darkLight }: Pick<GrooveLineSizes, 'darkMm' | 'darkLight'>, small: Uint8Array | null = null): Uint8Array {
+  const n = paint.length, lab = labOf(Uint8Array.from(colours.flat())), dark = colours.map((_, c) => lab[3 * c]! < darkLight), out = new Uint8Array(n).fill(1), off = new Float32Array(n).fill(Infinity), list: number[] = [], middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, stays = (t: number): boolean => !!dark[paint[t]!] || !!small?.[t];
+  for (let t = 0; t < n; t++) if (stays(t)) { out[t] = 0; if ([0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !stays(o); })) { off[t] = 0; list.push(t); } }
   for (const t of list) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;
-    if (o < 0 || dark[paint[o]!]) continue;
+    if (o < 0 || stays(o)) continue;
     const d = off[t]! + Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
     if (d <= darkMm && d < off[o]!) { off[o] = d; out[o] = 0; list.push(o); }
   }

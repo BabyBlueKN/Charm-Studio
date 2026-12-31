@@ -25,6 +25,7 @@ import { partNamed, setPaint, useModel } from './model';
 import { splitWayFor, useSplitPrinter, useSplitWay } from './plates';
 import { Either } from './ToolFrame';
 import type { Ink } from './worker';
+import { Tap } from '../ui/Tap';
 
 let back = false;
 /** The way in, in Prepare and in Print; the keyboard comes back to it. */
@@ -114,7 +115,7 @@ function ByHand({ spools }: { spools: readonly Spool[] }) {
           {h.tool === 'stripe' && <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small><input type="range" className="cut-slider" min={0} max={depthsMm.length - 1} step={1} value={h.size} aria-label="How large the area is" aria-valuetext={h.size === usual ? 'As usual' : h.size < usual ? 'Smaller' : `Larger, ${h.size - usual}`} data-testid="hand-area-size" onChange={(e) => setHand({ size: Number(e.target.value) })} /><small aria-hidden>Larger</small></label>}
           {h.tool === 'stripe' && <label className="check"><input type="checkbox" checked={h.turns} data-testid="hand-turns" onChange={(e) => setHand({ turns: e.target.checked })} /> Every second stripe of the ring too</label>}
           {h.tool === 'part' && picked && <button type="button" className="btn btn-main" disabled={h.waiting > 0} data-testid="hand-whole" onClick={() => paintNow([picked.key], { tool: 'part' })}><Puzzle aria-hidden /> One colour for {parts.length > 1 ? partNamed(s, picked) : 'the whole model'}</button>}
-          <p className="hint" role="status" data-testid="hand-says">{h.problem ?? (h.waiting ? 'Painting…' : tool.says)}</p>
+          <p className="hint" role="status" data-testid="hand-says"><Tap>{h.problem ?? (h.waiting ? 'Painting…' : tool.says)}</Tap></p>
         </>
       )}
     </div>

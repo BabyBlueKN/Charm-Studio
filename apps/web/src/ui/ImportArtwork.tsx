@@ -18,6 +18,7 @@ import { startLines } from '../state/pictureLines';
 import { buildAhead, type SetOptions } from '../state/buildAhead';
 import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
+import { useStays } from './MyDesigns';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
 import { EarlyOutline } from './EarlyOutline';
@@ -33,6 +34,7 @@ import { largerMm, plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 type PreviewView = 'before' | 'after' | 'both';
 function pathOf(rs: readonly Region[], tx: (x: number) => number, ty: (y: number) => number): Path2D {
@@ -271,6 +273,7 @@ const setOf = (s: ArtworkSettings, r: ProcessResult, name: string, source: SetOp
 });
 
 function ImportArtworkBody() {
+  const stays = useStays();
   const L = useLengths();
   // Not beside a picture that is there already: the two would share the computer.
   useEffect(() => {
@@ -658,7 +661,7 @@ function ImportArtworkBody() {
           <div className="touch-up" data-testid="import-edit">
             <h3 className="start-step">Touch it up</h3>
             <p className="hint" role="status" data-testid="import-edit-hint">
-              {hint ?? (tool === 'remove' ? 'On your cookie, click a piece to rub it out, or draw around an area.' : tool === 'add' ? 'On your cookie, click inside a hole to fill it, or draw around an area.' : 'Something extra, or something missing? Pick a tool, then click on your cookie.')}
+              <Tap>{hint ?? (tool === 'remove' ? 'On your cookie, click a piece to rub it out, or draw around an area.' : tool === 'add' ? 'On your cookie, click inside a hole to fill it, or draw around an area.' : 'Something extra, or something missing? Pick a tool, then click on your cookie.')}</Tap>
             </p>
             <div className="touch-tools" role="group" aria-label="Touch it up">
               {(['remove', 'add'] as EditTool[]).map((t) => (
@@ -740,7 +743,7 @@ function ImportArtworkBody() {
               <strong>{replacing ? 'Drop the new picture here' : 'Drop a picture here'}</strong>
               <span className="hint">A drawing, a logo or a colouring page. Dark lines on a plain background work best.</span>
               <button type="button" className="btn btn-primary btn-big" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose a picture…</button>
-              <small>PNG, JPEG or SVG. It stays on this computer.</small>
+              <small>PNG, JPEG or SVG. {stays}</small>
             </div>
             {!replacing && (
               <details className="redraw-disclosure photo-card" data-testid="redraw-disclosure">
@@ -794,7 +797,7 @@ function ImportArtworkBody() {
                   </div>
                   {tool && (
                     <p className="hint" role="status" data-testid="import-edit-hint">
-                      {hint ?? (tool === 'remove' ? 'Drag around an area to remove it, or click a piece. The original picture shows faintly behind the outline.' : 'Drag around an area to add it, or click inside a hole to fill it. The original picture shows faintly behind the outline.')}
+                      <Tap>{hint ?? (tool === 'remove' ? 'Drag around an area to remove it, or click a piece. The original picture shows faintly behind the outline.' : 'Drag around an area to add it, or click inside a hole to fill it. The original picture shows faintly behind the outline.')}</Tap>
                     </p>
                   )}
                 </div>

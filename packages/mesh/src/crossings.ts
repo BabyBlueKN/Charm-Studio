@@ -66,27 +66,27 @@ function sidesThrough(pos: Float32Array, a: number, b: number, c: number, d: num
  * Stops after `limit` pairs.
  */
 export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle: number) => boolean, limit = Infinity, known?: TriTree): Crossing[] {
-  const tree = known ?? new TriTree(pos, idx);
+  const out: Crossing[] = [], n = idx.length / 3, tree = known ?? new TriTree(pos, idx);
+  // Looked at once for each of a dozen neighbours: the box round each triangle.
+  const box = new Float32Array(6 * n);
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    const a = pos[3 * idx[3 * t]! + k]!, b = pos[3 * idx[3 * t + 1]! + k]!, c = pos[3 * idx[3 * t + 2]! + k]!;
+    box[6 * t + k] = Math.min(a, b, c);
+    box[6 * t + 3 + k] = Math.max(a, b, c);
+  }
+  const marks = only && Uint8Array.from({ length: n }, (_, t) => (only(t) ? 1 : 0)), many = marks ? marks.reduce((a, b) => a + b, 0) : n;
   // A tree that comes along may be of where the points were before.
-  if (!only && !known) {
-    const all = allCrossings(pos, idx, limit, tree);
+  if (!known && many > n / 20) {
+    const all = together(pos, idx, marks, limit, tree, box);
     if (all) return all;
   }
-  const out: Crossing[] = [];
-  const n = idx.length / 3;
   for (let t = 0; t < n && out.length < limit; t++) {
-    const marked = only?.(t) ?? true;
-    if (!marked) continue;
-    const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!;
-    const x0 = Math.min(pos[a]!, pos[b]!, pos[c]!), x1 = Math.max(pos[a]!, pos[b]!, pos[c]!);
-    const y0 = Math.min(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!), y1 = Math.max(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!);
-    const z0 = Math.min(pos[a + 2]!, pos[b + 2]!, pos[c + 2]!), z1 = Math.max(pos[a + 2]!, pos[b + 2]!, pos[c + 2]!);
+    if (marks && !marks[t]) continue;
+    const x0 = box[6 * t]!, y0 = box[6 * t + 1]!, z0 = box[6 * t + 2]!, x1 = box[6 * t + 3]!, y1 = box[6 * t + 4]!, z1 = box[6 * t + 5]!;
     tree.query(x0, y0, z0, x1, y1, z1, (u) => {
-      if (u === t || (u < t && (only?.(u) ?? true))) return; // the pair was seen from the other side
-      const d = 3 * idx[3 * u]!, e = 3 * idx[3 * u + 1]!, f = 3 * idx[3 * u + 2]!;
-      if (Math.min(pos[d]!, pos[e]!, pos[f]!) > x1 || Math.max(pos[d]!, pos[e]!, pos[f]!) < x0) return;
-      if (Math.min(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) > y1 || Math.max(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) < y0) return;
-      if (Math.min(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) > z1 || Math.max(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) < z0) return;
+      const q = 6 * u;
+      if (u === t || box[q]! > x1 || box[q + 3]! < x0 || box[q + 1]! > y1 || box[q + 4]! < y0 || box[q + 2]! > z1 || box[q + 5]! < z0) return;
+      if (u < t && (!marks || marks[u])) return; // the pair was seen from the other side
       const depthMm = crossingDepth(pos, idx, t, u);
       if (depthMm > 0) out.push({ a: t, b: u, depthMm });
     });
@@ -94,53 +94,43 @@ export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle:
   return out;
 }
 
-/** More than this many times the limit is not collected first: then one triangle after the other is quicker, as that stops at the limit. */
-const MOST_TIMES = 4;
-/**
- * The same pairs in the same order as one triangle after the other gives, for a whole surface: the triangles of a leaf of the tree lie side by
- * side, so what is near them is looked up once for all of them. Null when there are far more than the limit.
- */
-function allCrossings(pos: Float32Array, idx: Uint32Array, limit: number, tree: TriTree): Crossing[] | null {
-  const n = idx.length / 3, box = new Float32Array(6 * n), found: Crossing[] = [];
-  for (let t = 0; t < n; t++) {
-    const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!;
-    for (let k = 0; k < 3; k++) {
-      const p = pos[a + k]!, q = pos[b + k]!, r = pos[c + k]!;
-      box[6 * t + k] = Math.min(p, q, r);
-      box[6 * t + 3 + k] = Math.max(p, q, r);
+/** Triangles that lie beside each other ask the tree together: so many at a time, in a box of so many times their usual size. */
+const TOGETHER = 8, REACH = 5;
+/** All crossing pairs in the order in which each triangle by itself finds them, in a fraction of the time; null when there are `limit` or more. */
+function together(pos: Float32Array, idx: Uint32Array, marks: Uint8Array | undefined, limit: number, tree: TriTree, box: Float32Array): Crossing[] | null {
+  const n = idx.length / 3, line = new Uint32Array(n), place = new Uint32Array(n), out: Crossing[] = [];
+  // As the tree goes through them: near ones follow each other, and whatever is asked of it, it answers in this order.
+  let end = 0;
+  tree.query(-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity, (t) => { place[t] = end; line[end++] = t; });
+  const near: number[] = [], add = (u: number): void => { near.push(u); };
+  let size = 0;
+  for (let q = 0; q < box.length; q += 6) size += Math.max(box[q + 3]! - box[q]!, box[q + 4]! - box[q + 1]!, box[q + 5]! - box[q + 2]!) / n;
+  for (let from = 0, to = 0; from < n; from = to) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (; to < n && to < from + TOGETHER; to++) {
+      const t = line[to]!, q = 6 * t;
+      if (marks && !marks[t]) continue;
+      const a = Math.min(x0, box[q]!), b = Math.min(y0, box[q + 1]!), c = Math.min(z0, box[q + 2]!), d = Math.max(x1, box[q + 3]!), e = Math.max(y1, box[q + 4]!), f = Math.max(z1, box[q + 5]!);
+      // The next one lies elsewhere: it is asked for with those after it.
+      if (x0 <= x1 && Math.max(d - a, e - b, f - c) > REACH * size) break;
+      [x0, y0, z0, x1, y1, z1] = [a, b, c, d, e, f];
     }
-  }
-  const near: number[] = [];
-  for (const leaf of tree.leaves()) {
-    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, first = Infinity;
-    for (const t of leaf) {
-      const o = 6 * t;
-      if (t < first) first = t;
-      x0 = Math.min(x0, box[o]!); y0 = Math.min(y0, box[o + 1]!); z0 = Math.min(z0, box[o + 2]!);
-      x1 = Math.max(x1, box[o + 3]!); y1 = Math.max(y1, box[o + 4]!); z1 = Math.max(z1, box[o + 5]!);
-    }
+    if (x0 > x1) continue;
     near.length = 0;
-    tree.query(x0, y0, z0, x1, y1, z1, (u) => {
-      const o = 6 * u;
-      if (u > first && !(box[o]! > x1 || box[o + 3]! < x0 || box[o + 1]! > y1 || box[o + 4]! < y0 || box[o + 2]! > z1 || box[o + 5]! < z0)) near.push(u);
-    });
-    for (const t of leaf) {
-      const o = 6 * t, a0 = box[o]!, b0 = box[o + 1]!, c0 = box[o + 2]!, a1 = box[o + 3]!, b1 = box[o + 4]!, c1 = box[o + 5]!;
-      for (let i = 0; i < near.length; i++) {
-        const u = near[i]!, q = 6 * u;
-        if (u <= t || box[q]! > a1 || box[q + 3]! < a0 || box[q + 1]! > b1 || box[q + 4]! < b0 || box[q + 2]! > c1 || box[q + 5]! < c0) continue;
+    tree.query(x0, y0, z0, x1, y1, z1, add);
+    for (let i = from; i < to; i++) {
+      const t = line[i]!, a = 6 * t;
+      if (marks && !marks[t]) continue;
+      for (const u of near) {
+        const q = 6 * u;
+        if (box[q]! > box[a + 3]! || box[q + 3]! < box[a]! || box[q + 1]! > box[a + 4]! || box[q + 4]! < box[a + 1]! || box[q + 2]! > box[a + 5]! || box[q + 5]! < box[a + 2]!) continue;
+        if (u === t || (u < t && (!marks || marks[u]))) continue;
         const depthMm = crossingDepth(pos, idx, t, u);
-        if (depthMm > 0) found.push({ a: t, b: u, depthMm });
+        if (depthMm > 0 && out.push({ a: t, b: u, depthMm }) >= limit) return null;
       }
     }
-    if (found.length > MOST_TIMES * limit) return null;
   }
-  // By their first triangle; those of one triangle stay in the order they were found.
-  found.sort((c, d) => c.a - d.a);
-  // The search one after the other ends with the triangle that reaches the limit.
-  let end = found.length;
-  if (end > limit) for (end = limit; end < found.length && found[end]!.a === found[limit - 1]!.a; end++);
-  return end < found.length ? found.slice(0, end) : found;
+  return out.sort((c, d) => c.a - d.a || place[c.b]! - place[d.b]!);
 }
 
 /** Where the triangles of a crossing pass through each other: the points where a side of one goes through the other, mostly two. */

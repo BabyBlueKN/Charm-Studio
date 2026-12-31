@@ -187,7 +187,8 @@
 @media (max-width: 640px) {
   .app.app.with-tiles { --tiles-w: 58px; }
   .tile { min-height: 48px; font-size: var(--fs-xs); }
-  .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 2fr) auto minmax(0, 3fr) / minmax(0, 1fr); }
+  /* However long the list of parts is: room for the cube and, under it, the row with See through. */
+  .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(min(204px, 40vh), 2fr) auto minmax(0, 3fr) / minmax(0, 1fr); }
   .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1; }
   .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 2; border-right: 0; }
   .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }

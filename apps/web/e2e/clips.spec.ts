@@ -1,6 +1,7 @@
 /** The short clips of the tools (W-77): beside the button that is pointed at, by itself the first time a tool is chosen, behind the "?" on a phone. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { openToy } from './toy';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -95,6 +96,7 @@ test.describe('on a phone', () => {
     // The tools of the Splitter are in the layout for computers.
     await page.addInitScript(() => { try { localStorage.setItem('charm-studio:computer-layout', 'yes'); } catch { /* none then */ } });
     await openToy(page);
+    await side(page, 'cut');
     await id(page, 'clips-ask').tap();
     await expect(id(page, 'clips-window')).toBeVisible();
     await plays(page, 'split');

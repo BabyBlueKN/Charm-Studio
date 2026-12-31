@@ -8,7 +8,7 @@
  */
 import type { Manifold } from 'manifold-3d';
 import { bentTool, type Bend } from './bentPlane';
-import { findBodies, pick as pickShells, roundingOf } from './bodies';
+import { findBodies, pickBodies, roundingOf } from './bodies';
 import { Solids, withSolids, type Engine } from './engine';
 import { checkCut, refusal, refusedThrough, throughItself, type GateReport } from './gates';
 import { connect, edges, triangleArea, volume } from './topology';
@@ -175,32 +175,33 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   if (!gates.passed) throw refusal(model, local.map((l) => l.mesh), gates, 'Move the plane a little and try again.');
   // A part on both sides of the plane stays where it is. A loose body beside the plane, such as an eye in a head, goes with the largest part there.
   const sideOf = (l: (typeof local)[number]): -1 | 0 | 1 => (l.members.every((q) => q.side === 'above') ? 1 : l.members.every((q) => q.side === 'below') ? -1 : 0);
-  const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+  const size = cachedMeasure(volume);
+  const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => size(b.mesh) - size(a.mesh));
   // A loose speck that the plane does not touch, such as a stray shell in a generated model, is no part of its own: it stays with the largest
   // part on its side when it lies beside it, as it was in the model before. One far from every part stays a part of its own.
-  const box = (m: TriMesh): [Vec3, Vec3] => {
+  const box = cachedMeasure((m: TriMesh): [Vec3, Vec3] => {
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < m.positions.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, m.positions[i]!); hi[k] = Math.max(hi[k]!, m.positions[i]!); }
     return [lo, hi];
-  };
+  });
   const beside = (a: TriMesh, b: TriMesh): boolean => {
     const [al, ah] = box(a), [bl, bh] = box(b);
     return [0, 1, 2].every((k) => al[k]! <= bh[k]! + SPECK_NEAR_MM && bl[k]! <= ah[k]! + SPECK_NEAR_MM);
   };
   const specks = new Map<(typeof local)[number], (typeof local)[number]>();
   for (const l of reached.length ? local : []) {
-    if (reached.includes(l) || Math.abs(volume(l.mesh)) >= SPECK_MM3) continue;
+    if (reached.includes(l) || Math.abs(size(l.mesh)) >= SPECK_MM3) continue;
     const to = reached.find((r) => r.members.some((q) => q.side === l.members[0]!.side)) ?? reached[0]!;
     if (beside(l.mesh, to.mesh)) specks.set(l, to);
   }
-  for (const [l, to] of specks) to.mesh = concat([to.mesh, l.mesh]);
+  attachSpecks(specks);
   const parts = local
     .filter((l) => !specks.has(l))
     .map((l): CutPart => {
       const cutAt = l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side })));
       return {
         mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
-        volumeMm3: volume(l.mesh),
+        volumeMm3: size(l.mesh),
         cutAt,
         side: sideOf(reached.includes(l) ? l : (reached.find((r) => r.members.some((q) => q.side === l.members[0]!.side)) ?? l)),
       };
@@ -225,6 +226,32 @@ function unit({ normal, point }: Plane): UnitPlane {
 const SPECK_MM3 = 1;
 /** ...when it lies within this of that part's box, mm. */
 const SPECK_NEAR_MM = 1;
+
+// Only reached parts receive specks, so no destination is itself a speck.
+export function attachSpecks<T extends { mesh: Local }>(specks: Map<T, T>): void {
+  const groups = new Map<T, Local[]>();
+  for (const [l, to] of specks) {
+    let group = groups.get(to);
+    if (!group) {
+      group = [to.mesh];
+      groups.set(to, group);
+    }
+    group.push(l.mesh);
+  }
+  for (const [to, group] of groups) to.mesh = concat(group);
+}
+
+// Scoped to one operation. Concatenation creates a new mesh with its own volume.
+export function cachedMeasure<T>(measure: (mesh: TriMesh) => T) {
+  const values = new Map<TriMesh, T>();
+  return (mesh: TriMesh): T => {
+    const known = values.get(mesh);
+    if (known !== undefined) return known;
+    const value = measure(mesh);
+    values.set(mesh, value);
+    return value;
+  };
+}
 
 /** Something that begins or ends this close to the plane makes the answer depend on rounding, also in files with two decimals. */
 const CLOSE = 0.009;
@@ -332,17 +359,22 @@ interface Prepared { originalId: number; bodies: { part: Local; volume: number; 
 interface Division { pieces: Piece[]; places: CutPlace[]; originalId: number }
 
 /** All that is the same for every plane. */
-export function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
+/** The bodies of a model that is closed: what `prepare` makes solids of. */
+export interface Body { part: Local; volume: number }
+export function bodiesIn(model: TriMesh): Body[] {
   const e = edges(model.indices);
   if (!e.shells || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The model has holes or faulty edges. Repair it before cutting.');
   const { bodies, insideOut, flat } = findBodies(model, e);
   if (insideOut.length || flat.length) throw new MeshError('not-closed', 'The model has a shell that is inside out or has no thickness. Repair it before cutting.');
+  return pickBodies(model, e.shell, bodies).map((part) => ({ part, volume: volume(part) }));
+}
+/** `parts`: of the same model, when they are known. The solids are made anew each time: the library puts the triangles of a cut in the order in which its solids were made. */
+export function prepare(engine: Engine, model: TriMesh, own: Own, parts: readonly Body[] = bodiesIn(model)): Prepared {
   const originalId = engine.Manifold.reserveIDs(1);
   return {
     originalId,
     // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
-    bodies: bodies.map((shells) => {
-      const part = pickShells(model, e.shell, shells);
+    bodies: parts.map(({ part, volume }) => {
       let whole: Manifold | undefined;
       const solid = (): Manifold => (whole ??= own(
         new engine.Manifold(
@@ -356,7 +388,7 @@ export function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
           }),
         ),
       ));
-      return { part, volume: volume(part), solid, split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
+      return { part, volume, solid, split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
     }),
   };
 }

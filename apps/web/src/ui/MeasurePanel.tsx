@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useApp } from '../state/app';
 import { fmt } from './expr';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 export function MeasurePanel() {
   const L = useLengths();
@@ -11,8 +12,8 @@ export function MeasurePanel() {
   const m = useApp((s) => s.measure);
   if (tool !== 'measure') return null;
   const close = () => useApp.setState({ tool: 'select', measure: { a: null, b: null } });
-  let body: React.ReactNode = <p className="hint">Click a side of any part, then another side, to see how far apart they are. Sizes are exact.</p>;
-  if (m.a && !m.b) body = <p className="readout">Point 1: {m.a.point.map((v) => L.num(v)).join(', ')} {L.unit}. Now click a second side.</p>;
+  let body: React.ReactNode = <p className="hint"><Tap>Click a side of any part, then another side, to see how far apart they are. Sizes are exact.</Tap></p>;
+  if (m.a && !m.b) body = <p className="readout"><Tap>Point 1: {m.a.point.map((v) => L.num(v)).join(', ')} {L.unit}. Now click a second side.</Tap></p>;
   if (m.a && m.b) {
     const d = vec3.sub(m.b.point, m.a.point);
     const dist = vec3.length(d);
@@ -26,7 +27,7 @@ export function MeasurePanel() {
         <p className="readout">ΔX {L.num(d[0])} · ΔY {L.num(d[1])} · ΔZ {L.len(d[2])}</p>
         <p className="readout">Angle between the sides <span data-testid="measure-angle">{fmt(ang, 3)}°</span></p>
         {parallel && <p className="readout">The sides are parallel. Gap straight across <strong data-testid="measure-normal-gap">{L.len(Math.abs(vec3.dot(d, m.a.normal)))}</strong></p>}
-        <p className="hint">Click again to start a new measurement.</p>
+        <p className="hint"><Tap>Click again to start a new measurement.</Tap></p>
       </div>
     );
   }

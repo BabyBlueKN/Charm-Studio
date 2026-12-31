@@ -125,7 +125,7 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
 describe('where the seam of a shell lies (CX-42)', () => {
   type Line = [number, number, number][];
   const flat = { normal: [0, 0, -1] as [number, number, number], point: [0, 0, 0] as [number, number, number] }, widest: Line = [[1, 0, 0]], groove: Line = [[2, 0, 0]];
-  const item = { name: 'Shell', kind: 'colour', chosen: true, on: true, connector: 'auto', object: 'shell', plane: flat, seam: 'edge', edge: { loop: groove, way: [0, 0, 1], offMm: 1, flat, rim: true }, widest: { loop: widest, way: [0, 0, 1], offMm: 0, object: 'shell on the rim', marksMm2: [264, 88], bodyColours: [3, 4] }, why: 'natural', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: [0, 0, 0], suggested: 'peg' } as unknown as PlanItem;
+  const item = { name: 'Shell', kind: 'colour', chosen: true, on: true, connector: 'auto', object: 'shell', plane: flat, seam: 'edge', edge: { loop: groove, way: [0, 0, 1], offMm: 1, flat, rim: true, shell: true }, widest: { loop: widest, way: [0, 0, 1], offMm: 0, object: 'shell on the rim', marksMm2: [264, 88], bodyColours: [3, 4] }, why: 'natural', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: [0, 0, 0], suggested: 'peg' } as unknown as PlanItem;
   const head = { ...item, name: 'Head', object: 'head', widest: undefined } as PlanItem;
   const now = () => useModel.getState();
   /** A plan of that shell and a head, with a worker that refuses these lines; what was drawn and tried is kept. */
@@ -163,6 +163,40 @@ describe('where the seam of a shell lies (CX-42)', () => {
   }
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); toast.mockClear(); });
   afterEach(() => { useModel.setState({ plan: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it.each([
+    ['keeps the other line of the plan when the seam lies better along it', { mm: 2.5, lengthMm: 11 }, { mm: 1, lengthMm: 2 }, 2, 'back'],
+    ['keeps the one that strays less far, though a little longer', { mm: 1.14, lengthMm: 4.3 }, { mm: 0.48, lengthMm: 5.2 }, 2, 'back'],
+    ['goes back to the planned line when that is no better', { mm: 2.5, lengthMm: 11 }, { mm: 3, lengthMm: 14 }, 3, 'planned'],
+    ['goes back to the planned line when the other cannot be cut', { mm: 2.5, lengthMm: 11 }, null, 3, 'planned'],
+    ['goes back to the planned line when the other could not be measured', { mm: 2, lengthMm: 10 }, 'unmeasured', 3, 'planned'],
+    ['cuts once when the seam strays over a short stretch only, as the check tells it', { mm: 2.5, lengthMm: 2.9 }, null, 1, 'planned'],
+    ['cuts once when the first could not be measured: there is nothing to hold another against', 'unmeasured', { mm: 1, lengthMm: 2 }, 1, 'planned'],
+    ['cuts along the other line when the planned one cannot be cut', null, { mm: 1, lengthMm: 2 }, 2, 'back'],
+  ] as const)('%s', async (_, first, second, times, kept) => {
+    const back: Line = [[2.5, 0, 0]], lines: Line[] = [], shells: unknown[] = [], off = (at: { mm: number; lengthMm: number }) => ({ off: { ...at, part: 0, centre: [0, 0, 0], look: [0, 0, 1], face: { positions: new Float32Array(9), indices: Uint32Array.of(0, 1, 2) } }, max: null, p95: null, patches: [], missingMm2: 0, missing: null, slivers: [], smoothed: false, fallbacks: [], keys: ['0.1', '0.2'], groups: [-1, 1] });
+    open([], {
+      loopCut: async (key: string, points: Line, ...[, , , , , own]: unknown[]) => {
+        lines.push(points);
+        shells.push(own);
+        const said = points === back ? second : first;
+        if (!said) throw new Error('The cut cannot follow this loop.');
+        return { parts: [data(`${key}.1`), data(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1, ...(said !== 'unmeasured' && { cutCheck: off(said) }) })), seams: { even: false, fixedMm2: points === back ? 0 : 0.6 }, places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 100, depthMm: 5, seamOffMm: 0 };
+      },
+    });
+    const { plan } = now();
+    useModel.setState({ plan: { ...plan!, items: [{ ...item, edge: { ...item.edge!, others: [back] } }, plan!.items[1]!] } });
+    await cutPlan();
+    expect(lines).toEqual([groove, back, groove].slice(0, times));
+    // Each of them as the line of a shell, whose rim is left thicker, and kept so.
+    expect(shells).toEqual(lines.map(() => true));
+    expect((now().now.cuts[0] as unknown as { loop: { shell?: boolean } }).loop.shell).toBe(true);
+    const { cuts, parts } = now().now as unknown as { cuts: { loop?: { points: Line } }[]; parts: unknown[] };
+    expect(cuts.map((c) => c.loop?.points)).toEqual([kept === 'back' ? back : groove]);
+    expect(parts).toHaveLength(2);
+    // Only what was done to the seam of the cut that was kept is told.
+    expect((toast.mock.calls.at(-1)![0] as string).includes('Colour fixed along the seam.')).toBe(kept === 'planned');
+  });
 
   function plannedCheck(checkParts: () => Promise<PartsFault[]>) {
     const noCheck = vi.fn(async () => undefined);

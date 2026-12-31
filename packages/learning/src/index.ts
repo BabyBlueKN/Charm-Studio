@@ -9,3 +9,4 @@ export * from './before';
 export * from './parts';
 export * from './colour';
 export * from './letGo';
+export * from './rules';

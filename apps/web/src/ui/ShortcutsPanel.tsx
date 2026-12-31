@@ -17,11 +17,13 @@ import {
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { dialogFocus, trapTab } from './dialogFocus';
+import { useOnPhone } from '../state/phoneLayout';
 
 export function ShortcutsPanel() {
   const open = useApp((s) => s.helpOpen);
-  const simple = useSimple();
-  return !open ? null : simple ? <Guide /> : <Panel />;
+  // The whole list is about keys, which a phone does not have.
+  const simple = useSimple(), small = useOnPhone();
+  return !open ? null : simple || small ? <Guide /> : <Panel />;
 }
 
 const STEPS = [
@@ -30,11 +32,17 @@ const STEPS = [
   ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
   ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
 ] as const;
+const FINGERS = [
+  ['Look around', 'One finger'],
+  ['Closer or further', 'Two fingers apart or together'],
+  ['Slide the view', 'Two fingers'],
+  ['Choose a part', 'Tap it'],
+] as const;
 /** The steps are the tiles at the left (W-82). */
 const JOINED_STEPS = [
   STEPS[0],
   STEPS[1],
-  ['Check it', 'Press Check at the left. It lists anything that needs a fix.'],
+  ['Check it', 'Press the tile Check. It lists anything that needs a fix.'],
   STEPS[3],
 ] as const;
 const MOUSE = [
@@ -60,6 +68,11 @@ function Guide() {
         <LearnButton />
         <h3 className="panel-title">From idea to cookie</h3>
         <ol className="help-steps">{(joined ? JOINED_STEPS : STEPS).map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ol>
+        {/* On a phone instead of the mouse and the keys (phone/small.css). */}
+        <section className="help-fingers">
+          <h3 className="panel-title">With your fingers</h3>
+          <dl className="help-list">{FINGERS.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+        </section>
         <div className="help-columns">
           <section>
             <h3 className="panel-title">With the mouse</h3>
@@ -70,7 +83,7 @@ function Guide() {
             <dl className="help-list help-keys">{HANDY.map(([t, id]) => <div key={id}><dt>{t}</dt><dd>{keysFor(overrides, id).length ? <kbd>{chordLabel(keysFor(overrides, id)[0]!)}</kbd> : 'No key'}</dd></div>)}</dl>
           </section>
         </div>
-        <p className="hint">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
+        <p className="hint help-keyboard">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
         <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => (joined ? showAllTools() : goToTab('editor'))}>{joined ? 'See and change every key' : `See and change every key in ${EDITOR_NAME}`}</button></p>
       </div>
     </div>

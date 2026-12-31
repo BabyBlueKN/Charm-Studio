@@ -45,6 +45,17 @@ describe('what cannot stand while it prints', () => {
     expect(risk(post)!.why).toBe('top');
     expect(risk(post, { brimMm: 6, foot: true })).toBeNull();
   });
+  it('tells a tip as small as those that failed in a print from one that only may', () => {
+    // Prints failed on 0.18 to 1.44 mm² of first layer; the smallest that held had 1.80 mm².
+    expect(risk(stack(tail))!.failed).toBe(true);
+    expect(risk(stack(tail), { brimMm: 6, foot: false })!.failed, 'a brim did not hold them either').toBe(true);
+    expect(risk(stack(tail), { brimMm: 6, foot: true })!.failed, 'in a joined foot it is no tip').toBeUndefined();
+    const [, ...rest] = tail, wide = risk(stack([[0, 1.8, 1.8], ...rest]))!;
+    expect(wide.why).toBe('tip');
+    expect(wide.failed).toBeUndefined();
+    // A neck has not failed in a print.
+    expect(risk(stack([[0, 30, 30], [3, 30, 30], [4, 6, 6], [40, 6, 6], [41, 24, 24], [60, 24, 24]]))!.failed).toBeUndefined();
+  });
   it('leaves alone what stands: a block, a skirt on its hem, a low piece on little, a figure on two feet, and that tail turned over', () => {
     for (const m of [
       stack([[0, 20, 20], [30, 20, 20]]), stack([[0, 60, 60], [40, 20, 20], [65, 14, 14]]), stack([[0, 2, 2], [6, 12, 12]]),

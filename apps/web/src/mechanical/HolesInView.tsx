@@ -8,6 +8,7 @@ import { useAppTab } from '../state/uiMode';
 import { deleteHole, dragHole, dropped, finish, holePick, hover, matrixOf, stopPlacing, useHoles } from './holes';
 import { holeShape } from './shape';
 import './mechanical.css';
+import { Tap } from '../ui/Tap';
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches('input:not([type="range"]), textarea, select'));
 const COLOUR = '#1f6fe0', WRONG = '#d43b3b';
@@ -88,5 +89,5 @@ export function HolesInView({ host }: { host: RefObject<HTMLDivElement | null> }
     return () => window.removeEventListener('keydown', key, true);
   }, [placing, draft, host]);
 
-  return placing ? <div className="viewport-hint" role="status" data-testid="hole-hint">{HOLE_LABELS[placing]}: click the place · Enter takes the middle · Esc to stop</div> : null;
+  return placing ? <div className="viewport-hint" role="status" data-testid="hole-hint"><Tap>{HOLE_LABELS[placing]}: click the place · Enter takes the middle · Esc to stop</Tap></div> : null;
 }

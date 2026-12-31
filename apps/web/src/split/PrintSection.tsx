@@ -33,6 +33,7 @@ import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
+import { Tap } from '../ui/Tap';
 
 const GRAMS_PER_CM3 = standDefaults.filaments[splitterDefaults.filaments.type].gramsPerCm3;
 /** Less than this inside a closed room is the rounding of a roof. */
@@ -107,7 +108,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     const item = items[edit.index]!;
     return (
       <>
-        <p className="hint" data-testid="plan-edit-hint">Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</p>
+        <p className="hint" data-testid="plan-edit-hint"><Tap>Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</Tap></p>
         <div className="row-buttons">
           <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-smaller" onClick={() => void planGrow(-1)}><Minus aria-hidden /> Smaller</button>
           <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-larger" onClick={() => void planGrow(1)}><Plus aria-hidden /> Larger</button>
@@ -187,7 +188,10 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       {locks > 0 && <button type="button" className="btn" disabled={blocked} data-testid="plan-again" title="Locked parts stay exactly as they are" onClick={() => void planAgain()}><Lock aria-hidden /> Plan again, but keep {locks === 1 ? 'the locked part' : `${locks} locked parts`}</button>}
-      <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on || plan.asked !== undefined} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut it</button>
+      {/* It stays in view over the list. A click just above it, on a row that is half under it, does nothing: it never cuts. */}
+      <div className="main-foot" data-testid="plan-foot">
+        <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on || plan.asked !== undefined} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut it</button>
+      </div>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>
     </>
   );

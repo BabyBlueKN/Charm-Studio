@@ -16,6 +16,7 @@ import { setArtDrag, shapeDrag } from '../state/artDrag';
 import { artItem, clickToCarry } from '../state/carry';
 import { useKept } from '../state/kept';
 import { ART_WORDS, forgetArtWords } from '../state/artWords';
+import { Tap } from './Tap';
 
 /** The shapes people ask for first; the rest are one click away in simple mode. */
 const FIRST: readonly CookieShape[] = ['heart', 'star', 'circle', 'cloud', 'egg', 'gingerbread'];
@@ -47,7 +48,7 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   return (
     <>
       <h2 className="panel-title" title="Raised artwork for a stamp: drag onto the stamp, or click to add to the selected one">{simple ? `Put on ${stamp ? stamp.name : 'a stamp'}` : 'Stamp artwork'}</h2>
-      {simple && <p className="add-hint">Click one, then click where it should go.</p>}
+      {simple && <p className="add-hint"><Tap>Click one, then click where it should go.</Tap></p>}
       <div className="library-grid art-palette" data-testid="art-palette">
         {list.map((s) => (
           <button

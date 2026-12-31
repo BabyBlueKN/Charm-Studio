@@ -271,8 +271,44 @@ function acrossLine(m: Skin, near: Int32Array, rim: number[], offset: (q: Vec3, 
   return portions;
 }
 
+/**
+ * Rings of rim that are no seam of this cut: creases in the skin that were closed with a sliver of cut face. Such a ring closes by itself, lies off
+ * the line all round, is shorter than what is told of a seam (`runMm`) and is on one part only. A seam has two sides: that of a small part, which
+ * was cut beside its line, is on what it came off as well, and counts. Gives their edges, by part.
+ */
+function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distance: (q: Vec3) => number, { seamMm, runMm }: { seamMm: number; runMm: number }): Set<number>[] {
+  const rims = parts.map(({ mesh: m }, i) => {
+    const rim: number[] = [];
+    for (let e = 0; e < m.indices.length; e++) if (rimEdge(m.source, (e / 3) | 0, nears[i]![e]!)) rim.push(e);
+    return rim;
+  });
+  const trees = new Map<number, TriTree | null>(), treeOf = (i: number): TriTree | null => {
+    if (!trees.has(i)) { const m = parts[i]!.mesh; trees.set(i, segments(m.positions, rims[i]!.flatMap((e) => [m.indices[e]!, m.indices[next(e)]!, m.indices[e]!]))); }
+    return trees.get(i)!;
+  };
+  return parts.map(({ mesh: m }, part) => {
+    const x = m.indices, root = new Map<number, number>(), turns = new Map<number, number>(), rings = new Map<number, number[]>(), creases = new Set<number>();
+    const find = (v: number): number => { let r = v; while ((root.get(r) ?? r) !== r) r = root.get(r)!; root.set(v, r); return r; };
+    for (const e of rims[part]!) {
+      const a = x[e]!, b = x[next(e)]!;
+      root.set(find(a), find(b));
+      turns.set(a, (turns.get(a) ?? 0) + 1);
+      turns.set(b, (turns.get(b) ?? 0) - 1);
+    }
+    for (const e of rims[part]!) { const r = find(x[e]!), ring = rings.get(r); if (ring) ring.push(e); else rings.set(r, [e]); }
+    for (const ring of rings.values()) {
+      const ends = ring.map((e) => [point(m, e), point(m, next(e))] as const);
+      if (ring.some((e) => turns.get(x[e]!)) || ends.reduce((sum, [a, b]) => sum + Math.hypot(...a.map((v, k) => v - b[k]!)), 0) >= runMm) continue;
+      const places = ends.flatMap(([a, b]) => [a, a.map((v, k) => (v + b[k]!) / 2) as Vec3]);
+      if (places.some((q) => Math.abs(distance(q)) <= seamMm || parts.some((_, i) => i !== part && (treeOf(i)?.nearest(...q) ?? Infinity) <= seamMm))) continue;
+      for (const e of ring) creases.add(e);
+    }
+    return creases;
+  });
+}
+
 export function cutCheck(before: Skin, parts: readonly Part[], request: CutRequest,
-  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number }): CutCheck {
+  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number }): CutCheck {
   const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [],
     smoothed: !!request.smoothed, fallbacks: request.fallbacks ?? [] };
   const old = before.source.includes(-1) ? earlierRims(before) : null, meant = areas && groupsOf(areas);
@@ -303,9 +339,10 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     result.missingMm2 = mm2;
     result.missing = t < 0 ? null : place(before, 0, t);
   }
+  const sides = parts.map(({ mesh }) => adjacent(mesh)), creases = distance && creasesOf(parts, sides.map((q) => q.near), distance, sizes);
   const samples: [number, number][] = [], at: { part: number; t: number; q: Vec3 }[] = [];
   for (const [part, { mesh: m, group }] of parts.entries()) {
-    const { near, shell, shells } = adjacent(m), x = m.indices, p = m.positions;
+    const { near, shell, shells } = sides[part]!, x = m.indices, p = m.positions;
     const rim: number[] = [], off: Parameters<typeof longest>[0] = [];
     const wrong = new Int32Array(m.source.length).fill(-2);
     if (shells > 1 || parts.some((b, j) => j !== part && b.group === group)) {
@@ -330,7 +367,7 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
       }
       if (!distance) continue;
       for (let e = 3 * t; e < 3 * t + 3; e++) {
-        if (!rimEdge(m.source, t, near[e]!)) continue;
+        if (!rimEdge(m.source, t, near[e]!) || creases![part]!.has(e)) continue;
         const a = point(m, e), b = point(m, next(e)), delta = b.map((v, k) => v - a[k]!);
         const length = Math.hypot(...delta), steps = Math.ceil(length / sizes.stepMm);
         if (!steps || (old && old.nearest(...a) < 1e-4 && old.nearest(...b) < 1e-4 && old.nearest(...a.map((v, k) => v + delta[k]! / 2) as Vec3) < 1e-4)) continue;

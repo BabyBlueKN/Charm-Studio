@@ -23,6 +23,7 @@ import { fmt } from './expr';
 import { Section } from './Section';
 import { useLengths } from '../state/units';
 import { thinLinesNote } from '../state/wording';
+import { Tap } from './Tap';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -179,7 +180,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive && { ...cutLive, span }} onPoint={cutPoint} />}
       {cutLive ? (
         <div className="design-selection" data-testid="design-cut">
-          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : `Click the line or enter coordinates in ${L.unit === 'in' ? 'inches' : 'mm'}. Points snap to the line.`}</p>
+          <p className="hint"><Tap>{span ? 'The highlighted part will be removed. Click again to start over.' : `Click the line or enter coordinates in ${L.unit === 'in' ? 'inches' : 'mm'}. Points snap to the line.`}</Tap></p>
           {['From', 'To'].map((label, row) => (
             <div className="axes cut-row" role="group" aria-label={label} key={label}>
               <span>{label}</span>
@@ -326,7 +327,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
           </div>
         </div>
       ) : (
-        <p className="hint">Click a piece on the map to select it; Shift-click adds more.</p>
+        <p className="hint"><Tap>Click a piece on the map to select it; Shift-click adds more.</Tap></p>
       )}
       <ThinNotice n={n} picked={live} locked={locked} />
       <div className="design-add">

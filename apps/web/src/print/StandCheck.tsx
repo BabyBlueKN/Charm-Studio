@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { ShowPart } from './HoldCheck';
-import { shakyWords, type ShakyPart } from './standWords';
+import { shakyWords, stopsSave, type ShakyPart } from './standWords';
 
 export interface WaysOut {
   /** Finds another way up on which it stands, and lays it so. False: there is none. */
@@ -26,7 +26,7 @@ export function StandCheck({ parts: list, at, onAt: setAt, ways, disabled }: { p
   const as = JSON.stringify(p.risk), tried = none.get(p.key) === as, ours = ways.ours(p.key), lower = ways.lower?.(p.key), next = list[(k + 1) % list.length]!, off = disabled || turning;
   const turn = (): void => { setTurning(true); void ways.turn(p.key).catch(() => false).then((ok) => { setTurning(false); if (!ok) setNone((m) => new Map([...m, [p.key, as]])); }); };
   return (
-    <Problem severity="warning" testId="stand-warning" message={`${shakyWords(p)}${p.before ? ` ${p.before}` : ''}`}>
+    <Problem severity={stopsSave(p) ? 'error' : 'warning'} testId="stand-warning" message={`${shakyWords(p)}${p.before ? ` ${p.before}` : ''}`}>
       {tried ? <span data-testid="stand-none">No other way up we know stands better.</span> : <button type="button" className="btn" disabled={off} data-testid="stand-turn" onClick={turn}>{turning ? 'Looking…' : 'Turn the part'}</button>}{' '}
       {tried && lower && <button type="button" className="btn" disabled={off} data-testid="stand-lower" onClick={lower}>Lay it lower</button>}{' '}
       {ways.foot && p.risk.footHelps && <button type="button" className="btn" disabled={off} data-testid="stand-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{' '}

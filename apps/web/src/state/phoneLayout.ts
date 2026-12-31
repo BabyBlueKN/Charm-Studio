@@ -14,5 +14,5 @@ export function chooseLayout(layout: 'phone' | 'computer'): void {
   try { localStorage.setItem(preference, layout === 'computer' ? 'yes' : 'no'); } catch { /* This visit only. */ }
 }
 export const usePhone = (): boolean => useLayout((s) => s.small && !s.computer);
-/** The layout of a computer on a phone: the way back is under More in the top bar. */
+/** The layout of a computer on a phone: the way back is at the end of the tabs, at the bottom (`ToPhone`, `phone/small.css`). */
 export const useOnPhone = (): boolean => useLayout((s) => s.small);

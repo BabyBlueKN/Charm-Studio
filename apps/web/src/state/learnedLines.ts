@@ -1,5 +1,5 @@
 /** The page What I learned in plain words (W-72): a sentence for each kind of thing that was learned from prints, sliced files and cuts, and one for each entry it goes by. */
-import { byCase, COLOUR, EASY, SMOOTH, habits, HELD, learnFactor, leverOf, PARTS, type Decision, type Value } from '@charm-studio/learning';
+import { byCase, COLOUR, EASY, SMOOTH, habits, HELD, learnFactor, leverOf, PARTS, RULE_CAME, type Decision, type Value } from '@charm-studio/learning';
 import type { LearnedLine } from './learning';
 import { holdDefaults } from '@charm-studio/defaults';
 import { FIT, holdLimitFor, MEASURED, STOOD, SUPPORT, SURFACE } from './learnedUse';
@@ -57,6 +57,8 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   const easy = of(EASY), smooth = of(SMOOTH);
   // Two entries, so that each can be forgotten.
   for (const [about, title, l] of [[EASY, 'How support comes off', easy], [SMOOTH, 'Skin over support', smooth]] as const) if (l.length) out.push({ about, title, from: l.length, text: `${cap(count(l.length, 'sample'))} rated from 1 to 5. Print says beside the thin ribs whether they did better.` });
+  const samples = of(RULE_CAME);
+  if (samples.length) out.push({ about: RULE_CAME, title: 'Limits of the check', from: samples.length, text: `${cap(count(samples.length, 'sample'))} rated, ${samples.filter((d) => d.kept === 'failed').length} failed. A tip that fell makes the check stricter, never looser.` });
   out.push(...estimates(all, 'print-grams', 'Filament a print takes', 'less', 'more'), ...estimates(all, 'print-minutes', 'Time a print takes', 'shorter', 'longer'));
   if (parts.length) {
     const h = habits(parts), good = h.filter((x) => x.learned), says = good.slice(0, 3).map((x) => `${cap(words(x.a))} and ${words(x.b)} ${x.choice === 'apart' ? 'are cut apart' : 'stay in one piece'} (${x.agree} of ${x.figures})`);
@@ -66,7 +68,7 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   return out;
 }
 
-const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [SUPPORT]: 'Support', [STOOD]: 'While printing', [MEASURED]: 'Measures of a part', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
+const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [SUPPORT]: 'Support', [STOOD]: 'While printing', [MEASURED]: 'Measures of a part', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', [RULE_CAME]: 'Limits of the check', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
 const num = (v: Value): string => (typeof v === 'number' ? String(Number(v.toFixed(v < 10 ? 1 : 0))) : words(v));
 /** One entry, short enough for one line. `size` writes a length in the unit of the app. */
 export function entryWords(d: Decision, size: (mm: number) => string): string {
@@ -81,6 +83,7 @@ export function entryWords(d: Decision, size: (mm: number) => string): string {
       case 'print-grams': return `${num(k)} g, worked out ${num(d.usual)} g`;
       case 'print-minutes': return `${num(k)} min, worked out ${num(d.usual)} min`;
       case EASY: case SMOOTH: return `sample ${num(s.sample ?? 0)}, ${num(k)} of 5`;
+      case RULE_CAME: return `sample ${num(s.sample ?? 0)}, ${words(k)}`;
       case PARTS: return `${words(s.a ?? '')} and ${words(s.b ?? '')} ${k === 'apart' ? 'apart' : 'in one piece'}`;
       case COLOUR: return 'a filament chosen for a colour';
       default: return words(k);

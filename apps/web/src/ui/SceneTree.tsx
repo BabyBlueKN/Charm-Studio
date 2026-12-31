@@ -22,6 +22,7 @@ import { PieceRows } from './PieceRows';
 import { MechIcon, mechKind } from '../mechanical/MechIcon';
 import { pieceName, plainKind } from './simpleParts';
 import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
+import { Tap } from './Tap';
 
 /** In the 3D Editor, while there is nothing. */
 function OpenFile() {
@@ -75,7 +76,7 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
       </div>
       {!simple && <ChosenParts />}
       {!simple && <ArrangePieces />}
-      {!simple && idle && rows.length > 0 && <p className="hint parts-hint">Click a part to change it.</p>}
+      {!simple && idle && rows.length > 0 && <p className="hint parts-hint"><Tap>Click a part to change it.</Tap></p>}
       {!simple && project.settings.workplane && <button type="button" className="btn" onClick={resetWorkplane}>Build on the plate again</button>}
     </section>
   );

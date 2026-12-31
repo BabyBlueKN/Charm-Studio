@@ -6,6 +6,7 @@ import { setPrefs, useWorkspace } from '../state/workspace';
 import { dialogFocus, trapTab } from '../ui/dialogFocus';
 import { TOOLS, type ToolName } from './catalogue';
 import { ToolClip } from './ToolClip';
+import { Tap } from '../ui/Tap';
 
 export function ClipsHelp({ tools = Object.keys(TOOLS) as ToolName[] }: { tools?: readonly ToolName[] }) {
   const [open, setOpen] = useState(false), [at, setAt] = useState<ToolName>(tools[0]!), on = useWorkspace((s) => s.clips), close = (): void => setOpen(false);
@@ -18,7 +19,7 @@ export function ClipsHelp({ tools = Object.keys(TOOLS) as ToolName[] }: { tools?
             onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); else trapTab(e, e.currentTarget); }}>
             <div className="modal-head"><h2 id="clips-title">What the tools do</h2><button type="button" className="icon-btn" aria-label="Close" title="Close" data-testid="clips-close" onClick={close}><X aria-hidden /></button></div>
             <ToolClip of={at} always />
-            <p role="status" data-testid="clips-about"><strong>{TOOLS[at].name}</strong> {TOOLS[at].about}</p>
+            <p role="status" data-testid="clips-about"><Tap><strong>{TOOLS[at].name}</strong> {TOOLS[at].about}</Tap></p>
             <div className="clips-tools" role="group" aria-label="Tools">
               {tools.map((t) => <button key={t} type="button" aria-pressed={t === at} className={t === at ? 'on' : ''} data-testid={`clips-show-${t}`} onClick={() => setAt(t)}>{TOOLS[t].name}</button>)}
             </div>

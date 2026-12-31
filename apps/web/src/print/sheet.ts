@@ -90,6 +90,8 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
   set((s) => ({ on: true, problems: [], chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
   return true;
 }
+/** What the page with several files calls itself where the layers are kept. */
+export const SHEET = 'several files';
 export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));

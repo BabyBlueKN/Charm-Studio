@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
 import type { layerTimes } from './costs';
-import { fitWords, HowParts, useHow } from './HowParts';
+import { careWords, fitWords, HowParts, useHow } from './HowParts';
 import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
 import type { PlatesShown } from './plates';
@@ -32,7 +32,7 @@ function page(loose = false, over: readonly Over[] = [], shared: string | null =
     b: { print_turn: '2' }, c: { print_turn: '1' }, d: { print_turn: '2' },
   } };
   const setAll = vi.fn<(next: OwnChanges) => void>();
-  const h = { own, wanted: own, setAll, base: { all: { sparse_infill_density: '15%' }, parts: {} }, plan: { machinePreset: {} } } as unknown as SettingsHost;
+  const h = { own, wanted: own, setAll, base: { all: { sparse_infill_density: '15%' }, parts: {} }, plan: { machinePreset: { nozzleMm: 0.4, layerHeightMm: { min: 0.08, max: 0.28 } } } } as unknown as SettingsHost;
   const shown = { room: { underRodMm: 25, underLidMm: 100, aroundMm: 60 },
     plates: ['first', 'second'].map((key, i) => ({
       key, name: key, parts: parts.slice(i * 2, i * 2 + 2), objects: ids.slice(i * 2, i * 2 + 2).map((id, j) => ({
@@ -89,4 +89,12 @@ it('says what becomes of a print order of one’s own when the parts are shared'
 it('says which hidden edges were set back, and which are to be trimmed by hand', () => {
   expect(fitWords([{ name: 'Head', mm: 20, leftMm: 0 }, { name: 'Lace', mm: 50, leftMm: 50 }, { name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('Set back a little in the first layer: Head. As drawn where too little would stand on the plate: Lace. Trim the edge there by hand if it jams.');
   expect(fitWords([{ name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('No hidden edge on the plate is in the way.');
+});
+
+it('says what weak places get and why, with names only where there are several parts', () => {
+  const lamp = { name: 'Lamp', thin: 2, walls: 4, slimFromMm: 39.7 }, post = { name: 'Post', thin: 0, walls: 4, slimFromMm: 27 }, block = { name: 'Block', thin: 0, walls: 4, slimFromMm: null };
+  expect(careWords([lamp])).toBe('4 walls in thin places, as they break first. Slower from 40 mm up, as it sways there.');
+  expect(careWords([lamp, post, block])).toBe('4 walls in thin places of Lamp, as they break first. Slower where a part is slim and sways: Lamp from 40 mm up and Post from 27 mm up.');
+  expect(careWords([block])).toBe('It has no weak place.');
+  expect(careWords([block, block])).toBe('No part has a weak place.');
 });

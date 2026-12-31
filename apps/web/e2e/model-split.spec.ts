@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
-import AxeBuilder from './axe';
+import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
@@ -63,8 +63,16 @@ function ringGlb(m = ring()): Buffer {
 }
 const boxObj = (open = false) => `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\n${open ? '' : 'f 5 6 8 7\n'}f 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
 
-async function start(page: Page, theme: 'light' | 'dark' = 'light') {
-  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+type Look = { theme: 'light' | 'dark'; width: number; height: number };
+const WIDE: Look = { theme: 'light', width: 1440, height: 900 }, SMALL: Look = { theme: 'dark', width: 1024, height: 768 };
+async function look(page: Page, { theme, width, height }: Look) {
+  await page.emulateMedia({ colorScheme: theme });
+  await page.setViewportSize({ width, height });
+}
+/** `both`: the work is done in the small dark window, where things are the hardest to reach, and `looks` checks its screens in the wide light one as well. */
+async function start(page: Page, theme: 'light' | 'dark' | 'both' = 'light', small = SMALL) {
+  if (theme === 'both') await look(page, small);
+  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme === 'both' ? 'system' : theme);
   await page.goto('/');
   await toSplit(page);
 }
@@ -80,6 +88,33 @@ async function fits(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+}
+/** This screen in the wide light window and then in the small dark one, where the test goes on: a picture, and that it fits and can be read. `also`: what else has to hold in each. */
+async function looks(page: Page, name: string | null, also?: (theme: Look['theme']) => Promise<void>, small = SMALL) {
+  for (const l of [WIDE, small]) {
+    await look(page, l);
+    await settle(page);
+    // The look that was asked for is the one that is checked.
+    expect(await page.evaluate(() => [document.documentElement.dataset.theme, window.innerWidth, window.innerHeight])).toEqual([l.theme, l.width, l.height]);
+    await also?.(l.theme);
+    if (name) await shot(page, `${name}-${l.theme}`);
+    await fits(page);
+  }
+}
+/** The pixels of a picture, four numbers each. Sent as one text: a list of numbers for each pixel took seconds. */
+async function pixels(page: Page, png: Buffer): Promise<{ width: number; height: number; data: Buffer }> {
+  const [width, height, text] = await page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!;
+    c.drawImage(i, 0, 0);
+    const read = new FileReader(), done = new Promise((r) => { read.onload = r; });
+    read.readAsDataURL(new Blob([c.getImageData(0, 0, i.width, i.height).data]));
+    await done;
+    return [i.width, i.height, (read.result as string).split(',')[1]!] as const;
+  }, `data:image/png;base64,${png.toString('base64')}`);
+  return { width, height, data: Buffer.from(text, 'base64') };
 }
 /** The colour in the middle of a small square of the 3D view, at a share of its width and height. */
 const colourAt = async (page: Page, x: number, y: number) => {
@@ -111,12 +146,11 @@ function stlVolume(b: Uint8Array): number {
   return sum;
 }
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`open a coloured GLB, cut it, move the parts apart, save them (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
-    await shot(page, `start-${theme}`);
-    await fits(page);
+// The tests under this name go through their work once and check every screen of it in the wide light window and in the small dark one (`looks`).
+test.describe('in both looks', () => {
+  test('open a coloured GLB, cut it, move the parts apart, save them', async ({ page }) => {
+    await start(page, 'both');
+    await looks(page, 'start');
     await open(page, 'My ring.glb', ringGlb());
     // 50 units: metres by the book, which nothing is, so it is read as millimetres.
     await side(page, 'ready', 'model-size');
@@ -131,8 +165,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
-    await shot(page, `places-${theme}`);
-    await fits(page);
+    await looks(page, 'places');
 
     // One place of a ring cannot come apart: it says so, and nothing is cut.
     await page.getByTestId('cut-place').first().uncheck();
@@ -152,8 +185,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(slider).toHaveAttribute('aria-valuetext', 'Fully apart');
     await page.getByTestId('cube-fit').click();
     await page.getByTestId('by-part').click();
-    await shot(page, `apart-${theme}`);
-    await fits(page);
+    await looks(page, 'apart');
     await page.getByTestId('by-part').click();
     await slider.fill('0');
     await expect(slider).toHaveAttribute('aria-valuetext', 'Together');
@@ -186,13 +218,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await toSplit(page);
     await expect(page.getByTestId('kept-model')).toContainText('2 parts');
-    await shot(page, `kept-${theme}`);
-    await fits(page);
+    await looks(page, 'kept');
     await page.getByTestId('kept-model').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await expect(page.getByTestId('model-parts')).toContainText('Top: "half"');
   });
-}
+});
 
 test('the colours of the file, a drawn line, and a click in the picture', async ({ page }) => {
   await start(page);
@@ -417,9 +448,9 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await start(page);
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await cutFlat(page, 2);
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // A cut far above the model, as if the cutting had changed since.
-  const height = (z: number | null) => page.evaluate((z) => new Promise<number>((done, fail) => {
+  const height = (z: number | null, at = false) => page.evaluate(([z, at]) => new Promise<number>((done, fail) => {
     const r = indexedDB.open('charm-studio-models');
     r.onerror = () => fail(r.error);
     r.onsuccess = () => {
@@ -427,11 +458,16 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
       all.onsuccess = () => {
         const k = all.result[0] as { recipe: { cuts: { plane: { point: number[] } }[] } };
         if (z !== null) { k.recipe.cuts[0]!.plane.point[2] = z; tx.objectStore('recipes').put(k); }
-        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts.length); };
+        tx.oncomplete = () => { r.result.close(); done(at ? k.recipe.cuts[0]!.plane.point[2]! : k.recipe.cuts.length); };
       };
     };
-  }), z);
-  await height(500);
+  }), [z, at] as const);
+  // The app may still keep its last change, as the places for pegs it worked out: it is done once the cut stays where it was put.
+  await expect(async () => {
+    await height(500);
+    await page.waitForTimeout(1500);
+    expect(await height(null, true)).toBe(500);
+  }).toPass();
   await page.reload();
   await toSplit(page);
   await page.getByTestId('kept-model').click();
@@ -488,7 +524,7 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
   const other = [cuts[0]!.made![0]! * 1.5, cuts[0]!.made![1]! * 0.5];
   await kept(other);
   await again();
-  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut or undoing removes it.');
+  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut removes it.');
   await expect(parts).toHaveCount(2);
   await page.waitForTimeout(500);
   const after = await kept(null);
@@ -567,8 +603,9 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
 
 /** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
 /** `out`: how far the middle of each small ball is from the middle of the large one. At 45 each stands out a little less than half a ball. */
-function ballsObj(out = 45): string {
-  const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
+/** `size` and `fine`: half as large and with fewer triangles, where only the words and buttons around a split are looked at: it is made in half the time. */
+function ballsObj(out = 45, { size = 1, fine = 80 } = {}): string {
+  const m = sphere(1, fine), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
   for (let i = 0; i < m.positions.length; i += 3) {
     const d = [...m.positions.subarray(i, i + 3)], r = { far: 50, colour: '0.2 0.3 0.8' };
     for (const b of bumps) {
@@ -576,35 +613,27 @@ function ballsObj(out = 45): string {
       if (far > r.far) Object.assign(r, { far, colour: b.colour });
     }
     // OBJ has y up.
-    v.push(`v ${d[0]! * r.far} ${d[2]! * r.far} ${-d[1]! * r.far} ${r.colour}`);
+    v.push(`v ${size * d[0]! * r.far} ${size * d[2]! * r.far} ${-size * d[1]! * r.far} ${r.colour}`);
   }
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
 }
+const SMALL_BALLS = { size: 0.5, fine: 24 };
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`click objects, grow and shrink them, split them off, and find it all again (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+test.describe('in both looks', () => {
+  test('click objects, grow and shrink them, split them off, and find it all again', async ({ page }) => {
+    await start(page, 'both');
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     const choice = page.getByTestId('choice'), part = page.getByTestId('model-part');
     /** Looks for a spot of one colour in the view, and clicks its middle. */
     const clickOn = async (is: (c: [number, number, number]) => boolean) => {
       // Measured each time: with the first cut the list of parts comes beside the view, with dots in the same colors.
       const box = (await page.getByTestId('parts-view').boundingBox())!;
-      const spots = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
-        const i = new Image();
-        i.src = src;
-        await i.decode();
-        const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, out: number[][] = [];
-        c.drawImage(i, 0, 0);
-        const { data } = c.getImageData(0, 0, i.width, i.height);
-        // With the colours a little to each side of it: what is thin, as the line round a chosen part, is no spot.
-        const at = (x: number, y: number) => data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3);
-        for (let y = 70; y < i.height - 90; y += 3) for (let x = 6; x < i.width - 6; x += 3) out.push([x, y, ...at(x, y), ...at(x - 6, y), ...at(x + 6, y), ...at(x, y - 6), ...at(x, y + 6)]);
-        return out;
-      }, `data:image/png;base64,${png.toString('base64')}`));
-      const all = spots.filter(([, , ...c]) => [0, 3, 6, 9, 12].every((k) => is([c[k]!, c[k + 1]!, c[k + 2]!]))), round = (p: number[]) => all.filter(([x, y]) => Math.hypot(x! - p[0]!, y! - p[1]!) < 90);
+      const { width, height, data } = await pixels(page, await page.screenshot({ ...bare, clip: box })), all: number[][] = [];
+      // With the colours a little to each side of it: what is thin, as the line round a chosen part, is no spot.
+      const at = (x: number, y: number) => is([0, 1, 2].map((k) => data[4 * (y * width + x) + k]!) as [number, number, number]);
+      for (let y = 70; y < height - 90; y += 3) for (let x = 6; x < width - 6; x += 3) if (at(x, y) && at(x - 6, y) && at(x + 6, y) && at(x, y - 6) && at(x, y + 6)) all.push([x, y]);
+      const round = (p: number[]) => all.filter(([x, y]) => Math.hypot(x! - p[0]!, y! - p[1]!) < 90);
       // The first spot that is more than a bit.
       const hits = all.map(round).find((h) => h.length > 5) ?? [], mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
       expect(hits.length).toBeGreaterThan(5);
@@ -618,11 +647,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('split-off')).toHaveCount(0);
     await clickOn(red);
     await expect(choice).toHaveCount(1);
-    await expect(choice).toContainText(/(39|4[01])(\.\d)? mm/); // 40 wide where it meets the large one
+    await expect(choice).toContainText(/Object 1\s*(19\.[5-9]|20(\.\d)?) mm/); // [39, 42) mm at full size, [19.5, 21) here
     await clickOn(green);
     await expect(choice).toHaveCount(2);
-    await shot(page, `chosen-${theme}`);
-    await fits(page);
+    await looks(page, 'chosen');
     // Clicked again it is not chosen any more.
     await clickOn(violet);
     await expect(choice).toHaveCount(1);
@@ -659,9 +687,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('split-off').click();
     await expect(page.getByTestId('model-problem')).toContainText(/Here it can be .* at most/);
     await expect(part).toHaveCount(2);
-    await page.getByTestId('choice-deep').fill('8');
+    await page.getByTestId('choice-deep').fill('4');
     await page.getByTestId('choice-deep').press('Enter');
-    await shot(page, `deeper-${theme}`);
+    await shot(page, 'deeper');
     await page.getByTestId('split-off').click();
     await expect(part).toHaveCount(3);
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -671,15 +699,15 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // A line from each object to the rest it came from.
     await expect(canvas).toHaveAttribute('data-lines', '2');
     await page.getByTestId('cube-fit').click();
-    await shot(page, `objects-${theme}`);
-    await fits(page);
+    await looks(page, 'objects');
     await page.getByTestId('undo').click();
     await expect(part).toHaveCount(2);
     await page.keyboard.press('Control+y');
     await expect(part).toHaveCount(3);
     // A straight cut of what is left.
     await page.getByTestId('choose-stop').click();
-    await part.filter({ hasText: /× 100\.0 × (9\d|100)\./ }).first().click();
+    // The full-size range [90, 101) mm becomes [45, 50.5) mm.
+    await part.filter({ hasText: /× 50\.0 × (4[5-9]\.\d|50\.[0-4])/ }).first().click();
     await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-side').click();
     await page.getByTestId('model-cut-go').click();
@@ -689,7 +717,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       return Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, Buffer.from(b).toString('base64')] as const);
     };
     const was = await save();
-    expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(520_000);
+    expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(65_000);
     // Another day the same cuts give the same files, to the last byte.
     await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
@@ -700,7 +728,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     expect(await save()).toEqual(was);
   });
-}
+});
 
 /** A dress on one leg, turned on a lathe, in one piece: the hem 15 high and 40 wide, hollow below up to 25, 60 high. */
 function dressObj(): string {
@@ -716,10 +744,9 @@ function dressObj(): string {
   return [...v, ...f].join('\n');
 }
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`a flat, solid base under a dress: the foot goes, the hollow is filled, and it is kept (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('a flat, solid base under a dress: the foot goes, the hollow is filled, and it is kept', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'dress.obj', Buffer.from(dressObj()));
     await side(page, 'ready', 'model-ready');
     await expect(page.getByTestId('ready-looking')).toHaveCount(0);
@@ -727,8 +754,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('base-start').click();
     // It finds the hem by itself.
     await expect(page.getByTestId('base-at')).toHaveValue(/^15(\.\d+)?$/);
-    await fits(page);
-    await shot(page, `base-${theme}`);
+    await looks(page, 'base');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('base-at')).toHaveCount(0);
     await page.getByTestId('base-start').click();
@@ -744,7 +770,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const solid = (Math.PI * 45 * (20 * 20 + 20 * 5 + 5 * 5)) / 3;
     const made = await saved();
     expect(Math.abs(made / solid - 1)).toBeLessThan(0.02);
-    await shot(page, `based-${theme}`);
+    await shot(page, 'based');
     // Undone, the foot is back; done again, and found again after the page was closed.
     await page.keyboard.press('Control+z');
     await page.getByTestId('export-menu').click();
@@ -759,12 +785,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await toSplit(page);
     await expect(page.getByText('With a solid base')).toBeVisible();
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`a cut part made whole again, with and without room in the other one (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('a cut part made whole again, with and without room in the other one', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'dress.obj', Buffer.from(dressObj()));
     await side(page, 'cut', 'model-repair');
     await expect(page.getByTestId('repair-start')).toHaveCount(0); // nothing was cut yet
@@ -786,8 +811,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('repair-start').click();
     const place = page.getByTestId('repair-place');
     await expect(place).toHaveCount(1);
-    await shot(page, `repair-${theme}`);
-    await fits(page);
+    await looks(page, 'repair');
     await page.keyboard.press('Escape');
     await expect(place).toHaveCount(0);
     await page.getByTestId('repair-start').click();
@@ -801,8 +825,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const alone = await save();
     expect(alone['Skirt.stl']).toBeGreaterThan(was[one]! + 10);
     expect(alone[two]).toBeCloseTo(was[two]!, 0);
-    await shot(page, `repaired-${theme}`);
-    await fits(page);
+    await looks(page, 'repaired');
 
     // Undone, and once more so that both still fit together.
     await page.keyboard.press('Control+z');
@@ -822,12 +845,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     expect(await save()).toEqual(both);
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`pegs between the parts: on, saved, off, and kept (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('pegs between the parts: on, saved, off, and kept', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'My ring.glb', ringGlb());
     await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
@@ -864,8 +886,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(holes).toBeLessThan(1.6 * pegs);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('join-all').scrollIntoViewIfNeeded();
-    await shot(page, `pegs-${theme}`);
-    await fits(page);
+    await looks(page, 'pegs');
 
     await page.getByTestId('joins-more').click();
     // One test for all connectors (fit-test.spec.ts).
@@ -904,12 +925,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('join-all-none').click();
     expect(total(await save(), false)).toBeCloseTo(total(plain, false), 0);
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`one joint by hand: peg, round pin, taper with its sliders, none, back to automatic, undone and kept (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('one joint by hand: peg, round pin, taper with its sliders, none, back to automatic, undone and kept', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'My ring.glb', ringGlb());
     await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
@@ -956,8 +976,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // A taper: four sliders at once, shown through the model, and a reset for each.
     await page.getByTestId('join-one-taper').click();
     await expect(first).toContainText(/taper, .* high/);
-    await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
-    for (const n of ['heightMm', 'taperDeg', 'coverShare', 'gapMm']) await expect(page.getByTestId(`joint-taper-${n}`)).toBeInViewport();
+    for (const l of [WIDE, SMALL]) {
+      await look(page, l);
+      await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
+      for (const n of ['heightMm', 'taperDeg', 'coverShare', 'gapMm']) await expect(page.getByTestId(`joint-taper-${n}`)).toBeInViewport();
+    }
     await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): { focus: { shapes: string[] } | null } } } }).__charmStudio?.splitter?.seeing().focus?.shapes.length ?? 2)).toBeGreaterThanOrEqual(2);
     const height0 = await page.getByTestId('joint-taper-heightMm').inputValue();
     await page.getByTestId('joint-taper-heightMm').fill('3');
@@ -967,8 +990,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('joint-taper-heightMm')).toHaveValue(height0);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
-    await shot(page, `joint-by-hand-${theme}`);
-    await fits(page);
+    await looks(page, 'joint-by-hand');
     // Kept with the model.
     await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
@@ -986,12 +1008,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(first).not.toContainText(/set for this joint/);
     expect(pegVolume(await save())).toBeCloseTo(square, 0);
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`hollow inside, with a solid bottom: saved, kept for parts cut later, and off again (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('hollow inside, with a solid bottom: saved, kept for parts cut later, and off again', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'My ring.glb', ringGlb());
     await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
@@ -1006,8 +1027,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const room = await save(); // right away: it waits for the room
     await expect(page.getByTestId('hollow-found')).toContainText(/^\d+ % is hollow/);
     await page.getByTestId('hollow-on').scrollIntoViewIfNeeded();
-    await shot(page, `hollow-${theme}`);
-    await fits(page);
+    await looks(page, 'hollow');
     await page.getByTestId('hollow-solid').fill('30');
     await page.getByTestId('hollow-solid').press('Enter');
     const bottom = await save();
@@ -1059,14 +1079,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const solid = await save();
     expect(solid + (await taken(page))).toBeCloseTo(full, -1);
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`which filaments the colours need: none at hand, one added, and the buying list (${theme}, ${width} px)`, async ({ page, context }) => {
+test.describe('in both looks', () => {
+  test('which filaments the colours need: none at hand, one added, and the buying list', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await start(page, 'both');
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     await side(page, 'save', 'model-filaments');
     await checkColours(page);
     // Between the balls the colours of the points run into each other: those few are left out.
@@ -1088,8 +1107,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('filament-row').filter({ hasText: new RegExp(`^${product.replace('+', '\\+')}PLA`) }).click();
     await page.getByTestId('filament-colours').getByRole('button', { name: `${product} ${colour}`, exact: true }).click();
     await expect(page.getByTestId('filament-added')).toContainText('to your filaments');
-    await shot(page, `spools-${theme}`);
-    await fits(page);
+    await looks(page, 'spools');
     await page.getByTestId('stock-back').click();
     await expect(page.getByTestId('stock-row')).toHaveCount(1);
     await page.getByTestId('tab-editor').click();
@@ -1098,8 +1116,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('buy-copy').click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toHaveLength(2);
     await ink.first().scrollIntoViewIfNeeded();
-    await shot(page, `filaments-${theme}`);
-    await fits(page);
+    await looks(page, 'filaments');
     // A colour that is not needed does not count.
     await page.getByTestId('ink-on').nth(1).uncheck();
     await expect(ink.nth(1)).toContainText('Not needed');
@@ -1123,8 +1140,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await side(page, 'save', 'model-filaments');
     await expect(page.getByTestId('project-said')).toContainText('1 plate for the Bambu Lab A1. It changes filament while printing');
     await page.getByTestId('project-save').scrollIntoViewIfNeeded();
-    await shot(page, `project-${theme}`);
-    await fits(page);
+    await looks(page, 'project');
     await page.getByTestId('project-colours').selectOption('plain');
     const plain = await project();
     expect([plain.filaments.length, plain.marks.size]).toEqual([1, 0]);
@@ -1158,13 +1174,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('stock-remove').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`spots made smooth: chosen, taken away, a ball gone, undone and kept (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+test.describe('in both looks', () => {
+  test('spots made smooth: chosen, taken away, a ball gone, undone and kept', async ({ page }) => {
+    await start(page, 'both');
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
     /** Height of the saved model, and its volume. */
     const save = async () => {
@@ -1179,7 +1194,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('spot-start').click();
     await expect(count).toHaveText('Nothing chosen');
     await expect(page.getByTestId('spot-go')).toBeDisabled();
-    await page.getByTestId('spot-size').fill('10');
+    await page.getByTestId('spot-size').fill('5');
     await page.getByTestId('spot-size').press('Enter');
     // With the keys, and the same place again takes it away.
     await canvas.focus();
@@ -1201,18 +1216,17 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
     await expect(count).toHaveText('1 spot chosen');
     await side(page, 'ready', 'model-ready');
-    await page.getByTestId('spot-size').fill('42');
+    await page.getByTestId('spot-size').fill('21');
     await page.getByTestId('spot-size').press('Enter');
     await page.waitForTimeout(400);
-    await shot(page, `spot-${theme}`);
-    await fits(page);
+    await looks(page, 'spot');
     await page.getByTestId('spot-go').click();
     await expect(page.getByText(/The spot is smooth now/)).toBeVisible();
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     const smooth = await save();
-    expect(smooth.tall).toBeGreaterThan(94);
-    expect(smooth.tall).toBeLessThan(106);
-    await shot(page, `spot-done-${theme}`);
+    expect(smooth.tall).toBeGreaterThan(47);
+    expect(smooth.tall).toBeLessThan(53);
+    await shot(page, 'spot-done');
     await page.getByTestId('undo').click();
     await expect(page.getByTestId('redo')).toBeEnabled();
     await page.keyboard.press('Control+y');
@@ -1224,18 +1238,18 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /balls/ }).first().click();
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     await expect(page.getByTestId('undo')).toBeEnabled();
-    expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    expect((await save()).volume).toBeCloseTo(smooth.volume, 1);
     await more(page);
     await page.getByTestId('spot-start').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('spot-start')).toBeVisible();
   });
-}
+});
 
 test('a place drawn around is made smooth: only what is seen inside the loop, and drawn again or given up', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
   const count = page.getByTestId('spot-count'), view = page.getByTestId('parts-view');
   await more(page);
   await side(page, 'ready', 'model-ready');
@@ -1279,7 +1293,8 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   const first = await count.textContent();
   // Drawn again, wider: it takes the place of the first.
   await loop(45);
-  await expect(count).not.toHaveText(first!);
+  // Waits for the new place: "Finding the place" in between is another text too.
+  await expect.poll(async () => { const now = await count.textContent(); return /A place about .* wide chosen/.test(now!) && now !== first; }).toBe(true);
   await expect(page.locator('.parts-loop')).toHaveCount(0);
   await shot(page, 'spot-drawn');
   await fits(page);
@@ -1345,10 +1360,9 @@ test('rough surface is found as the model opens, shown, and made smooth in one g
 
 /** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
 const FUNNEL = `${[[0, 10], [10, 30]].map(([y, r]) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => `v ${x! * r!} ${y} ${z! * r!}`).join('\n')).join('\n')}\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`;
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`parts turned for least support, shown on the plate and saved like that (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('parts turned for least support, shown on the plate and saved like that', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'funnel.obj', Buffer.from(FUNNEL));
     const verdict = page.getByTestId('lay-verdict'), part = page.getByTestId('lay-part'), canvas = page.getByTestId('parts-view').locator('canvas');
     /** How wide each saved part is on the plate, and its height. */
@@ -1382,8 +1396,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('lay-show').click();
     await expect(canvas).toHaveAttribute('data-plates', '1');
     await page.waitForTimeout(400);
-    await shot(page, `plate-${theme}`);
-    await fits(page);
+    await looks(page, 'plate');
     // A part is still chosen with a click, and setting up a cut puts them together again.
     await page.getByTestId('model-part').first().click();
     await expect(canvas).toHaveAttribute('data-plates', '1');
@@ -1413,14 +1426,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('lay-on').uncheck();
     await expect(page.getByTestId('lay-show')).toHaveCount(0);
   });
-}
+});
 
 /** A long bar, 400 x 60 x 50. */
 const BAR = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 400 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 60}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`split by itself until it fits the printer, undone, stopped, and nothing to do (${theme}, ${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('split by itself until it fits the printer, undone, stopped, and nothing to do', async ({ page }) => {
+    await start(page, 'both');
     await open(page, 'bar.obj', Buffer.from(BAR));
     const go = page.getByTestId('auto-go'), parts = page.getByTestId('model-part');
     await side(page, 'cut', 'model-auto');
@@ -1436,8 +1448,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('lay-show').click();
     await page.waitForTimeout(400);
     await side(page, 'cut', 'model-auto');
-    await shot(page, `auto-${theme}`);
-    await fits(page);
+    await looks(page, 'auto');
     await side(page, 'save', 'model-print');
     await page.getByTestId('lay-show').click();
     // Again: nothing is left to do.
@@ -1465,12 +1476,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('lay-part')).toHaveCount(3);
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`an assistant looks, points, splits off and advises, only as far as it may (${theme}, ${width} px)`, async ({ page, context }) => {
+test.describe('in both looks', () => {
+  test('an assistant looks, points, splits off and advises, only as far as it may', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.setViewportSize({ width, height });
     // The companion, played by this test.
     let companion = false, asking: ((job: object) => void) | null = null, answered: ((a: { ok: boolean; text: string; pictures?: string[] }) => void) | null = null, n = 0;
     await page.route('**/__charm_status', (r) => r.fulfill({ json: { mcp: companion } }));
@@ -1492,7 +1502,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const step = (s: string, more: object = {}) => ask('splitter_step', { step: s, ...more });
     type State = { parts: { key: string; name: string; supportCm3?: object }[]; stepsToUndo: number; choice?: object };
     await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'p'.repeat(40)));
-    await start(page, theme);
+    await start(page, 'both');
     await open(page, 'Balls.obj', Buffer.from(ballsObj()));
 
     const on = page.getByTestId('link-on');
@@ -1588,19 +1598,18 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('link-copy').click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('PLA Matte Red https://shop.example/red');
     await advice.scrollIntoViewIfNeeded();
-    await shot(page, `assistant-${theme}`);
-    await fits(page);
+    await looks(page, 'assistant');
     await on.click();
     await expect(on).not.toBeChecked();
   });
-}
+});
 
 test('review joints and colours before splitting the balls, undo each batch once', async ({ page }) => {
   // Two batches of cuts, each filled, connected and pegged across the deeper recesses: about 45 s alone, more under load (lead, PR 177).
   test.setTimeout(240_000);
   await start(page, 'light');
   // The small balls stand out more than half of each (out 50): a piece wider than it is long is no joint (CX-35g).
-  await open(page, 'balls.obj', Buffer.from(ballsObj(50)));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(50, { size: 0.5 })));
   const parts = page.getByTestId('model-part');
   await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-joints').click();
@@ -1680,7 +1689,7 @@ test('review joints and colours before splitting the balls, undo each batch once
 });
 
 /** A blue ball with a red cap on top and five smaller balls on short necks around it, all blue: five limbs and two colours on the body. */
-function limbsObj(): string {
+function limbsObj(size = 0.5): string {
   const m = sphere(1, 64), v: string[] = [], f: string[] = [], limbs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, -1]];
   for (let i = 0; i < m.positions.length; i += 3) {
     const d = [...m.positions.subarray(i, i + 3)];
@@ -1690,7 +1699,7 @@ function limbsObj(): string {
       if (inside > 0 && to > 0) far = Math.max(far, 55 * to + Math.sqrt(inside));
     }
     // OBJ has y up: the cap is on top.
-    v.push(`v ${d[0]! * far} ${d[2]! * far} ${-d[1]! * far} ${d[2]! > 0.8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+    v.push(`v ${d[0]! * far * size} ${d[2]! * far * size} ${-d[1]! * far * size} ${d[2]! > 0.8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
   }
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
@@ -1714,8 +1723,8 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await expect(parts).toHaveCount(6, { timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // Six parts, as many as allowed in all before: the body can still be split by its colours.
-  // The body is by far the largest, about 98 mm wide where its limbs came off flat; a limb is about 34 mm.
-  const body = parts.filter({ hasText: /(9\d|\d{3})\.\d × (9\d|\d{3})\.\d ×/ });
+  // The body is by far the largest, about 49 mm wide where its limbs came off flat; a limb is about 17 mm.
+  const body = parts.filter({ hasText: /(4[5-9]|5\d)\.\d × (4[5-9]|5\d)\.\d ×/ });
   await expect(body).toHaveCount(1);
   await body.click();
   await expect(body).toHaveAttribute('aria-pressed', 'true');
@@ -1743,7 +1752,7 @@ test('a split by colour still works once the model has as many parts as "Parts, 
 
 test('a model worker the browser stops ends in words, and a page it closes while a step is made says so when opened again (CX-35g)', async ({ page }) => {
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, SMALL_BALLS)));
   // The worker stops as the split is asked for, as when the browser stops it for want of memory.
   await page.evaluate(() => {
     const post = Worker.prototype.postMessage;
@@ -1763,7 +1772,7 @@ test('a model worker the browser stops ends in words, and a page it closes while
   // While a split is being made, this tab notes it; the note goes when it ends.
   await page.goto('/');
   await toSplit(page);
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, SMALL_BALLS)));
   await slow(page, 'cutOut', 3000);
   await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
@@ -1787,7 +1796,7 @@ test('a model worker the browser stops ends in words, and a page it closes while
 
 test('a kept split that is now too large for the browser is refused in words, and the cuts before it are made again (CX-35g)', async ({ page }) => {
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, SMALL_BALLS)));
   const parts = page.getByTestId('model-part');
   await cutFlat(page, 2);
   await side(page, 'cut', 'model-object');
@@ -1935,7 +1944,7 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
 test('a split by colour is reviewed before it is made: a colour left on the body, two colours joined as one part', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, SMALL_BALLS)));
   const parts = page.getByTestId('model-part'), rows = page.getByTestId('colour-part');
   await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
@@ -1998,10 +2007,9 @@ test('a split by colour is reviewed before it is made: a colour left on the body
   await expect(page.getByTestId('make-colours')).toBeDisabled();
 });
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`See through: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+test.describe('in both looks', () => {
+  test('See through: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44)', async ({ page, baseURL }) => {
+    await start(page, 'both');
     await open(page, 'My ring.glb', ringGlb());
     await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
@@ -2024,7 +2032,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     if (dev) await expect.poll(seeing).toMatchObject({ on: true, model: 0.25, cuts: 2 });
-    await fits(page);
+    await looks(page, null);
 
     // Cut, with round pins: they are part of one half and drawn in cyan, and the next planned cut in orange, both on top.
     await page.getByTestId('model-cut-go').click();
@@ -2045,14 +2053,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('apart').fill('40');
     await page.waitForTimeout(300);
     // All three controls of the bar (Together–Apart, See through, Colour by part) fit inside the view, also at 1024 px.
-    await expect(page.locator('.model-bar .btn')).toHaveCount(2);
-    const [bar, view] = [(await page.locator('.model-bar').boundingBox())!, (await page.getByTestId('parts-view').boundingBox())!];
-    expect(bar.x).toBeGreaterThanOrEqual(view.x);
-    expect(bar.x + bar.width).toBeLessThanOrEqual(view.x + view.width);
-    expect(await page.locator('.model-bar').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-    if (process.env.SHOTS) await page.getByTestId('parts-view').screenshot({ path: `${process.env.SHOTS}/see-inside-${theme}.png` });
-    await shot(page, `see-inside-${theme}`);
-    await fits(page);
+    await looks(page, 'see-inside', async (theme) => {
+      await expect(page.locator('.model-bar .btn')).toHaveCount(2);
+      const [bar, view] = [(await page.locator('.model-bar').boundingBox())!, (await page.getByTestId('parts-view').boundingBox())!];
+      expect(bar.x).toBeGreaterThanOrEqual(view.x);
+      expect(bar.x + bar.width).toBeLessThanOrEqual(view.x + view.width);
+      expect(await page.locator('.model-bar').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.getByTestId('parts-view').screenshot({ path: `${process.env.SHOTS}/see-inside-${theme}.png` });
+    });
 
     // Off: the model as it was, and nothing more drawn or held for it.
     const held = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { held(): { geometries: number } | null } } }).__charmStudio.splitter.held()!.geometries);
@@ -2064,7 +2072,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.waitForTimeout(200);
     expect(await held()).toBeLessThan(withOverlays);
   });
-}
+});
 
 /** A ball 40 units across, as an OBJ file. */
 function ballObj(): string {
@@ -2619,11 +2627,10 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await expect(page.getByTestId('project-purge')).toHaveValue('small');
 });
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`the assembly sheet: one page with every part, that opens on a phone, prints, and loads nothing (CX-50, ${theme}, ${width} px)`, async ({ page, context }, info) => {
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+test.describe('in both looks', () => {
+  test('the assembly sheet: one page with every part, that opens on a phone, prints, and loads nothing (CX-50)', async ({ page, context }, info) => {
+    await start(page, 'both');
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     // One part has nothing to be put together.
     await side(page, 'save');
     await expect(page.getByTestId('save-sheet')).toHaveCount(0);
@@ -2653,8 +2660,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const canvas = page.locator('.parts-canvas'), look = async () => ({ picked: await page.getByTestId('model-part').evaluateAll((e) => e.map((x) => x.getAttribute('aria-pressed'))), undo: await page.getByTestId('undo').getAttribute('title'), redo: await page.getByTestId('redo').isDisabled() });
     await side(page, 'save');
     await page.getByTestId('save-sheet').scrollIntoViewIfNeeded();
-    await shot(page, `sheet-button-${theme}`);
-    await fits(page);
+    await looks(page, 'sheet-button');
     const before = await look(), seen = await canvas.screenshot(bare);
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('save-sheet').click()]);
     expect(file.suggestedFilename()).toBe('balls assembly sheet.html');
@@ -2695,7 +2701,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(Math.min(...shades)).toBeGreaterThan(8);
     const over = () => sheet.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(await over()).toBeLessThanOrEqual(0);
-    if (process.env.SHOTS) await sheet.screenshot({ path: `${process.env.SHOTS}/model-sheet-phone-${theme}.png`, fullPage: true });
+    if (process.env.SHOTS) await sheet.screenshot({ path: `${process.env.SHOTS}/model-sheet-phone.png`, fullPage: true });
     // On paper: A4 and US Letter without their margins, at 96 px an inch.
     await sheet.emulateMedia({ media: 'print' });
     for (const paper of [703, 725]) {
@@ -2708,14 +2714,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(asked).toEqual([]);
     await sheet.close();
   });
-}
+});
 
-for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 640]] as const) {
-  test(`a cut where the surface goes through itself says so, and its button repairs the model: then the same cut is made (${theme}, ${width} px)`, async ({ page }) => {
+test.describe('in both looks', () => {
+  test('a cut where the surface goes through itself says so, and its button repairs the model: then the same cut is made', async ({ page }) => {
     // A box with one of its upper corners pushed down through its floor, so little that it can be repaired.
     const v = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i === 4 ? [0, 5, -1] : [i & 1 ? 40 : 0, i & 2 ? 30 : 0, i & 4 ? 60 : 0])), faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-    await page.setViewportSize({ width, height });
-    await start(page, theme);
+    await start(page, 'both', { theme: 'dark', width: 768, height: 640 });
     await open(page, 'dented box.obj', Buffer.from([...v.map(([a, b, c]) => `v ${a} ${c} ${-b!}`), ...faces.map((f) => `f ${f.map((i) => i + 1).join(' ')}`)].join('\n')));
     await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
@@ -2724,8 +2729,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 640]] 
     await expect(problem).toContainText('The surface of this model passes through itself, so this cut cannot be made.');
     const repair = page.getByTestId('problem-repair');
     await expect(repair).toBeEnabled({ timeout: 60_000 });
-    await shot(page, `through-${theme}`);
-    await fits(page);
+    await looks(page, 'through', undefined, { theme: 'dark', width: 768, height: 640 });
     await repair.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('undo')).toBeEnabled({ timeout: 60_000 });
@@ -2737,4 +2741,4 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 640]] 
     await expect(page.getByTestId('model-part')).not.toHaveCount(1, { timeout: 30_000 });
     await expect(problem).toHaveCount(0);
   });
-}
+});

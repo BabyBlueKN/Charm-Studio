@@ -6,10 +6,10 @@ import type { Hold, Risk, Stand } from '@charm-studio/bambu3mf';
 export interface ShakyPart { key: string; part: string; name: string; risk: Risk; /** Measured for the order. */ stand?: Stand | null | undefined; /** Like one that moved or came loose in a print of this person. */ said?: boolean | undefined; /** What became of that one, in words. */ before?: string | null | undefined }
 /** One that a brim and a joined foot would hold is named by "Will it hold on the plate?" (HoldCheck.tsx) already, where that has something against it. */
 export const holdSaysIt = (risk: Risk, hold: Pick<Hold, 'fine'> | undefined): boolean => !!risk.footHelps && !!hold && !hold.fine;
-/** Save asks first only where parts like it have failed in print: on a tip, or with a thin neck. Too many questions are not read (lead, 2026-12-29). */
-export const stopsSave = (p: Pick<ShakyPart, 'risk'>): boolean => p.risk.why !== 'top';
+/** Save asks first only where a print has shown that it fails: on a tip as small as those that fell. Too many questions are not read (lead, 2026-12-29). */
+export const stopsSave = (p: Pick<ShakyPart, 'risk'>): boolean => !!p.risk.failed;
 /** Only a mark at the part, with a joined foot to add: tall for its foot, and that would hold it. */
-export const markOnly = (p: Pick<ShakyPart, 'risk'>): boolean => !stopsSave(p) && !!p.risk.footHelps;
+export const markOnly = (p: Pick<ShakyPart, 'risk'>): boolean => p.risk.why === 'top' && !!p.risk.footHelps;
 type Placed = { hold?: Pick<Hold, 'lever'>; risk?: Risk; stand?: Stand | null | undefined; said?: boolean | undefined };
 /** The worst first: see `byDanger`. Of what was not measured a tip, then a neck, then what is only too tall; of those the tallest. */
 export const worstFirst = <P extends Placed>(list: readonly P[]): P[] => {

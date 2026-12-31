@@ -57,6 +57,7 @@ import {
   setWorkplaneFromHit,
   toggleSelection,
 } from '../state/actions';
+import { Tap } from './Tap';
 
 /** Last mesh key shown per node, so objects stay visible while new geometry is computed. */
 const shownMeshKey = new Map<string, string>();
@@ -510,11 +511,11 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
       {tool !== 'select' && (
-        <div className="viewport-hint">
+        <div className="viewport-hint"><Tap>
           {tool === 'workplane'
             ? simple ? 'Click the surface you want to build on · Esc to stop' : 'Click a face to set the workplane · click empty space to reset · Esc to cancel'
             : simple ? 'Click a surface to put the part on it · Esc to stop' : 'Click a face to place the selected object on it · Esc to cancel'}
-        </div>
+        </Tap></div>
       )}
     </div>
   );

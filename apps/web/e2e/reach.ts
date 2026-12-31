@@ -9,7 +9,7 @@ export interface Fault { kind: 'covered' | 'outside' | 'empty' | 'cut' | 'spills
 export interface Look { name: string; width: number; height: number; text?: number }
 
 /** Rows that are meant to be moved sideways when there is no room; the control in use is scrolled into view by the browser. */
-const SIDEWAYS_OK = ['.flowbar ol', '.doc-tabs *', '.doc-tabs', '.welcome-shapes'];
+const SIDEWAYS_OK = ['.flowbar ol', '.on-phone .tiles', '.doc-tabs *', '.doc-tabs', '.welcome-shapes'];
 /** Shown for a moment over the page, drawn in the picture, or on the far side of the cube (which can be turned). */
 const PASSING = '.toasts *, .art-canvas *, .view-cube *';
 /** Panels that lie over the view on purpose and close with one button: what is under them is there again after that. */
@@ -118,7 +118,8 @@ export async function reach(page: Page): Promise<Fault[]> {
       if (!r.width) continue;
       // Words under a control, as a value under a button that floats over the view.
       const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2, top = x0 < 0 || y0 < 0 ? null : document.elementFromPoint(x0, y0), on = top?.closest(controls);
-      const scrolledOff = () => [...(function* () { for (let x: Element | null = p; x; x = x.parentElement) yield x; })()].some((x) => { const b = x.getBoundingClientRect(); return getComputedStyle(x).overflow !== 'visible' && (y0 < b.top || y0 > b.bottom || x0 < b.left || x0 > b.right); });
+      // Chrome rounds a point: within the last pixel of a box it already finds what is below the box.
+      const scrolledOff = () => [...(function* () { for (let x: Element | null = p; x; x = x.parentElement) yield x; })()].some((x) => { const b = x.getBoundingClientRect(); return getComputedStyle(x).overflow !== 'visible' && (y0 < b.top || y0 > b.bottom - 1 || x0 < b.left || x0 > b.right); });
       if (on && !on.contains(p) && !p.contains(on) && !scrolledOff() && !stuck(on) && !p.closest('label')?.contains(on) && getComputedStyle(p).pointerEvents !== 'none' && !(on.closest(over) && !p.closest(over))) out.push({ kind: 'covered', what: `the words ${name(p)}`, why: `under ${name(on)}` });
       if (button && !told) {
         const b = button.getBoundingClientRect();

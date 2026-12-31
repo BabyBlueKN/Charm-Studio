@@ -24,6 +24,7 @@ import { openPage } from '../state/pages';
 import { NextFromEdit } from './NextStep';
 import { EDIT_ABOUT } from './TileRail';
 import { RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
+import { useOnPhone } from '../state/phoneLayout';
 import { useWorkspace } from '../state/workspace';
 import { goToTab } from './AppTabs';
 import { Unfold } from './BarControls';
@@ -37,6 +38,7 @@ import { MechanicalTools } from '../mechanical/MechanicalTools';
 import { useHoles } from '../mechanical/holes';
 import { useGizmo } from './Toolbar';
 import { BASICS, useOpenProject } from './Welcome';
+import { Tap } from './Tap';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: typeof Gauge }[] = [
   { mode: 'performance', label: 'Fast', hint: 'For slow computers: simple light, coarser curves', icon: Gauge },
@@ -207,7 +209,7 @@ function GroupButton({ id }: { id: RibbonGroup }) {
     <Unfold className={`rb-btn has-flyout${inUse || boring ? ' on' : ''}`} side="right" title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)}</span></>}>
       {(close) => (
         <div className={`rb-pop rg-${id}`}>
-          <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small>Click a part first</small>}</p>
+          <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small><Tap>Click a part first</Tap></small>}</p>
           <div className="rb-pop-tools"><GroupTools id={id} done={close} /></div>
         </div>
       )}
@@ -259,8 +261,9 @@ function NamedTools({ order, hidden, folded }: { order: RibbonGroup[]; hidden: R
 
 /** Whether the tools have their names beside them now. */
 export function useToolNames(): boolean {
-  const chosen = useRibbon((s) => s.names), stamp = useHasStamp();
-  return chosen ?? !stamp;
+  const chosen = useRibbon((s) => s.names), stamp = useHasStamp(), phone = useOnPhone();
+  // A phone has the room for the column only (`phone/small.css`).
+  return !phone && (chosen ?? !stamp);
 }
 
 export function ToolPanel() {

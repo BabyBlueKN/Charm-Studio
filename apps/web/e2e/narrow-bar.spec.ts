@@ -5,7 +5,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openToy } from './toy';
 import { axe, reach } from './reach';
-import { more } from './places';
 
 test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -71,16 +70,12 @@ for (const joined of [false, true]) test(`the bar fits and nothing slides sidewa
   });
   bad.push(...(await look(page, 'cookie')));
   if (!joined) {
-    // The narrowest phone: the tabs beside the work and the views are under More too, and work from there.
+    // The narrowest phone: all tabs are at the bottom, so the bar has room for the views.
     await page.setViewportSize({ width: 320, height: 568 });
-    await expect(id(page, 'tab-inventory')).toHaveCount(0);
-    await press('more-menu');
-    await expect(id(page, 'more-inventory')).toBeVisible();
-    await press('more-view-2d');
+    await expect(id(page, 'tab-inventory')).toBeInViewport({ ratio: 1 });
+    await press('view-2d');
     await expect(id(page, 'artwork-canvas')).toBeVisible();
-    await press('more-menu');
-    await expect(id(page, 'more-view-2d')).toHaveAttribute('aria-checked', 'true');
-    await press('more-view-3d');
+    await press('view-3d');
   }
   await press('flow-print');
   await expect(id(page, 'print-tab')).toBeVisible();
@@ -88,15 +83,18 @@ for (const joined of [false, true]) test(`the bar fits and nothing slides sidewa
   expect(bad).toEqual([]);
 });
 
-test('More has what the bar has no room for, and Export is one tap away', async ({ page }) => {
+test('File and More have the rest, and Export is one tap away', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { if (!sessionStorage.getItem('begun')) localStorage.setItem('charm-studio:computer-layout', 'yes'); sessionStorage.setItem('begun', 'yes'); });
   await openToy(page, 4);
   await id(page, 'export-menu').tap();
   await expect(id(page, 'save-parts')).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
+  await id(page, 'project-menu').tap();
+  for (const item of ['new-project', 'open', 'save']) await expect(id(page, item), item).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
   await id(page, 'more-menu').tap();
-  for (const item of ['to-phone', 'new-project', 'open', 'save', 'help', 'theme-toggle', 'open-settings']) await expect(id(page, item), item).toBeInViewport({ ratio: 1 });
+  for (const item of ['help', 'theme-toggle', 'open-settings']) await expect(id(page, item), item).toBeInViewport({ ratio: 1 });
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/more-390.png` });
   expect(await axe(page)).toEqual([]);
   await id(page, 'theme-toggle').tap();
@@ -107,6 +105,6 @@ test('More has what the bar has no room for, and Export is one tap away', async 
   await id(page, 'open-settings').press('Enter');
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await more(page, 'to-phone');
+  await id(page, 'to-phone').tap();
   await expect(id(page, 'phone')).toBeVisible();
 });

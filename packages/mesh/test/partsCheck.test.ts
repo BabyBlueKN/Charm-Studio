@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkParts, lockedIn, takenOff, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { catchesAt, caughtAt, checkParts, comesOffWith, lockedIn, takenOff, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { box, invert, join, sphere } from './shapes';
 
 const D = splitterDefaults, sizes: PartsCheckSizes = { ...D.partsCheck, thinMm: D.project.nozzleMm, thinReachMm: D.partsCheck.thinReachNozzles * D.project.nozzleMm };
@@ -205,6 +205,48 @@ describe('check before printing: parts that cannot be pushed into place', () => 
   it('the limits are the same aside of the way: a tail that reaches further under stays locked in, and one that is free goes straight', () => {
     expect(takenOff(given(tailed(2)), 1, aside)).toBeNull();
     expect(takenOff(given(tailed(-0.2)), 1, aside)).toMatchObject({ deg: 0 });
+  });
+  it('a cut asked whether it comes off with its parts as they are in the end is told the way it does so: beside the way of the cut, or none where it goes straight', () => {
+    // As who weighs cuts against each other asks, after the seams of the parts were made even (`comesOffWith`): a way found before that is not kept,
+    // since what is shown, and where loose pegs stand, goes by it (second reader, 2026-12-30: it was written into a copy and thrown away).
+    const cutOf = (under: number, was?: Vec3): PullCut => { const [body, lid] = tailed(under); return { parts: [{ chosen: false, mesh: body }, { chosen: true, mesh: lid }], way: [0, 0, 1], pegs: [], ...(was && { aside: was }) } as unknown as PullCut; };
+    const old: Vec3 = [0, 1, 0], free = takenOff(given(tailed(1.05)), 1, aside)!.way!;
+    // Led aside: it is told that way, in place of an older one, and where it had none.
+    for (const cut of [cutOf(1.05, old), cutOf(1.05)]) {
+      expect(comesOffWith(cut, cut.parts, aside, 1)).toBe(true);
+      expect(cut.aside).toEqual(free);
+    }
+    // It goes straight: the older way aside is taken away.
+    const straight = cutOf(-0.2, old);
+    expect(comesOffWith(straight, straight.parts, aside, 1)).toBe(true);
+    expect(straight.aside).toBeUndefined();
+    // It catches: nothing is told, and what it had stays.
+    const caught = cutOf(2, old);
+    expect(comesOffWith(caught, caught.parts, aside, 1)).toBe(false);
+    expect(caught.aside).toEqual(old);
+  });
+  it('says where a part catches along a way: on the end of the tail under the nub and on the nub over it, and nowhere when the tail is clear of it', () => {
+    // The nub of the body lies 9 to 11.2 mm from the axis and 7 to 9 mm under the lid; the end of the tail under it, 13 to 15 mm under the lid.
+    const places = caughtAt(given(tailed(2)), 1, [0, 0, 1], sizes), from = (at: Vec3): number => Math.hypot(at[0], at[1]);
+    expect(places.length).toBeGreaterThan(3);
+    for (const at of places) {
+      expect(from(at)).toBeGreaterThan(8.9);
+      expect(from(at)).toBeLessThan(12.1);
+      expect(at[2]).toBeGreaterThan(-15.1);
+      expect(at[2]).toBeLessThan(-6.9);
+    }
+    // Both sides of it: what runs into the other part, and what is run over.
+    expect(places.some((at) => at[2] < -12)).toBe(true);
+    expect(places.some((at) => at[2] > -10)).toBe(true);
+    expect(caughtAt(given(tailed(-0.2)), 1, [0, 0, 1], sizes)).toEqual([]);
+    // Asked of a cut with these parts: along the way it is told to come off by, else along its own.
+    const cutOf = (under: number, was?: Vec3): PullCut => { const [body, lid] = tailed(under); return { parts: [{ chosen: false, mesh: body }, { chosen: true, mesh: lid }], way: [0, 0, 1], pegs: [], ...(was && { aside: was }) } as unknown as PullCut; };
+    const stuck = cutOf(2);
+    expect(catchesAt(stuck, stuck.parts, aside, 1).length).toBe(places.length);
+    // Led aside by the way that is free, the tail that comes back only a little catches nowhere; straight up it does.
+    const led = cutOf(1.05), free = takenOff(given(tailed(1.05)), 1, aside)!.way!;
+    expect(catchesAt(led, led.parts, aside, 1).length).toBeGreaterThan(0);
+    expect(catchesAt({ ...led, aside: free }, led.parts, aside, 1).length).toBeLessThan(catchesAt(led, led.parts, aside, 1).length);
   });
   it('of the free ways the one that rubs clearly less is taken, and of those about the same the nearest', () => {
     // 9 degrees is free here, but still rubs over 0.67 mm2 of the nub; at 12 nothing does.

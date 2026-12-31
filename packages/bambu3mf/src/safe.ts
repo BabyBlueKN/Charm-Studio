@@ -13,6 +13,8 @@ export interface SafeRules {
   tipAtMm: number;
   tipMm2: number;
   footedMm2: number;
+  /** Prints have failed on a tip that touches the plate on less than this. */
+  failedMm2: number;
   /**
    * A neck: at least `share` of the part is above it, somewhere at least `wider` times as large as it, and the middle of that weight lies `slim` times as high above it as the neck is wide.
    * Looked at every `stepMm`, in squares of `cellMm`, at most `mostCells` to a side.
@@ -28,11 +30,13 @@ export interface Risk {
   neck?: { atMm: number; wideMm: number };
   /** A brim and a joined foot would be enough. */
   footHelps?: true;
+  /** A tip as small as those that failed in print. */
+  failed?: true;
 }
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
-/** The thinnest neck that carries most of the part. */
-function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly number[], { neck: N }: SafeRules): Risk['neck'] | null {
+/** Its cross-sections from the plate up: how high each is over the lowest point, how large, and how wide on its narrow side, mm. */
+export function cutsUp(all: readonly Shape[], lo: readonly number[], hi: readonly number[], N: Pick<SafeRules['neck'], 'stepMm' | 'cellMm' | 'mostCells'>): { z: number; area: number; wide: number }[] {
   const high = hi[2]! - lo[2]!, cell = Math.max(N.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / N.mostCells), g = gridOf(lo, hi, cell, cell), cuts: { z: number; area: number; wide: number }[] = [];
   // Only what crosses a height is looked at there.
   const count = Math.max(1, Math.floor(high / N.stepMm)), at = all.map(({ positions: p, indices: t }) => {
@@ -51,6 +55,11 @@ function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly numbe
     const a = n ? xx / n - (x / n) ** 2 : 0, b = n ? xy / n - (x * y) / n ** 2 : 0, c = n ? yy / n - (y / n) ** 2 : 0, least = (a + c) / 2 - Math.hypot((a - c) / 2, b) + 1 / 12;
     cuts.push({ z, area: n * cell * cell, wide: n ? Math.sqrt(12 * least) * cell : 0 });
   }
+  return cuts;
+}
+/** The thinnest neck that carries most of the part. */
+function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly number[], { neck: N }: SafeRules): Risk['neck'] | null {
+  const cuts = cutsUp(all, lo, hi, N);
   const sum = cuts.reduce((s, c) => s + c.area, 0);
   let above = 0, moment = 0, widest = 0, worst: { atMm: number; wideMm: number; slim: number } | null = null;
   for (const { z, area, wide } of cuts.reverse()) {
@@ -66,7 +75,7 @@ export function riskOf(all: readonly Shape[], hold: Hold, r: SafeRules): Risk | 
   if (hold.heightMm <= r.lowMm) return null;
   const { lo, hi } = boundsOf(all), g = gridOf(lo, hi, 0.3, 0.3), footMm2 = Math.max(hold.areaMm2, sectionAt(all, lo[2]! + r.tipAtMm, g).reduce((n, v) => n + v, 0) * g.cell ** 2), said = { heightMm: hold.heightMm, footMm2 };
   // Without anything on the plate `holdOf` finds nothing that stands, so nothing that tips.
-  if ((hold.need !== 'ok' || !hold.lever) && footMm2 < (hold.has.foot ? r.footedMm2 : r.tipMm2)) return { why: 'tip', ...said };
+  if ((hold.need !== 'ok' || !hold.lever) && footMm2 < (hold.has.foot ? r.footedMm2 : r.tipMm2)) return { why: 'tip', ...said, ...(!hold.has.foot && hold.areaMm2 < r.failedMm2 && { failed: true as const }) };
   const neck = neckOf(all, lo, hi, r);
   if (neck) return { why: 'neck', ...said, neck };
   // Where a brim alone is enough, the check of the plate says so.

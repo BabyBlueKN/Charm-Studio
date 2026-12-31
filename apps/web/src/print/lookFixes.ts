@@ -13,6 +13,7 @@ import { docStore, useApp } from '../state/app';
 import { setSupportOfAll, supportOf } from './designChoices';
 import { aboutWords, savedApart } from './fewer';
 import { partOf, type LookRow } from './looks';
+import { SHEET } from './sheet';
 
 /** `note`: what it takes, beside the button. */
 export interface LookFix { label: string; run: () => void; note?: string }
@@ -50,6 +51,8 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
     }
     return null;
   };
+  // Several files are no design: what helps a part there is beside it in the list and in the check.
+  if (subject === SHEET) return (row) => (AIR.has(row.kind) ? { none: 'Turn the part, or cut it.' } : null);
   return (row, plate) => {
     if (row.kind === 'waste') return order === 'layers' && offersOrder(project) ? apart(plate, () => choosePrintOrder('plates')) : null;
     if (AIR.has(row.kind)) return supportOf(project) === 'off' ? { label: 'Use Bambu Studio’s support', run: () => void runPrinting('Support', () => setSupportOfAll('tree')) } : null;
