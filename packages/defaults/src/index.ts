@@ -100,7 +100,8 @@ export const splitterDefaults = {
   /**
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
    * purpose for `runMm` in one stretch, a little under the 0.5 mm that is a fault, so that one is not missed; or, in short stretches all along it,
-   * where less than 95 % of it lies within `spreadMm` (the seams of good parts of a made-up doll: 0.49 at most). A patch of the wrong part: from `patchMm2` that
+   * where less than 95 % of it lies within `spreadMm` (the seams of good parts of a made-up doll: 0.49 at most). A closed ring shorter than `runMm`, on one
+   * part only and nowhere near the line, is a crease in the skin and no seam. A patch of the wrong part: from `patchMm2` that
    * shows, wider than `widthMm`. A loose piece: up to `looseMm3`; one under `leastLooseMm3`, a millimetre of the finest line (0.2 nozzle, 0.1 high), does not print.
    */
   cutCheck: { seamMm: 0.4, runMm: 3, spreadMm: 0.7, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1, leastLooseMm3: 0.02 },
