@@ -24,6 +24,8 @@ const block = () => {
 test('of size, place and turn one is open at a time, a tool opens its own numbers, and a long name is there whole', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1440, height: 900 });
+  // This browser remembers more of them as open, from before.
+  await page.addInitScript(() => localStorage.setItem('charm-studio.collapsedSections', JSON.stringify(['+Position', '+Rotation'])));
   await page.goto('/');
   await toEdit(page);
   await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
@@ -107,4 +109,69 @@ test('in Print the name of the printer on top leads to the choice of it', async 
   await expect(id(page, 'print-printer')).toBeFocused();
   await expect(id(page, 'print-printer')).toBeInViewport();
   await expect(id(page, 'print-save')).toBeInViewport();
+});
+
+test('a click on a shape puts it in a free place at once, and one that is dragged goes where it is let go', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await toEdit(page);
+  await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
+  type At = { docStore: { project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> } } };
+  const at = () => page.evaluate(() => { const { project: p } = (window.__charmStudio as unknown as At).docStore; return p.rootIds.map((r) => p.nodes[r]!.transform.position.map((v) => Math.round(v))); });
+  await id(page, 'rb-box').click();
+  await expect.poll(async () => (await at()).length).toBe(1);
+  await placed(page);
+  // The next one is beside it, not in it.
+  await id(page, 'rb-cylinder').click();
+  await expect.poll(async () => (await at()).length).toBe(2);
+  await placed(page);
+  const [a, b] = await at();
+  expect(Math.hypot(a![0]! - b![0]!, a![1]! - b![1]!)).toBeGreaterThan(15);
+  expect(Math.hypot(b![0]!, b![1]!), 'and near the middle, in sight').toBeLessThan(60);
+  await id(page, 'undo').click();
+  await expect.poll(async () => (await at()).length).toBe(1);
+  const view = page.locator('.viewport').first(), box = (await view.boundingBox())!;
+  await id(page, 'rb-sphere').dragTo(view, { targetPosition: { x: box.width * 0.3, y: box.height * 0.7 } });
+  await expect.poll(async () => (await at()).length).toBe(2);
+  await placed(page);
+  const ball = (await at())[1]!;
+  expect(Math.hypot(ball[0]!, ball[1]!), 'where it was let go, not in the middle').toBeGreaterThan(25);
+});
+
+test('Prepare has one mark for its tools, Split shows which parts are chosen, and Paint says where its button leads', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles(block());
+  await tile(page, 'prepare');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await expect(id(page, 'parts-one')).toContainText('Block is in one piece');
+  await expect(page.locator('.ready-hand .help-mark')).toHaveCount(0);
+  // Two in a row, so that all six are seen with little scrolling.
+  const tops = await page.locator('.ready-hand .btn').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect([tops[0], tops[2]]).toEqual([tops[1], tops[3]]);
+  const tools = page.getByRole('button', { name: 'What do these tools do?' });
+  await tools.click();
+  for (const name of await page.locator('.ready-hand button').allInnerTexts()) await expect(page.locator('.help-line', { hasText: `${name.trim()}.` }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await whole(page);
+  await tile(page, 'split');
+  await expect(id(page, 'parts-natural')).toHaveClass(/on/);
+  await id(page, 'parts-every').click();
+  await expect(id(page, 'parts-every')).toHaveClass(/on/);
+  await expect(id(page, 'parts-natural')).not.toHaveClass(/on/);
+  await tile(page, 'paint');
+  const go = id(page, 'paint-go'), row = id(page, 'paint-rows');
+  await expect(go).toBeEnabled({ timeout: 60_000 });
+  const before = (await row.boundingBox())!.y;
+  await go.click();
+  await expect(id(page, 'paint-is')).toBeVisible();
+  await expect(id(page, 'paint-making')).toHaveCount(0, { timeout: 60_000 });
+  expect(Math.abs((await row.boundingBox())!.y - before), 'nothing moves under the pointer').toBeLessThanOrEqual(1);
+  await expect(id(page, 'paint-done')).toHaveText('Back to Split');
+  await whole(page);
+  await id(page, 'paint-done').click();
+  await expect(id(page, 'tool-click')).toBeVisible();
 });

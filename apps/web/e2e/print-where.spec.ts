@@ -420,7 +420,11 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   };
   // On by itself (owner, 2026-12-28), and off with one click.
   await expect(id(page, 'tiny-on')).toBeChecked();
-  await id(page, 'tiny-on').uncheck();
+  // The save button says why there are two files, and goes back to one.
+  await expect(id(page, 'tiny-note')).toContainText(/from a second file, with a 0\.2 mm nozzle/);
+  await id(page, 'tiny-one').click();
+  await expect(id(page, 'tiny-on')).not.toBeChecked();
+  await expect(id(page, 'tiny-note')).toHaveCount(0);
   await laid(page);
   // Also where the second nozzle may print parts.
   await id(page, 'second-nozzle').selectOption('parts');

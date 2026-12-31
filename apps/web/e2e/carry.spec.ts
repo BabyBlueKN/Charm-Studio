@@ -592,9 +592,10 @@ async function walkTab(page: Page, name: string) {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tab-${name}-list.png` });
 }
 
-test('in the 3D Editor tab the hint, the view cube, the message and the list work together; ribbon shapes are picked up too', async ({ page }) => {
+test('in the 3D Editor tab the hint, the view cube, the message and the list work together; what is in hand is let go in another tab', async ({ page }) => {
   await walkTab(page, 'editor');
-  await page.getByTestId('rb-box').click();
+  await openAdd(page);
+  await page.getByTestId('add-box').click();
   expect(await inHand(page)).toBe('solid:box');
   // Another tab lets go of it.
   await page.getByTestId('tab-cookie').click();
