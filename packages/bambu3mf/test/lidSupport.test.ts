@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { belowDefaults as B, holdDefaults } from '@charm-studio/defaults';
 import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
+import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
 
 const R: LidRules = { ...B, stand: { ...B.stand, barFrom: holdDefaults.lever.brimFrom } };
@@ -231,6 +232,55 @@ describe('the closed lid in the file', () => {
     const asked = ask({ own_cradle: '1' });
     expect(asked.lid!.offered).toBeUndefined();
     expect(asked).toMatchObject({ asked: true, lid: { kind: 'lid' } });
+  });
+  it('holds nothing up: a plate on a thin leg is named with the lid as without it, and gets the same advice for a brim or a foot', () => {
+    // 40 by 20 mm on a leg of 4 by 4 mm, 46 mm high: without anything it has a thin neck and needs a foot.
+    const thin = boxes([[18, 8, 0], [22, 12, 42]], [[0, 0, 42], [40, 20, 46]]), of = (own?: FigurePart['own']) => make({ positions: Float64Array.from(thin.positions), indices: Uint32Array.from(thin.indices), noSlicer: true, ...(own && { own }) });
+    const bare = of({ own_cradle: '0' }), self = of(), asked = of({ own_cradle: '1' }), walls = of({ own_cradle: '6' });
+    expect(self.cradles![0]!.lid).toMatchObject({ self: true });
+    expect(asked.cradles![0]!.lid!.grams).toBeGreaterThan(0);
+    expect(bare.risks![0]).not.toBeNull();
+    expect(bare.holds![0]).toMatchObject({ need: 'foot', fine: false });
+    expect(bare.holds![0]!.lever).toBeGreaterThan(10);
+    for (const r of [self, asked, walls]) {
+      expect(r.risks![0]).toEqual(bare.risks![0]);
+      expect(r.holds![0]).toEqual(bare.holds![0]);
+    }
+  });
+  it('keeps clear of a joined foot, which is one with the part, and the foot still counts for how the part holds', () => {
+    const thin = boxes([[18, 8, 0], [22, 12, 42]], [[0, 0, 42], [40, 20, 46]]), of = (own: FigurePart['own']) => make({ positions: Float64Array.from(thin.positions), indices: Uint32Array.from(thin.indices), noSlicer: true, own });
+    const alone = of({ own_cradle: '1' }), footed = of({ own_cradle: '1', joined_foot: '1' }), foot = joinedFoot({ ...thin, filament: 1 }, holdDefaults)!;
+    // The lid stands on less of the plate by the foot, but for the leg it went round before; what hangs over the foot has nothing below it.
+    expect(foot.areaMm2).toBeGreaterThan(60);
+    expect(alone.cradles![0]!.lid!.footMm2 - footed.cradles![0]!.lid!.footMm2).toBeGreaterThan(0.8 * (foot.areaMm2 - 16) - 10);
+    expect(footed.cradles![0]!.lid!.leftMm2).toBeGreaterThan(alone.cradles![0]!.lid!.leftMm2 + 0.5 * (foot.areaMm2 - 16));
+    expect(footed.holds![0]!.has.foot).toBe(true);
+    expect(footed.holds![0]!.fine).toBe(true);
+    // Drawn alone: no cell of the lid lies over the foot or closer to it than its room sideways.
+    const both = { positions: [...Array.from(thin.positions), ...Array.from(foot.part.mesh.positions)], indices: [...Array.from(thin.indices), ...Array.from(foot.part.mesh.indices, (v) => v + thin.positions.length / 3)] }, { drawn } = lid(both, 0.2), F = foot.part.mesh.positions, T = foot.part.mesh.indices;
+    // Seen from above, the point lies in a triangle of the foot.
+    const over = (x: number, y: number): boolean => { for (let q = 0; q < T.length; q += 3) { const [a, b, c] = [3 * T[q]!, 3 * T[q + 1]!, 3 * T[q + 2]!], d = (F[b]! - F[a]!) * (F[c + 1]! - F[a + 1]!) - (F[c]! - F[a]!) * (F[b + 1]! - F[a + 1]!); if (Math.abs(d) < 1e-9) continue; const u = ((x - F[a]!) * (F[c + 1]! - F[a + 1]!) - (F[c]! - F[a]!) * (y - F[a + 1]!)) / d, v = ((F[b]! - F[a]!) * (y - F[a + 1]!) - (x - F[a]!) * (F[b + 1]! - F[a + 1]!)) / d; if (u >= 0 && v >= 0 && u + v <= 1) return true; } return false; };
+    expect([over(15, 10), over(20, 10), over(30, 10)]).toEqual([true, false, false]);
+    let near = 0, cells = 0;
+    for (let j = 0; j < drawn.ny; j++) for (let i = 0; i < drawn.nx; i++) if (drawn.top[j * drawn.nx + i]! > 0) { const x = drawn.x0 + i * drawn.cellMm, y = drawn.y0 + j * drawn.cellMm; cells++; if ([[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]].some(([dx, dy]) => over(x + dx!, y + dy!))) near++; }
+    expect(cells).toBeGreaterThan(5000);
+    expect(near).toBe(0);
+  });
+  it('can be switched on again after it was switched off: the row stays wherever a lid is possible', () => {
+    const off = { own_cradle: '0' };
+    // A model that is not cut.
+    expect(make({ noSlicer: true, own: off }).cradles![0]).toEqual({ can: true, alone: true, asked: false, made: null });
+    // A cut part of which only faces that show hang.
+    expect(make({ noSlicer: true, hidden: new Uint8Array(24), own: off }).cradles![0]).toEqual({ can: true, alone: true, asked: false, made: null });
+    // Where Bambu Studio makes the support it can be chosen in its place.
+    expect(make({}).cradles![0]).toEqual({ can: true, asked: false, made: null });
+    // Switched on again, it is there.
+    expect(make({ noSlicer: true, own: { own_cradle: '1' } }).cradles![0]!.lid!.grams).toBeGreaterThan(0);
+    // Nothing hangs: no row. On a page without a row for it, none comes by itself, but it is made where it was asked for.
+    const block = boxes([[0, 0, 0], [20, 20, 20]]);
+    expect(make({ positions: Float64Array.from(block.positions), indices: Uint32Array.from(block.indices), noSlicer: true }).cradles![0]).toEqual({ can: false, alone: true, asked: false, made: null });
+    expect(make({ noSlicer: true, lidAsked: true }).cradles![0]).toEqual({ can: true, alone: true, asked: false, made: null });
+    expect(make({ noSlicer: true, lidAsked: true, own: { own_cradle: '6' } }).cradles![0]!.lid).toMatchObject({ kind: 'legs' });
   });
   it('takes the layer height that is printed', () => {
     const top = (own: Record<string, string>): number => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, own, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!.lid!.grams; };

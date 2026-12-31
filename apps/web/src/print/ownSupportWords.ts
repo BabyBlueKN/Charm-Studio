@@ -1,8 +1,9 @@
 /** What the Print page says of support of our own: how it comes off, what the thin ribs cost, and what to know before. */
 import type { CradleSaid } from '@charm-studio/bambu3mf';
+import { belowDefaults, holdDefaults } from '@charm-studio/defaults';
 
-/** From this height against narrow width a support of ours may fall while it is printed (the bar of `holdDefaults.lever.brimFrom`). */
-const TALL = 2.5;
+/** From this height against narrow width a support of ours may fall while it is printed: the bar a part itself is held to. */
+const TALL = holdDefaults.lever.brimFrom;
 /** The smooth support that lifts off: one line, and only what a person has to know more. */
 export function lidWords({ lid, red }: CradleSaid): string {
   if (!lid) return '';
@@ -19,7 +20,7 @@ export function lidWords({ lid, red }: CradleSaid): string {
   ].join(' ');
 }
 /** Less than this left without support is not said. */
-const LEFT = 8;
+const LEFT = belowDefaults.saidFromMm2;
 /** How it comes off, and what else to know, in one line each. */
 export function comesOff(said: CradleSaid): string {
   const { asked, made, small, only, idle, red, alone, lid } = said;

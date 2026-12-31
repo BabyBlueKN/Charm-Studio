@@ -272,8 +272,9 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   };
   const limits = new Map([...new Set([printer, ...laid.parts.map((p) => p.printer)])].map((id) => [id, limitsOf(id)])), learnt = [...new Set(laid.parts.map((p) => p.printer))].flatMap((id) => limits.get(id)!).filter((l) => l.learned), looser = learnt.filter((l) => l.looser !== null);
   const stricter = learnt.length ? { loose: learnt.reduce((n, l) => n + l.loose, 0), back: looser.length ? () => { for (const l of looser) l.back(); } : null } : null;
-  /** Ours was made for it, or the slicer supports it, where it may. */
-  const supportOf = (key: string): SupportKind => (support === 'own' && oursFor(s, key) ? 'own' : alone ? 'none' : 'studio');
+  const lidOf = (key: string): boolean => { const lid = laid.parts.find((p) => p.key === key)?.cradle?.lid; return !!lid && !lid.not && !lid.offered; };
+  /** Ours was made for it, the smooth support stands below it, or the slicer supports it, where it may. */
+  const supportOf = (key: string): SupportKind => (support === 'own' && oursFor(s, key) ? 'own' : lidOf(key) ? 'lid' : alone ? 'none' : 'studio');
   /** A part like it moved or came loose in a print of this person. */
   const saidOf = (key: string, hold: Hold): boolean => !!saidBefore({ hold }, hereOf(key), supportOf(key));
   const holding = laid.parts.map(({ hold, key, stand, printer: on }): HeldPart => { const [bare, brimmed] = limits.get(on)!, strict = { brimFrom: bare!.limit, footFrom: brimmed!.limit }, p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine, stand, said: saidOf(key, hold) }; });
@@ -282,8 +283,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // What cannot stand while it prints, whatever support the slicer would make. What a joined foot puts right is said by the check of the plate.
   const risky = printer && !plates.problem && !plates.working && laid.sure ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = redder[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [];
   /** Support of ours was chosen for this part, and holds it. */
-  const oursNow = (key: string): boolean => { const said = laid.parts.find((p) => p.key === key)?.cradle; return (!!said?.asked || (!!said?.lid && !said.lid.not && !said.lid.offered)) && said.can; };
-  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = laid.parts.find((p) => p.key === key)?.cradle; return said?.can && !said.asked && !said.lid && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
+  const oursNow = (key: string): boolean => { const said = laid.parts.find((p) => p.key === key)?.cradle; return !!said?.asked && !said.lid && said.can; };
+  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = laid.parts.find((p) => p.key === key)?.cradle; return said?.cradle && !said.asked && !said.lid && !said.only ? () => changeOwn(subject, key, 'own_cradle', '5') : null; } };
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   // What cannot stand while it prints says itself what became of parts like it, so no part is named by two warnings of that kind.
   const shaky = risky.filter((p) => !holdSaysIt(p.risk, holding.find((h) => h.key === p.key)?.hold)).map((p): ShakyPart => ({ ...p, before: saidBefore(holding.find((h) => h.key === p.key)!, hereOf(p.key), supportOf(p.key)) }));
@@ -404,7 +405,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {printer && painted && !!plan && neededOf(plan, left).length > 1 && <ChangeRows h={host} tower={(!several || !inTurn) && !keep} stops={stops} />}
         <Pick<Support> label="Support" value={support} options={[{ id: 'none', name: 'Ours, smooth' }, ...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours, hard to take off' }] : []), { id: 'studio', name: 'From Bambu Studio' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {printer && !plates.problem && support !== 'none' && <HardSupportBefore here={here} support={support === 'own' ? 'own' : contactNo ? 'contact' : 'studio'} />}
-        {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. What it does not reach has no support. ${HARD_TO_CLEAN}` : 'No part needs ours. Bambu Studio makes none either.'}</p>}
+        {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. What it does not reach on ${plates.own === 1 ? 'that part' : 'those parts'} has no support. The other parts get smooth support where something hangs. ${HARD_TO_CLEAN}` : 'No part needs ours. Bambu Studio makes none either.'}</p>}
         {support === 'own' && <SmallKept />}
         {!looking && postRows}
         {support === 'own' && !!plates.own && <HoldTouch disabled={off} />}

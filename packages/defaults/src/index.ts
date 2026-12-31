@@ -2420,6 +2420,7 @@ export const letGoDefaults = {
  *   1.4 / 0.9, 3.1 / 3.4, 10.9 / 7.3. It is quicker below a narrow tall lid and slower below a wide flat one, where its walls are more line than the
  *   outline of the block. Tried and not kept: walls every 4 mm both ways (12, 40, 98 minutes), and walls 6 and 8 mm apart both ways (84 and 78 minutes
  *   on the tallest, but 4 and 1 pieces of the lid then began in the air).
+ * - `saidFromMm2`: less than this hanging over the part itself, with nothing below, is not said in the row: the same bar as `cradleDefaults.leftMm2`.
  * - `offerFromMin`: nothing that adds more than two hours is made unless it was asked for. Below five whole figures the closed lid added 135 to
  *   338 minutes: Print says so with the time, and leaves it off.
  * - `cost.legs`: the same sums for the thin lid on walls, fitted on those three hair parts: minutes within 11 %, grams within 9 %.
@@ -2450,7 +2451,7 @@ export const belowDefaults = {
   cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
   lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
   legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
-  offerFromMin: 120,
+  offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
   cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },
