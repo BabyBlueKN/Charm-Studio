@@ -11,10 +11,10 @@ import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
 import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, turnAbout, usePose, usualNow } from './pose';
+import { heldWords } from './held';
 import './pose.css';
 
 const WHY = {
-  grown: 'This has grown together with something else, so it cannot move alone. An arm can be freed from a dress, but two hands that are joined stay together.',
   apart: 'These two places are on separate pieces that only touch. Click both on the same piece.',
   near: 'These two places are too close together. Click the end that should move further away.',
   failed: 'This place could not be read. Try a place beside it.',
@@ -52,8 +52,8 @@ export function PosePanel() {
       {split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
       {s.why && (
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
-          <p>{WHY[s.why]}</p>
-          {s.why === 'grown' && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
+          <p>{s.why === 'grown' ? heldWords(s.held) : WHY[s.why]}</p>
+          {s.why === 'grown' && !s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
         </div>
       )}
       {step === 'end' && !s.finding && <button type="button" className="btn" data-testid="pose-first" onClick={firstAgain}><ChevronLeft aria-hidden /> Another start</button>}

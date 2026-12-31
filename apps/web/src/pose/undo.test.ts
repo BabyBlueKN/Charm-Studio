@@ -1,12 +1,14 @@
-/** Undo and Redo with the tool Pose (the reader's two faults of 2026-12-31): the app's own code with its worker, run here, on the figure made up for it. The graphics card is the only thing that is not there: what it is told is kept. */
+/** Undo and Redo with the tool Pose (the reader's two faults of 2026-12-31), and that the graphics card shows a lifted arm as it is made: the app's own code with its worker, run here, on the figure made up for it. The graphics card is the only thing that is not there: what it is told is kept. */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 import { createProject, makePrimitiveNode, packed, triangles, type DocumentStore, type MeshNode } from '@charm-studio/document';
 import { loadEngine, type Vec3 } from '@charm-studio/mesh';
 import { PLACES, poseFigure } from '../../../../packages/mesh/test/poseFigure';
 
+interface Shown { positions: Float32Array; follow: Float32Array; centre: number[]; skin?: { spots: Float32Array; parts: Float32Array } }
+interface Told { softMm: number; leadMm: number; turns: Float32Array; skinTurns?: Float32Array }
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-const run = vi.hoisted(() => ({ jobs: {} as Record<string, (...args: unknown[]) => unknown>, slow: null as Promise<void> | null, shown: null as { follow: Float32Array } | null, said: [] as string[], hit: null as { id: string; point: [number, number, number] } | null }));
+const run = vi.hoisted(() => ({ jobs: {} as Record<string, (...args: unknown[]) => unknown>, slow: null as Promise<void> | null, shown: null as Shown | null, told: null as Told | null, said: [] as string[], hit: null as { id: string; point: [number, number, number] } | null }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run.jobs = jobs; }, transfer: <T>(v: T) => v,
   // One job after the other, as in a worker; `slow` holds the exact shape back.
@@ -18,8 +20,9 @@ vi.mock('../printing/printing', () => ({ slotsOf: () => [] }));
 vi.mock('../text/fonts', () => ({ fonts: {} }));
 vi.mock('../state/workspace', () => ({ useWorkspace: create(() => ({ artBusy: 0 })) }));
 vi.mock('@charm-studio/render', () => ({
-  setPosed: (_: unknown, s: { follow: Float32Array } | null) => { run.shown = s; },
-  turnPosed: () => undefined,
+  setPosed: (_: unknown, s: Shown | null) => { run.shown = s; },
+  turnPosed: (_: unknown, t: Told) => { run.told = t; },
+  wearPosed: (_: unknown, skin: NonNullable<Shown['skin']>) => { if (run.shown) run.shown = { ...run.shown, skin }; },
   followPosed: (_: unknown, follow: Float32Array) => { if (run.shown) run.shown = { ...run.shown, follow }; },
 }));
 vi.mock('../state/app', async () => {
@@ -31,7 +34,7 @@ vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs beside this 
 vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
 await import('./pose.worker');
 const { docStore } = await import('../state/app') as unknown as { docStore: DocumentStore };
-const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, turnAbout, usePose } = await import('./pose');
+const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, turnAbout, usePose, dragTo } = await import('./pose');
 const { wordsSettled } = await import('../state/textEdit');
 
 let figure: ReturnType<typeof poseFigure>;
@@ -204,3 +207,46 @@ it('without an Undo the last shape goes into the design after Done, and a file w
   expect(await file).not.toBe(first);
   expect(state().making).toBe(false);
 });
+
+/** Where the card draws each point: the sums of packages/render/src/posedPart.ts, one by one. */
+function drawn(): Float32Array {
+  const { positions: p, follow: f, centre: c, skin } = run.shown!, { softMm, leadMm, turns, skinTurns: by } = run.told!, out = Float32Array.from(p);
+  for (let i = 0; i < p.length / 3; i++) {
+    const u = Math.min(softMm, f[3 * i]!) * (1 - f[3 * i + 1]!) + f[3 * i + 2]! * softMm * f[3 * i + 1]!, spot = skin!.spots[i]!;
+    if (u <= leadMm) continue;
+    if (spot < 0 || u >= softMm) {
+      const g = Math.min(32, (32 * u) / softMm), k = Math.min(31, Math.floor(g)), q = [0, 1, 2, 3].map((d) => turns[4 * k + d]! * (1 - g + k) + turns[4 * k + 4 + d]! * (g - k)), l = Math.hypot(...q), [x, y, z, w] = q.map((v) => v / l) as [number, number, number, number];
+      const v = [0, 1, 2].map((d) => p[3 * i + d]! - c[d]!) as Vec3, t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])] as Vec3;
+      out.set([c[0]! + v[0] + w * t[0] + y * t[2] - z * t[1], c[1]! + v[1] + w * t[1] + z * t[0] - x * t[2], c[2]! + v[2] + w * t[2] + x * t[1] - y * t[0]], 3 * i);
+    } else for (let k = 0; k < 5; k++) for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) out[3 * i + row]! += by![9 * k + 3 * col + row]! * skin!.parts[15 * spot + 3 * k + col]!;
+  }
+  return out;
+}
+it('a lifted arm is on the screen as it is made: as it comes, softer, stiffer, with a part of it told to stay, and after Undo', async () => {
+  nextPose();
+  await vi.waitFor(() => expect(run.shown).toBeNull());
+  await click(PLACES.shoulder);
+  await click(PLACES.hand);
+  await vi.waitFor(() => expect(state().step).toBe('move'), { timeout: 20_000, interval: 5 });
+  const rest = triangles({ ...node(), positions: first }).positions, spot = new Map<string, number>();
+  for (let v = 0; v < rest.length / 3; v++) spot.set([rest[3 * v], rest[3 * v + 1], rest[3 * v + 2]].join(), v);
+  const same = async (what: string): Promise<void> => {
+    await vi.waitFor(async () => {
+      const made = triangles({ ...node(), positions: node().positions }).positions, seen = drawn(), was = run.shown!.positions;
+      let most = 0, moved = 0;
+      for (let i = 0; i < seen.length; i += 3) { const v = spot.get([was[i], was[i + 1], was[i + 2]].join())!; most = Math.max(most, Math.hypot(seen[i]! - made[3 * v]!, seen[i + 1]! - made[3 * v + 1]!, seen[i + 2]! - made[3 * v + 2]!)); moved = Math.max(moved, Math.hypot(seen[i]! - was[i]!, seen[i + 1]! - was[i + 1]!, seen[i + 2]! - was[i + 2]!)); }
+      expect(moved, what).toBeGreaterThan(10);
+      expect(most, what).toBeLessThan(0.01);
+    }, { timeout: 20_000, interval: 50 });
+  };
+  dragTo([42, -4, 52]); letGo(); await idle();
+  await same('as it comes');
+  setSoft(1); letGo(); await idle();
+  await same('softer');
+  setSoft(0); letGo(); await idle();
+  await same('stiffer');
+  await stroke([20.8, -3.7, 46]);
+  await same('a part of it stays');
+  docStore.undo(); docStore.undo(); await idle();
+  await same('after Undo');
+}, 60_000);

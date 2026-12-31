@@ -1,22 +1,25 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { poseDefaults } from '@charm-studio/defaults';
-import { checkMesh, crossings, loadEngine, Pose, poseFacts, shortestTurn, thenTurned, turned, type Engine, type Vec3 } from '../src';
-import { clicked, PLACES, poseFigure, type PoseFigure } from './poseFigure';
+import { checkMesh, crossings, loadEngine, Pose, PoseJoint, shareAt, poseFacts, shortestTurn, thenTurned, turned, whatHolds, type Engine, type Vec3 } from '../src';
+import { skinMoves, skinTurns, softSkin, SKIN_STEPS } from '../src/softSkin';
+import { clicked, narrowest, PLACES, poseFigure, type PoseFigure } from './poseFigure';
 
 const { sizes } = poseDefaults, DEG = Math.PI / 180;
-let engine: Engine, figure: PoseFigure;
-beforeAll(async () => { engine = await loadEngine(); figure = poseFigure(engine); });
+let engine: Engine, figure: PoseFigure, trousers: PoseFigure;
+beforeAll(async () => { engine = await loadEngine(); figure = poseFigure(engine); trousers = poseFigure(engine, 1.2, 'trousers'); });
 const take = (from: keyof typeof PLACES, to: keyof typeof PLACES, mesh = figure): Pose => {
   const r = Pose.between(mesh, clicked(mesh, PLACES[from]), clicked(mesh, PLACES[to]), sizes);
   if ('why' in r) throw new Error(`${from} to ${to}: ${r.why}`);
   return r.pose;
 };
+const clickedPoint = (mesh: PoseFigure, at: keyof typeof PLACES): number => mesh.indices[3 * clicked(mesh, PLACES[at]).triangle]!;
+const clickedAt = (mesh: PoseFigure, at: Vec3): number => mesh.indices[3 * clicked(mesh, at).triangle]!;
 const where = (v: number, p = figure.positions): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 /** The rounding of a file leaves crossings of a billionth of a millimetre in the figure itself. */
-const deep = (p: Float32Array) => crossings(p, figure.indices).filter((c) => c.depthMm > 1e-4);
-function bend(pose: Pose, turn: Vec3, soft: number | null = null) {
+const deep = (p: Float32Array, mesh = figure) => crossings(p, mesh.indices).filter((c) => c.depthMm > 1e-4);
+function bend(pose: Pose, turn: Vec3, soft: number | null = null, mesh = figure) {
   const { turn: now, held } = pose.allowed(turn), softMm = pose.reach(now, soft), after = pose.bent(now, softMm);
-  return { after, held, now, softMm, facts: poseFacts(figure.positions, after, figure.indices) };
+  return { after, held, now, softMm, facts: poseFacts(mesh.positions, after, mesh.indices) };
 }
 
 describe('turning', () => {
@@ -34,7 +37,7 @@ describe('what goes along', () => {
     for (let v = 0; v < after.length / 3; v++) {
       const [x, y, z] = where(v), by = Math.hypot(...where(v, after).map((c, d) => c - where(v)[d]!));
       if (Math.hypot(x - 25, y, z - 33.5) < 4.25 && x > 21.5) { hand++; expect(by).toBeGreaterThan(5); }
-      if (z < 45 && Math.hypot(x, y) < 18.05 && x < 16) { skirt++; expect(by).toBe(0); }
+      if (z < 38 && Math.hypot(x, y) < 18.05 && x < 16) { skirt++; expect(by).toBe(0); }
     }
     expect(hand).toBeGreaterThan(50);
     expect(skirt).toBeGreaterThan(500);
@@ -57,6 +60,24 @@ describe('what goes along', () => {
     expect(ask('neck', 'crown')).toBe('moves');
     expect(ask('knee', 'foot')).toBe('moves');
   });
+  it('says where a hand has grown to the skirt, or that it is joined to another arm, and nothing where nothing holds it', () => {
+    const stuck = poseFigure(engine, 1.2, true), both = poseFigure(engine, 1.2, 'hands'), held = (mesh: PoseFigure, a: Vec3, b: Vec3) => whatHolds(mesh, clicked(mesh, a), clicked(mesh, b), sizes);
+    for (const from of ['shoulder', 'elbow'] as const) {
+      // A bar goes from the hand, at 25, to the skirt, at about 13; the two hands in front lie on the skirt as well.
+      for (const [mesh, end, at] of [[stuck, 'hand', [16, 0, 33]], [both, 'hands', [0, -19, 35]]] as const) {
+        const by = held(mesh, PLACES[from], PLACES[end])!;
+        expect(Math.hypot(...by.at.map((c, d) => c - at[d]!))).toBeLessThan(6);
+        expect(by.limb).toBe(false);
+      }
+    }
+    expect(held(figure, PLACES.shoulder, PLACES.hand)).toBeNull();
+    const M = engine.Manifold, ball = (at: Vec3) => M.sphere(3, 48).translate(at), way: Vec3[] = [[10, 0, 34], [15, -14, 30], [0, -24, 28], [-15, -14, 30], [-10, 0, 34]];
+    let all = M.cube([20, 12, 40], true).translate([0, 0, 20]);
+    way.slice(1).forEach((at, i) => { all = all.add(M.hull([ball(way[i]!), ball(at)])); });
+    const g = all.refineToLength(1.2).getMesh(), arms: PoseFigure = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), colours: [] }, by = held(arms, [15, -8, 34], [0, -27, 28])!;
+    expect(by.limb).toBe(true);
+    expect(by.at[1]).toBeLessThan(-26);
+  });
   it('painting takes a place out of it, softly, and gives it back', () => {
     const pose = take('neck', 'crown'), crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 96), turn: Vec3 = [0, 0, 1], softMm = pose.reach(turn, null), was = pose.bent(turn, softMm);
     pose.paint(crown, -1);
@@ -71,7 +92,7 @@ describe('what goes along', () => {
 
 describe('how it bends', () => {
   it.each([
-    ['an arm lifted', 'shoulder', 'hand', [0, -60 * DEG, 0]],
+    ['an arm bent', 'elbow', 'hand', [0, -50 * DEG, 0]],
     ['a leg bent', 'knee', 'foot', [55 * DEG, 0, 0]],
     ['a head turned', 'neck', 'crown', [0, 0, 45 * DEG]],
     ['a head bowed', 'neck', 'crown', [20 * DEG, 0, 0]],
@@ -101,7 +122,7 @@ describe('how it bends', () => {
     expect(deep(positions)).toEqual([]);
   });
   it('the end comes to where it is dragged, and nothing asked is nothing done', () => {
-    const pose = take('shoulder', 'hand'), to: Vec3 = [42, -4, 52], { turn, held } = pose.towards(to, [0, 0, 0], null), softMm = pose.reach(turn, null), hinge = pose.centre.map((c, d) => c + (pose.along[d]! * softMm) / 2) as Vec3, is = pose.placed(pose.end, turn, softMm);
+    const pose = take('shoulder', 'hand'), to: Vec3 = [42, -4, 52], { turn, held } = pose.towards(to, [0, 0, 0], null), softMm = pose.reach(turn, null), hinge = pose.hinge(softMm), is = pose.placed(pose.end, turn, softMm);
     expect(held).toBe(false);
     const a = is.map((c, d) => c - hinge[d]!), b = to.map((c, d) => c - hinge[d]!);
     expect(a.reduce((s, c, d) => s + c * b[d]!, 0) / Math.hypot(...a) / Math.hypot(...b)).toBeGreaterThan(0.999);
@@ -118,5 +139,153 @@ describe('how it bends', () => {
     const pose = take('neck', 'crown'), bent: Vec3 = pose.parts([0.3, 0.1, 0]).bend, { bend: b, about } = pose.parts(pose.whole(bent, 0.7));
     expect(about).toBeCloseTo(0.7, 6);
     b.forEach((c, i) => expect(c).toBeCloseTo(bent[i]!, 6));
+  });
+});
+
+describe('a shoulder and a hip', () => {
+  it.each([
+    ['an arm up 30', 'shoulder', [0, -30, 0]],
+    ['an arm up 60', 'shoulder', [0, -60, 0]],
+    ['an arm up 80', 'shoulder', [0, -80, 0]],
+    ['an arm forward 45', 'shoulder', [-45, 0, 0]],
+    ['an arm up 60, by a click on the chest', 'chest', [0, -60, 0]],
+  ] as const)('%s: the whole arm turns about a place in the body; closed, nowhere through itself, not pinched, the chest hardly moves', (name, from, by) => {
+    const pose = take(from, 'hand'), turn = by.map((v) => v * DEG) as Vec3, { after, facts, now, held, softMm } = bend(pose, turn), shares = pose.shares(softMm);
+    expect(pose.bodyMm).toBeGreaterThan(0);
+    expect(held).toBe(false);
+    now.forEach((v, d) => expect(v).toBeCloseTo(turn[d]!, 6));
+    const left = narrowest(after, figure, shares, 8) / narrowest(figure.positions, figure, shares, 8);
+    let chest = 0, stiff = 0;
+    const middle: Vec3 = [11, 0, 60], down: Vec3 = [10, 0, -14], l = Math.hypot(...down);
+    for (let v = 0; v < shares.length; v++) {
+      const q = where(v), on = q.reduce((sum, c, d) => sum + ((c - middle[d]!) * down[d]!) / l, 0), aside = Math.hypot(...q.map((c, d) => c - middle[d]! - (on * down[d]!) / l));
+      // The elbow and all beyond it keep their shape.
+      if (on > 0.95 * l && on < 1.1 * l && aside < 5.6) { stiff++; expect(shares[v]).toBeGreaterThan(0.999); }
+      if (Math.hypot(q[0] / 12, q[1] / 8, (q[2] - 52) / 13) < 1.005 && q[2] < 48 && q[2] > 40) chest = Math.max(chest, Math.hypot(...where(v, after).map((c, d) => c - q[d]!)));
+    }
+    if (process.env.POSE_FACTS) console.log(name, { ...facts, softMm, halfMm: pose.halfMm, narrowest: left, chest });
+    expect(stiff).toBeGreaterThan(20);
+    expect(chest).toBeLessThan(2.6);
+    expect(left).toBeGreaterThan(0.92);
+    expect(Math.abs(facts.volumeShare)).toBeLessThan(0.004);
+    expect(facts.shortest).toBeGreaterThan(0.3);
+    expect(facts.stretched).toBeLessThan(0.012);
+    expect(deep(after)).toEqual([]);
+    expect(pose.through(after)).toBe(false);
+    expect(checkMesh(engine, { positions: after, indices: figure.indices })).toMatchObject({ ready: true, shells: 1, issues: [] });
+  });
+  it('a lifted arm stops before a notch comes on top of the shoulder, on the screen as in the exact shape', () => {
+    const pose = take('shoulder', 'hand'), up = (deg: number) => pose.allowed([0, -deg * DEG, 0]);
+    let deg = 0;
+    while (deg < 170 && !up(deg + 1).held) deg++;
+    expect(deg).toBeGreaterThan(74);
+    expect(deg).toBeLessThan(95);
+    expect(up(deg + 5).turn[1]).toBeCloseTo(-deg * DEG, 0);
+    // What the screen goes by, without the model, stops at the same place.
+    expect(new PoseJoint(sizes, structuredClone(pose.facts())).allowed([0, -130 * DEG, 0])).toEqual(up(130));
+  });
+  it('the skin of a shoulder is the best fit of its turned edges, and a joint that turns whole is only turned', () => {
+    const pose = take('shoulder', 'hand'), softMm = pose.reach([0, 0, 0], null), share = pose.shares(softMm).map(shareAt), { positions: p, indices: x } = figure, turn: Vec3 = [0.2, -1, 0.3], after = pose.bent(turn, softMm);
+    // At each point the pulls of all its edges, each turned by its own share, cancel out.
+    const pulls = new Map<number, Vec3>(), all = new Map<number, number>(), sides = new Map<string, number>();
+    for (let t = 0; t < x.length; t += 3) for (let k = 0; k < 3; k++) {
+      const [a, b, c] = [x[t + k]!, x[t + ((k + 1) % 3)]!, x[t + ((k + 2) % 3)]!], u = where(a).map((v, d) => v - where(c)[d]!) as Vec3, v = where(b).map((w, d) => w - where(c)[d]!) as Vec3, along = u.reduce((s, w, d) => s + w * v[d]!, 0), l = Math.hypot(...u) * Math.hypot(...v), key = [Math.min(a, b), Math.max(a, b)].join();
+      sides.set(key, (sides.get(key) ?? 0) + along / Math.sqrt(Math.max(1e-18, l * l - along * along)) / 2);
+    }
+    for (const [key, cot] of sides) {
+      const [a, b] = key.split(',').map(Number) as [number, number], s = ((share[a]! + share[b]!) / 2) * SKIN_STEPS, i = Math.min(SKIN_STEPS - 1, Math.floor(s)), e = where(a).map((v, d) => v - where(b)[d]!) as Vec3, w = Math.min(20, Math.max(0.05, cot));
+      if (!(share[a]! > 0 && share[a]! < 1) && !(share[b]! > 0 && share[b]! < 1)) continue;
+      const [e0, e1] = [i, i + 1].map((k) => turned(turn.map((q) => (q * k) / SKIN_STEPS) as Vec3, e)) as [Vec3, Vec3], by = where(a, after).map((v, d) => w * (v - where(b, after)[d]! - (e0[d]! * (1 - s + i) + e1[d]! * (s - i)))) as Vec3;
+      for (const [v, sign] of [[a, 1], [b, -1]] as const) { pulls.set(v, (pulls.get(v) ?? [0, 0, 0]).map((q, d) => q + sign * by[d]!) as Vec3); all.set(v, (all.get(v) ?? 0) + w); }
+    }
+    let soft = 0;
+    for (const [v, by] of pulls) if (share[v]! > 0 && share[v]! < 1) { soft++; expect(Math.hypot(...by) / all.get(v)!).toBeLessThan(0.005); }
+    expect(soft).toBeGreaterThan(300);
+    const same = softSkin(figure, new Float32Array(p.length / 3).fill(0.6), [1, 2, 3]), by = skinTurns(turn), third = turn.map((v) => 0.6 * v) as Vec3;
+    // Nothing holds it, so it is turned as a whole, wherever it is then.
+    const [m, n] = [0, 200].map((i) => { const v = same.points[i]!, to = skinMoves(same, by, i); return where(v).map((c, d) => c + to[d]!) as Vec3; }) as [Vec3, Vec3], was = turned(third, where(same.points[200]!).map((c, d) => c - where(same.points[0]!)[d]!) as Vec3);
+    n.forEach((c, d) => expect(c - m[d]!).toBeCloseTo(was[d]!, 3));
+  });
+  it.each([[-30, 0.95], [-60, 0.95], [30, 0.95]])('a leg with the other beside it bends below the hip (%s degrees): no narrow fold, and the other leg stays to the last bit', (deg, narrow) => {
+    const pose = take('trouserHip', 'trouserFoot', trousers), { after, held, softMm, facts } = bend(pose, [deg * DEG, 0, 0], null, trousers), shares = pose.shares(softMm);
+    expect(pose.bodyMm).toBe(0);
+    expect(held).toBe(false);
+    expect(narrowest(after, trousers, shares, 8) / narrowest(trousers.positions, trousers, shares, 8)).toBeGreaterThan(narrow);
+    expect(Math.abs(facts.volumeShare)).toBeLessThan(0.001);
+    expect(facts.shortest).toBeGreaterThan(0.3);
+    expect(deep(after, trousers)).toEqual([]);
+    for (let v = 0; v < shares.length; v++) if (where(v, trousers.positions)[0] < -0.5) expect(where(v, after)).toEqual(where(v, trousers.positions));
+  });
+  it('a click further down is an elbow or a knee: the limb above it stays', () => {
+    for (const [mesh, from, to, x, z] of [[figure, 'elbow', 'hand', 14, 55.8], [trousers, 'trouserKnee', 'trouserFoot', 6.6, 28]] as const) {
+      const pose = take(from, to, mesh), { after } = bend(pose, mesh === figure ? [0, -40 * DEG, 0] : [40 * DEG, 0, 0], null, mesh);
+      let above = 0;
+      expect(pose.bodyMm).toBe(0);
+      for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (Math.hypot(q[0] - x, q[2] - z) < 2.5) { above++; expect(where(v, after)).toEqual(q); } }
+      expect(above).toBeGreaterThan(5);
+    }
+  });
+  it.each([0.8, 1.2, 2])('a leg under a skirt bends from the hem on, also by a click on the skirt, which stays (%s mm)', (edgeMm) => {
+    const mesh = poseFigure(engine, edgeMm);
+    for (const from of ['hip', 'skirt'] as const) {
+      const pose = take(from, 'foot', mesh), { after } = bend(pose, [45 * DEG, 0, 0], null, mesh);
+      expect(pose.bodyMm).toBe(0);
+      expect(pose.halfMm).toBeLessThan(5.6);
+      expect(Math.hypot(...where(clickedPoint(mesh, 'foot'), after).map((c, d) => c - where(clickedPoint(mesh, 'foot'), mesh.positions)[d]!))).toBeGreaterThan(5);
+      for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[2] > 19.99) expect(where(v, after)).toEqual(q); }
+      expect(deep(after, mesh)).toEqual([]);
+    }
+  });
+  it('a tail that curls turns whole, and the flat back it comes out of stays', () => {
+    const M = engine.Manifold, ball = (at: Vec3, r: number) => M.sphere(r, 48).translate(at), on = (i: number): Vec3 => { const a = (-150 + 24 * i) * DEG; return [0, 27 + 11 * Math.cos(a), 26 + 11 * Math.sin(a)]; };
+    // A shell with a flat back, and a tail that comes out of it and goes round.
+    let all = M.cube([40, 16, 44], true).translate([0, 0, 22]).add(M.hull([ball([0, 6, 17], 4), ball(on(1), 4)]));
+    for (let i = 1; i < 10; i++) all = all.add(M.hull([ball(on(i), 4), ball(on(i + 1), 4)]));
+    const g = all.refineToLength(1.2).getMesh(), mesh: PoseFigure = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), colours: [] };
+    const r = Pose.between(mesh, clicked(mesh, [0, 9, 13.5]), clicked(mesh, on(10)), sizes);
+    if ('why' in r) throw new Error(r.why);
+    const { pose } = r, { now, after, facts } = bend(pose, [0, 0, 50 * DEG], null, mesh);
+    expect(pose.bodyMm).toBe(0);
+    expect(Math.hypot(...now)).toBeGreaterThan(49 * DEG);
+    expect(facts.shortest).toBeGreaterThan(0.1);
+    expect(deep(after, mesh)).toEqual([]);
+    for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[1] < 8.001) expect(where(v, after)).toEqual(q); }
+  });
+  it('a click low on the head means the neck, not a cap of the head', () => {
+    for (const at of [[0, -12, 73.5], [12, 0, 73.5], [0, -4.6, 67]] as Vec3[]) {
+      const r = Pose.between(figure, clicked(figure, at), clicked(figure, [6, -8, 97]), sizes);
+      if ('why' in r) throw new Error(r.why);
+      const crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 90), shares = r.pose.shares(r.pose.reach([0, 0, 0], null));
+      expect(r.pose.centre[2]).toBeLessThan(72);
+      for (const v of crown) expect(shares[v]).toBe(1);
+    }
+  });
+  it('hair that hangs down close to the back gives way when the head turns, softly, and does not stop it', () => {
+    const mesh = poseFigure(engine, 1.2, 'hair'), pose = take('neck', 'crown', mesh), turn = pose.along.map((v) => v * 20 * DEG) as Vec3, { now, after, facts } = bend(pose, turn, null, mesh);
+    expect(pose.gives).toBe(true);
+    expect(pose.usualSoft()).toBe(1);
+    const { stopped } = pose.free(now, null);
+    expect(stopped).toBe(false);
+    expect(Math.hypot(...now)).toBeGreaterThan(19 * DEG);
+    expect(facts.longest).toBeLessThan(1.7);
+    expect(deep(after, mesh)).toEqual([]);
+    expect(take('neck', 'crown').gives).toBe(false);
+  });
+  it('a click on a hand or a foot means the wrist or the ankle, not a cap of the fingers or the toes', () => {
+    const between = (mesh: PoseFigure, a: Vec3, b: Vec3): Pose => { const r = Pose.between(mesh, clicked(mesh, a), clicked(mesh, b), sizes); if ('why' in r) throw new Error(r.why); return r.pose; };
+    for (const z of [34, 36]) expect(between(figure, [29, 0, z], [25, 0, 29.3]).centre[2]).toBeGreaterThan(37);
+    for (const y of [-2, -5]) expect(between(trousers, [6.6, y, 7.5], [6.6, -13, 3]).centre[1]).toBeGreaterThan(-7);
+  });
+  it.each([[[0, 16, 44]], [[0, -14, 52]]] as const)('a limb that turns back over its own root, to %s: the ring looks towards its end along the limb, not through the air', (tip) => {
+    const M = engine.Manifold, ball = (at: Vec3) => M.sphere(3.5, 48).translate(at), way: Vec3[] = [[0, 6, 12], [0, 24, 12], [0, 34, 18], [0, 37, 28], [0, 33, 38], [0, 24, 44], [...tip]];
+    let all = M.cube([40, 16, 40], true).translate([0, 0, 20]);
+    way.slice(1).forEach((at, i) => { all = all.add(M.hull([ball(way[i]!), ball(at)])); });
+    const g = all.refineToLength(1.2).getMesh(), mesh: PoseFigure = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), colours: [] };
+    const r = Pose.between(mesh, clicked(mesh, [0, 20, 8.5]), clicked(mesh, [tip[0], tip[1], tip[2] + 3.5]), sizes);
+    if ('why' in r) throw new Error(r.why);
+    expect(r.pose.along[1]).toBeGreaterThan(0.9);
+    const { after } = bend(r.pose, [0, 0, 15 * DEG], null, mesh), end = clickedAt(mesh, [tip[0], tip[1], tip[2] + 3.5]);
+    expect(Math.hypot(...where(end, after).map((c, d) => c - where(end, mesh.positions)[d]!))).toBeGreaterThan(0.5);
+    for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[1] < 8.001 && q[2] < 40.001) expect(where(v, after)).toEqual(q); }
   });
 });

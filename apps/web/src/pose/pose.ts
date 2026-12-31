@@ -7,15 +7,15 @@ import { create } from 'zustand';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { poseDefaults as D } from '@charm-studio/defaults';
 import { hasFixedPrintPart, isEffectivelyLocked, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
-import { PoseJoint, poseTable } from '@charm-studio/mesh';
-import { followPosed, setPosed, turnPosed, type PickHit } from '@charm-studio/render';
+import { PoseJoint, skinTurns } from '@charm-studio/mesh';
+import { followPosed, setPosed, turnPosed, wearPosed, type PickHit } from '@charm-studio/render';
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
 import { slotsOf } from '../printing/printing';
 import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { arrive } from '../state/arriving';
 import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
-import type { PoseApi, PoseFound } from './pose.worker';
+import type { HeldBy, PoseApi, PoseFound } from './pose.worker';
 
 export type PoseBrush = 1 | -1;
 export interface PoseState {
@@ -28,6 +28,8 @@ export interface PoseState {
   finding: boolean;
   /** Why the two clicks did not work. `grown`: grown together with the rest. */
   why: 'grown' | 'apart' | 'near' | 'failed' | null;
+  /** `grown`: what holds it and where, in the part's own coordinates; null when that place was not found. */
+  held: HeldBy | null;
   /** How it is turned now: about an axis, by its length in radians. */
   turn: Vec3;
   /** How soft the joint is, 0 to 1; null as it comes. */
@@ -41,7 +43,7 @@ export interface PoseState {
   brushMm: number;
   painted: boolean;
 }
-const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false };
+const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false };
 export const usePose = create<PoseState>(() => CLOSED);
 const get = usePose.getState, set = usePose.setState;
 
@@ -53,6 +55,8 @@ let joint: PoseJoint | null = null, known = new Map<string, { turn: Vec3; soft: 
 let job = 0, opened = 0;
 /** What is painted now, by the worker's number; whether a stroke came after that; and how often Undo or Redo was used, which ends a stroke that is still on its way. */
 let paint = 0, stroked = false, backs = 0, /** The screen still shows another painting. */ behind = false, painting: Promise<unknown> = Promise.resolve();
+/** A shoulder: the softness of the skin on the screen, and whether another is on its way. The worker makes it anew, so the screen follows the slider a little later. */
+let worn: number | null = null, wearing = false;
 
 const matrixOf = (id: NodeId): number[] => transformToMatrix(docStore.project.nodes[id]!.transform);
 const inPart = (id: NodeId, p: Vec3): Vec3 => mat4.transformPoint(mat4.invertRigid(matrixOf(id)), p);
@@ -107,7 +111,7 @@ export function closePose(): void {
 }
 function letGoOfJoint(): void {
   job++;
-  joint = null; part = null; known = new Map(); paint = 0; stroked = behind = false; painting = Promise.resolve();
+  joint = null; part = null; known = new Map(); paint = 0; worn = null; wearing = false; stroked = behind = false; painting = Promise.resolve();
   if (get().making) set({ making: false });
   if (viewportRef.current) setPosed(viewportRef.current, null);
 }
@@ -136,33 +140,47 @@ export function posePick(hit: PickHit | null, ev: { clientX: number; clientY: nu
     const id = rootOf(docStore.project, now.id), why = whyNoPose(docStore.project, id);
     if (why) return toast(why, 'info', 6000);
     if (step === 'end' && id !== get().nodeId) return toast('Click on the same part as before.', 'info');
-    if (step === 'start') { letGoOfJoint(); set({ nodeId: id, start: inPart(id, now.point), step: 'end', why: null }); } else void find(inPart(id, now.point));
+    if (step === 'start') { letGoOfJoint(); set({ nodeId: id, start: inPart(id, now.point), step: 'end', why: null, held: null }); } else void find(inPart(id, now.point));
   });
   return true;
 }
 async function find(end: Vec3): Promise<void> {
   const { nodeId, start } = get(), mine = opened, p = docStore.project, node = p.nodes[nodeId!] as MeshNode, slots = slotsOf(p, node.id);
-  set({ finding: true, why: null });
-  let found: PoseFound | { why: 'grown' | 'apart' | 'near' | 'failed' };
-  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed' }; }
+  set({ finding: true, why: null, held: null });
+  let found: PoseFound | { why: 'grown' | 'apart' | 'near' | 'failed'; held: HeldBy | null };
+  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
   if (mine !== opened || docStore.project.nodes[node.id] !== node) { if (mine === opened) nextPose(); return; }
-  if ('why' in found) return set({ finding: false, why: found.why, step: 'start', start: null });
+  if ('why' in found) return set({ finding: false, why: found.why, held: found.held, step: 'start', start: null });
   joint = new PoseJoint(D.sizes, found.joint);
-  part = node;
+  part = node; worn = null;
   known = new Map([[node.positions, { turn: [0, 0, 0], soft: null, paint: 0 }]]);
   if (viewportRef.current) setPosed(viewportRef.current, { ...found.shape, id: node.id });
   set({ finding: false, step: 'move', turn: [0, 0, 0] });
   draw();
 }
 /** Back to the first click. */
-export function firstAgain(): void { opened++; set({ step: 'start', start: null, finding: false, why: null }); }
+export function firstAgain(): void { opened++; set({ step: 'start', start: null, finding: false, why: null, held: null }); }
 
 /** Shows the figure as it is turned now. */
 export function draw(): void {
   const { step, nodeId, turn, soft, brush } = get(), vp = viewportRef.current;
   if (!vp || !joint || step !== 'move' || !docStore.project.nodes[nodeId!]) return;
-  const still = turn.every((v) => v === 0);
-  turnPosed(vp, { ...poseTable(joint.middleWay, turn, joint.reach(turn, soft)), show: brush ? 0.6 : still ? 0.35 : 0, matrix: matrixOf(nodeId!) });
+  const still = turn.every((v) => v === 0), shoulder = joint.bodyMm > 0;
+  turnPosed(vp, { ...joint.table(turn, joint.reach(turn, shoulder ? worn : soft)), ...(shoulder && { skinTurns: skinTurns(turn) }), show: brush ? 0.6 : still ? 0.35 : 0, matrix: matrixOf(nodeId!) });
+}
+/** The skin of a shoulder with the softness that is asked for now. */
+function wear(): void {
+  const { soft } = get(), mine = opened;
+  if (!joint?.bodyMm || wearing || soft === worn) return;
+  wearing = true;
+  void working().skin(soft).then(({ skin }) => {
+    if (mine !== opened) return;
+    wearing = false;
+    if (skin && viewportRef.current) wearPosed(viewportRef.current, skin);
+    worn = soft;
+    draw();
+    wear();
+  }, () => { wearing = false; });
 }
 /** Where the end that moves is, and the hinge, in the world. */
 export function placesNow(): { end: Vec3; hinge: Vec3 } | null {
@@ -184,7 +202,7 @@ function turnTo(next: { turn: Vec3; held: boolean }): void {
 /** The end is dragged to a place in the world. */
 export function dragTo(place: Vec3): void { if (joint) turnTo(joint.towards(inPart(get().nodeId!, place), get().turn, get().soft)); }
 export function turnAbout(deg: number): void { if (joint) turnTo(joint.allowed(joint.whole(joint.parts(get().turn).bend, (deg * Math.PI) / 180))); }
-export function setSoft(soft: number | null): void { if (!joint) return; set({ soft }); turnTo(joint.allowed(get().turn)); }
+export function setSoft(soft: number | null): void { if (!joint) return; set({ soft }); turnTo(joint.allowed(get().turn)); wear(); }
 export const straight = (): void => { turnTo({ turn: [0, 0, 0], held: false }); letGo(); };
 
 let made: Promise<void> = Promise.resolve();
@@ -239,6 +257,8 @@ function goBack(was: { turn: Vec3; soft: number | null; paint: number }): void {
   draw();
   painting = painting.catch(() => undefined).then(() => (mine === opened ? working().shown(was.turn, was.soft, other ? was.paint : null) : null)).then((r) => {
     if (!r || mine !== opened || back !== backs || !viewportRef.current) return;
+    if (r.skin) { wearPosed(viewportRef.current, r.skin); worn = was.soft; draw(); }
+    if (!r.follow) return;
     behind = false;
     followPosed(viewportRef.current, r.follow);
     set({ painted: r.some });
@@ -254,11 +274,12 @@ export function paintAt(ev: { clientX: number; clientY: number }): void {
   painting = painting.catch(() => undefined).then(() => working().paint([at], brushMm / 2, brush)).then((follow) => { if (mine === opened && back === backs && viewportRef.current) followPosed(viewportRef.current, follow); });
 }
 export function paintDone(clear = false): void {
-  const mine = opened, back = backs;
-  painting = painting.catch(() => undefined).then(() => (mine === opened && back === backs && (stroked || clear) ? working().painted(joint ? joint.reach([0, 0, 0], get().soft) / 2 : 1, clear) : null)).then((r) => {
+  const mine = opened, back = backs, { soft } = get();
+  painting = painting.catch(() => undefined).then(() => (mine === opened && back === backs && (stroked || clear) ? working().painted(joint ? joint.reach([0, 0, 0], get().soft) / 2 : 1, clear, soft) : null)).then((r) => {
     if (!r || mine !== opened || back !== backs || !viewportRef.current) return;
     paint = r.paint; stroked = false;
     followPosed(viewportRef.current, r.follow);
+    if (r.skin) { wearPosed(viewportRef.current, r.skin); worn = soft; draw(); }
     set({ painted: r.some });
     if (get().turn.some((v) => v !== 0)) return letGo();
     const as = part && known.get(part.positions);

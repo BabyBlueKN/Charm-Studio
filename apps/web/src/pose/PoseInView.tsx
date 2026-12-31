@@ -16,7 +16,7 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 const BESIDE = 44;
 
 export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> }) {
-  const s = usePose(), { step, start, brush, turn, nodeId, soft } = s, project = useApp((a) => a.project), tab = useAppTab(), [at, setAt] = useState<{ start?: Px; end?: Px; hinge?: Px }>({}), place = useRef<() => void>(() => undefined), keyed = useRef(0);
+  const s = usePose(), { step, start, brush, turn, nodeId, soft, held } = s, project = useApp((a) => a.project), tab = useAppTab(), [at, setAt] = useState<{ start?: Px; end?: Px; hinge?: Px; held?: Px; heldPx?: number }>({}), place = useRef<() => void>(() => undefined), keyed = useRef(0);
 
   useEffect(() => { if (tab !== 'editor') closePose(); }, [tab]);
   // The clip of the tool leaves the model free (ClipPop).
@@ -35,11 +35,16 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
     place.current = () => {
       const vp = viewportRef.current, now = placesNow();
       if (!vp || !step || !nodeId || !project.nodes[nodeId]) return setAt({});
+      if (held && !now) {
+        // As wide as the limb, seen from here.
+        const w = inWorld(held.at), [x, y] = vp.screenPoint(w), e = vp.camera.matrixWorld.elements, [bx, by] = vp.screenPoint([0, 1, 2].map((d) => w[d]! + e[d]! * held.halfMm) as unknown as Vec3);
+        return setAt({ held: [x, y], heldPx: Math.max(40, 3.4 * Math.hypot(bx - x, by - y)) });
+      }
       setAt(now ? { end: vp.screenPoint(now.end), hinge: vp.screenPoint(now.hinge) } : start ? { start: vp.screenPoint(inWorld(start)) } : {});
     };
     place.current();
     draw();
-  }, [step, start, turn, soft, project, nodeId, brush]);
+  }, [step, start, turn, soft, project, nodeId, brush, held]);
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp || !step) return;
@@ -117,6 +122,7 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
     <>
       {step !== 'move' && !s.finding && making}
       {step !== 'move' && (s.finding || !making) && <div className="viewport-hint" role="status" data-testid="pose-hint"><Tap>{s.finding ? 'Looking for what goes along…' : step === 'start' ? 'Click where the movement starts · Esc to stop' : 'Click what should move · Esc to go back'}</Tap></div>}
+      {at.held && <div className="pose-held" data-testid="pose-held" style={{ left: at.held[0], top: at.held[1], width: at.heldPx, height: at.heldPx }} />}
       {at.start && <div className="pose-dot" data-testid="pose-start" style={{ left: at.start[0], top: at.start[1] }} />}
       {at.end && at.hinge && !brush && (
         <>
