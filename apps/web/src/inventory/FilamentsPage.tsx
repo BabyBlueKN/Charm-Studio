@@ -144,6 +144,8 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const change = async (key: string, item: Filament, was: Filament, step?: number): Promise<void> => {
     const r = await setRow(key, item, was, step);
     kept(r);
+    // Always the last thing: an Undo of something before it would be taken for this one.
+    if (!r.why) tell({ brief: true, text: `${item.colour || item.product || item.material || item.brand}: ${item.rolls !== was.rolls ? words(item.rolls, 'roll') : gramsLeft(item) !== gramsLeft(was) ? `${gramsLeft(item)} g left` : 'changed'}.`, undo: () => putBack(r.undo) });
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
   };
   const set = (key: string, item: Filament, was: Filament, step?: number): string | null => {
@@ -160,16 +162,15 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   };
   const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + usableGrams(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
+  const ways = [
+    { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
+    { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
+    { label: 'With Claude or Codex', hint: 'It reads an order for you, and you check it', icon: Bot, testId: 'add-assistant', run: () => show('assistant') },
+    { label: 'By hand', hint: 'Choose it from the catalog, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
+    { label: 'Open a CSV', hint: 'A list from Excel or another program', icon: FileUp, testId: 'open-csv', run: () => file.current?.click() },
+  ];
   const add = (
-    <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
-      { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
-      { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
-      { label: 'With Claude or Codex', hint: 'It reads an order for you, and you check it', icon: Bot, testId: 'add-assistant', run: () => show('assistant') },
-      { label: 'By hand', hint: 'Choose it from the catalog, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
-      'separator',
-      { label: 'Open a CSV', hint: 'A list from Excel or another program', icon: FileUp, testId: 'open-csv', run: () => file.current?.click() },
-      rows.length > 0 && { label: 'Save as CSV', icon: Download, testId: 'save-csv', run: save },
-    ]} />
+    <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [...ways.slice(0, -1), 'separator', ways.at(-1)!, { label: 'Save as CSV', icon: Download, testId: 'save-csv', run: save }]} />
   );
   const input = <input ref={file} type="file" hidden accept=".csv,.txt,.tsv,.json,text/csv,text/plain" data-testid="stock-file" onChange={(e) => { onOpen(e.target.files?.[0]); e.target.value = ''; }} />;
   const ready = useStock((s) => s.ready), off = useStock((s) => s.off), back = useStock((s) => s.back), over = useStock((s) => s.over), faults = <>{off && <Problem severity="warning" testId="stock-off" message={off} />}{over && <Problem severity="warning" testId="stock-over" message={over} />}{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
@@ -184,7 +185,11 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     <div className="stock-none" data-testid="stock-none">
       <h2>No filaments yet</h2>
       <p>Add what you have at home, and every filament choice in the app can show only those.</p>
-      <Done />{add}{input}{faults}
+      <Done />
+      <ul className="stock-ways" aria-label="Ways to add filaments">
+        {ways.map(({ label, hint, icon: Icon, testId, run }) => <li key={testId}><button type="button" data-testid={testId} onClick={run}><Icon aria-hidden /><strong>{label}</strong><span>{hint}</span></button></li>)}
+      </ul>
+      {input}{faults}
       <SharedLine kind="filaments" />
     </div>
   );
@@ -192,7 +197,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     <section className="stock" aria-label="Filaments" data-testid="stock">
       <div className="stock-head">
         <label className="filament-search"><Search aria-hidden /><input type="search" className="text-input" placeholder="Brand, name, color or hex" aria-label="Search your filaments" value={text} data-testid="stock-search" onChange={(e) => setText(e.target.value)} /></label>
-        <p className="stock-sum"><Done /><span data-testid="stock-sum"><strong>{words(rows.length, 'filament')}</strong>, {words(rolls, 'roll')}, {kilos(grams)} left</span></p>
+        <p className="stock-sum"><Done /><span className="stock-all" data-testid="stock-sum"><strong>{words(rows.length, 'filament')}</strong>, {words(rolls, 'roll')}, {kilos(grams)} left</span></p>
         {offered ? <SharedLine kind="filaments" /> : <p className="stock-where">Kept in this browser <HelpMark name="Where is my list?">The list is in this browser, on this device only. Save it as a CSV to have it in Excel or elsewhere, and open it again here.</HelpMark></p>}
         {add}{input}
       </div>

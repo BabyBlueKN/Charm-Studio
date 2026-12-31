@@ -3,6 +3,7 @@ import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { storedList, storeList } from './inventoryStore';
 import { toPrint } from './places';
+import { toAdd } from './inventoryUse';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(180_000);
@@ -15,8 +16,7 @@ const axe = async (page: Page, what: string) => {
 async function open(page: Page) {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
-  await id(page, 'stock-add').click();
-  await id(page, 'add-assistant').click();
+  await toAdd(page, 'add-assistant');
 }
 
 for (const theme of ['light', 'dark'] as const) test(`what an assistant proposes is checked first (${theme})`, async ({ page }) => {

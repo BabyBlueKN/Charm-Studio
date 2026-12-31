@@ -7,6 +7,7 @@ import AxeBuilder, { settle } from './axe';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { drawPicture, ORDER_PICTURES, type Bought, type OrderPicture } from './orderPictures';
+import { toAdd } from './inventoryUse';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 900 } });
 const OUT = process.env.PICTURES, id = (page: Page, name: string) => page.getByTestId(name), file = (p: OrderPicture) => `${p.name.replace(/[ ,]+/g, '-')}.${p.jpeg ? 'jpg' : 'png'}`;
@@ -49,7 +50,7 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
     if (process.env.PICTURE && !process.env.PICTURE.split(',').includes(String(i + 1))) continue;
     const bytes = await drawPicture(browser, p);
     if (OUT) writeFileSync(`${OUT}/${file(p)}`, bytes);
-    if (!(await id(page, 'stock-picture').isVisible())) { await id(page, 'stock-add').click(); await id(page, 'add-picture').click(); }
+    if (!(await id(page, 'stock-picture').isVisible())) { await toAdd(page, 'add-picture'); }
     const t = Date.now();
     await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: p.jpeg ? 'image/jpeg' : 'image/png', buffer: bytes });
     await expect(id(page, 'stock-check').or(id(page, 'picture-said').filter({ hasText: /\w/ }))).toBeVisible({ timeout: 60_000 });
@@ -101,8 +102,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 768], ['dark', 390]] as 
   };
   await page.goto('/');
   if (width < 768) { await id(page, 'phone-menu').click(); await page.getByRole('menuitem', { name: /Inventory/ }).click(); } else await id(page, 'tab-inventory').click();
-  await id(page, 'stock-add').click();
-  await id(page, 'add-picture').click();
+  await toAdd(page, 'add-picture');
   await look('page');
   const p = ORDER_PICTURES[2]!;
   await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
@@ -117,8 +117,7 @@ test('a reader that never answers is stopped, and nothing of it goes on', async 
   await id(page, 'tab-inventory').click();
   // The letters never come: the reader asks for them with this mark.
   await page.context().route(/[?]of=/, () => new Promise(() => undefined));
-  await id(page, 'stock-add').click();
-  await id(page, 'add-picture').click();
+  await toAdd(page, 'add-picture');
   const p = ORDER_PICTURES[2]!, asked = page.context().waitForEvent('request', (r) => r.url().includes('?of='));
   await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
   await asked;
@@ -133,8 +132,7 @@ test('a reader that never answers is stopped, and nothing of it goes on', async 
 test('whose price it is, is asked beside a row that stays ticked', async ({ page, browser }) => {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
-  await id(page, 'stock-add').click();
-  await id(page, 'add-picture').click();
+  await toAdd(page, 'add-picture');
   const p = ORDER_PICTURES[2]!;
   await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
   const row = id(page, 'check-row').filter({ has: page.getByTestId('check-price') }).first();

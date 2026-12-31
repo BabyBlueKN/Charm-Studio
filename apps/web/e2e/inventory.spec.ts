@@ -4,7 +4,7 @@ import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { holdStore, letGo, storedList } from './inventoryStore';
 import { strFromU8, unzipSync } from 'fflate';
-import { fromList } from './inventoryUse';
+import { fromList, toAdd } from './inventoryUse';
 import { scan, unusable } from './phoneUse';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -57,8 +57,7 @@ const row = (page: Page, text: string) => id(page, 'stock-row').filter({ hasText
 
 test('from the catalog and by hand; changed, removed, taken back, and there after a reload', async ({ page }) => {
   await start(page);
-  await id(page, 'stock-add').click();
-  await id(page, 'add-hand').click();
+  await toAdd(page, 'add-hand');
   await id(page, 'filament-search').fill('Bambu PLA Matte');
   await id(page, 'filament-row').filter({ hasText: /^Bambu PLA MattePLA/ }).click();
   await id(page, 'filament-colours').getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
@@ -142,8 +141,7 @@ test('a CSV opens through the check, PLA first, and goes out the same', async ({
 test('an order is read into the table: what is unsure is marked and off, all can be put right, more rolls add up', async ({ page }) => {
   await start(page);
   await fromList(page, 'Bambu PLA Matte Plum');
-  await id(page, 'stock-add').click();
-  await id(page, 'add-text').click();
+  await toAdd(page, 'add-text');
   await id(page, 'mine-text').fill('Bambu PLA Matte Plum x2\nUnicorn PLA Rainbow x2\nPETG HF Black');
   await id(page, 'mine-read').click();
   const rows = id(page, 'check-row'), plum = rows.filter({ hasText: 'Plum' }), odd = rows.filter({ hasText: 'Rainbow' });
@@ -201,8 +199,8 @@ for (const theme of ['light', 'dark'] as const) test(`every width, large text an
   const views = {
     list: async () => { await expect(id(page, 'stock-row')).toHaveCount(4); },
     open: async () => { await row(page, 'Red and gold').getByTestId('stock-open').click(); },
-    check: async () => { await id(page, 'stock-add').click(); await id(page, 'add-text').click(); await id(page, 'mine-text').fill('PLA Matte Plum x2\nUnicorn PLA Rainbow\nPLA Basic Jade White'); await id(page, 'mine-read').click(); await expect(id(page, 'check-row')).toHaveCount(3); await id(page, 'check-row').first().getByTestId('check-open').click(); },
-    free: async () => { await id(page, 'check-back').click(); await id(page, 'stock-back').click(); await id(page, 'stock-add').click(); await id(page, 'add-hand').click(); await id(page, 'stock-not-listed').click(); },
+    check: async () => { await toAdd(page, 'add-text'); await id(page, 'mine-text').fill('PLA Matte Plum x2\nUnicorn PLA Rainbow\nPLA Basic Jade White'); await id(page, 'mine-read').click(); await expect(id(page, 'check-row')).toHaveCount(3); await id(page, 'check-row').first().getByTestId('check-open').click(); },
+    free: async () => { await id(page, 'check-back').click(); await id(page, 'stock-back').click(); await toAdd(page, 'add-hand'); await id(page, 'stock-not-listed').click(); },
   };
   for (const [name, go] of Object.entries(views)) {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -236,8 +234,7 @@ test('a click on the name opens a row; what was not found has no columns; Back g
   await expect(id(page, 'stock-row')).toHaveCount(0);
   await expect(page.locator('.stock-top')).toHaveCount(0);
   await id(page, 'stock-search').fill('');
-  await id(page, 'stock-add').click();
-  await id(page, 'add-hand').click();
+  await toAdd(page, 'add-hand');
   await id(page, 'stock-not-listed').click();
   await expect(page.getByRole('heading', { name: 'Write it yourself' })).toBeVisible();
   await id(page, 'stock-back').click();
@@ -248,9 +245,9 @@ test('a click on the name opens a row; what was not found has no columns; Back g
 
 test('with the keyboard alone', async ({ page }) => {
   await start(page);
-  await id(page, 'stock-add').focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowDown');
+  // The ways to add are cards while there is nothing yet.
+  await id(page, 'add-picture').focus();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(id(page, 'mine-text')).toBeFocused();
   await page.keyboard.type('PLA Matte Plum');
@@ -269,6 +266,58 @@ test('with the keyboard alone', async ({ page }) => {
   await id(page, 'stock-search').fill('');
   await id(page, 'stock-search').press('Delete');
   await expect(id(page, 'stock-row')).toHaveCount(1);
+  // And a menu once there is a list.
+  await id(page, 'stock-add').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(id(page, 'mine-text')).toBeFocused();
+});
+
+test('while there is nothing, the ways to add are all in sight; Undo is for the last thing, also for rolls and grams', async ({ page }) => {
+  await start(page);
+  await expect(id(page, 'stock-none').getByRole('listitem')).toHaveCount(5);
+  await expect(id(page, 'stock-add')).toHaveCount(0);
+  await give(page, LIST);
+  await id(page, 'check-add').click();
+  const white = row(page, 'Jade White'), done = id(page, 'stock-done'), top = () => id(page, 'stock-list').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  await row(page, 'Cream').getByTestId('stock-open').click();
+  await id(page, 'stock-remove').click();
+  await expect(done).toContainText('Removed');
+  // What came after the removal is what Undo takes back.
+  await white.getByTestId('rolls-more').click();
+  await expect(done).toContainText('Jade White: 4 rolls.');
+  await id(page, 'stock-undo').click();
+  await expect(white.getByTestId('stock-rolls')).toHaveValue('3');
+  await expect(id(page, 'stock-row')).toHaveCount(3);
+  await white.getByTestId('stock-left').fill('1200');
+  await white.getByTestId('stock-left').press('Enter');
+  await expect(done).toContainText('Jade White: 1200 g left.');
+  await id(page, 'stock-undo').click();
+  await expect(white.getByTestId('stock-left')).toHaveValue('2350');
+  await expect(done).toBeEmpty();
+  // The button that was pressed stays under the pointer.
+  for (const width of [1440, 1280, 1024, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    const was = await top();
+    await white.getByTestId('rolls-more').click();
+    await expect(done).toContainText('4 rolls');
+    expect(await top(), `the list moved at ${width}`).toBe(was);
+    await id(page, 'stock-undo').click();
+    await expect(done).toBeEmpty();
+  }
+});
+
+test('the catalog fits the window: both columns end at one line, and only the list scrolls', async ({ page }) => {
+  await start(page);
+  await toAdd(page, 'add-hand');
+  await expect(id(page, 'filament-row').first()).toBeVisible({ timeout: 30_000 });
+  for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => { const b = document.querySelector('.inventory-body')!; return b.scrollHeight - b.clientHeight; }), `the page scrolls at ${width}`).toBeLessThanOrEqual(1);
+    await expect(page.locator('.filament-credit')).toBeInViewport({ ratio: 1 });
+    expect((await id(page, 'filament-list').boundingBox())!.height).toBeGreaterThan(250);
+  }
 });
 
 for (const theme of ['light', 'dark'] as const) test.describe(`on the phone, ${theme}`, () => {

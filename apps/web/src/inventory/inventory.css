@@ -89,6 +89,11 @@
 .stock-why { color: var(--error-text); font-size: var(--fs-xs); line-height: 1.35; }
 .stock-times, .stock-field.stock-narrow { display: none; }
 .stock-done:not(:empty) { margin-right: var(--sp-4); color: var(--text); }
+/* What was done with one row stands in the place of other words: the list never moves while someone presses + in it. */
+.stock-done.brief { display: inline-flex; gap: 6px; max-width: 22em; vertical-align: bottom; }
+.stock-done.brief > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container inventory (min-width: 860.1px) { .stock-head:has(.stock-done.brief) > .stock-where { display: none; } }
+@container inventory (max-width: 860px) { .stock-sum > .stock-done.brief { margin-right: 0; } .stock-done.brief ~ .stock-all { display: none; } }
 .stock-open { width: 32px; height: 32px; }
 .stock-open[aria-expanded='true'] > .lucide { transform: rotate(180deg); }
 .stock-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
@@ -114,7 +119,14 @@
 .stock-foot > .btn-primary { min-height: 44px; padding-inline: var(--sp-4); font-size: var(--fs-md); }
 
 .stock-none { display: grid; justify-items: center; gap: var(--sp-3); padding: 12vh var(--sp-4) 0; text-align: center; }
-.stock-none .stock-add { margin: 0; }
+.stock-none { padding-top: 8vh; }
+/* The ways to add, all in sight while there is nothing else to see. */
+.stock-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr)); gap: var(--sp-3); width: 100%; margin: var(--sp-2) 0; padding: 0; list-style: none; }
+.stock-ways button { display: grid; justify-items: center; align-content: start; gap: var(--sp-1); width: 100%; height: 100%; padding: var(--sp-4) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.stock-ways button:hover { border-color: var(--accent); }
+.stock-ways svg { width: 28px; height: 28px; margin-bottom: var(--sp-1); color: var(--accent); stroke-width: 1.5; }
+.stock-ways strong { font-weight: 600; }
+.stock-ways span { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }
 .stock-check, .stock-text, .stock-free, .stock-hand { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
 .stock-say { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
 .stock-check > .stock-foot { position: sticky; bottom: calc(-1 * var(--sp-4)); padding: var(--sp-2) 0 var(--sp-4); background: var(--bg); }
@@ -122,7 +134,17 @@
 .stock-text textarea { height: auto; padding: 8px; resize: vertical; }
 .stock-hand .filament-picker { min-width: 0; margin: 0; }
 .stock-hand .filament-list { max-height: 46vh; }
-@container inventory (min-width: 860px) { .stock-hand .filament-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); } .stock-hand .filament-detail { margin-top: 0; } }
+@container inventory (min-width: 860px) {
+  .stock-hand .filament-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); }
+  .stock-hand .filament-detail { margin-top: 0; }
+  /* The page fits the window, both columns end at the same line, and only the list scrolls. */
+  .stock-hand { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
+  .stock-hand > .filament-picker { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .stock-hand .filament-two { flex: 1; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .stock-hand .filament-two > :first-child { display: flex; flex-direction: column; min-height: 0; }
+  .stock-hand .filament-list { flex: 1; min-height: 0; max-height: none; }
+  .stock-hand .filament-detail { min-height: 0; overflow-y: auto; }
+}
 
 @container inventory (min-width: 40em) { .stock-pick.several { grid-column: span 2; } }
 

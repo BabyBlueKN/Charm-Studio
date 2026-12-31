@@ -201,3 +201,43 @@ test('when the browser cannot keep designs, it says so and asks before anything 
   await menu(page, 'open');
   await expect(page.getByTestId('designs-none')).toBeVisible();
 });
+
+test('a design gets another name where it stands, also while it is open in a tab', async ({ page }) => {
+  await start(page);
+  await heart(page);
+  await menu(page, 'open');
+  await page.getByRole('button', { name: 'Make a copy of Heart', exact: true }).click();
+  await expect(cards(page)).toHaveCount(2);
+  const card = (name: string) => cards(page).filter({ has: page.locator('strong', { hasText: new RegExp(`${name}$`) }) }), names = () => cards(page).locator('strong').evaluateAll((all) => all.map((e) => e.getAttribute('title')).sort());
+  const give = async (from: string, to: string) => { await card(from).getByTestId('design-rename').click(); await expect(page.getByTestId('design-name')).toBeFocused(); await page.keyboard.type(to); };
+  // Escape leaves the name, and the page stays.
+  await give('Heart copy', 'Nothing');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('design-name')).toHaveCount(0);
+  expect(await names()).toEqual(['Heart', 'Heart copy']);
+  // One that is in no tab.
+  await give('Heart copy', 'For the bakery');
+  await fits(page);
+  await page.keyboard.press('Enter');
+  await expect.poll(names).toEqual(['For the bakery', 'Heart']);
+  await expect(card('For the bakery').getByTestId('design-rename')).toBeFocused();
+  // The one on screen: its tab has the name too, and Undo of that design takes it back.
+  await give('Heart', 'Big heart');
+  await page.getByTestId('design-name-save').click();
+  await expect.poll(names).toEqual(['Big heart', 'For the bakery']);
+  await expect(page.getByTestId('doc-tab')).toContainText('Big heart');
+  // One in another tab.
+  await page.getByRole('button', { name: 'Open For the bakery' }).click();
+  await expect(page.getByTestId('doc-tab')).toHaveCount(2);
+  await menu(page, 'open');
+  await give('Big heart', 'Small heart');
+  await page.keyboard.press('Enter');
+  await expect.poll(names).toEqual(['For the bakery', 'Small heart']);
+  await expect(page.getByTestId('doc-tab').filter({ hasText: 'Small heart' })).toHaveCount(1);
+  // All of it is there after a reload.
+  await page.reload();
+  await menu(page, 'open');
+  await expect.poll(names).toEqual(['For the bakery', 'Small heart']);
+  await page.getByRole('button', { name: /Small heart$/ }).first().click();
+  await expect.poll(() => count(page)).toBe(2);
+});

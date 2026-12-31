@@ -365,3 +365,29 @@ test('the Cookie Cutter still has everything: its starts, the cookie library and
   await expect(id(page, 'text-dialog')).toBeVisible();
   await expect(id(page, 'studio-shape')).toBeVisible();
 });
+
+test('nothing lies over the start card, also with six designs', async ({ page }) => {
+  await start(page, {});
+  for (let i = 0; i < 6; i++) {
+    if (i) await id(page, 'doc-new').first().click();
+    await expect(id(page, 'welcome')).toBeVisible();
+    await id(page, 'start-box').click();
+    await expect(id(page, 'welcome')).toHaveCount(0);
+    await page.evaluate((n) => (window as unknown as { __charmStudio: { actions: { renameProject(n: string): void } } }).__charmStudio.actions.renameProject(n), `A drawer divider with four rooms, number ${i + 1}`);
+  }
+  await id(page, 'doc-new').first().click();
+  await expect(id(page, 'split-design')).toHaveCount(6);
+  for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(id(page, 'open-assistant')).toBeVisible();
+    const seen = await id(page, 'welcome').evaluate((card) => {
+      const r = card.getBoundingClientRect(), over = new Set<string>();
+      for (let x = r.left + 6; x < r.right - 6; x += 10) for (let y = r.top + 6; y < r.bottom - 6; y += 10) { const e = document.elementFromPoint(x, y); if (e && !card.contains(e)) over.add(e.getAttribute('data-testid') ?? e.className.toString()); }
+      return { over: [...over], hidden: card.scrollHeight - card.clientHeight };
+    });
+    expect(seen, `at ${width} x ${height}`).toEqual({ over: [], hidden: 0 });
+  }
+  // With something on the plate the cube is back.
+  await id(page, 'start-box').click();
+  await expect(id(page, 'view-cube')).toBeVisible();
+});

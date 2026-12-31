@@ -1101,7 +1101,6 @@ test.describe('in both looks', () => {
     const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
     await page.getByTestId('spools-open').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();
-    await page.getByTestId('stock-add').click();
     await page.getByTestId('add-hand').click();
     const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
     await page.getByTestId('filament-search').fill(product);

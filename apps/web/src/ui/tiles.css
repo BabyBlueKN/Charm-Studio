@@ -160,9 +160,16 @@
 
 /* The start page: one card, higher with what one has made before. */
 .welcome-card.editor-start { width: min(640px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
+/* Under "Ask AI", and with nothing to turn yet the cube and the view buttons wait: nothing lies over the card. */
+.with-tiles .center .welcome-card.editor-start { max-height: calc(100% - 68px); margin-top: 24px; }
+.with-tiles:has(.center .editor-start) .view-cube-corner { display: none; }
 .editor-start > section { width: 100%; }
 .editor-start > section h2 { margin-bottom: 6px; }
-.editor-start .split-cards { grid-template-columns: repeat(auto-fit, minmax(92px, 112px)); gap: var(--sp-2); }
+/* Six in one row, as the shapes above them; a long name takes two lines at most. */
+.editor-start .split-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.editor-start .split-cards > li { flex: 0 1 112px; min-width: 92px; }
+.editor-start .split-cards .design-picture { height: 92px; padding: var(--sp-1); }
+.editor-start .split-cards .welcome-shape > span:not(.design-picture) { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Little width: the parts stand over the tools, as wide as those. */
 @media (max-width: 1180px) {
@@ -208,9 +215,6 @@
   .app.with-tiles { overflow: clip; }
   /* A message is as wide as the window. */
   body:has(.with-tiles) .toasts { width: calc(100vw - 2 * var(--sp-3)); }
-  /* The start card needs the room of the cube. */
-  .with-tiles:has(.editor-start) .view-cube-corner { display: none; }
-  .with-tiles .welcome-card.editor-start { max-height: calc(100% - 60px); margin-top: 22px; }
   /* Edit: the plate above, the tools below it, and under them the list with what is chosen. */
   .app.app.with-tiles.named-tools { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr) var(--status-h); grid-template-columns: var(--tiles-w) minmax(0, 1fr); grid-template-areas: 'top top' 'docs docs' 'flow flow' 'tiles center' 'tiles rail' 'tiles parts' 'status status'; }
   .app.app.with-tiles.named-tools:has(.parts-window.folded) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 2fr) minmax(0, 3fr) auto var(--status-h); }
