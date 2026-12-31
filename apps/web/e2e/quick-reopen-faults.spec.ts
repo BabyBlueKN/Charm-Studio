@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { loadEngine } from '../../../packages/mesh/src/engine';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 /** The sum of what is kept, by the app's own code. */
@@ -63,7 +63,7 @@ const count = (list: Card[], kind: string): number => list.filter((c) => c.kind 
 const keptAll = (page: Page, steps = 2): Promise<void> => expect.poll(async () => { const l = await cards(page); return [count(l, 'step'), count(l, 'pegs') > 0]; }, { timeout: 30_000 }).toEqual([steps, true]);
 /** The model that is kept, opened in a page loaded anew. */
 async function again(page: Page, parts = 3): Promise<void> {
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').first().click();
   await expect(page.getByTestId('model-part')).toHaveCount(parts, { timeout: 60_000 });
@@ -271,7 +271,7 @@ test('a page closed in the middle of a step, of keeping it, or of opening again'
     expect(await next.getByTestId('model-problem').count()).toBe(0);
     // And closed while it opens again from what is kept.
     await keptAll(next);
-    await next.reload();
+    await reloadForLibrary(next);
     await toSplit(next);
     await next.getByTestId('kept-model').first().click();
     await next.waitForTimeout(after / 4);
@@ -305,7 +305,7 @@ test('the store is emptied, deleted or taken away while a model opens from it', 
   }, how);
   for (const how of ['clear', 'delete', 'bucket'] as const) for (const after of [0, 40, 200]) {
     await keptAll(page);
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').first().click();
     await page.waitForTimeout(after);

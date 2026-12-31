@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { bare } from './bare';
 import { side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -153,7 +153,7 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await expect.poll(async () => (await still(page)).equals(kept)).toBe(true);
   // Opened again it is as it was kept.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('free-start')).toBeEnabled({ timeout: 90_000 });

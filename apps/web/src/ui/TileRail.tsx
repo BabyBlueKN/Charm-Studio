@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { Bandage, Move3d, Printer, Puzzle, Scissors, SwatchBook, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { toast, useApp } from '../state/app';
+import { toast, passedToasts, useApp } from '../state/app';
 import { arrived, isModel } from '../state/sharedModel';
 import { useAppTab, useUiMode, useWorkspaceId, EDITOR_NAME } from '../state/uiMode';
 import { closePaint } from '../split/byHand';
@@ -30,6 +30,7 @@ const TILES: readonly { id: Tile; test: string; name: string; about: string; ico
 ];
 
 export function goToTile(tile: Tile): void {
+  passedToasts();
   // Also from the Sketch page, which is in the same tile.
   if (tile === 'edit') return goToTab('editor');
   if (tile === 'save') {
