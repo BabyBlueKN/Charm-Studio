@@ -373,7 +373,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
   });
   it('leaves a part of a plan on, and says so, when every way of cutting it off would leave a bare place', async () => {
     open();
-    const asked: unknown[][] = [];
+    const asked: unknown[][] = [], plan = now().plan!;
     workerForTest({
       planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
       cutOut: async (...given: unknown[]) => { asked.push(given); throw new Error(BARE); },
@@ -385,6 +385,12 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(asked.map((a) => a[10])).toEqual([true, true, true]);
     expect(now().now.parts).toHaveLength(1);
     expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as cutting it off would leave a bare or torn place on the figure: Hair band.');
+    // With a pin chosen by hand it is cut as asked.
+    asked.length = 0;
+    useModel.setState({ plan: { ...plan, items: [{ ...head, name: 'Hair band', object: 'Hair band', connector: 'pin', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.some((a) => a[10] === true)).toBe(false);
   });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();
