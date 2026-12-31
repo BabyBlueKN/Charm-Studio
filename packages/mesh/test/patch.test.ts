@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { cleanSplit, connect, cutObject, loadEngine, volume, type CleanSizes, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { lumpsGained, type Known } from '../src/gained';
-import { cutNear } from '../src/nearCut';
 import { meetsBox, patchOf, type Patched } from '../src/patch';
 
 let engine: Engine;
@@ -93,54 +92,4 @@ describe('what the rest gains', () => {
       expect(solid(p.mesh).status()).toBe('NoError');
     });
   });
-});
-
-describe('a cut near the cutter', () => {
-  const model = (): Local => meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(5, 48).translate([0, 0, 28])), 1), knob = (m: TriMesh): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const q = corners(m, t); return Number(Math.hypot((q[0]! + q[3]! + q[6]!) / 3, (q[1]! + q[4]! + q[7]!) / 3, (q[2]! + q[5]! + q[8]!) / 3) > 25.03); });
-  const near = { marginMm: [1, 3], mostShare: 0.5 };
-  it('leaves the same pieces as a cut of the whole, and every triangle far from it as it was', () => {
-    const m = model(), id = engine.Manifold.reserveIDs(1), cutter = engine.Manifold.cube([14, 14, 14], true).translate([0, 0, 30]), cut = cutNear(engine, own, m, id, cutter, near)!, [inside, outside] = solid(m).split(cutter);
-    expect([cut.taken.length, cut.left.length]).toEqual([1, 1]);
-    expect(volume(cut.taken[0]!.mesh)).toBeCloseTo(inside.volume(), 2);
-    expect(volume(cut.left[0]!.mesh)).toBeCloseTo(outside.volume(), 2);
-    for (const { mesh } of [...cut.taken, ...cut.left]) {
-      expect(solid(mesh).status()).toBe('NoError');
-      mesh.source.forEach((s, t) => { if (s < 0) return; const lies = corners(mesh, t); if (lies[2]! < 15) expect(lies).toEqual(corners(m, s)); });
-    }
-    const far = (q: Local): number => q.source.filter((s, t) => s >= 0 && corners(q, t)[2]! < 15).length;
-    expect(far(cut.left[0]!.mesh)).toBe(Array.from(m.source).filter((_, t) => corners(m, t)[2]! < 15).length);
-  });
-  it('puts the rest back also when something is made one with it', () => {
-    const m = model(), id = engine.Manifold.reserveIDs(1), cut = cutNear(engine, own, m, id, engine.Manifold.cube([14, 14, 14], true).translate([0, 0, 30]), near)!, bit = engine.Manifold.cube([1, 1, 2], true).translate([0, 0, 23]);
-    const with1 = cut.whole(cut.patch.add(bit))!, asked = solid(cut.left[0]!.mesh).add(bit);
-    expect(volume(with1)).toBeCloseTo(asked.volume(), 2);
-    expect(solid(with1).status()).toBe('NoError');
-  });
-  it('tells a piece that comes loose from the rest, which can still be put back', () => {
-    // Under a cutter with a gap in it a slice hangs on nothing.
-    const m = model(), id = engine.Manifold.reserveIDs(1), box = engine.Manifold.cube([14, 14, 14], true).translate([0, 0, 30]), cutter = box.subtract(engine.Manifold.cube([20, 20, 1], true).translate([0, 0, 29])), cut = cutNear(engine, own, m, id, cutter, near)!, asked = solid(m).subtract(cutter).decompose().map((q) => q.volume()).sort((a, b) => a - b);
-    expect(cut.left.map((q) => volume(q.mesh)).sort((a, b) => a - b).map((v) => v.toFixed(2))).toEqual(asked.map((v) => v.toFixed(2)));
-    expect(asked).toHaveLength(2);
-    const with1 = cut.whole(cut.patch.add(engine.Manifold.cube([1, 1, 2], true).translate([0, 0, 23])))!;
-    expect(solid(with1).status()).toBe('NoError');
-    expect(volume(with1)).toBeGreaterThan(asked[1]!);
-  });
-  it('keeps a hollow that has no part in it as a piece of its own', () => {
-    const m = connect({ ...meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(5, 48).translate([0, 0, 28])).subtract(engine.Manifold.sphere(6, 48).translate([0, 0, -10])), 1) });
-    const cut = cutNear(engine, own, m, engine.Manifold.reserveIDs(1), engine.Manifold.cube([14, 14, 14], true).translate([0, 0, 30]), near)!, volumes = cut.left.map((q) => volume(q.mesh)).sort((a, b) => b - a);
-    expect(volumes).toHaveLength(2);
-    expect(volumes[1]).toBeLessThan(-800);
-  });
-  it('is none where the piece goes on out of the block in two, or where it would be most of the body', () => {
-    // A bar cut through its middle: two halves, each with a border of its own.
-    const bar = meshOf(engine.Manifold.cylinder(80, 5, 5, 48, true), 1), slab = engine.Manifold.cube([12, 12, 4], true);
-    expect(cutNear(engine, own, bar, engine.Manifold.reserveIDs(1), slab, near)).toBeNull();
-    expect(cutNear(engine, own, model(), engine.Manifold.reserveIDs(1), engine.Manifold.sphere(24, 32), near)).toBeNull();
-  });
-  it('comes out of the whole cut the same but for how the library divides a face', () => {
-    const m = model(), chosen = knob(m), [was, now] = [undefined, near].map((n) => cutObject(engine, m, chosen, undefined, null, false, n).parts);
-    expect(now!.map((p) => p.chosen)).toEqual(was!.map((p) => p.chosen));
-    now!.forEach((p, i) => { expect(p.volumeMm3).toBeCloseTo(was![i]!.volumeMm3, 2); expect(solid(p.mesh).status()).toBe('NoError'); });
-  });
-  const own = <T,>(m: T): T => m;
 });

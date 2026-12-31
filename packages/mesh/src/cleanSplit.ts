@@ -12,8 +12,7 @@ import type { Local, Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import type { PegPlace } from './pegs';
-import { lumpsGained } from './gained';
-import type { PatchTries } from './patch';
+import { lumpsGained, type GainSizes } from './gained';
 import { findScars, repairPart } from './repair';
 import { Pairs } from './pairs';
 import { connect, edges, placesOf, pointsAt, triangleArea, volume, volumes, weld } from './topology';
@@ -26,7 +25,7 @@ export interface CleanSizes {
   /** Make the rest whole where an object sat, and take that from the object. */
   fill: boolean;
   /** What the rest gains there is worked out from the skin round it alone (`gained.ts`), where that is shown to do. Missing: from the whole model, as splits kept before cleanup 33 were made. */
-  patch?: PatchTries;
+  patch?: GainSizes;
   kind: ConnectorKind;
   /** Room between a connector and its hole, on each side and at its end, mm. */
   gapMm: number;
