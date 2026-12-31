@@ -62,33 +62,63 @@ function skinOf({ positions: p, indices: x }: TriMesh): Skin {
 }
 
 /** Values of the points smoothed over so many mm of skin, as heat spreads; `dim` values for each point. */
-function smoothed({ first, to, square, points }: Skin, values: Float32Array<ArrayBufferLike>, dim: number, mm: number): Float32Array<ArrayBufferLike> {
+function smoothed({ square, points }: Skin, way: Way, values: Float32Array<ArrayBufferLike>, dim: number, mm: number): Float32Array<ArrayBufferLike> {
   const usual = Float32Array.from(square).sort()[points >> 1]! || 1, time = (mm * mm) / 2, rounds = Math.max(4, Math.min(60, Math.ceil(time / (0.2 * usual)))), step = (4 * time) / rounds;
-  let now = values, next: Float32Array<ArrayBufferLike> = new Float32Array(values.length);
-  for (let i = 0; i < rounds; i++) {
-    for (let v = 0; v < points; v++) {
-      const from = first[v]!, end = first[v + 1]!, part = Math.min(0.8, step / Math.max(1e-9, square[v]!));
+  // In the order the surface goes: a file has its points in any order, and then most of the time went into fetching neighbors from all over the memory.
+  const { order, first: start, to: beside } = way, part = new Float64Array(points), count = values.length;
+  let now: Float32Array<ArrayBufferLike> = new Float32Array(count), next: Float32Array<ArrayBufferLike> = new Float32Array(count);
+  for (let i = 0; i < points; i++) {
+    const v = order[i]!;
+    part[i] = Math.min(0.8, step / Math.max(1e-9, square[v]!));
+    for (let d = 0; d < dim; d++) now[dim * i + d] = values[dim * v + d]!;
+  }
+  for (let round = 0; round < rounds; round++) {
+    if (dim === 3) for (let i = 0; i < points; i++) {
+      const from = start[i]!, end = start[i + 1]!, o = 3 * i, x = now[o]!, y = now[o + 1]!, z = now[o + 2]!;
+      if (end <= from) { next[o] = x; next[o + 1] = y; next[o + 2] = z; continue; }
+      let sx = 0, sy = 0, sz = 0;
+      for (let j = from; j < end; j++) { const q = 3 * beside[j]!; sx += now[q]!; sy += now[q + 1]!; sz += now[q + 2]!; }
+      const w = part[i]!, many = end - from;
+      next[o] = x + w * (sx / many - x);
+      next[o + 1] = y + w * (sy / many - y);
+      next[o + 2] = z + w * (sz / many - z);
+    }
+    else for (let i = 0; i < points; i++) {
+      const from = start[i]!, end = start[i + 1]!, w = part[i]!;
       for (let d = 0; d < dim; d++) {
         let sum = 0;
-        for (let j = from; j < end; j++) sum += now[dim * to[j]! + d]!;
-        const was = now[dim * v + d]!;
-        next[dim * v + d] = end > from ? was + part * (sum / (end - from) - was) : was;
+        for (let j = from; j < end; j++) sum += now[dim * beside[j]! + d]!;
+        const was = now[dim * i + d]!;
+        next[dim * i + d] = end > from ? was + w * (sum / (end - from) - was) : was;
       }
     }
-    const free = i ? now : new Float32Array(values.length);
-    now = next;
-    next = free;
+    [now, next] = [next, now];
   }
-  return now;
+  for (let i = 0; i < points; i++) for (let d = 0; d < dim; d++) next[dim * order[i]! + d] = now[dim * i + d]!;
+  return next;
+}
+/** The points in the order in which one goes over the surface, from each to those beside it, and their neighbors by that order, each in the place it had. */
+interface Way { order: Int32Array; first: Int32Array; to: Int32Array }
+function wayOver({ first, to, points }: Skin): Way {
+  const order = new Int32Array(points), at = new Int32Array(points).fill(-1), start = new Int32Array(points + 1), beside = new Int32Array(to.length);
+  let end = 0;
+  for (let v = 0, i = 0; v < points; v++) {
+    if (at[v]! >= 0) continue;
+    at[v] = end;
+    order[end++] = v;
+    for (; i < end; i++) { const u = order[i]!; for (let j = first[u]!; j < first[u + 1]!; j++) { const o = to[j]!; if (at[o]! < 0) { at[o] = end; order[end++] = o; } } }
+  }
+  for (let i = 0, j = 0; i < points; i++) { const v = order[i]!; for (let k = first[v]!; k < first[v + 1]!; k++) beside[j++] = at[to[k]!]!; start[i + 1] = j; }
+  return { order, first: start, to: beside };
 }
 
 /** How deep each point of a surface lies in a groove, mm; below 0 on a ridge. Some seconds on a million triangles, so once for each shape. */
 export interface Grooves { skin: Skin; deep: Float32Array }
 export function groovesOf(mesh: TriMesh, { grooveMm, aroundMm }: Pick<PlateSizes, 'grooveMm' | 'aroundMm'>): Grooves {
-  const skin = skinOf(mesh), p = mesh.positions, even = smoothed(skin, p, 3, grooveMm), h = new Float32Array(skin.points);
+  const skin = skinOf(mesh), way = wayOver(skin), p = mesh.positions, even = smoothed(skin, way, p, 3, grooveMm), h = new Float32Array(skin.points);
   for (let v = 0; v < skin.points; v++) for (let k = 0; k < 3; k++) h[v]! += (even[3 * v + k]! - p[3 * v + k]!) * skin.normal[3 * v + k]!;
   // A round body bends away everywhere: a groove is what is deeper than its surroundings.
-  const round = smoothed(skin, h, 1, aroundMm);
+  const round = smoothed(skin, way, h, 1, aroundMm);
   return { skin, deep: h.map((v, i) => v - round[i]!) };
 }
 
