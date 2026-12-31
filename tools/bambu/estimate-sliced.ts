@@ -4,7 +4,7 @@
  *
  *   node --import tsx tools/bambu/estimate-sliced.ts <folder> [...] [--plates]
  *
- * An object of several solids is taken as one, each in its filament, so where they lie in each other the plastic counts twice.
+ * Every solid of an object is taken by itself, with its own settings, so where solids lie in each other the plastic counts twice.
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

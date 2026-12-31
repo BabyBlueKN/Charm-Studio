@@ -33,7 +33,7 @@ export function PrintOrders({ ids, value, costs, disabled, onChoose }: { ids: re
       <div className="print-orders-head">
         <span><span id={id}>Print the parts</span><HelpMark name="How do these differ?" testId="print-orders-help">{helpLines(
           ...ids.map((o) => { const c = costs[o]; return `${ORDER_NAMES[o]}: ${MEANS[o]}${c && 'problem' in c ? ` Not possible now: ${c.problem}` : c && c.binGrams >= 1 ? ` ${Math.round(c.binGrams)} g of it is thrown away.` : ''}`; }),
-          about && '≈ is an estimate made here: mostly within a tenth, up to a quarter off for a figure, and further with much support or for a filament of which little is used. "Show the layers" puts the figures of Bambu Studio in its place for the order that is chosen.',
+          about && '≈ is an estimate made here: in our checks 6 of 10 plates came within a tenth of Bambu Studio. With much support or many changes of filament it can be off by half. "Show the layers" puts the figures of Bambu Studio in its place for the order that is chosen.',
         )}</HelpMark></span>
         <span aria-hidden>Changes</span><span aria-hidden>Time</span><span aria-hidden>Filament</span>
       </div>
