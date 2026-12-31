@@ -1,4 +1,4 @@
-/** A cookie set whose cutter would have a wall of 0.02 mm: it is told with the place, and no file for printing is made of it. */
+/** A cookie set whose cutter would have a wall of 0.01 mm: it is told with the place, and no file for printing is made of it. */
 import { beforeAll, expect, it } from 'vitest';
 import { backingMarginMm, difference, rect } from '@charm-studio/contours';
 import { commands, createProject, defaultCutterSettings, DocumentStore, stampSettingsForMount, type CutterNode, type StampNode } from '@charm-studio/document';
@@ -16,8 +16,8 @@ function set(wallMm: number) {
   return { project: store.project, id: cutterId! };
 }
 
-it('a wall of 0.02 mm at the cutting edge is an error of the finished cutter, with its place', () => {
-  const { project, id } = set(0.0212), { issues } = buildCutterNode(project.nodes[id] as CutterNode, project.nodes);
+it('a wall of 0.01 mm at the cutting edge is an error of the finished cutter, with its place', () => {
+  const { project, id } = set(0.008), { issues } = buildCutterNode(project.nodes[id] as CutterNode, project.nodes);
   expect(issues[0]).toMatchObject({ severity: 'error', code: 'cutter-blade-thin' });
   const [x, y] = issues[0]!.at![0]!;
   expect(Math.abs(x)).toBeLessThan(0.02);
@@ -29,12 +29,12 @@ it('a wall of 0.02 mm at the cutting edge is an error of the finished cutter, wi
 }, 60_000);
 
 it('no STL or STEP file is made of it, also inside a group; the 3D view and the measuring still get their shape', async () => {
-  const engine = new Evaluator(), { project, id } = set(0.0212), only = { nodes: project.nodes, rootIds: project.rootIds, only: [id] };
-  await expect(engine.exportStl(only)).rejects.toThrow('has a geometry problem: The wall of the cutter is only about 0.02 mm thick');
-  await expect(engine.exportStep(only)).rejects.toThrow('only about 0.02 mm thick');
+  const engine = new Evaluator(), { project, id } = set(0.008), only = { nodes: project.nodes, rootIds: project.rootIds, only: [id] };
+  await expect(engine.exportStl(only)).rejects.toThrow('has a geometry problem: The wall of the cutter is only about 0.01 mm thick');
+  await expect(engine.exportStep(only)).rejects.toThrow('only about 0.01 mm thick');
   expect((await engine.exportMeshes(only))[0]!.indices.length).toBeGreaterThan(0);
   const store = new DocumentStore(project), group = commands.group(store, [id]);
-  await expect(engine.exportStl({ nodes: store.project.nodes, rootIds: store.project.rootIds, only: [group] })).rejects.toThrow('only about 0.02 mm thick');
+  await expect(engine.exportStl({ nodes: store.project.nodes, rootIds: store.project.rootIds, only: [group] })).rejects.toThrow('only about 0.01 mm thick');
   const wide = set(8);
   expect((await engine.exportStl({ nodes: wide.project.nodes, rootIds: wide.project.rootIds, only: [wide.id] })).objects).toBe(1);
 }, 120_000);

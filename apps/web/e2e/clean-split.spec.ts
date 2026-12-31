@@ -10,7 +10,7 @@ import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { exportAs, toSplit } from './places';
+import { startFresh, reloadForLibrary, exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -56,6 +56,7 @@ const turtle = () => {
 
 async function start(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light' })); });
+  await startFresh(page);
   await page.goto('/');
   await toSplit(page);
 }
@@ -199,7 +200,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
 
   // Another day: made again from what was kept, the same parts and the same connector.
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await expect(page.getByTestId('kept-model')).toContainText('2 parts');
   await page.getByTestId('kept-model').click();
@@ -271,7 +272,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await fits(page);
   // Another day: made again from what was kept, the same two parts.
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(parts).toHaveCount(2);
@@ -294,7 +295,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  console.log(`eye split by colour, connected in ${Date.now() - t0} ms`);
+  console.log(`eye split by color, connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Taper · /);
@@ -316,7 +317,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  console.log(`patch split by colour, filled and connected in ${Date.now() - t0} ms`);
+  console.log(`patch split by color, filled and connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Raised bars · /);
@@ -399,7 +400,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   };
   const again = async () => {
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(parts).toHaveCount(2, { timeout: 120_000 });
@@ -415,8 +416,8 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('plan-seam')).toHaveCount(1);
   await expect(groove).toBeChecked();
-  await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);
-  await expect(page.getByTestId('plan-seam')).toContainText(/Seam on the rim \(fewest support marks\)Support .+ shows\. The body has 2 main colours\./);
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main color\./);
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam on the rim \(fewest support marks\)Support .+ shows\. The body has 2 main colors\./);
   await shot(page, 'seam-groove');
   await fits(page);
   // The assistant reads it and sets it; the panel and the picture follow, and back again by hand.

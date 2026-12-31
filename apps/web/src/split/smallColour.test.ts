@@ -40,14 +40,14 @@ async function prints(key: string, on: readonly boolean[]) {
   return { button: [...new Set(of.filter((_, t) => on[t]))], beside: [...new Set(of.filter((_, t) => !on[t]))].sort(), listed: inks.map((i) => i.hex).sort(), fine: look.fine.length, rare: look.rare };
 }
 
-describe('a small button whose colour is nowhere else', () => {
-  it.each([[0.2, false], [0.35, false], [0.5, false], [0.7, false], [0.2, true], [0.5, true], [0.7, true]])('of %f mm round prints in its own colour, and that is listed (loose corners: %s)', async (r, loose) => {
+describe('a small button whose color is nowhere else', () => {
+  it.each([[0.2, false], [0.35, false], [0.5, false], [0.7, false], [0.2, true], [0.5, true], [0.7, true]])('of %f mm round prints in its own color, and that is listed (loose corners: %s)', async (r, loose) => {
     const { mm2, on } = await open(r, BLACK, loose), all = [BLACK, RED, YELLOW].map(hex).sort();
     expect(mm2).toBeGreaterThan(D.colourLines.details.seenMm2);
     expect(mm2).toBeLessThan(2);
     expect(await prints('0', on)).toEqual({ button: [hex(BLACK)], beside: [RED, YELLOW].map(hex).sort(), listed: all, fine: 1, rare: 0 });
   }, 60_000);
-  it.each([['black', BLACK], ['brown, which is nearest to the yellow round it', [150, 105, 30]]])('stays whole and %s when Fix colours has run', async (_, colour) => {
+  it.each([['black', BLACK], ['brown, which is nearest to the yellow round it', [150, 105, 30]]])('stays whole and %s when Fix colors has run', async (_, colour) => {
     const { mm2 } = await open(0.5, colour, false), made = await api.makeReady('0', { jobs: ['colours'], sizes: readySizes(), done: undefined as never }), key = made?.part?.key ?? '0';
     const most = D.filaments.most, inks = (await api.inks([key], most))!, mine = inks.find((i) => i.hex === hex(colour));
     expect(inks.map((i) => i.hex)).toContain(hex(colour));

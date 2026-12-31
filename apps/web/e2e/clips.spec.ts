@@ -50,6 +50,13 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await id(page, 'tile-paint').click();
   await expect(id(page, 'clip-pop')).toBeVisible();
   await clear(page, 'tile-paint');
+  // It came by itself, and the next press is in the panel: it hides nothing that can be pressed there, nor is it far from its button.
+  const lies = () => page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect(), pop = box(document.querySelector('[data-testid="clip-pop"]')!), tile = box(document.querySelector('[data-testid="tile-paint"]')!);
+    const hidden = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label)')].filter((e) => { const b = box(e); return b.width > 0 && Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top); });
+    return { hidden: hidden.map((e) => e.textContent), beside: pop.left - tile.right < 30 || pop.left - box(document.querySelector('.model-view')!).left < 30 };
+  });
+  await expect.poll(lies).toEqual({ hidden: [], beside: true });
   await shot(page, 'chosen-paint');
   await id(page, 'paint-done').click();
   await expect(id(page, 'clip-pop')).toHaveCount(0);
@@ -76,6 +83,30 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await expect(id(page, 'clip-pop')).toHaveCount(0);
   await id(page, 'tool-draw').click();
   await expect(id(page, 'tool-card').locator('.tool-picture')).toBeVisible();
+});
+
+test('where there is no room for it, a clip that did not come counts as not seen, and comes in a wider window', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openToy(page);
+  await expect(page.getByText('Looking at what this model needs')).toHaveCount(0, { timeout: 60_000 });
+  const seen = () => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:clips-seen') ?? '[]') as string[]).includes('paint'));
+  await id(page, 'tile-paint').click();
+  await expect(id(page, 'paint-done')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(id(page, 'clip-pop')).not.toBeVisible();
+  expect(await seen()).toBe(false);
+  await id(page, 'paint-done').click();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await id(page, 'tile-paint').click();
+  await expect(id(page, 'clip-pop')).toBeVisible();
+  await expect.poll(seen).toBe(true);
+  // Once is enough.
+  await id(page, 'paint-done').click();
+  await id(page, 'tile-split').click();
+  await id(page, 'tile-paint').click();
+  await page.mouse.move(900, 1000);
+  await page.waitForTimeout(1000);
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
 });
 
 test('with reduced motion it is a still picture, and light and dark have their own', async ({ page }) => {

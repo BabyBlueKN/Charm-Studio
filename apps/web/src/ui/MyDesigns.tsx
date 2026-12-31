@@ -15,7 +15,7 @@ import { closePages } from '../state/pages';
 import { allDesigns, copyDesigns, deleteDesign, useShared } from '../state/sharedDesigns';
 import { onPhone, thisDevice } from '../state/thisDevice';
 import { tabOfDesign, useTabs } from '../state/tabs';
-import { plural, withDetails } from '../state/wording';
+import { copyName, plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { useOpenProject } from './Welcome';
 import { Tap } from './Tap';
@@ -116,10 +116,10 @@ function MyDesigns() {
             <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : `Your designs are kept here by themselves, in this browser on ${thisDevice()}. Use Save to also keep one as a file.`}</p>
             {(cards?.length ?? 0) >= SEARCH_FROM && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a design" aria-label="Find a design by its name" data-testid="designs-find" />}
             {!chosen && (cards?.length ?? 0) > 1 && <button type="button" className="btn" onClick={() => setChosen([])} data-testid="designs-choose"><LayoutGrid aria-hidden /> Print several together</button>}
-            <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>
+            {!chosen && <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>}
             {input}
           </div>
-          {cards && !cards.length && <p className="designs-none" data-testid="designs-none">You have no designs yet. Everything you make will show up here.</p>}
+          {cards && !cards.length && <div className="designs-none" data-testid="designs-none"><p>You have no designs yet. Everything you make will show up here.</p><button type="button" className="btn btn-primary" data-testid="designs-start" onClick={closePages}>Start your first one</button></div>}
           {!!cards?.length && !shown.length && <p className="designs-none">No design has “{find.trim()}” in its name.</p>}
           <ul className="designs-grid" data-testid="designs-list">
             {shown.map((c) => (
@@ -132,8 +132,10 @@ function MyDesigns() {
                   {shared && c.waiting && <span className="design-waiting">{onlyHere()}</span>}
                 </button>
                 {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <div className="design-tools">
-                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { const d = await readDesign(c.id); if (d?.older) tellOlder(c.id, d.older); await designs.copy(c.id, `${c.name} copy`); void copyDesigns(false); })}><Copy size={16} /></button>
-                  {tabOfDesign(c.id) === null && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
+                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { const d = await readDesign(c.id); if (d?.older) tellOlder(c.id, d.older); await designs.copy(c.id, copyName(c.name, cards?.map((x) => x.name) ?? [])); void copyDesigns(false); })}><Copy size={16} /></button>
+                  {tabOfDesign(c.id) === null
+                    ? <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>
+                    : <button type="button" className="icon-btn" title="To delete it, close its tab first" aria-label={`Delete ${c.name}: close its tab first`} aria-disabled disabled={busy} data-testid="design-open-no-delete" onClick={() => toast(`“${c.name}” is open. Close its tab first, then you can delete it.`, 'info', 6000)}><Trash2 size={16} /></button>}
                 </div>}
               </li>
             ))}

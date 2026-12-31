@@ -78,6 +78,7 @@
   .parts-side .model-parts li { grid-template-rows: minmax(28px, auto) 26px auto auto; align-items: center; }
   .parts-side .model-parts li > .model-part { grid-row: 1 / 5; align-self: stretch; display: grid; grid-template-rows: subgrid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 0 6px; min-height: 0; padding: 0 4px; }
   .parts-side .model-parts .model-part i { grid-area: 1 / 1; }
+  .parts-side .model-parts.no-key li > .model-part { grid-template-columns: minmax(0, 1fr) auto; }
   .parts-side .model-parts li .model-part.model-part span:not(.part-dots) { max-width: none; }
   .parts-side .model-parts li.on .model-part span:not(.part-dots) { padding: 4px 0; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
   .parts-side .model-parts .model-part small { grid-column: 1 / -1; margin: 0; }
@@ -123,14 +124,15 @@
 .with-tiles .tool-panel .rb-tools .rb-btn { flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 2px; font-size: var(--fs-xs); text-align: center; }
 .with-tiles .tool-panel .rb-tools .rb-btn > svg { width: 20px; height: 20px; }
 .with-tiles .tool-panel .rb-tools > :only-child { grid-column: auto; }
+/* With Pose there are five tools to change a model: one row, so that nothing below it is pushed out of a low window. */
+.with-tiles .tool-panel .rg-change .rb-tools:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .with-tiles .tool-panel .tp-names { align-self: flex-start; height: 28px; margin: 0; padding: 0 6px; font-size: var(--fs-xs); }
 .with-tiles .tool-panel > .next-step { position: sticky; bottom: 0; z-index: 2; margin: auto calc(-1 * var(--sp-2)) 0; }
 
 /* The tools for one place, two in a row. */
 .ready-hand { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
-.model-side .ready-hand .simple-line { gap: 2px; min-width: 0; }
 .model-side .ready-hand .btn { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 3px 6px; line-height: 1.2; text-align: left; white-space: normal; }
-.ready-hand > :not(.simple-line) { grid-column: 1 / -1; }
+.ready-hand > :not(.btn) { grid-column: 1 / -1; }
 .model-side .ready-jobs, .model-side .ready-jobs li { min-width: 0; }
 .model-side .ready-job { flex: 1 1 0; }
 .model-side .ready-job.ready-job :is(span, small) { min-width: 0; white-space: normal; }

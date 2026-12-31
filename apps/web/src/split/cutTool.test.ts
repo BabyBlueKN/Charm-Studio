@@ -738,7 +738,7 @@ it('gives no area for a line that the triangles of the part cannot follow, also 
 });
 
 describe('choose by name on every part there is', () => {
-  it('works on a kept split opened again, on the other part, after a cut and after Undo, on a figure of one colour', async () => {
+  it('works on a kept split opened again, on the other part, after a cut and after Undo, on a figure of one color', async () => {
     const { mesh } = makeDoll(await loadEngine(), 'tall', { edgeMm: 2.4 }), high = mesh.positions.filter((_, i) => i % 3 === 2), low = high.reduce((a, b) => Math.min(a, b)), tall = high.reduce((a, b) => Math.max(a, b)) - low;
     await open({ ...plain, tallMm: tall, cuts: [{ part: '0', at: null, plane: { normal: [0, 0, 1], point: [0, 0, tall / 2] } }] }, writeBinaryStl([mesh]).slice().buffer as ArrayBuffer);
     expect(model().now.parts).toHaveLength(2);

@@ -173,7 +173,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('colour-recent').getByRole('button')).toHaveCount(3);
     await hex.fill('banana');
     await hex.blur();
-    await expect(page.getByTestId('colour-error')).toContainText('not a colour code');
+    await expect(page.getByTestId('colour-error')).toContainText('not a color code');
     expect(await colourOf(page, 'stamp')).toBe('#00aa88');
     await plainWords(page, 'colour');
     await fitsAndReads(page, 'colour');
@@ -245,7 +245,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('the section cards: one colour each, in both modes, and selecting opens the panel', async ({ page }) => {
+test('the section cards: one color each, in both modes, and selecting opens the panel', async ({ page }) => {
   await makeBunny(page, 'dark');
   // In the 3D Editor a closed panel opens when something is selected; the Cookie Cutter tab always shows it.
   await openInEditor(page);
@@ -284,7 +284,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
 
   // Several parts of different colours say so, and one code gives them all the same.
   await page.evaluate(() => { const cs = (window as unknown as W).__charmStudio; cs.actions.setSelection(Object.keys(cs.docStore.project.nodes)); });
-  await expect(page.getByTestId('colour-mixed')).toHaveText('Several colours');
+  await expect(page.getByTestId('colour-mixed')).toHaveText('Several colors');
   await page.getByTestId('colour-hex').fill('#123456');
   await page.getByTestId('colour-hex').press('Enter');
   for (const kind of ['stamp', 'cutter', 'handle']) expect(await colourOf(page, kind)).toBe('#123456');

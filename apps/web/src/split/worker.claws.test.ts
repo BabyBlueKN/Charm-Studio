@@ -61,7 +61,7 @@ it('makes claws kept with an older cleanup again exactly as they were', async ()
   expect({ 6: (await split(6)).told, 8: (await split(8)).told, 9: (await split(9)).told }).toEqual({ 9: '3 claws, seat,seat,seat, e7406c12482cf0bb', 6: '3 claws, seat,seat,seat, c4fdc2179c058f8c', 8: '3 claws, seat,seat,seat, c4fdc2179c058f8c' });
 }, 300_000);
 
-it('gives the claws of a foot, taken off as one piece, one colour from cleanup 13: the sole on the strip under them goes', async () => {
+it('gives the claws of a foot, taken off as one piece, one color from cleanup 13: the sole on the strip under them goes', async () => {
   // One claw with its strip: more are too large a share of so small a model to count as small.
   const { mesh: m, white } = clawedFoot(await loadEngine(), [0]), { positions: p, indices: x } = m, lines: string[] = [], WHITE = [235, 235, 235], GREY = [150, 140, 125], ORANGE = [220, 110, 45];
   const found = offSole(m, white, splitterDefaults.oneBody)!.claws, on = Uint8Array.from(white, (_, t) => (found.some((c) => c.triangles[t]) ? 1 : 0));

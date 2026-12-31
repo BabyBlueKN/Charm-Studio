@@ -821,7 +821,7 @@ export function checkWidened(r: Region[], o: Pick<ThickenOptions, 'minFeatureWid
     issues.push({
       severity: 'warning',
       code: 'thicken-conflict',
-      message: `${after.thin.length} part${after.thin.length === 1 ? '' : 's'} could not be thickened to ${fmt(w)} mm without merging with neighbouring details or closing a gap (thinnest strokes now about ${fmt(after.minWidthMm)} mm wide). The artwork was not altered there.`,
+      message: `${after.thin.length} part${after.thin.length === 1 ? '' : 's'} could not be thickened to ${fmt(w)} mm without merging with neighboring details or closing a gap (thinnest strokes now about ${fmt(after.minWidthMm)} mm wide). The artwork was not altered there.`,
     });
     if (o.longestMm && after.minWidthMm > 0) {
       const target = (o.longestMm * w) / after.minWidthMm;

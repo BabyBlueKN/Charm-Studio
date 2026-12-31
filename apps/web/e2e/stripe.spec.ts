@@ -4,7 +4,7 @@ import AxeBuilder from './axe';
 import { right, sleeve, wrongly } from '../../../packages/mesh/test/sleeve';
 import { bare } from './bare';
 import { side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1100, height: 640 } }); // 1024 for the view and the panel, and the column of tiles
 test.setTimeout(150_000);
@@ -44,7 +44,7 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   await page.getByTestId('touch-start').click();
   await page.getByTestId('touch-way-fill').click();
   const says = page.getByTestId('touch-says'), undo = page.getByTestId('undo');
-  await expect(says).toContainText('Choose a colour, then click a stripe.', { timeout: 30_000 });
+  await expect(says).toContainText('Choose a color, then click a stripe.', { timeout: 30_000 });
   await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
   await shot(page, 'open');
   const names = await page.getByTestId('touch-colour').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')!.slice(-6))), of = (c: readonly number[]): number => {
@@ -60,7 +60,7 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   for (const [i, x] of x0.entries()) {
     await page.getByTestId('touch-colour').nth(of(right(7 + i))).click();
     await page.mouse.click(box.x + x * box.width, y);
-    await expect(says).toContainText('Choose a colour', { timeout: 20_000 });
+    await expect(says).toContainText('Choose a color', { timeout: 20_000 });
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
   }
   await page.mouse.move(5, 5);
@@ -72,14 +72,14 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   // The slider: a groove has to be deeper, and the area is larger.
   await page.getByTestId('touch-area').focus();
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-  await expect(says).toContainText('Choose a colour', { timeout: 30_000 });
+  await expect(says).toContainText('Choose a color', { timeout: 30_000 });
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
   await undo.click();
   await expect.poll(() => row(page, 0.45)).not.toBe(now[0]);
   await page.getByTestId('redo').click();
   await expect.poll(() => row(page, 0.45)).toBe(now[0]);
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });

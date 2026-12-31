@@ -5,7 +5,7 @@
  */
 import { Box, ChevronDown, Download, FilePlus, FolderOpen, ListTree, PanelRight, Plus, Printer, Redo2, Save, Triangle, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
-import { useApp } from '../state/app';
+import { toast, useApp } from '../state/app';
 import { useKeyLabels } from '../state/keyBindings';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
@@ -103,7 +103,7 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
         {step < 2 ? <>
           <Btn title={tip('Start a new project', 'newProject')} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
           <Btn title={tip('Open one of your designs, or a file', 'open')} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-          <Btn title={save} label="Save" onClick={() => void A.saveProject()} disabled={model} testId="save"><Save /></Btn>
+          <Btn title={save} label="Save" onClick={() => (model ? toast(`${kept}.`, 'info', 6000) : void A.saveProject())} off={model} testId="save"><Save /></Btn>
         </> : step < MORE.some && (
           <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={files} />
         )}
@@ -118,7 +118,7 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
       {step < MORE.some && (model && inside ? <InsideMenu /> : (!cookie || joined) && <span className="tb-btn view-room" aria-hidden><InsideWords /></span>)}
       {cookie
         ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{word}</span></button>
-        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{word}</span></>} testId="export-menu" entries={exports} />}
+        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{word}</span></>} testId="export-menu" entries={exports} stays />}
       <MoreMenu step={step} file={files} inside={model} />
       {!needsMore(step, phone) && <HelpAndSettings />}
     </header>

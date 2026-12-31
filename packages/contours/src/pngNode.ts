@@ -21,7 +21,7 @@ export function decodePng(buf: Uint8Array): Raster {
       height = dv.getUint32(p + 12);
       if (data[8] !== 8 || data[12] !== 0) throw new Error('only 8-bit non-interlaced PNG');
       colorType = data[9]!;
-      if (![0, 2, 4, 6].includes(colorType)) throw new Error('only grey, grey+alpha, RGB or RGBA PNG');
+      if (![0, 2, 4, 6].includes(colorType)) throw new Error('only gray, gray+alpha, RGB or RGBA PNG');
     } else if (type === 'IDAT') idat.push(data);
     else if (type === 'IEND') break;
     p += 12 + len;

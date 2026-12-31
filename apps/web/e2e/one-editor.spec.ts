@@ -243,13 +243,14 @@ test('the one entry of a model shows what was done last, in Edit and in the othe
   await expect(page.locator('.doc-tab').filter({ hasNotText: 'New design' })).toHaveCount(0);
 });
 
-test('a split with its tiles is there again after a reload, from the start page too', async ({ page }) => {
+for (const step of ['prepare', 'split'] as const) test(`a split returns directly to ${step} after a reload`, async ({ page }) => {
   await page.goto('/');
   await split(page);
   await expect(page.getByText('Kept on this computer')).toBeVisible();
+  await tile(page, step);
   await page.reload();
-  await open(page, 'prepare');
-  await id(page, 'kept-model').click();
+  await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
+  await open(page, step);
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 60_000 });
   await tile(page, 'edit');
   await expect(page.locator('.tree-row')).toHaveCount(2, { timeout: 60_000 });
@@ -272,7 +273,7 @@ test('tiles that have nothing to do with exact shapes say so, and Split cuts the
   await expect(page.locator('.tree-row')).toHaveCount(1);
 });
 
-test('Paint opens the filaments from Edit in one click, and says why when a file has no colours', async ({ page }) => {
+test('Paint opens the filaments from Edit in one click, and says why when a file has no colors', async ({ page }) => {
   await openToy(page, 3);
   await tile(page, 'edit');
   await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });

@@ -9,8 +9,10 @@ export interface PlainNote { tone: 'fixed' | 'look' | 'stop'; text: string; fix?
 
 const THIN = /^(thin|thicken-conflict|nozzle)$/;
 
+/** Said of the picture before a set is made, and again at the step Check. */
+export const CLOSE_LINES = 'Some lines are very close together and may join when you press the dough. A larger cookie gives them more room.';
 const WORDS: Record<string, PlainNote> = {
-  'narrow-gap': { tone: 'look', text: 'Some lines are very close together and may join when you press the dough. A larger cookie gives them more room.' },
+  'narrow-gap': { tone: 'look', text: CLOSE_LINES },
   noise: { tone: 'fixed', text: 'We cleaned up tiny dots and pinholes.' },
   'thin-removed': { tone: 'look', text: 'We left out the parts that are too thin to print. Check that the picture still looks right.' },
   'no-transparency': { tone: 'look', text: 'This picture has no see-through background, so check that the background is not part of the cookie.' },
@@ -18,7 +20,7 @@ const WORDS: Record<string, PlainNote> = {
   'svg-text': { tone: 'look', text: 'Words in this file could not be read and are missing. You can add them later as text, or use a PNG of the drawing.' },
   'svg-image': { tone: 'look', text: 'A photo inside this file could not be read and is missing. Try a PNG or JPEG of the whole drawing instead.' },
   'svg-clip': { tone: 'look', text: 'Parts that were hidden in this drawing may show. If so, try a PNG of it instead.' },
-  'svg-css': { tone: 'look', text: 'Some colours in this drawing could not be read. Check that nothing is missing.' },
+  'svg-css': { tone: 'look', text: 'Some colors in this drawing could not be read. Check that nothing is missing.' },
   'svg-path': { tone: 'look', text: 'Part of this drawing is damaged and may be missing. If so, try a PNG of it instead.' },
   empty: { tone: 'stop', text: 'We could not find a drawing in this picture. Try one with clear, dark lines on a plain background.' },
   'text-missing-glyphs': { tone: 'look', text: 'This font does not have every letter you typed, so some are missing. Try another font.' },

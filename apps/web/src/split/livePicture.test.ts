@@ -5,7 +5,7 @@ import { foldsOf, netOf, partPicture, Sculptor } from '@charm-studio/mesh';
 import { box } from '../../../../packages/mesh/test/shapes';
 import { LivePicture } from './livePicture';
 
-it('has a triangle for each of the model in the right place, keeps two colours apart, and goes back', () => {
+it('has a triangle for each of the model in the right place, keeps two colors apart, and goes back', () => {
   const m = box(20, 20, 20), n = m.positions.length / 3, mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };
   // Each corner of the box in a colour of its own.
   const colours = Uint8Array.from({ length: 3 * n }, (_, i) => (i * 53) % 256), shape = partPicture(mesh, m, { colours }), net = netOf(m), { skin } = new Sculptor(mesh, net, foldsOf(m, net, splitterDefaults.folds), splitterDefaults.brush.sizes), live = new LivePicture(skin, shape);

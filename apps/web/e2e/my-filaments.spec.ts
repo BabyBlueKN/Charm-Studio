@@ -65,7 +65,7 @@ async function inventory(page: Page, text: string, says: RegExp) {
 }
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 
-test('an order becomes my filaments; a colour goes on one part; all brands shows what is owned', async ({ page }) => {
+test('an order becomes my filaments; a color goes on one part; all brands shows what is owned', async ({ page }) => {
   await goat(page);
   await select(page, 'stamp');
   await page.getByTestId('section-simple-colour').click();
@@ -122,7 +122,7 @@ test('an order becomes my filaments; a colour goes on one part; all brands shows
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
 });
 
-test('any colour takes the filaments off; the last one unmarked leaves the list empty', async ({ page }) => {
+test('any color takes the filaments off; the last one unmarked leaves the list empty', async ({ page }) => {
   await goat(page);
   await select(page, 'stamp');
   await page.getByTestId('section-simple-colour').click();

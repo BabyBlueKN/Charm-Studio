@@ -97,7 +97,7 @@ describe('assistant 3D edits', () => {
     await expect(draftModelEdit(s, s.revision, { operations: [op({ op: 'move', parts: ['m1'], xMm: 1 })] }, noBounds)).rejects.toThrow('locked');
   });
 
-  it('centres new 3D letters on the point asked for, and shows what a combined part holds', async () => {
+  it('centers new 3D letters on the point asked for, and shows what a combined part holds', async () => {
     const { s } = store();
     // Letters drawn 10..30 by 5..15 around their origin, as fonts do.
     const letters = async () => ({ regions: [{ outer: [[10, 5], [30, 5], [30, 15], [10, 15]] as [number, number][], holes: [] }], spec: defaultTextSpec('HI') });
@@ -117,7 +117,7 @@ describe('assistant 3D edits', () => {
     const letters = async (_: string, cap: number) => { caps.push(cap); return { regions: [{ outer: [[0, 0], [6 * cap, 0], [6 * cap, cap], [0, cap]] as [number, number][], holes: [] }], spec: defaultTextSpec('CHARM') }; };
     const d = await draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'CHARM', letterHeightMm: 8, maxWidthMm: 36, xMm: 0, yMm: 0, zMm: 0 })] }, noBounds, letters);
     expect(caps).toEqual([8, 6]);
-    expect(d.lines[0]).toBe('Add the 3D text "CHARM" (6 mm letters, 36 × 6 mm, 3 mm thick) centred at 0, 0, 0');
+    expect(d.lines[0]).toBe('Add the 3D text "CHARM" (6 mm letters, 36 × 6 mm, 3 mm thick) centered at 0, 0, 0');
     await expect(draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'CHARM', maxWidthMm: 5 })] }, noBounds, letters)).rejects.toThrow('cannot fit');
   });
 

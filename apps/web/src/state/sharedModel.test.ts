@@ -112,6 +112,54 @@ const SETTINGS = ['support', 'brim', 'seam', 'ironing', 'filePrint'] as const;
 const settingsOf = (n: Project['nodes'][string]): string => JSON.stringify(SETTINGS.map((k) => (k === 'support' && n[k] === 'off' ? null : n[k] ?? null)));
 const PLAIN = JSON.stringify(SETTINGS.map(() => null));
 
+it.each(['ready', 'cut'] as const)('reopens the model in %s after a reload of this window', async (step) => {
+  const w = await openWindow();
+  await toy(w);
+  (await import('../split/side')).goToStep(step);
+  (await import('./modelReload')).noteModel();
+  const next = await openWindow(w.session), side = await import('../split/side');
+  const stop = next.model.useModel.subscribe((s, was) => {
+    if (s.phase === 'opening' && was.phase !== 'opening') side.firstStep();
+  });
+  await (await import('./modelReload')).restoreModel(() => false);
+  stop();
+  expect(next.model.modelInView()).toBe(true);
+  expect(model(next).id).toBe(model(w).id);
+  expect(side.useSide.getState()).toMatchObject({ step, wish: null });
+});
+
+it('keeps a view turned while the worker brings the model to Edit', async () => {
+  const w = await openWindow();
+  await toy(w);
+  const seen = { target: [0, 0, 0], direction: [1, 0, 0], half: 40 } as const;
+  let direction = [0, 1, 0];
+  const setCameraView = vi.fn();
+  w.app.viewportRef.current = { cameraView: () => ({ ...seen, direction }), setCameraView, setWorkplane: vi.fn(), setDropPreview: vi.fn(), setPlacing: vi.fn() } as unknown as NonNullable<typeof w.app.viewportRef.current>;
+  w.inside.late = (job) => { if (job === 'nodes') direction = [0, 0, 1]; };
+  w.ui.setAppTab('editor');
+  await w.shared.toEditor({ target: [0, 0, 0], direction: [1, 0, 0], half: 40 });
+  expect(doc(w).rootIds).toHaveLength(1);
+  expect(direction).toEqual([0, 0, 1]);
+  expect(setCameraView).not.toHaveBeenCalled();
+});
+
+it('remembers loose pegs for just the linked design on a reload directly into Edit', async () => {
+  const w = await openWindow();
+  await toy(w);
+  await cut(w, 0.5);
+  w.model.setAllJoints('peg');
+  await rest(w);
+  const parts = model(w).now.parts;
+  w.model.setPegJoint(w.model.jointKey(parts[0]!.key, parts[1]!.key), { mode: 'on', loose: true });
+  await rest(w);
+  expect(model(w).joined?.pegs.length).toBeGreaterThan(0);
+  await go(w, 'editor');
+  const next = await openWindow(w.session);
+  expect(model(next).phase).toBe('none');
+  expect(await next.shared.savedLoosePegs(doc(w).id)).toBe(true);
+  expect(await next.shared.savedLoosePegs('another')).toBe(false);
+});
+
 describe('what the fourth review found', () => {
   const tree = { support: 'tree', brim: 'ears', seam: 'back', ironing: 'top' } as const;
   const set = (w: Win, ids: string[], own: Partial<Mesh>): void => void w.app.docStore.transact('Settings', (d) => { for (const id of ids) Object.assign(d.nodes[id]!, own); });
@@ -470,7 +518,7 @@ describe('a plan of parts', () => {
     await rest(next);
     expect([model(next).now.parts.length, model(next).paint.most]).toEqual([1, 3]);
   }, 240_000);
-  it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colours come back with Undo, the other tab and opening again', async () => {
+  it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colors come back with Undo, the other tab and opening again', async () => {
     const w = await planned(), cutting = w.model.cutPlan(), counts: number[] = [], questions: boolean[] = [];
     const stop = w.model.useModel.subscribe((s) => { counts.push(s.now.parts.length); if (w.model.cuttingPlan()) questions.push(asks(w)); });
     w.bar.goToTab('editor');
@@ -512,7 +560,7 @@ describe('a plan of parts', () => {
   }, 240_000);
 });
 
-it('how the colours of the parts are cleaned goes along to the 3D Editor and back, with Undo, a reload and the question before closing', async () => {
+it('how the colors of the parts are cleaned goes along to the 3D Editor and back, with Undo, a reload and the question before closing', async () => {
   const w = await openWindow(), { put } = IDBObjectStore.prototype;
   w.bar.goToTab('splitter');
   await w.model.openModelFile(new File([ballObj(1, 24).slice()], 'Ball.obj'));
@@ -644,7 +692,7 @@ describe('a model painted with filaments', () => {
     expect([model(w).now.parts.length, seen]).toEqual([1, new Set([RED, BLUE].map(({ hex }) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join()))]);
   }, 240_000);
 
-  it('a filament of the very same colour but another name is the other one in the 3D Editor too, and a filament chosen there is not replaced without a word', async () => {
+  it('a filament of the very same color but another name is the other one in the 3D Editor too, and a filament chosen there is not replaced without a word', async () => {
     const w = await ball(), cat = (await import('@charm-studio/catalog/bambu')).bambuCatalog;
     const all = cat.filaments.flatMap((p) => p.colours.map((c) => ({ productId: p.id, colour: c.name, hex: c.hex[0]!.toLowerCase() }))), a = all.find((x) => all.some((y) => y.productId !== x.productId && y.hex === x.hex))!, b = all.find((y) => y.productId !== a.productId && y.hex === a.hex)!;
     await cut(w, 0.5);
@@ -717,7 +765,7 @@ describe('a model painted with filaments', () => {
     expect((await kept(w)).find((p) => p.id === id)!.printing.filaments).toHaveLength(32);
   }, 120_000);
 
-  it('another filament of the same colour is the new one after a reload too', async () => {
+  it('another filament of the same color is the new one after a reload too', async () => {
     const w = await ball(), [a, b] = await twins();
     await put(w, ['0'], a);
     await go(w, 'editor');
@@ -731,7 +779,7 @@ describe('a model painted with filaments', () => {
     expect([doc(next).id, names(next)]).toEqual([doc(w).id, [[nameOf(b)]]]);
   }, 120_000);
 
-  it('one colour without a filament: those that were chosen stay just these, and only the missing one is matched', async () => {
+  it('one color without a filament: those that were chosen stay just these, and only the missing one is matched', async () => {
     const w = await ball(), [a, b] = await twins(), inks = (await w.model.inksOfModel(12))!, [bare, ...rest_] = inks.map((i) => i.hex), of = [a, b, RED, BLUE];
     expect(rest_.length).toBeGreaterThanOrEqual(2);
     w.model.setPaint({ on: true, painted: true, way: { from: 'mine', bambu: true, auto: false }, chosen: Object.fromEntries(rest_.map((h, i) => [h, of[i % 4]!])) });
@@ -931,7 +979,7 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     await rest(w);
     expect(asks()).toBe(false);
   }, 60_000);
-  it('Clean colours that is off stays off for a model without a cut, whatever was chosen for another one since', async () => {
+  it('Clean colors that is off stays off for a model without a cut, whatever was chosen for another one since', async () => {
     const w = await block(), { id } = model(w);
     w.model.chooseTidy({ on: false, one: [] });
     await rest(w);

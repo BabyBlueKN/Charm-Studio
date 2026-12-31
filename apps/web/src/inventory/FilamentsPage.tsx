@@ -18,9 +18,9 @@ import { decodeText } from './csv';
 import { FILAMENTS, gramsLeft, usableGrams, NEW_FILAMENT, enteredLeft, type Filament } from './filaments';
 import { FromPicture, picturesIn } from './FromPicture';
 import { readGiven, type Given, type Reading } from './given';
-import { canChoose, rowOf, type Ref } from './known';
+import { canChoose, noColour, rowOf, type Ref } from './known';
 import { tell, useInventory, type View } from './open';
-import { kilos, spoken, StockName, words } from './parts';
+import { Heads, kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
 import { Done, putBack, WaitingAll } from './SavedPrints';
 import { plannedByRow, plannedFor, setLow, useLow, useWaiting } from './waiting';
@@ -109,14 +109,14 @@ export function FilamentsPage() {
   if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
   if (view === 'assistant') return <WithAssistant onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
-  if (view === 'free') return <ByHand onAdd={(f) => void add([f], false).then((no) => { if (no) toast(no.why, 'warning', 8000); })} onBack={back} />;
+  if (view === 'free') return <ByHand onAdd={(f) => void add([f], false).then((no) => { if (no) toast(no.why, 'warning', 8000); })} onBack={() => show('catalogue')} />;
   if (view === 'catalogue') return (
-    <section className="stock-hand" aria-label="Choose from the catalogue" data-testid="stock-catalogue">
-      <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalogue</button></div>
+    <section className="stock-hand" aria-label="Choose from the catalog" data-testid="stock-catalogue">
+      <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalog</button></div>
       {cat && vendors !== 'idle' ? null : <p className="hint" role="status">Loading the filaments…</p>}
       {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={async (slot) => {
         const p = cat.filaments.find((f) => f.id === slot.productId), c = p?.colours.find((x) => x.name === slot.colourName);
-        if (!p || !c) { toast('Choose a colour.', 'warning'); return false; }
+        if (!p || !c) { toast('Choose a color.', 'warning'); return false; }
         useOwned.setState({ mine: true });
         const r = await addRows([rowOf(p, c)]);
         kept(r);
@@ -147,7 +147,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
   };
   const set = (key: string, item: Filament, was: Filament, step?: number): string | null => {
-    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
+    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a color.';
     void change(key, item, was, step);
     return null;
   };
@@ -158,14 +158,14 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     setOpen(null);
     tell({ text: `Removed ${spoken(r.item)}.`, undo: () => putBack(done.undo) });
   };
-  const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
+  const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + usableGrams(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
   const add = (
     <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
       { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
       { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
       { label: 'With Claude or Codex', hint: 'It reads an order for you, and you check it', icon: Bot, testId: 'add-assistant', run: () => show('assistant') },
-      { label: 'By hand', hint: 'Choose it from the catalogue, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
+      { label: 'By hand', hint: 'Choose it from the catalog, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
       'separator',
       { label: 'Open a CSV', hint: 'A list from Excel or another program', icon: FileUp, testId: 'open-csv', run: () => file.current?.click() },
       rows.length > 0 && { label: 'Save as CSV', icon: Download, testId: 'save-csv', run: save },
@@ -191,7 +191,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   return (
     <section className="stock" aria-label="Filaments" data-testid="stock">
       <div className="stock-head">
-        <label className="filament-search"><Search aria-hidden /><input type="search" className="text-input" placeholder="Brand, name, colour or hex" aria-label="Search your filaments" value={text} data-testid="stock-search" onChange={(e) => setText(e.target.value)} /></label>
+        <label className="filament-search"><Search aria-hidden /><input type="search" className="text-input" placeholder="Brand, name, color or hex" aria-label="Search your filaments" value={text} data-testid="stock-search" onChange={(e) => setText(e.target.value)} /></label>
         <p className="stock-sum"><Done /><span data-testid="stock-sum"><strong>{words(rows.length, 'filament')}</strong>, {words(rolls, 'roll')}, {kilos(grams)} left</span></p>
         {offered ? <SharedLine kind="filaments" /> : <p className="stock-where">Kept in this browser <HelpMark name="Where is my list?">The list is in this browser, on this device only. Save it as a CSV to have it in Excel or elsewhere, and open it again here.</HelpMark></p>}
         {add}{input}
@@ -199,7 +199,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
       {faults}
       <WaitingAll />
       <Low low={low} only={onlyLow && low.length > 0} setOnly={setOnlyLow} />
-      <div className="stock-top" aria-hidden><span>Filament</span><span>Colour</span><span>Rolls</span><span>Grams left</span></div>
+      {shown.length > 0 && <Heads />}
       <ul className="stock-list" data-testid="stock-list">
         {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f, step) => set(r.key, f, r.item, step)} remove={() => void remove(r)} />)}
       </ul>
@@ -232,7 +232,7 @@ function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; plan
   return (
     <li className={`stock-row${usableGrams(f) ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">
       <div className="stock-line">
-        <StockName item={f} at={at} planned={planned} low={low} />
+        <StockName item={f} at={at} planned={planned} low={low} onOpen={onOpen} />
         <Rolls item={f} set={set} name={name} />
         <GramsLeft item={f} set={set} name={name} />
         <button type="button" className="icon-btn stock-open" aria-expanded={open} aria-label={`More about ${name}`} title="More about it" data-testid="stock-open" onClick={onOpen}><ChevronDown aria-hidden /></button>
@@ -240,10 +240,10 @@ function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; plan
       {!usableGrams(f) && <p className="stock-note">Used up. It is not offered for printing.</p>}
       {open && (
         <div className="stock-more">
-          {at?.guessed && <p className="stock-note warn">Its colour is a guess from the name. Pick the right one beside Hex.</p>}
+          {at?.guessed && <p className="stock-note warn">{noColour(at) ? 'Its color is not known. Pick it beside Hex.' : 'Its color is a guess from the name. Pick the right one beside Hex.'}</p>}
           <Fields item={f} set={set} maker={at && !at.own ? at.spool : undefined} numbers={false} />
           <div className="stock-foot">
-            {at?.own && <p className="stock-note" data-testid="stock-own">{!canChoose(at.product) ? `Bambu Studio has no general settings for ${f.material ? `“${f.material}”` : 'a filament without a material'}, so it cannot be chosen for a print.` : at.product.own!.like ? 'This colour is not in the catalogue. It prints with the settings of the same filament.' : `Not in the catalogue. It prints with Bambu Studio's general ${at.product.type} settings.`}</p>}
+            {at?.own && <p className="stock-note" data-testid="stock-own">{!canChoose(at.product) ? `Bambu Studio has no general settings for ${f.material ? `“${f.material}”` : 'a filament without a material'}, so it cannot be chosen for a print.` : at.product.own!.like ? 'This color is not in the catalog. It prints with the settings of the same filament.' : `Not in the catalog. It prints with Bambu Studio's general ${at.product.type} settings.`}</p>}
             <button type="button" className="btn" data-testid="stock-remove" onClick={remove}><Trash2 aria-hidden /> Remove</button>
           </div>
         </div>
@@ -262,11 +262,12 @@ function FromText({ onRead, onBack }: { onRead: (r: Reading) => void; onBack: ()
     if (!cat) return setSaid('The list of all filaments did not load, so nothing was read. Reload the page and try again.');
     const r = readGiven(text, cat);
     if ('problem' in r) setSaid(r.problem);
-    else if (!r.rows.length && !r.bad.length) setSaid('No filament was recognised. Write the brand, the name and the colour.');
+    else if (!r.rows.length && !r.bad.length) setSaid('No filament was recognized. Write the brand, the name and the color.');
     else onRead(r);
   };
   return (
     <section className="stock-text" aria-label="From a list" data-testid="stock-text">
+      <h2>From a list</h2>
       <label><span>Paste your order, or type one filament on each line, for example “Bambu PLA Matte Plum x2”.</span>
         <textarea autoFocus className="text-input" rows={8} value={text} onChange={(e) => { setText(e.target.value); setSaid(null); }} data-testid="mine-text" /></label>
       <p role="status" data-testid="mine-said">{said}</p>
@@ -279,8 +280,9 @@ function ByHand({ onAdd, onBack }: { onAdd: (f: Filament) => void; onBack: () =>
   const [item, setItem] = useState<Filament>({ ...NEW_FILAMENT, more: {} }), ready = !!FILAMENTS.keyOf(item);
   return (
     <section className="stock-free" aria-label="Write it yourself" data-testid="stock-free">
+      <h2>Write it yourself</h2>
       <Fields item={item} set={(f) => { setItem(f); return null; }} />
-      <p className="stock-note"><PenLine aria-hidden /> {ready ? 'With a material Bambu Studio knows, such as PLA or PETG, you can also print with it.' : 'Write at least a name, a material or a colour.'}</p>
+      <p className="stock-note"><PenLine aria-hidden /> {ready ? 'With a material Bambu Studio knows, such as PLA or PETG, you can also print with it.' : 'Write at least a name, a material or a color.'}</p>
       <div className="stock-foot"><button type="button" className="btn" onClick={onBack} data-testid="stock-back">Back</button><button type="button" className="btn btn-primary" disabled={!ready} onClick={() => onAdd(item)} data-testid="stock-free-add">Add it</button></div>
     </section>
   );

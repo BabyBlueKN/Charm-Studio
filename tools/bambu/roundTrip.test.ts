@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { commands, DocumentStore, parseProject, serializeProject, type Project } from '@charm-studio/document';
 import { openFile, openWithSettings, planFile } from '../../apps/web/src/printing/fileSettingsHarness';
 import { renumberPaint } from '@charm-studio/io';
+import { NO_CHANGES } from '@charm-studio/printopt';
 import { packMarks } from '../../apps/web/src/state/marks';
 import { caseFile, CASES } from './roundTripCases';
 
@@ -181,6 +182,12 @@ describe('what belongs to heights and plates', () => {
     expect(saved.layers).toBe('');
     expect(saved.said).toContain('the layer heights that follow the shape of “Dome”, which was turned or taken apart');
   });
+  it('starts its layer heights with another first layer when that is changed, else Bambu Studio drops them all', async () => {
+    const at = async (mm: string) => { const f = await planFile(open('layers-follow').project, { ...NO_CHANGES, all: { initial_layer_print_height: mm } }), s = f.save(); return { first: s.cfg.initial_layer_print_height, list: strFromU8(unzipSync(s.bytes)['Metadata/layer_heights_profile.txt']!) }; };
+    expect(await at('0.26')).toEqual({ first: '0.26', list: 'object_id=1|0;0.26;0.26;0.26;0.26;0.2013;4;0.28;9;0.2;13;0.08;15;0.08\n' });
+    expect(await at('0.12')).toEqual({ first: '0.12', list: 'object_id=1|0;0.12;0.12;0.12;0.12;0.2;4;0.28;9;0.2;13;0.08;15;0.08\n' });
+    expect(await at('0.2')).toMatchObject({ list: 'object_id=1|0;0.2;0.2;0.2;4;0.28;9;0.2;13;0.08;15;0.08\n' });
+  });
   it('writes brim ears, turned with the part', async () => {
     const { project } = open('ears');
     expect((await save(project)).ears).toContain('object_id=1|-20.000000 -10.000000 -2.500000 8.000000 -1 20.000000 10.000000 -2.500000 8.000000 -1');
@@ -222,7 +229,7 @@ describe('what belongs to heights and plates', () => {
     expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThan(0);
     expect(other.said).toContain('how much is flushed between two filaments');
     const bad = openFile(changed('flushing', PROJECT, '"600"', '"6e99"')).found;
-    expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colours');
+    expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colors');
   });
 });
 

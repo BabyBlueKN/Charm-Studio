@@ -2,7 +2,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { planCut, side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
 
@@ -107,7 +107,7 @@ test('parts are selected, grouped, ungrouped as they were, divided, and still th
 
   // The model is closed and opened again: the group is there, and comes apart as before.
   await expect.poll(() => page.evaluate(() => new Promise((r) => setTimeout(() => r(true), 2500)))).toBe(true);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 100_000 });

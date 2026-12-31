@@ -1,10 +1,11 @@
 /** Silhouette cutter (Phase 3): exact solid, every default dimension checked on the geometry. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureVolume } from 'replicad';
-import { rect, silhouetteCutter, type CutterParams } from '@charm-studio/contours';
-import { defaultCutterSettings } from '@charm-studio/document';
+import { backingMarginMm, bounds, difference, measureBlade, rect, silhouetteCutter, stampBacking, type CutterParams } from '@charm-studio/contours';
+import { defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
 import { legacyCutterDefaults as cutterDefaults } from '@charm-studio/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
+import { stampParams } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
@@ -49,6 +50,21 @@ function xAt(faces: { outer: [number, number, number][] }[], z: number): number 
 
 describe('silhouette cutter', () => {
   const stamp = [rect(-20, -20, 20, 20)];
+
+  for (const size of [40, 150]) {
+    it.each([6.355, 7.355, 10.355])('leaves no thin wall or slot at a %f mm notch in a ' + size + ' mm bore', (width) => {
+      const p = stampParams(stampSettingsForMount('deboss', 'none')), cutter = defaultCutterSettings();
+      const h = size / 2 - backingMarginMm(p) - cutter.clearanceMm - 0.005;
+      const art = difference([rect(-h, -h, h, h)], [rect(-width / 2, h - 12, width / 2, h + 1)]);
+      const result = silhouetteCutter(stampBacking(art, art, p), cutter);
+      const box = bounds(result.inner)!;
+      expect(box.max[0] - box.min[0]).toBeCloseTo(size, 2);
+      expect(result.solids).toHaveLength(1);
+      expect(measureBlade(result.solids, cutter)).toEqual({ blade: [], slots: [] });
+      const solid = buildPolySolid(result.solids[0]!.faces);
+      try { expect(valid(solid)).toBe(true); } finally { solid.delete(); }
+    });
+  }
 
   it.each([0.5, 0.75])('slim profile, edge %f, measured on the shell', (edge) => {
     const r = silhouetteCutter(stamp, { ...defaultCutterSettings(), cuttingEdgeMm: edge });

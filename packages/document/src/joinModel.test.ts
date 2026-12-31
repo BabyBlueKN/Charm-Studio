@@ -21,16 +21,16 @@ test('the model takes on the other part in one step to undo, and what belonged t
   store.undo();
   expect(store.project).toEqual(before);
 });
-test('is refused for locked parts, for no model, and for colours that do not fit', () => {
+test('is refused for locked parts, for no model, and for colors that do not fit', () => {
   const { store, model, box } = scene(), before = store.project;
   expect(() => commands.joinModel(store, box.id, [model.id], tri(3))).toThrow('opened 3D model');
   expect(() => commands.joinModel(store, model.id, [], tri(3))).toThrow('another part');
-  expect(() => commands.joinModel(store, model.id, [box.id], { ...tri(3), paint: { of: '0', colours: [{ hex: '#abcdef', filamentId: null }] } })).toThrow('colours');
+  expect(() => commands.joinModel(store, model.id, [box.id], { ...tri(3), paint: { of: '0', colours: [{ hex: '#abcdef', filamentId: null }] } })).toThrow('colors');
   expect(store.project).toBe(before);
   commands.setLocked(store, [box.id], true);
   expect(() => commands.joinModel(store, model.id, [box.id], tri(3))).toThrow('locked');
 });
-test('when only the colour of another part is left, the model gets it with its filament, and Undo brings its own back', () => {
+test('when only the color of another part is left, the model gets it with its filament, and Undo brings its own back', () => {
   const { store, model, box } = scene(), before = store.project;
   commands.joinModel(store, model.id, [box.id], { ...tri(1), colour: { hex: '#112233', filamentId: 'blue' } });
   expect(store.project.nodes[model.id]).toMatchObject({ color: '#112233', filamentId: 'blue' });

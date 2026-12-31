@@ -106,7 +106,7 @@ export function PrintCheckSection({ project, id }: { project: Project; id: strin
     </p>
     {now?.error && <p role="alert" className="hint warn">{now.error}</p>}
     {check && <>
-      <ul className="check-legend" aria-label="Colours on the part">
+      <ul className="check-legend" aria-label="Colors on the part">
         {legendOf(check.paint).map((p) => <li key={p}><span className={'check-swatch paint-' + p} aria-hidden="true" />{LEGEND[p]}</li>)}
       </ul>
       {list.length > 0 && <ol className="check-issues">

@@ -1,7 +1,7 @@
 /** The button of the bars (top bar, tool rail, tool panel), and the one that unfolds more buttons. Menus are in `ContextMenu.tsx`. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {
+export function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string; /** Gray, but it says why when it is pressed. */ off?: boolean }) {
   return (
     <button
       type="button"
@@ -10,6 +10,7 @@ export function Btn(props: { title: string; onClick: () => void; disabled?: bool
       aria-label={props.label ? undefined : props.title}
       aria-pressed={props.active}
       disabled={props.disabled}
+      aria-disabled={props.off || undefined}
       onClick={props.onClick}
       data-testid={props.testId}
     >

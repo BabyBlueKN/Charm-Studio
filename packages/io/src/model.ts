@@ -63,6 +63,7 @@ const DAMAGED = 'This file is damaged or not complete.';
 /** What is told of a file that is only partly there. */
 export const LEFT_OUT = {
   early: 'This file stops too early, so some of its shape may be missing.',
+  colours: 'This STL file may have colors in a form that cannot be read for certain, so it opens without them. Its shape is complete.',
   curved: 'Curved surfaces in this file cannot be read and are left out. Save it as triangles to get them too.',
   damaged: (n: number): string => `${n === 1 ? '1 triangle in this file is damaged. It is' : `${n} triangles in this file are damaged. They are`} left out, so the shape may have holes.`,
 } as const;
@@ -164,24 +165,26 @@ function readGlb(bytes: Uint8Array): ModelFile {
   const missing = (g.extensionsRequired ?? []).filter((e) => !HARMLESS.test(e));
   if (missing.length) bad(`This GLB file is packed in a way that cannot be read yet (${missing.join(', ')}). Save it without compression.`);
 
+  /** A number of the file that says where something is, or how much of it. Anything else could ask for more memory than there is. */
+  const whole = (n: unknown): number => (Number.isSafeInteger(n) && (n as number) >= 0 ? (n as number) : bad(DAMAGED));
   const part = (n: number | undefined): { bytes: Uint8Array; stride?: number } => {
     const b = g.bufferViews?.[n ?? -1] ?? bad(DAMAGED);
-    const from = b.byteOffset ?? 0;
-    if (b.buffer !== 0 || from < 0 || from + b.byteLength > bin.length) bad(DAMAGED);
-    return { bytes: bin.subarray(from, from + b.byteLength), ...(b.byteStride ? { stride: b.byteStride } : {}) };
+    const from = whole(b.byteOffset ?? 0), end = from + whole(b.byteLength), stride = whole(b.byteStride ?? 0);
+    if (b.buffer !== 0 || end > bin.length) bad(DAMAGED);
+    return { bytes: bin.subarray(from, end), ...(stride ? { stride } : {}) };
   };
-  const numbers = (n: number, width: number, whole = false): { values: Float32Array | Uint32Array; width: number; count: number } => {
+  const numbers = (n: number, width: number, places = false): { values: Float32Array | Uint32Array; width: number; count: number } => {
     const a = g.accessors?.[n] ?? bad(DAMAGED), own = WIDTH[a.type] ?? bad(DAMAGED), read = READ[a.componentType] ?? bad(DAMAGED);
     if (a.sparse || a.bufferView === undefined) bad('This GLB file is stored in a way that cannot be read yet. Save it again from another program.');
-    if (own < width || !(a.count >= 0)) bad(DAMAGED);
-    const { bytes: b, stride = own * read.size } = part(a.bufferView), from = a.byteOffset ?? 0;
-    if (a.count && from + (a.count - 1) * stride + own * read.size > b.length) bad(DAMAGED);
-    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = whole ? new Uint32Array(a.count) : new Float32Array(a.count * own);
+    const each = own * read.size, count = whole(a.count), from = whole(a.byteOffset ?? 0), { bytes: b, stride = each } = part(a.bufferView);
+    // One lies behind the other, so all that is read is in the file: a small file cannot ask for a large list.
+    if (own < width || stride < each || (count && from + (count - 1) * stride + each > b.length)) bad(DAMAGED);
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = places ? new Uint32Array(count) : new Float32Array(count * own);
     // A whole number stands for a share of its highest value. The lowest signed one lies a step below -1 (-128 of 127) and stands for -1 as well
     // (glTF 2.0, 3.6.2.5): read as it is, a model that uses it came out 0.8 % too long on that side, without a word.
     const scale = a.normalized ? 1 / read.max : 1, least = a.normalized && a.componentType !== 5126 ? -1 : -Infinity;
-    for (let i = 0; i < a.count; i++) for (let k = 0; k < (whole ? 1 : own); k++) out[whole ? i : i * own + k] = Math.max(least, read.get(v, from + i * stride + k * read.size) * scale);
-    return { values: out, width: own, count: a.count };
+    for (let i = 0; i < count; i++) for (let k = 0; k < (places ? 1 : own); k++) out[places ? i : i * own + k] = Math.max(least, read.get(v, from + i * stride + k * read.size) * scale);
+    return { values: out, width: own, count };
   };
 
   // Where every node is. A node has one parent at most, so a file cannot make this go round in circles or grow without end.
@@ -513,10 +516,37 @@ const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055)
 
 /* ------------------------------------------------------------------ STL */
 
+/** A triangle without a colour beside ones that have one: as grey as a model without any. */
+const PLAIN = toLinear(0.8);
+/**
+ * The colours of a binary STL, in the two bytes behind each triangle, five bits each. The format has no colours of its own, so there are two ways:
+ * VisCAM and SolidView put blue lowest, and the highest bit says that it counts; Magics says "COLOR=" at the beginning, with a colour for all
+ * triangles that have the highest bit, and puts red lowest; with nothing behind any triangle all have that one. Null: there are none. `unsure`: something else is there, and it is not taken for a colour.
+ */
+function stlColours(view: DataView, count: number): { material: Uint16Array; materials: ModelMaterial[] } | 'unsure' | null {
+  const head = new TextDecoder('latin1').decode(new Uint8Array(view.buffer, view.byteOffset, 80)), all = head.slice(0, 76).indexOf('COLOR=') + 6, magics = all > 5;
+  const at = (i: number): number => view.getUint16(84 + 50 * i + 48, true);
+  let signed = 0, bare = 0;
+  for (let i = 0; i < count; i++) { const v = at(i); if (v & 0x8000) signed++; else if (v) bare++; }
+  if (!magics && (!signed || bare)) return signed ? 'unsure' : null;
+  const rest = magics ? [0, 1, 2].map((k) => toLinear(view.getUint8(all + k) / 255)) : [PLAIN, PLAIN, PLAIN];
+  const materials: ModelMaterial[] = [], known = new Map<number, number>(), material = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    const v = at(i), own = magics ? !(v & 0x8000) && signed + bare > 0 : !!(v & 0x8000), key = own ? v & 0x7fff : -1;
+    let n = known.get(key);
+    if (n === undefined) {
+      const [low, middle, high] = [0, 5, 10].map((b) => toLinear(((v >> b) & 31) / 31)) as [number, number, number];
+      known.set(key, (n = materials.push({ colour: own ? (magics ? [low, middle, high] : [high, middle, low]) : (rest as [number, number, number]) }) - 1));
+    }
+    material[i] = n;
+  }
+  return { material, materials };
+}
+
 function readStl(bytes: Uint8Array): ModelFile {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.length >= 84 ? view.getUint32(80, true) : -1, more = bytes.length - 84 - count * 50;
-  let positions: Float32Array, damaged = 0, ended = true;
+  let positions: Float32Array, damaged = 0, ended = true, colours: ReturnType<typeof stlColours> = null;
   // The length decides: files with numbers sometimes begin with the word "solid" too, and some end with a few bytes more.
   const words = /^\s*solid[^]*?\b(facet|endsolid)\b/i.test(new TextDecoder().decode(bytes.subarray(0, 2000)));
   if (count >= 0 && (more === 0 || !words)) {
@@ -524,6 +554,7 @@ function readStl(bytes: Uint8Array): ModelFile {
     tooMany(count);
     positions = new Float32Array(count * 9);
     for (let i = 0; i < count; i++) for (let k = 0; k < 9; k++) positions[9 * i + k] = view.getFloat32(84 + 50 * i + 12 + 4 * k, true);
+    colours = stlColours(view, count);
   } else {
     const list: number[] = [];
     // Facet by facet, so that one that lost a point does not take those of the next.
@@ -547,8 +578,9 @@ function readStl(bytes: Uint8Array): ModelFile {
     tooMany(list.length / 9);
     positions = Float32Array.from(list);
   }
+  const painted = colours !== 'unsure' && colours;
   return {
-    format: 'stl', positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), material: new Uint16Array(positions.length / 9), materials: [{ colour: [1, 1, 1] }],
-    pictures: [], up: 'z', unitMm: 1, coloured: false, ...leftOut(!ended && LEFT_OUT.early, damaged > 0 && LEFT_OUT.damaged(damaged)),
+    format: 'stl', positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), ...(painted || { material: new Uint16Array(positions.length / 9), materials: [{ colour: [1, 1, 1] }] }),
+    pictures: [], up: 'z', unitMm: 1, coloured: !!painted, ...leftOut(colours === 'unsure' && LEFT_OUT.colours, !ended && LEFT_OUT.early, damaged > 0 && LEFT_OUT.damaged(damaged)),
   };
 }

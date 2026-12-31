@@ -4,6 +4,7 @@ import AxeBuilder from './axe';
 import { side } from './side';
 import { openToy, toy } from './toy';
 import { tile, toEdit, toSplit } from './places';
+import { openCard } from './open';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 interface Hook {
@@ -60,6 +61,7 @@ test('a model opened in the 3D Splitter is in the 3D Editor, and what is changed
   // Half as tall in the 3D Editor.
   await page.evaluate(() => { const cs = window.__charmStudio; cs.useApp.setState({ selection: [...cs.docStore.project.rootIds] }); });
   const tall = +(first![2]! / 2).toFixed(1);
+  await openCard(page, 'Dimensions');
   await id(page, 'mesh-z').fill(String(tall));
   await id(page, 'mesh-z').press('Enter');
   await expect.poll(async () => (await size(page))[0]?.[2]).toBeCloseTo(tall, 0);

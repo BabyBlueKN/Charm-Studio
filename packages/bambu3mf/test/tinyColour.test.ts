@@ -13,11 +13,11 @@ function wall(high: number, wide: number, nth: number, across = false) {
   }
   return { positions, indices, paint, filament: 1 };
 }
-describe('colours in tiny loops', () => {
+describe('colors in tiny loops', () => {
   it('are found in upright stripes 2 mm wide, as in the print with holes and blobs', () => {
     expect(tinyColours(wall(10, 2, 4), R)).toEqual([{ filament: 2, heightMm: 10 }]);
   });
-  it('are not found in wide stripes, bands along the layers, something very low, or one colour', () => {
+  it('are not found in wide stripes, bands along the layers, something very low, or one color', () => {
     expect(tinyColours(wall(10, 5, 4), R)).toEqual([]);
     expect(tinyColours(wall(10, 2, 3, true), R)).toEqual([]);
     expect(tinyColours(wall(1, 2, 4), R)).toEqual([]);

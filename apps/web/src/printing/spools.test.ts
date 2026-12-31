@@ -35,7 +35,7 @@ describe('spools at hand', () => {
     expect([spoolFor(alone!)!, ...alone!.others!].map((m) => m.spool.type).every((t) => t === 'PLA')).toBe(true);
     expect(spoolFor(planInks(['#000000'], [petg], cat, null, { '#000000': petg })[0]!)!.spool.type).toBe('PETG');
   });
-  it('gives each colour one of the spools to print with, and a colour that is not needed the nearest of them', () => {
+  it('gives each color one of the spools to print with, and a color that is not needed the nearest of them', () => {
     const plan = planInks(['#ffffff', '#000000', '#101010'], [], cat, null), { spools, to } = spoolsToPrint(plan, ['#101010']);
     expect(to).toEqual([1, 2, 2]);
     expect(spools).toEqual([plan[0]!.buy[0]!.spool, plan[1]!.buy[0]!.spool]);
@@ -47,7 +47,7 @@ describe('spools at hand', () => {
     expect(missing).toMatchObject({ has: false, own: { spool: { colour: have.colour } }, buy: [{ spool: { colour: want.colour } }], chosen: true });
     expect(spoolsToPrint([missing], []).spools[0]).toMatchObject(as(want));
   });
-  it('leaves out a spool that the catalogue does not know', () => {
+  it('leaves out a spool that the catalog does not know', () => {
     expect(planInks(['#ff0000'], [{ productId: 'gone', colour: 'Red' }], cat, null)[0]!.own).toBeNull();
   });
 });
@@ -67,7 +67,7 @@ describe('painting with filaments', () => {
       expect(new Set([best, ...p!.others!].map((m) => `${m.spool.productId} ${m.spool.colour}`)).size).toBe(4);
     }
   });
-  it('never offers a spool of several colours, or a speckled one, for one colour', () => {
+  it('never offers a spool of several colors, or a speckled one, for one color', () => {
     // The codes the catalogue gives for two of them: a teal that is green and blue in turns, and a marbled light one.
     const hexes = ['#145b6d', '#c4e1d3', ...brands.filaments.filter((f) => f.vendor !== D.brand && f.type === 'PLA').flatMap((f) => f.colours.filter((c) => /[+&]|rainbow|marble/i.test(c.name)).map((c) => c.hex[0]!.slice(0, 7)))];
     expect(hexes.length).toBeGreaterThan(20);
@@ -89,7 +89,7 @@ describe('painting with filaments', () => {
     expect(much.list.map((m) => m.spool.vendor)).toEqual([D.brand, 'Other']);
     expect(much.closer!.spool).toBe(right);
   });
-  it('takes a shiny one only when its colour is clearly nearer than that of a plain one', () => {
+  it('takes a shiny one only when its color is clearly nearer than that of a plain one', () => {
     const shiny = (hex: string) => ({ ...made(D.brand, hex), finish: 'Silk', colour: `silk ${hex}` }), skin = '#fbc9bd', plain = made(D.brand, '#f7ced7');
     // Hardly nearer: the plain one. The shiny one is the next choice.
     expect(matchColour(skin, [shiny('#f7ada6'), plain], true).list.map((m) => m.spool.finish)).toEqual([plain.finish, 'Silk']);
@@ -106,7 +106,7 @@ describe('painting with filaments', () => {
     // Of what is there already the kind does not matter, and no grey stands for a strong colour while there is one of its hue.
     expect(matchColour('#ff00ff', [{ ...usual, hex: '#a6a9aa' }, { ...usual, hex: '#ec008c' }], true).list[0]!.spool.hex).toBe('#ec008c');
   });
-  it('knows all plain PLA of Bambu Lab, so that light skin finds a skin colour', () => {
+  it('knows all plain PLA of Bambu Lab, so that light skin finds a skin color', () => {
     for (const name of [...D.products, ...D.paint.alsoOurs]) expect(cat.filaments.some((f) => f.name === name), name).toBe(true);
     const best = spoolFor(planInks(['#fbc9bd'], [], cat, null, {}, { from: 'all', bambu: true, auto: true })[0]!)!;
     expect(best.distance).toBeLessThanOrEqual(D.close);
@@ -134,7 +134,7 @@ describe('painting with filaments', () => {
     // The kind is still there, only the colour is not: then both are named.
     expect(planInks([red.hex], [], brands, null, { [red.hex]: { productId: red.productId, colour: 'Old Red' } })[0]!.gone).toBe('Bambu PLA Basic Old Red');
   });
-  it('matches by itself with spools of one plain colour only, also out of those at home', () => {
+  it('matches by itself with spools of one plain color only, also out of those at home', () => {
     const two = { productId: 'GFA00', colour: 'Arctic Whisper' }, hex = '#9CDBD9', plain = of('Bambu PLA Basic', 3);
     expect(cat.filaments.find((f) => f.id === two.productId)!.colours.find((c) => c.name === two.colour)!.hex.length).toBeGreaterThan(1);
     const [p] = planInks([hex], [two, as(plain)], brands, null, {}, mine());
@@ -184,7 +184,7 @@ describe('painting with filaments', () => {
       expect(p!.others!.some((m) => m.spool.productId === green.productId && m.spool.colour === green.colour)).toBe(false);
     }
   });
-  it('tells which colours end on one filament, and which two would be joined next', () => {
+  it('tells which colors end on one filament, and which two would be joined next', () => {
     const [white, black] = [all0('#ffffff'), all0('#000000')], have = [as(white), as(black)], plan = planInks(['#ffffff', '#fafafa', '#000000'], have, brands, null, {}, mine());
     expect(sameSpool(plan)).toEqual([[0, 1]]);
     const next = nextToJoin(plan, [], [0.5, 0.1, 0.4])!;
@@ -194,7 +194,7 @@ describe('painting with filaments', () => {
 });
 function all0(hex: string) { return all.find((s) => s.hex.toLowerCase() === hex && s.type === 'PLA' && s.finish === 'Standard')!; }
 
-it('checks the colour cutoff before the finish penalty and never buys owned stock', () => {
+it('checks the color cutoff before the finish penalty and never buys owned stock', () => {
   const filaments = ['Bambu PLA Basic', 'Bambu PLA Silk'].map((name, i) => {
     const f = cat.filaments.find((p) => p.name === name)!;
     return { ...f, colours: [{ ...f.colours[0]!, hex: [i ? '#888888' : '#8A8A8A'] }] };

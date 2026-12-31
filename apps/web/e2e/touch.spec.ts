@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
 import { checkColours, side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   const one = await yellow(page), second = await seen(page);
   expect(one).toBeGreaterThan(100);
   await page.mouse.click(second.x, second.y);
-  await expect(page.getByTestId('touch-says')).toContainText('Click the wrong colour', { timeout: 15_000 });
+  await expect(page.getByTestId('touch-says')).toContainText('Click the wrong color', { timeout: 15_000 });
   await quiet(page);
   await shot(page, `healed-${theme}`);
   await expect.poll(() => yellow(page)).toBeLessThan(5);
@@ -114,7 +114,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   await expect(page.getByTestId('touch-start')).toBeFocused();
   // Opened again the same, and still undone one by one.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
@@ -129,7 +129,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   await expect(undo).toBeDisabled();
 });
 
-for (const [theme, letters] of [['light', false], ['dark', true]] as const) test(`places whose colour looks wrong are named, shown, and only the one asked for is fixed (${theme})`, async ({ page }) => {
+for (const [theme, letters] of [['light', false], ['dark', true]] as const) test(`places whose color looks wrong are named, shown, and only the one asked for is fixed (${theme})`, async ({ page }) => {
   await open(page, theme, letters, spilled);
   await page.getByTestId('touch-start').click();
   await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
@@ -169,7 +169,7 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
     await expect(fixes).toHaveCount(left - 1, { timeout: 15_000 });
     await quiet(page);
   }
-  await expect(page.getByTestId('stray-says')).toContainText('No colour looks wrong');
+  await expect(page.getByTestId('stray-says')).toContainText('No color looks wrong');
   await page.getByTestId('view-front').click();
   await page.waitForTimeout(600);
   // Both patches are gone, about 1,100 dots; the ball stays yellow below.
@@ -202,7 +202,7 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
   await expect(fixes).toHaveCount(1, { timeout: 30_000 });
 });
 
-test('the parts and their files have the new colours', async ({ page }) => {
+test('the parts and their files have the new colors', async ({ page }) => {
   await open(page, 'light');
   const inks = async (): Promise<number> => { await side(page, 'save', 'model-filaments'); await checkColours(page); await expect(page.getByTestId('ink').first()).toBeVisible({ timeout: 60_000 }); return page.getByTestId('ink').count(); };
   const isYellow = (h: string): boolean => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as [number, number, number]; return r > 140 && g > 0.7 * r && b < 0.62 * r; };
@@ -230,7 +230,7 @@ test('the parts and their files have the new colours', async ({ page }) => {
   expect(filament_colour.filter(isYellow)).toEqual([]);
 });
 
-test('the brush: over the model it paints, beside it the model turns; a chosen colour; by keyboard', async ({ page }) => {
+test('the brush: over the model it paints, beside it the model turns; a chosen color; by keyboard', async ({ page }) => {
   await open(page, 'light');
   const undo = page.getByTestId('undo'), all = await yellow(page), at = await seen(page), look = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way.map((v) => +v.toFixed(6)));
   await page.getByTestId('tile-prepare').click();

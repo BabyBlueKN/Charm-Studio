@@ -59,7 +59,7 @@ async function open(page: Page, above = false) {
   expect(await panel.locator('.segmented button').evaluateAll((buttons) => buttons.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
 }
 
-test('solid walls, empty hollow, quarter millimetre gap and no edit', async ({ page }) => {
+test('solid walls, empty hollow, quarter millimeter gap and no edit', async ({ page }) => {
   await openToy(page, 4);
   const before = await undo(page);
   await fixture(page, 'wall');
@@ -170,7 +170,7 @@ test('Edit and Print keep the plate picture', async ({ page }) => {
   await page.goto('/');
   if (!await page.getByTestId('add-panel').isVisible()) await page.getByTestId('add-panel-open').click();
   await page.getByTestId('add-box').press('Enter');
-  await expect(page.getByTestId('measured-size')).toContainText('20');
+  await expect(page.getByTestId('part-size')).toContainText('20');
   await open(page, true);
   const panel = page.locator('.inside-panel');
   await expect(panel.locator('output')).toHaveText('10.00 mm');

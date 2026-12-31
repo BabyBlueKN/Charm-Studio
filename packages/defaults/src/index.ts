@@ -22,6 +22,9 @@ export * from './bolts.ts';
 export * from './gears.ts';
 export * from './fittings.ts';
 
+/** Bending a leg, lifting an arm, turning a head (W-88). */
+export * from './pose.ts';
+
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
  * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
@@ -140,6 +143,11 @@ export const splitterDefaults = {
    * `rejoin`: putting parts back together to cut them again (`RejoinSizes`); a step keeps those it was made with. `edgeMm`: nothing on the outside moves by more, far below what a printer or an eye can show (lead, 2026-12-27).
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
+  /**
+   * Parts of a plan that are likely to come out badly, told before they are cut (`HardParts`; measured in docs/research/HARD_PARTS.md). `ways`, `triangles`,
+   * `cell`: how the skin is looked at. `catches`: a part is told of when, whichever way it comes off, so much of its skin is in the way.
+   */
+  hardParts: { ways: 80, triangles: 40000, cell: 0.01, catches: 0.11, lookAfterMs: 300 },
   /**
    * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
    * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
@@ -1070,7 +1078,7 @@ export const splitterDefaults = {
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
-  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, /** Before slicing, two shades no further apart than `close` are offered as one filament, so many offers at most, unless they meet on the figure: surfaces within `reachMm` over at least `leastMm`. NOT TESTED in print. */ alike: { offers: 3, reachMm: 0.5, leastMm: 2 }, brand: 'Bambu Lab', type: 'PLA',
+  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, /** Before slicing, two shades no further apart than `close` are offered as one filament, so many offers at most, unless they meet on the figure: surfaces within `reachMm` over at least `leastMm`. NOT TESTED in print. */ alike: { offers: 3, reachMm: 0.5, leastMm: 2, /** Put together by one press for the fewest changes (print/fewest.ts), without asking for each: only closer ones. Cyan and marine blue (5.5), not red and brown (7.4). Judged on a screen. */ pressed: 6 }, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
     products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
     /**
@@ -1587,7 +1595,7 @@ export const isHandleSize = (mm: unknown): mm is number => typeof mm === 'number
 /** The parts exist for whole sizes in the range only, so anything else is refused rather than rounded. */
 function inSize<T extends { revision: string; diameter: number; height: number; hole: number }>(t: T, sizeMm?: number): T {
   if (sizeMm === undefined || sizeMm === t.diameter || !hasHandleSizes(t.revision)) return t;
-  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`);
+  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimeters`);
   const k = sizeMm / t.diameter;
   return { ...t, diameter: sizeMm, ...('opening' in t ? { opening: sizeMm } : {}), height: t.height * k, hole: t.hole * k };
 }
@@ -2359,7 +2367,9 @@ export const cradleDefaults = {
 } as const;
 
 /**
- * The support that is to let go by itself (packages/bambu3mf/src/fan.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED:
+ * The support that is to let go by itself (packages/bambu3mf/src/fan.ts). STARTING VALUES. PRINTED ONCE (2026-12-31, the second support test, see `belowDefaults`):
+ * ribs 2.7 mm apart came off 1 and 3 of 5 and left the underside at 1 and 3 (the flat sample was not printed well). The closed lid did far better, so these
+ * ribs are no longer made by themselves. None of the values below was changed after that print:
  * - `gapMm` is one layer of 0.2 mm; guides give one layer for PLA. Ribs are one line of a 0.4 mm nozzle wide, 3 mm apart, which PLA bridges.
  * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
  * - WEAK ON PURPOSE (owner, 2026-12-28: "harder than the parts themselves"): every wall is ONE line, no filling; what keeps it up is that two walls cross. Only the foot gets wider with the height.
@@ -2379,7 +2389,8 @@ export const fanDefaults = {
  * The test of supports that let go (packages/mesh/src/letGoPiece.ts). STARTING VALUES: the test is there to find out.
  * - Printed once so far: one print, one owner's rating, Matte PLA on the A1 (2026-12-29), the four flat samples only. The closed ironed lid with one empty layer (9) left the cleanest
  *   underside, even lines with small dots, and was a little harder to take off, but not bad. Three ribs with slow thick lines (6) came second, even lines with a pale mark over each rib.
- *   Nothing below sagged and left open gaps, with slow thick lines (7) and with the usual ones (8) alike. The strands (1 to 5) are not rated yet. One print is too little to change a value here.
+ *   Nothing below sagged and left open gaps, with slow thick lines (7) and with the usual ones (8) alike. One print is too little to change a value here.
+ * - The second, larger test (24 samples, strands too) is printed and rated: see `belowDefaults`. Its lid was printed with `lid` below.
  * - `highMm`: 0.2 and 32 layers of 0.12 mm, so that what is `gapMm` lower ends exactly one layer below. `layerMm` is that of fine parts such as hair.
  * - `slow`: more plastic in slower lines over a gap, after two films in which 1.5 at 10 mm/s was the smoothest; Bambu Studio's own X2D profiles have the 1.5 too.
  * - Teeth 0.6 mm thick: in matte PLA sticks of 0.25 to 0.3 mm snapped while they printed. They end at the face, as the slicer cuts a hole in the lines of the part where they go in. Ribs 5 mm apart: bridges of 5 to 10 mm need no tuning by the guides.
@@ -2393,22 +2404,68 @@ export const letGoDefaults = {
 } as const;
 
 /**
- * The kinds of support of ours that the second support test compares (packages/bambu3mf/src/below.ts and belowRead.ts). STARTING VALUES, from sliced
- * layers only: NOTHING HERE HAS BEEN PRINTED.
- * - `kind`: null. None is chosen until the test is printed and rated; until then the Print page goes on with the thin ribs.
- * - `gapMm`, `sideMm`: one empty layer upward and 0.25 mm sideways. With room upward alone the steps of support and part came within 0.14 mm of each other
- *   below a skin that rose at about 20 degrees. At right angles that is 0.16 mm below a flat face and up to about 0.3 mm below a steep one.
+ * Support of our own below a part (packages/bambu3mf/src/below.ts, lidSupport.ts, belowRead.ts, belowStand.ts).
+ * PRINTED ONCE AND RATED (2026-12-31): the second support test, 24 samples, one print on an A1 with 0.12 mm layers in PLA (matte or basic was not
+ * noted), one owner's rating from 1 to 5, 5 best. How easily it came off / how clean the underside was:
+ *   the closed lid, ironed, one empty layer      flat 5 / 5, round one way 4 / 4, ball 5 / 5, strands of hair 3 / 4     mean 4.3 / 4.5
+ *   a thin lid on thin walls                     flat 3 / 4, round one way 4 / 4, ball 5 / 3, strands of hair 2 / 4     mean 3.5 / 3.8
+ *   a wavy wall, nothing joined                  round one way 4 / 2, ball 5 / 2, strands of hair 5 / 3                 mean 4.7 / 2.3
+ *   a wavy wall with four teeth                  round one way 2 / 1, ball 3 / 2, strands of hair 3 / 2                 mean 2.7 / 1.7
+ *   ribs 2.7 mm apart                            flat 1 / 1 (not printed well), round one way 3 / 3                     mean 2 / 2
+ *   the lid NOT ironed 1 / 5; the lid with two empty layers 2 / 2 flat (not printed well), 5 / 3 round one way; with a grip 2 / 5; in three strips 2 / 4
+ *   the slicer's tree 2 / 4 and its normal support 4 / 4, round one way; strands rising at 45 degrees with nothing below: 5
+ *   One sample of each on one printer: a difference of one point means little.
+ * - `kind`: 'lid'. What the print says, in this order: lie so that nothing is needed; then the closed lid; the thin lid on walls only where the closed
+ *   one costs much more; walls with nothing joined only below faces that nobody sees later; never teeth on a face that shows, never ribs.
+ *   The Print page makes the closed lid by itself. The other kinds are not made by it yet.
+ *   WHAT THE CLOSED LID COSTS, sliced on real parts and not printed (0.12 mm layers): below three hair parts of 23, 43 and 66 minutes it added 15, 30
+ *   and 129 minutes and 1.3, 3.2 and 11 g; below five whole figures of about two to four hours, standing tilted, 135 to 338 minutes and 17 to 46 g.
+ *   The time is the line round the lid: one lid added 20, 30 and 42 minutes at 0.2, 0.12 and 0.08 mm layers. What fills it hardly counts (filled
+ *   solid 8 minutes more than a tenth filled; a thinner closed top 3 minutes less). So the thin lid on walls is for a lid that is tall or has a long
+ *   outline.
+ * - `legs`: THE THIN LID ON THIN WALLS, built by Print since 2026-12-31 (lidSupport.ts): a lid `thickMm` thick on long walls `wallMm` wide every
+ *   `pitchMm`, with short walls across them every `crossMm`, set like the joints of bricks. Its underside never steps down going away from a wall,
+ *   so no layer of it begins in the air; below a steep skin every layer of it is `wideMm` wide; lower than `solidMm` it stays a block; a piece of
+ *   wall smaller than `standMm2` carries nothing (in a slice one such stub was left out, and 2 mm² of lid began in the air above it).
+ *   Print takes it by itself only where the closed lid would add more than `fromMin` minutes or stands higher than `fromHighMm`, AND where it is
+ *   `gainMin` minutes quicker by the estimate: it was rated lower (3.5 / 3.8 against 4.3 / 4.5).
+ *   SLICED, NOT PRINTED, three hair parts at 0.12 mm on one printer, minutes added by the closed lid / by this one: 16 / 12, 28 / 35, 125 / 85; grams
+ *   1.4 / 0.9, 3.1 / 3.4, 10.9 / 7.3. It is quicker below a narrow tall lid and slower below a wide flat one, where its walls are more line than the
+ *   outline of the block. Tried and not kept: walls every 4 mm both ways (12, 40, 98 minutes), and walls 6 and 8 mm apart both ways (84 and 78 minutes
+ *   on the tallest, but 4 and 1 pieces of the lid then began in the air).
+ * - `saidFromMm2`: less than this hanging over the part itself, with nothing below, is not said in the row: the same bar as `cradleDefaults.leftMm2`.
+ * - `offerFromMin`: nothing that adds more than two hours is made unless it was asked for. Below five whole figures the closed lid added 135 to
+ *   338 minutes: Print says so with the time, and leaves it off.
+ * - `cost.legs`: the same sums for the thin lid on walls, fitted on those three hair parts: minutes within 11 %, grams within 9 %.
+ * - `lid.print`: as the rated samples were printed: one line round it, a tenth filled, three closed layers on top, THE TOP IRONED (the same lid not
+ *   ironed was very hard to take off). Only the lid has these settings, never the part. Bambu Studio closes more than that below the top all the same:
+ *   the profile's least thickness of a top (1 mm) counts, not the three layers (sliced: a lid asked for with two closed layers came out the same).
+ * - ONE EMPTY LAYER of the height that is printed: two empty layers spoiled the flat underside. It is counted in layers as they are printed: the lid
+ *   ends where a layer ends, one whole layer below the lowest layer in which the part prints anything near (lidSupport.ts). Counted from the smooth skin
+ *   at the middle of each cell, the app's lid was joined to three real hair parts on 0.6 to 8.5 mm² (sliced); counted this way, on none.
+ * - `sideMm`: 0.25 mm of free room sideways, and half a line (`lineMm`) more for the closed lid, since a thin tip is printed as wide as a line.
+ *   With room upward alone the steps of support and part came within 0.14 mm of each other below a skin that rose at about 20 degrees (sliced layers).
+ *   On one hair part a reach of 0.25, 0.475 and 0.6 mm all gave no joined place; one empty layer on 33, 30 and 20 % of the lid, the rest two or more.
+ * - `firstMm`: the first layer, where the profile does not say it.
+ * - `hangDeg`, `fromMm`: a face within 35 degrees of flat gets a lid (`fanDefaults` has the same; strands at 45 degrees printed well with nothing).
  * - `shortestMm`, `tooth`: Bambu Studio left out a single line shorter than about 0.8 mm; teeth one line wide and 1.4 mm long were printed below a flat
- *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were.
- * - `lid`: no source. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
+ *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were (sliced layers).
+ * - `lid`: no source for its sizes. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
+ * - `cost`: what a lid takes, to say it before the file is sliced. Fitted to ten sliced lids (three hair parts, five whole figures, one lid at three
+ *   layer heights; X2D and H3C profiles, PLA): a line 0.48 mm wide round it, 0.7 mm closed below its top, a tenth of it filled: within 5 % of the
+ *   sliced grams. A minute for each metre of that line and 0.3 minutes for each cm² it stands on: within about a third of the sliced minutes.
  * - `read`: how the sliced layers are looked at: on a grid of 0.1 mm, a line lies on what is printed within 0.4 mm below it.
  * - `stand`: every piece of a support has to stand by itself (belowStand.ts), by the bar of `holdDefaults.lever.brimFrom`. A tie is two lines wide and
  *   goes to a wall at least 1.5 mm high within 10 mm; a foot is half a millimetre high. No source: chosen on three real parts, where they brought
- *   lone posts of a lid from 14.8 and a long wall from 3.4 down to 2.4 and less.
+ *   lone posts of a lid from 14.8 and a long wall from 3.4 down to 2.4 and less. NOT PRINTED: the samples of the test had no ties or feet.
  */
 export const belowDefaults = {
-  kind: null as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
-  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3 },
+  kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
+  cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
+  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
+  legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
+  offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
+  cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },
 } as const;
@@ -2710,6 +2767,11 @@ export const ballDefaults = {
  *   Too low is `lowLayers` layers: two were only the crests of a lid, one line wide, on a test plate of 24 supports; three were the short stretches of thin walls that the slicer had left out.
  */
 export const lookDrawnDefaults = { touchMm: 0.02, atMm: 0.1, cellMm: 0.2, smallFootMm2: 12, brimNearMm: 0.6, brimRound: 0.3, brimOn: 0.3, readMm: 0.2, intoMm: 0.3, carriesMm: 1, meantLayers: 0.5, placeMm2: 0.5, lowLayers: 3 } as const;
+/**
+ * Printed layers against those that were asked for (apps/web/src/printing/lookLayers.ts): starting values. A layer is another one when it is `offMm` and `offShare` thicker or thinner than asked:
+ * tops are written rounded to 0.01 mm. A word is said from `leastMm` and `leastShare` of the height on: where thickness changes in a step, one layer always lies across it.
+ */
+export const lookLayersDefaults = { offMm: 0.025, offShare: 0.15, leastMm: 1, leastShare: 0.05, gapLayers: 2.5 } as const;
 /**
  * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
  * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files

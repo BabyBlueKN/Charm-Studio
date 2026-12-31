@@ -78,7 +78,7 @@ describe('showLayers', () => {
 });
 
 describe('in words', () => {
-  it('says between which colours most is flushed, all changes together', () => {
+  it('says between which colors most is flushed, all changes together', () => {
     const [a, b] = plate.filaments, changing = { ...plate.changing, flushes: [{ from: 0, to: 1, count: 10, grams: 0.8 }, { from: 1, to: 0, count: 1, grams: 0.1 }, { from: 1, to: 2, count: 1, grams: 0.01 }] };
     expect(flushedPairs({ ...plate, changing }, new Map([[a!.colour.toUpperCase(), 'Black'], [b!.colour.toUpperCase(), 'Green']]))).toEqual([{ grams: 8, what: 'Black to Green, 10 times' }, { grams: 0.1, what: 'Green to Black, once' }]);
     expect(flushedPairs({ ...plate, changing }, new Map())[0]!.what).toBe('Filament 1 to Filament 2, 10 times');

@@ -12,7 +12,7 @@ const names = (r: ReturnType<typeof readList>) => r.found.map((o) => `${all.find
 const fileText = (filaments: object[]) => JSON.stringify({ format: 'charm-studio-filaments', version: 1, filaments });
 
 describe('reading a list of filaments (W-23a)', () => {
-  it('reads an order by its colour codes, with the number of rolls', () => {
+  it('reads an order by its color codes, with the number of rolls', () => {
     const order = `Items Qty Price\nPLA Matte\nSKU: A01-R4-1.75-1000-SPLFREE\nVariant: Dark Red (11202) / Refill / 1kg\n2\n$19.99\nPLA Silk+\nSKU: A06-R2-1.75-1000-SPL\nVariant: Pink (13207) / Filament with spool / 1 kg\n1\nVariant: Moon Dust (99999) / 1kg 1`;
     const r = readList(order, all);
     expect(names(r)).toEqual(['Bambu PLA Matte / Dark Red x2', 'Bambu PLA Silk+ / Pink x1']);
@@ -50,7 +50,7 @@ describe('reading a list of filaments (W-23a)', () => {
     const r = readList('PLA Matte\nVariant: Plum (11204) / 1kg\n1\nUnicorn PLA Rainbow\nThank you for your order', all);
     expect([names(r), r.unknown]).toEqual([['Bambu PLA Matte / Plum x1'], ['Unicorn PLA Rainbow']]);
     expect(one('PLA Matte Plum, Dark Red and Charcoal x2')).toEqual(['Bambu PLA Matte / Plum x1', 'Bambu PLA Matte / Dark Red x1', 'Bambu PLA Matte / Charcoal x2']);
-    expect(one('PLA-Matte plum\nBambu Lab PETG HF grey')).toEqual(['Bambu PLA Matte / Plum x1', 'Bambu PETG HF / Gray x1']);
+    expect(one('PLA-Matte plum\nBambu Lab PETG HF gray')).toEqual(['Bambu PLA Matte / Plum x1', 'Bambu PETG HF / Gray x1']);
   });
 
   it('a long text does not stop the page', () => {
@@ -61,7 +61,7 @@ describe('reading a list of filaments (W-23a)', () => {
     }
   });
 
-  it('every filament is found by its own name and colour', () => {
+  it('every filament is found by its own name and color', () => {
     const wrong: string[] = [];
     for (const f of all.filter((x) => x.name !== 'Elegoo PLA')) for (const c of f.colours) {
       const r = readList(`${f.name} ${c.name}`, all);
@@ -71,7 +71,7 @@ describe('reading a list of filaments (W-23a)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('reads a file that was saved before; narrows the catalogue; drops what is broken', () => {
+  it('reads a file that was saved before; narrows the catalog; drops what is broken', () => {
     const list = readList('PLA Matte Plum x2\nPLA Matte Charcoal\nPETG HF Cream', all).found;
     expect(readList(fileText(list), all)).toEqual({ found: list, unknown: [], saved: true });
     expect(ownedProducts(all, list).map((f) => [f.name, f.colours.length])).toEqual([['Bambu PETG HF', 1], ['Bambu PLA Matte', 2]]);

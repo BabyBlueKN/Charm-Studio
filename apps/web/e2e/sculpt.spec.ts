@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
 import { side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -97,7 +97,7 @@ for (const theme of ['light', 'dark'] as const) test(`the shape changes while br
   expect(await unlike(page, whole, kept)).toBeGreaterThan(400);
   // Opened again it is made again from its strokes, the same.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
@@ -110,7 +110,7 @@ for (const theme of ['light', 'dark'] as const) test(`the shape changes while br
   await expect.poll(async () => unlike(page, plain, await look(page))).toBeLessThan(30);
 });
 
-test('it stops at the line of two colours, turns beside the model, and works by keyboard on a narrow window', async ({ page }) => {
+test('it stops at the line of two colors, turns beside the model, and works by keyboard on a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 640 });
   await open(page, 'light');
   await start(page);
@@ -190,7 +190,7 @@ test('what is protected stays, and a patch is rebuilt, looked at before and afte
   await expect(page.getByTestId('rebuild-keep')).toBeFocused({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   const again = async (): Promise<void> => {
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(page.getByTestId('rebuild-start')).toBeEnabled({ timeout: 60_000 });
@@ -256,7 +256,7 @@ test('what is protected holds for the other tools too, until it is let go', asyn
   // It is saved with the design: opened again it is there, in the same place.
   const striped = await look(page);
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('kept-line')).toBeVisible({ timeout: 60_000 });

@@ -9,10 +9,11 @@ export const TOOLS = {
   click: { buttons: ['tool-click'], name: 'Click a part', about: 'Click an arm, a tail or an eye, and it comes off.', own: true },
   draw: { buttons: ['tool-draw'], name: 'Draw around it', about: 'Put dots around it, and it is cut along that line.', own: true },
   straight: { buttons: ['tool-straight'], name: 'Straight cut', about: 'Cut straight through: level, upright or at a slant.', own: true },
-  touch: { buttons: ['touch-start'], name: 'Touch up colours', about: 'Click a wrong colour, and it takes the colour around it.' },
+  touch: { buttons: ['touch-start'], name: 'Touch up colors', about: 'Click a wrong color, and it takes the color around it.' },
   paint: { buttons: ['tile-paint'], name: 'Paint with filaments', about: 'See the model in real filaments, and choose which.' },
   sculpt: { buttons: ['sculpt-start'], name: 'Brush the shape', about: 'Brush over a bump or a dent until it is smooth.' },
   spot: { buttons: ['spot-start'], name: 'Smooth a spot', about: 'Click a bump, and the app takes it away.' },
+  pose: { buttons: ['tool-pose'], name: 'Pose', about: 'Lift an arm, bend a leg or turn a head: two clicks and a drag.' },
   free: { buttons: ['free-start'], name: 'Free what touches', about: 'Gives an arm or a braid that lies against the body a gap of its own.' },
 } as const satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;

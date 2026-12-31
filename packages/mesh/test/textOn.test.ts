@@ -195,7 +195,7 @@ describe('text on a model', () => {
     expect(new Set(made.text)).toEqual(new Set([-1, 0]));
   });
 
-  it('keeps the sides of sunken letters the colour of the model, and gives those of raised ones to the text', () => {
+  it('keeps the sides of sunken letters the color of the model, and gives those of raised ones to the text', () => {
     const base = box(40, 10, 20), of = (raised: boolean) => { const m = makeTexts(base, [text([20, 0, 10], [0, -1, 0], { raised })], sizes), t = new TriTree(base.positions, base.indices); return m.text.reduce((k, x, i) => { const v = m.faces[3 * i]!, w = m.faces[3 * i + 1]!, d = (q: number) => (q < 8 ? 0 : t.nearest(m.points[3 * (q - 8)]!, m.points[3 * (q - 8) + 1]!, m.points[3 * (q - 8) + 2]!)); return k + (x === 0 && Math.max(d(v), d(w)) - Math.min(d(v), d(w), d(m.faces[3 * i + 2]!)) > 0.5 ? 1 : 0); }, 0); };
     expect(of(false)).toBe(0);
     expect(of(true)).toBeGreaterThan(60);
@@ -364,7 +364,7 @@ describe('text on a model', () => {
     for (const off of [0.59998, 0.59999, 0.5999, 0.5]) { expect(made(off)[0], String(off)).toContain('hits'); expect(made(off)[1]).toBe(0); }
     expect(made(0.601)[0]).not.toContain('hits');
   });
-  it('random neighbours: two sunken places in one text, corners beside edges, and a second body close by, each measured apart from the program', () => {
+  it('random neighbors: two sunken places in one text, corners beside edges, and a second body close by, each measured apart from the program', () => {
     let seed = 11;
     const random = (a: number, b: number): number => { seed = (seed * 16807) % 2147483647; return a + ((b - a) * seed) / 2147483647; }, tries = Number(process.env['TEXT_TRIES'] ?? 60), count = { between: 0, edge: 0, hits: 0, free: 0 };
     type P2 = [number, number];
@@ -386,7 +386,7 @@ describe('text on a model', () => {
       expect(fresh(box(40, 10, 20), m), about).toBe(0);
       if (least < 0.798) { expect(problems(m), `${about} ${least}`).toContain(name); count[name]++; } else if (least > 0.802) { expect(problems(m), `${about} ${least}`).toEqual([]); count.free++; }
     }
-    console.info(`${tries} random neighbours: ${JSON.stringify(count)}`);
+    console.info(`${tries} random neighbors: ${JSON.stringify(count)}`);
     for (const k of ['between', 'edge', 'hits', 'free'] as const) expect(count[k], k).toBeGreaterThan(tries / 30);
   }, 180_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
   it('is refused where a raised letter runs into something in front of the surface', () => {

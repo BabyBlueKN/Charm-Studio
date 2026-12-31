@@ -117,7 +117,7 @@ describe('intelligent thickening', () => {
     expect(area(r.regions)).toBeGreaterThan(area(a) + 10); // grew on the outside
   });
 
-  it('results are valid geometry for the solid modeller', () => {
+  it('results are valid geometry for the solid modeler', () => {
     const a = [annulus(0, 0, 2.0, 2.4), rect(3, -0.2, 12, 0.2)];
     const r = thicken(a, opts);
     expect(validateRegions(r.regions).crossings).toBe(0);
@@ -182,7 +182,7 @@ describe('intelligent thickening', () => {
   });
 });
 
-describe('centre-line thickening (1.1.3: thickened pictures had stepped, lumpy edges)', () => {
+describe('center-line thickening (1.1.3: thickened pictures had stepped, lumpy edges)', () => {
   // A tapered smile: a crescent 0.8 mm wide in the middle, narrowing to 0.15 mm at the ends.
   const arc = (r: number, t: number) => [r * Math.cos(t), -r * Math.sin(t)] as [number, number];
   const n = 200, a0 = 0.35, a1 = Math.PI - 0.35;

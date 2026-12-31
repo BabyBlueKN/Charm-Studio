@@ -26,7 +26,7 @@ test('rejects cycles, missing objects and out-of-range triangle indices', () => 
   expect(() => read3mf(file('<object id="1"><mesh><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>'))).toThrow(/triangle/);
 });
 
-test('3MF object base material and triangle colour group with three corners', () => {
+test('3MF object base material and triangle color group with three corners', () => {
   const { shapes, ignored } = read3mf(file(`
     <basematerials id="4"><base displaycolor="#AABBCCFF"/></basematerials>
     <m:colorgroup id="3"><m:color color="#FF0000"/><m:color color="#0000FF"/></m:colorgroup>
@@ -60,12 +60,12 @@ const bambu = (extruders: Record<string, number>, objects: string, items: string
 });
 const tri = (id: number) => `<object id="${id}"><mesh><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><triangle v1="0" v2="1" v3="2"/></mesh></object>`;
 
-test('a Bambu file in one filament with nothing painted opens without colours, as before', () => {
+test('a Bambu file in one filament with nothing painted opens without colors, as before', () => {
   const { shapes } = read3mf(bambu({ 1: 1, 2: 1 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
   expect(shapes.map((s) => s.rgb)).toEqual([undefined, undefined]);
 });
 
-test('a Bambu file with parts in two filaments keeps each part\'s filament colour', () => {
+test('a Bambu file with parts in two filaments keeps each part\'s filament color', () => {
   const { shapes } = read3mf(bambu({ 1: 1, 2: 2 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
   expect(shapes.map((s) => [...s.rgb!])).toEqual([[255, 255, 255], [255, 0, 0]]);
 });
@@ -91,5 +91,26 @@ describe('files from elsewhere (brief 73)', () => {
       const main = model(`<object id="1"><components><component objectid="5" p:path="${said}"/></components></object>`, '<item objectid="1"/>');
       expect(pack({ '3D/3dmodel.model': main, [inZip]: model(`<object id="5" name="Ear">${MESH}</object>`, '') }).shapes.map((s) => s.name), inZip).toEqual(['Ear']);
     }
+  });
+});
+
+describe('which model, and where its points are', () => {
+  const one = (size: number, unit = 'millimeter') => strToU8(`<model unit="${unit}"><resources><object id="1"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="${size}" y="0" z="0"/><vertex x="0" y="${size}" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources><build><item objectid="1"/></build></model>`);
+  const rels = (target: string, more = '') => strToU8(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r0" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="/Metadata/plate.png"/><Relationship Id="r1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" Target="${target}"${more}/></Relationships>`);
+  const wide = (files: Record<string, Uint8Array>) => Math.max(...read3mf(zipSync(files)).shapes[0]!.positions);
+  test('the model that the package names is opened, not the one with the usual name', () => {
+    for (const target of ['/3D/real.model', '3D/real.model', '/3D/REAL.model']) expect(wide({ '_rels/.rels': rels(target), '3D/3dmodel.model': one(10), '3D/real.model': one(25) }), target).toBe(25);
+    // Whatever the order in the package, and also one with another ending or a name of its own.
+    expect(wide({ '3D/real.model': one(25), '3D/3dmodel.model': one(10), '_rels/.rels': rels('/3D/real.model') })).toBe(25);
+    expect(wide({ '_rels/.rels': rels('/Teile/K%C3%B6nig.xml'), 'Teile/König.xml': one(25) })).toBe(25);
+  });
+  test('the usual name counts where the package names none that is there', () => {
+    for (const r of [rels('/3D/lost.model'), rels('https://example.com/3D/real.model', ' TargetMode="External"'), strToU8('no list')]) expect(wide({ '_rels/.rels': r, '3D/3dmodel.model': one(10), '3D/real.model': one(25) })).toBe(10);
+    expect(wide({ '3D/3dmodel.model': one(10) })).toBe(10);
+  });
+  test('a point that is no number is refused, and never opened as a shape', () => {
+    const points = (x: string, unit = 'millimeter', place = '', quote = '"') => zipSync({ '3D/3dmodel.model': strToU8(`<model unit="${unit}"><resources><object id="1"><mesh><vertices><vertex x=${quote}${x}${quote} y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources><build><item objectid="1"${place}/></build></model>`) });
+    for (const file of [points('bad'), points('1e39'), points('-1e39'), points(''), points(' '), points('NaN', 'inch', '', "'"), points('1e36', 'meter'), points('1e30', 'millimeter', ' transform="1e30 0 0 0 1 0 0 0 1 0 0 0"'), points('0', 'millimeter', ' transform="1 0 0 0 1 0 0 0 1 1e39 0 0"')]) expect(() => read3mf(file)).toThrow(/is not a number, or is far too large/);
+    expect(read3mf(points('1.5e1')).shapes[0]!.positions[0]).toBe(15);
   });
 });

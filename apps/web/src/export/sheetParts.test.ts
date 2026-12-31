@@ -30,7 +30,7 @@ describe('the parts of a file', () => {
     const r = partsOfShapes([box('part', [0, 0, 0], [9, 9, 9], undefined, {}), box('blocker', [0, 0, 0], [9, 9, 9], undefined, { kind: 'support_blocker' }), box('off', [30, 0, 0], [9, 9, 9], undefined, { item: 1, printable: false })], 1, true);
     expect(r.map((p) => p.name)).toEqual(['part']);
   });
-  it('keeps a few colours, and prints something with many in its main one', () => {
+  it('keeps a few colors, and prints something with many in its main one', () => {
     const [few, many] = partsOfShapes([box('few', [0, 0, 0], [9, 9, 9], (t) => (t < 4 ? blue : red)), box('many', [0, 0, 0], [9, 9, 9], (t) => (t < 10 ? [200 + t, 10, 10] : [0, 0, 90 * (t - 9)]))], 1, true);
     expect(few!.hexes).toHaveLength(2);
     expect(many).toMatchObject({ many: true, hexes: [expect.stringMatching(/^#C[C-F]0A0A$/)] });
@@ -43,11 +43,12 @@ describe('the parts of a file', () => {
   });
   it('prints one part another way than the rest', () => {
     const part = { ...partsOfShapes([box('part', [0, 0, 0], [9, 9, 9])], 1, true)[0]!.part, hidden: Uint8Array.from({ length: 12 }, (_, t) => (t < 2 ? 1 : 0)), own: { wall_loops: '3', sparse_infill_density: '20' } }, here = new Map([[0, '4']]), none = new Map([[1, '8']]);
-    expect(howOf(part, undefined, undefined, false)).toEqual(part);
+    expect(howOf(part, undefined, undefined, false)).toEqual({ ...part, lidAsked: true });
     expect(howOf(part, { walls: 5, smooth: true }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', ironing_type: 'top' });
+    expect(howOf(part, { walls: 5, own: { fill_range: '2-4:60%' } }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', fill_range: '2-4:60%' });
     expect([...howOf(part, { seam: true }, undefined, false).marks!]).toEqual([['paint_seam', new Map([[0, '4'], [1, '4']])]]);
     // No support for all, or for this part: only where it was painted.
-    expect(howOf(part, undefined, undefined, true)).toEqual({ ...part, noSlicer: true });
+    expect(howOf(part, undefined, undefined, true)).toEqual({ ...part, noSlicer: true, lidAsked: true });
     expect(howOf(part, { support: 'none' }, none, false)).toMatchObject({ noSlicer: true });
     expect(howOf(part, { support: 'none' }, none, false).marks).toBeUndefined();
     const some = howOf(part, { support: 'none' }, here, true);
@@ -65,11 +66,14 @@ describe('the parts of a file', () => {
       const config = strFromU8(unzipSync(file.bytes)['Metadata/model_settings.config']!);
       return { ours: /upport of our own|, support|rib beside it/.test(config), slicer: /key="enable_support" value="(\d)"/.exec(config.split('<object ')[1]!)?.[1], risk: look.risks![0]?.why ?? null };
     };
-    for (const kind of ['1', '2']) {
+    for (const kind of ['5', '2']) {
       expect(said({ own_cradle: kind }, undefined, true)).toEqual({ ours: true, slicer: '0', risk: null });
       expect(said({ own_cradle: kind }, { support: 'none' }, false)).toEqual({ ours: true, slicer: '0', risk: null });
     }
+    // Nothing chosen: the list of several files has no row for the smooth support yet, so none comes there by itself.
     expect(said({}, undefined, true)).toEqual({ ours: false, slicer: '0', risk: 'top' });
+    // Asked for, it stands there. It touches nowhere and holds nothing, so the part is named as without it.
+    expect(said({ own_cradle: '1' }, undefined, true)).toEqual({ ours: true, slicer: '0', risk: 'top' });
   });
   it('solid plastic round a hole comes along from a model, turned, larger and away again, in the part that has the hole', async () => {
     const { Manifold } = await loadEngine(), hole = Manifold.cylinder(7, 2, 2, 48).translate([20, 5, 4]), block = Manifold.cube([30, 10, 10]).subtract(hole), other = Manifold.cube([10, 10, 10]).translate([60, 0, 0]);

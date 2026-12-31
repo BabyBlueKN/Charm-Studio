@@ -624,8 +624,8 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
     if (guess) toast(guess, 'info', 12000, { label: 'Change size', run: goToHeight });
     if (info.leftOut) toast(info.leftOut.join(' '), 'warning', 12000);
-    if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
-    if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
+    if (info.pictureMissing) toast('The colors of this model are in a picture that could not be read, so some of it shows without color. Its shape is complete.', 'warning', 8000);
+    if (info.coloursElsewhere) toast('The colors of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colors inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me, from);
     held = null;
     checkedBefore = r.checked === 1;
@@ -1945,7 +1945,7 @@ export async function keepPlanLine(): Promise<void> {
   if (d.groove === start.groove && same(loop(start.points), loop(d.points))) return stopDots();
   const { seam } = d, line = threes(seam.line), ofParts = !!d.plan.drag;
   if (!item || !lineCan(item)) {
-    if (d.part !== plan.part) return set({ problem: 'The dots are on another part than the plan. Start again on the coloured one.' });
+    if (d.part !== plan.part) return set({ problem: 'The dots are on another part than the plan. Start again on the colored one.' });
     const waits = get().dots;
     asked++;
     drag = null;
@@ -2068,7 +2068,7 @@ function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promis
   const me = session, turn = asked, still = (): boolean => me === session && turn === asked;
   choosingLine = choosingLine.then(async () => {
     if (!still()) return;
-    set({ finding: proposal?.kind === 'colour' ? 'Grouping the colours...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    set({ finding: proposal?.kind === 'colour' ? 'Grouping the colors...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
     working(get().name);
     try {
       const c = await ask(job);
@@ -2231,7 +2231,7 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
     // The colours go along with the masks, so that one that cannot be cut is named as it was listed, whatever was joined or left.
     const units = s.choice.groups && cutUnits(s.choice.groups, s.choice.plan);
     const masks = units && await Promise.all(units.map((u) => (u.colours.length === 1 ? u.colours[0]!.object : ask((a) => a.joinMasks(part, u.colours.map((g) => g.object))))));
-    if (masks && !masks.length) throw new Error('Every colour is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
+    if (masks && !masks.length) throw new Error('Every color is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     await make(splitStep(part, object, clean, depthMm, s.pegs.gapMm, smoothSeam), 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
@@ -2687,6 +2687,7 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
     }
     if (r.missingMm2 >= patchMm2) add(r.missing, r.missingMm2 / patchMm2, Number(r.missingMm2.toFixed(1)) + ' mm² of skin is missing.', r.missingMm2);
     for (const hole of r.holes) add(hole, 1, 'The joint broke a small hole through the skin here.');
+    for (const scrap of r.scraps ?? []) add(scrap, 1, 'A scrap of skin is stuck on the cut face here.');
     for (const bit of r.slivers) add(bit, 1, 'A loose sliver may break off here.');
   }
   return all.sort((a, b) => b.mm - a.mm).slice(0, 3).map((f, i) => ({ ...f, place: { ...f.place, id: first + i } }));
@@ -2985,7 +2986,7 @@ export async function touchModel(mark: HealMark): Promise<void> {
   if (!key || s.busy || !uncut(s)) return;
   cutting = me;
   asked++;
-  set({ busy: 'Changing the colour…', problem: null });
+  set({ busy: 'Changing the color…', problem: null });
   try {
     const kept = await ask((a) => a.keptOn(key));
     if (me !== session) return;
@@ -3146,7 +3147,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // Kept with the number of steps it took, so that it is made again the same, whatever the settings are then.
     stored = { ...step, enhance: { ...step.enhance, levels: r.levels } };
     made = [partOf(r.part, old.way, old.number)];
-    said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
+    said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colors stay as they were.`;
   } else if ('lighten' in step) {
     const again = remaking === me, stage = Comlink.proxy((pass: number, what: LightenStage) => { if (me === session && stopping) set({ busy: lighterStage(pass, what) }); });
     const r = await ask((a) => a.lighten(step.part, step.lighten, again ? undefined : stage));
@@ -4876,15 +4877,15 @@ async function makeProjectNow(job: PrintJob): Promise<(Made & { text: string }) 
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
-    const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
+    const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), lids: r.parts.map((_, i) => { const l = f.cradles?.[i]?.lid; return !!l && !l.not && !l.offered; }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
     const name = safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf'), slots = slotsOf(printerById(catalog, printerId)).length, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       ...(cut ? [cut.split('\n')[0]!] : []),
-      mixed && job.byColour ? 'On a plate each colour is one object. The lowest is printed first, the tallest last.' : mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
+      mixed && job.byColour ? 'On a plate each color is one object. The lowest is printed first, the tallest last.' : mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
       ...(job.keep ? [keptWords(job.keep, f.turns)] : f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all${f.turns.shaped ? '' : ' to throw away'}.`] : []),
-      ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than ${printerById(catalog, printerId)?.tools ? 'the printer has tools for' : 'one AMS holds'}.`] : []),
+      ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colors, more than ${printerById(catalog, printerId)?.tools ? 'the printer has tools for' : 'one AMS holds'}.`] : []),
       ...(roomWords(r.rooms) ? [roomWords(r.rooms)] : []),
       ...(job.leave?.pegs && r.loose ? ['Its loose pegs are not in the file.'] : []),
     ].join(' ') };
@@ -4904,9 +4905,9 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | '
   if (i.own) return 'Made by you';
   if (i.fixed) return 'Changed by you';
   if (i.drawn) return 'Along the line you changed';
-  if (i.why === 'same') return 'Same colour as the body';
+  if (i.why === 'same') return 'Same color as the body';
   if (i.limited) return 'Over the most parts';
-  if (i.band) return 'Its own colour';
+  if (i.band) return 'Its own color';
   if (!i.chosen) return 'Saves little';
   return i.under ? 'Takes the underside along' : '';
 }
@@ -4915,12 +4916,12 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' |
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
-  if (i.why === 'band') return 'A band of another colour round it. As a ring of its own it prints in its one colour, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
-  if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
+  if (i.why === 'band') return 'A band of another color round it. As a ring of its own it prints in its one color, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
+  if (i.why === 'same') return `Stays on: it has the color of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
   if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
-  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}${i.under ? '. It takes the underside along, which shows only from below' : ''}`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a color line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}${i.under ? '. It takes the underside along, which shows only from below' : ''}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
   const flat = edgeWords(i) ?? flatWords(i);
@@ -4932,7 +4933,7 @@ function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): str
   if (i.drawn) return 'cut along the line you changed, with a flat face behind it for the connector. Cut flat instead if it does not come free there';
   const behind = 'behind the seam the cut runs inward to a flat face for the connector, so support for the joint is only needed where it is hidden';
   if (seamOf(i) === 'rim') return 'cut along its rim, the seam where the rim is widest; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut in the groove instead if it does not come free there, or else flat';
-  return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut flat instead if it does not come free there`;
+  return i.kind === 'limb' ? `cut where it goes into the part of another color, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
 function flatWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
@@ -5133,17 +5134,21 @@ export const byHand = (i: PlanItem, gaps?: FitGaps): boolean => !!i.mine || !!i.
 const planGaps = ({ gaps, hadGaps }: PlanState): FitGaps | undefined => gaps ?? hadGaps;
 const hadParts = (plan: PlanState): HadPart[] => plan.items.map((i) => ({ object: i.object, keep: byHand(i, planGaps(plan)), off: !i.on, ...(i.lined && { lined: true as const }) }));
 /** Numbers of parts asked for and not made yet. `move`: one drag of the slider, which is one step to take back; a press of a button or a key has none. */
-let wanting: { count: number; move?: object | undefined }[] = [], levelling: Promise<void> | null = null;
+let wanting: { count: number; move?: object | undefined; first?: FirstOf | undefined }[] = [], levelling: Promise<void> | null = null;
 /** The parts made last, and by which move: moved on from there, it is still that step. */
 let slid: { items: PlanItem[]; move: object } | null = null;
 /** Undo while a number of parts is worked out calls it off. */
 let levelsOff = 0;
+/** The list to start from in place of the one that is there; `only`: it is taken as it is, no part is joined or divided (`hardParts.ts`). */
+export interface PlanFirst { items: PlanItem[]; only: boolean; /** Told of the list that was made from it. */ came?: (items: PlanItem[]) => void }
+/** Asked when the turn of a number comes, and once more when the list was changed meanwhile: so what a person changed is always in it. Null: the list as it is. */
+export type FirstOf = (plan: PlanState) => PlanFirst | null;
 /** The plan with this many parts in all (owner, 2026-12-27), at once. While one is worked out only the last number of a drag waits; each press is made. */
-export function setPlanCount(count: number, move?: object): Promise<void> {
+export function setPlanCount(count: number, move?: object, first?: FirstOf): Promise<void> {
   const from = get().plan;
   if (!from?.levels || from.edit || get().busy) return Promise.resolve();
   if (move && wanting.at(-1)?.move === move) wanting.pop();
-  wanting.push({ count, move });
+  wanting.push({ count, move, first });
   set({ plan: { ...from, asked: count } });
   return (levelling ??= (async () => {
     const me = session, turn = levelsOff;
@@ -5151,15 +5156,17 @@ export function setPlanCount(count: number, move?: object): Promise<void> {
       for (let next = wanting.shift(); next; next = wanting.shift()) {
         const plan = get().plan;
         if (me !== session || !plan?.levels || plan.edit) return;
-        const mine = ++showing, want = next.count, r = await ask((a) => a.planLevel(plan.part, want, hadParts(plan))), now = get().plan;
+        const mine = ++showing, want = next.count, first = next.first?.(plan), start = first?.items ?? plan.items, r = await ask((a) => a.planLevel(plan.part, want, hadParts({ ...plan, items: start }))), now = get().plan;
         if (me !== session || turn !== levelsOff || now?.part !== plan.part || now.edit) return;
         // Something was changed in the list meanwhile: once more, from what is there now.
         if (now.items !== plan.items || now.gaps !== plan.gaps || mine !== showing) { if (!next.move || wanting[0]?.move !== next.move) wanting.unshift(next); continue; }
         const { lit: _, unsplit: __, ...rest } = now;
         // A part that comes out as it was is the same row.
-        const items = r.items.map(({ had, ...i }): PlanItem => (had === undefined ? plan.items.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : plan.items[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
+        const items = first?.only ? start : r.items.map(({ had, ...i }): PlanItem => (had === undefined ? start.find((o) => !byHand(o, planGaps(plan)) && o.object === i.object && o.name === i.name && o.suggested === i.suggested) ?? gapped(asItem(i), plan) : start[had]!)), same = items.length === plan.items.length && items.every((i, k) => i === plan.items[k]);
         const goesOn = !!next.move && slid?.move === next.move && slid.items === plan.items;
-        set({ problem: null, finding: null, plan: { ...(same ? rest : stepped(rest, items, goesOn ? undefined : plan.items)), items, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: plan.items.filter((i) => !i.on).length } } });
+        set({ problem: null, finding: null, plan: { ...(same ? rest : stepped(rest, items, goesOn ? undefined : plan.items)), items, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: start.filter((i) => !i.on).length } } });
+        first?.came?.(items);
+        if (first?.only) void showPlan();
         slid = next.move && !same ? { items, move: next.move } : goesOn ? { items, move: next.move! } : null;
       }
     } catch (e) {
@@ -5451,7 +5458,7 @@ export async function takeMixed(on: number, pieces: number[], name: string): Pro
   try {
     const got = await ask((a) => a.planTake(plan.part, pieces, hadParts(plan), on)), now = get().plan;
     if (me !== session || now?.items !== plan.items) return;
-    if (!got) return void set({ problem: `Nothing of that colour is on ${from ? `“${from.name || 'this part'}”` : 'the body'} any more.` });
+    if (!got) return void set({ problem: `Nothing of that color is on ${from ? `“${from.name || 'this part'}”` : 'the body'} any more.` });
     const at = on < 0 ? plan.items.length : on, items = [...plan.items.slice(0, at), { ...gapped(asItem({ ...got, name }), plan), mine: true as const }, ...plan.items.slice(at)];
     const { lit: _, unsplit: __, ...rest } = now;
     set({ problem: null, plan: stepped(rest, items, plan.items) });
@@ -5537,6 +5544,13 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (items.every((it, i) => i === index || it === plan.items[i]) && next.name === item.name && next.on === item.on && next.connector === item.connector && next.shellSeam === item.shellSeam && next.slant === item.slant && next.ownGap === item.ownGap && JSON.stringify(next.tune ?? {}) === JSON.stringify(item.tune ?? {})) return;
   set({ plan: history === 'withCut' ? { ...plan, items } : stepped(plan, items, plan.items) });
   if (change.on !== undefined || change.shellSeam) void showPlan();
+}
+/** Several parts taken in or out of the plan at once, as one step. */
+export function tickPlan(items: PlanItem[]): void {
+  const plan = get().plan;
+  if (!plan || plan.edit || plan.asked !== undefined || get().busy || (items.length === plan.items.length && items.every((i, k) => i === plan.items[k]))) return;
+  set({ plan: stepped(plan, items, plan.items) });
+  void showPlan();
 }
 /** The roof belongs to the part receiving the connector. A loose peg has two receivers.
  * Before cutting, use the planned cut direction in the body's print coordinates. */
@@ -6023,7 +6037,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         fail(why);
         set((n) => ({ problem: `${n.problem ?? words(why)} ${stay}` }));
       }
-    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || torn.length) toast(`${onto ? 'Finished the cut' : `Cut it into ${cutOff + 1} parts`}; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
+    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || torn.length) toast(`${onto ? `The cut is finished: ${parts} parts` : `Cut into ${parts} parts`}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
     if (!why || why instanceof StopNow) checkAfterPlan(cutOff);
     return cut;
   };

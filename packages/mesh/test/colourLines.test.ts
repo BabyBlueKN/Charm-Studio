@@ -31,7 +31,7 @@ const spread = (edge: Vec3[]): number => { const d = edge.map((q) => R * turnOf(
 const lines = (mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null = null): ColourLines | null => colourLines(mesh, rgb, mixed, splitterDefaults.filaments.most, D);
 const ball = connect(sphere(R, 72));
 
-describe('lines where two colours meet inside a part', () => {
+describe('lines where two colors meet inside a part', () => {
   it('makes a jagged border one even line, and leaves the shape as it was', () => {
     const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), was = patch(ball, rgb, BLACK), made = lines(ball, rgb)!, now = patch(made.mesh, rgb, BLACK);
     expect(spread(was.edge)).toBeGreaterThan(0.9);
@@ -70,7 +70,7 @@ describe('lines where two colours meet inside a part', () => {
     expect(changed).toBeGreaterThan(0);
   });
 
-  it('finds nothing to do on what it made, on one colour, and on a ball without colours that differ', () => {
+  it('finds nothing to do on what it made, on one color, and on a ball without colors that differ', () => {
     const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE));
     expect(lines(lines(ball, rgb)!.mesh, rgb)).toBeNull();
     expect(lines(ball, painted(ball, () => ORANGE))).toBeNull();
@@ -143,7 +143,7 @@ function sheet(colour: (c: Vec3) => Rgb, deep: (x: number, y: number) => number)
   const mesh = connect(slab(deep));
   return { mesh, rgb: painted(mesh, colour) };
 }
-describe('shadow painted into the folds of one colour (CX-85)', () => {
+describe('shadow painted into the folds of one color (CX-85)', () => {
   const YELLOW: Rgb = [254, 208, 88], SHADE: Rgb = [150, 107, 22], RED: Rgb = [225, 30, 40], DARK: Rgb = [120, 12, 20], most = splitterDefaults.filaments.most;
   const fold = (x: number): number => 0.5 * Math.exp(-(((x - 12) / 0.45) ** 2)), flat = (): number => 0;
   /** From `line` in the middle to `on`, all the way over 0.7 mm. */
@@ -158,7 +158,7 @@ describe('shadow painted into the folds of one colour (CX-85)', () => {
     return mm2;
   };
 
-  it('takes the colour round it where it fades out, says so, and the shape stays', () => {
+  it('takes the color round it where it fades out, says so, and the shape stays', () => {
     const s = soft(SHADE, YELLOW), made = lines(s.mesh, s.rgb)!, found = unevenColours(s.mesh, s.rgb, null, most, D);
     expect(dark(s, SHADE, YELLOW)).toBeGreaterThan(15);
     expect(dark(s, SHADE, YELLOW, made.mesh)).toBeLessThan(1);
@@ -208,7 +208,7 @@ describe('shadow painted into the folds of one colour (CX-85)', () => {
     ['a soft black line in a fold', BLACK, YELLOW, undefined, undefined],
     ['a soft line of another hue in a fold', [160, 30, 40], YELLOW, undefined, undefined],
     ['a soft brown line on pale skin, such as a smile', [104, 48, 26], [254, 206, 188], undefined, undefined],
-    ['a soft line between two colours', SHADE, YELLOW, undefined, WHITE],
+    ['a soft line between two colors', SHADE, YELLOW, undefined, WHITE],
   ])('%s is no shadow', (_, line, on, deep, beyond) => {
     const s = soft(line, on, deep, beyond);
     expect(colourLines(s.mesh, s.rgb, null, most, D)?.shadows ?? []).toEqual([]);
@@ -250,7 +250,7 @@ describe('lines brought into the groove beside them (CX-80)', () => {
   const wavy = (c: Vec3): Rgb => (c[2] < 5 ? ORANGE : c[0] < 11.1 + 0.2 * Math.sin(2 * c[1]) ? PINK : PURPLE);
   /** How far the line on the top lies from the bottom of the groove, away from the two ends of it. */
   const offs = (mesh: Local, rgb: Uint8Array, colour: Rgb): number[] => patch(mesh, rgb, colour).edge.filter((q) => q[2] > 5 && q[1] > 3 && q[1] < 21 && Math.abs(q[0] - 12) < 3).map((q) => Math.abs(q[0] - 12));
-  it('a colour that stops short of its groove goes up to it, straight', () => {
+  it('a color that stops short of its groove goes up to it, straight', () => {
     const { mesh, rgb } = sheet(wavy, groove), made = lines(mesh, rgb)!;
     expect(Math.max(...offs(mesh, rgb, PINK))).toBeGreaterThan(0.9);
     expect(Math.max(...offs(made.mesh, rgb, PINK))).toBeLessThan(0.3);
@@ -263,17 +263,17 @@ describe('lines brought into the groove beside them (CX-80)', () => {
     expect(lines(eye.mesh, eye.rgb)?.toGrooves ?? 0).toBe(0);
     expect(colourLines(old.mesh, old.rgb, null, splitterDefaults.filaments.most, before)!.toGrooves).toBe(0);
   });
-  it('a stripe that lies over a groove stays, and so does a rim beside a third colour', () => {
+  it('a stripe that lies over a groove stays, and so does a rim beside a third color', () => {
     const over = sheet((c) => (Math.abs(c[0] - 12) < 1.1 ? PURPLE : PINK), groove), rim = sheet((c) => (c[0] < 12 ? ORANGE : c[0] < 12.9 ? BLUE : PINK), groove);
     for (const [s, colour] of [[over, PURPLE], [rim, BLUE]] as const) expect(patch(lines(s.mesh, s.rgb)?.mesh ?? s.mesh, s.rgb, colour).mm2 / patch(s.mesh, s.rgb, colour).mm2).toBeGreaterThan(0.85);
   });
-  it.each([0.6, 1, 1.6, 2.4])('leaves no wedge where a short stretch of %f mm of the edge goes along another colour: a skirt on a shoe of several shades', (long) => {
+  it.each([0.6, 1, 1.6, 2.4])('leaves no wedge where a short stretch of %f mm of the edge goes along another color: a skirt on a shoe of several shades', (long) => {
     const { mesh, rgb } = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 12.9 + 0.1 * Math.sin(2 * c[1]) ? PINK : c[1] < 10 ? PURPLE : c[1] < 10 + long ? ORANGE : WHITE), groove), made = lines(mesh, rgb)!;
     expect(Math.max(...offs(mesh, rgb, PINK))).toBeGreaterThan(0.8);
     expect(Math.max(...offs(made.mesh, rgb, PINK))).toBeLessThan(0.45);
     expect(checkMesh(engine, made.mesh).ready).toBe(true);
   });
-  it.each([3, 4])('an edge along two colours leaves the skin alone where its groove has ended, for %f mm: the edge of a dress beside a strap', (long) => {
+  it.each([3, 4])('an edge along two colors leaves the skin alone where its groove has ended, for %f mm: the edge of a dress beside a strap', (long) => {
     // The groove goes as far as y = 16. Beyond it the edge goes round a bow of skin, which a shorter line would take away.
     const bow = (y: number): number => (y > 16 && y < 16 + long ? 1.3 * Math.sin((Math.PI * (y - 16)) / long) : 0), s = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 12.9 + bow(c[1]) ? PINK : c[1] < 14 ? PURPLE : ORANGE), (x, y) => (y < 16 ? groove(x) : 0)), made = lines(s.mesh, s.rgb)!;
     const area = (mesh: Local): number => mesh.source.reduce((q, _, t) => { const m = middle(mesh, t); return q + (m[2] > 5 && m[0] > 12.9 && m[1] > 16.3 && m[1] < 15.7 + long && shown(mesh, s.rgb, t) === PINK.join() ? triangleArea(mesh.positions, mesh.indices, t) : 0); }, 0);

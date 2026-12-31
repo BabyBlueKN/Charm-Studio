@@ -12,7 +12,7 @@ import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type Plat
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
-import { brimOfSettings, fitsHeight, isPrinted } from './finalJob';
+import { brimOfSettings, fitsHeight, isPrinted, startAt } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
@@ -151,7 +151,7 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
     const product = cat.filaments.find((f) => f.id === slot.productId);
     const own = product && presetFor(product, machinePreset);
     if (!own) {
-      issues.push({ severity: 'error', message: product ? `${label}: there are no settings for ${machinePreset}.` : `${label} is not in the filament catalogue.` });
+      issues.push({ severity: 'error', message: product ? `${label}: there are no settings for ${machinePreset}.` : `${label} is not in the filament catalog.` });
       return null;
     }
     const s = own.settings;
@@ -205,11 +205,10 @@ function aboutPlate(p: FilePlatePlan): Record<string, string> {
 /** What puts the rinsed out filament into a part. */
 const RINSES = ['flush_into_infill', 'flush_into_objects'] as const;
 /** The filaments some objects print with, painted ones too. */
-function filamentsOf(objects: readonly ObjectInput[], joined: ReadonlySet<ObjectInput>): number[] {
+function filamentsOf(objects: readonly ObjectInput[]): number[] {
   const out = new Set<number>();
-  // Parts joined from a file are printed as they are; a purge piece brings no filament of its own.
-  // Of the helper shapes, only one that changes the filament inside it counts.
-  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges' | 'settings' | 'partSettings'>[] => (joined.has(x) ? [x, ...x.extra!.filter((e) => !e.kind || e.kind === 'modifier_part').map((e) => ({ ...e, ranges: [] }))] : [x]))) {
+  // Shapes that are printed with a part count as well. Of the helper shapes, only one that changes the filament inside it does.
+  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges' | 'settings' | 'partSettings'>[] => [x, ...(x.extra ?? []).filter((e) => isPrinted(e) || e.kind === 'modifier_part').map((e) => ({ ...e, ranges: [] }))])) {
     const own = new Set<number>((o.mesh as PartMesh).within ?? []);
     let plain = !o.mesh.paint;
     for (let t = 0; t < (o.mesh.paint?.length ?? 0); t++) {
@@ -274,7 +273,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const inTurn = inp.inTurn ?? (file?.inTurn.length ? new Set(file.inTurn) : undefined);
   const noTower = plan.globalSettings.enable_prime_tower === '0';
   const partOf = new Map((file?.partOf ?? []).filter(([id, main]) => inp.meshes.has(id) && inp.meshes.has(main) && inp.plateOf.get(id) === inp.plateOf.get(main)));
-  const joined = new Set<ObjectInput>(), copyOf = new Map(file?.copyOf), firsts = new Map<string, number>();
+  const copyOf = new Map(file?.copyOf), firsts = new Map<string, number>();
   /** Filaments that begin at a height, by plate. */
   const later = (k: number) => (file?.plates[k]?.events ?? []).flatMap((e) => (e.kind === 'filament' ? [e.filament] : []));
   const filamentOf = (id: string): number => {
@@ -357,7 +356,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
     });
     if (copy === undefined) firsts.set(id, objects.length - 1);
-    if (members.length || helpers.length) joined.add(objects.at(-1)!);
     objectPlate.push(k);
     ids.push(id);
     const [mx, my] = mesh.origin ? toPrinter(geometry, k, (x0 + x1) / 2, (y0 + y1) / 2) : [px, py];
@@ -380,7 +378,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Only a whole design has an opened file in its plan.
   const settings = { ...plan.globalSettings }, types = slots.map(touchTypeOf), rules = file && project.printing.fromFile ? fileRules(project as Project, plan, inp.plateOf) : null, looked = objects.filter((_, i) => !rules || rules.again.has(ids[i]!));
   for (const o of looked) { o.settings = { ...o.settings }; o.ranges = o.ranges.map((r) => ({ ...r, settings: { ...r.settings } })); }
-  const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: [...filamentsOf([o], joined), ...later(objectPlate[objects.indexOf(o)]!)] })), processPreset, types, looked.length < objects.length);
+  const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: [...filamentsOf([o]), ...later(objectPlate[objects.indexOf(o)]!)] })), processPreset, types, looked.length < objects.length);
   if (file && gapBack) issues.push({ severity: 'warning', message: project.printing.fromFile?.types ? `Materials or supports were changed after ${project.printing.fromFile.name} was opened, and support without a gap could stick to the part now. The usual gap was put back.` : `This design does not remember the materials ${project.printing.fromFile?.name ?? 'the file'} was opened with, and support without a gap could stick to the part. The usual gap was put back.` });
   /** The filament of the support, where it is another one, prints on this plate too. */
   const touching = (on: readonly ObjectInput[]): number[] => (!file && touchedHere(on, { ...processPreset, ...settings }) ? [touchNumber(settings)] : []);
@@ -388,7 +386,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...touching(on), ...later(k)]).size < 2) continue;
+    if (inTurn?.has(k) || new Set([...filamentsOf(on), ...touching(on), ...later(k)]).size < 2) continue;
     // Without a tower every part may have its own layers.
     if (noTower) continue;
     if (file) {
@@ -450,6 +448,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     changed[at] = [...changed[at]!.split(';').filter(Boolean), k].sort().join(';');
   }
   for (const [k, v] of Object.entries(inp.machineState ?? {})) projectSettings[k] = typeof v === 'string' ? v : [...v];
+  // An opened file has its lists with the first layer it had; that may have been changed here.
+  for (const o of objects) if (o.layers) o.layers = startAt(o.layers, Number(projectSettings.initial_layer_print_height));
   plates.forEach((p, k) => {
     // The pause is the printer's own, never text of the file.
     const pause = String(projectSettings.machine_pause_gcode || 'M400 U1');
@@ -468,7 +468,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const towerX: string[] = [], towerY: string[] = [];
   for (let k = 0; k < plates.length; k++) {
     const pf = footprints.filter((_, i) => objectPlate[i] === k);
-    const here = objects.filter((_, i) => objectPlate[i] === k), multi = !noTower && !inTurn?.has(k) && new Set([...filamentsOf(here, joined), ...touching(here), ...later(k)]).size > 1;
+    const here = objects.filter((_, i) => objectPlate[i] === k), multi = !noTower && !inTurn?.has(k) && new Set([...filamentsOf(here), ...touching(here), ...later(k)]).size > 1;
     const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
     const own = file?.plates[k]?.tower;
     let pos: [number, number] | null = own ? [...own] : def;
@@ -497,14 +497,14 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   if (second !== null) {
     outside = inp.mainNozzleOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
     // Where it may be used and the parts leave it free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
-    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on, joined).includes(touch) && !inp.mainNozzleOnly && filamentsOf(on, joined).length === 1) outside![k] = touch; });
+    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on).includes(touch) && !inp.mainNozzleOnly && filamentsOf(on).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
     // What the project says for all its plates is what the first one has.
     projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);
   }
   // What is rinsed out where two materials share a nozzle is a mix of both, and that makes a part weak: there it never goes inside one. For an opened file its rules say where.
   plates.forEach((p, k) => {
-    const on = p.objects.map((i) => objects[i]!), said = rules?.rinse[k], shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
+    const on = p.objects.map((i) => objects[i]!), said = rules?.rinse[k], shared = [...filamentsOf(on), ...touching(on)].filter((n) => n !== outside?.[k]);
     // With a nozzle for each filament none of them share one.
     if (rules ? said && !said.kept : !model.tools && mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) for (const key of RINSES) if (String(o.settings[key] ?? settings[key] ?? '0') === '1') o.settings = { ...o.settings, [key]: '0' };
   });

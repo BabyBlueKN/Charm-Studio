@@ -58,7 +58,7 @@ describe('shapeSplit', () => {
     const s = skin(pleats.reduce((a, b) => a.add(b), body())), r = shapeSplit(s.mesh, s.near, s.groove, one(s), [1], S);
     expect(r.cuts.filter((c) => c.apart > D.shapeParts.natural)).toEqual([]);
   });
-  it('never cuts through a part that weighs nothing, nor across a border of colour', () => {
+  it('never cuts through a part that weighs nothing, nor across a border of color', () => {
     const s = skin(body().add(ball(12, [0, -24, 90]))), parts = Int32Array.from(one(s), (_, t) => (s.at(t)[2] > 90 ? 1 : 0)), none = shapeSplit(s.mesh, s.near, s.groove, parts, [0, 0], S);
     expect(none.cuts).toEqual([]);
     expect([...none.of]).toEqual([...parts]);
@@ -86,7 +86,7 @@ describe('strayBits', () => {
 describe('goesOn', () => {
   const G = D.shapeParts.goesOn, run = (s: ReturnType<typeof skin>, of: Int32Array, paint: Uint8Array, still: number[] = [], sizes: GoesOnSizes = G): Int32Array => { const now = of.slice(); goesOn(s.mesh, s.near, s.groove, now, paint, new Set(still), sizes, S.seamFold, 1); return now; };
   const wrong = (s: ReturnType<typeof skin>, of: Int32Array, right: (t: number) => number): number => { let a = 0; of.forEach((v, t) => { if (v !== right(t)) a += s.area(t); }); return a; };
-  it('gives the back stripes of a sleeve, in the colour of the bodice too, back to the sleeve', () => {
+  it('gives the back stripes of a sleeve, in the color of the bodice too, back to the sleeve', () => {
     const s = skin(body().add(ball(12, [24, 0, 100]))), sleeve = (t: number): boolean => { const [x, y, z] = s.at(t); return Math.hypot(x, y) > 16.05 && Math.hypot(x - 24, y, z - 100) < 12.1; };
     // Stripes of 0 and 1 over the ball, and what lies behind y = 4 was read as the body.
     const paint = Uint8Array.from(one(s), (_, t) => (sleeve(t) && Math.floor(s.at(t)[1] / 3) % 2 ? 1 : 0)), of = Int32Array.from(one(s), (_, t) => (sleeve(t) && s.at(t)[1] < 4 ? 1 : 0)), right = (t: number): number => (sleeve(t) ? 1 : 0);
@@ -97,7 +97,7 @@ describe('goesOn', () => {
     // In a colour that the sleeve does not have it is something else.
     expect([...run(s, of, Uint8Array.from(paint, (c, t) => (sleeve(t) && !of[t] ? 2 : c)))]).toEqual([...of]);
   });
-  it('gives the lining of a collar to the collar, not to the flower of its colour', () => {
+  it('gives the lining of a collar to the collar, not to the flower of its color', () => {
     const tube = engine.Manifold.cylinder(14, 26, 26, 96).subtract(engine.Manifold.cylinder(12, 22, 22, 96).translate([0, 0, 2])).translate([0, 0, 95]), s = skin(body().add(tube).add(ball(8, [0, -26, 109])));
     const flower = (t: number): boolean => { const [x, y, z] = s.at(t); return Math.hypot(x, y + 26, z - 109) < 8.05; }, lining = (t: number): boolean => { const [x, y, z] = s.at(t), r = Math.hypot(x, y); return !flower(t) && r > 21.5 && r < 22.05 && z > 103 && z < 108.95 && y < -5; };
     const of = Int32Array.from(one(s), (_, t) => (flower(t) || lining(t) ? 1 : 0)), paint = Uint8Array.from(of), now = run(s, of, paint, [], { ...G, thing: 0.1 });
@@ -110,7 +110,7 @@ describe('goesOn', () => {
 
 describe('twoTones', () => {
   const T = { ...D.shapeParts.tones, leastMm2: 200 };
-  it('tells two tones of one colour apart where they meet in a groove, and only there', () => {
+  it('tells two tones of one color apart where they meet in a groove, and only there', () => {
     // A wide skirt over a narrower one: the line lies in the corner under the hem.
     const s = skin(body().add(engine.Manifold.cylinder(60, 26, 22, 64).translate([0, 0, 60]))), under = (t: number): boolean => s.at(t)[2] < 60.05 && Math.hypot(s.at(t)[0], s.at(t)[1]) < 16.05;
     const tone = Int32Array.from(one(s), (_, t) => (under(t) !== (t % 41 === 0) ? 1 : 0)), of = one(s);

@@ -254,7 +254,7 @@
 .print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
 .print-start > .print-nothing { padding: 0; }
 .sheet-page { display: contents; }
-.sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'], .print-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
 .plate-list button.onto { border-color: var(--accent); border-style: dashed; background: var(--accent-2); }
 .sheet-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .sheet-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -328,6 +328,17 @@
 .arrange-way.on, .arrange-way.on:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-2); }
 .arrange-way.on > svg { color: var(--accent); }
 .arrange-way.on span { color: var(--text); }
+/* One press for the fewest plates, with what it takes before and after. */
+.fewest { margin-bottom: var(--sp-2); }
+.fewest-top { display: flex; align-items: center; gap: var(--sp-2); }
+.fewest-top > .btn { flex: 1; min-width: 0; min-height: 40px; height: auto; white-space: normal; }
+.fewest-top > p { flex: 1; margin: 0; font-size: var(--fs-sm); }
+.fewest table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.fewest th, .fewest td { padding: 2px 0 2px 6px; text-align: right; white-space: nowrap; }
+.fewest th { font-weight: 500; }
+.fewest thead th { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.fewest tbody th { padding-left: 0; text-align: left; }
+.fewest tbody tr:last-child > * { font-weight: 600; }
 .arrange-share { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
 .arrange-share > .check { flex: none; }
 .arrange-share > .print-field, .arrange-share > .print-row, .arrange-sides { flex-basis: 100%; }
@@ -338,7 +349,12 @@
 /* How one part prints, and painting its support (W-83 d). */
 .sheet-paint { display: inline-flex; align-items: center; gap: 6px; }
 .sheet-paint .lucide { width: var(--icon-sm); height: var(--icon-sm); }
-.sheet-more .sheet-guess, .sheet-how { flex-basis: 100%; }
+.sheet-more .sheet-guess, .sheet-how, .sheet-prints { flex-basis: 100%; min-width: 0; }
+.sheet-prints .print-row { flex-wrap: wrap; }
+.sheet-prints .print-row > span { white-space: nowrap; }
+.sheet-prints .segmented { flex: 0 0 auto; margin-left: auto; }
+.sheet-prints .segmented button { flex: 1 0 auto; }
+.how-in-list > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .sheet-how > summary, .sheet-printer > summary { min-height: 32px; line-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
 .sheet-how > :is(label, .help) { display: inline-flex; margin-right: var(--sp-4); vertical-align: middle; }
 .sheet-printer > .btn { margin-top: var(--sp-2); }
@@ -384,6 +400,7 @@
 .split-paint-do { display: flex; flex: none; gap: var(--sp-2); }
 
 /* Two ways beside each other. */
+.modal.sheet-designs { display: flex; flex-direction: column; width: min(880px, 94vw); max-height: min(720px, 90vh); }
 .modal.compare-ways { width: min(860px, 94vw); }
 .compare-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
 .compare-two > section { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
@@ -428,7 +445,7 @@
 .pose-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pose-top > .btn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .pose-top .btn svg { width: 16px; height: 16px; }
-.pose-hint { color: var(--text-2); font-size: var(--fs-sm); }
+.pose-hint { flex: 1 1 0; min-width: 8em; color: var(--text-2); font-size: var(--fs-sm); }
 .pose progress { width: 100%; margin-top: 6px; }
 .pose .print-cost { padding: 6px 0 2px; }
 .pose-list { list-style: none; margin: 0; padding: 0; }
@@ -461,7 +478,12 @@
 .one-check[data-light='look'] > .one-check-top > svg, .one-check-list [data-light='look'] svg { color: var(--warn); }
 .one-check[data-light='stop'] > .one-check-top > svg, .one-check-list [data-light='stop'] svg { color: var(--error); }
 .one-check-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.one-check-list li { display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr); gap: 8px; align-items: center; line-height: 1.4; }
+/* One line for each question; what there is to do about it goes under it, over the whole width. */
+.one-check-list > li { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; min-height: 26px; line-height: 1.35; }
+.one-check-list > li > span { flex: 1 1 0; min-width: min(9em, 60%); }
+.one-check-list > li > em { flex: 0 1 auto; }
+.one-check-says { display: grid; gap: 6px; flex: 1 0 100%; padding: 2px 0 8px; }
+.one-check-says:empty { display: none; }
 .one-check-list svg { color: var(--text-2); }
 .one-check-test { align-self: flex-start; }
 .one-check-list em { color: var(--text-2); font-style: normal; text-align: right; }

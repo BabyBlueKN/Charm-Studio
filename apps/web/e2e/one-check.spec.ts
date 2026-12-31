@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import { openCheck } from './checks';
 import { axe, reach, settle } from './reach';
 import { toPrint, toSplit } from './places';
 test.use({ actionTimeout: 30_000 });
@@ -44,13 +45,22 @@ test('a leg that begins in the air is said in one line, and one press finds the 
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
+  // Nothing is chosen for support, so the smooth support comes by itself and stands below the leg: nothing begins in the air.
+  await light(page, 'good');
+  await expect(id(page, 'check-row')).toHaveCount(0);
+  // Without it the leg does.
+  await id(page, 'own-support-on').first().uncheck();
   await light(page, 'look');
   await expect(id(page, 'check-all')).toHaveText('1 of 8 checks needs a look');
+  // One line for what was found; what there is to do about it opens under it.
+  await expect(id(page, 'check-line')).toHaveCount(1);
+  await expect(id(page, 'check-row')).toHaveCount(0);
+  await openCheck(page, 'air');
   await expect(id(page, 'check-row')).toHaveCount(1);
   await expect(id(page, 'check-row')).toContainText('begins in the air, 8 mm up.');
   // All eight, the one that needs a look first, each with its word beside the color.
   await id(page, 'check-open').click();
-  const all = id(page, 'check-list').locator('li');
+  const all = id(page, 'check-line');
   await expect(all).toHaveCount(8);
   await expect(all.first()).toHaveAttribute('data-check', 'air');
   await expect(all.first().getByRole('img', { name: 'Needs a look' })).toBeVisible();
@@ -72,6 +82,7 @@ test('a leg that begins in the air is said in one line, and one press finds the 
   await light(page, 'good');
   await expect(id(page, 'check-all')).toHaveText('7 of 8 checks good so far');
   await expect(id(page, 'check-row')).toHaveCount(0);
+  await expect(page.locator('[data-check="air"]')).toHaveAttribute('data-light', 'good');
   await expect(id(page, 'pose-part')).toHaveAttribute('data-light', 'green');
   await shot(page, 'check-good');
   await id(page, 'pose-undo').click();
@@ -96,18 +107,25 @@ test('of several files, red is only the one on a tip; each button puts its own t
   }
   await light(page, 'stop');
   await expect(id(page, 'check-all')).toHaveText('2 of 8 checks need a look');
+  // Two lines and no more, and the button that saves in sight, before anything is opened.
+  await expect(id(page, 'check-line')).toHaveCount(2);
+  await expect(id(page, 'check-says')).toHaveCount(0);
+  await openCheck(page, 'stands');
   await expect(id(page, 'stand-warning')).toContainText('Tip stands on a tip, 40 mm tall. It may fall over.');
   const row = (says: string) => id(page, 'check-row').filter({ hasText: says });
   await expect(row('Post is tall for its foot and may fall over.')).toHaveCount(1);
-  await expect(row('A piece of Hook begins in the air, 8 mm up.')).toHaveCount(1);
+  await expect(row('Hook'), 'one is open at a time').toHaveCount(0);
   await expect(id(page, 'print-save'), 'the button that saves stays in sight').toBeInViewport();
   await whole(page);
   await shot(page, 'check-sheet');
   await row('Post').getByRole('button', { name: 'Add a joined foot' }).click();
   await expect(row('Post')).toHaveCount(0, { timeout: 90_000 });
+  await openCheck(page, 'air');
+  await expect(row('A piece of Hook begins in the air, 8 mm up.')).toHaveCount(1);
   await row('Hook').getByRole('button', { name: 'Find a better side' }).click();
   await expect(row('Hook')).toHaveCount(0, { timeout: 90_000 });
   await light(page, 'stop');
+  await openCheck(page, 'stands');
   await id(page, 'stand-turn').click();
   await light(page, 'good');
   await expect(id(page, 'check-all')).toHaveText('7 of 8 checks good so far');

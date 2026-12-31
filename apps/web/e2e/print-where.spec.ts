@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { openCheck } from './checks';
 import { side } from './side';
 import { axe, reach, settle } from './reach';
 import { toSplit, toPrint } from './places';
@@ -89,9 +90,12 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await laid(page);
   // Said once, by the button that saves.
   const warning = id(page, 'hold-warning');
-  await expect(warning).toContainText('may come off the plate', { timeout: 90_000 });
-  await expect(warning).toHaveCount(1);
+  await expect(page.locator('[data-check="held"]')).toContainText('1 part may come off the plate', { timeout: 90_000 });
   await expect(page.getByText('may come off the plate')).toHaveCount(1);
+  await expect(warning, 'what to do about it is one press away').toHaveCount(0);
+  await openCheck(page, 'held');
+  await expect(warning).toContainText('may come off the plate');
+  await expect(warning).toHaveCount(1);
   // Its foot of 6 by 6 mm is small too: that brim comes by itself, and one line speaks of the part.
   await expect(id(page, 'small-brim')).toHaveCount(0);
   await expect(id(page, 'hold-fix')).toHaveText('Add a joined foot');
@@ -140,6 +144,7 @@ test('a small part says that it gets a brim, and can go without', async ({ page 
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  await openCheck(page, 'held');
   const line = id(page, 'small-brim');
   await expect(line).toContainText('it gets a brim that touches it', { timeout: 90_000 });
   await expect(id(page, 'hold-warning')).toHaveCount(0);
@@ -172,6 +177,7 @@ test('without 3D the warning does not offer to show the part, and its other butt
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-view')).toContainText('no 3D here');
+  await openCheck(page, 'held');
   await expect(id(page, 'hold-warning')).toBeVisible({ timeout: 90_000 });
   await expect(id(page, 'hold-show')).toHaveCount(0);
   await id(page, 'hold-fix').click();
@@ -205,7 +211,7 @@ async function gate(page: Page) {
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
 }
-test('support of our own is offered for parts that lean or hang, shows on the plate, and goes into the file with its foot and brim', async ({ page }) => {
+test('smooth support is made by itself for parts that hang, goes into the file ironed, and can be switched off; thin ribs are under More options', async ({ page }) => {
   test.setTimeout(400_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
@@ -218,29 +224,45 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   await id(page, 'print-flat').uncheck();
   await laid(page);
   const row = id(page, 'own-support-row').first();
-  await expect(row).toHaveAttribute('data-on', 'false', { timeout: 90_000 });
-  await expect(id(page, 'own-support')).toContainText('In prints so far it was hard to take off and left rough skin.');
-  await row.getByTestId('own-support-on').check();
+  // Nothing was chosen, and Bambu Studio makes no support: the smooth support is there by itself.
+  await expect(row).toHaveAttribute('data-on', 'true', { timeout: 90_000 });
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
+  await expect(row.getByTestId('own-support-says')).toContainText(/^Smooth support, made to lift off: about [\d.]+ g, \d+ min\./);
+  await expect(id(page, 'own-support')).not.toContainText('hard to take off');
   await laid(page);
-  await expect(id(page, 'print-view')).toHaveAttribute('data-feet', /[1-9]/);
   await shot(id(page, 'own-support'), 'own-support');
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).split('<object ').find((o) => o.includes('Support of our own'))!;
-  expect(cfg).toContain('Joined foot of the support');
-  expect(cfg).toContain('key="brim_type" value="outer_only"');
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).split('<object ').find((o) => o.includes(', support"'))!;
+  // The slicer makes none for it, and only the lid is ironed.
+  expect(cfg).toContain('key="enable_support" value="0"');
+  expect(cfg.split('<part ').filter((p) => p.includes('key="ironing_type" value="top"'))).toHaveLength(1);
+  expect(cfg.split('<part ').find((p) => p.includes('ironing_type'))).toContain(', support"');
   const [piece] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'own-support-test').click()]);
   expect(strFromU8(unzipSync(readFileSync((await piece.path())!))['Metadata/model_settings.config']!)).toContain('value="G, support"');
+  // Switched off it stays off, and the row says what it could do.
   await row.getByTestId('own-support-on').uncheck();
-  await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '0', { timeout: 90_000 });
-  // The thin ribs say what they cost, or that the slicer's support does better here.
-  await expect(row.getByTestId('ribs-says')).toContainText('Not printed yet.');
-  await row.getByTestId('ribs-on').check();
-  await expect(row.getByTestId('ribs-says')).toContainText(/Bambu Studio (at least|supports)/, { timeout: 90_000 });
+  await expect(row).toHaveAttribute('data-made', 'false', { timeout: 90_000 });
+  await expect(row.getByTestId('own-support-says')).toContainText('Smooth support could go below it.');
+  // The thin ribs of before are under More options: they say what they cost, or that the slicer's support does better here.
+  const more = id(page, 'own-support-more');
+  await expect(more.getByTestId('ribs-on').first()).toBeHidden();
+  await more.locator('summary').click();
+  await expect(more.getByTestId('ribs-says').first()).toContainText('Not printed yet.');
+  await more.getByTestId('ribs-on').first().check();
+  await expect(more.getByTestId('ribs-says').first()).toContainText(/Bambu Studio (at least|supports)|no support/, { timeout: 90_000 });
   await shot(id(page, 'own-support'), 'thin-ribs');
-  await row.getByTestId('ribs-on').uncheck();
+  await more.getByTestId('ribs-on').first().uncheck();
+  await row.getByTestId('own-support-on').check();
+  await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
+  // The row says what the thin lid on thin walls would cost, and one press changes to it and back.
+  await expect(row.getByTestId('own-support-says')).toContainText(/On thin walls: about [\d.]+ g, \d+ min\./, { timeout: 90_000 });
+  await row.getByTestId('own-support-kind').click();
+  await expect(row.getByTestId('own-support-says')).toContainText(/^Smooth support on thin walls, made to lift off: about [\d.]+ g, \d+ min\. As a closed block: /, { timeout: 90_000 });
+  await expect(row.getByTestId('own-support-kind')).toHaveText('Use a closed block');
+  await row.getByTestId('own-support-kind').click();
+  await expect(row.getByTestId('own-support-says')).toContainText(/^Smooth support, made to lift off: /, { timeout: 90_000 });
   // The samples, and what was found with them.
   await id(page, 'print-let-go').click();
   const [samples] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'let-go-save').click()]);
@@ -269,8 +291,9 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  // The smooth support below a part is saved with it and belongs to it: it is not counted here, its own test looks at it.
   const file = async (count: number) => {
-    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }); };
+    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!).filter((n) => !n.endsWith(', support')) }); };
     const all: Promise<void>[] = [], on = (d: Download) => void all.push(take(d));
     page.on('download', on);
     await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
@@ -351,11 +374,13 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   // 46 mm tall on 20 mm: the usual rule leaves it alone, and one print that came loose changes nothing.
   const warning = id(page, 'hold-warning');
   await known(1, 0);
+  await openCheck(page, 'held');
   await expect(warning).toHaveCount(0);
   // It is only said that a part like it came off, without a button as nothing is known that helped.
   await expect(id(page, 'came-off-before')).toContainText('a part came off the plate once before.');
   await expect(id(page, 'came-off-help')).toHaveCount(0);
   await known(2, 0);
+  await openCheck(page, 'held');
   await expect(id(page, 'came-off-before')).toHaveCount(0);
   await expect(warning).toContainText('may come off the plate');
   await expect(id(page, 'hold-usual')).toHaveCount(0);
@@ -364,6 +389,7 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   await page.keyboard.press('Escape');
   // Many that held do not take it away. They make it an offer.
   await known(2, 4);
+  await openCheck(page, 'held');
   await expect(warning).toContainText('may come off the plate');
   await shot(warning, 'hold-usual');
   await settle(page);
@@ -411,7 +437,11 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   };
   // On by itself (owner, 2026-12-28), and off with one click.
   await expect(id(page, 'tiny-on')).toBeChecked();
-  await id(page, 'tiny-on').uncheck();
+  // The save button says why there are two files, and goes back to one.
+  await expect(id(page, 'tiny-note')).toContainText(/from a second file, with a 0\.2 mm nozzle/);
+  await id(page, 'tiny-one').click();
+  await expect(id(page, 'tiny-on')).not.toBeChecked();
+  await expect(id(page, 'tiny-note')).toHaveCount(0);
   await laid(page);
   // Also where the second nozzle may print parts.
   await id(page, 'second-nozzle').selectOption('parts');
@@ -464,6 +494,7 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await shot(id(page, 'two-printers'), `panel-two-${name}`);
   // Whichever plate is on view, the warning brings the part it names and its plate.
   const plates = id(page, 'print-plate'), view = id(page, 'print-view');
+  await openCheck(page, 'held');
   await expect(plates).toHaveCount(2);
   for (const k of [0, 1]) {
     await plates.nth(k).click();

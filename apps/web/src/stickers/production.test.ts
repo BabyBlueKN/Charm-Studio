@@ -26,7 +26,7 @@ function raster(): Raster {
 }
 
 describe('photo production',() => {
-  it('keeps transparent holes and drops disconnected colour on click',async () => {
+  it('keeps transparent holes and drops disconnected color on click',async () => {
     const { raster: r } = await extract(raster(),item.strokes);
     expect(r.width).toBe(9);
     expect(r.data[(9*4+3)*4+3]).toBe(0);
