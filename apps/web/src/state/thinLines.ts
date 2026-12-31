@@ -3,7 +3,7 @@
  * settled. The Check step and the status bar count them, so they never say "No problems found"
  * beside a panel that names them.
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { StampNode } from '@charm-studio/document';
 import { create } from 'zustand';
 import { useApp } from './app';
@@ -44,4 +44,16 @@ export function useThinLines(): (n: StampNode) => number {
     return () => { live = false; clearTimeout(t); };
   }, [nodes, simple]);
   return useCallback((n) => (simple || n.artwork.design ? of(n) : 0), [of, simple]);
+}
+
+/** Whether lines of a stamp's picture stand closer than the dough keeps apart: what the page of the picture said of it, for the step Check. Looked for while `stamp` is given. */
+export function useCloseLines(stamp: StampNode | null): boolean {
+  const art = stamp?.artwork ?? null, [close, setClose] = useState<{ art: StampNode['artwork']; yes: boolean } | null>(null);
+  useEffect(() => {
+    if (!art) return;
+    let live = true;
+    void designChecks().hasNarrowGaps(art.detail).then((yes) => { if (live) setClose({ art, yes }); }, () => {});
+    return () => { live = false; };
+  }, [art]);
+  return !!close && close.art === art && close.yes;
 }
