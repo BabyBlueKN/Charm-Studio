@@ -5,7 +5,7 @@
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { askModel, byHand, setPlanCount, tickPlan, useModel, type PlanItem, type PlanState } from './model';
+import { askModel, byHand, setPlanCount, tickPlan, type PlanItem, type PlanState } from './model';
 
 /** What was found: how much of a part catches, by its skin, for the list it was asked for last. */
 interface Found { part: string; of: string; catches: ReadonlyMap<string, number> }
