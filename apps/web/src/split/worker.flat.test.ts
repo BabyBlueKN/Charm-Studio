@@ -1,5 +1,5 @@
 /**
- * A flower on a head, split off by the model worker's own code, run here. From cleanup 27 it has a flat back in a shallow seat, from 32 a raised one. A split kept
+ * A flower on a head, split off by the model worker's own code, run here. From cleanup 27 it has a flat back in a shallow seat, from 32 a raised one, from 34 with even walls. A split kept
  * before is made again exactly as it was: what it gave then (main at 94f27571) is told by a number made of every point of its parts.
  */
 import { createHash } from 'node:crypto';
@@ -48,6 +48,10 @@ it.each([['from cleanup 32 raised, and glued on flat', CLEANUP, 'glue'], ['befor
 
 it('cuts a flower kept with cleanup 18 as it was', async () => {
   expect((await split(18)).told).toBe('plug/ 50f47860f4418488');
+}, 120_000);
+
+it('cuts a flower kept with cleanup 32, before its walls were made even, as it was', async () => {
+  expect((await split(32)).told).toBe('seat/ 72d6622a090c08e7');
 }, 120_000);
 
 it('gives a flower with a colour of its own a flat back too, though its edge is found like that of an eye', async () => {

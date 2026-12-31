@@ -26,8 +26,8 @@ function flowerModel(step = 0): { model: Part; chosen: Uint8Array } {
   const model = partOf(engine.Manifold.union([engine.Manifold.sphere(HEAD, 96), ...petals, engine.Manifold.sphere(1.9, 24).translate([0, 0, HEAD + 1.4])]));
   return { model, chosen: on(model, (c) => far(c) > HEAD + 0.02) };
 }
-/** Everything a small part with a flat back has to be. */
-function sound(model: Part, chosen: Uint8Array, how: Parameters<typeof cutFlatBack>[3] = sizes): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
+/** Everything a small part with a flat back has to be. `behind`: so much of its skin, a share, may stay on the pad behind it. */
+function sound(model: Part, chosen: Uint8Array, how: Parameters<typeof cutFlatBack>[3] = sizes, behind = 0.05): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
   const cut = cutFlatBack(engine, model, chosen, how, D.heldBy), [part, rest] = cut.parts;
   expect(cut.parts).toHaveLength(2);
   expect(part!.chosen).toBe(true);
@@ -39,7 +39,7 @@ function sound(model: Part, chosen: Uint8Array, how: Parameters<typeof cutFlatBa
   const skin = (m: TriMesh & { source?: Int32Array }): number => m.source!.reduce((s, from, t) => s + (from >= 0 && chosen[from] ? triangleArea(m.positions, m.indices, t) : 0), 0);
   let all = 0;
   chosen.forEach((v, t) => { if (v) all += triangleArea(model.positions, model.indices, t); });
-  expect(skin(rest!.mesh)).toBeLessThan(0.05 * all);
+  expect(skin(rest!.mesh)).toBeLessThan(behind * all);
   // Its back is one plane: what lies on the plate is as large as said.
   const up = wayOf(part!.mesh, down(cut.way), D.wayUp);
   expect(up.contactMm2).toBeGreaterThan(0.85 * cut.backMm2);
@@ -82,6 +82,28 @@ describe('the flat back of a small part', () => {
     expect(pad.project().subtract(covers.offset(-D.flatRaise.inMm / 2, 'Round')).area()).toBeLessThan(0.2);
     // Where it cannot be raised so far, the seats are tried.
     expect(cutFlatBack(engine, model, chosen, { ...sizes, leastMm2: 0.9 * seat.backMm2, raise: { to: 0.01, inMm: 0.6 } }, D.heldBy).backMm2).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('raised with even walls, the wall goes straight down under the petals, nothing stands out in front of them, and the pad is one smooth patch', () => {
+    const { model, chosen } = flowerModel(0.3), torn = sound(model, chosen, { ...sizes, raise: D.flatRaise }), cut = sound(model, chosen, { ...sizes, raise: D.flatEven }, 0.07), whole = solidOf(model), part = solidOf(cut.parts[0]!.mesh), low = part.boundingBox().min[2];
+    expect(cut.backMm2).toBeGreaterThan(0.8 * torn.backMm2);
+    expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
+    const at = (h: number): ReturnType<typeof part.slice> => part.slice(low + h), { wallMm, padLeastMm2 } = D.flatEven.clean;
+    // Over the slanted edge it is straight for as long as is asked; only where a petal swells out over it there is more.
+    expect(at(0.3).subtract(at(wallMm - 0.05)).area()).toBeLessThan(0.1);
+    // Seen from in front there is nothing beside the petals.
+    expect(part.project().subtract(whole.trimByPlane([0, 0, 1], HEAD + 0.05).project()).area()).toBeLessThan(0.1);
+    // Its skin that stays on the head lies behind it, well inside its edge.
+    const inner = whole.trimByPlane([0, 0, 1], HEAD + 0.05).project().offset(-D.flatEven.inMm / 2, 'Round'), left = ({ positions: p, indices: x, source }: Part): ReturnType<typeof part.slice> => engine.CrossSection.union(Array.from(source, (from, t) => (from >= 0 && chosen[from] ? t : -1)).filter((t) => t >= 0).map((t) => {
+      const [a, b, c] = [0, 1, 2].map((k) => [p[3 * x[3 * t + k]!]!, p[3 * x[3 * t + k]! + 1]!]) as [[number, number], [number, number], [number, number]], turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      return new engine.CrossSection([turn > 0 ? [a, b, c] : [a, c, b]]);
+    }));
+    // Two clefts between the petals reach 0.15 mm2 further in, with torn walls as well.
+    expect(left(cut.parts[1]!.mesh as Part).subtract(inner).area()).toBeLessThan(left(torn.parts[1]!.mesh as Part).subtract(inner).area() + 0.05);
+    // What stands on the head behind it: patches large enough to print, none of them near the edge.
+    const pads = solidOf(cut.parts[1]!.mesh).trimByPlane([0, 0, 1], HEAD + 0.05).project().decompose().filter((c) => c.area() > 0.05);
+    expect(pads.length).toBeGreaterThan(0);
+    for (const c of pads) expect(c.area()).toBeGreaterThan(padLeastMm2 / 2);
   }, 60_000);
 
   it('is one solid: hollows closed off by filling and splinters left beside it go, and what is large enough to print stays', () => {

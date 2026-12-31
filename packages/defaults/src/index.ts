@@ -818,6 +818,12 @@ export const splitterDefaults = {
    * where there were 1.7 to 18.7, first layers of 34 to 62 mm2; on four of them there were 21 to 35 before, and next to no support. It has no seat to line up in. NOT TESTED in print.
    */
   flatRaise: { to: 0.5, inMm: 0.6 },
+  /**
+   * From cleanup 34 the same back has even walls and a smooth pad (`CleanRaise` in packages/mesh/src/flatBack.ts), as five flowers of two real
+   * figures were cut by hand: before, the wall under a petal was the torn face that the cut leaves there. On the five the back stayed as large
+   * within 4 mm2, with 0.3 to 1.3 mm3 to hold up. NOT TESTED in print.
+   */
+  flatEven: { to: 0.5, inMm: 0.8, clean: { wallMm: 0.55, evenMm: 0.25, padEvenMm: 0.8, padLeastMm2: 2 } },
   flatEnough: { enough: 0.6, littleMm3: 8, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3, /** It is laid on its flat back while that is still this share of the box round it there: after a later cut through the back it is laid like any other part. */ standsOn: 0.12 },
   /**
    * The hidden face behind the seam of a part that comes straight off (cleanup 24; owner, 2026-12-28: "taper in a little and then cut flat",
@@ -830,6 +836,8 @@ export const splitterDefaults = {
   pullFlat: { rise: 7, mostLeanDeg: 52, smooth: true, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /** The same for a cut kept with cleanup 24 or 25. From 26 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
+  /** From cleanup 34 the long narrow joint of a hair band or a belt has no flat face (`PullSizes.strip` in packages/mesh/src/pull.ts): on a real band that back was in lumps, and 12 mm2 of its skin stayed on the hair, 3 with this. NOT TESTED in print. */
+  pullStrip: { times: 4, sharp: { sharpMm: 0.02, skinMm: 1, jumpMm: 0.03, seamFineMm: 0.3 } },
   /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
    * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm

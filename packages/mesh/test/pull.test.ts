@@ -585,6 +585,25 @@ describe('the edges of what stays behind, found between the points of the cutter
   }, 240_000);
 });
 
+describe('a long narrow joint, as that of a hair band', () => {
+  // A band 6 mm wide that goes half round a ball and fades into it at both ends, or a cap on the same ball.
+  const ball = (thing: (c: Vec3) => boolean, shape: Manifold): { m: TriMesh; on: Uint8Array } => { const q = engine.Manifold.sphere(20, 96).add(shape).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); return { m, on: pick(m, (c) => thing(c) && Math.hypot(...c) > 20.05) }; };
+  const asked = { ...sizes, flat: splitterDefaults.pullFlat };
+  it('has no flat face and no peg, keeps its own skin, and comes off', () => {
+    const { m, on } = ball((c) => c[2] > 0, engine.Manifold.cylinder(6, 20, 20, 128, true).rotate([90, 0, 0]).translate([0, 0, 1.5])), flat = cutPull(engine, m, on, asked, undefined, false, new Set()), cut = cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set());
+    sound(cut);
+    expect(cut).toMatchObject({ flat: true, pegs: [] });
+    // What is under the band's two ends as they fade out is in the way of any straight cut.
+    expect(flat.flat).toBe(true);
+    expect(astray(m, on, cut)).toBeLessThan(0.85 * astray(m, on, flat));
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
+  it('and a round one is cut as it was before', () => {
+    const { m, on } = ball((c) => c[2] > 12, engine.Manifold.sphere(21.5, 96).trimByPlane([0, 0, 1], 12)), flat = cutPull(engine, m, on, asked, undefined, false, new Set()), cut = cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set());
+    expect(cut.parts.map((p) => p.mesh.positions)).toEqual(flat.parts.map((p) => p.mesh.positions));
+  }, 240_000);
+});
+
 describe('a whole part taken off by hand, weighed against other ways', () => {
   it('has squares of a size in mm under it, however long it is, and no more of them than there is room for', () => {
     // A cap on a rod 140 mm long: counted over its length, the squares are as wide as the teeth they leave.

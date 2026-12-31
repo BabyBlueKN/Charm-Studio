@@ -119,7 +119,7 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
           else {
             refused = e.message;
             // First the same seat with steeper walls, then a shallower one.
-            if (used.slope) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
+            if (used.slope && !raise?.clean) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
             else [seatsMm, slopes] = [raise ? [] : seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
             if (!seatsMm.length) next(e);
           }
@@ -236,7 +236,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
           pairs.push({ plan: pull, sizes, body, pair });
           return pair;
         };
-        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow, ...(placesOnly && { pegs: [] }) }, null, (bodies ??= bodiesIn(model)));
+        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes: pull.strip ? { ...sizes, ...sizes.strip!.sharp } : sizes, free, takes, cutters, seen: seenNow, ...(placesOnly && { pegs: [] }) }, null, (bodies ??= bodiesIn(model)));
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
         const r = cut(false), way = pull.frame[2], lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
         if (!last && lump > (sizes.lumpMm2 ?? Infinity)) {
@@ -249,7 +249,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         const rest = cut(true).parts.filter((p) => !p.chosen);
         const gone = new Set<number>();
         for (const shape of shapes.values()) for (const t of [...(shape.along ?? []), ...(shape.went ?? [])]) { const s = mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!; if (s >= 0) gone.add(s); }
-        const both: PullCut = { ...r, ...(gone.size && { along: [...gone] }), parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)), ...(pull.flat && { flat: true as const }) };
+        const both: PullCut = { ...r, ...(gone.size && { along: [...gone] }), parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)), ...((pull.flat || pull.strip) && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
       });
       const sized = (last: boolean): PullCut | number | null => {
@@ -418,15 +418,17 @@ const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: nu
 type Pull = PullPlan & { cutters: (body: number, make: (keep: Own) => ReturnType<typeof pulled>) => ReturnType<typeof pulled>; sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** What stands loose beside a filled part and is smaller than this is left over from joining the two, mm3: a dot of 0.17 mm. */
 const SPLINTER_MM3 = 0.005;
+/** The same beside the seat of a small part, where the room round it cuts through the skin of the rest at a flat angle: a chip of 0.37 mm. */
+const CHIP_MM3 = 0.05;
 /** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. And without splinters beside it. */
-export function withoutVoids(mesh: Local): Local {
+export function withoutVoids(mesh: Local, splinterMm3 = SPLINTER_MM3): Local {
   const { shell, shells } = edges(mesh.indices), { positions: p, indices: x } = mesh, sum = new Float64Array(shells);
   shell.forEach((s, t) => {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!];
     sum[s]! += p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) + p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
   });
   // The sums are six times the volume. The largest always stays.
-  const least = Math.min(6 * SPLINTER_MM3, sum.reduce((a, b) => Math.max(a, b), 0)), stays = Array.from(shell, (_, t) => t).filter((t) => sum[shell[t]!]! > 0 && sum[shell[t]!]! >= least);
+  const least = Math.min(6 * splinterMm3, sum.reduce((a, b) => Math.max(a, b), 0)), stays = Array.from(shell, (_, t) => t).filter((t) => sum[shell[t]!]! > 0 && sum[shell[t]!]! >= least);
   if (stays.length === shell.length) return mesh;
   return connect({ positions: p, indices: Uint32Array.from(stays.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!])), source: Int32Array.from(stays, (t) => mesh.source[t]!) });
 }
@@ -959,10 +961,12 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   let stripped = !!pull;
   const made = (without?: Set<Found>, filled = false): { mesh: Local; chosen: boolean }[] => kept.map((q) => {
     const joined = q.joined.filter((o) => !without?.has(o as Found));
-    const back = filled && q === object ? shapes.get(q.body)?.flat : undefined, fill = back?.fill;
+    const back = filled && !room && q === object ? shapes.get(q.body)?.flat : undefined, fill = back?.fill;
     // Crumbs only lie against their part; anything that could be seen is made one with it, and all with one that has a flat back: what is loose then is a splinter.
-    const fused = joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull || back ? 0 : 0.05)), more = [...fused.map((o) => o.solid!), ...(fill ? [fill] : [])];
-    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = back ? withoutVoids(joint) : joint;
+    // So is the rest with an even seat under a small part, and what is loose there is a chip of the seat.
+    const seat = filled && room && q === base && !!shapes.get(q.body)?.flat?.clean;
+    const fused = joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull || back || seat ? 0 : 0.05)), more = [...fused.map((o) => o.solid!), ...(fill ? [fill] : [])];
+    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = back ? withoutVoids(joint) : seat ? withoutVoids(joint, CHIP_MM3) : joint;
     const mesh = concat([body, ...q.hollows, ...joined.flatMap((o) => [...(fused.includes(o) ? [] : [o.mesh]), ...o.hollows])]);
     // Pulled straight off, flakes without thickness go before the checks: what they take of the skin the checks still count.
     return { mesh: stripped ? withoutStrays(mesh) : mesh, chosen: q.side === 'above' };
@@ -987,7 +991,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   const stepped = new Uint8Array(mine.length);
   for (const { stepped: list } of shapes.values()) for (const t of list) stepped[t] = 1;
   // The hollow behind a small part is filled after the checks: it is no part of the model.
-  const last = flat && !room ? made(undefined, true) : dropped.size ? made(dropped) : done;
+  const last = flat && (!room || flat.raise?.clean) ? made(undefined, true) : dropped.size ? made(dropped) : done;
   const shown = smooth ? shownAs(model, mine, hollow, skin, flat ? last : done, (t) => !source || source[model.source[t]!] !== -1, stepped) : null;
   // Where a piece lies (`source`, which the checks go by) and what it is shown as (`shown`) are kept apart. A model that came with
   // `shown` from a cut before hands it on.
