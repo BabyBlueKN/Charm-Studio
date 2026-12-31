@@ -158,7 +158,7 @@ export const splitterDefaults = {
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
-  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1, /** A faulty edge is drawn as a red rod this thick, half its width as a share of the height of the model, and no more than so many at once: of more, evenly many are left out. */ edgeShare: 0.004, mostEdges: 20000 },
   /**
    * A part that a cut left with nothing built in and that would catch along the way of the cut is tried aside of it as well: in rings of `deg` degrees round
    * that way, in steps of `apartDeg`, with the limits of `partsCheck`. One that rubs less by more than `lessMm2` goes before a nearer one: a sixth of what counts as catching. Only from cleanup 26. Found on one real figure (9 degrees; 6 was free too, but rubbed three times as much). NOT TESTED in print.

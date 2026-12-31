@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, loadEngine, type Engine, type MeshIssueKind, type TriMesh } from '../src/index';
+import { checkMesh, faultyEdges, loadEngine, type Engine, type MeshIssueKind, type TriMesh } from '../src/index';
 import { box, invert, join, ring, soup, sphere, table } from './shapes';
 
 let engine: Engine;
@@ -59,5 +59,20 @@ describe('checkMesh', () => {
 
   it('refuses an empty model', () => {
     expect(checkMesh(engine, { positions: new Float32Array(), indices: new Uint32Array() }).ready).toBe(false);
+  });
+
+  it('draws every faulty edge, those that hang together as one place', () => {
+    const b = box(10, 10, 10), rods = (m: TriMesh): number => m.indices.length / 36, open = { ...b, indices: b.indices.slice(3) }, at = faultyEdges(open, 0.1, 100);
+    expect(faultyEdges(b, 0.1, 100)).toEqual([]);
+    // The three sides of the triangle that is gone; a rod lies along each, closed by itself.
+    expect(at.map(rods)).toEqual([3]);
+    expect(checkMesh(engine, { positions: at[0]!.positions, indices: at[0]!.indices.slice(0, 36) })).toMatchObject({ ready: true, issues: [] });
+    const gone = [0, 1, 2].map((c) => [0, 1, 2].map((k) => b.positions[3 * b.indices[c]! + k]!)), p = at[0]!.positions;
+    for (let r = 0; r < 3; r++) { const mid = [0, 1, 2].map((k) => { let s = 0; for (let i = 0; i < 8; i++) s += p[24 * r + 3 * i + k]! / 8; return s; }); expect(gone.some((c, i) => Math.hypot(...c.map((v, k) => (v + gone[(i + 1) % 3]![k]!) / 2 - mid[k]!)) < 1e-4)).toBe(true); }
+    expect(faultyEdges(open, 0.1, 2).reduce((n, m) => n + rods(m), 0)).toBe(2);
+    // Two holes far from each other are two places.
+    expect(faultyEdges(join(open, { ...open, positions: open.positions.map((v) => v + 50) }), 0.1, 100)).toHaveLength(2);
+    const twice = { ...b, indices: Uint32Array.from([...b.indices, ...b.indices.slice(0, 3)]) };
+    expect(faultyEdges(twice, 0.1, 100).reduce((n, m) => n + rods(m), 0)).toBe(checkMesh(engine, twice).issues.find((q) => q.kind === 'non-manifold')!.count);
   });
 });

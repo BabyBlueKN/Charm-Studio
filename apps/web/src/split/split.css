@@ -239,6 +239,7 @@
 .ready-more h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
 .ready-first { display: flex; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: var(--fs-md); line-height: 1.4; }
 .ready-first svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.ready-edges { display: grid; gap: var(--sp-2); }
 .ready-first .btn { height: auto; min-height: 32px; margin-top: 6px; white-space: normal; }
 
 /* Four steps, each about as high as the window (W-69): the steps and the parts stay, only the step below them scrolls. */

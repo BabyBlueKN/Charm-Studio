@@ -26,6 +26,7 @@ import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
 import type { Found } from './readyJob';
 import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
 import { Tap } from '../ui/Tap';
+import { FaultyEdges } from './FaultyEdges';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
@@ -71,6 +72,7 @@ export function ReadySection() {
   const offer = !!s.base || stood || (!!look && !look.stands && look.sound), tips = !!look && !look.stands && !s.base;
   return (
     <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready" help={helpLines('“Do it all for me” does only what this model needs, and checks it again. One undo takes all of it back.', ...READY_BUTTONS.map(({ id, title }) => `${title}: ${HINTS[id]}`))}>
+      <FaultyEdges />
       {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Press Undo at the top until it is in one piece again.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
         : look && !look.sound && !look.mendable ? <CannotRepair look={look} busy={!!busy} shown={marking === 'smooth'} />

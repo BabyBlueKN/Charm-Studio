@@ -64,6 +64,30 @@ export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number
   return done(issues.every((i) => i.kind === 'self-intersecting'), e.shells, total, x.length / 3);
 }
 
+/**
+ * The edges that are open, that more than two triangles meet at, or that turn over, as thin rods to be shown, those that hang together as one place.
+ * Of more than `most`, evenly many of them.
+ */
+export function faultyEdges(input: TriMesh, radiusMm: number, most: number): TriMesh[] {
+  const { positions: p, indices: x } = connect(input), e = edges(x), all = [...e.open, ...e.nonManifold, ...e.flipped].map((h): [number, number] => [x[h]!, x[h % 3 === 2 ? h - 2 : h + 1]!]);
+  const up = new Map<number, number>(), root = (v: number): number => { let r = v; while ((up.get(r) ?? r) !== r) r = up.get(r)!; up.set(v, r); return r; }, places = new Map<number, [number, number][]>();
+  for (const [a, b] of all) up.set(root(a), root(b));
+  const shown = all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.floor((i * all.length) / most)]!);
+  for (const s of shown) { const r = root(s[0]); (places.get(r) ?? places.set(r, []).get(r)!).push(s); }
+  return [...places.values()].map((list) => {
+    const positions: number[] = [], indices: number[] = [];
+    for (const [a, b] of list) {
+      const from = [0, 1, 2].map((k) => p[3 * a + k]!), to = [0, 1, 2].map((k) => p[3 * b + k]!), d = to.map((v, k) => v - from[k]!), l = Math.hypot(...d) || 1, w = d.map((v) => v / l);
+      const side = Math.abs(w[0]!) < 0.8 ? [1, 0, 0] : [0, 1, 0], c = [w[1]! * side[2]! - w[2]! * side[1]!, w[2]! * side[0]! - w[0]! * side[2]!, w[0]! * side[1]! - w[1]! * side[0]!], cl = Math.hypot(...c), u = c.map((v) => v / cl), q = [w[1]! * u[2]! - w[2]! * u[1]!, w[2]! * u[0]! - w[0]! * u[2]!, w[0]! * u[1]! - w[1]! * u[0]!], at = positions.length / 3;
+      // A little longer than the edge, so that they join at the corners.
+      for (const [end, past] of [[from, -radiusMm], [to, radiusMm]] as const) for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) positions.push(end[k]! + past * w[k]! + radiusMm * (Math.cos((i * Math.PI) / 2) * u[k]! + Math.sin((i * Math.PI) / 2) * q[k]!));
+      for (let i = 0; i < 4; i++) { const n = (i + 1) % 4; indices.push(at + i, at + n, at + 4 + n, at + i, at + 4 + n, at + 4 + i); }
+      indices.push(at, at + 2, at + 1, at, at + 3, at + 2, at + 4, at + 5, at + 6, at + 4, at + 6, at + 7);
+    }
+    return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+  });
+}
+
 /** Whether a model that was changed is still ready, and runs through itself no more than before. All of it is looked at, whatever was changed. */
 export function soundAs(engine: Engine, made: TriMesh, before: TriMesh): boolean {
   const crossed = (h: MeshHealth): number => h.issues.find((i) => i.kind === 'self-intersecting')?.count ?? 0, after = checkMesh(engine, made);

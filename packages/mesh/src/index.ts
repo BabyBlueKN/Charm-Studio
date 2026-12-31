@@ -1,5 +1,5 @@
 export * from './types';
-export { checkMesh, soundAs } from './check';
+export { checkMesh, faultyEdges, soundAs } from './check';
 export { crossings } from './crossings';
 export { roundingOf } from './bodies';
 export { engineBytes, loadEngine, type Engine } from './engine';
