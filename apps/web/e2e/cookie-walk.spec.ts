@@ -60,6 +60,25 @@ test('a long name: the finished cookie comes into view, stays there when it grow
   await expect(page.locator('#handles-title')).toBeVisible();
 });
 
+test('while something has to be fixed before saving, the weight does not stay at "Working…"', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  await page.getByTestId('welcome-name').click();
+  await page.getByTestId('text-content').fill('Happy Birthday Emma');
+  await page.getByTestId('text-apply').click();
+  await expect.poll(async () => (await seen(page))?.inside, { timeout: 90_000 }).toBe(8);
+  // Far larger than the plate.
+  const size = page.getByTestId('words-size');
+  await size.fill('80');
+  await size.press('Enter');
+  await expect.poll(async () => (await seen(page))?.wide, { timeout: 90_000 }).toBeGreaterThan(300);
+  await page.getByTestId('flow-export').click();
+  await expect(page.getByTestId('export-3mf')).toBeDisabled({ timeout: 90_000 });
+  const card = page.locator('summary').filter({ hasText: 'Filament, cost and care card' });
+  await expect(card).toContainText(/\d g|Weight unknown/, { timeout: 60_000 });
+  await expect(card).not.toContainText('Working…');
+});
+
 test('from a picture to the saved file nothing has to be looked at twice', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);

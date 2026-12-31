@@ -56,7 +56,7 @@ function Paper({ stamp, cutter, materials, card }: {
   </>;
 }
 
-/** `file`: what the file to save takes, with its walls, filling and brim; null while that is worked out. Without it the parts count as solid. */
+/** `file`: what the file to save takes, with its walls, filling and brim; null while that is worked out. Left out while it cannot be saved: then the parts count as solid. */
 export function SaveExtras({ file }: { file?: number | null }) {
   const project = useApp(s => s.project);
   const results = useApp(s => s.results);

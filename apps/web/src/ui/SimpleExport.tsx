@@ -253,7 +253,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
               </details>
             )}
-            {current && !failed.length && isSet && <SaveExtras {...(!shapesOnly && !(takes && 'problem' in takes) && { file: takes ? takes.grams : null })} />}
+            {current && !failed.length && isSet && <SaveExtras {...(ready && !shapesOnly && !(takes && 'problem' in takes) && { file: takes ? takes.grams : null })} />}
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>
