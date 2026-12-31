@@ -7,12 +7,26 @@ import { useEffect, useMemo, useState } from 'react';
 import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
 import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
 import type { Region } from '@charm-studio/contours';
-import { defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
+import { isMirrored, defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
 import { keepCookieInView } from '../state/actions';
 import { kernel, useApp, viewportRef } from '../state/app';
 import { geometryFor, usePrinting } from '../printing/printing';
+
+// Keep the stamp upright in its own frame. A group reflection reverses the impression too.
+// Stable identity lets all views share the worker result even while the group moves.
+const reflected = new WeakMap<StampNode, StampNode>();
+export function previewStamp(project: Project, stamp: StampNode): StampNode {
+  if (!stamp.parentId || !isMirrored(project.nodes, stamp.parentId)) return stamp;
+  let copy = reflected.get(stamp);
+  if (!copy) {
+    const [x, y, z] = stamp.transform.mirror;
+    copy = { ...stamp, transform: { ...stamp.transform, mirror: [!x, y, z] } };
+    reflected.set(stamp, copy);
+  }
+  return copy;
+}
 
 const cache = new WeakMap<StampNode, Map<string, Promise<CookiePreviewRegions>>>();
 /** What the outline of a cookie follows in its cutter. */
@@ -52,7 +66,7 @@ function cutters(project: Project, results: ReadonlyMap<NodeId, NodeResult>) {
     const st = project.nodes[n.stampId];
     const b = results.get(id)?.bounds;
     if (st?.kind !== 'stamp' || !b) continue;
-    out.push({ id, stamp: st, settings: n.settings, bounds: b });
+    out.push({ id, stamp: previewStamp(project, st), settings: n.settings, bounds: b });
   }
   return out;
 }
@@ -138,7 +152,7 @@ export function useCookiePreview(hidden: boolean, always = false): void {
   }, [on, project, results]);
 }
 
-type PictureArt = { detail: Region[]; silhouette: Region[] } | null;
+type PictureArt = { detail: Region[]; silhouette: Region[]; transform?: StampNode['transform'] } | null;
 const standardCutter = defaultCutterSettings();
 
 /**
@@ -148,6 +162,12 @@ const standardCutter = defaultCutterSettings();
  */
 export function useCookieOutline(art: PictureArt, settings: StampSettings | null): Region[] | null {
   return useCookiePlan(art, settings, standardCutter, false).plan?.outline ?? null;
+}
+
+/** Even-odd fill of the cookie minus the high surface shows where the stamp pressed. */
+export function useImpression(art: PictureArt, settings: StampSettings | null) {
+  const { plan } = useCookiePlan(art, settings, standardCutter, false);
+  return useMemo(() => plan && ({ outline: plan.outline, pressed: [...plan.outline, ...plan.top] }), [plan]);
 }
 
 /** The picture canvas waits for the real edge and lip before drawing the cutter. `working`: they are still being worked out. */
@@ -175,8 +195,9 @@ function useCookiePlan(art: PictureArt, settings: StampSettings | null, cutter: 
   useEffect(() => {
     if (!art || !settings || !art.detail.length) return;
     let live = true;
-    const artwork = { ...art, source: null, text: null };
-    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter, withCutter).then((r) => r, () => null).then((plan) => {
+    const { transform, ...picture } = art;
+    const artwork = { ...picture, source: null, text: null };
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings, transform } as StampNode, cutter, withCutter).then((r) => r, () => null).then((plan) => {
       if (live) setFound({ art, settings, cutter, withCutter, plan });
     });
     return () => { live = false; };

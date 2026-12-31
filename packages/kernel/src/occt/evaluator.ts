@@ -27,7 +27,7 @@ import {
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
-import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
+import { backingInputs, stampBackingFit, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
@@ -433,7 +433,9 @@ export class Evaluator {
     let k = this.backingKeys.get(input);
     if (k === undefined) {
       try {
-        k = 'b' + regionsHash(stampBacking(st.artwork.detail, st.artwork.silhouette, params));
+        const fit = stampBackingFit(st.artwork.detail, st.artwork.silhouette, params);
+        // Identical plates can hide different openings. Keep those warnings current too.
+        k = 'b' + regionsHash(fit.backing) + ':' + regionsHash(fit.closed) + ':' + fit.openings;
       } catch {
         k = 'i' + input; // the build reports the error; keep the old, input-based key
       }

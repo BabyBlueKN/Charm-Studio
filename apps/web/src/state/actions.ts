@@ -32,7 +32,7 @@ import {
   type ImportedPart,
   type FaceInfo,
 } from '@charm-studio/document';
-import { backwardsNote, stampsBackwards, wordsBackwards } from './backwards';
+import { CUTTER_MISMATCH, mismatchedCutters, backwardsNote, stampsBackwards, wordCheck, wordWarnings } from './backwards';
 import { looseParts } from './flow';
 import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
@@ -866,23 +866,36 @@ function noSolid(p: Project, files: readonly { ids?: NodeId[] }[]): string {
   return n ? ` It cannot say that the plastic round ${n === 1 ? 'the screw hole' : `the ${n} screw holes`} prints solid. The file for Bambu Studio does.` : '';
 }
 
+export const mirrorCutter = (id: NodeId): void => run('Mirror the cutter', () => {
+  const cutter = mismatchedCutters(project()).find(c => c.id === id);
+  if (!cutter || cutter.locked) return;
+  const [x, y, z] = cutter.transform.mirror;
+  commands.setTransform(docStore, id, { mirror: [!x, y, z] });
+});
+
 /** Flips the picture of stamps whose words would read backwards, in one step for Undo. Only for a button: nothing is flipped by itself. */
 export const flipRight = (ids: readonly NodeId[]): void => run('Flip picture', () => docStore.oneStep(() => {
   for (const id of ids) {
     const n = project().nodes[id];
-    if (n?.kind === 'stamp' && wordsBackwards(project(), n)) commands.setStampSettings(docStore, id, { mirror: !n.settings.mirror });
+    if (n?.kind !== 'stamp') continue;
+    const check = wordCheck(project(), n);
+    if (check.backwards && !check.mixed) commands.setStampSettings(docStore, id, { mirror: !n.settings.mirror });
   }
 }));
 
 /** Said when shapes are saved, with what the person has to know of them: some ways to here have no page that says it before. */
 function savedShapes(p: Project, files: readonly { ids?: NodeId[] }[], text: string): void {
   const back = files.some((f) => !f.ids) ? stampsBackwards(p) : stampsBackwards(p, files.flatMap((f) => f.ids!));
+  const { mixed, flippable } = wordWarnings(p, back);
+  const mismatch = mismatchedCutters(p).find(c => files.some(f => !f.ids || f.ids.includes(c.id) || f.ids.includes(c.stampId!)));
   const more = [
     noSolid(p, files),
+    mismatch ? " " + CUTTER_MISMATCH : "",
     project() === p ? '' : ' You changed the design while the file was made, and that is not in it. Save it again to have the change.',
-    back.length ? ` ${backwardsNote(p, back)} Flip the picture and save again.` : '',
+    mixed.length ? ' ' + mixed.join(' ') : '',
+    flippable.length ? ` ${backwardsNote(p, flippable)} Flip the picture and save again.` : '',
   ];
-  toast(text + more.join(''), more[1] || more[2] ? 'warning' : 'success', more.some(Boolean) ? 9000 : undefined, back.length ? { label: 'Flip the picture', run: () => flipRight(back) } : undefined);
+  toast(text + more.join(''), more.slice(1).some(Boolean) ? 'warning' : 'success', more.some(Boolean) ? 9000 : undefined, mismatch && !mismatch.locked ? { label: 'Mirror the cutter', run: () => mirrorCutter(mismatch.id) } : flippable.length ? { label: 'Flip the picture', run: () => flipRight(flippable) } : undefined);
 }
 
 /** Save one after another: browsers can drop a download that starts in the same moment as another. */

@@ -8,7 +8,7 @@ import { defaultCutterSettings, setPartsOf, type StampNode } from '@charm-studio
 import type { CookiePreviewRegions } from '@charm-studio/kernel/browser';
 import { useApp } from '../state/app';
 import { useWorkspace } from '../state/workspace';
-import { regionsFor } from './cookiePreview';
+import { previewStamp, regionsFor } from './cookiePreview';
 import { regionPath, viewBox } from './picturePaths';
 
 /** Resting this long on a part shows its cookie, so it does not flash up on the way past. */
@@ -36,7 +36,7 @@ export function CookieHover({ host }: { host: RefObject<HTMLDivElement | null> }
 
   const n = hoverId ? project.nodes[hoverId] : undefined;
   const of = n?.kind === 'cutter' && n.stampId ? project.nodes[n.stampId] : n;
-  const stamp = on && !away && of?.kind === 'stamp' ? of : null;
+  const stamp = on && !away && of?.kind === 'stamp' ? previewStamp(project, of) : null;
   const cutter = stamp && project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
   const settings = cutter?.kind === 'cutter' ? cutter.settings : standardCutter;
 

@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { mayHaveWayOut, partNotices, plainNotice } from './partNotices';
 
 describe('plain notices', () => {
+  it('keeps the stamp and cutter closures separate even when both are large', () => {
+    const list = partNotices({ issues: ['Stamp', 'Cutter'].map(message => ({ severity: 'warning', code: 'cutter-space-closed', message })) });
+    expect(list.map(n => n.detail)).toEqual(['Stamp', 'Cutter']);
+  });
   it('keeps the engine sentence as the detail of a plain one', () => {
     const n = plainNotice({ severity: 'warning', code: 'remaining-too-thin', message: '1.2 mm remains under the recess' });
     expect(n).toMatchObject({ severity: 'warning', detail: '1.2 mm remains under the recess', fix: 'thicker' });

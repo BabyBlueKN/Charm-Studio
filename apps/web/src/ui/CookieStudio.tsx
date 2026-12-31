@@ -18,7 +18,7 @@ import { findShapes, libraryFile, libraryShape, loadedLoops, loadLoops, type Lib
 import { useSimple } from '../state/uiMode';
 import { MainButton } from './MainButton';
 import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from './artworkImport';
-import { useCookieOutline } from './cookiePreview';
+import { useImpression } from './cookiePreview';
 import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
@@ -178,7 +178,7 @@ export function CookieStudio() {
   const design = library.shown?.result;
   const designArt = useMemo(() => (design ? { detail: design.detail, silhouette: design.artwork.silhouette } : null), [design]);
   const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount, undefined, handleSize), [mount, handleSize]);
-  const designOutline = useCookieOutline(designArt, stampSettings);
+  const impression = useImpression(designArt, stampSettings);
 
   const notes = pick.kind === 'drawn' ? outlineNotes(trial?.notes ?? [], !!drawn?.beside, L.len, make !== 'cutter') : [];
   const stopped = notes.some((n) => n.tone === 'stop');
@@ -303,7 +303,7 @@ export function CookieStudio() {
   );
   const picture = pick.kind === 'library'
     ? (designArt
-      ? <CookiePicture outline={designOutline ?? designArt.silhouette} art={make === 'cutter' ? [] : designArt.detail} label={`${label} cookie`} testId="studio-picture-of" />
+      ? <CookiePicture outline={impression?.outline ?? designArt.silhouette} art={make === 'cutter' ? [] : impression?.pressed ?? []} label={`${label} cookie`} testId="studio-picture-of" />
       : <p className="hint picture-wait">{error ? '' : 'Drawing your cookie…'}</p>)
     : trial
       ? <CookiePicture outline={trial.bore} art={border} label={`${label} cookie`} testId="studio-picture-of" />

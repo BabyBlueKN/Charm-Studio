@@ -14,6 +14,7 @@ import * as A from '../state/actions';
 import { makeSize, sizedByLetters, sizeNow, thinnestLineMm, type MadeSize } from '../state/setSizes';
 import { useLengths } from '../state/units';
 import { dialogFocus } from './dialogFocus';
+import { previewStamp } from './cookiePreview';
 import { handleLine } from './handleWords';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -32,14 +33,17 @@ type Job = { thicken: boolean; entry?: Entry; error?: string };
 
 async function draw(n: StampNode, made: Pick<MadeSize, 'artwork' | 'settings'>): Promise<Drawn> {
   const stamp = { ...n, artwork: made.artwork, settings: { ...n.settings, ...made.settings } } as StampNode;
-  const { outline } = await kernel.cookiePreview(stamp, defaultCutterSettings());
+  const { outline, top } = await kernel.cookiePreview(stamp, defaultCutterSettings());
   const b = boundsOfRegions(outline);
-  return { outline, art: made.artwork.detail, w: b ? b.x1 - b.x0 : 0, h: b ? b.y1 - b.y0 : 0 };
+  return { outline, art: [...outline, ...top], w: b ? b.x1 - b.x0 : 0, h: b ? b.y1 - b.y0 : 0 };
 }
 
 export function MoreSizesPage() {
   const id = useApp((s) => s.sizesOf);
-  const n = useApp((s) => (s.sizesOf ? s.project.nodes[s.sizesOf] : undefined));
+  const n = useApp((s) => {
+    const node = s.sizesOf ? s.project.nodes[s.sizesOf] : undefined;
+    return node?.kind === 'stamp' ? previewStamp(s.project, node) : undefined;
+  });
   // Undo can take the stamp away while its page is open.
   useEffect(() => { if (id && n?.kind !== 'stamp') useApp.setState({ sizesOf: null }); }, [id, n]);
   return n?.kind === 'stamp' ? <MoreSizes key={n.id} n={n} /> : null;

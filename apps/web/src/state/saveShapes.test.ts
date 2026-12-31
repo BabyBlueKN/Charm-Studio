@@ -1,7 +1,11 @@
 /** What is said when shapes are saved: words that would read backwards, and a design changed while the file was made. */
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { commands, createProject, defaultTextSpec, type CookieDesign, type StampNode } from '@charm-studio/document';
+import { cutterBore, debossStamp, difference, mapRegions, rect, stampBacking, totalArea } from '@charm-studio/contours';
+import { partNotices } from '../ui/partNotices';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { designFromOutlines, parseProject, serializeProject, commands, createProject, defaultTextSpec, type CookieDesign, type StampNode } from '@charm-studio/document';
 
 const saved = vi.hoisted(() => ({ during: null as (() => void) | null, names: [] as string[] }));
 vi.mock('@charm-studio/kernel/browser', () => ({
@@ -14,7 +18,8 @@ vi.mock('@charm-studio/kernel/browser', () => ({
 vi.mock('@charm-studio/io', async (real) => ({ ...(await real<object>()), downloadBytes: (_: Uint8Array, name: string) => { saved.names.push(name); } }));
 
 const { docStore, useApp } = await import('./app');
-const { exportStep, exportStl, flipRight, setSelection } = await import('./actions');
+const { exportStep, exportStl, flipRight, mirrorCutter, setSelection } = await import('./actions');
+const { commitDesign, mirrorPieces } = await import('./design');
 const { flowIssues } = await import('./flow');
 const { stampsBackwards, WORDS_BACKWARDS } = await import('./backwards');
 
@@ -92,4 +97,89 @@ it.each([['STL', exportStl], ['STEP', exportStep]] as const)('says that a change
   await save(false);
   expect(last()).toMatchObject({ kind: 'warning', text: expect.stringContaining('changed the design') });
   expect(saved.names).toHaveLength(2);
+});
+
+it('keeps the cutter warning after fixing the F until its cutter also turns',()=>{
+  const letter = {outer:[[0,0],[3,0],[3,7],[9,7],[9,10],[3,10],[3,14],[12,14],[12,17],[0,17]] as [number,number][],holes:[]};
+  const {stampId:id,cutterId}=commands.addCookieSet(docStore,{name:'F',hole:false,artwork:{detail:[letter],silhouette:[letter],text:defaultTextSpec('F'),source:null}});
+  commands.setTransform(docStore,id,{mirror:[true,false,false]});
+  flipRight([id]);
+  const issues=()=>flowIssues(docStore.project,new Map([[id,{id,geomKey:'g',meshKey:'m',bounds:null,localBounds:null,volume:1}]]),[id]);
+  const outside = () => {
+    const n = stamp(id), c = docStore.project.nodes[cutterId!]!;
+    if (c.kind !== 'cutter') throw Error();
+    const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, { ...n.settings, recess: null });
+    const bore = cutterBore(backing, c.settings).inner;
+    const reflected = mapRegions(backing, ([x,y]) => [-x,y], true);
+    return totalArea(difference(reflected, c.transform.mirror[0] ? mapRegions(bore, ([x,y]) => [-x,y], true) : bore));
+  };
+  expect(outside()).toBeGreaterThan(0);
+  expect(issues()[0]?.message).toMatch(/cutter/);
+  mirrorCutter(cutterId!);
+  expect(outside()).toBe(0);
+  expect(issues()).toEqual([]);
+  expect(docStore.project.nodes[cutterId!]!.transform.mirror).toEqual([true,false,false]);
+  docStore.undo();
+  expect(issues()).toHaveLength(1);
+});
+
+it('remembers an F mirrored in the picture editor across save and reopen',async()=>{
+  const id=cookie(false);
+  const design=designFromOutlines([rect(0,0,3,17),rect(15,0,18,17)],{heightMm:3,crownMm:1,draftDeg:5,origin:'text'});
+  const first=design.entities[0]!;
+  if (first.kind === 'stroke') throw Error();
+  first.outer.segments=[[0,0],[3,0],[3,7],[9,7],[9,10],[3,10],[3,14],[12,14],[12,17],[0,17]].map(([x,y],i)=>({id:'line'+i,start:[x!,y!]}));
+  first.name='First F';
+  expect(commitDesign(id,design,'Letters').ok).toBe(true);
+  const old = JSON.parse(serializeProject(docStore.project));
+  old.schemaVersion = old.project.schemaVersion = 35;
+  const migrated = parseProject(JSON.stringify(old));
+  expect(migrated.nodes[id]).toEqual(stamp(id));
+  mirrorPieces(design,[first.id],'horizontal');
+  expect(commitDesign(id,design,'Mirror').ok).toBe(true);
+  const text=serializeProject(docStore.project);
+  docStore.load(parseProject(text));
+  expect(stampsBackwards(docStore.project)).toEqual([id]);
+  expect(flowIssues(docStore.project, new Map([[id, {id,geomKey:'g',meshKey:'m',bounds:null,localBounds:null,volume:1}]]), [id])[0]?.message).toContain('First F');
+  expect(migrated.schemaVersion).toBe(36);
+  expect(JSON.parse(text).schemaVersion).toBe(36);
+  flipRight([id]);
+  expect(stamp(id).settings.mirror).toBe(true);
+  const other = commands.addCookieSet(docStore, { name: 'Second', artwork: { detail: [square(8)], silhouette: [square(10)], source: null, text: defaultTextSpec('Second') } }).stampId;
+  flip(other, false);
+  await exportStl(false);
+  expect(last().text).toContain('First F');
+  expect(last().text).toContain(stamp(other).name);
+  flipRight([other]);
+  design.entities[1]!.excluded=true;
+  expect(commitDesign(id,design,'Hide').ok).toBe(true);
+  flip(id,false);
+  expect(stampsBackwards(docStore.project)).toEqual([]);
+});
+
+it('gives only the lost dot and its neighbor the same depth',async()=>{
+  const id=cookie(false);
+  const design=designFromOutlines([rect(-5,-5,5,5),rect(5.05,0,5.23,0.18),rect(9,0,12,2)],{heightMm:3,crownMm:1,draftDeg:5,detailHeights:[3,2,1]});
+  expect(commitDesign(id,design,'Depths').ok).toBe(true);
+  const n=stamp(id);
+  const r=debossStamp(n.artwork.detail,n.artwork.silhouette,{...n.settings,recess:null,detailHeights:n.artwork.detailHeights});
+  const notice=partNotices(r).find(i=>i.fix==='same-depth')!;
+  expect(notice).toBeDefined();
+  const {applyFix}=await import('../ui/CookieInspector');
+  applyFix('same-depth',n,notice.pieces);
+  expect(stamp(id).artwork.detailHeights).toEqual([3,3,1]);
+});
+
+it('warns below the standard edge and keeps the chosen size',async()=>{
+  const id=cookie(false), cutter=Object.values(docStore.project.nodes).find(n=>n.kind==='cutter' && n.stampId===id)!;
+  commands.setCutterSettings(docStore,cutter.id,{cuttingEdgeMm:0.2});
+  const n=docStore.project.nodes[cutter.id]!;
+  if(n.kind!=='cutter') throw Error();
+  expect(n.settings.cuttingEdgeMm).toBe(0.2);
+  const {CutterSection}=await import('../ui/CookieInspector');
+  const render=()=>renderToStaticMarkup(createElement(CutterSection,{n:docStore.project.nodes[cutter.id] as typeof n,result:undefined,locked:false,rest:true}));
+  expect(render()).toContain('thinner than the 0.50 mm standard');
+  commands.setCutterSettings(docStore,cutter.id,{cuttingEdgeMm:0.5});
+  expect(render()).not.toContain('thinner than');
+
 });

@@ -33,4 +33,6 @@ export interface Issue {
   message: string;
   /** Where it is, in the part's own coordinates (mm). */
   at?: Vec2[];
+  /** Original detail indices involved in this depth conflict. */
+  pieces?: number[];
 }

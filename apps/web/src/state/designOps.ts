@@ -171,6 +171,11 @@ export function mirrorPieces(d: CookieDesign, ids: readonly string[], axis: 'hor
   const cx = b.min[0] + b.max[0], cy = b.min[1] + b.max[1];
   for (const e of d.entities) {
     if (!ids.includes(e.id)) continue;
+    if (e.source?.origin === 'text') {
+      e.source = { ...e.source };
+      if (e.source.mirrored) delete e.source.mirrored;
+      else e.source.mirrored = true;
+    }
     mapPoints(e, ([x, y]) => (axis === 'horizontal' ? [cx - x, y] : [x, cy - y]));
     if (e.kind === 'stroke') e.path.points.reverse();
     else for (const c of [e.outer, ...e.holes]) reverseContour(c);

@@ -1,8 +1,8 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { fixedHandleSpec, flatHandle, isBalancedMount, isFixedHandle, isGluedMount, isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { cutterDefaults, fixedHandleSpec, flatHandle, isBalancedMount, isFixedHandle, isGluedMount, isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, handleSize, stampHandleSize, defaultStampSettings } from '@charm-studio/document';
-import { cutterProfile } from '@charm-studio/contours';
+import { cutterProfile, designArtwork } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
 import { docStore, toast, useApp } from '../state/app';
@@ -10,7 +10,7 @@ import { canWidenCookie, widenCookie } from '../state/artwork';
 import { canMakeSeparate, makeSeparateCookies } from '../state/cookiesApart';
 import { editDesign, setPieceHeight } from '../state/design';
 import { mayHaveWayOut, partNotices, type NoticeFix } from './partNotices';
-import { neededThickness, pictureDepth } from './simpleParts';
+import { neededThickness } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
 import { HelpMark, helpLines } from './HelpMark';
 import { WayOutButton } from './WayOutButton';
@@ -33,7 +33,7 @@ const tryCommit = (fn: () => void): string | void => {
 };
 
 /** What each fix button does: one undo step, on the stamp the note is about. */
-function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
+export function applyFix(fix: NoticeFix, stamp: StampNode | null, pieces?: number[]): void {
   if (fix === 'undo') return void docStore.undo();
   if (!stamp) return;
   if (fix === 'widen') return void widenCookie(stamp.id);
@@ -43,14 +43,19 @@ function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
     : fix === 'thicker' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backingMm: neededThickness(stamp) }))
       : fix === 'fit-stamp' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backing: { ...s.backing, sizing: 'auto' } }))
         : (() => {
-            const ids = stamp.artwork.design?.entities.filter((e) => !e.locked).map((e) => e.id) ?? [];
-            const r = editDesign(stamp, 'Same depth for every piece', (d) => setPieceHeight(d, ids, pictureDepth(stamp).max));
+            const design = stamp.artwork.design;
+            if (!design || !pieces?.length || docStore.project.nodes[stamp.id] !== stamp) return;
+            const generated = designArtwork(design);
+            const ids = pieces.map(i => generated.entityOf[i]);
+            if (ids.some(id => !id || design.entities.find(e => e.id === id)?.locked)) return 'Unlock the pieces first.';
+            const depth = Math.max(...pieces.map(i => generated.detailHeights[i]!));
+            const r = editDesign(stamp, 'Give these pieces the same depth', d => setPieceHeight(d, ids as string[], depth));
             return r.ok ? undefined : r.message;
           })();
   if (error) toast(error, 'warning');
 }
 
-function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
+function fixLabel(fix: NoticeFix, stamp: StampNode | null, pieces?: number[]): string | null {
   if (fix === 'undo') return 'Undo';
   if (!stamp || stamp.locked) return null;
   if (fix === 'no-handle') return 'Leave the hole out';
@@ -59,7 +64,7 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
   if (fix === 'apart') return canMakeSeparate(docStore.project, stamp) ? 'Make separate cookies' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
   if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${lengths().len(neededThickness(stamp))} thick` : null;
-  return 'Give them the same depth';
+  return stamp.artwork.design && pieces && pieces.length >= 2 ? 'Give them the same depth' : null;
 }
 
 /** Notes about a part in plain words; the engine's own sentence and numbers are under "Details". */
@@ -70,12 +75,12 @@ export function Issues({ result, stamp = null, only, short = false }: { result: 
   return (
     <div className="notices" data-testid={only === 'notes' ? 'part-notes' : 'part-issues'}>
       {list.map((n, k) => {
-        const goal = mayHaveWayOut(n), label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
+        const goal = mayHaveWayOut(n), label = n.fix && fixLabel(n.fix, stamp, n.pieces), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
         return (
           <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
             <p>{first ?? said}{first && <> <HelpMark name="What does this note mean?">{helpLines(said.slice(first.length).trim(), n.detail && L.text(n.detail))}</HelpMark></>}</p>
             {stamp && goal && <WayOutButton stamp={stamp} goal={goal} />}
-            {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
+            {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp, n.pieces)}>{label}</button>}
             {n.detail && !first && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
           </div>
         );
@@ -259,6 +264,7 @@ export function CutterSection({ n, result, locked, rest = false }: { n: CutterNo
   );
   return (
     <>
+    {s.cuttingEdgeMm < cutterDefaults.cuttingEdgeMm && <p role="alert" className="notice issue issue-warning">This cutting edge is thinner than the {cutterDefaults.cuttingEdgeMm.toFixed(2)} mm standard.</p>}
     {!rest && <Section kind="size" title="Cutter" id="cutter-main">
       {f('Height', 'heightMm', 1, [5, 40])}
       {f('Clearance per side', 'clearanceMm', 0.1)}

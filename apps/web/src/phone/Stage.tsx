@@ -9,7 +9,7 @@ import type { DetailFlags } from '@charm-studio/render';
 import { useApp, viewportRef } from '../state/app';
 import { movePieces } from '../state/artwork';
 import { piecesBounds, piecesRegions } from '../state/designOps';
-import { regionsFor, useCookieOutline, usePictureCookie } from '../ui/cookiePreview';
+import { previewStamp, regionsFor, useCookieOutline, usePictureCookie } from '../ui/cookiePreview';
 import { OutlineCanvas } from '../ui/ImportArtwork';
 import type { EditTool } from '../ui/importEdits';
 import { boundsOfRegions, CookiePicture, regionsPath } from '../ui/StartParts';
@@ -75,7 +75,7 @@ export function View3D({ hidden, n, busy, chips }: { hidden: boolean; n: StampNo
     let live = true;
     const cookies = Object.values(project.nodes).flatMap((c) => {
       const stamp = c.kind === 'cutter' && c.visible && c.stampId ? project.nodes[c.stampId] : undefined;
-      return c.kind === 'cutter' && stamp?.kind === 'stamp' ? [regionsFor(stamp, c.settings)] : [];
+      return c.kind === 'cutter' && stamp?.kind === 'stamp' ? [regionsFor(previewStamp(project, stamp), c.settings)] : [];
     });
     if (cookies.length) void Promise.allSettled(cookies).then(() => setTimeout(() => { if (live) showAll(); }));
     return () => { live = false; };

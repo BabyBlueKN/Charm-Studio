@@ -14,6 +14,7 @@ export interface PlainNotice {
   /** The engine's sentence with the measurements; absent when `text` already is that sentence. */
   detail?: string;
   fix?: NoticeFix;
+  pieces?: number[];
   /** Open space of the cookie is not cut out; a larger cookie may bring it back. */
   opens?: true;
   /** It was made, but not well enough to print; another size of the cookie may solve it. */
@@ -24,12 +25,12 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true; resiz
   'backing-grown-for-recess': { text: 'The stamp was made a little wider so the handle fits.' },
   'backing-bridged': { text: 'Separate parts of the picture were joined into one stamp.' },
   'separate-cookies': { text: 'This picture has more than one cookie, and they were joined into one. You can also give each its own stamp and cutter. They keep their size. The drawing behind the picture and a handle you placed by hand go away then; Undo brings them back.', fix: 'apart' },
-  'draft-reduced': { text: 'Some lines are close together, so their sides are a little steeper. The picture itself has not changed.' },
+  'draft-reduced': { text: 'Some lines are close together, so their sides are a little steeper.' },
   'cutter-outer-only': { text: 'The cutter cuts the outside of the cookie only. Openings inside the shape are not cut out.' },
   'cutter-pocket-filled': { text: 'A narrow gap in the cookie shape is too tight to cut, so the cutter is solid there.' },
   'cutter-gap-joined': { text: 'Two sides of this cookie are so close together that no wall fits between them, so the cookie stays in one piece there. A bigger cookie gives them more room.' },
-  'cutter-space-closed': { text: 'Two sides of this cookie are so close together that no wall fits between them. The open space behind it is not cut out, so the cookie is solid there. A bigger cookie gives them more room.', opens: true },
-  'cutter-space-pressed': { text: 'An open space in this cookie has a neck that is too narrow for the walls of the cutter. The cutter is solid over that space and presses the dough flat there, so it is not cut out cleanly. A bigger cookie gives it more room.', opens: true },
+  'cutter-space-closed': { text: 'A gap in the cookie closes up. The open space behind it is not cut out. Try a bigger cookie.', opens: true },
+  'cutter-space-pressed': { text: 'The cutter presses the dough flat here instead of cutting it out. Try a bigger cookie.', opens: true },
   'cutter-blade-thin': { text: 'The wall of the cutter is much too thin in one place and would break. It is red on the cutter. Two sides of the cookie are too close together there. Make the cookie a little bigger, or change its edge there.', resize: true },
   'cutter-slot-narrow': { text: 'There is a gap between two walls of the cutter that is too narrow to print. It is red on the cutter. Two sides of the cookie are too close together there. Make the cookie a little bigger, or change its edge there.', resize: true },
   'detail-lost': { text: 'A small piece of the picture is left out of the stamp, because a piece of another depth lies too close to it. Choose the stamp to see the place in red. Move the pieces apart, or give them the same depth.', fix: 'same-depth' },
@@ -52,7 +53,7 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true; resiz
   'design-hollow-closed': { text: 'A hollow piece is too narrow to stay hollow, so it is solid.' },
 };
 
-export function plainNotice(i: { severity: Severity; code: string; message: string }): PlainNotice {
+export function plainNotice(i: { severity: Severity; code: string; message: string; pieces?: number[] }): PlainNotice {
   // One code, two meanings: a piece with nothing in it, or a stamp with no picture at all.
   if (i.code === 'design-empty') {
     return i.severity === 'error'
@@ -72,11 +73,15 @@ export const mayHaveWayOut = (n: PlainNotice): WayOutGoal | null =>
 const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 
 /** Every note about a part, most serious first; the same sentence is said once, with every detail. */
-export function partNotices(result: { error?: string; issues?: readonly { severity: Severity; code: string; message: string }[] } | undefined): PlainNotice[] {
+export function partNotices(result: { error?: string; issues?: readonly { severity: Severity; code: string; message: string; pieces?: number[] }[] } | undefined): PlainNotice[] {
   if (!result) return [];
   const out: PlainNotice[] = [];
   for (const i of result.issues ?? []) {
     const n = plainNotice(i);
+    if (i.pieces || i.code === 'cutter-space-closed') {
+      out.push(i.pieces ? { ...n, pieces: i.pieces } : n);
+      continue;
+    }
     const same = out.find((x) => x.text === n.text && x.severity === n.severity);
     if (!same) out.push(n);
     else if (n.detail && !same.detail?.includes(n.detail)) same.detail = [same.detail, n.detail].filter(Boolean).join(' ');
