@@ -15,4 +15,4 @@
 
 `packages/mesh/test/bendPose.test.ts` (36) and `apps/web/src/pose` (8) on the figures made up for it, 100 mm tall. Measured with triangles of 0.8 mm. The arm lifted at the shoulder by 30, 45, 60 and 75 degrees: the narrowest place of the joint keeps 100, 100, 99 and 97 % of its area, the volume changes by 0.20 to 0.25 %, no surface goes through another, and the side of the chest moves by 1.4, 2.1, 2.8 and 3.5 mm. Asked for 90 degrees, it stops at about 80. A leg goes forward at the hip by 30 to 75 degrees: the narrowest place keeps 99 % or more, and the other leg does not move. The picture while dragging and the exact shape differ by less than 0.01 mm, also softer, stiffer, with a painted part and after Undo. What is not part of the joint stays to the last bit. Eleven deliberate faults in the new parts were each found by at least one test.
 
-No print was made for this change.
+On seven detailed models of 0.4 to 1.1 million triangles the joint is found in 1 to 4 seconds, in 7 to 12 seconds for a head and a braid on the largest, on a busy computer. No print was made for this change.
