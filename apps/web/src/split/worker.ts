@@ -1071,7 +1071,8 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     if (isFatal(e)) throw e;
   }
   // From cleanup 29 the inside of a wide open mouth, with walls all round, comes out through its opening: cut last out of the face, it was held there.
-  if (pocketsIn(cleanup)) for (const pocket of D.inlayPocket) try {
+  // From 32 on nothing that stands out: of a collar with 619 mm2 of skin, that way took a slab through the chest with 19 mm2 of it.
+  if (pocketsIn(cleanup) && !standsOut(mesh, on, cleanup)) for (const pocket of D.inlayPocket) try {
     return seated(cutInlayAlong(engine, mesh, on, { ...sizes, deep: undefined, mostAstray }, { ...D.inlayWay, ...pocket, check: checkSizes() }));
   } catch (e) {
     if (isFatal(e)) throw e;
@@ -1407,12 +1408,18 @@ async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters
   return even ? { mesh: { ...even.mesh, source: even.mesh.source.map((t) => mesh.source[t]!) }, on: even.on, even: true, smoothed: even.lines.length > 0 && even.lines.every((l) => l.offMm > 0) } : { mesh, on, even: false };
 }
 
+/** From cleanup 32: what stands out of the skin, an arm or a collar, is no eye and no mouth (`markLies`). */
+function standsOut(mesh: Mesh, on: Uint8Array, cleanup: number | undefined): boolean {
+  if (!piecesIn(cleanup ?? 0)) return false;
+  const { flat, out } = liesIn(mesh, on);
+  return flat < splitterDefaults.markLies.flat && out > splitterDefaults.markLies.out;
+}
 /** Something small on even skin, an eye, with all of its lashes and rim (`wholeMark`); null where there is no such thing. */
 async function wholeOf(mesh: Mesh, on: Uint8Array, cleanup: number | undefined): Promise<{ on: Uint8Array; isMargin: (source: number) => boolean; isStray: (source: number) => boolean } | null> {
   const rgb = await (triangleColours ??= coloursByTriangle()), model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
   if (!rgb || !smallOn(mesh, on)) return null;
   // An arm between a sleeve and a glove has no lashes: with the rim of an eye it took a wedge of the bodice along.
-  if (piecesIn(cleanup ?? 0)) { const { flat, out } = liesIn(mesh, on); if (flat < splitterDefaults.markLies.flat && out > splitterDefaults.markLies.out) return null; }
+  if (standsOut(mesh, on, cleanup)) return null;
   const mark = wholeMark(mesh, on, (t) => { const s = model(t); return s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]; }, { ...splitterDefaults.wholeMark, ...(looseIn(cleanup) && splitterDefaults.dividedMark) }), its = new Set<number>(), stray = new Set<number>();
   mark?.on.forEach((v, t) => { if (v && !mark.margin[t]) its.add(model(t)); });
   mark?.stray.forEach((v, t) => { if (v) stray.add(model(t)); });

@@ -13,10 +13,10 @@ import { connectorLine } from './clean';
 import { cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
 
-import { cutCheck } from '@charm-studio/mesh';
+import { cutCheck, cutInlayAlong } from '@charm-studio/mesh';
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), cutInlayAlong: vi.fn(real.cutInlayAlong) };
 });
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -43,6 +43,8 @@ beforeAll(async () => {
   add('strip', modelOf(M.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0]).refineToLength(1.5)), (c) => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4));
   const ball = M.sphere(30, 96).refineToLength(1), eye = (c: Vec3): boolean => c[1] < 0 && Math.hypot(c[0], c[2]) < 7;
   add('eye', modelOf(ball), eye);
+  // A band round a post, as a collar round a neck.
+  add('band', modelOf(M.cylinder(24, 6, 6, 32).add(M.cube([60, 60, 20], true).translate([0, 0, -9])).refineToLength(2)), (c) => Math.hypot(c[0], c[1]) < 6.5 && Math.hypot(c[0], c[1]) > 5.5 && c[2] > 10 && c[2] < 15);
   // A mouth of 3 by 5 mm with pointed corners, no hollow behind it.
   add('small mouth', modelOf(M.sphere(12, 96).refineToLength(0.3)), (c) => c[1] < 0 && Math.abs(c[0]) < 2.8 && c[2] < 0.1 * c[0] ** 2 && c[2] > 0.784 - 2.6 * (1 - (c[0] / 2.8) ** 2));
   // A post near the edge of the eye with a lash on it that reaches 0.5 or 1.6 mm over the edge, where the cut takes its end off.
@@ -160,3 +162,10 @@ it('a very small mouth gets its seat along a finer outline, from cleanup 29 on',
   expect(await kinds(29)).toEqual(['seat']);
   expect(await kinds(28)).not.toEqual(['seat']);
 }, 120_000);
+
+it('takes a band that stands out for no open mouth from cleanup 32 on, and cuts a mouth as before', async () => {
+  const asPocket = async (name: string, cleanup: number): Promise<boolean> => { vi.mocked(cutInlayAlong).mockClear(); await split(name, cleanup).catch(() => null); return vi.mocked(cutInlayAlong).mock.calls.some((c) => !!c[4].pocket); };
+  expect(await asPocket('band', 31)).toBe(true);
+  expect(await asPocket('band', 32)).toBe(false);
+  expect((await split('pocket', 32)).told).toBe((await split('pocket', 31)).told);
+}, 300_000);
