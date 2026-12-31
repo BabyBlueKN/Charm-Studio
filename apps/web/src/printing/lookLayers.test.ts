@@ -29,6 +29,17 @@ describe('layers other than those that were asked for', () => {
     expect(look(topsOfProfile(slope, 0.2, 30).map((z) => Math.round(100 * z) / 100), slope)).toBeNull();
     expect(look(even, slope)).not.toBeNull();
   });
+  it('nor where a raft lifts the part, but still when the list was dropped there', () => {
+    const right = topsOfProfile(FINE, 0.2, 30);
+    for (const up of [1.3, 2.5]) {
+      expect(look(right.map((z) => z + up))).toBeNull();
+      expect(look(even.map((z) => z + up))!.much).toBeCloseTo(10, 0);
+    }
+  });
+  it('nor for a part held by a support of ours, whose list counts from the plate', () => {
+    const right = topsOfProfile(FINE, 0.2, 30);
+    expect(look(right, FINE, all(right.length).slice(40))).toBeNull();
+  });
   it('nor for even layers, a part that begins again higher up, or without a list', () => {
     expect(look(even, '0;0.2;0.2;0.2;30;0.2')).toBeNull();
     expect(look(even, '0;0.2;0.2;0.2;30;0.2', all(150).filter((k) => k < 40 || k > 90))).toBeNull();
