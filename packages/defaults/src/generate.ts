@@ -4,6 +4,7 @@
  * `usual`: what one model on our own rented computer took, measured 2026-12-20 on an A40 at 0.59 dollars an hour (docs/research/IMAGE_TO_3D.md):
  * 12 minutes until a new computer is ready and about 5 for the model; the whole test with 22 minutes cost 0.21 dollars. An estimate, never a receipt.
  * `limitUsd`: the most a run may cost. `reserveSeconds`: so long before the limit the computer is removed, as that takes a moment too.
+ * `finishedReserveSeconds`: with a finished model that is not fetched yet it stays until so long before the limit, for a line that comes back in time; the worker does the same by itself (HOLD in workers/image-to-3d/server.py).
  * `staleMinutes`: a computer that was started longer ago and does not answer is one of before. `silentMinutes`: one that worked and says nothing for so long is given up.
  * `idleMinutes`: after so long without work the computer removes itself (CHARM_IDLE_MINUTES in workers/image-to-3d), counted from when its models are loaded.
  * `loadMinutes`: so long it may take until then at most, from its start; `modelMinutes`: and never so long that no model with its removal fits into the amount any more (tools/image-to-3d.mjs has the same two).
@@ -17,6 +18,7 @@ export const generateDefaults = {
   usual: { usd: 0.2, minutes: 20, measured: '2026-12-20', gpu: 'A40', pricePerHour: 0.59 },
   limitUsd: { start: 0.5, min: 0.25, max: 3, step: 0.05 },
   reserveSeconds: 90,
+  finishedReserveSeconds: 45,
   staleMinutes: 45,
   silentMinutes: 5,
   idleMinutes: 20,
@@ -30,7 +32,7 @@ export const generateDefaults = {
   wishLetters: 200,
   pictureBytes: 15_000_000,
   pictureSide: 4096,
-  /** Runs kept in the browser, the newest. */
+  /** Runs kept in the browser, the newest. Those that hold something that is paid for and nowhere else stay beside them (`mustStay` in apps/web/src/generate/run.ts). */
   keptRuns: 20,
   /** A picture has a plain ground when this share of its edge points is within `ground` (0 to 255) of their middle colour. */
   figure: { side: 256, ground: 24, plainShare: 0.9, leastShare: 0.05 },
