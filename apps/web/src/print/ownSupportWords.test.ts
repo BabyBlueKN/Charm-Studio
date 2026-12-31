@@ -53,6 +53,8 @@ describe('what the page says of the brim beside the smooth support', () => {
   it('says in one sentence which brim was taken, and why', () => {
     expect(brimWords({ how: 'one' })).toBe('One brim round part and support: the part does not stand by itself.');
     expect(brimWords({ how: 'one', clear: true })).toBe('One brim round part and support, clear of the face that shows: the part does not stand by itself.');
+    // Where it lies against hardly any of the part's own foot, the row does not call it a brim of the part.
+    expect(brimWords({ how: 'one', clear: true, bare: true })).toBe('A brim round the support, clear of the face that shows: hardly any of it touches the part.');
     expect(brimWords({ how: 'one', wider: true })).toBe('One brim round part and support: apart they would stand less wide.');
     expect(brimWords({ how: 'apart' })).toBe('The part stands by itself: no brim.');
     expect(brimWords({ how: 'apart', own: true })).toBe('The part stands by itself: its brim keeps clear of the support.');

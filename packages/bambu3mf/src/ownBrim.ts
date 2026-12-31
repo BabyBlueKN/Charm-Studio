@@ -17,11 +17,14 @@ type Body = Pick<Mesh, 'positions' | 'indices'>;
 /**
  * The brim round the foot of `part` as it lies, in its coordinates; null when it stands on nothing or no brim is left. `side`: round the foot, in its holes
  * only, or both, as the slicer's kinds of brim. `shy`: faces of the foot itself that the brim keeps as far from as from what it avoids, as the corners
- * (x, y) of triangles: a face that shows and lies on the plate.
+ * (x, y) of triangles: a face that shows and lies on the plate. `back`: what is taken away from the foot in the first layer, where edges that fit are
+ * set back (`firstLayer.ts`): the brim is drawn to the foot as it will be printed, so it reaches in as far as the edge goes back. In the file such a
+ * brim has to come after the shape that is taken away, or that would take the brim's inner edge with it.
  */
-export function ownBrim(part: Body, avoid: readonly Body[], widthMm: number, thickMm: number, r: OwnBrimRules, side: 'outside' | 'inside' | 'both' = 'outside', shy?: ArrayLike<number>): OwnBrim | null {
+export function ownBrim(part: Body, avoid: readonly Body[], widthMm: number, thickMm: number, r: OwnBrimRules, side: 'outside' | 'inside' | 'both' = 'outside', shy?: ArrayLike<number> | null, back?: Body | null): OwnBrim | null {
   if (!part.indices.length || !(widthMm > 0)) return null;
   const { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, widthMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, n = w * h, on = sectionAt([part], z0 + thickMm / 2, g);
+  if (back) { const gone = sectionAt([back], z0 + thickMm / 2, g); for (let i = 0; i < n; i++) if (gone[i]) on[i] = 0; }
   if (!on.some((v) => v)) return null;
   // Where the support stands, and where it leans out just above the brim.
   const over = new Uint8Array(n);
@@ -54,6 +57,25 @@ export function ownBrim(part: Body, avoid: readonly Body[], widthMm: number, thi
   }
   const mesh = sheetOf(f, g, z0, thickMm);
   return mesh && mesh.areaMm2 >= r.leastMm2 ? { mesh, areaMm2: mesh.areaMm2, touches: edge ? met / edge : 0 } : null;
+}
+
+/**
+ * How much of the edge of the foot of `part`, as it is printed, a brim lies against, of 1. Looked at within two squares: a brim that keeps clear of the
+ * foot does not count.
+ */
+export function brimAgainst(part: Body, brim: Body, thickMm: number, r: Pick<OwnBrimRules, 'cellMm'>, back?: Body | null): number {
+  if (!part.indices.length) return 0;
+  const { lo, hi } = boundsOf([part]), z = lo[2]! + thickMm / 2, g = gridOf(lo, hi, 4 * r.cellMm, r.cellMm), { w, h } = g, on = sectionAt([part], z, g), sheet = sectionAt([brim], z, g);
+  if (back) { const gone = sectionAt([back], z, g); for (let i = 0; i < on.length; i++) if (gone[i]) on[i] = 0; }
+  let edge = 0, met = 0;
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i]) continue;
+    const x = i % w, y = (i - x) / w, near = (reach: number, what: (j: number) => boolean): boolean => { for (let v = -reach; v <= reach; v++) for (let u = -reach; u <= reach; u++) { const a = x + u, b = y + v; if (a >= 0 && b >= 0 && a < w && b < h && what(b * w + a)) return true; } return false; };
+    if (!near(1, (j) => !on[j])) continue;
+    edge++;
+    if (near(2, (j) => !on[j] && !!sheet[j])) met++;
+  }
+  return edge ? met / edge : 0;
 }
 
 /** The squares that triangles lie on, given as their corners (x, y): the middle of the square inside, or a corner of the triangle in it. */

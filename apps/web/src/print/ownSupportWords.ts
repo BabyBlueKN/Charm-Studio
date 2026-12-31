@@ -12,7 +12,7 @@ export const hollowOffered = (said: CradleSaid | undefined): boolean => !!said?.
 /** Which brim part and support got, and why, in one short sentence: the app decides it by how the part stands by itself. */
 export function brimWords(brim: LidBrim | undefined): string {
   if (!brim) return '';
-  if (brim.how === 'one') return brim.wider ? 'One brim round part and support: apart they would stand less wide.' : brim.clear ? 'One brim round part and support, clear of the face that shows: the part does not stand by itself.' : 'One brim round part and support: the part does not stand by itself.';
+  if (brim.how === 'one') return brim.wider ? 'One brim round part and support: apart they would stand less wide.' : brim.bare ? 'A brim round the support, clear of the face that shows: hardly any of it touches the part.' : brim.clear ? 'One brim round part and support, clear of the face that shows: the part does not stand by itself.' : 'One brim round part and support: the part does not stand by itself.';
   return `The part stands by itself: ${brim.own && brim.pieces ? 'part and support each have their own brim' : brim.own ? 'its brim keeps clear of the support' : brim.pieces ? 'only the support has a brim' : 'no brim'}.`;
 }
 /** The smooth support that lifts off: one line, and only what a person has to know more. */
