@@ -4,6 +4,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { toEdit } from './places';
 import { poseObj } from './poseFile';
+import { split } from './balls';
 
 const errors: string[] = [];
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -181,4 +182,15 @@ test('an arm that has grown together with the skirt is said, and the tool that f
   await id(page, 'pose-free').click();
   await expect(id(page, 'free-says').or(id(page, 'free-go')).first()).toBeVisible({ timeout: 60_000 });
   await snap(page, '9-free');
+});
+
+test('a model that is split already says so', async ({ page }) => {
+  test.setTimeout(120_000);
+  await split(page);
+  await toEdit(page);
+  await expect(id(page, 'shared-busy')).toHaveCount(0);
+  await expect(id(page, 'tool-pose')).toBeEnabled({ timeout: 60_000 });
+  await id(page, 'tool-pose').click();
+  await expect(id(page, 'pose-split')).toContainText('split already');
+  await id(page, 'pose-done').click();
 });
