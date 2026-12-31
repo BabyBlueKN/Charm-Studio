@@ -43,6 +43,7 @@ export const figureColoursInWorker = (key: string, plain: boolean) => exportWork
 export const keepFigureInWorker = (job: Parameters<ExportWorkerApi['keepFigure']>[0]) => exportWorker().keepFigure(job);
 export const loseFigureInWorker = (subject: string) => exportWorker().loseFigure(subject);
 export const sheetAddInWorker = (ask: Parameters<ExportWorkerApi['sheetAdd']>[0]) => exportWorker().sheetAdd(ask);
+export const sheetShapesInWorker = (ask: Parameters<ExportWorkerApi['sheetShapes']>[0]) => exportWorker().sheetShapes(Comlink.transfer(ask, ask.shapes.flatMap((s) => [s.positions, s.indices, ...(s.rgb ? [s.rgb] : [])].map((a) => a.buffer as ArrayBuffer))));
 export const sheetHeldInWorker = (ask: Parameters<ExportWorkerApi['sheetHeld']>[0]) => exportWorker().sheetHeld(ask);
 export const sheetScaleInWorker = (ids: readonly string[], by: number) => exportWorker().sheetScale(ids, by);
 export const sheetTurnInWorker = (id: string, flat: boolean) => exportWorker().sheetTurn(id, flat);

@@ -32,8 +32,8 @@ import { AllPlates, PICTURE_MIME, takesWords } from './AllPlates';
 import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
 import { SheetPrint } from './SheetPrint';
-import { PART_MIME } from './SheetList';
-import { openSheet, useSheet } from './sheet';
+import { PART_MIME, startSheet, useFileDrop } from './SheetList';
+import { useSheet } from './sheet';
 import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
@@ -50,17 +50,18 @@ export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on), [input, openFile] = useOpenProject('print-open-input'), page = useRef<HTMLElement>(null);
+  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on), [input, openFile] = useOpenProject('print-open-input'), page = useRef<HTMLElement>(null), [over, drop] = useFileDrop();
   useFingerDrag(page);
   return (
       <section ref={page} className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={words.name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
-          <div className="print-start">
+          <div className="print-start" data-testid="print-start" data-over={over} {...drop}>
             <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={space === 'cookie' ? () => goToTab(space) : openFile}>
               {words.make}
             </Nothing>
             {input}
-            <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
+            <button type="button" className="btn" data-testid="sheet-open" onClick={startSheet}>Print files from this computer</button>
+            <p className="print-hint">3MF, STL, OBJ or GLB, several at once. You can also drop them here.</p>
             <MyPrinters />
           </div>
         )}
@@ -146,7 +147,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
     <>
       <div className="print-main">
         <header className="print-top">
-          <div className="print-from"><strong title={name}>{name}</strong>{on && (picks ? <button type="button" className="link-btn" title="Change the printer" data-testid="print-on" onClick={() => { const f = toPrinter(); f?.scrollIntoView({ block: 'center' }); f?.focus(); }}>{on}</button> : <span>{on}</span>)}<button type="button" className="link-btn" data-testid="print-back" onClick={back?.go ?? (() => goToTab(space))}>{back ? `Back to ${back.label}` : words.change}</button>{!back && <button type="button" className="link-btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print several files</button>}</div>
+          <div className="print-from"><strong title={name}>{name}</strong>{on && (picks ? <button type="button" className="link-btn" title="Change the printer" data-testid="print-on" onClick={() => { const f = toPrinter(); f?.scrollIntoView({ block: 'center' }); f?.focus(); }}>{on}</button> : <span>{on}</span>)}<button type="button" className="link-btn" data-testid="print-back" onClick={back?.go ?? (() => goToTab(space))}>{back ? `Back to ${back.label}` : words.change}</button>{!back && <button type="button" className="link-btn" data-testid="sheet-open" onClick={startSheet}>Print several files</button>}</div>
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
             {shown && !beside && plates.map((p, k) => (
               <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={`${p === plate ? 'on' : ''}${onto === k ? ' onto' : ''}`} {...taking(k)} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
