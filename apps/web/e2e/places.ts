@@ -14,14 +14,10 @@ export const toEdit = (page: Page): Promise<void> => tile(page, 'edit');
 /** Where a 3D model is split. */
 export const toSplit = (page: Page): Promise<void> => tile(page, 'split');
 
-/** Tests that explicitly open a library card need the model set aside before reload.
- * Keep its stored steps intact, including in tests that simulate damaged storage. */
+/** Tests that open a card of My designs need the start page after a reload: the note of the model on screen goes before the app reads it.
+ * No import from /src, so that it works on the finished build too. It holds for every later load of this page. */
 export async function reloadForLibrary(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const path = '/src/split/model.ts';
-    const { leaveModel } = await import(/* @vite-ignore */ path) as typeof import('../src/split/model');
-    leaveModel();
-  });
+  await page.addInitScript(() => sessionStorage.removeItem('charm-studio:model-in-view'));
   await page.reload();
 }
 
