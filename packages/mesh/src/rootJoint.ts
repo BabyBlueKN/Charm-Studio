@@ -1,7 +1,7 @@
 /**
- * The root of a limb, such as a shoulder or a hip (docs/design/POSE_TOOL.md). It turns like a ball in its socket: every point about one fixed place
- * inside the body, by its own share of the whole turn. So no point comes nearer to that place and nothing is pinched, as it is when two positions
- * are blended. The shares go down smoothly along the skin, measured over the triangles and not through the air: hair or a skirt beside it stays.
+ * The root of a limb (docs/design/POSE_TOOL.md): how far the skin round it is, and, for a limb that comes out of something such as a skirt, where it folds.
+ * Such a limb turns like a ball in its socket: every point about one fixed place, by its own share of the whole turn. (A shoulder: `softSkin.ts`.)
+ * So no point comes nearer to that place and nothing is pinched, as it is when two positions are blended. The shares go down smoothly along the skin, measured over the triangles and not through the air: hair or a skirt beside it stays.
  *
  * Distances along the skin: fast marching (Kimmel and Sethian, 1998). Where a turn begins to fold the skin: the first size of its flat map.
  */

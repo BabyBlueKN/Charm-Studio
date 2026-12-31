@@ -7,6 +7,8 @@
  *
  * How it bends: like a tube. From the ring on, over `softMm`, each flat section stays as it is and is only turned, a little more than the one before,
  * along a middle line that keeps its length. So no elbow is pinched and the volume stays. Beyond that all goes along stiff, to the last detail.
+ * A whole arm turns at the shoulder instead, about a place in the body, with a skin that fits best (`softSkin.ts`) and stops before a notch; a leg from
+ * under a skirt turns about its root with its own skin only (`rootJoint.ts`).
  * Only points move: triangles, colours and painting stay, and everything before the ring stays to the last bit.
  */
 import { neighboursOf } from './regions';
