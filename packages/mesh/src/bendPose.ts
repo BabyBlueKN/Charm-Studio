@@ -218,7 +218,7 @@ export class PoseJoint {
     if (!fits(was)) return at(about);
     let good = was, bad: number | null = null;
     for (let i = 1; i <= steps && bad === null; i++) { const a = was + ((to - was) * i) / steps; if (fits(a)) good = a; else bad = a; }
-    if (bad !== null) for (let go = 0; go < 12; go++) { const a = (good + bad) / 2; if (fits(a)) good = a; else bad = a; }
+    for (let go = 0; bad !== null && go < 12; go++) { const a: number = (good + bad) / 2; if (fits(a)) good = a; else bad = a; }
     return { turn: this.whole(bend, good), held: bad !== null || Math.abs(to - about) > 1e-9 };
   }
   /** Where a place that goes along whole is then. */
