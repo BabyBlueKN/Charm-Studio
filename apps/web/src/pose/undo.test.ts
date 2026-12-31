@@ -144,6 +144,55 @@ for (const [name, leave] of [['Done', closePose], ['Another place', nextPose]] a
   expect(node().positions).toBe(turned);
 });
 
+it('Pose pressed again right after Done lets go of the figure once the shape is in: Undo shows the design', async () => {
+  let go!: () => void;
+  run.slow = new Promise((ok) => { go = ok; });
+  turnAbout(60);
+  letGo();
+  closePose();
+  startPose();
+  expect(state()).toMatchObject({ step: 'start', making: true });
+  go();
+  await idle();
+  await vi.waitFor(() => expect(run.shown).toBeNull());
+  expect(node().positions).not.toBe(first);
+  docStore.undo();
+  await new Promise((ok) => setTimeout(ok, 50));
+  expect(node().positions).toBe(first);
+  expect(run.shown).toBeNull();
+});
+
+for (const [name, leave] of [['Done', closePose], ['Another place', nextPose]] as const) it(`a turn by key is kept when ${name} comes before it is let go`, async () => {
+  turnAbout(60);
+  expect(state().dragging).toBe(true);
+  leave();
+  await idle();
+  const turned = node().positions;
+  expect(turned).not.toBe(first);
+  await vi.waitFor(() => expect(run.shown).toBeNull());
+  docStore.undo();
+  expect(node().positions).toBe(first);
+  // The same shape as when it is let go first.
+  docStore.redo();
+  expect(node().positions).toBe(turned);
+});
+
+it('a change by somebody else during a turn ends the joint without that turn', async () => {
+  await turnHead(30);
+  const turned = node().positions;
+  docStore.transact('Color', (d) => { d.nodes[node().id]!.color = '#336699'; });
+  await vi.waitFor(() => expect(state().step).toBe('start'));
+  await click([...PLACES.neck]);
+  await click([...PLACES.nose]);
+  await vi.waitFor(() => expect(state().step).toBe('move'), { timeout: 20_000 });
+  turnAbout(20);
+  docStore.undo();
+  await idle();
+  await new Promise((ok) => setTimeout(ok, 100));
+  expect(node().positions).toBe(turned);
+  expect(docStore.canRedo()).toBe(true);
+});
+
 it('without an Undo the last shape goes into the design after Done, and a file waits for it', async () => {
   let go!: () => void, ready = false;
   run.slow = new Promise((ok) => { go = ok; });
