@@ -69,3 +69,17 @@ it.each([true, false])('two long gloves that meet in front of the body are glove
   const arms = { ...parts[5]!, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, 'arms'))), colour: 1, beside: new Map([[5, 9], [6, 9]]), areaMm2: 300 }, over = parts.map((q, i) => (i > 4 ? { ...q, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, i === 5 ? 'sleeve left' : 'sleeve right'))), beside: new Map([...q.beside, [11 - i, 9], [7, 9]]) } : q)), all = [...over, arms];
   expect(nameParts(mesh, all, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, all, [0, -1, 0]), sure: [] }).slice(5, 7)).toEqual(['Left sleeve', 'Right sleeve']);
 });
+
+it('hair in front of a band is a fringe, and the band between the two is a hair band', () => {
+  const { mesh, truth } = makeDoll(engine, 'round', { edgeMm: 1.3 }), n = truth.length, near = neighboursOf(mesh.indices, mesh.positions.length / 3), is = (t: number, ...q: string[]): boolean => q.includes(DOLL_PARTS[truth[t]!]!);
+  const y = (t: number): number => [0, 1, 2].reduce((s, k) => s + mesh.positions[3 * mesh.indices[3 * t + k]! + 1]!, 0) / 3, hair = [...truth.keys()].filter((t) => is(t, 'hair')).map(y).sort((a, b) => a - b), at = hair[Math.floor(0.3 * hair.length)]!;
+  // The body first, then face, hair behind, the band 3 mm wide, hair in front, and the eyes.
+  const of = Int8Array.from({ length: n }, (_, t) => (is(t, 'face') ? 1 : is(t, 'hair', 'flower') ? (y(t) > at + 3 ? 2 : y(t) > at ? 3 : 4) : is(t, 'eye left') ? 5 : is(t, 'eye right') ? 6 : 0));
+  const colours: [number, number, number][] = [[40, 95, 175], [205, 145, 110], [115, 60, 35], [120, 190, 240], [30, 30, 30]];
+  const parts = [0, 1, 2, 3, 2, 4, 4].map((colour, i) => {
+    const beside = new Map<number, number>();
+    for (let t = 0; t < n; t++) if (of[t] === i) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o] !== i) beside.set(of[o]!, (beside.get(of[o]!) ?? 0) + 1); }
+    return { triangles: Uint8Array.from(of, (q) => Number(q === i)), colour, beside, kind: i > 4 ? 'small' as const : 'large' as const, areaMm2: of.reduce((s, q, t) => s + (q === i ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0) };
+  });
+  expect(nameParts(mesh, parts, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, parts, [0, -1, 0]), sure: ['', 'Face', '', '', '', 'Left eye', 'Right eye'] }).slice(1, 5)).toEqual(['Face', 'Hair', 'Hair band', 'Fringe']);
+});

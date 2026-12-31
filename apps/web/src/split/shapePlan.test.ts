@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { bandBetween, byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -56,6 +56,24 @@ it('neck and shoulders stay on the face, with no seam under the chin, and are a 
   // As large as the face, with the arms on it, it would be a part.
   expect(stays(0.5)).toBe(false);
 }, 120_000);
+
+it('hair in front of a band and hair behind it are two parts, and nothing else is', () => {
+  const piece = (mm2: number, from: number, beside: [number, number][]) => ({ mm2, from, beside: new Map(beside) });
+  // Face, hair behind, the band, and the hair in front that was cut from the hair behind.
+  const at = (line: number, along = 109, change: { mm2?: number; band?: number; hair?: boolean; body?: number; free?: boolean } = {}) =>
+    bandBetween([piece(8000, -1, []), piece(3161, -1, [[2, 137], [3, line]]), piece(change.band ?? 504, -1, [[1, 137], [3, along], [0, change.body ?? 30]]), piece(change.mm2 ?? 1490, 1, [[1, line], [2, along], ...(change.free ? [] : [[0, 139] as [number, number]])])], (i) => i === 1 || (i === 3 && change.hair !== false), 0, D.shapeParts.bandBetween, 130);
+  expect(at(21.8)).toEqual([3]);
+  // Parted by nothing but the band.
+  expect(at(0)).toEqual([3]);
+  // A band that only touches both, hair that is one round it.
+  expect(at(31, 31)).toEqual([]);
+  // A braid below its tie.
+  expect(at(0, 109, { free: true })).toEqual([]);
+  // A collar: it lies on the body more than on the hair.
+  expect(at(0, 109, { body: 200 })).toEqual([]);
+  // A lock, something larger than the hair in front, and what is no hair.
+  expect([at(21.8, 109, { mm2: 90, band: 50 }), at(21.8, 109, { band: 1600 }), at(21.8, 109, { hair: false })]).toEqual([[], [], []]);
+});
 
 it('a neck that hangs on an arm by a thread of skin is a part of its own, and nothing else is', () => {
   // Pieces: the dress, the face, an arm, and a neck cut from the arm, with a line of so many mm between the last two.

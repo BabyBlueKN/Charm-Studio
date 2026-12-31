@@ -36,6 +36,8 @@ export interface ShapePlanSizes {
   hidden: { farMm: number; share: number };
   /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
    * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
+  /** Hair on both sides of a band is two parts where the line between them is up to this share of what each has along the band (`bandBetween`). */
+  bandBetween: { share: number; /** At least so much of the edge of the band lies on hair: a collar under a braid is none. */ onHair: number };
   skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number; /** Two pieces of skin hang together by a thread where the square of the line between them is up to this share of the smaller one (`byThread`). */ thread: number };
   /** When the list says that a part takes the underside along (`undersideWith`). */
   under: UndersideSizes;
@@ -275,6 +277,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   if (face >= 0) pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut?.from === face && q.beside.has(face) && q.mm2 < sizes.skin.neck * pieces[face]!.mm2) q.worth = Math.min(q.worth, sizes.skin.hands); });
   // A neck and an arm that hang together by a thread of skin inside the sleeve are two things.
   for (const i of byThread(pieces, face, sizes.skin.thread, full * mm * mm)) pieces[i]!.worth = Math.max(pieces[i]!.worth, sizes.natural);
+  // Hair in front of a band and behind it are two things.
+  for (const i of bandBetween(pieces, (k) => /^Hair( \d+)?$/.test(base[source(k)]!), face, sizes.bandBetween, full * mm * mm)) pieces[i]!.worth = Math.max(pieces[i]!.worth, sizes.natural);
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
@@ -294,6 +298,19 @@ export function byThread(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside' | 
   return pieces.flatMap((q, i) => {
     const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
     return skin >= 0 && o && q.from !== face && i !== face && line > 0 && least >= leastMm2 && most(q) === skin && most(o) === skin && line * line <= thread * least ? [i] : [];
+  });
+}
+
+/**
+ * The pieces of hair that a band parts from the hair they were cut from: the line between the two is up to `share` of what each has along the band,
+ * a piece smaller than both that lies on hair for `onHair` of its edge, and both have `leastMm2` or more. It lies on the face: a braid below its
+ * tie does not, and stays with the hair. Kept as one they would hang together beside the ends of the band, and the cut under it tears.
+ */
+export function bandBetween(pieces: readonly Pick<Piece, 'mm2' | 'beside' | 'from'>[], isHair: (i: number) => boolean, face: number, { share, onHair }: ShapePlanSizes['bandBetween'], leastMm2: number): number[] {
+  const lies = (b: number): boolean => { let on = 0, all = 0; for (const [k, l] of pieces[b]!.beside) { all += l; if (isHair(k)) on += l; } return on >= onHair * all; };
+  return pieces.flatMap((q, i) => {
+    const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
+    return o && isHair(i) && isHair(q.from) && q.beside.has(face) && least >= leastMm2 && [...q.beside].some(([b, l]) => b !== q.from && !isHair(b) && pieces[b]!.mm2 < least && lies(b) && line <= share * Math.min(l, o.beside.get(b) ?? 0)) ? [i] : [];
   });
 }
 
