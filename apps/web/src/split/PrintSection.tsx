@@ -16,6 +16,7 @@ import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
+import { HardMark, HardNote } from './HardNote';
 import { PlanParts } from './PlanParts';
 import { PlanColours, WhichParts, useEvery } from './PlanColours';
 import { DotsPanel } from './DotsPanel';
@@ -133,6 +134,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         {/* Short lines: what it saves is behind the "?" beside it. */}
         {boxes[item.id] && <small><PlanSize box={boxes[item.id]!} about={false} /></small>}
         {item.group ? <small data-testid="plan-group-of">{item.group.was.length} parts in one</small> : planShort(item) && <small>{planShort(item)}</small>}
+        <HardMark plan={plan} item={item} />
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
       <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
@@ -168,6 +170,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
       <PlanParts plan={plan} blocked={blocked} />
+      <HardNote plan={plan} blocked={blocked} />
       <PlanGroup plan={plan} blocked={blocked} />
       {plan.every && <PlanColours plan={plan} blocked={blocked} />}
       <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked || !items.some((i) => i.on && i.object)} data-testid="plan-walk" onClick={() => void openWalk()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows each part close up, those that may be wrong first. Put them right with a brush, a click or a slider, before anything is cut.</HelpMark></div>

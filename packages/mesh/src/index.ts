@@ -120,6 +120,7 @@ export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, t
 export { seenPast, type CutAway } from './cutAway';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
 export type { LineBy } from './planFix';
+export { HardParts, type HardSizes } from './hardParts';
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { smallSpots, type SmallSpot, type SpotSizes } from './smallSpots';

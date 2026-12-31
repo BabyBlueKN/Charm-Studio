@@ -5,6 +5,7 @@
 import type { PartFootprint } from '@charm-studio/catalog';
 import { boundsOf } from './hold';
 import type { OrderPart } from './order';
+import { thickAt } from './shapeLayers';
 import type { Config, Mesh, PartInput } from './writer';
 
 type Solid = Pick<Mesh, 'positions' | 'indices'>;
@@ -25,7 +26,16 @@ export function endAt(profile: string, heightMm: number): string {
   const list = profile.split(';').map(Number), end = Number(heightMm.toFixed(6));
   return list.at(-2)! < end - 1e-9 ? [...list, end, list.at(-1)!].join(';') : profile;
 }
-/** Whether Bambu Studio takes such a list: it rises, no layer is without thickness, and it ends where the object ends. Else it would lay the layers as it likes. */
+/** The same list over a first layer of another thickness, and as it was above it: Bambu Studio also drops a list that begins with another first layer than the file has. */
+export function startAt(profile: string, firstMm: number): string {
+  const list = profile.split(';').map(Number), was = list[1]!, first = Number(firstMm.toFixed(6));
+  if (!(first > 0) || Math.abs(was - first) < 1e-9 || !(list.at(-2)! > first)) return profile;
+  const above = list.flatMap((z, i) => (i % 2 === 0 && i > 0 && z > first && z > was ? [z, list[i + 1]!] : []));
+  // Right above it: from a thicker old first layer on what came next to that one, where a height told twice is a step and the last one counts.
+  const next = list.filter((_, i) => i % 2 === 1 && Math.abs(list[i - 1]! - was) < 1e-9).at(-1)!, thick = first > was ? thickAt(list, first) : next;
+  return [0, first, first, first, first, Number(thick.toFixed(4)), ...above].join(';');
+}
+/** Whether Bambu Studio takes such a list: it rises, no layer is without thickness, and it ends where the object ends, to 0.001 mm (measured with 02.09.02, tools/bambu/layer-lists.ts). Else it would lay the layers as it likes. */
 export function fitsHeight(profile: string, heightMm: number): boolean {
   const list = profile.split(';').map(Number);
   return list.length >= 4 && list.length % 2 === 0 && list.every(Number.isFinite) && list.every((v, i) => (i % 2 ? v > 0 : i === 0 ? v === 0 : v >= list[i - 2]!)) && Math.abs(list.at(-2)! - heightMm) < 1e-4;
