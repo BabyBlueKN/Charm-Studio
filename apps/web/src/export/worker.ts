@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { printerById, resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Vec3 } from '@charm-studio/core';
 import { solidZones, type Project } from '@charm-studio/document';
-import { EACH_KEYS, withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
+import { LIST_KEYS, withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { slotsOf } from '@charm-studio/bambu3mf/load';
 import { MODEL_LIMITS } from '@charm-studio/io';
@@ -254,10 +254,10 @@ const api = {
     const all = partsOf(key);
     if (!all) return null;
     // What was painted here is painted there, where it can be changed.
-    const parts = kept(plain ? inOne(all) : all, skip).map(({ marks: on, noSlicer: _, asked, ...rest }): SheetPart => { const { paint_supports: put, ...more } = Object.fromEntries(on ?? []), marks = asked ?? put, own = rest.own && withoutKeys(rest.own, EACH_KEYS), part = { ...rest, ...(own && { own }), ...(Object.keys(more).length && { marks: new Map(Object.entries(more)) }) }; return { name: part.name, part, hexes, flat: false, ...(marks && { support: { marks } }) }; });
+    const parts = kept(plain ? inOne(all) : all, skip).map(({ marks: on, noSlicer: _, asked, ...rest }): SheetPart => { const { paint_supports: put, ...more } = Object.fromEntries(on ?? []), marks = asked ?? put, own = rest.own && withoutKeys(rest.own, LIST_KEYS), part = { ...rest, ...(own && { own }), ...(Object.keys(more).length && { marks: new Map(Object.entries(more)) }) }; return { name: part.name, part, hexes, flat: false, ...(marks && { support: { marks } }) }; });
     parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
     // What was chosen for how each prints is changed in the list. Its turn was of other plates.
-    const owns = kept(all, skip).map(({ own }) => Object.fromEntries(Object.entries(own ?? {}).filter(([k]) => k !== 'print_turn' && EACH_KEYS.includes(k as OwnKey))) as OwnValues);
+    const owns = kept(all, skip).map(({ own }) => Object.fromEntries(Object.entries(own ?? {}).filter(([k]) => k !== 'print_turn' && LIST_KEYS.includes(k as OwnKey))) as OwnValues);
     // Only the colours a part really has.
     return { parts: parts.map((p, i) => { const used = new Set([p.part.filament, ...Array.from(p.part.paint ?? []), ...(p.part.with ?? []).map((w) => w.filament)].filter(Boolean)); return { ...saidOf(`${id} ${i}`, p), hexes: hexes.filter((_, k) => used.has(k + 1)), ...(Object.keys(owns[i]!).length > 0 && { own: owns[i]! }) }; }), heightMm: 0, guess: false, ignored: false };
   },

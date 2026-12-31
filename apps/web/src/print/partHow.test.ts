@@ -1,7 +1,8 @@
+import { holdDefaults } from '@charm-studio/defaults';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrintCost } from '../export/shownPart';
 import { timeWords } from './paintWords';
-import { howWords, keepHows, lastHow } from './partHow';
+import { broughtWords, howFrom, howWords, keepHows, lastHow } from './partHow';
 import { partLines } from './platesPicture';
 
 const store = new Map<string, string>();
@@ -53,4 +54,15 @@ describe('how a part prints', () => {
     expect(partLines(['Wheel', 'Wheel 2', 'Wheel 3', 'Door', 'Room 101'])).toEqual(['3 × Wheel', 'Door', 'Room 101']);
     expect(partLines(['a', 'b', 'c', 'd'], 3)).toEqual(['a', 'b', 'and 2 more']);
   });
+});
+
+it('brings the settings of a part along from its own page: in the rows of the list where there is one, else as they were', () => {
+  expect(howFrom({ wall_loops: '4', layer_height: '0.12', print_turn: '2' })).toEqual({ walls: 4 });
+  // Its own come before those of all, and a level of filling takes the place of a number.
+  expect(howFrom({ wall_loops: '4', sparse_infill_density: '30%' }, { wall_loops: '9', fill_places: 'strong', ironing_type: 'top' })).toEqual({ smooth: true, own: { wall_loops: '9', fill_places: 'strong' } });
+  expect(howFrom({}, { joined_foot: '1', brim_type: 'outer_only', brim_width: String(holdDefaults.brimMm) })).toEqual({ foot: true });
+  const own = howFrom({}, { joined_foot: '1', brim_type: 'no_brim', top_shell_layers: '7' }).own;
+  expect(broughtWords(own)).toBe('Solid layers on top: 7. Brim: none. Joined foot: yes.');
+  expect(howWords({ own })).toBe('Settings of its design');
+  expect([howFrom({}), broughtWords({ fill_places: 'strong' })]).toEqual([{}, '']);
 });

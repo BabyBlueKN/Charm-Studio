@@ -6,7 +6,8 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { EDITOR_NAME } from '../state/uiMode';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
-import { howWords, lastHow, WALLS } from './partHow';
+import { BROUGHT_KEYS, withoutKeys } from '@charm-studio/printopt';
+import { broughtWords, howWords, lastHow, WALLS } from './partHow';
 import { SheetDesigns } from './SheetDesigns';
 import { addFiles, choiceOf, choose, loseFile, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
@@ -53,7 +54,7 @@ function NumberField({ label, quiet, disabled, value, most, unit, testId, onSet 
 
 /** How one part prints: support right at it, the rest under More. */
 function HowRow({ p, how, tall, disabled, onPaint, more }: { /** Rows that come first under More. */ more: ReactNode; p: SheetPartSaid; how: PartHow | undefined; tall: boolean; disabled: boolean; onPaint: () => void }) {
-  const last = lastHow(p, how);
+  const last = lastHow(p, how), brought = broughtWords(how?.own);
   return (
     <>
       <label className="sheet-number"><span>Support</span><select value={how?.support ?? ''} disabled={disabled} data-testid="sheet-support" onChange={(e) => setHow(p.id, { support: e.target.value === 'none' ? 'none' : undefined })}><option value="">As for all</option><option value="none">None</option></select></label>
@@ -61,6 +62,7 @@ function HowRow({ p, how, tall, disabled, onPaint, more }: { /** Rows that come 
       {tall && <p className="print-hint" data-testid="sheet-tall">Tall for its foot. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-tall-foot" onClick={() => setHow(p.id, { foot: true })}>Add a joined foot</button></p>}
       {p.away && <p className="print-hint" data-testid="sheet-turned-away">Turned so that it stands. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-as-before" onClick={() => void turnAway(p.id, false)}>Lay it as before</button></p>}
       {p.support?.turned && <p className="sheet-guess" role="status" data-testid="sheet-turned">It lies another way since its support was painted. Look at it once more.</p>}
+      {brought && <p className="print-hint" data-testid="sheet-brought">From its design. {brought} <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-brought-off" onClick={() => { const own = withoutKeys(how!.own!, BROUGHT_KEYS); setHow(p.id, { own: Object.keys(own).length ? own : undefined }); }}>Print as the others</button></p>}
       {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, foot: undefined, own: undefined, ...last })}>Use it again</button></p>}
       <details className="sheet-how" data-testid="sheet-how">
         <summary>More</summary>

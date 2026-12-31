@@ -1,5 +1,6 @@
 /** Saved designs on the list of several files (W-83 a): chosen by their pictures or as a file, with names and colors, without opening them. */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { toPrint } from './places';
 import { axe, reach, settle } from './reach';
@@ -46,6 +47,8 @@ test('saved designs print together with files, and none of them is opened', asyn
   await page.evaluate(async () => {
     const { changeOwn, designSubject } = await import('/src/printing/ownPrint.ts' as string), { project } = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore;
     changeOwn(designSubject(project), project.rootIds[1], 'follow_layers', '1');
+    changeOwn(designSubject(project), project.rootIds[0], 'wall_loops', '4');
+    changeOwn(designSubject(project), project.rootIds[0], 'top_shell_layers', '7');
   });
   const tabs = await page.locator('.doc-tab').count();
   await toPrint(page);
@@ -73,12 +76,23 @@ test('saved designs print together with files, and none of them is opened', asyn
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   await expect(id(page, 'print-colours')).toContainText('Foot (Lamp) and 1 more');
   await expect(of.getByTestId('sheet-part').filter({ hasText: 'Foot' })).toContainText('own settings');
-  await expect(id(page, 'sheet-part').filter({ hasText: 'own settings' })).toHaveCount(1);
+  await expect(id(page, 'sheet-part').filter({ hasText: 'own settings' })).toHaveCount(2);
   await of.getByTestId('sheet-name').first().click();
   await expect(of.getByTestId('sheet-more')).toContainText('50 × 20 × 12 mm');
+  await expect(of.getByTestId('sheet-brought')).toContainText('From its design. Solid layers on top: 7.');
   await settle(page);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   await shot(page, 'designs-in-list');
+  // What it brought along is in the file, until it is taken back.
+  const settings = async (): Promise<string> => { await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 }); const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]); return strFromU8(unzipSync(new Uint8Array(readFileSync((await d.path())!)))['Metadata/model_settings.config']!); };
+  const first = await settings();
+  expect(first).toContain('key="top_shell_layers" value="7"');
+  expect(first).toContain('key="wall_loops" value="4"');
+  await of.getByTestId('sheet-brought-off').click();
+  await expect(of.getByTestId('sheet-brought')).toHaveCount(0);
+  const then = await settings();
+  expect(then).not.toContain('key="top_shell_layers"');
+  expect(then).toContain('key="wall_loops" value="4"');
   // One more in the row: the list itself.
   await expect(page.locator('.doc-tab')).toHaveCount(tabs + 1);
   await expect(page.locator('.doc-tab').filter({ hasText: 'Several files' })).toHaveCount(1);

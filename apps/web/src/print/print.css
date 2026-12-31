@@ -328,6 +328,17 @@
 .arrange-way.on, .arrange-way.on:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-2); }
 .arrange-way.on > svg { color: var(--accent); }
 .arrange-way.on span { color: var(--text); }
+/* One press for the fewest plates, with what it takes before and after. */
+.fewest { margin-bottom: var(--sp-2); }
+.fewest-top { display: flex; align-items: center; gap: var(--sp-2); }
+.fewest-top > .btn { flex: 1; min-width: 0; min-height: 40px; height: auto; white-space: normal; }
+.fewest-top > p { flex: 1; margin: 0; font-size: var(--fs-sm); }
+.fewest table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.fewest th, .fewest td { padding: 2px 0 2px 6px; text-align: right; white-space: nowrap; }
+.fewest th { font-weight: 500; }
+.fewest thead th { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.fewest tbody th { padding-left: 0; text-align: left; }
+.fewest tbody tr:last-child > * { font-weight: 600; }
 .arrange-share { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
 .arrange-share > .check { flex: none; }
 .arrange-share > .print-field, .arrange-share > .print-row, .arrange-sides { flex-basis: 100%; }

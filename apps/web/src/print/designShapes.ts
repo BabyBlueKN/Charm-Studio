@@ -5,7 +5,7 @@ import { designSubject, ownOf } from '../printing/ownPrint';
 import type { Shape } from '../state/read3mf';
 import { colourOf } from '../state/sameShape';
 import { plural } from '../state/wording';
-import { printedNodes } from './designChoices';
+import { changesOf, printedNodes } from './designChoices';
 
 /** Which parts of it go along, and what is said about those that do not. */
 export function designParts(p: Project): { nodes: SceneNode[]; left: string[] } {
@@ -19,13 +19,15 @@ export function colorsOf(n: SceneNode, p: Project, triangles: number): Uint8Arra
   for (let t = 0; t < triangles; t++) out.set((list && list[parseInt(paint!.of[t]!, 16)]) ?? own, 3 * t);
   return out;
 }
-/** `nodes`: whose shape each is. `own`: how they print, as it was chosen on the page of the design. */
-export async function shapesOfDesign(p: Project): Promise<{ shapes: Shape[]; nodes: string[]; own: OwnChanges; left: string[] }> {
-  const { nodes, left } = designParts(p);
+/** `nodes`: whose shape each is. `own`: how they print, as it was chosen on the page of the design. `spools`: the filaments it was made for, by their color. */
+export async function shapesOfDesign(p: Project): Promise<{ shapes: Shape[]; nodes: string[]; own: OwnChanges; spools: Record<string, { productId: string; colour: string }>; left: string[] }> {
+  const { nodes, left: out } = designParts(p), held = nodes.filter((n) => (n.support ?? 'off') !== 'off').map((n) => n.name);
+  // Support comes only where somebody asks for it here (owner, 2026-12-29).
+  const left = [...out, ...(held.length ? [`Support was on for ${held.length > 2 ? `${held.length} parts` : held.join(' and ')}. Here it is off until you turn it on.`] : [])];
   if (!nodes.length) throw new Error(left.join(' ') || 'There is no part to print in it.');
   // Only here: it starts the engine of the page.
   const { kernel } = await import('../state/app'), made = new Map((await kernel.exportMeshes(p, nodes.map((n) => n.id))).map((m) => [m.id, m]));
-  return { left, own: ownOf(designSubject(p)), nodes: nodes.map((n) => n.id), shapes: nodes.map((n): Shape => {
+  return { left, own: changesOf(p, ownOf(designSubject(p))), spools: Object.fromEntries(p.printing.filaments.flatMap((f) => (f.productId ? [[f.hex.slice(0, 7).toUpperCase(), { productId: f.productId, colour: f.colourName }]] : []))), nodes: nodes.map((n) => n.id), shapes: nodes.map((n): Shape => {
     const m = made.get(n.id);
     if (!m?.indices.length) throw new Error(`“${n.name}” could not be made.`);
     return { name: n.name, positions: m.positions, indices: m.indices, rgb: colorsOf(n, p, m.indices.length / 3) };

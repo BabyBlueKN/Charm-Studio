@@ -1,7 +1,7 @@
 /**
  * "Print several files" with the real thing (W-83): three made-up files are opened in the page, layers, filling and the order are chosen there, the 3MF is saved, and the
  * installed Bambu Studio slices it. The G-code is then read: is each object printed in its turn, are the layers as in the list of the file, is the filling denser where that
- * was chosen, and does the head stay clear of what stands already. Sliced, not printed: nothing is sent to a printer.
+ * was chosen, and does the head stay clear of what stands already. Then the same after one press on "Fewest plates and filament changes", from one color on each plate. Sliced, not printed: nothing is sent to a printer.
  *
  *   npm run dev (in apps/web), then: node --import tsx tools/bambu/files-check.ts --site http://localhost:5173 [--out folder] [--printers N2S,N6]
  */
@@ -45,7 +45,12 @@ const id = (page: Page, name: string): Locator => page.getByTestId(name), ready 
 const part = (page: Page, name: string): Locator => id(page, 'sheet-part').filter({ hasText: name });
 /** The order the page says, from the top. */
 const turns = async (page: Page): Promise<string[]> => (await id(page, 'how-order-list').first().locator('li > span').allInnerTexts()).map((t) => t.trim());
-async function made(page: Page, printer: string, file: string): Promise<string[]> {
+async function saveAs(page: Page, file: string): Promise<void> {
+  await ready(page);
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  await d.saveAs(file);
+}
+async function made(page: Page, printer: string, file: string, press: string): Promise<{ own: string[]; pressed: string[] }> {
   await page.addInitScript((p) => localStorage.setItem('charm-studio:splitter-printer', p), printer);
   await page.goto(site);
   await toPrint(page);
@@ -69,10 +74,16 @@ async function made(page: Page, printer: string, file: string): Promise<string[]
   await id(page, 'how-grip').nth(at).press('ArrowUp');
   await expect.poll(() => turns(page)).not.toEqual(usual);
   await ready(page);
-  const now = await turns(page);
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
-  await d.saveAs(file);
-  return now;
+  const own = await turns(page);
+  await saveAs(page, file);
+  await id(page, 'arrange-colour').click();
+  await expect(id(page, 'fewest-take')).toBeEnabled({ timeout: 120_000 });
+  await id(page, 'fewest-take').click();
+  await ready(page);
+  const said = (await id(page, 'fewest-costs').innerText()).replace(/\s+/g, ' ');
+  console.log(`  the button says: ${said}`);
+  await saveAs(page, press);
+  return { own, pressed: usual };
 }
 
 /* ------------------------------------------------------------------ the G-code */
@@ -101,8 +112,8 @@ const printers = arg('--printers', 'N2S,N6').split(','), browser = await chromiu
 const saved: { printer: string; file: string; order: string[] }[] = [];
 for (const printer of printers) {
   console.log(`${printer}: opened, chosen and saved in the page`);
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), file = join(out, `${printer}.3mf`);
-  saved.push({ printer, file, order: await made(page, printer, file) });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), file = join(out, `${printer}.3mf`), press = join(out, `${printer}-fewest.3mf`), order = await made(page, printer, file, press);
+  saved.push({ printer, file, order: order.own }, { printer: `${printer}-fewest`, file: press, order: order.pressed });
   await page.screenshot({ path: join(out, `${printer}.png`) });
   await page.close();
 }
