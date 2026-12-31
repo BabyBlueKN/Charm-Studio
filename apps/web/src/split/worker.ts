@@ -69,7 +69,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, joinsIn, pocketsIn, flatBackIn, lockedIn, comesOffWith, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { undersideWith, joinsIn, pocketsIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -1175,7 +1175,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     try {
       const first = once({}, how > 2 ? undefined : failed[i]);
       if (!first) continue;
-      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && ((made) => comesOffWith(made.cut, made.even, pull.comesOff!, pull.looseMm3)), flatOnly) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
+      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && { off: (made, parts) => comesOffWith(made, parts, pull.comesOff!, pull.looseMm3), caught: (made, parts) => catchesAt(made, parts, pull.comesOff!, pull.looseMm3) }, flatOnly) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
       const made = { from, parts: even, fallbacks: cut.fallbacks, way: cut.way, ...(cut.flat && { flat: true as const }), keep: apart ? [] : pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way, ...(cut.aside && { aside: cut.aside }) }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } satisfies ReturnType<typeof pullOf>;
@@ -1210,16 +1210,20 @@ interface Made { cut: PullCut; parts: PullCut['parts'] }
  * how they are kept, and the seam of each side of the cut on its own too; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
  * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
  */
-function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: (made: Made & { even: PullCut['parts'] }) => boolean, flatOnly = false): Made & { even: PullCut['parts'] } {
-  const { rough, seamAfter, wholeShare } = splitterDefaults.byHand;
+function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null, comes?: { off: (cut: PullCut, parts: PullCut['parts']) => boolean; caught: (cut: PullCut, parts: PullCut['parts']) => Vec3[] }, flatOnly = false): Made & { even: PullCut['parts'] } {
+  const { rough, seamAfter, seamBack, wholeShare } = splitterDefaults.byHand;
   const judge = (made: Made) => {
-    const even = trueSeams(made.parts, from.mesh, seamAfter), seams = even.map((q) => seamRough(q.mesh, rough));
+    const evened = (hold?: readonly Vec3[], share?: number): PullCut['parts'] => trueSeams(made.parts, from.mesh, share ? { ...seamAfter, mostMm: share * seamAfter.mostMm } : seamAfter, hold && { at: hold, reachMm: seamBack.reachMm });
+    // The seam is there to look good on a cut that comes off: where the cut came off as it was made and catches with its seams even, the seam gives way
+    // there and not the cut (`evenOff`), and the cut is weighed as it is then. A peg built in where only a flat face is of use is asked nothing.
+    const kept = comes && !(flatOnly && !made.cut.flat) ? evenOff(made.parts, { even: evened, comes: (parts) => comes.off(made.cut, [...parts]), caught: (parts) => comes.caught(made.cut, [...parts]) }, seamBack) : null;
+    const even = kept ? [...kept.parts] : evened(), seams = even.map((q) => seamRough(q.mesh, rough));
     const side = (chosen: boolean): number => seamOf(seams.filter((_, i) => even[i]!.chosen === chosen)).share;
-    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, shares: [side(true), side(false)], wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), ...seamOf(seams) };
+    return { ...made, even, off: kept?.off, at: made.cut.at, flat: !!made.cut.flat, shares: [side(true), side(false)], wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), ...seamOf(seams) };
   };
-  // Whether a cut comes off is asked of it as it is in the end, with its seams made even: a way that was tried alone may catch, and so may what the seam step moved.
-  // The question also tells the cut which way it comes off so (`aside`), which is what is shown and where loose pegs stand.
-  return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand, comes, flatOnly);
+  // Whether a cut comes off was asked of it as it is in the end, with its seams as they are kept: a way that was tried alone may catch.
+  // The question also told the cut which way it comes off so (`aside`), which is what is shown and where loose pegs stand.
+  return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand, comes && ((made) => made.off !== false), flatOnly);
 }
 /** The pieces of the rest that hang on nothing: large enough to count, and not the largest, which is the body. */
 const strayOf = (list: readonly { chosen: boolean; volumeMm3: number }[]): number[] => {
