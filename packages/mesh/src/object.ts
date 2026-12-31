@@ -221,6 +221,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
       apart = true;
       continue;
     }
+    if (sizes.strip && !pull.strip) continue;
     let finishing = false;
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {

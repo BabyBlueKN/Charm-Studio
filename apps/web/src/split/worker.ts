@@ -1166,16 +1166,17 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     // A whole part by hand, from the cleanup that evens its seam: its sheet has squares of a size in mm, and the cut is weighed against others (`weighed`).
-    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(byHand !== 2 && backsIn(cleanup) && { strip: splitterDefaults.pullStrip }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
-    const once = (more: WayAsk, tried?: Set<number>): Made | null => {
+    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
+    const once = (more: WayAsk & StripAsk, tried?: Set<number>): Made | null => {
       // Another cut than the last one looked at may be the one that is taken.
       const looked = new Map<PullCut, PullCut['parts'] | null>();
       const cut = cutPull(engine, from.mesh, from.on, { ...sizes, ...more }, onStage, along, tried, seen ? (made) => { const its = kept(made); looked.set(made, its); return its !== null; } : undefined, apart), parts = looked.get(cut) ?? kept(cut);
       return parts && { cut, parts };
     };
     try {
-      const first = once({}, how > 2 ? undefined : failed[i]);
-      if (!first) continue;
+      const usual = once({}, how > 2 ? undefined : failed[i]);
+      if (!usual) continue;
+      const first = !whole2 && backsIn(cleanup) ? stripInstead(usual, once, from, (made) => !pull.comesOff || comesOffWith(made.cut, made.parts, pull.comesOff, pull.looseMm3)) : usual;
       const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && { off: (made, parts) => comesOffWith(made, parts, pull.comesOff!, pull.looseMm3), caught: (made, parts) => catchesAt(made, parts, pull.comesOff!, pull.looseMm3) }, flatOnly, piecesIn(cleanup), back) : withCrumbs(first, back(first.parts), pull.comesOff ? (parts) => comesOffWith(first.cut, parts, pull.comesOff!, pull.looseMm3) : null), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
@@ -1204,6 +1205,7 @@ function tooRagged({ mesh, on }: { mesh: Mesh; on: Uint8Array }, made: PullCut['
   const { nearMm, mostMm2, mostShare } = splitterDefaults.ragged, enough = Math.max(mostMm2, mostShare * on.reduce((s, yes, t) => s + (yes ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0));
   return leftOver(mesh, on, made, { nearMm, enough }, () => inSight(mesh, splitterDefaults.pull.sight)) > enough;
 }
+type StripAsk = { strip?: Parameters<typeof cutPull>[3]['strip'] };
 /** A cut straight off with the parts that are kept of it. */
 interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
@@ -1228,6 +1230,21 @@ function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { me
   // Of the cut that is kept, what was left out as a crumb and shows goes back on the part it lies on, unless the part catches with it.
   const back = crumbs?.(won.parts), full = back && judge({ cut: won.cut, parts: back });
   return full && (full.off !== false || won.off === false) ? full : won;
+}
+/**
+ * A cut of a plan, or in its place one for a long narrow joint (`splitterDefaults.pullStrip`): where a part with a flat back leaves much skin on the wrong side, the joint is
+ * such a one, and that cut leaves clearly less there and comes off too.
+ */
+function stripInstead(made: Made, once: (more: StripAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, comes: (made: Made) => boolean): Made {
+  const { leastMm2, share, ...strip } = splitterDefaults.pullStrip, wrong = ({ cut, parts }: Made): number => wrongSkin(from.mesh, from.on, parts, null, cut.along, true), was = made.cut.flat ? wrong(made) : 0;
+  if (was <= leastMm2) return made;
+  try {
+    const other = once({ strip });
+    return other && wrong(other) <= share * was && comes(other) ? other : made;
+  } catch (e) {
+    if (!(e instanceof MeshError) || isFatal(e)) throw e;
+    return made;
+  }
 }
 /** A cut of a plan with what was left out as a crumb and shows back on its parts (`more`), unless it does not come off so. */
 function withCrumbs(made: Made, more: PullCut['parts'] | null, comes: ((parts: PullCut['parts']) => boolean) | null): Made & { even: PullCut['parts'] } {
