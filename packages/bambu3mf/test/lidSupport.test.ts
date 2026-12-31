@@ -114,7 +114,7 @@ describe('the thin lid on thin walls', () => {
     for (let j = 106; j < 114; j++) for (let i = 140; i < 148; i++) top[j * nx + i] = 12;
     return { top, nx, ny };
   };
-  it('begins nowhere in the air: every cell of it goes on, in its lowest layer, into a neighbour that is nearer to a wall', () => {
+  it('begins nowhere in the air: every cell of it goes on, in its lowest layer, into a neighbor that is nearer to a wall', () => {
     const { top, nx, ny } = hills(), from = legsBelow(top, nx, ny, c, L);
     let thin = 0, walls = 0, block = 0, kept = 0;
     for (let k = 0; k < nx * ny; k++) {
@@ -220,7 +220,8 @@ describe('the closed lid in the file', () => {
     expect(make({ noSlicer: true }).cradles![0]!.lid).toMatchObject({ kind: 'lid', self: true });
   });
   it('is not made by itself where it would add hours: it is offered with its time, and the part stays as it is', () => {
-    const big = boxes([[0, 0, 0], [20, 150, 150]], [[20, 0, 150], [170, 150, 154]]);
+    // A plate 60 mm square, 120 mm up: the line round its block is 240 mm long in each of 600 layers of 0.2 mm.
+    const big = boxes([[0, 0, 0], [10, 60, 120]], [[10, 0, 120], [70, 60, 124]]);
     const ask = (own?: Record<string, string>) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'big', filament: 1, positions: Float64Array.from(big.positions), indices: Uint32Array.from(big.indices), noSlicer: true, ...(own && { own }) }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
     const said = ask();
     expect(said).toMatchObject({ can: true, asked: false, lid: { offered: true } });
