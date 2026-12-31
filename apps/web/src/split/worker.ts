@@ -1428,7 +1428,7 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
       ...('fallbacks' in cut ? cut.fallbacks ?? [] : []),
       ...(fix && !smoothed && !clean?.stand ? [straight ? 'A short edge kept its steps.' : 'The smooth cut did not fit. The original edge was used.'] : []),
     ];
-    const cutCheck = measured(whole, made, c ? done : cut.parts, { areas, smoothed, fallbacks }, multi ? made.map((_, i) => i) : undefined);
+    const cutCheck = measured(whole, made, c ? done : cut.parts, { areas, smoothed, fallbacks, ...(clean && { gapMm: clean.gapMm }) }, multi ? made.map((_, i) => i) : undefined);
     return Comlink.transfer({ cutCheck, seats, parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
   } };
 }
@@ -1841,7 +1841,7 @@ const api = {
       // What came out under a lip was cut along what can be seen of it that way: the rest stays behind the lip on purpose.
       // A flat back fills the hollow under petals and lashes: what the part itself hides on that way is no fault of the cut.
       const outline = inlay?.outline, seenAs = outline && { outline, way: whole.way }, asked = marked ? { mesh, on: mark!.on, ...(seenAs && { within: seenAs }) } : { mesh: (flat ?? from).mesh, on: (flat ?? from).on, ...(seenAs && { under: seenAs }) };
-      const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...(outline && { along: whole.way, line: outline }), ...(inlay?.clean.connectors.some((c) => c.flat) && { filled: whole.way }), ...(inlay?.covers && { covered: true }), smoothed, fallbacks });
+      const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...(outline && { along: whole.way, line: outline }), ...(inlay?.clean.connectors.some((c) => c.flat) && { filled: whole.way }), ...(inlay?.covers && { covered: true }), ...(clean && { gapMm: clean.gapMm }), smoothed, fallbacks });
       return Comlink.transfer({ cutCheck, seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
     return (await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix)).finish();
@@ -1862,7 +1862,7 @@ const api = {
     const c = dividePart(engine, mesh, line, along, { fill: false, ...used, countDeg: splitterDefaults.layWay.overhangDeg, kind, gapMm });
     if (c.parts.some((p) => !checkMesh(engine, p.mesh).ready)) throw new Error('Divided there, a piece would not be a closed solid, so nothing was cut. Draw the line a little elsewhere.');
     const { list, physical, seams } = await sidesOf(c.parts as (typeof c.parts[number] & { mesh: Mesh })[], fix), made = handOn(key, list, c), seats = seatsOf(key, made.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
-    return Comlink.transfer({ cutCheck: measured(mesh, made, physical, { line, open: true, along }), seams, seats, parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
+    return Comlink.transfer({ cutCheck: measured(mesh, made, physical, { line, open: true, along, gapMm }), seams, seats, parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
   },
 
   /** Enhance (CX-36): finer triangles and a smooth surface, sharp edges and colours kept. Called like the first part of a cut. */

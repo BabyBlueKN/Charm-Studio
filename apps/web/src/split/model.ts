@@ -2686,6 +2686,7 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
       add(patch, patch.mm2 / patchMm2, what + ', ' + Number(patch.mm2.toFixed(1)) + ' mm².', patch.mm2);
     }
     if (r.missingMm2 >= patchMm2) add(r.missing, r.missingMm2 / patchMm2, Number(r.missingMm2.toFixed(1)) + ' mm² of skin is missing.', r.missingMm2);
+    for (const hole of r.holes) add(hole, 1, 'The joint broke a small hole through the skin here.');
     for (const bit of r.slivers) add(bit, 1, 'A loose sliver may break off here.');
   }
   return all.sort((a, b) => b.mm - a.mm).slice(0, 3).map((f, i) => ({ ...f, place: { ...f.place, id: first + i } }));
