@@ -31,6 +31,20 @@ async function design(page: Page, what: 'boxes' | 'cross', first = true) {
   await expect(id(page, 'set-layers')).toBeVisible({ timeout: 90_000 });
 }
 
+test('in a small window the question mark of a setting stands beside its choice, not on it, also in wide letters', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await design(page, 'boxes');
+  await id(page, 'print-support').selectOption('normal');
+  await id(page, 'support-more').locator('summary').click();
+  await expect(row(page, 'support_on_build_plate_only')).toBeVisible();
+  const on = () => page.evaluate(() => [...document.querySelectorAll('.print-set-row .print-row:has(> select)')].filter((e) => e.checkVisibility()).map((e) => ({ name: e.querySelector('label')!.textContent, room: e.querySelector('select')!.getBoundingClientRect().left - e.querySelector('.help-mark')!.getBoundingClientRect().right })));
+  expect((await on()).length).toBeGreaterThan(3);
+  expect((await on()).filter((r) => r.room < 0)).toEqual([]);
+  await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await page.waitForTimeout(400);
+  expect((await on()).filter((r) => r.room < 0)).toEqual([]);
+});
+
 test('a design: changed with mouse and keyboard, in the file, for one part alone, and back to the profile', async ({ page }) => {
   test.setTimeout(400_000);
   await design(page, 'boxes');

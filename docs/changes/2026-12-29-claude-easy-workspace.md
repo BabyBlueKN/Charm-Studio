@@ -17,6 +17,7 @@
 - "Open a 3D file" takes 3D files on the empty Print step too, and the model opens at Prepare.
 - While the place for a word on the model is chosen, the arrows of Move are away.
 - From Print, Edit shows the model from the side one looked from last, as from the other steps.
+- In Print the "?" of a setting stands beside its choice and no longer on it in a small window.
 - A gray step says why when it is pressed, and offers to open a 3D file.
 - Messages lie over the model and no longer over the buttons of a step; the quick preview's note and the hints in Edit keep clear of "Ask AI".
 

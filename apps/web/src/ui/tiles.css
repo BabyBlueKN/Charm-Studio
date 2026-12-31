@@ -145,15 +145,13 @@
 .with-tiles .print-side > .tile-head h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.2; }
 /* Print: the settings are where the tools of every other step are, and the plates where the model was. */
 @media (min-width: 768px) {
-  .with-tiles .print-tab { grid-template-columns: max(320px, var(--step-w)) minmax(0, 1fr); }
+  /* As wide as they need: a row has a name, its "?", a slider and a number, and stays on one line. */
+  .with-tiles .print-tab { grid-template-columns: max(var(--step-w), clamp(320px, 28%, 460px)) minmax(0, 1fr); }
   .with-tiles .print-side { grid-column: 1; grid-row: 1; border-right: 1px solid var(--border); border-left: 0; }
   .with-tiles .print-side ~ *, .with-tiles .print-main { grid-row: 1; }
-  .with-tiles .print-choices { padding-left: var(--sp-2); }
 }
 
-/* The way back of a changed setting has its room before the row, not in the margin of the panel. What was saved is read without a scroll of its own. */
-.with-tiles .print-set-row { padding-left: 22px; }
-.with-tiles .print-set-back { left: -4px; }
+/* What was saved is read without a scroll of its own. */
 .with-tiles .print-foot p { max-height: none; }
 
 /* The question for the height is read whole, on two lines when there is no room for one. */
@@ -204,7 +202,6 @@
   .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 2; border-right: 0; }
   .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }
   .with-tiles .viewport > .six-views { display: none; }
-  .with-tiles .print-choices { padding-left: var(--sp-2); }
   /* What is being worked on stands under "Ask AI", beside the cube. */
   .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { top: 56px; }
   /* Nothing slides sideways when a control at the edge is reached. */
