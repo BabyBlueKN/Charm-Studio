@@ -36,9 +36,9 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .btn-small, .btn.small { min-height: var(--ctl-h-sm); padding: 1px 8px; }
 .button-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); cursor: pointer; }
-.icon-btn:hover { background: var(--hover); color: var(--text); }
-.icon-btn.danger:hover { color: var(--error); }
-.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn:hover:not([aria-disabled='true']) { background: var(--hover); color: var(--text); }
+.icon-btn.danger:hover:not([aria-disabled='true']) { color: var(--error); }
+.icon-btn:disabled, .icon-btn[aria-disabled='true'] { opacity: 0.35; cursor: default; }
 .icon-btn.tiny { padding: 3px; }
 .link-btn { padding: 0; border: none; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
