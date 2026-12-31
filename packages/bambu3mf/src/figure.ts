@@ -25,7 +25,7 @@ import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
 import { safetyOf, type Risk } from './safe';
 import { inAir, passesOf, type InAir } from './danger';
-import { clearArea, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
+import { clearArea, filamentsIn, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
 import { carePlaces, type CarePlaces } from './carePlaces';
@@ -417,11 +417,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const own = given.map((p) => { const f = filaments[p.filament - 1], how: Printed = { layerMm: profile.plan.structuralLayerMm, firstMm, ...((ownHeights(p, way.own) || (byColour && someVary)) && { vary: true, thickMm: Math.max(thickest(p), thickAll) }), material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }, base = standsAlone(inTurn || byColour || ownHeights(p, way.own) ? inside(p) : p), { part, said } = cradled(base, how); return { part: footUnder(part, how), said, how, base }; }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour))).map((p) => (p.noSlicer ? { ...p, support: false as const } : p));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
-  const usedBy = parts.map((p) => {
-    const used = new Set<number>(), n = p.indices.length / 3;
-    for (let t = 0; t < n; t++) used.add(p.paint?.[t] || p.filament);
-    return [...used].sort((a, b) => a - b);
-  });
+  const usedBy = parts.map(filamentsIn);
   const used = [...new Set(usedBy.flat())].sort((a, b) => a - b);
   // Support that a part brings itself is printed with the part.
   const touched = parts.map((p) => !!touch && p.support !== false), touching = touched.some(Boolean);
