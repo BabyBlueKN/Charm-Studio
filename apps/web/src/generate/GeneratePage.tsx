@@ -19,7 +19,7 @@ import { askHelper } from './helper';
 import { dollars, lasted, spentUsd } from './money';
 import { computerRequest, earlierRequest, isOld } from './ownComputer';
 import { readPicture, shareAt, type Ready } from './pictures';
-import { AFTER, inAll, left, lineCost, paid, spentSoFar } from './run';
+import { AFTER, left, lineCost, paid, spentSoFar, totalOf } from './run';
 import { wholeHeight } from './size';
 import { SERVICES, serviceOf } from './services';
 import { busyRun, computerIsGone, goOn, heardOf, loadRuns, makeModel, mayGetOne, pageOpen, removeComputer, removeRun, runOf, showRun, stopRun, useComputer, useRuns, usingRun } from './store';
@@ -329,11 +329,12 @@ function RunView({ run }: { run: Run }) {
             <ul className="gen-list gen-checks gen-parts">{run.figure.parts.map((p, i) => { const seen = run.figure!.seen[i] ?? null; return <li key={i} className={seen ? 'yes' : ''}>{seen ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{p.name}</span><small>{seen === null ? p.color : seen === 'wish' ? 'Left out, as you wished' : seen ? 'On the model' : 'Not on the model'}</small></li>; })}</ul>
           </section>}
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
-          {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
+          {/* Also when nothing was spent: that is worth to be told. */}
+          {(!!run.costs.length || (cost && !on)) && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
             <table className="gen-receipt"><tbody>
               {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{lineCost(c)}</td></tr>)}
               {/* While it goes on, "So far" says it, with the computer that is on. */}
-              {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{inAll(run.costs)}</td></tr>}
+              {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{totalOf(run)}</td></tr>}
             </tbody></table>
           </section>}
         </div>

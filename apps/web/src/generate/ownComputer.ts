@@ -27,7 +27,7 @@ export async function askOn(run: string | null, limitUsd: number | null, signal?
   return computer;
 }
 type Checked = Partial<Facts> & { state: 'queued' | 'working' | 'done' | 'failed' | 'gone' | 'away'; error?: string; seconds?: number };
-const { pollSeconds, usual, staleMinutes, silentMinutes } = generateDefaults;
+const { pollSeconds, usual, staleMinutes, silentMinutes, reserveSeconds, finishedReserveSeconds } = generateDefaults;
 
 /** Notes that it is on and what it has cost. `heard`: it answered just now. */
 async function note(work: Work, c: Facts, heard = false): Promise<void> {
@@ -41,15 +41,18 @@ async function note(work: Work, c: Facts, heard = false): Promise<void> {
     ...(was && { earlier: was.since, costs: [...run.costs.filter((x) => !(x.stillOn && x.of === was.since)), { ...line, of: was.since, stillOn: true, ...(run.stopAt && { stopAt: run.stopAt }) }] }),
   });
 }
-/** Notes what it has cost, and ends the run before it costs too much. */
-async function watch(work: Work, c: Facts, heard = false): Promise<void> {
+/**
+ * Notes what it has cost, and ends the run before it costs too much. `maybeDone`: nobody knows whether the model is finished meanwhile. That one, and one
+ * that is known to be, is paid already, and the line may come back: so it is ended a little later, and still before the limit.
+ */
+async function watch(work: Work, c: Facts, heard = false, maybeDone = false): Promise<void> {
   // First it is noted that it is on: whatever comes next, the page can say so.
   await note(work, c, heard);
-  const now = work.now();
+  const now = work.now(), reserve = maybeDone || work.run.held['finished'] ? finishedReserveSeconds : reserveSeconds;
   if (c.older && work.run.earlier !== c.older) await work.know({ earlier: c.older });
   if (c.pricePerHour === null) throw new Fault('The price of the graphics computer is not known, so your limit could not be kept. It is being removed.');
-  if (secondsLeft(c, work.limitUsd, now) <= 0) throw new LimitReached(`Stopped to stay below your limit of ${dollars(work.run.ask.limitUsd)}.`);
-  if (rentedFor(c, now) <= 0) throw new Fault('The time that the graphics computer was rented for is over, so it is being removed. Take the run up again with another one.');
+  if (secondsLeft(c, work.limitUsd, now, reserve) <= 0) throw new LimitReached(`Stopped to stay below your limit of ${dollars(work.run.ask.limitUsd)}.`);
+  if (rentedFor(c, now, reserve) <= 0) throw new Fault('The time that the graphics computer was rented for is over, so it is being removed. Take the run up again with another one.');
 }
 /** There is no record of it any more: somebody has seen that it is gone, and nobody knows since when. So it counts with the most it can have cost. */
 async function gone(work: Work): Promise<void> {
@@ -80,7 +83,7 @@ export async function answered<T>(work: Work, ask: () => Promise<T>, meanwhile: 
   }
 }
 /** Without an answer the money is counted on from what was known last. */
-const countOn = (work: Work, c: Facts | null) => async (): Promise<void> => { if (c) await watch(work, { ...c, spentUsd: spentUsd(c, work.now()) }); };
+const countOn = (work: Work, c: Facts | null, maybeDone = false) => async (): Promise<void> => { if (c) await watch(work, { ...c, spentUsd: spentUsd(c, work.now()) }, false, maybeDone); };
 
 /** The computer of the run as it was last heard of; in runs of before its price follows from what it had cost by then. */
 function known({ since, spentAt, spentUsd: usd, pricePerHour, stopAt }: Run): Facts | null {
@@ -190,7 +193,9 @@ export const ownComputer: Service = {
       const c = await askHelper<Checked>('check', { job, id: work.run.computerId, run: work.run.id }, work.signal).catch((e: unknown): Checked => { if (e instanceof Fault) return { state: 'away' }; throw e; });
       if (c.pricePerHour !== undefined) last = c as Facts;
       // One that is finished is fetched, whatever it has cost: it is paid already.
-      if (c.state !== 'done') await countOn(work, last)();
+      if (c.state !== 'done') await countOn(work, last, c.state === 'away')();
+      // Kept, so that a page that is opened again knows it too.
+      else if (!work.run.held['finished']) await work.know({ held: { ...work.run.held, finished: 'yes' } });
       if (c.state === 'failed' || c.state === 'gone') {
         await work.know({ held: {} });
         throw new Fault(c.error ?? 'The graphics computer no longer has this model, perhaps because it was started anew.');

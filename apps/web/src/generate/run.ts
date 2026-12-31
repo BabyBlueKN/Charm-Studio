@@ -15,8 +15,8 @@ export interface Kit {
   describe(work: Work): Promise<Figure>;
   /** Has the pictures changed by the wishes. */
   change(work: Work): Promise<Changed>;
-  /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. `know` is told its place in the list as soon as it has one: taken up again (`run.modelId`) that one is opened, not a second. */
-  open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
+  /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. `know` is told its place in the list as soon as it has one: taken up again (`run.modelId`) that one is opened, not a second. `data` null: its file is gone, and only that one is left. */
+  open(run: Run, data: Uint8Array | null, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
   /** Proposes the parts of the model that is open, and gives back how many. */
   split(run: Run, signal: AbortSignal): Promise<number>;
   /** Has the finished model looked at for the wishes, and for the parts that were seen in the pictures. */
@@ -66,7 +66,15 @@ export const lineCost = (c: Cost): string => (c.usd === null ? (notKnown(c) ? 'n
 export const inAll = (costs: Run['costs']): string => sum(costs.reduce((n, c) => n + (c.usd ?? 0), 0), costs.some(notKnown), costs);
 /** What was paid, and what the computer that is on has cost until now. */
 export const spentSoFar = (run: Run): string => sum(run.ask.limitUsd - left(run) + (run.computerOn ? run.spentUsd ?? 0 : 0), run.costs.some(notKnown) || (run.computerOn && run.spentUsd === null), run.costs.filter((c) => !(run.computerOn && c.stillOn && c.of === run.since)));
+/** The sum of the receipt. One that may still be on has cost something too, also before it has a line of its own: then it is at least that, or not known, and never nothing. */
+export const totalOf = (run: Run): string => (run.computerOn || run.mustEnd ? sum(run.ask.limitUsd - left(run) + (run.computerOn ? run.spentUsd ?? 0 : 0), true, run.costs) : inAll(run.costs));
 export const isRun = (v: unknown): v is Run => { const r = v as Run | null; return !!r && r.version === 1 && typeof r.id === 'string' && !!r.ask && Array.isArray(r.steps) && Array.isArray(r.costs); };
+/** Whether the store has to keep a run, however old it is: a computer may still cost money for it, or its model was paid for and is nowhere else. */
+export const mustStay = (run: unknown): boolean => {
+  if (!isRun(run)) return false;
+  const model = run.steps.some((s) => s.id === 'model' && s.state === 'done') && !run.modelId && run.ask.fileName === null;
+  return run.computerOn || !!run.mustEnd || !!run.earlier || run.state === 'running' || run.state === 'ready' || !!run.held?.['job'] || run.costs.some((c) => c.stillOn) || model;
+};
 /** A run as it was stored while the page was closed: nobody works on it now. */
 export function reopened(run: Run): Run {
   if (run.state !== 'running') return run;
@@ -158,6 +166,8 @@ export class Runner {
         this.finish(id, how ?? (id === 'end' && this.run.computerOn ? 'failed' : 'done'));
         opened ||= id === 'form';
         await this.keep();
+        // Now it is noted that the model is in Your 3D models, and once is enough. Not before: a page that is closed in between would find neither.
+        if (this.run.modelId && !this.open('form')) await this.kit.files.drop(this.run.id, MODEL).catch(() => undefined);
       }
       this.set({ state: 'done', endedAt: this.kit.now() });
       return this.run;
@@ -247,7 +257,11 @@ export class Runner {
     try {
       cost = await service.end(this.work('end', new AbortController().signal));
       gone = !cost?.stillOn;
-    } catch { /* Not known to be gone. */ }
+    } catch {
+      // Not known to be gone. What it has cost until it was last heard of is spent all the same.
+      const { computerOn, since, spentAt, spentUsd: usd, stopAt, pricePerHour } = this.run;
+      if (computerOn && since) cost = { what: 'RunPod', of: since, seconds: spentAt ? Math.max(0, (spentAt - Date.parse(since)) / 1000) : 0, usd, ...(usd === null && { unknown: true }), ...(pricePerHour && { about: `${dollars(pricePerHour)} an hour` }), stillOn: true, ...(stopAt && { stopAt }) };
+    }
     this.spent(cost);
     this.set({ computerOn: !gone, mustEnd: !gone, ...(gone && { ...noComputer, held: {} }) });
     this.finish('end', gone ? 'done' : 'failed');
@@ -293,13 +307,11 @@ export class Runner {
     },
     form: async (_, work) => {
       const data = await this.kit.files.read(this.run.id, MODEL), began = this.kit.now();
-      if (!data) throw new Fault('The model is no longer on this computer. Start again with the same pictures.');
+      if (!data && !this.run.modelId) throw new Fault('The model is no longer on this computer. Start again with the same pictures.');
       const { result, modelId, seen } = await this.kit.open(this.run, data, this.run.held['fileName'] ?? this.run.ask.fileName ?? 'model.glb', work.signal, async (id) => { this.set({ modelId: id }); await this.keep(); });
       this.spent({ what: 'This computer', seconds: (this.kit.now() - began) / 1000, usd: null });
       this.set({ result, modelId });
       for (const [side, picture] of Object.entries(seen)) await this.kit.files.write(this.run.id, seenName(side as Side), picture);
-      // From here on the model is in Your 3D models, once is enough.
-      if (modelId) await this.kit.files.drop(this.run.id, MODEL);
     },
     split: async (_, work) => { this.set({ parts: await this.kit.split(this.run, work.signal) }); },
     check: async (_, work) => {
