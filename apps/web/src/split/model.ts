@@ -414,7 +414,7 @@ export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
 /** Grows with every change in the library, so that a list of it can be read again. */
 export const useLibraryVersion = create<{ version: number }>(() => ({ version: 0 }));
-const listChanged = (): void => useLibraryVersion.setState((s) => ({ version: s.version + 1 }));
+export const listChanged = (): void => useLibraryVersion.setState((s) => ({ version: s.version + 1 }));
 const get = useModel.getState, set = useModel.setState;
 
 /** The model is what the user sees and what keys and undo are for. */

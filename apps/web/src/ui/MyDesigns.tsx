@@ -74,7 +74,7 @@ function MyDesigns() {
   const cards = useDesigns(turn), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
   // Closing a tab here makes its design one that can be deleted.
   useTabs((s) => s.tabs);
-  const models = useKeptModels()[0];
+  const models = useKeptModels();
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   /** Choosing several to print together: their ids in the order they were chosen; null when not choosing. */

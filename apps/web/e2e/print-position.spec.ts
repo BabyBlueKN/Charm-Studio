@@ -177,6 +177,12 @@ test('a part on its tip holds the save back, and the way out stands right there;
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // Nothing turns a part while support is painted on it.
+  await id(page, 'split-paint').selectOption({ index: 1 });
+  await expect(id(page, 'support-stage')).toBeVisible();
+  await expect(id(page, 'save-lay')).toHaveCount(0);
+  await id(page, 'support-cancel').click();
+  await expect(id(page, 'support-stage')).toHaveCount(0);
   await id(page, 'save-lay').click();
   await expect(id(page, 'pose-said')).toContainText('Turned.', { timeout: 120_000 });
   await laid(page);
@@ -191,6 +197,12 @@ test('a part on its tip holds the save back, and the way out stands right there;
   await expect(id(page, 'print-start')).toBeVisible();
   await id(page, 'print-start').getByTestId('kept-model').click();
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  // The same while it is open already, beside a new design.
+  await page.getByRole('button', { name: 'New design' }).click();
+  await id(page, 'tile-print').click();
+  await id(page, 'print-start').getByTestId('kept-model').click();
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await expect(id(page, 'tile-print')).toHaveAttribute('aria-selected', 'true');
   // And in My designs, which does not say that there is nothing.
   await id(page, 'model-close').click();
   await page.getByRole('button', { name: 'My designs' }).first().click();
@@ -200,4 +212,10 @@ test('a part on its tip holds the save back, and the way out stands right there;
   await designs.getByTestId('kept-model').click();
   await expect(designs).toHaveCount(0);
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  // The last one deleted there: it says at once that there is nothing.
+  await id(page, 'model-close').click();
+  await page.getByRole('button', { name: 'My designs' }).first().click();
+  page.once('dialog', (d) => void d.accept());
+  await designs.getByRole('button', { name: 'Delete cone' }).click();
+  await expect(id(page, 'designs-none')).toBeVisible();
 });
