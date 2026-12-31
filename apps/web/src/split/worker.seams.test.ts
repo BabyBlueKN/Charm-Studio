@@ -3,7 +3,7 @@
  * drawn with dots, a line worked out for a limb, a divide, a part taken off with the brush or by clicks, and a split by colour. A step
  * kept from before has no `seams`, and is made again with its seams as they were cut.
  */
-import { beforeAll, expect, it, vi } from 'vitest';
+import { onTestFinished, beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
 import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
@@ -133,6 +133,9 @@ it('a part of a plan that would leave a bare place is not cut off: it waits, the
     vi.mocked(cutCheck).mockImplementationOnce((...a) => ({ ...real(...a), missingMm2, patches: [0.5, 0.5].map((v) => ({ from: 0, to: 1, mm2: v * wrongMm2, widthMm: 1 }) as CutCheck['patches'][number]) }));
     return (await api.cutOut('0', top, null, undefined, null, false, undefined, CLEANUP, mayWait, false, plan)).parts.map((p) => p.key);
   };
+  const { bareShare, wrongShare } = splitterDefaults.plannedCut, shares = (bare: number, wrong: number): unknown => Object.assign(splitterDefaults.plannedCut, { bareShare: bare, wrongShare: wrong });
+  onTestFinished(() => void shares(bareShare, wrongShare));
+  shares(0, 0);
   // The post is 60 mm tall: what may be missing goes with the square of that.
   const most = splitterDefaults.plannedCut.bareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
   expect(await cut(0.9 * most, false, true)).toEqual(['0.1', '0.2']);
@@ -142,6 +145,9 @@ it('a part of a plan that would leave a bare place is not cut off: it waits, the
   const torn = (most * splitterDefaults.plannedCut.wrongMm2) / splitterDefaults.plannedCut.bareMm2;
   expect(await cut(0, false, true, 0.9 * torn)).toEqual(['0.1', '0.2']);
   await expect(cut(0, false, true, 1.1 * torn)).rejects.toThrow(BARE);
+  // On a large part more is as little of it.
+  shares(0.5, 0.5);
+  expect(await cut(1.1 * most, false, true, 1.1 * torn)).toEqual(['0.1', '0.2']);
   // The part it was to come off is whole and can be cut another way.
   expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
   expect(await cut(100 * most, false, false)).toEqual(['0.1', '0.2']);
