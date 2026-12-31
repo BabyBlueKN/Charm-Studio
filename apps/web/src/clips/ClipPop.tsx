@@ -9,7 +9,7 @@ import { useWorkspace } from '../state/workspace';
 import { useShownTheme } from '../ui/theme';
 import { clipOf, toolAt, TOOLS, type ToolName } from './catalogue';
 import { placeClip, type Box } from './place';
-import { isSeen, setSeen } from './seen';
+import { isSeen, setSeen, unSee } from './seen';
 import { ToolClip } from './ToolClip';
 import { Tap } from '../ui/Tap';
 
@@ -22,7 +22,7 @@ export const modelPlace: { of: (() => Box | null) | null } = { of: null };
 interface Shown { name: ToolName; button: HTMLElement; /** It came because the tool was chosen: it stays until it has been played. */ chosen: boolean }
 
 export function ClipPop() {
-  const on = useWorkspace((s) => s.clips), theme = useShownTheme(), [shown, setShown] = useState<Shown | null>(null), [at, setAt] = useState<ReturnType<typeof placeClip>>(null), pop = useRef<HTMLDivElement>(null), look = useRef<(() => boolean) | null>(null);
+  const on = useWorkspace((s) => s.clips), theme = useShownTheme(), [shown, setShown] = useState<Shown | null>(null), [at, setAt] = useState<ReturnType<typeof placeClip>>(null), pop = useRef<HTMLDivElement>(null), look = useRef<(() => boolean) | null>(null), counted = useRef<Shown | null>(null);
   useEffect(() => {
     document.documentElement.classList.toggle('with-clips', on);
     if (!on) return;
@@ -81,6 +81,8 @@ export function ClipPop() {
       const presses = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label, [role="slider"])')].filter((e) => !shown.button.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
       const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others, presses, shown.chosen) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
+      // The panel may go on growing for seconds, such as in Paint until the colors of the model are known: a clip that had to make room for it was not seen.
+      if (!next && counted.current === shown) { counted.current = null; unSee(shown.name); }
       return !!next;
     };
     look.current = place;
@@ -100,11 +102,11 @@ export function ClipPop() {
       before = now;
       // The room is asked for once more: the panel may have changed since it was looked at last.
       if (long < STAYS) frame = requestAnimationFrame(count);
-      else if (look.current?.()) setSeen(came);
+      else if (look.current?.() && !isSeen(came)) { counted.current = shown; setSeen(came); }
     };
     let frame = requestAnimationFrame(count);
     return () => cancelAnimationFrame(frame);
-  }, [lies, came]);
+  }, [lies, came, shown]);
   if (!there || !shown) return null;
   const { name, about } = TOOLS[shown.name];
   // What it says is what the button says already to a screen reader.
