@@ -239,14 +239,45 @@ it('a lifted arm is on the screen as it is made: as it comes, softer, stiffer, w
       expect(most, what).toBeLessThan(0.01);
     }, { timeout: 20_000, interval: 50 });
   };
-  dragTo([42, -4, 52]); letGo(); await idle();
+  dragTo([42, -4, 62]); letGo(); await idle();
   await same('as it comes');
   setSoft(1); letGo(); await idle();
   await same('softer');
+  const softer = Math.hypot(...state().turn);
   setSoft(0); letGo(); await idle();
   await same('stiffer');
+  // Stiff, the arm gets a notch sooner, so it goes back a little, and the panel says so.
+  expect(Math.hypot(...state().turn)).toBeLessThan(softer - 0.1);
+  expect(state().stopped).toBe('fold');
   await stroke([20.8, -3.7, 46]);
   await same('a part of it stays');
   docStore.undo(); docStore.undo(); await idle();
   await same('after Undo');
+}, 60_000);
+
+it('a slider pulled to its end and back in one go gives the pose from before, also when the skin comes later', async () => {
+  await click(PLACES.shoulder);
+  await click(PLACES.hand);
+  await vi.waitFor(() => expect(state().step).toBe('move'), { timeout: 20_000 });
+  const { aboutNow, placesNow } = await import('./pose'), lift = (): number => { const t = state().turn; return Math.hypot(...t); }, at = placesNow()!, reach = at.end.map((v, d) => v - at.hinge[d]!), long = Math.hypot(...reach);
+  // Out to the side, a good way up.
+  dragTo([at.hinge[0]! + Math.sign(reach[0]!) * long, at.hinge[1]! + reach[1]!, at.hinge[2]! - 0.3 * long]);
+  letGo(); await idle();
+  const before = state().turn, high = lift(), own = aboutNow();
+  expect(high).toBeGreaterThan(0.6);
+  for (const end of [120, -120]) {
+    for (const deg of [0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25].map((k) => k * end)) turnAbout(deg);
+    turnAbout(own);
+    const flat = state().turn;
+    letGo(); await idle();
+    expect(state().turn.every((v, d) => Math.abs(v - flat[d]!) < 1e-6), `${end}: ${state().turn} instead of ${flat}, ${state().stopped}, first ${before}`).toBe(true);
+    expect(lift()).toBeGreaterThan(high - 0.03);
+  }
+  // Softness: down to nothing, with the skin that belongs to it, and up again without letting go.
+  const held = state().turn;
+  setSoft(0);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  setSoft(1);
+  letGo(); await idle();
+  expect(state().turn.every((v, d) => Math.abs(v - held[d]!) < 0.02), `${state().turn} instead of ${held}, first ${before}`).toBe(true);
 }, 60_000);

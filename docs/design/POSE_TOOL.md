@@ -39,9 +39,9 @@ A leg with the other one beside it is such a tube too, from just below the hip. 
 The whole arm turns about one place, the middle of its root, a little inside the body. The skin round it follows less and less: fully on the arm, not at all a little way into the body.
 
 - "A little way" is measured along the skin (fast marching over the triangles, Kimmel and Sethian 1998), not through the air. So a skirt, hair or a hand that hangs close by is not pulled along. It is three half-widths into the body and eight tenths of one into the arm.
-- Skin beside the arm counts as further away than skin above it. So the side of the chest stays, while the top of the shoulder follows.
+- Skin beside the arm counts as further away than skin above it. So the side of the chest hardly moves, while the top of the shoulder follows.
 - Moving each point by its own share of the turn left a notch on top of a lifted arm and pulled the chest out. Now each edge of a triangle is turned by its share, and the skin is what fits all turned edges best (a Poisson surface). It is worked out once for each joint, in five steps of the turn (`softSkin`); any turn after that is a sum of five turned vectors for each point.
-- The arm stops before a notch comes: when skin over a small area (half of the half-width squared) is squeezed to less than half its length. How far that is, is worked out beforehand in 24 directions. On the figure of the tests it is about 80 degrees upwards.
+- The arm stops before a notch comes: when skin over a small area (half of the half-width squared) is squeezed to less than half its length. How far that is, is worked out beforehand in 12 directions and for five turns about its own length, again for each softness: a stiff joint stops sooner. On the figure of the tests it is about 80 degrees upwards. The slider Turn holds the lift and ends where that lift is still allowed; each slider works from the pose at the start of its drag.
 
 ### A leg from under a skirt, a tail: about one place, with its own skin only
 
