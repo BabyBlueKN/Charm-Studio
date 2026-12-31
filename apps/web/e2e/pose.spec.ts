@@ -209,9 +209,12 @@ test('a file that is asked for right after Done has the last drag in it', async 
   await page.mouse.move(x + 90, up, { steps: 8 });
   await page.mouse.up();
   const file = page.waitForEvent('download');
-  // At once, before the exact shape can be there.
-  await page.evaluate(() => { for (const name of ['pose-done', 'export-menu']) document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!.click(); });
-  await id(page, 'export-stl').click();
+  // At once, before the exact shape can be there. An open menu closes when the shape arrives, as with every change of the design; then it is opened again.
+  await page.evaluate(async () => {
+    const press = (name: string): boolean => { const e = document.querySelector<HTMLElement>(`[data-testid="${name}"]`); e?.click(); return !!e; };
+    press('pose-done');
+    while (!press('export-stl')) { press('export-menu'); await new Promise((next) => requestAnimationFrame(next)); }
+  });
   const bytes = readFileSync((await (await file).path())!), count = bytes.readUInt32LE(80);
   let most = -Infinity;
   for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) most = Math.max(most, bytes.readFloatLE(84 + 50 * t + 12 + 12 * k));
