@@ -3,7 +3,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { areaSkin, areasWith, grooveAreas, tintAreas, triangleArea } from '../src';
 import { GROOVED_AREAS, groovedFigure } from './groovedFigure';
 
-const { sizes, usual } = splitterDefaults.grooveColours, { mesh, truth } = groovedFigure(), n = truth.length;
+const { sizes } = splitterDefaults.grooveColours, { mesh, truth } = groovedFigure(), n = truth.length;
 const found = grooveAreas(mesh, null, sizes), skin = Array.from({ length: n }, (_, t) => triangleArea(mesh.positions, mesh.indices, t));
 /** For each real area the share of its skin in one area of its own, counted less for what else is in that one. */
 const alike = (of: Int32Array): number[] => GROOVED_AREAS.map((_, a) => {
@@ -17,7 +17,7 @@ const edges = (of: Int32Array): number => of.reduce((s, a, t) => { for (let k = 
 
 describe('the areas of a plain figure between its grooves', () => {
   it('finds eyes, mouth, belly and arms, each as an area of its own, and hardly anything else', () => {
-    const count = found.cuts.filter((c) => c.apart >= usual).length + 1, each = alike(areasWith(mesh, found, count, sizes));
+    const count = found.sure + 1, each = alike(areasWith(mesh, found, count, sizes));
     each.forEach((v, a) => expect(v, GROOVED_AREAS[a]).toBeGreaterThan(0.9));
     expect(count).toBeLessThanOrEqual(GROOVED_AREAS.length + 2);
   }, 60_000);
@@ -26,6 +26,10 @@ describe('the areas of a plain figure between its grooves', () => {
     expect(new Set(more).size).toBe(5);
     expect(new Set(fewer).size).toBe(3);
     more.forEach((a, t) => { expect(into.get(a) ?? fewer[t]).toBe(fewer[t]); into.set(a, fewer[t]!); });
+  });
+  it('keeps the largest areas when there are only a few', () => {
+    const each = alike(areasWith(mesh, found, 4, sizes));
+    for (const a of ['belly', 'left arm', 'right arm'] as const) expect(each[GROOVED_AREAS.indexOf(a)], a).toBeGreaterThan(0.9);
   });
   it('makes borders shorter without losing an area', () => {
     const plain = areasWith(mesh, found, 7, sizes), even = areasWith(mesh, found, 7, sizes, 3);
