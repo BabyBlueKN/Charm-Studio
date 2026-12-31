@@ -253,4 +253,13 @@ describe('what each filament gives', () => {
     expect(of(list(8))).toBeGreaterThan(of() * 1.5);
     for (const other of [list(5), list(7.998), list(8.002), list(8).replace('0;0.2;0.2;0.2', '0;0.25;0.25;0.25')]) expect(of(other)).toBeCloseTo(of(), 6);
   });
+  it('takes the list that ends at the top of a post or a purge piece, which may be a little above the part', () => {
+    const solid = (b: ReturnType<typeof box>) => ({ positions: Float32Array.from(b.positions), indices: Uint32Array.from(b.indices) }), of = (end?: number, kind?: string) => estimatePlates({ objects: [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: solid(box(0, 0, 0, 20, 20, 8)), extra: [{ name: 'post', filament: 1, settings: {}, mesh: solid(box(30, 0, 0, 34, 4, 8.12)), ...(kind && { kind }) }], ...(end && { layers: `0;0.2;0.2;0.2;0.24;0.08;${end};0.08` }) }] as unknown as ObjectInput[], plates: [{ objects: [0] } as unknown as PlateInput], settings: { enable_prime_tower: '0', layer_height: '0.2', initial_layer_print_height: '0.2' }, filaments: [{ hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 }] as unknown as EstimateFilament[] })[0]!.seconds;
+    expect(of(8.12)).toBeGreaterThan(of() * 1.15);
+    expect(of(8.12, 'normal_part')).toBeCloseTo(of(8.12), 6);
+    // Now it ends below the top of the object, and Bambu Studio drops it.
+    expect(of(8)).toBeCloseTo(of(), 6);
+    // What only changes the settings somewhere is not printed and does not count.
+    expect(of(8, 'modifier_part')).toBeGreaterThan(of(undefined, 'modifier_part') * 1.15);
+  });
 });

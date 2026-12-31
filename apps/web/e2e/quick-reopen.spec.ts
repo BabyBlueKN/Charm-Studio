@@ -1,7 +1,7 @@
 /** A split that was worked out once opens again from what is kept in the browser, the same as before, and its results go with the model (W-12). */
 import { expect, test, type Page } from '@playwright/test';
 import { loadEngine } from '../../../packages/mesh/src/engine';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 type Kept = { kind: string; used: number; key: string }[];
@@ -37,7 +37,7 @@ test('opens again from what is kept, the same as before, and deleting the model 
   await expect.poll(async () => { const l = await kept(page); return [count(l, 'step'), count(l, 'pegs') > 0]; }).toEqual([2, true]);
   const was = Math.max(...(await kept(page)).map((c) => c.used));
 
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').first().click();
   await expect(page.getByTestId('model-part')).toHaveCount(3);

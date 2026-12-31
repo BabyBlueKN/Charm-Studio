@@ -170,7 +170,8 @@ export async function addNear(kind: PrimitiveKind): Promise<void> {
   const here = staysHere('Add'), ok = await kernel.whenIdle();
   if (!here()) return;
   const boxes = ok && resultsAreCurrent() ? project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
-  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults)));
+  const { snapEnabled, snapMm } = project().settings;
+  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults), snapEnabled ? snapMm : 0));
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
@@ -678,10 +679,10 @@ export function roomForSet(): void {
 }
 
 /** Show the whole design once it is built, if it is still the one on screen. */
-export async function fitWhenReady(): Promise<void> {
+export async function fitWhenReady(stillWanted = () => true): Promise<void> {
   const epoch = docStore.loadEpoch;
   await kernel.whenIdle();
-  if (docStore.loadEpoch === epoch) fitAll();
+  if (docStore.loadEpoch === epoch && stillWanted()) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {
