@@ -820,10 +820,9 @@ export const splitterDefaults = {
   flatRaise: { to: 0.5, inMm: 0.6 },
   /**
    * From cleanup 34 the same back has even walls and a smooth pad (`CleanRaise` in packages/mesh/src/flatBack.ts), as five flowers of two real
-   * figures were cut by hand: before, the wall under a petal was the torn face that the cut leaves there. On the five the back stayed as large
-   * within 4 mm2, with 0.3 to 1.3 mm3 to hold up. NOT TESTED in print.
+   * figures were cut by hand: before, the wall under a petal was the torn face that the cut leaves there. With `wallMm` 0.55, as by hand, filling showed beside the upper petals; with 0.3 none does. On the five: backs of 36 to 60 mm2, 0.5 to 1.9 mm3 to hold up. NOT TESTED in print.
    */
-  flatEven: { to: 0.5, inMm: 0.8, clean: { wallMm: 0.55, evenMm: 0.25, padEvenMm: 0.8, padLeastMm2: 2 } },
+  flatEven: { to: 0.5, inMm: 0.8, clean: { wallMm: 0.3, evenMm: 0.25, padEvenMm: 0.8, padLeastMm2: 2 } },
   flatEnough: { enough: 0.6, littleMm3: 8, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3, /** It is laid on its flat back while that is still this share of the box round it there: after a later cut through the back it is laid like any other part. */ standsOn: 0.12 },
   /**
    * The hidden face behind the seam of a part that comes straight off (cleanup 24; owner, 2026-12-28: "taper in a little and then cut flat",
