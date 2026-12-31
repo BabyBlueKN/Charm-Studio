@@ -28,9 +28,9 @@ export interface PoseSizes {
    * A shoulder or a hip, in halves of the width of the limb: how much skin of the body follows as it comes and at most, how much of the limb itself
    * is soft as it comes and at most, and how much of what a wide turn needs more it takes, how far inside the body it turns about, how long the limb must at least be (a neck is none), and how near to the root a click means
    * the root. `steady`: a limb is about as wide for so long before its root. A limb comes out of something, such as a skirt, when the skin round its root faces along the limb by more than `flat`.
-   * `alone`: how much of its own skin such a limb takes at most. `tryDeg`: so far it is tried in each direction, to see whether it touches at once.
+   * `alone`: how much of its own skin such a limb takes at most. `past`: skin of the body so far past the root is that of something else. `tryDeg`: so far it is tried in each direction, to see whether it touches at once.
    */
-  root: { body: number; most: number; limb: number; limbMost: number; limbGrows: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; tryDeg: number; };
+  root: { body: number; most: number; limb: number; limbMost: number; limbGrows: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; past: number; tryDeg: number; };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -286,12 +286,16 @@ export class Pose extends PoseJoint {
    * limb alone, along the skin and so also round a bend, as far as the limb does not get wide. Gives how long that is, mm.
    */
   private asBall(ring: Ring, moves: Uint8Array, onBody: boolean): number {
-    const { positions: p, indices: x } = this.mesh, { most, limbMost, inside, alone } = this.sizes.root, bodyMm = onBody ? Math.min(most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
+    const { positions: p, indices: x } = this.mesh, { body, most, limbMost, inside, alone, past } = this.sizes.root, bodyMost = onBody ? Math.min(most * ring.halfMm, 0.5 * long(sub(this.end, ring.centre))) : 0, first = new Map<number, number>(), f = this.follow, mine = new Uint8Array(p.length / 3);
     const far = (v: number): number => dot(sub([p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], ring.centre), ring.along);
     for (let t = 0; t < moves.length; t++) if (moves[t]) mine[x[3 * t]!] = mine[x[3 * t + 1]!] = mine[x[3 * t + 2]!] = 1;
     for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; first.set(v, Math.abs(far(v))); }
-    const mm = alongSkin(this.mesh, this.near, ring.triangles, first, Math.max(bodyMm, alone * ring.halfMm)), goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
-    let own = limbMost * ring.halfMm;
+    const mm = alongSkin(this.mesh, this.near, ring.triangles, first, Math.max(bodyMost, alone * ring.halfMm)), goes = (v: number): boolean => (first.has(v) ? far(v) > 0 : mine[v] === 1);
+    // Skin of the body that lies well past the root, beside the limb, is that of something else, such as the other leg: the joint ends there, and the limb gives more instead.
+    let bodyMm = bodyMost;
+    if (onBody) for (const [v, d] of mm) if (d < bodyMm && !goes(v) && far(v) > past * ring.halfMm) bodyMm = d;
+    bodyMm = Math.min(bodyMost, Math.max(bodyMm, body * ring.halfMm));
+    let own = limbMost * ring.halfMm + bodyMost - bodyMm;
     if (!onBody) {
       // The outline of the limb at each distance: where it gets much longer the limb has got wide.
       const steps = 24, long_ = new Array<number>(steps).fill(0), step = (alone * ring.halfMm) / steps;

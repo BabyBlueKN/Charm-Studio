@@ -222,4 +222,13 @@ describe('a shoulder and a hip', () => {
     expect(soft(60)).toBeGreaterThan(0.9);
     expect(soft(90)).toBeGreaterThan(1.1);
   });
+  it('a leg that goes forward at the hip leaves the other leg where it is, but for the skin right at its top', () => {
+    const pose = take('trouserHip', 'trouserFoot', trousers);
+    for (const [deg, most] of [[30, 0.2], [60, 1.3]] as const) {
+      const { after } = bend(pose, [-deg * DEG, 0, 0], null, trousers);
+      let by = 0;
+      for (let v = 0; v < after.length / 3; v++) { const [x, y, z] = where(v, trousers.positions), now = where(v, after); if (x < -0.5 && z < 26) by = Math.max(by, Math.hypot(now[0] - x, now[1] - y, now[2] - z)); }
+      expect(by).toBeLessThan(most);
+    }
+  });
 });
