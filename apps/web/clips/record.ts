@@ -52,7 +52,7 @@ for (const [name, scene] of Object.entries(SCENES)) for (const theme of themes) 
     await open(page, theme, scene.fault);
     await scene.before?.(page);
     // The middle of the view, as high as it is, in the shape of a clip: the figure is as large in it whatever stands beside the view.
-    const view = (await page.getByTestId('parts-view').boundingBox())!, whole = (view.height * SIZE[0]) / SIZE[1], near = scene.near ?? 1, [mx, my] = scene.middle ?? [0.5, 0.5];
+    const view = (await page.locator('[data-testid="parts-view"], [data-testid="viewport"]').filter({ visible: true }).first().boundingBox())!, whole = (view.height * SIZE[0]) / SIZE[1], near = scene.near ?? 1, [mx, my] = scene.middle ?? [0.5, 0.5];
     expect(view.width, 'the view is wide enough for a clip').toBeGreaterThanOrEqual(whole);
     const film = await Film.start(page, { x: view.x + view.width / 2 + (mx - near / 2 - 0.5) * whole, y: view.y + (my - near / 2) * view.height, width: near * whole, height: near * view.height });
     await scene.film(film, page);

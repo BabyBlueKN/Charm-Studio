@@ -171,6 +171,48 @@ export const SCENES: Record<string, Scene> = {
       await film.hold(1400);
     },
   },
+  pose: {
+    near: 0.92,
+    before: async (page) => {
+      await page.getByTestId('tile-edit').dispatchEvent('click');
+      await page.locator('[data-testid="tool-pose"]:not([aria-disabled="true"])').waitFor();
+      await page.waitForTimeout(3000);
+      // Room above for the arm that goes up.
+      await page.evaluate(() => {
+        const a = (window as unknown as { __charmStudio: { viewport: { fit(b: unknown, d: number[]): void }; useApp: { getState(): { results: Map<string, { bounds: { min: number[]; max: number[] } }> } } } }).__charmStudio, b = [...a.useApp.getState().results.values()][0]!.bounds;
+        a.viewport.fit({ min: b.min, max: [b.max[0], b.max[1], b.max[2]! + 4] }, [0, -1, 0]);
+      });
+      await page.waitForTimeout(700);
+      await page.getByTestId('tool-pose').dispatchEvent('click');
+    },
+    film: async (film, page) => {
+      /** Where a place of the bear (mm, as in figure.ts) is in the picture. */
+      const at = async (x: number, z: number): Promise<readonly [number, number]> => film.share(await page.evaluate(([x, z]) => {
+        const a = (window as unknown as { __charmStudio: { viewport: { screenPoint(p: number[]): [number, number]; renderer: { domElement: HTMLElement } }; useApp: { getState(): { results: Map<string, { bounds: { min: number[]; max: number[] } }> } } } }).__charmStudio;
+        const b = [...a.useApp.getState().results.values()][0]!.bounds, r = a.viewport.renderer.domElement.getBoundingClientRect(), [u, v] = a.viewport.screenPoint([(b.min[0]! + b.max[0]!) / 2 + x, b.min[1]!, b.max[2]! - 68 + z]);
+        return [r.left + u, r.top + v] as [number, number];
+      }, [x, z] as const));
+      const on = async (testId: string): Promise<readonly [number, number]> => { const b = (await page.getByTestId(testId).boundingBox())!; return film.share([b.x + b.width / 2, b.y + b.height / 2]); };
+      const made = async (): Promise<boolean> => (await page.getByTestId('pose-panel').getAttribute('aria-busy')) === 'false';
+      // The places before anything is lifted: afterwards the figure is taller.
+      const [start, hand, out, high, down, waving] = [await at(31, 7), await at(58, 13), await at(66, 32), await at(56, 52), await at(68, 14), await at(60, 46)];
+      await film.hold(400);
+      await film.click(start);
+      await film.until(film.seen('pose-start'));
+      await film.hold(300);
+      await film.click(hand);
+      await film.until(film.seen('pose-end'));
+      await film.hold(500);
+      await film.drag([await on('pose-end'), out, high], 1500);
+      await film.until(made);
+      await film.hold(300);
+      await film.drag([await on('pose-end'), out, down, waving], 2200);
+      await film.until(made);
+      film.still();
+      await film.leave();
+      await film.hold(1200);
+    },
+  },
   free: {
     near: HAND.near, middle: HAND.middle,
     fault: 'stuck',
