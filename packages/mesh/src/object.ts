@@ -418,7 +418,7 @@ const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: nu
 type Pull = PullPlan & { cutters: (body: number, make: (keep: Own) => ReturnType<typeof pulled>) => ReturnType<typeof pulled>; sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** What stands loose beside a filled part and is smaller than this is left over from joining the two, mm3: a dot of 0.17 mm. */
 const SPLINTER_MM3 = 0.005;
-/** The same beside the seat of a small part, where the room round it cuts through the skin of the rest at a flat angle: a chip of 0.37 mm. */
+/** The same beside the even walls and the seat of a small part (`CleanRaise`), where they meet the skin at a flat angle: a chip of 0.37 mm. */
 const CHIP_MM3 = 0.05;
 /** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. And without splinters beside it. */
 export function withoutVoids(mesh: Local, splinterMm3 = SPLINTER_MM3): Local {
@@ -966,7 +966,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     // So is the rest with an even seat under a small part, and what is loose there is a chip of the seat.
     const seat = filled && room && q === base && !!shapes.get(q.body)?.flat?.clean;
     const fused = joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull || back || seat ? 0 : 0.05)), more = [...fused.map((o) => o.solid!), ...(fill ? [fill] : [])];
-    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = back ? withoutVoids(joint) : seat ? withoutVoids(joint, CHIP_MM3) : joint;
+    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = back ? withoutVoids(joint, back.clean ? CHIP_MM3 : SPLINTER_MM3) : seat ? withoutVoids(joint, CHIP_MM3) : joint;
     const mesh = concat([body, ...q.hollows, ...joined.flatMap((o) => [...(fused.includes(o) ? [] : [o.mesh]), ...o.hollows])]);
     // Pulled straight off, flakes without thickness go before the checks: what they take of the skin the checks still count.
     return { mesh: stripped ? withoutStrays(mesh) : mesh, chosen: q.side === 'above' };
