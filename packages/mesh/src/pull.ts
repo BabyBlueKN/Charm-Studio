@@ -10,11 +10,14 @@
  * (`pegsOn`).
  */
 import type { PartsCheckSizes } from './partsCheck';
+import type { PatchTries } from './patch';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import type { UnseenSizes } from './unseen';
 
 export interface PullSizes {
+  /** The cut is worked out from the skin round the cutter alone, where that does (`nearCut.ts`). Missing: from the whole model. */
+  near?: PatchTries;
   /** So many ways all round are tried, on this many triangles at most and in columns this wide, mm; then the best few on this many. */
   ways: number;
   roughTriangles: number;

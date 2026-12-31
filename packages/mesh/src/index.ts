@@ -157,3 +157,4 @@ export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from '.
 export { plainSeams, type PlainSizes } from './plainSeams';
 export { cutHoles, withHoles, type HoleProblem, type HolesCut, type HoleTool } from './holes';
 export { wallsRound, type HoleWalls, type WallAsk } from './holeWalls';
+export type { PatchTries } from './patch';

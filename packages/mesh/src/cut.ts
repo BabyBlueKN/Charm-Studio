@@ -369,8 +369,7 @@ export function bodiesIn(model: TriMesh): Body[] {
   return pickBodies(model, e.shell, bodies).map((part) => ({ part, volume: volume(part) }));
 }
 /** `parts`: of the same model, when they are known. The solids are made anew each time: the library puts the triangles of a cut in the order in which its solids were made. */
-export function prepare(engine: Engine, model: TriMesh, own: Own, parts: readonly Body[] = bodiesIn(model)): Prepared {
-  const originalId = engine.Manifold.reserveIDs(1);
+export function prepare(engine: Engine, model: TriMesh, own: Own, parts: readonly Body[] = bodiesIn(model), originalId = engine.Manifold.reserveIDs(1)): Prepared {
   return {
     originalId,
     // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.

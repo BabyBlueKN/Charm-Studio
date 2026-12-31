@@ -25,6 +25,9 @@ export interface PatchSizes {
   mostShare: number;
 }
 
+/** `marginMm` as in `PatchSizes`, one after another until one does. */
+export interface PatchTries { marginMm: readonly number[]; mostShare: number }
+
 /** The lid is closed this many times as far out as the block reaches from its middle. */
 const FAR = 3;
 /** Inside the box of the whole the lid goes this share of the way to its sides. */

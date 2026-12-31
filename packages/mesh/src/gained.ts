@@ -6,11 +6,8 @@
 import type { Manifold } from 'manifold-3d';
 import type { Own } from './cut';
 import type { Engine } from './engine';
-import { patchOf, type Patched, type PatchSizes } from './patch';
+import { patchOf, type Patched, type PatchSizes, type PatchTries } from './patch';
 import type { TriMesh } from './types';
-
-/** How a patch is taken: `marginMm` as in `PatchSizes`, one after another until one does. */
-export interface GainSizes { marginMm: readonly number[]; mostShare: number }
 
 /** A surface, and the number by which its faces are known again in the library (`Tag`). */
 export interface Known { mesh: TriMesh; id: number }
@@ -28,7 +25,7 @@ export function patchSolid(engine: Engine, own: Own, { positions, indices, from 
  * The lumps thicker than `filmMm` on average, each a solid of its own. `whole`: the rest made whole, `model`: as the model was, `rest`: as it was cut.
  * `without`: what none of it may lie in. Null where it cannot be told from patches: then it has to be worked out from the whole surfaces.
  */
-export function lumpsGained(engine: Engine, own: Own, of: { whole: Known; model: Known; rest: Known }, filmMm: number, { marginMm, mostShare }: GainSizes, without: (made: Manifold) => Manifold = (made) => made): Manifold[] | null {
+export function lumpsGained(engine: Engine, own: Own, of: { whole: Known; model: Known; rest: Known }, filmMm: number, { marginMm, mostShare }: PatchTries, without: (made: Manifold) => Manifold = (made) => made): Manifold[] | null {
   for (const margin of marginMm) {
     const lumps = gainedIn(engine, own, of, filmMm, { marginMm: margin, mostShare }, without);
     if (lumps) return lumps;

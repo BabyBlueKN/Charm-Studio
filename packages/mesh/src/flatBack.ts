@@ -15,9 +15,12 @@ import { read, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
+import type { PatchTries } from './patch';
 import { MeshError, type Vec3 } from './types';
 
 export interface FlatBackSizes {
+  /** The cut is worked out from the skin round the cutter alone, where that does (`nearCut.ts`). Missing: from the whole model. */
+  near?: PatchTries;
   /** How far the back lies below the part, mm: the first that the rest has room for. 0: no seat, flat on flat. */
   seatsMm: readonly number[];
   /** That is measured from where so much of what the part covers has come down: a bump on its back goes into the seat, and the part is no thicker for it. */
