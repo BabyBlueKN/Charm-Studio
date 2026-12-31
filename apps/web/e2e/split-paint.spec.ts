@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { toPrint, toSplit } from './places';
+import { reloadForLibrary, toPrint, toSplit } from './places';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -107,7 +107,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await shot(page, 'split-paint-turned');
   // Still there after the page was opened anew.
   await page.waitForTimeout(3000);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });

@@ -6,7 +6,7 @@ import { checkDefaults } from '@charm-studio/defaults';
 import type { ShownPlate } from '../printing/shownLayers';
 import { listed, type HeldPart } from './HoldCheck';
 import type { LookKind, LookRow } from './looks';
-import { markOnly, stopsSave, type ShakyPart } from './standWords';
+import { holdSaysIt, markOnly, stopsSave, type ShakyPart } from './standWords';
 
 export type CheckId = 'stands' | 'held' | 'air' | 'thin' | 'first' | 'brim' | 'room' | 'cool';
 /** `stop`: a print has failed of it. `look`: it may spoil the print or a place. `later`: only the sliced layers show it. */
@@ -72,7 +72,9 @@ export function answersOf(a: Asked): Answer[] {
   /** `told`: how many are named elsewhere. */
   const answer = (id: CheckId, rows: readonly CheckRow[], good: string, bad: string | null, told = 0): Answer => { const light = rows.length || told ? 'look' : 'good'; return { id, light, says: light === 'good' ? good : bad ?? 'Seen in the layers', rows }; };
 
-  const one = (of: readonly unknown[]): boolean => of.length === 1, falls = new Set(a.risky.map((p) => p.key)), weak = a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)), loose = new Set([...weak.map((p) => p.key), ...a.moved]), stop = a.risky.some(stopsSave), tall = a.alone ? a.risky.filter(markOnly) : [];
+  /** What a joined foot would hold is said, with its button, under what may come off the plate. */
+  const byFoot = (p: ShakyPart): boolean => !a.alone && holdSaysIt(p.risk, a.parts.find((q) => q.key === p.key)?.hold), risky = a.risky.filter((p) => !byFoot(p));
+  const one = (of: readonly unknown[]): boolean => of.length === 1, falls = new Set(risky.map((p) => p.key)), weak = a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)), loose = new Set([...weak.map((p) => p.key), ...a.moved]), stop = risky.some(stopsSave), tall = a.alone ? risky.filter(markOnly) : [];
   const stands = answer('stands', row('tall', tall, `${names(tall)} ${one(tall) ? 'is tall for its foot' : 'are tall for their feet'} and may fall over.`, 'foot'), a.parts.length > 1 ? `All ${a.parts.length} do` : 'It does', some(falls.size, 'part may fall over', 'parts may fall over'), falls.size);
   const air = a.parts.filter(startsInAir), studio = a.support === 'studio', bare = studio ? [] : air, slim = studio ? air.filter((p) => p.stand!.leg!.slim >= checkDefaults.slimLeg) : [], only = air.filter((p) => studio && !slim.includes(p));
   /** Another side for all of them first. Where none is better, one line for each part, as what helps is not the same. */
@@ -82,9 +84,10 @@ export function answersOf(a: Asked): Answer[] {
   };
   const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length;
   const cool = layers('cool');
+  const held = answer('held', [...row('weak', a.alone ? weak : [], `${names(weak)} may come off the plate while printing.`, 'foot'), ...layers('held')], falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size);
   return [
     stop ? { ...stands, light: 'stop' } : stands,
-    answer('held', [...row('weak', a.alone ? weak : [], `${names(weak)} may come off the plate while printing.`, 'foot'), ...layers('held')], falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
+    a.risky.some((p) => byFoot(p) && stopsSave(p)) ? { ...held, light: 'stop' } : held,
     answer('air', [
       ...helped('air', bare, (of) => `${one(of) ? `A piece of ${names(of)} begins in the air, ${high(of[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(of)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
       // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
@@ -101,6 +104,9 @@ export function answersOf(a: Asked): Answer[] {
     a.layers?.whole || cool.length ? answer('cool', cool, 'All have time', some(cool.length, 'tip may stay soft', 'tips may stay soft')) : { id: 'cool', light: 'later', says: 'Shown by the layers', rows: [] },
   ];
 }
+
+/** What was found, in one line that stands without the name of its question. */
+export const lineOf = ({ id, light, says }: Answer): string => (light === 'good' || light === 'later' ? NAMES[id] : id === 'held' && !says.startsWith('Seen') ? `${says} the plate` : ['stands', 'held', 'thin', 'first', 'room'].includes(id) && !says.startsWith('Seen') ? says : `${NAMES[id]}: ${says.toLowerCase()}`);
 
 const RANK: Readonly<Record<Light, number>> = { stop: 0, look: 1, later: 2, good: 3 };
 /** The worst first; those alike stay in their order. */

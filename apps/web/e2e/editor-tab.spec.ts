@@ -3,6 +3,7 @@ import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { toEdit, placed } from './places';
+import { openCard } from './open';
 import { openTools, openView, ribbonTool } from './ribbon';
 
 const id = (page: Page, t: string) => page.getByTestId(t);
@@ -187,8 +188,10 @@ test('one column: the list on top and the properties below; its height is dragge
   await expect(id(page, 'part-name')).toHaveValue('Box 2');
   expect((await props.locator('.part-title').innerText()).toLowerCase()).not.toContain('box');
   expect((await props.locator('.field-slider:visible').first().boundingBox())!.width).toBeGreaterThan(80);
+  await openCard(page, 'Rotation');
   expect((await id(page, 'rot-x-slider').boundingBox())!.width).toBeGreaterThan(110);
   const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await openCard(page, 'Position');
   for (const t of ['pos-x', 'move-by-x']) {
     await id(page, t).fill('-1234.5');
     expect(await id(page, t).evaluate((e) => e.scrollWidth - e.clientWidth), t).toBeLessThanOrEqual(0);

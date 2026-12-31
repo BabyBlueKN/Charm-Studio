@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { unzipSync, strFromU8 } from 'fflate';
+import { openCard } from './open';
 
 // A 30 mm tetrahedron with two material primitives sharing an edge.
 function tetrahedron() {
@@ -24,6 +25,7 @@ test('change one imported GLB color and save painted triangles', async ({page},i
   await page.goto('/');
   await page.getByTestId('open-input').setInputFiles({name:'two.glb',mimeType:'model/gltf-binary',buffer:tetrahedron()});
   await page.getByTestId('open-shapes').click();
+  await openCard(page, 'file-colours');
   const colours = page.getByTestId('mesh-colour');
   await expect(colours).toHaveCount(2);
   await expect(colours.filter({hasText:'Black'})).toBeVisible();
@@ -45,6 +47,7 @@ test('change one imported GLB color and save painted triangles', async ({page},i
   await page.keyboard.press('Escape');
   await page.getByTestId('open-input').setInputFiles(path);
   await page.getByTestId('open-shapes').click();
+  await openCard(page, 'file-colours');
   await expect(colours).toHaveCount(2);
   await expect(colours.filter({hasText:'Red'})).toBeVisible();
   await expect(colours.filter({hasText:'Black'})).toBeVisible();

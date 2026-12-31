@@ -37,6 +37,7 @@ export function PosePanel() {
   const says = s.finding ? 'Looking for what goes along…'
     : step === 'start' ? 'Click where the movement starts, such as the shoulder.'
     : step === 'end' ? 'Now click what should move, such as the hand.'
+    : s.making ? 'Making the exact shape…'
     : brush ? (brush > 0 ? 'Brush over what should go along.' : 'Brush over what should stay.')
     : s.stopped === 'through' ? 'It stopped where it touches the rest.'
     : s.stopped === 'fold' ? 'It goes no further here without folding the skin.'
@@ -78,7 +79,6 @@ export function PosePanel() {
         </>
       )}
       <button type="button" className={`btn btn-main${step === 'move' ? ' btn-primary' : ''}`} data-testid="pose-done" onClick={closePose}>{step === 'move' ? 'Done' : 'Close'}</button>
-      <p className="sr-only" role="status">{s.making ? 'Making the shape…' : ''}</p>
     </section>
   );
 }

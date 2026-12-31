@@ -13,6 +13,11 @@ export const fullAt = (percent: number): Rgb => { const s = Math.sqrt(Math.max(0
 export const css = ([r, g, b]: Rgb): string => `rgb(${r} ${g} ${b})`;
 export const rampCss = `linear-gradient(90deg, ${RAMP.map(css).join(', ')})`;
 
+/** The one thickness of all these layers, or null where they differ. Each list: heights and thicknesses by turns; the first layer, up to `first`, is that of the plate and does not count. */
+export function sameEverywhere(lists: readonly (readonly number[])[], first: number): number | null {
+  const all = lists.flatMap((l) => l.filter((_, i) => i % 2 === 1 && (l[i - 1]! > first + 1e-6 || i === l.length - 1)));
+  return all.length && Math.max(...all) - Math.min(...all) < 0.005 ? all[0]! : null;
+}
 /** How thick the layers are at each height, in so many steps of color between `min` and `max`. `lowMm`: where the part stands in the shape's own place. `thickAt`: the thickness at a height. */
 export function layerColors(thickAt: (z: number) => number, heightMm: number, lowMm: number, { min, max }: { min: number; max: number }, steps = 14, places = 512): PartPlaces & { colours: Uint8Array } {
   const colours = new Uint8Array(3 * places);

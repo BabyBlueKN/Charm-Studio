@@ -14,8 +14,8 @@ import { useWorkspace } from './workspace';
 /** The words behind a part, or null when it is not made of words. */
 export const wordsOf = (n: SceneNode | undefined): TextSpec | null => (n?.kind === 'text' ? n.text : n?.kind === 'stamp' ? n.artwork.text ?? null : null);
 
-interface TextEditState { busy: Record<NodeId, boolean>; error: Record<NodeId, string>; /** What the last change found, for the words it made. */ notes: Record<NodeId, { of: TextSpec; list: Issue[] }> }
-export const useTextEdit = create<TextEditState>(() => ({ busy: {}, error: {}, notes: {} }));
+interface TextEditState { /** The exact shape of a posed figure is still being made. */ shaping: boolean; busy: Record<NodeId, boolean>; error: Record<NodeId, string>; /** What the last change found, for the words it made. */ notes: Record<NodeId, { of: TextSpec; list: Issue[] }> }
+export const useTextEdit = create<TextEditState>(() => ({ shaping: false, busy: {}, error: {}, notes: {} }));
 
 const waiting = new Map<NodeId, { next: TextSpec; undoKey?: string }>();
 const tell = (id: NodeId, patch: { busy?: boolean; error?: string; notes?: { of: TextSpec; list: Issue[] } }) => useTextEdit.setState((s) => ({
@@ -28,14 +28,14 @@ const tell = (id: NodeId, patch: { busy?: boolean; error?: string; notes?: { of:
 export const typing = new Set<() => void>();
 export const takeTyped = (): void => typing.forEach((f) => f());
 
-/** Words that were typed, or a picture that was added, are still being drawn: they are not in the design yet. */
-const underWay = (busy: Record<NodeId, boolean>, adding: number): boolean => adding > 0 || Object.values(busy).some(Boolean);
-export const wordsUnderWay = (): boolean => underWay(useTextEdit.getState().busy, useWorkspace.getState().artBusy);
+/** Words that were typed, a picture that was added or a posed figure are still being made: they are not in the design yet. */
+const underWay = ({ busy, shaping }: TextEditState, adding: number): boolean => shaping || adding > 0 || Object.values(busy).some(Boolean);
+export const wordsUnderWay = (): boolean => underWay(useTextEdit.getState(), useWorkspace.getState().artBusy);
 export function useWordsUnderWay(): boolean {
   const adding = useWorkspace((s) => s.artBusy);
-  return useTextEdit((s) => underWay(s.busy, adding));
+  return useTextEdit((s) => underWay(s, adding));
 }
-/** Once they are in the design. A file is never made before that: it would hold the words from before. */
+/** Once they are in the design. A file is never made before that: it would hold the words or the pose from before. */
 export const wordsSettled = (): Promise<void> => new Promise((done) => {
   takeTyped();
   if (!wordsUnderWay()) return done();
