@@ -785,7 +785,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       list.forEach(([, l], k) => { if (bits(l.u).length > 1 || (k && l.u !== list[k - 1]![1].u)) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;
       const high = (k: number): number => (list[k]![0] - (list[k - 1]?.[0] ?? 0)) / 1000, kinds = [settings.filament_adhesiveness_category ?? ''].flat();
-      const towerOn = tower && several ? toolTower(list.slice(0, Math.max(last, 0) + 1).map(([, l], k) => ({ h: high(k), uses: bits(l.u) })), filaments.map((f, i) => ({ primeMm3: f.primeMm3, flow: f.flow, kind: String(kinds[i] ?? '') })), num(settings.prime_tower_infill_gap, 150) / 100, project('nozzle_diameter', 0.4) / 2) : null;
+      const towerOn = tower && several ? toolTower(list.slice(0, Math.max(last, 0) + 1).map(([, l], k) => ({ h: high(k), uses: bits(l.u) })), filaments.map((f, i) => ({ primeMm3: f.primeMm3, flow: f.flow, kind: String(kinds[i] ?? '') })), num(settings.prime_tower_infill_gap, 150) / 100, project('nozzle_diameter', 0.4) / 2, tools ? T : T[kind]) : null;
       list.forEach(([z, l], k) => {
         const { n, cool, primes, took } = change(l.u), h = high(k);
         let more = 0;

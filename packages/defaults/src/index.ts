@@ -2032,10 +2032,12 @@ export const printEstimateDefaults = {
  * ends, so many layers `before` it are laid full and the first `slow` ones very slowly; `alone` and `among` are the shares of its block that this adds. Speeds: `flowShare` of what the filament can flow, up to
  * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s, and `supportEvenMmPerS` the long straight lines under what another filament touches. `waySeconds`: to the tower and back on a layer without a change.
  * `leastSide`: a tower so high, mm, has at least this side at its foot; what that adds, `widerMm` wide for each mm, goes down to nothing at its top (single changes at 10, 100 and 200 mm).
+ * `one`, `two`: the same where filaments share one nozzle (A1) and two (X2D), read layer by layer from sliced towers: a change with and without flushing before it lays another amount, the ribs reach `sideMm` further, and
+ * the wall between them never takes more than `mostMm2`.
  * Read from made-up shapes (tools/bambu/nine-tools.ts) and one figure sliced for the H3C with Bambu Studio 02.09.02.65 on 2026-12-29. The slicer's own count, NOT TESTED in print.
  */
 export const toolChangeDefaults = {
-  seconds: 7, primeShare: 1.08, ribs: 1.18, aroundMm: 2, within: 0.12, footMm: 6, leastSide: [[5, 5], [100, 20], [200, 33]], widerMm: 2.6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
+  seconds: 7, primeShare: 1.08, sideMm: 0, aroundMm: 2, mostMm2: Infinity, one: { primeShare: 0.95, sideMm: 4, aroundMm: 2.85, mostMm2: 95 }, two: { primeShare: 1.38, sideMm: 2, aroundMm: 2.6, mostMm2: Infinity }, ribs: 1.18, within: 0.12, footMm: 6, leastSide: [[5, 5], [100, 20], [200, 33]], widerMm: 2.6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
   flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42, supportEvenMmPerS: 70, waySeconds: 0.6,
 } as const;
 

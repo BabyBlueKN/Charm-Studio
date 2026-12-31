@@ -1,6 +1,6 @@
 /**
- * What Bambu Studio lays on the prime tower of a printer where each filament has a tool of its own (Bambu Lab H3C), for estimate.ts. Nothing is flushed there, so the tower is
- * most of what a change costs. Read layer by layer from sliced files (tools/bambu/nine-tools.ts). Filaments that hardly stick to each other, as PLA and Support for PLA, get a
+ * What Bambu Studio lays on its prime tower, for estimate.ts: of a printer where each filament has a tool of its own (Bambu Lab H3C) and, with `by`, of an A1 and an X2D.
+ * Where nothing is flushed, the tower is most of what a change costs. Read layer by layer from sliced files (tools/bambu/nine-tools.ts). Filaments that hardly stick to each other, as PLA and Support for PLA, get a
  * block each, side by side: each as large as its largest layer needs, and thus by the thinnest layers. Where the second block begins or ends, some layers of it are laid full.
  */
 import { toolChangeDefaults as T } from '@charm-studio/defaults';
@@ -17,18 +17,18 @@ function leastSide(high: number): number {
   return a[1] + ((high - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
 }
 /** `layers`: those with a tower, from the plate up. `gap`: how far apart its lines lie, 1 for touching. `thickest`: the thickest layer of the tower, mm. The answer is asked for layer by layer: `into`, the filaments changed to; `now`, the one that is on the head then. */
-export function toolTower(layers: readonly TowerLayer[], filaments: readonly TowerFilament[], gap: number, thickest: number): (k: number, into: readonly number[], now: number) => TowerLaid {
-  const of = (f: number): TowerFilament => filaments[f - 1] ?? { primeMm3: 30, flow: 12, kind: '' }, prime = (f: number): number => of(f).primeMm3 * T.primeShare, need = new Map<string, number>();
+export function toolTower(layers: readonly TowerLayer[], filaments: readonly TowerFilament[], gap: number, thickest: number, by: { primeShare: number; sideMm: number; aroundMm: number; mostMm2: number } = T): (k: number, into: readonly number[], now: number) => TowerLaid {
+  const of = (f: number): TowerFilament => filaments[f - 1] ?? { primeMm3: 30, flow: 12, kind: '' }, prime = (f: number): number => of(f).primeMm3 * by.primeShare, need = new Map<string, number>();
   for (const [k, { h, uses }] of layers.entries()) {
     // One filament alone is changed to where the layer below has only others.
     const fresh = k > 0 && !uses.some((f) => layers[k - 1]!.uses.includes(f));
     if (uses.length < 2 && !fresh) continue;
-    const by = new Map<string, number[]>();
-    for (const f of uses) by.set(of(f).kind, [...(by.get(of(f).kind) ?? []), prime(f)]);
+    const kinds = new Map<string, number[]>();
+    for (const f of uses) kinds.set(of(f).kind, [...(kinds.get(of(f).kind) ?? []), prime(f)]);
     // One is on the head already: with one kind it is one of these.
-    for (const [kind, all] of by) need.set(kind, Math.max(need.get(kind) ?? 0, (all.reduce((s, v) => s + v, 0) - (by.size === 1 && !fresh ? Math.min(...all) : 0)) / h));
+    for (const [kind, all] of kinds) need.set(kind, Math.max(need.get(kind) ?? 0, (all.reduce((s, v) => s + v, 0) - (kinds.size === 1 && !fresh ? Math.min(...all) : 0)) / h));
   }
-  const usual = of(layers[0]?.uses[0] ?? 1).kind, blocks = new Map([...need].map(([kind, mm2]): [string, number] => [kind, mm2 * gap])), area = [...blocks.values()].reduce((s, v) => s + v, 0), side = T.ribs * Math.sqrt(area), other = area - (blocks.get(usual) ?? 0), several = blocks.size > 1;
+  const usual = of(layers[0]?.uses[0] ?? 1).kind, blocks = new Map([...need].map(([kind, mm2]): [string, number] => [kind, mm2 * gap])), area = [...blocks.values()].reduce((s, v) => s + v, 0), side = area ? T.ribs * Math.sqrt(area) + by.sideMm : 0, other = area - (blocks.get(usual) ?? 0), several = blocks.size > 1;
   /** A high tower stands on a wider foot, which gets narrower up to its top. */
   const tops: number[] = [], high = layers.reduce((z, { h }) => { tops.push(z + h); return z + h; }, 0), wider = area ? Math.max(0, leastSide(high) - side) : 0;
   /** Layers on which both kinds are printed, and how far each layer is from where that begins and ends. */
@@ -49,7 +49,7 @@ export function toolTower(layers: readonly TowerLayer[], filaments: readonly Tow
     if (!into.length) for (const kind of blocks.keys()) last.set(kind, k);
     if (!k) add(now, ((side + wider) ** 2 + (side + wider) * T.footMm) * h);
     else {
-      const frame = (T.aroundMm * side + T.within * Math.max(0, area - (primed / h) * gap) + T.widerMm * wider * (1 - tops[k]! / high)) * h, second = both[k] ? [...layers[k]!.uses].find((f) => of(f).kind !== usual) : undefined;
+      const frame = (Math.min(by.mostMm2, by.aroundMm * side + T.within * Math.max(0, area - (primed / h) * gap)) + T.widerMm * wider * (1 - tops[k]! / high)) * h, second = both[k] ? [...layers[k]!.uses].find((f) => of(f).kind !== usual) : undefined;
       if (second) { add(second, (frame * other) / area); add(now === second ? layers[k]!.uses.find((f) => f !== second) ?? now : now, (frame * (area - other)) / area); } else add(now, frame);
     }
     const slow = several && k > 0 && since[k]! < T.full.slow && !(begins[k] && !both[k]), full = slow || (several && k > 0 && !ends[k] && till[k]! < T.full.before);
