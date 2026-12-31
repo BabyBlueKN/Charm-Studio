@@ -96,6 +96,7 @@ export function ReadySection() {
       )}
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
+      {(whole || canTouch(s) || canFree(s)) && <h3 className="buy-head">By hand <HelpMark name="What do these tools do?">{HAND.filter(({ of }) => (of === 'touch' ? canTouch(s) : of === 'free' ? canFree(s) : whole)).map((t) => <span key={t.name} className="help-line"><strong>{t.name}.</strong> {t.says}</span>)}</HelpMark></h3>}
       <div className="ready-hand" role="group" aria-label="By hand">
         {canTouch(s) && <TouchStart />}
         {canFree(s) && <FreeStart />}
@@ -115,6 +116,16 @@ export function ReadySection() {
     </Section>
   );
 }
+
+/** What each tool is for, all behind one mark: a mark beside each of the six made the panel hard to read. */
+const HAND: readonly { of: 'touch' | 'free' | 'whole'; name: string; says: string }[] = [
+  { of: 'touch', name: 'Touch up colors', says: 'For a wrong color on the model, such as a yellow patch on brown hair. Click it, and it takes the color around it.' },
+  { of: 'free', name: 'Free what touches', says: 'For an arm, a braid or something held that lies against the figure. It gets a small gap, so that it does not print as one lump.' },
+  { of: 'whole', name: 'Move a part', says: 'Moves an arm, a braid or any place you brush over, a little away from the figure or to the side. Is it fused to the figure? Use “Free what touches” first.' },
+  { of: 'whole', name: 'Brush the shape', says: 'Smooths a place, fills a dent, sharpens a fold or pulls it a little. Folds and colors beside it stay.' },
+  { of: 'whole', name: 'Even out wide surfaces', says: 'For a skirt or a back that is a little wavy. Folds, hems and hands stay, and so do the face and hair where they have colors of their own.' },
+  { of: 'whole', name: 'Rebuild a patch', says: 'For a crumpled place that no brush can save. A smooth surface grows over it from what is round it. You choose whether it stays.' },
+];
 
 /** Why the model was left as it is. Whether two surfaces that nearly touch are one is for the user to say. */
 function CannotRepair({ look, busy, shown }: { look: Found; busy: boolean; shown: boolean }) {

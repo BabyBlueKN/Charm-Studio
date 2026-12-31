@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import type { Project } from '@charm-studio/document';
 import { ribbonTool } from './ribbon';
+import { openCard } from './open';
 
 type App = { __charmStudio: { docStore: { project: Project; canUndo(): boolean }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { results: Map<string, { volume?: number; error?: string }> } } } };
 const errors: string[] = [];
@@ -34,7 +35,10 @@ async function set(page: Page, id: string, value: string) {
 async function add(page: Page, shape: string, size: Record<string, string>) {
   if (!(await page.getByTestId('add-panel').isVisible())) await page.getByTestId('add-panel-open').click();
   await page.getByTestId(`add-${shape}`).press('Enter');
-  for (const [k, v] of Object.entries(size)) await set(page, k, v);
+  for (const [k, v] of Object.entries(size)) {
+    await openCard(page, k.startsWith('pos') ? 'Position' : 'Dimensions');
+    await set(page, k, v);
+  }
 }
 async function saved(page: Page, id: string): Promise<Buffer> {
   if (id !== 'save') await page.getByTestId('export-menu').click();
@@ -89,6 +93,7 @@ test('a STEP file is opened, changed, saved, opened again and saved as STEP and 
 
   // Changed: twice as big through its height, then rounded.
   await page.getByTestId('tree-Box').click();
+  await openCard(page, 'Dimensions');
   await expect(page.getByTestId('imported-width')).toHaveValue(/^30/);
   await set(page, 'imported-height', '20');
   await expect(page.getByTestId('imported-width')).toHaveValue(/^60/);

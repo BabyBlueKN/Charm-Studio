@@ -6,6 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fromList } from './inventoryUse';
 import { toSplit, toPrint } from './places';
 import { axe, reach, settle } from './reach';
+import { openCheck } from './checks';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -98,6 +99,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   // No support comes by itself; what was hard to remove is said beside support of the same kind.
   await id(page, 'print-support').selectOption('studio');
   const moved = id(page, 'moved-before'), own = /moved|by-prints|hard-support|came-off|hold-/;
+  await openCheck(page, 'held');
   await expect(moved).toContainText('a part like this shifted near the top once before.', { timeout: 90_000 });
   // Whether they hold on the plate is another question: that warning stays, with its button.
   await expect(id(page, 'hold-warning')).toContainText('may come off the plate');

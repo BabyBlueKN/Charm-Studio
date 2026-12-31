@@ -758,24 +758,25 @@ function HollowSection() {
 /** The parts, small, above every step: a click chooses one. */
 /** The list has its place also while there is nothing to list, so that the model stays where it is when it is cut. */
 function PartsHead() {
-  const n = useModel((s) => s.now.parts.length);
+  const n = useModel((s) => s.now.parts.length), name = useModel((s) => s.name);
   return (
     <div className="parts-head">
       <h2>Parts{n > 1 && <span className="count">{n}</span>}</h2>
-      {n < 2 && <p className="hint" data-testid="parts-one">In one piece. Once it is split, its parts are listed here.</p>}
+      {n < 2 && <p className="hint" data-testid="parts-one"><strong>{name || 'This model'}</strong> is in one piece. Once it is split, its parts are listed here.</p>}
     </div>
   );
 }
 
 function PartsList() {
   const s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
-  const { parts } = s.now, tints = partTints(parts);
+  // Its color of its own says something only while the model is shown so.
+  const { parts } = s.now, tints = quickShown(s)?.colours ?? s.byPart ? partTints(parts) : null;
   const list = useRef<HTMLUListElement>(null);
   // What is chosen is always in sight in it.
   useEffect(() => { list.current?.querySelector('li.on')?.scrollIntoView?.({ block: 'nearest' }); }, [s.selected]);
   if (parts.length < 2) return null;
   return (
-      <ul className="model-parts" data-testid="model-parts" aria-label={`${parts.length} parts`} ref={list}>
+      <ul className={`model-parts${tints ? '' : ' no-key'}`} data-testid="model-parts" aria-label={`${parts.length} parts`} ref={list}>
         {parts.map((p) => {
           const name = partNamed(s, p), hidden = s.hidden.includes(p.key), pull = p.key === s.selected ? pullWords(p.clean, name, pegWayOf(s.now, s.joined, p)) : null;
           return (
@@ -790,7 +791,7 @@ function PartsList() {
                 }} />
               ) : (
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
-                  <i style={{ background: tints.get(p.key) }} aria-hidden="true" />
+                  {tints && <i style={{ background: tints.get(p.key) }} aria-hidden="true" />}
                   <span>{name}</span>
                   <PartDots of={p.key} />
                   <small><PlanSize box={finishedBox(s.joined?.now === s.now ? s.joined : null, p)} about={false} testId="part-size" /></small>

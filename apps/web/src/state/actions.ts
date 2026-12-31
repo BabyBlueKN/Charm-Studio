@@ -5,6 +5,7 @@ import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
 import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
+import { nearestFree } from './nearestFree';
 import {
   commands,
   hasFixedPrintPart,
@@ -161,6 +162,15 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
   });
+}
+
+/** One click in the list of Edit (owner's walk, 2026-12-31): in sight and free, whatever stands in the middle. */
+export async function addNear(kind: PrimitiveKind): Promise<void> {
+  if (project().settings.workplane) return addPrimitive(kind);
+  const here = staysHere('Add'), ok = await kernel.whenIdle();
+  if (!here()) return;
+  const boxes = ok && resultsAreCurrent() ? project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults)));
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
