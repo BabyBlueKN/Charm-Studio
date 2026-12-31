@@ -122,6 +122,39 @@ it('keeps the warning of a small part that was cut beside its line', () => {
   expect(r.p95!.mm).toBeGreaterThan(limits.spreadMm);
   expect(r.off?.lengthMm).toBeCloseTo(2);
 });
+it('keeps that warning also when room was left round the part', () => {
+  // The same button of 0.5 by 0.5 mm, 1 mm beside its place, with the two sides of its seam 0.5 mm apart.
+  const m = sheet(48, 24, 0.25), all = { ...m, positions: m.positions.map((v, i) => (i % 3 ? v : v / 4)) }, on = m.source.map((t) => Number(square(t, 10, 10, 1)));
+  const parts = [0, 1].map((group) => ({ group, mesh: { ...all, source: m.source.map((s, t) => ((group ? square(t, 16, 10, 2) : !square(t, 16, 10, 2)) ? s : -1)) } }));
+  parts[1]!.mesh = { ...parts[1]!.mesh, positions: all.positions.map((v, i) => (i % 3 === 2 ? v - 0.5 : v)) };
+  const told = (gapMm: number) => cutCheck(all, parts, { areas: [{ mesh: all, on, group: 1 }], gapMm }, limits).off?.lengthMm ?? 0;
+  expect([told(0), told(0.3)]).toEqual([0, expect.closeTo(2)]);
+});
+it('tells a small hole that a pocket broke through the skin, and does not take it for a crease or for seam', () => {
+  // The rest: skin of 12 by 3 mm, its cut face along the line at 3 mm, and 1 mm under the skin the floor of the joint. From there a square hole of 0.25 mm goes up through the skin.
+  const m = sheet(48, 24, 0.25), all = { ...m, positions: m.positions.map((v, i) => (i % 3 ? v : v / 4)) }, half = 48 * 12, at = (x: number, y: number, low: number): number => low * 49 * 13 + 49 * y + x;
+  const positions = [0, 1].flatMap((low) => Array.from({ length: 49 * 13 }, (_, i) => [(i % 49) / 4, Math.floor(i / 49) / 4, -low]).flat()), indices: number[] = [], source: number[] = [];
+  const quad = (a: number, b: number, c: number, d: number, s = -1) => { indices.push(a, b, d, d, b, c); source.push(s, s < 0 ? -1 : s + 1); };
+  const rest = (through: boolean) => {
+    indices.length = source.length = 0;
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 48; x++) {
+      const [a, b, c, d] = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]] as [number, number][], hole = x === 20 && y === 4, top = (q: [number, number]) => at(...q, 0), low = (q: [number, number]) => at(...q, 1);
+      if (hole && through) for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]] as const) quad(top(p!), top(q!), low(q!), low(p!));
+      else { quad(top(a!), top(b!), top(c!), top(d!), hole ? -1 : 2 * (48 * y + x)); quad(low(d!), low(c!), low(b!), low(a!)); }
+      if (y === 11) quad(top(d!), top(c!), low(c!), low(d!));
+    }
+    return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), source: Int32Array.from(source) };
+  };
+  const check = (through: boolean, seen = 1) => cutCheck(all, [{ group: 0, mesh: rest(through) }, { group: 1, mesh: { ...all, source: m.source.map((s) => (s >= 2 * half ? s : -1)) } }], { line: [[0, 3, 0], [12, 3, 0]], open: true, seen: () => new Uint8Array(m.source.length).fill(seen) }, limits);
+  const hole = check(true), crease = check(false);
+  expect(hole.holes).toMatchObject([{ part: 0, aroundMm: 1 }]);
+  expect(hole.holes[0]!.centre).toEqual([expect.closeTo(5.125, 1), expect.closeTo(1.125, 1), expect.closeTo(0, 1)]);
+  expect([hole.off, hole.p95!.mm]).toEqual([null, crease.p95!.mm]);
+  expect([crease.holes, check(true, 0).holes]).toEqual([[], []]);
+  // One that is narrower than the finest line closes in the print.
+  positions.forEach((v, i) => { positions[i] = v * 0.5; });
+  expect(cutCheck({ ...all, positions: all.positions.map((v) => v * 0.5) }, [{ group: 0, mesh: rest(true) }], { line: [[0, 1.5, 0], [6, 1.5, 0]], open: true }, limits).holes).toEqual([]);
+});
 it('holds the seam against the even line it was cut along, also where that divides the triangles of the color', () => {
   // The color ends in teeth 2 mm high; the cut goes straight through the middle of them.
   const p = (x: number, y: number): [number, number, number] => [x, y, 0], old: number[] = [], fine: number[] = [], source: number[] = [], on: number[] = [];

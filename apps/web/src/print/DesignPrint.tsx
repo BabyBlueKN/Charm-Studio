@@ -18,6 +18,7 @@ import { Problem } from '../ui/Problem';
 import { ByPrintsLine } from './ByPrintsLine';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
+import { WordsBackwards } from '../ui/WordsBackwards';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
 import { ownPrintDefaults } from '@charm-studio/defaults';
 import { holdWith } from '@charm-studio/bambu3mf/hold';
@@ -81,6 +82,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   return (
     <PrintPage subject={subject} needs={needs} name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} purge={{ disabled: exporting, move: (part, at) => putPiece(designSubject(project), part, at), off: () => choosePrintOrder('bare') }} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
       saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.`, warn: holding.length > 0 && <HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(keys) => { for (const k of keys) changeDesign(k, 'brim_type', null, false); }} /> }}>
+      <WordsBackwards />
       {late.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} testId="print-late" />)}
       {(issues.length > 0 || !shapes) && (
         <div className="print-problems" data-testid="print-problems">

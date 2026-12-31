@@ -55,6 +55,7 @@ import { useLengths } from '../state/units';
 import { useCookieSize } from './cookieSize';
 import { DoughSection } from './Dough';
 import { Tap } from './Tap';
+import { WordsBackwards } from './WordsBackwards';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -353,12 +354,13 @@ const setStamp = (n: StampNode, patch: Parameters<typeof commands.setStampSettin
 /** The choices for a stamp, one by one: the phone page (W-27) shows the same ones in another order. */
 export const StampType = ({ n, locked }: OfStamp) => <StampTypePicker value={n.settings.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(setStamp(n, { mode }))} />;
 export const StampThickness = ({ n, locked }: OfStamp) => <NumberField label="Stamp thickness" value={n.settings.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => setStamp(n, { backingMm: v })} />;
-export const FlipPicture = ({ n, locked }: OfStamp) => (
+export const FlipPicture = ({ n, locked }: OfStamp) => <>
   <label className="check">
     <input type="checkbox" aria-description="Flip the picture on the stamp, so the cookie reads the right way round" checked={n.settings.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(setStamp(n, { mirror: e.target.checked }))} /> Flip picture
     <HelpMark what="Flip picture">Flips the picture on the stamp, so the cookie reads the right way round.</HelpMark>
   </label>
-);
+  <WordsBackwards on={n.id} />
+</>;
 export const CutterHeight = ({ n, locked }: { n: CutterNode; locked: boolean }) => <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />;
 
 const StampMore = (p: OfStamp) => <><StampType {...p} /><StampThickness {...p} /><FlipPicture {...p} /></>;

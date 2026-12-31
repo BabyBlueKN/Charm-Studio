@@ -33,6 +33,8 @@ export interface CutRequest {
   plane?: { normal: Vec3; point: Vec3 };
   /** The part has a flat back: what is hollow under its petals was filled on purpose. Skin and seam that the part itself stands in front of, seen along this way out, are not held against the cut. What something else hides is. */
   filled?: Vec3;
+  /** The room that was left between the two sides of the joint: that far apart they still belong together. */
+  gapMm?: number;
   smoothed?: boolean;
   fallbacks?: string[];
 }
@@ -48,6 +50,8 @@ export interface CutCheck {
   missingMm2: number;
   missing: CutPlace | null;
   slivers: (CutPlace & { mm3: number })[];
+  /** Small holes where a peg or a pocket broke through the skin. A larger one is told as seam that lies off. */
+  holes: (CutPlace & { aroundMm: number })[];
   smoothed: boolean;
   fallbacks: string[];
 }
@@ -274,9 +278,11 @@ function acrossLine(m: Skin, near: Int32Array, rim: number[], offset: (q: Vec3, 
 /**
  * Rings of rim that are no seam of this cut: creases in the skin that were closed with a sliver of cut face. Such a ring closes by itself, lies off
  * the line all round, is shorter than what is told of a seam (`runMm`) and is on one part only. A seam has two sides: that of a small part, which
- * was cut beside its line, is on what it came off as well, and counts. Gives their edges, by part.
+ * was cut beside its line, is on what it came off as well, and counts; `gapMm`: how far apart its two sides are. The same ring round a small hole is told by itself: the cut face
+ * of a crease ends at the ring, that of a pocket goes on to the seam. Gives the edges of all, by part, and the rings round holes.
  */
-function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distance: (q: Vec3) => number, { seamMm, runMm }: { seamMm: number; runMm: number }): Set<number>[] {
+function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distance: (q: Vec3) => number, { seamMm, runMm }: { seamMm: number; runMm: number }, gapMm: number): { creases: Set<number>[]; holes: { part: number; ring: number[]; aroundMm: number }[] } {
+  const holes: { part: number; ring: number[]; aroundMm: number }[] = [];
   const rims = parts.map(({ mesh: m }, i) => {
     const rim: number[] = [];
     for (let e = 0; e < m.indices.length; e++) if (rimEdge(m.source, (e / 3) | 0, nears[i]![e]!)) rim.push(e);
@@ -286,8 +292,8 @@ function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distanc
     if (!trees.has(i)) { const m = parts[i]!.mesh; trees.set(i, segments(m.positions, rims[i]!.flatMap((e) => [m.indices[e]!, m.indices[next(e)]!, m.indices[e]!]))); }
     return trees.get(i)!;
   };
-  return parts.map(({ mesh: m }, part) => {
-    const x = m.indices, root = new Map<number, number>(), turns = new Map<number, number>(), rings = new Map<number, number[]>(), creases = new Set<number>();
+  const creases = parts.map(({ mesh: m }, part) => {
+    const x = m.indices, root = new Map<number, number>(), turns = new Map<number, number>(), rings = new Map<number, number[]>(), creases = new Set<number>(), small: { ring: number[]; aroundMm: number }[] = [];
     const find = (v: number): number => { let r = v; while ((root.get(r) ?? r) !== r) r = root.get(r)!; root.set(v, r); return r; };
     for (const e of rims[part]!) {
       const a = x[e]!, b = x[next(e)]!;
@@ -298,18 +304,34 @@ function creasesOf(parts: readonly Part[], nears: readonly Int32Array[], distanc
     for (const e of rims[part]!) { const r = find(x[e]!), ring = rings.get(r); if (ring) ring.push(e); else rings.set(r, [e]); }
     for (const ring of rings.values()) {
       const ends = ring.map((e) => [point(m, e), point(m, next(e))] as const);
-      if (ring.some((e) => turns.get(x[e]!)) || ends.reduce((sum, [a, b]) => sum + Math.hypot(...a.map((v, k) => v - b[k]!)), 0) >= runMm) continue;
+      const aroundMm = ends.reduce((sum, [a, b]) => sum + Math.hypot(...a.map((v, k) => v - b[k]!)), 0);
+      if (ring.some((e) => turns.get(x[e]!)) || aroundMm >= runMm) continue;
       const places = ends.flatMap(([a, b]) => [a, a.map((v, k) => (v + b[k]!) / 2) as Vec3]);
-      if (places.some((q) => Math.abs(distance(q)) <= seamMm || parts.some((_, i) => i !== part && (treeOf(i)?.nearest(...q) ?? Infinity) <= seamMm))) continue;
+      if (places.some((q) => Math.abs(distance(q)) <= seamMm || parts.some((_, i) => i !== part && (treeOf(i)?.nearest(...q) ?? Infinity) <= seamMm + gapMm))) continue;
       for (const e of ring) creases.add(e);
+      small.push({ ring, aroundMm });
     }
+    for (const s of small) if (reachesSeam(m, nears[part]!, s.ring, creases)) holes.push({ part, ...s });
     return creases;
   });
+  return { creases, holes };
+}
+/** Whether the cut face behind a ring goes on to another edge of the skin than such rings. */
+function reachesSeam(m: Skin, near: Int32Array, ring: readonly number[], creases: ReadonlySet<number>): boolean {
+  const queue = ring.map((e) => near[e]!), done = new Set(queue);
+  for (const t of queue) for (let e = 3 * t; e < 3 * t + 3; e++) {
+    const o = near[e]!;
+    if (o < 0) continue;
+    if (m.source[o] === -1) { if (!done.has(o)) { done.add(o); queue.push(o); } continue; }
+    // The same edge as the skin has it.
+    for (let k = 3 * o; k < 3 * o + 3; k++) if (near[k] === t && !creases.has(k)) return true;
+  }
+  return false;
 }
 
 export function cutCheck(before: Skin, parts: readonly Part[], request: CutRequest,
-  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number }): CutCheck {
-  const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [],
+  sizes: { seamMm: number; patchMm2: number; stepMm: number; widthMm: number; looseMm3: number; leastLooseMm3: number; runMm: number; leastHoleMm: number }): CutCheck {
+  const { areas, plane } = request, result: CutCheck = { max: null, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [],
     smoothed: !!request.smoothed, fallbacks: request.fallbacks ?? [] };
   const old = before.source.includes(-1) ? earlierRims(before) : null, meant = areas && groupsOf(areas);
   const into: { offset?: (q: Vec3, side: Vec3) => number } = {};
@@ -339,7 +361,14 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
     result.missingMm2 = mm2;
     result.missing = t < 0 ? null : place(before, 0, t);
   }
-  const sides = parts.map(({ mesh }) => adjacent(mesh)), creases = distance && creasesOf(parts, sides.map((q) => q.near), distance, sizes);
+  const sides = parts.map(({ mesh }) => adjacent(mesh)), found = distance && creasesOf(parts, sides.map((q) => q.near), distance, sizes, request.gapMm ?? 0), creases = found?.creases;
+  for (const { part, ring, aroundMm } of found?.holes ?? []) {
+    const { mesh: m } = parts[part]!, corners = ring.map((e) => point(m, e)), centre = [0, 1, 2].map((k) => corners.reduce((sum, q) => sum + q[k]! / corners.length, 0)) as Vec3;
+    // Not one that closes in the print, not one of an earlier cut, and not one nobody can see.
+    if (aroundMm < sizes.leastHoleMm || (old && corners.every((q) => old.nearest(...q) < 1e-4)) || hides?.(centre)) continue;
+    const shows = request.seen && (seen ??= request.seen());
+    if (!shows || ring.some((e) => shows[original.get(m.source[(e / 3) | 0]!)])) result.holes.push({ ...place(m, part, (ring[0]! / 3) | 0, centre), aroundMm });
+  }
   const samples: [number, number][] = [], at: { part: number; t: number; q: Vec3 }[] = [];
   for (const [part, { mesh: m, group }] of parts.entries()) {
     const { near, shell, shells } = sides[part]!, x = m.indices, p = m.positions;

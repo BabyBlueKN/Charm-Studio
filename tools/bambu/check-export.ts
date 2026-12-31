@@ -23,6 +23,7 @@ import { Evaluator, initOCCT } from '@charm-studio/kernel';
 import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
 import { planPrint, primeTowerGroups, projectFeatures, type StrategyKind } from '@charm-studio/printopt';
 import { BAMBU_STUDIO_VERSION, buildBambuProject, projectConfig, type Config, type FilamentInput, type PartMesh } from '@charm-studio/bambu3mf';
+import { slicedBy } from './slicedBy';
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(name);
@@ -36,9 +37,10 @@ if (!existsSync(exe)) {
   process.exit(0);
 }
 mkdirSync(out, { recursive: true });
+/** The version our files are made for. Which one really sliced them is read from their G-code. */
 const STUDIO_VERSION = BAMBU_STUDIO_VERSION;
 
-function runStudio(dir: string, args: string[]): { result: Record<string, unknown> | null; files: Record<string, string> } {
+function runStudio(dir: string, args: string[]): { result: Record<string, unknown> | null; files: Record<string, string>; by: ReturnType<typeof slicedBy> } {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   spawnSync(exe, ['--outputdir', dir, ...args], { cwd: dir, timeout: 600_000 });
@@ -46,8 +48,9 @@ function runStudio(dir: string, args: string[]): { result: Record<string, unknow
   const result = existsSync(rj) ? (JSON.parse(readFileSync(rj, 'utf8')) as Record<string, unknown>) : null;
   const files: Record<string, string> = {};
   const z = join(dir, 'studio.3mf');
-  if (existsSync(z)) for (const [k, v] of Object.entries(unzipSync(readFileSync(z)))) if (!k.endsWith('.png') && !k.endsWith('.gcode')) files[k] = strFromU8(v);
-  return { result, files };
+  const heads: Record<string, string> = {};
+  if (existsSync(z)) for (const [k, v] of Object.entries(unzipSync(readFileSync(z)))) if (k.endsWith('.gcode')) heads[k] = strFromU8(v.subarray(0, 4096)); else if (!k.endsWith('.png')) files[k] = strFromU8(v);
+  return { result, files, by: slicedBy(heads) };
 }
 
 const cube = (() => {
@@ -72,6 +75,14 @@ const cases: Case[] = [
 
 const report: string[] = [];
 let failed = 0;
+/** The versions that sliced the files of this run. */
+const versions = new Set<string>();
+function sliced(label: string, by: ReturnType<typeof slicedBy>): string | null {
+  if ('version' in by) { versions.add(by.version); return by.version; }
+  failed++;
+  report.push(`FAIL version ${label}: ${by.problem}`);
+  return null;
+}
 for (const c of cases) {
   const dir = join(out, 'config_' + c.label.replace(/\W+/g, '_'));
   mkdirSync(dir, { recursive: true });
@@ -202,9 +213,10 @@ for (const c of exportCases) {
   const plates = (st.result?.sliced_plates as Record<string, unknown>[] | undefined) ?? [];
   const ok = st.result?.return_code === 0 && plates.length === 2 && !!st.files['Metadata/project_settings.config'];
   if (!ok) failed++;
+  const version = sliced(c.label, st.by);
   report.push(`${ok ? 'pass' : 'FAIL'} export ${c.label} (${c.strategy}): ${(built.bytes.length / 1024).toFixed(0)} kB built in ${ms.toFixed(0)} ms; Bambu Studio: ${String(st.result?.error_string)}, ${plates.length} plates sliced`);
   for (const i of built.issues) report.push(`    ${i.severity}: ${i.message}`);
-  summary.push({ label: c.label, strategy: c.strategy, web, studio: join(dir, 'studio.3mf'), dir, bytes: built.bytes.length, buildMs: ms, summary: built.summary, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: (() => {
+  summary.push({ label: c.label, slicedBy: version, strategy: c.strategy, web, studio: join(dir, 'studio.3mf'), dir, bytes: built.bytes.length, buildMs: ms, summary: built.summary, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: (() => {
     const st0 = pj.rootIds.map((id) => pj.nodes[id]!).find((n) => n.kind === 'stamp');
     return st0 && st0.kind === 'stamp' ? { name: st0.name, recess: st0.settings.recess.depthMm, backing: st0.settings.backingMm, top: st0.settings.backingMm + st0.settings.detailMm } : null;
   })() });
@@ -218,10 +230,13 @@ if (existsSync(browserFile)) {
   const plates = (st.result?.sliced_plates as Record<string, unknown>[] | undefined) ?? [];
   const ok = st.result?.return_code === 0 && plates.length >= 1 && !!st.files['Metadata/project_settings.config'];
   if (!ok) failed++;
+  const version = sliced('Browser A1 0.2', st.by);
   report.push(`${ok ? 'pass' : 'FAIL'} export from the browser (A1 0.2, intelligent): Bambu Studio: ${String(st.result?.error_string)}, ${plates.length} plate(s) sliced`);
-  summary.push({ label: 'Browser A1 0.2', strategy: 'intelligent', web: browserFile, studio: join(dir, 'studio.3mf'), dir, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: { name: 'Cross stamp', recess: stampDefaults.handleRecess.depthMm, backing: 4, top: 7 } }); // the e2e export uses the defaults
+  summary.push({ label: 'Browser A1 0.2', slicedBy: version, strategy: 'intelligent', web: browserFile, studio: join(dir, 'studio.3mf'), dir, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: { name: 'Cross stamp', recess: stampDefaults.handleRecess.depthMm, backing: 4, top: 7 } }); // the e2e export uses the defaults
 } else report.push('not_run export from the browser: run apps/web/e2e/export.spec.ts first');
-writeFileSync(join(out, 'export.json'), JSON.stringify({ studioVersion: STUDIO_VERSION, cases: summary }, null, 1));
+if (versions.size > 1) { failed++; report.push(`FAIL version: sliced by different versions of Bambu Studio: ${[...versions].join(', ')}`); }
+else if (versions.size && !versions.has(STUDIO_VERSION)) report.push(`note version: Bambu Studio ${[...versions][0]} sliced these files; they are made for ${STUDIO_VERSION}`);
+writeFileSync(join(out, 'export.json'), JSON.stringify({ madeFor: STUDIO_VERSION, studioVersion: versions.size === 1 ? [...versions][0] : null, cases: summary }, null, 1));
 
 console.log(report.join('\n'));
 writeFileSync(join(out, 'report.txt'), report.join('\n') + '\n');
