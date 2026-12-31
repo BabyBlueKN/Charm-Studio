@@ -36,7 +36,7 @@ describe('slideLabel', () => {
     const at = slideLabel([290, 315], [310, 315], size, view, [], [shape])!;
     expect(at[1] - 10).toBeGreaterThanOrEqual(310);
   });
-  it('keeps off a neighbour too when it can, and off the piece alone when it cannot', () => {
+  it('keeps off a neighbor too when it can, and off the piece alone when it cannot', () => {
     const shape = { left: 290, right: 310, top: 270, bottom: 310 }, below = { left: 250, right: 350, top: 312, bottom: 400 };
     const at = slideLabel([290, 315], [310, 315], size, view, [], [shape, below])!;
     expect(at[0] + 30 <= 250 || at[0] - 30 >= 350).toBe(true);

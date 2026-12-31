@@ -17,7 +17,7 @@ const ids = (d: CookieDesign) => d.entities.map((e) => e.id);
 const geom = (d: CookieDesign, id: string) => JSON.stringify(d.entities.find((e) => e.id === id));
 
 describe('design piece operations', () => {
-  it('moves, resizes and rotates the selection about its centre, leaving other pieces alone', () => {
+  it('moves, resizes and rotates the selection about its center, leaving other pieces alone', () => {
     const d = design();
     const [a, b] = ids(d) as [string, string];
     const other = geom(d, b);
@@ -60,7 +60,7 @@ describe('design piece operations', () => {
     expect(d.entities.every((e) => e.kind === 'stroke' || e.holes.length === 0)).toBe(true);
   });
 
-  it('adds a shape scaled and centred, at the requested height, as its own piece', () => {
+  it('adds a shape scaled and centered, at the requested height, as its own piece', () => {
     const d = design();
     const made = addPieces(d, cookieShape('heart', 20, 18), { name: 'heart', origin: 'shape', heightMm: 3, centre: [7, -3], longestMm: 4 });
     const b = piecesBounds(d, made)!;

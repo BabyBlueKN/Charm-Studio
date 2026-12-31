@@ -149,7 +149,7 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     if (!small) await from('front');
     await person.waits();
     await person.starts('fix a wrong color');
-    await person.press('Touch up colours');
+    await person.press('Touch up colors');
     await page.waitForTimeout(1500);
     await person.clicksOnModel(7, 6);
     await person.waits();

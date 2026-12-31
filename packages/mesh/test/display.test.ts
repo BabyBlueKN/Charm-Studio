@@ -8,7 +8,7 @@ beforeAll(async () => {
 });
 type Part = TriMesh & { source: Int32Array };
 
-it('places a model: sized, standing on 0, centred, tipped by quarter turns', () => {
+it('places a model: sized, standing on 0, centered, tipped by quarter turns', () => {
   const m = box(1, 2, 3, 7, 8, 9).positions, size = (p: Float32Array) => [0, 1, 2].map((k) => {
     const v = [...p].filter((_, i) => i % 3 === k);
     return [Math.min(...v), Math.max(...v)];
@@ -20,7 +20,7 @@ it('places a model: sized, standing on 0, centred, tipped by quarter turns', () 
   expect(place(new Float32Array([0, 0, 0, 0, 1, 0]), { scale: 1, turns: 1 })[5]).toBe(1);
 });
 
-it('shows a part in the colours of the model, also along the cut', () => {
+it('shows a part in the colors of the model, also along the cut', () => {
   const m = sphere(10, 32), rgb = Uint8Array.from({ length: m.positions.length }, (_, i) => (i % 3 ? 0 : Math.round(12.75 * (m.positions[i - (i % 3) + 2]! + 10))));
   const { parts } = cutAtPlane(engine, m, { normal: [0.1, 0, 1], point: [0, 0, 2.3] });
   for (const { mesh } of parts) {
@@ -33,7 +33,7 @@ it('shows a part in the colours of the model, also along the cut', () => {
   }
 });
 
-it('keeps the edge between two colours sharp', () => {
+it('keeps the edge between two colors sharp', () => {
   // Every triangle with points of its own: the top is red, the rest blue.
   const m = soup(box(10, 10, 10)), rgb = new Uint8Array(m.positions.length);
   for (let t = 0; t < 12; t++) {
@@ -66,7 +66,7 @@ it('keeps the place in the picture, also along the cut and at a seam', () => {
   }
 });
 
-it('shows skin in a colour lent to it evenly, in that of the middle of the triangle that lends it', () => {
+it('shows skin in a color lent to it evenly, in that of the middle of the triangle that lends it', () => {
   // Two triangles side by side; the first is white with one black corner, right where the second begins.
   const model: TriMesh = { positions: new Float32Array([0, 0, 0, 3, 0, 0, 0, 3, 0, 4, 0, 0, 3, 1, 0]), indices: new Uint32Array([0, 1, 2, 1, 3, 4]) }, W = 240, B = 0, R = 90;
   const colours = Uint8Array.from([W, W, W, B, B, B, W, W, W, R, 0, 0, R, 0, 0]), at = (source: number[]): number[][] => { const pic = partPicture({ ...model, source: Int32Array.from(source) }, model, { colours }); return Array.from(pic.indices, (i) => [...pic.colours!.subarray(3 * i, 3 * i + 3)]); };

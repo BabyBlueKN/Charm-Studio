@@ -42,7 +42,7 @@ describe('extracted Bambu catalog', () => {
     expect([a1, x2d, printerById(cat, 'O1D')!].map((p) => p.tools)).toEqual([undefined, undefined, undefined]);
   });
 
-  it('lists every Bambu Lab material with official colours, and marks support materials', () => {
+  it('lists every Bambu Lab material with official colors, and marks support materials', () => {
     const names = cat.filaments.map((f) => f.name);
     expect(names).toEqual(expect.arrayContaining(['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PETG HF', 'Bambu PETG Basic']));
     expect(names).toEqual(expect.arrayContaining(['Bambu ABS', 'Bambu ASA', 'Bambu PC', 'Bambu PA6-CF', 'Bambu TPU 95A HF', 'Bambu TPU for AMS', 'Bambu PVA']));
@@ -110,7 +110,7 @@ describe('filament checks', () => {
     expect(r.preset!.maxVolumetricSpeedMm3S).toBe(2);
   });
 
-  it('refuses carbon-fibre PLA on an A1 0.2 mm stainless nozzle', () => {
+  it('refuses carbon-fiber PLA on an A1 0.2 mm stainless nozzle', () => {
     const r = checkFilament(cat, makeSetup(a1, 0.2, 'stainless_steel'), slot('GFA50', { extruder: 0 }));
     expect(codes(r.issues)).toEqual(['filament-no-profile', 'filament-abrasive']);
     expect(compatibleFilaments(cat, makeSetup(a1, 0.2)).map((f) => f.id)).not.toContain('GFA50');

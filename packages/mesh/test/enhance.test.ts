@@ -121,7 +121,7 @@ describe('Enhance', () => {
     expect(Math.abs(volume(fine) - full) / full).toBeLessThan(0.01);
   });
 
-  it('gives every piece of a triangle what the triangle was, so colours stay', () => {
+  it('gives every piece of a triangle what the triangle was, so colors stay', () => {
     const s = sphere(20, 8), d = local(s, (t) => 1000 + t), e = enhance(d, { ...sizes, maxLevels: 1 }), fine = e.mesh!;
     expect(fine.source.length).toBe(4 * d.source.length);
     const centre = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => (m.positions[3 * m.indices[3 * t]! + k]! + m.positions[3 * m.indices[3 * t + 1]! + k]! + m.positions[3 * m.indices[3 * t + 2]! + k]!) / 3);

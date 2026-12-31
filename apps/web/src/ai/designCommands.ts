@@ -104,15 +104,15 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
     };
     const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape', 'thicken_thin', 'remove_thin', 'add_text'].includes(op.op);
     if (op.op === 'add_text') {
-      if (!op.text?.trim() || op.text.length > textDefaults.limits.maxChars || op.centerXMm === null || op.centerYMm === null) throw new Error('add_text needs text and a centre');
+      if (!op.text?.trim() || op.text.length > textDefaults.limits.maxChars || op.centerXMm === null || op.centerYMm === null) throw new Error('add_text needs text and a center');
       if (op.heightMm !== null && !(op.heightMm >= 1 && op.heightMm <= 200)) throw new Error('add_text: letter height must be 1 to 200 mm');
     }
-    if (op.op === 'add_saved_shape' && (!op.savedShape || op.centerXMm === null || op.centerYMm === null)) throw new Error('add_saved_shape needs savedShape and a centre');
+    if (op.op === 'add_saved_shape' && (!op.savedShape || op.centerXMm === null || op.centerYMm === null)) throw new Error('add_saved_shape needs savedShape and a center');
     if (needsPieces && !ids.length) throw new Error(`${op.op} needs pieces`);
     if (op.op === 'set_height' && !(op.raisedMm! > 0)) throw new Error('set_height needs raisedMm above 0');
     if ((op.op === 'move' || op.op === 'duplicate') && op.dxMm === null && op.dyMm === null) throw new Error(`${op.op} needs dxMm or dyMm`);
     if (op.op === 'resize_design' && !(op.longestMm! > 0)) throw new Error('resize_design needs longestMm above 0');
-    if (op.op === 'add_shape' && (!op.shape || op.centerXMm === null || op.centerYMm === null || !(op.widthMm! > 0))) throw new Error('add_shape needs shape, centre and widthMm');
+    if (op.op === 'add_shape' && (!op.shape || op.centerXMm === null || op.centerYMm === null || !(op.widthMm! > 0))) throw new Error('add_shape needs shape, center and widthMm');
     if (op.op === 'mirror' && !op.axis) throw new Error('mirror needs axis');
     if ((op.op === 'merge' || op.op === 'subtract' || op.op === 'intersect' || op.op === 'group') && ids.length < 2) throw new Error(`${op.op} needs at least two pieces`);
     if (op.op === 'cut_line') {
@@ -165,7 +165,7 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
       }
       case 'place': {
         const p = { ...(o.centerXMm !== null ? { cx: o.centerXMm } : {}), ...(o.centerYMm !== null ? { cy: o.centerYMm } : {}), ...(o.widthMm !== null ? { width: o.widthMm } : o.heightMm !== null ? { height: o.heightMm } : {}), ...(o.rotateDeg !== null ? { rotateDeg: o.rotateDeg } : {}) };
-        if (!Object.keys(p).length) throw new Error('place needs a centre, size or rotation');
+        if (!Object.keys(p).length) throw new Error('place needs a center, size or rotation');
         placePieces(d, live, p);
         lines.push(`Place ${refs(o)}: ${Object.entries(p).map(([k, v]) => `${k} ${f(v)}`).join(', ')}`);
         break;

@@ -272,7 +272,7 @@ test('tiles that have nothing to do with exact shapes say so, and Split cuts the
   await expect(page.locator('.tree-row')).toHaveCount(1);
 });
 
-test('Paint opens the filaments from Edit in one click, and says why when a file has no colours', async ({ page }) => {
+test('Paint opens the filaments from Edit in one click, and says why when a file has no colors', async ({ page }) => {
   await openToy(page, 3);
   await tile(page, 'edit');
   await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });

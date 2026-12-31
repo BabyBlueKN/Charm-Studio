@@ -224,7 +224,7 @@ describe('the three that the lists of changes had left out', () => {
     expect(now.page.plates[0]).toBeNull();
   });
 });
-it('one of two painted colours changed to a material the part has elsewhere, on a filament that is not used, counts', async () => {
+it('one of two painted colors changed to a material the part has elsewhere, on a filament that is not used, counts', async () => {
   const { project, id, a } = many(new Set(['paint']));
   if (a.kind !== 'mesh') throw new Error('not a mesh');
   a.filamentId = id.contact;

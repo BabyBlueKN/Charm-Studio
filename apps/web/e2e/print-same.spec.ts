@@ -130,7 +130,7 @@ test('two models side by side in Edit, never split: two parts in Print, each for
   await expect(id(page, 'print-view')).toHaveAttribute('data-parts', '2', { timeout: 90_000 });
 });
 
-test('a file without colours is printed from Edit too', async ({ page }) => {
+test('a file without colors is printed from Edit too', async ({ page }) => {
   await open(page);
   for (let i = 0; i < 2; i++) {
     await id(page, 'tile-print').click();

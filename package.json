@@ -25,7 +25,7 @@
     "test:e2e": "npm run test:e2e -w @charm-studio/web",
     "clips": "npm run clips -w @charm-studio/web",
     "validate": "node tools/validate/run.mjs",
-    "lint": "eslint . && node tools/fold-changes.mjs --check",
+    "lint": "eslint . && node tools/fold-changes.mjs --check && node tools/spelling.mjs",
     "test:e2e:prod": "npm run test:e2e:prod -w @charm-studio/web"
   },
   "devDependencies": {

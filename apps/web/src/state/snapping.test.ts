@@ -14,7 +14,7 @@ describe('snapMove: grid', () => {
     expect(snapMove(box(0, 0, 4, 2), [], 1.234, -0.567, scene(), opts({}))).toEqual({ dx: 1.234, dy: -0.567, guideX: null, guideY: null, point: null, gaps: [], inset: false });
   });
 
-  it('puts the centre on a non-default 0.25 mm grid', () => {
+  it('puts the center on a non-default 0.25 mm grid', () => {
     // Centre (2.1, 1.3) moved by (1.03, 0.4) is at (3.13, 1.7): the grid point is (3.25, 1.75).
     const r = snapMove(box(0.1, 0.3, 4.1, 2.3), [], 1.03, 0.4, scene(), opts({}, { gridMm: 0.25 }));
     expect(2.1 + r.dx).toBeCloseTo(3.25, 12);
@@ -31,7 +31,7 @@ describe('snapMove: grid', () => {
   });
 });
 
-describe('snapMove: edges and centres', () => {
+describe('snapMove: edges and centers', () => {
   const o = opts({ edges: true }, { gridMm: 1 });
 
   it('prefers a line over the grid and reports where it is', () => {
@@ -44,7 +44,7 @@ describe('snapMove: edges and centres', () => {
     expect(r.guideY).toBeNull();
   });
 
-  it('aligns centres, and the nearest candidate wins', () => {
+  it('aligns centers, and the nearest candidate wins', () => {
     const r = snapMove(box(0, 0, 4, 2), [], 17.9, 28.95, scene({ boxes: [box(10, 20, 30, 40), box(18.3, 0, 19, 1)] }), o);
     expect(r).toMatchObject({ dx: 18, dy: 29, guideX: 20, guideY: 30 });
   });
@@ -87,7 +87,7 @@ describe('path corners and midpoints', () => {
 
   const s = scene({ points: sortPoints(featurePoints([[30.07, 1.03], [36.07, 1.03], [36.07, 9.03]], true, 25)) });
 
-  it('lands the box centre on a corner and its own path point on a midpoint', () => {
+  it('lands the box center on a corner and its own path point on a midpoint', () => {
     const r = snapMove(box(-1, -1, 1, 1), [], 30.3, 0.9, s, opts({ points: true }, { gridMm: 1 }));
     expect([r.dx, r.dy]).toEqual([30.07, 1.03]);
     expect(r.point).toEqual([30.07, 1.03]);
@@ -115,7 +115,7 @@ describe('equal spacing', () => {
   // Two pieces in a row with a 3.3 mm gap.
   const pair = scene({ boxes: [box(0, 0, 5, 5), box(8.3, 1, 12.3, 6)] });
 
-  it('centres a piece between two others', () => {
+  it('centers a piece between two others', () => {
     const r = snapMove(box(0, 0, 2, 4), [], 8.8, 0.2, scene({ boxes: [box(0, 0, 5, 5), box(15.5, 0, 20, 5)] }), o);
     expect(r.dx).toBeCloseTo(9.25, 12);
     expect(r.gaps.map((g) => [g.from, g.to])).toEqual([[5, 9.25], [11.25, 15.5]]);
@@ -138,7 +138,7 @@ describe('equal spacing', () => {
     expect(r.gaps.every((g) => g.axis === 1)).toBe(true);
   });
 
-  it('ignores pieces out of line, the background around the piece, and details inside its neighbours', () => {
+  it('ignores pieces out of line, the background around the piece, and details inside its neighbors', () => {
     expect(snapMove(box(0, 0, 2, 4), [], 15.9, 30, pair, o)).toMatchObject({ dx: 15.9, gaps: [] });
     const busy = scene({ boxes: [...pair.boxes, box(-50, -50, 50, 50), box(1, 1, 2, 2), box(9, 2, 10, 3)] });
     // The background drops out; the details are part of the pieces around them.
@@ -411,7 +411,7 @@ describe('snapTurn', () => {
     expect(snapTurn(7.4, { ...o, stepDeg: 1 }).deg).toBe(7);
   });
 
-  it('stops parallel to a neighbour, a quarter turn further too, and every step stays in reach', () => {
+  it('stops parallel to a neighbor, a quarter turn further too, and every step stays in reach', () => {
     // The neighbour stands at 20 degrees.
     const p = { ...o, parallel: [20] };
     expect(snapTurn(19, p)).toMatchObject({ deg: 20, parallel: 0 });
@@ -440,7 +440,7 @@ describe('snapTurn', () => {
 
 describe('snapSize', () => {
   const o = { gridMm: 1, toleranceMm: 0.6 };
-  it('takes the size of a neighbour, else a round one, else what the pointer says', () => {
+  it('takes the size of a neighbor, else a round one, else what the pointer says', () => {
     expect(snapSize(30.1, [30.25, 12], o)).toMatchObject({ size: 30.25, same: 0 });
     expect(snapSize(33.2, [30.25, 12], o)).toMatchObject({ size: 33, same: null });
     expect(snapSize(33.2, [], { gridMm: 10, toleranceMm: 0.6 })).toMatchObject({ size: 33.2, same: null });

@@ -20,7 +20,7 @@ describe('filament search', () => {
     expect(find('')).toHaveLength(list.length);
   });
 
-  it('finds by colour and puts that colour first', () => {
+  it('finds by color and puts that color first', () => {
     const hits = find('polylite pla teal');
     expect(hits.length).toBeGreaterThan(0);
     for (const f of hits) {
@@ -57,7 +57,7 @@ describe('filament search', () => {
     expect(r.map((x) => x.productId)).toEqual(['p5', 'p8', 'p7', 'p6', 'p4', 'p3']);
   });
 
-  it('writes the picker styles with colour tokens only', () => {
+  it('writes the picker styles with color tokens only', () => {
     const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
     const css = read('../ui/filamentPicker.css');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i);
@@ -66,7 +66,7 @@ describe('filament search', () => {
   });
 });
 
-it('puts a PLA colour match ahead of a PETG name match', () => {
+it('puts a PLA color match ahead of a PETG name match', () => {
   const f = list.find((p) => p.type === 'PLA' && p.colours.length && !p.support)!;
   const pla = { ...f, name: 'Basic', colours: [{ ...f.colours[0]!, name: 'Silk White' }] };
   const petg = { ...f, type: 'PETG', name: 'Silk PETG' };

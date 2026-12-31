@@ -30,10 +30,10 @@ import { Tap } from '../ui/Tap';
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
 const HINTS: Record<ReadyButton, string> = {
-  smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colours stay.',
-  colours: 'Makes every line where two colours meet even, and cleans specks and soft shadows in folds. Corners, thin stripes and small dots stay.',
+  smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colors stay.',
+  colours: 'Makes every line where two colors meet even, and cleans specks and soft shadows in folds. Corners, thin stripes and small dots stay.',
   loose: 'Takes away tiny crumbs beside the model and small closed hollows inside it.',
-  simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colours stay. It is done once.',
+  simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colors stay. It is done once.',
 };
 
 /** The shape of the model before it was made ready, while that is looked at. */
@@ -61,7 +61,7 @@ export function ReadySection() {
       })}
     </ul>
   );
-  if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
+  if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colors" id="model-ready"><TouchPanel /></Section>;
   if (freeing) return <Section kind="shape" icon={Wind} title="Free what touches" id="model-ready"><FreePanel /></Section>;
   if (shifting) return <Section kind="shape" icon={Move3d} title="Move a part" id="model-ready"><ShiftPanel /></Section>;
   if (brushing) return <Section kind="shape" icon={Paintbrush} title="Brush the shape" id="model-ready"><SculptPanel /></Section>;
@@ -83,7 +83,7 @@ export function ReadySection() {
       {report && (
         <div className="ready-report" role="status" data-testid="ready-report">
           <ul>{report.done.map((l, i) => <li key={i}><CircleCheck aria-hidden className="check-ok" /> <span>{l}</span></li>)}</ul>
-          {canTouch(s) && shadowsTaken(now.cuts).length > 0 && <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="ready-shadows" onClick={lookAtTaken}><Eye aria-hidden /> Look at the shadows</button><HelpMark what="Look at the shadows">AI models have light and shade painted on. Soft dark lines in folds took the colour around them. If one was meant, put it back there, one by one or all.</HelpMark></div>}
+          {canTouch(s) && shadowsTaken(now.cuts).length > 0 && <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="ready-shadows" onClick={lookAtTaken}><Eye aria-hidden /> Look at the shadows</button><HelpMark what="Look at the shadows">AI models have light and shade painted on. Soft dark lines in folds took the color around them. If one was meant, put it back there, one by one or all.</HelpMark></div>}
           {report.not && <p className="hint">{report.not}</p>}
           {report.left && <p className="hint">{report.left}</p>}
         </div>
@@ -182,7 +182,7 @@ function Enhance() {
     <>
       {!part ? <p className="hint"><Tap>Click the part to enhance.</Tap></p> : (
         <>
-          <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button><HelpMark what="Enhance">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colours stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</HelpMark></div>
+          <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button><HelpMark what="Enhance">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colors stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</HelpMark></div>
         </>
       )}
     </>
@@ -214,20 +214,20 @@ function SmoothSpot() {
           </div>
           {around ? (
             <>
-              <p className="hint"><Tap>{drawn ? 'Draw again for another place, or click the coloured one to start over.' : <>Draw a loop around the rough place. <HelpMark name="How do I draw around it?">Hold the mouse button and draw. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.</HelpMark></>}</Tap></p>
+              <p className="hint"><Tap>{drawn ? 'Draw again for another place, or click the colored one to start over.' : <>Draw a loop around the rough place. <HelpMark name="How do I draw around it?">Hold the mouse button and draw. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.</HelpMark></>}</Tap></p>
               <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : around.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
             </>
           ) : (
             <>
-              <p className="hint"><Tap>{n ? 'Click more to add them, or click a coloured one to take it away.' : <>Click the spot on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.</HelpMark></>}</Tap></p>
+              <p className="hint"><Tap>{n ? 'Click more to add them, or click a colored one to take it away.' : <>Click the spot on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.</HelpMark></>}</Tap></p>
               <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
               <NumberField label="Size" description="From the middle to the edge." value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
             </>
           )}
           <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
-          <div className="simple-line"><label className="check"><input type="checkbox" checked={s.spotStops} disabled={blocked} data-testid="spot-stops" onChange={(e) => setSpotStops(e.target.checked)} /> Stop at folds and colours</label><HelpMark what="Stop at folds and colours">A fold, a seam or a line between two colours stays sharp and where it is. Only the surface beside it is made smooth. Turn it off to smooth over a fold.</HelpMark></div>
+          <div className="simple-line"><label className="check"><input type="checkbox" checked={s.spotStops} disabled={blocked} data-testid="spot-stops" onChange={(e) => setSpotStops(e.target.checked)} /> Stop at folds and colors</label><HelpMark what="Stop at folds and colors">A fold, a seam or a line between two colors stays sharp and where it is. Only the surface beside it is made smooth. Turn it off to smooth over a fold.</HelpMark></div>
           <KeptLine />
-          {!keep && <p className="hint">{around ? 'The place takes' : 'The spot takes'} the colour from around it.</p>}
+          {!keep && <p className="hint">{around ? 'The place takes' : 'The spot takes'} the color from around it.</p>}
           <button type="button" className="btn btn-primary btn-main" disabled={blocked || !(around ? drawn : n)} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
           <button type="button" className="btn" disabled={blocked} data-testid="spot-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>

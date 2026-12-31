@@ -90,7 +90,7 @@ const tops = (page: Page, png: string, ids: string[]) => page.evaluate(async ([u
 
 const grid = (list: [string, string][], product: string): Part[] => list.map(([colour], i) => ({ kind: 'box', product, colour, at: [((i % 4) - 1.5) * 40, (1 - Math.floor(i / 4)) * 40, 0], params: { width: 30, depth: 30, height: 2 } }));
 
-test('a matte filament shows its catalogue colour in the picture', async ({ page }) => {
+test('a matte filament shows its catalog color in the picture', async ({ page }) => {
   test.setTimeout(180_000);
   const ids = await build(page, grid(SWATCHES, 'Bambu PLA Matte'));
   for (const [view, from] of [['above', [0, -0.05, 1]], ['side', [0.7, -1, 0.9]]] as const) {
@@ -103,7 +103,7 @@ test('a matte filament shows its catalogue colour in the picture', async ({ page
   }
 });
 
-test('every finish keeps the colour of its product', async ({ page }) => {
+test('every finish keeps the color of its product', async ({ page }) => {
   const list: [string, string][] = [['Bambu PLA Basic', 'Cobalt Blue'], ['Bambu PETG HF', 'Lake Blue'], ['Bambu PLA Silk+', 'Gold'], ['Bambu PLA Silk+', 'Candy Red'], ['Bambu PLA Metal', 'Cobalt Blue Metallic'], ['Bambu PLA Metal', 'Iridium Gold Metallic'], ['Bambu PLA Galaxy', 'Purple'], ['Bambu PLA Sparkle', 'Crimson Red Sparkle'], ['Bambu PLA Glow', 'Glow Green'], ['Bambu PLA Wood', 'Clay Brown'], ['Bambu PLA-CF', 'Royal Blue'], ['Bambu PLA Marble', 'Red Granite']];
   const ids = await build(page, list.map(([product, colour], i) => ({ kind: 'box', product, colour, at: [((i % 4) - 1.5) * 40, (1 - Math.floor(i / 4)) * 40, 0], params: { width: 30, depth: 30, height: 2 } })));
   const hex = list.map(([product, colour]) => catalog.filaments.find((f) => f.name === product)!.colours.find((c) => c.name === colour)!.hex[0]!);
@@ -165,7 +165,7 @@ test('layer lines have the printed height, stay off level faces and leave no pat
     expect(Math.abs(ups / layers - 1)).toBeLessThan(0.05);
     expect(step(lines), 'to be seen, but soft').toBeGreaterThan(3);
     expect(step(lines), 'to be seen, but soft').toBeLessThan(40);
-    expect(Math.abs(lines.reduce((a, b) => a + b, 0) / lines.length), 'the colour stays').toBeLessThan(2);
+    expect(Math.abs(lines.reduce((a, b) => a + b, 0) / lines.length), 'the color stays').toBeLessThan(2);
     expect(Math.max(...near.top.map((v, i) => Math.abs(v - plain.top[i]!))), 'level face').toBeLessThanOrEqual(1);
   }
   // Farther and farther away, through the size where a line is about a pixel: never a slow false wave.

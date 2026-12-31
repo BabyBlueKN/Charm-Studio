@@ -11,7 +11,7 @@ describe('takesRoomLight', () => {
   it.each([false, true])('is no for a plate with nothing on it (dark: %s)', (dark) => {
     expect(takesRoomLight(scene(createBuildPlate(256, 256, dark)))).toBe(false);
   });
-  it('is no for an empty scene, lamps, lines and flat colours', () => {
+  it('is no for an empty scene, lamps, lines and flat colors', () => {
     expect(takesRoomLight(scene())).toBe(false);
     expect(takesRoomLight(scene(new THREE.HemisphereLight(), new THREE.DirectionalLight(), new THREE.Line(shape, new THREE.LineBasicMaterial()), new THREE.Mesh(shape, new THREE.MeshBasicMaterial())))).toBe(false);
   });

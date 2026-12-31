@@ -36,7 +36,7 @@ export function AssistantSection() {
       )}
       {on && (
         <>
-          <p className="hint" role="status" data-testid="link-state">{link === 'away' ? 'The link stopped answering. Trying again…' : 'Connected. Sizes, colours, names of parts and your list of filaments can be read.'}</p>
+          <p className="hint" role="status" data-testid="link-state">{link === 'away' ? 'The link stopped answering. Trying again…' : 'Connected. Sizes, colors, names of parts and your list of filaments can be read.'}</p>
           <label className="check"><input type="checkbox" checked={picturesOf === me} data-testid="link-pictures" onChange={(e) => useLink.setState({ picturesOf: e.target.checked ? me : null })} /> It may see pictures of this model</label>
           <p className="hint">Pictures go to the company of your assistant. <HelpMark name="Why does it need pictures?">It needs them to find hair, arms or eyes. They are sent only while this is on.</HelpMark></p>
           <button type="button" className="btn btn-main" data-testid="link-ask" onClick={() => copy(ASK, 'the request. Paste it into Claude or Codex')}><Copy aria-hidden /> Copy what to ask</button>
@@ -66,7 +66,7 @@ export function AssistantSection() {
           </ul>
           {list.notes!.length > 0 && <ul className="buy-list">{list.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
           {missing.length > 0 && <button type="button" className="btn" data-testid="link-copy" onClick={() => copy(missing.map((f) => [f.name, f.shop].filter(Boolean).join(' ')).join('\n'), 'the buying list')}><Copy aria-hidden /> Copy what to buy</button>}
-          <p className="hint">Written by the assistant. Check price and colour in the shop before you buy.</p>
+          <p className="hint">Written by the assistant. Check price and color in the shop before you buy.</p>
         </>
       )}
     </Section>

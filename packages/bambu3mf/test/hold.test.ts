@@ -81,7 +81,7 @@ describe('the joined foot', () => {
     closed(foot.part.mesh);
     for (let i = 0; i < p.length; i += 3) if (p[i + 1]! > 0.5 && p[i + 1]! < 9.5) expect(p[i]!).toBeLessThan(10.01);
   });
-  it('is printed in the colour of the bottom', () => {
+  it('is printed in the color of the bottom', () => {
     const part = { ...boxes([[0, 0, 0], [5, 5, 30]]), paint: [2, 2, ...Array<number>(10).fill(0)] };
     expect(joinedFoot(part, R)!.part.filament).toBe(2);
   });

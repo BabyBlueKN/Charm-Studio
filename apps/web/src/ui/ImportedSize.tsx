@@ -24,7 +24,7 @@ export function ImportedSize({ n, result, locked }: { n: ImportedNode; result: N
         );
       })}
       <p className="hint">The part keeps its proportions: the three sides change together.</p>
-      <p className="hint" data-testid="imported-from">Exact shape from {n.source.fileName}{n.source.unit && n.source.unit !== 'millimetres' ? `, drawn in ${n.source.unit}` : ''}.</p>
+      <p className="hint" data-testid="imported-from">Exact shape from {n.source.fileName}{n.source.unit && n.source.unit !== 'millimetres' ? `, drawn in ${n.source.unit.replace('metre', 'meter')}` : ''}.</p>
     </>
   );
 }

@@ -100,7 +100,7 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'a cut through one chosen place', does: 'cut', made: async (api) => { const [p] = api.places('0', flat(29.4)); return api.cut('0', flat(29.4), { at: [{ centre: p!.centre, areaMm2: p!.areaMm2, reachMm: p!.reachMm }], of: 1 }, CLEANUP); }, again: (api, r: { at: never }) => api.cut('0', flat(29.4), { at: r.at, of: 0 }, CLEANUP) },
   { what: 'a part taken off by its edge, filled and connected', does: 'cutOut', made: (api) => api.cutOut('0', top, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP }, false, undefined, 0) },
   { what: 'a part of a plan that might have waited, made again when nothing waits', does: 'cutOut', made: (api) => api.cutOut('0', top, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP }, false, undefined, 0, true), again: (api) => api.cutOut('0', top, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP }, false, undefined, 0) },
-  { what: 'a split by colour', does: 'cutOut', made: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, () => undefined, CLEANUP); }, again: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, undefined, CLEANUP); } },
+  { what: 'a split by color', does: 'cutOut', made: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, () => undefined, CLEANUP); }, again: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, undefined, CLEANUP); } },
   { what: 'a divide', does: 'divide', made: (api) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, undefined, CLEANUP), again: (api, r: { sizes: never }) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, r.sizes, CLEANUP) },
   { what: 'a line drawn with dots', does: 'seamCut', made: (api) => api.seamCut('0', ring(8), false, true, undefined, CLEANUP) },
   { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, CLEANUP) },
@@ -109,8 +109,8 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },
-  { what: 'colours touched up by hand', does: 'touch', made: async (api) => api.touch('0', [await onBlue(api, '0')], wideTouch()) },
-  { what: 'colours touched up on a model made ready', does: 'touch', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: async (api) => api.touch('0.1', [await onBlue(api, '0.1')], wideTouch()) },
+  { what: 'colors touched up by hand', does: 'touch', made: async (api) => api.touch('0', [await onBlue(api, '0')], wideTouch()) },
+  { what: 'colors touched up on a model made ready', does: 'touch', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: async (api) => api.touch('0.1', [await onBlue(api, '0.1')], wideTouch()) },
   { what: 'smooth spots', does: 'smooth', made: (api) => api.smooth('0', [{ triangle: 40, radiusMm: 4 }], true) },
   { what: 'smooth triangles of a model made ready', does: 'smooth', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: (api) => api.smooth('0.1', [], true, undefined, [3, 4, 5, 6]) },
   { what: 'brushed by hand', does: 'sculpt', made: async (api) => { await api.sculptOpen('0'); api.sculptGo({ kind: 'move', radiusMm: 5, strength: 1, free: true, mirror: false }, [60, 0, 20], [[-1, 0, 0]], null); api.sculptGo(null, [60, 0, 20], [[-1, 0.03, 0.02]], 'end'); const step = api.sculptSteps()!; expect(step.strokes).toHaveLength(1); const made = await api.sculpt('0', step); api.sculptClose(); return made; } },
@@ -191,7 +191,7 @@ describe('a cut by hand, in a worker of its own', () => {
   }, 120_000);
 });
 
-describe('colours touched up, opened again from the store', () => {
+describe('colors touched up, opened again from the store', () => {
   it('goes on with the next touch as without a store: the grooves are looked for on the shape before any touch', async () => {
     const opened = async (api: ModelWorkerApi): Promise<void> => { await api.open('sleeve.obj', sleeve.slice(0)); api.settle(1, 0); await api.check(); };
     const rib = async (api: ModelWorkerApi, key: string, n: number, turns = false): Promise<HealMark> => {
@@ -221,7 +221,7 @@ describe('colours touched up, opened again from the store', () => {
     }
   }, 120_000);
 
-  it('gives every colour its own filament when one was touched away, and says so when the colours are others', async () => {
+  it('gives every color its own filament when one was touched away, and says so when the colors are others', async () => {
     const api = workWith(null);
     await api.open('post.obj', post.slice(0));
     api.settle(1, 0);
@@ -241,7 +241,7 @@ describe('colours touched up, opened again from the store', () => {
     const whole = [...area.values()].reduce((x, y) => x + y);
     expect([...area.keys()].sort()).toEqual([1, 2]);
     share.forEach((v, i) => expect(area.get(i + 1)! / whole).toBeCloseTo(v, 2));
-    await expect(api.painted(list, false, 8, [1, 2], [left[0]!, '#123456'], true)).rejects.toThrow('The colours have changed');
+    await expect(api.painted(list, false, 8, [1, 2], [left[0]!, '#123456'], true)).rejects.toThrow('The colors have changed');
   }, 120_000);
 });
 

@@ -115,7 +115,7 @@ export const ownComputer: Service = {
   takes: SIDES,
   sendsTo: ['RunPod'],
   cost: { usd: usual.usd, minutes: usual.minutes, how: `Measured on ${usual.measured} with an ${usual.gpu} at ${dollars(usual.pricePerHour)} an hour. Most of the time goes into getting the computer ready.` },
-  terms: 'The models are TripoSG (MIT) and Hunyuan3D-2 (Tencent community licence). The second is not licensed in the European Union, the United Kingdom and South Korea: do not use it there.',
+  terms: 'The models are TripoSG (MIT) and Hunyuan3D-2 (Tencent community license). The second is not licensed in the European Union, the United Kingdom and South Korea: do not use it there.',
   steps: ['figure', 'wishes', 'computer', 'model', 'end', 'form', 'split', 'check'],
   why: async () => ((await helperThere()) ? null : NO_HELPER),
 

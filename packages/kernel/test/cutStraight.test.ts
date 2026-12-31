@@ -129,7 +129,7 @@ describe('cut straight', () => {
     for (const x of [block, ring, both!, all!, less!]) x.delete();
   });
 
-  it('still makes one face of flat neighbours when parts are joined', () => {
+  it('still makes one face of flat neighbors when parts are joined', () => {
     const a = buildPrimitive('box', { width: 10, depth: 10, height: 10 }), b = buildPrimitive('box', { width: 10, depth: 10, height: 10 }).translate([10, 0, 0]) as Shape3D, one = joined(a, b, 'fuse');
     expect(one.faces).toHaveLength(6);
     for (const x of [a, b, one]) x.delete();

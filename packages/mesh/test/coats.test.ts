@@ -22,7 +22,7 @@ describe('filaments put on by hand', () => {
     expect(coatsOn(kept, of.length + 1)).toBeNull();
     expect(coatsOn({ ...kept, coats: [{ id: 'a', on: '%%%' } as Named] }, of.length)).toBeNull();
   });
-  it('gives a whole part one colour, and forgets coats that are on nothing', () => {
+  it('gives a whole part one color, and forgets coats that are on nothing', () => {
     const one = coatWhole<Named>(7, { id: 'a' });
     expect(coatsOn(one, 7)).toEqual(new Uint8Array(7).fill(1));
     expect(packCoats<Named>(new Uint8Array(7).fill(2), [{ id: 'a' }, { id: 'b' }])).toEqual({ triangles: 7, coats: [{ id: 'b' }] });
@@ -42,7 +42,7 @@ describe('filaments put on by hand', () => {
       expect(carryCoats([{ mesh: m, of: new Uint8Array(of.length).fill(4) }], mesh, 0.3)).toEqual(Uint8Array.from(mesh.source, (s) => (s === -1 ? 0 : 4)));
     }
   });
-  it('is not misled by skin that borrows its colour from elsewhere', () => {
+  it('is not misled by skin that borrows its color from elsewhere', () => {
     const m = whole(), of = painted(m), healed = { ...m, source: m.source.map((_, t) => (t * 7) % m.source.length) };
     expect(carryCoats([{ mesh: m, of }], healed, 0.3)).toEqual(of);
   });
@@ -50,7 +50,7 @@ describe('filaments put on by hand', () => {
     const m = whole(), of = painted(m), to = Int32Array.from([...m.source.slice(0, 50), ...m.source.slice(53), -1, -1, -1]), got = alongOrder(m.source, of, to);
     to.forEach((s, t) => expect(got[t]).toBe(s < 0 ? 0 : of[s]));
   });
-  it('takes the area of one colour that hangs together', () => {
+  it('takes the area of one color that hangs together', () => {
     const m = whole(), kinds = painted(m), near = neighboursOf(m.indices, m.positions.length / 3), at = kinds.indexOf(2), on = sameColourArea(near, m.source, kinds, at);
     on.forEach((v, t) => expect(v).toBe(Number(kinds[t] === 2)));
   });

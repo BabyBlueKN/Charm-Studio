@@ -20,7 +20,7 @@ export function paintOf(made: Pick<Joined, 'shape' | 'triangle'>, nodes: readonl
     if (at === undefined) known.set(key, at = colours.push({ hex: c.hex, filamentId: c.filamentId }) - 1);
     digits.push(at.toString(16));
   });
-  if (colours.length > MOST) return { why: `Joined, this would have ${colours.length} colours, and one part can have ${MOST} at most. Give some of them the same colour and filament first.` };
+  if (colours.length > MOST) return { why: `Joined, this would have ${colours.length} colors, and one part can have ${MOST} at most. Give some of them the same color and filament first.` };
   if (own[0] || colours.length > 1) return { paint: { of: digits.join(''), colours } };
   const [one] = colours, was = plain[0]!;
   return one && (one.hex !== was.hex || one.filamentId !== was.filamentId) ? { colour: one } : {};
