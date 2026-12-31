@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Risk } from '@charm-studio/bambu3mf';
-import { allWords, answersOf, CHECKS, inOrder, lightOfAll, type Asked, type CheckId } from './checkRules';
+import { allWords, answersOf, CHECKS, inOrder, lightOfAll, lineOf, type Asked, type CheckId } from './checkRules';
 import type { HeldPart } from './HoldCheck';
 import type { LookKind, LookRow } from './looks';
 import type { ShakyPart } from './standWords';
@@ -36,6 +36,19 @@ describe('the one check before saving', () => {
     expect([of(all, 'stands').says, of(all, 'held').says]).toEqual(['1 part may fall over', '1 part may come off']);
     expect(of(all, 'held').rows).toEqual([]);
     expect([ask({ parts: [part('a'), b], risky: [shaky(b, 'tip')] }), ask({ parts: [b], risky: [shaky(b, 'tip')] }), ask()].map((q) => of(q, 'held').says)).toEqual(['The others hold', 'Not before it stands', 'All do']);
+  });
+  it('says each finding in one line that can be read by itself', () => {
+    const line = (id: CheckId, light: 'stop' | 'look' | 'good', says: string) => lineOf({ id, light, says, rows: [] });
+    expect(line('stands', 'stop', '6 parts may fall over')).toBe('6 parts may fall over');
+    expect(line('held', 'look', '1 part may come off')).toBe('1 part may come off the plate');
+    expect(line('air', 'look', '1 part does')).toBe('Starts in the air: 1 part does');
+    expect(line('held', 'look', 'Seen in the layers')).toBe('Holds on the plate: seen in the layers');
+    expect(line('brim', 'good', 'No brim needed')).toBe('Brim');
+  });
+  it('counts what a joined foot would hold where its button is: under what may come off', () => {
+    const a = part('a', { fine: false }), q = shaky(a, 'top'), tall: ShakyPart = { ...q, risk: { ...q.risk, footHelps: true } }, all = ask({ parts: [a, part('b')], risky: [tall] });
+    expect([of(all, 'stands').light, of(all, 'held').light, of(all, 'held').says]).toEqual(['good', 'look', '1 part may come off']);
+    expect(of({ ...all, risky: [{ ...tall, risk: { ...tall.risk, failed: true } }] }, 'held').light).toBe('stop');
   });
   it('names what may come off or is tall for its foot itself where nothing beside it does, with one button for all', () => {
     const tall = (p: HeldPart): ShakyPart => { const q = shaky(p, 'top'); return { ...q, risk: { ...q.risk, footHelps: true } }; }, [a, b, c] = [part('a', { fine: false }), part('b', { fine: false }), part('c', { fine: false })];

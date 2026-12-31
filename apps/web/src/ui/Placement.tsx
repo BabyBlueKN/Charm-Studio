@@ -25,10 +25,11 @@ const act = (fn: () => void) => () => {
   if (err) toast(err, 'warning');
 };
 
-/** `fold`: a cookie set's part, whose placement is folded away by default. */
-/** `plain`: Cookie Cutter's panel, in its everyday words (Turn, Measured size). */
-/** `plain`: the panel of the Cookie Cutter, with everyday words and two decimals; the position itself keeps all of them. */
-export function PlacementSections({ n, result, locked, fold, plain = false }: { n: SceneNode; result: NodeResult | undefined; locked: boolean; fold: boolean; plain?: boolean }) {
+/**
+ * `fold`: a cookie set's part, whose placement has its own memory of what is folded. `one`: of the sections with this name one is open at a time, and these start folded.
+ * `plain`: the panel of the Cookie Cutter, with everyday words. Two decimals are shown; the position itself keeps all of them.
+ */
+export function PlacementSections({ n, result, locked, fold, plain = false, one }: { one?: string | undefined; n: SceneNode; result: NodeResult | undefined; locked: boolean; fold: boolean; plain?: boolean }) {
   const L = useLengths();
   const kernelStatus = useApp((s) => s.kernelStatus);
   const t = n.transform;
@@ -44,18 +45,18 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
       r[axis] = v;
       commands.setTransform(docStore, n.id, { rotation: r });
     });
-  const size = result?.bounds ? aabb.size(result.bounds) : null;
+  const size = result?.bounds ? aabb.size(result.bounds) : null, folded = fold || !!one, group = one ? { one } : {}, two = (v: number): number => Math.round(v * 100) / 100;
   return (
     <>
-      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}, ${L.unit}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!fold} hint={fold ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
+      <Section {...group} kind="position" title={`Position${n.parentId ? ' (in group)' : ''}, ${L.unit}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!folded} hint={folded ? t.position.map((v) => L.num(v, 2)).join(', ') : undefined}>
         <div className="xyz axes in-row">
           {[0, 1, 2].map((a) => (
-            <NumberField key={a} label={'XYZ'[a]!} value={plain ? Math.round(t.position[a]! * 100) / 100 : t.position[a]!} hideUnit disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
+            <NumberField key={a} label={'XYZ'[a]!} value={two(t.position[a]!)} hideUnit disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
         </div>
         {!n.parentId && <MoveBy disabled={locked} />}
       </Section>
-      <Section kind="turn" title={plain ? 'Turn' : 'Rotation'} id={fold ? 'part-rotation' : 'Rotation'} defaultOpen={!fold}>
+      <Section {...group} kind="turn" title={plain ? 'Turn' : 'Rotation'} id={fold ? 'part-rotation' : 'Rotation'} defaultOpen={!folded} hint={one && `${t.rotation.map((v) => fmt(v, 1)).join(', ')}°`}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} slider={[-180, 180]} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
@@ -81,12 +82,12 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
         </div>
       </Section>
 
-      <Section kind="size" title={plain ? 'Measured size' : 'Measured'}
-        help={plain ? undefined : n.kind === 'mesh' ? 'Measured on the triangles of the opened file, as they are.' : 'Measured on the exact shape that is saved and printed, not on the picture on screen.'} id={fold ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!fold}>
+      <Section {...group} kind="size" title={plain ? 'Measured size' : 'Measured'}
+        help={plain ? undefined : n.kind === 'mesh' ? 'Measured on the triangles of the opened file, as they are.' : 'Measured on the exact shape that is saved and printed, not on the picture on screen.'} id={fold ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!folded}>
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{L.size(size)}</p>
-            <p className="readout">Min Z {L.len(result!.bounds!.min[2])} · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
+            <p className="readout">Lowest point {L.len(result!.bounds!.min[2])}{result?.volume != null && ` · Volume ${fmt(result.volume / 1000, 3)} cm³`}</p>
           </>
         ) : (
           <p className="readout">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>

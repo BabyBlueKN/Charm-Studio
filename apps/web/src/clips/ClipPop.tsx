@@ -75,7 +75,9 @@ export function ClipPop() {
       // The tools beside the model, when the button is one of the panel or a tile.
       const others = [...document.querySelectorAll('.model-view > .tool-rail-3d')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       box.style.width = own;
-      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others) : null;
+      // What can be pressed in the panel. A clip that comes by itself lies on none of it; one that is pointed at goes with the pointer.
+      const presses = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label, [role="slider"])')].filter((e) => !shown.button.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others, presses, shown.chosen) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
     };
     place();

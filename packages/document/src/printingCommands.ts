@@ -149,7 +149,7 @@ export const printingCommands = {
       for (const c of n.paint?.colours ?? []) if (c !== ink && c.filamentId) used.add(c.filamentId);
     }
     const keep = slots.filter((f) => f.id === target.id || used.has(f.id) || !before.has(f.id) || f.custom || f.extruder !== 'auto');
-    if (have && keep.length === slots.length && (ink ? ink.filamentId === have.id : ids.every((id) => of(id) === have.id))) return have.id;
+    if (have && keep.length === slots.length && (ink ? ink.filamentId === have.id && !ink.near : ids.every((id) => { const n = p.nodes[id]; return of(id) === have.id && !(n?.kind === 'mesh' && n.paint?.colours.some((c) => c.near)); }))) return have.id;
     if (!have && keep.length >= printingDefaults.maxFilaments) throw new Error(`At most ${printingDefaults.maxFilaments} filaments.`);
     store.transact('Filament', (d) => {
       // The first slot is what parts without a choice use. While one does, it stays; when it goes, the new choice takes its place.
@@ -159,11 +159,11 @@ export const printingCommands = {
       for (const id of ids) {
         const n = d.nodes[id];
         if (n?.kind === 'mesh' && n.paint && colour !== undefined) {
-          n.paint.colours[colour]!.filamentId = target.id;
+          n.paint.colours[colour] = { hex: n.paint.colours[colour]!.hex, filamentId: target.id };
           n.filamentId = n.paint.colours[0]!.filamentId;
         } else if (n) {
           // One filament for the whole part: every colour of a painted mesh prints in it.
-          for (const c of n.kind === 'mesh' ? n.paint?.colours ?? [] : []) c.filamentId = target.id;
+          for (const c of n.kind === 'mesh' ? n.paint?.colours ?? [] : []) { c.filamentId = target.id; delete c.near; }
           n.filamentId = target.id;
         }
       }

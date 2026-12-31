@@ -180,6 +180,9 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, act
   setTimeout(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
 }
 
+/** Another step was chosen: what was said about the one before goes. An error or a warning stays, as it may not have been read yet, and what still has a button. */
+export const passedToasts = (): void => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind === 'error' || t.kind === 'warning' || !!t.action) }));
+
 const UNSAVED = -1;
 /** Says that the last changes are stored nowhere, until they are. Closed by the person, it is back when that happens with a later change. */
 export function tellUnsaved(on: boolean): void {

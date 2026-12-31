@@ -232,6 +232,7 @@ test('no-support fixes: overhang edges on a bevel, a teardrop from Add, and a fl
   expect(r!.error).toBeUndefined();
   expect(r!.volume).toBeCloseTo(8000, 6);
   // Turned 30° onto an edge, its three steep lower edges are slanted (0.5 mm): three d²/2 prisms less two mitres.
+  await openCard(page, 'Rotation');
   await page.getByTestId('rot-y').fill('30');
   await page.getByTestId('rot-y').press('Enter');
   [r] = await results(page);
@@ -245,10 +246,13 @@ test('no-support fixes: overhang edges on a bevel, a teardrop from Add, and a fl
   await openAdd(page);
   await page.getByTestId('add-cylinder').press('Enter');
   await ribbonTool(page, 'combine', 'rb-hole');
+  await openCard(page, 'Dimensions');
   await expect(page.getByTestId('teardrop-hole')).toBeDisabled();
   await expect(page.getByTestId('teardrop-why')).toContainText('upright');
+  await openCard(page, 'Rotation');
   await page.getByTestId('rot-y').fill('90');
   await page.getByTestId('rot-y').press('Enter');
+  await openCard(page, 'Dimensions');
   await page.getByTestId('teardrop-hole').click();
   all = await results(page);
   const made = await page.evaluate((id) => {

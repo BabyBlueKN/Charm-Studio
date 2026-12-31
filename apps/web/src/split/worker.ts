@@ -1583,16 +1583,30 @@ const api = {
       const mesh = show(key, part(key)), here = placesOn(solid, mesh), body: Body = { key, positions: mesh.positions.slice(), indices: mesh.indices.slice(), ...(here.length && { solid: here }) };
       if (!rgb) return body;
       if (by && inks) {
-        const raw = part(key), { filament, paint } = by(key, raw, mesh, print.painted, { mesh: raw }), of = Uint8Array.from(mesh.source, (_, t) => (paint?.[t] || filament) - 1), seen = new Uint8Array(3 * of.length);
-        of.forEach((f, t) => seen.set(inks[f]!, 3 * t));
+        const raw = part(key), { filament, paint } = by(key, raw, mesh, print.painted, { mesh: raw }), of = new Uint8Array(mesh.source.length), seen = new Uint8Array(3 * of.length);
+        for (let t = 0; t < of.length; t++) {
+          of[t] = (paint?.[t] || filament) - 1;
+          const ink = inks[of[t]!]!;
+          seen[3 * t] = ink[0]!;
+          seen[3 * t + 1] = ink[1]!;
+          seen[3 * t + 2] = ink[2]!;
+        }
         return { ...body, rgb: seen, of };
       }
       const own = new Uint8Array(mesh.indices.length), area = new Map<number, number>(), bare: number[] = [];
       for (let t = 0; t < mesh.source.length; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) { bare.push(t); continue; }
-        const [r, g, b] = [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!], c = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-        own.set([r, g, b], 3 * t);
+        own[3 * t] = rgb[3 * s]!;
+        own[3 * t + 1] = rgb[3 * s + 1]!;
+        own[3 * t + 2] = rgb[3 * s + 2]!;
+      }
+      // Only unpainted faces need the dominant color. Sum in the original
+      // triangle order so equal areas still choose the first color.
+      if (!bare.length) return { ...body, rgb: own };
+      for (let t = 0; t < mesh.source.length; t++) {
+        if (Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)) < 0) continue;
+        const c = ((own[3 * t]! >> 4) << 8) | ((own[3 * t + 1]! >> 4) << 4) | (own[3 * t + 2]! >> 4);
         area.set(c, (area.get(c) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
       }
       const most = [...area].reduce((a, b) => (b[1] > a[1] ? b : a), [0xccc, 0])[0];
