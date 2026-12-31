@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BOLT_SIZES, BOLT_SOURCES, boltDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
 import { fitMechanical, HEADS, isFitting, NUT_SHAPES, type BoltHead, type BoltPart, type HardwarePart, type MechanicalNode, type MechanicalPart, type NutPart, type NutShape, type WasherPart } from '@charm-studio/document';
+import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Choice } from './Choice';
@@ -10,7 +11,7 @@ import { FittingFields } from './FittingFields';
 import { GearFields } from './GearFields';
 import { HeadIcon } from './MechIcon';
 import { noPartner, partner, pick } from './choices';
-import { addPart, changePart } from './parts';
+import { addPart, changePart, hardwareInput } from './parts';
 import './mechanical.css';
 
 const HELP: Record<HardwarePart['type'], string> = {
@@ -21,12 +22,14 @@ const HELP: Record<HardwarePart['type'], string> = {
 const BOLT_HEADS = (Object.keys(HEADS) as BoltHead[]).filter((h) => h !== 'none');
 
 export function MechFields({ n, locked }: { n: MechanicalNode; locked: boolean }) {
+  const L = useLengths();
   if (isFitting(n.part)) return <FittingFields n={n} p={n.part} locked={locked} />;
   if (n.part.type === 'gear') return <GearFields n={n} p={n.part} locked={locked} />;
-  const { part, note } = fitMechanical(n.part);
-  return <>{note && <p className="hint">{note}</p>}<HardwareFields n={n} p={part as HardwarePart} locked={locked} /></>;
+  const part = hardwareInput(n.part), { note } = fitMechanical(part);
+  return <>{note && <p className="hint">{L.text(note)}</p>}<HardwareFields n={n} p={part} locked={locked} /></>;
 }
 function HardwareFields({ n, p, locked }: { n: MechanicalNode; p: HardwarePart; locked: boolean }) {
+  const L = useLengths();
   const [own, setOwn] = useState(false), [wrong, setWrong] = useState<string | null>(null), thread = p.type !== 'washer';
   const put = (part: MechanicalPart, key?: string): void => setWrong(changePart(n, part, key));
   const bolt = (patch: Partial<BoltPart>, key: string): void => put({ ...(p as BoltPart), ...patch }, key), nut = (patch: Partial<NutPart>, key: string): void => put({ ...(p as NutPart), ...patch }, key), washer = (patch: Partial<WasherPart>, key: string): void => put({ ...(p as WasherPart), ...patch }, key);
@@ -36,7 +39,7 @@ function HardwareFields({ n, p, locked }: { n: MechanicalNode; p: HardwarePart; 
     <div className="mech" data-testid="mech-fields">
       <div className="mech-row">
         <Choice label="Size" of={thread ? THREAD_SIZES : BOLT_SIZES} now={p.size} words={(s) => s} disabled={locked} onPick={(size) => put(pick(p, { size }))} id="mech-size" />
-        <HelpMark name="About these sizes">{HELP[p.type]} M8 means: the thread is 8 mm wide.</HelpMark>
+        <HelpMark name="About these sizes">{L.text(HELP[p.type] + ' M8 means the thread is 8 mm wide.')}</HelpMark>
       </div>
       {p.type === 'bolt' && p.head !== 'none' && (
         <div className="mech-heads" role="group" aria-label="Head">
@@ -47,7 +50,7 @@ function HardwareFields({ n, p, locked }: { n: MechanicalNode; p: HardwarePart; 
       {p.type === 'bolt' && <NumberField label="Length" description={p.head === 'flat' ? 'With the head, as in shops' : p.head === 'none' ? undefined : 'Without the head, as in shops'} value={p.lengthMm} min={D.limits.lengthMm[0]} max={D.limits.lengthMm[1]} step={1} slider={[5, p.head === 'none' ? 200 : 100]} disabled={locked} testId="mech-length" onCommit={(lengthMm) => bolt({ lengthMm, threadMm: p.threadMm === null ? null : Math.min(p.threadMm, lengthMm) }, 'length')} />}
       {p.type === 'bolt' && <label className="check"><input type="checkbox" checked={p.lying} disabled={locked} data-testid="mech-lying" onChange={(e) => bolt({ lying: e.target.checked }, 'lying')} /> Prints lying down <HelpMark name="Why lying down?">Lying down, the layers run along the bolt, so it is much harder to break. It gets a flat side to lie on; the thread still holds. Standing up, it is round all over, but it can snap between two layers.</HelpMark></label>}
       {fine && <div className="notice issue issue-warning" data-testid="mech-fine"><p>A thread this fine often comes out badly in plastic. {D.print.leastSize} and larger print better. For small ones use a metal screw and a metal insert.</p></div>}
-      {wrong && <div className="notice issue issue-error" role="alert" data-testid="mech-wrong"><p>{wrong}</p></div>}
+      {wrong && <div className="notice issue issue-error" role="alert" data-testid="mech-wrong"><p>{L.text(wrong)}</p></div>}
       {p.type !== 'washer' && <button type="button" className="btn" data-testid="mech-partner" onClick={() => { const why = noPartner(p); setWrong(why); if (!why) void addPart(partner(p)); }}>{p.type === 'bolt' ? 'Add a nut that fits' : 'Add a bolt that fits'}</button>}
       <button type="button" className="btn btn-small hole-own" aria-expanded={own} data-testid="mech-own" onClick={() => setOwn(!own)}>{own ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} Own numbers</button>
       {own && (

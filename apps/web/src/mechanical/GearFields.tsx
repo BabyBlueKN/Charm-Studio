@@ -39,7 +39,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
       }
     }
     const error = changePart(n, next, key);
-    if (!error && changes.length) toast('Used collar ' + changes.join(' mm and ') + ' mm to fit the gear and screw.', 'info');
+    if (!error && changes.length) toast(L.text('Used collar ' + changes.join(' mm and ') + ' mm to fit the gear and screw.'), 'info');
     setWrong(error);
   };
   const wheel = p.form === 'wheel', shaft = shaftOf(p), fits = (f: GearForm): boolean => wheel || f === 'wheel', form = fits(second) ? second : 'wheel';
@@ -78,7 +78,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
       )}
       {gearFine(p, nozzleMm) && <div className="notice issue issue-warning" data-testid="gear-fine"><p>Teeth this small are hard to print with a {nozzleMm} mm nozzle. {p.moduleMm < fineFor(nozzleMm) ? `Tooth size ${fineFor(nozzleMm)} and larger comes out better.` : 'Their tops are thinner than one line. More teeth come out better.'}</p></div>}
       {gearUndercut(p) && <div className="notice issue issue-warning" data-testid="gear-undercut"><p>The feet of these teeth are thin and may break.</p><button type="button" className="btn btn-small" disabled={locked} onClick={() => put({ shift: usualShift(p) })}>Make them stronger</button></div>}
-      {wrong && <div className="notice issue issue-error" role="alert" data-testid="gear-wrong"><p>{wrong}</p></div>}
+      {wrong && <div className="notice issue issue-error" role="alert" data-testid="gear-wrong"><p>{L.text(wrong)}</p></div>}
 
       <p className="mech-head">A gear that fits</p>
       {wheel && <Choice label="Kind of the second gear" of={FORMS} now={form} words={(f) => GEAR_FORMS[f]} id="gear-second" onPick={(f) => { setSecond(f); setMany(null); }} />}
@@ -88,7 +88,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
         <p className="hint" data-testid="gear-pair">
           {form === 'rack' || p.form === 'rack' ? <>One turn moves the bar {L.len(Math.PI * (form === 'rack' ? p : other).teeth * p.moduleMm / (p.slant === 'straight' ? 1 : Math.cos(p.slantDeg * Math.PI / 180)), 1)}. From the shaft to the middle of its teeth: </> : <>{teeth === p.teeth ? 'It turns as fast.' : teeth > p.teeth ? `It turns ${times(teeth / p.teeth)} times slower.` : `It turns ${times(p.teeth / teeth)} times faster.`} From shaft to shaft: </>}
           <strong data-testid="gear-apart">{L.len(pair.apartMm, 2)}</strong>
-          {pair.note && ' ' + pair.note}
+          {pair.note && ' ' + L.text(pair.note)}
           {pair.overlap < G.overlap.good && ' With so few teeth it runs a little roughly.'}
         </p>
       )}

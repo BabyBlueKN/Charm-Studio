@@ -105,12 +105,11 @@ export function fitMechanical(p: MechanicalPart): { part: MechanicalPart; note?:
   const changes: string[] = [];
   const up = (x: number): number => Math.ceil(x * 1000 - 1e-8) / 1000;
   const down = (x: number): number => -up(-x);
-  if (p.type === 'nut') {
+  if (p.type === 'nut' && p.shape === 'thumb') {
     const outer = threadShape(p.wideMm, p.pitchMm, p.roomMm).outer;
     // The entrance flares on both faces. Leave the usual half millimeter at the thread.
     const need = outer + Math.max(0.5, 0.05 + Math.min(p.pitchMm / 4, p.highMm / 10) + 0.01);
     const inside = (width: number): number => {
-      if (p.shape !== 'thumb') return width / 2;
       const g = gripHollows(width);
       return g.at - g.r;
     };
@@ -128,22 +127,21 @@ export function fitMechanical(p: MechanicalPart): { part: MechanicalPart; note?:
   if (p.type !== 'bolt' || p.head === 'none' || !p.keyMm) return { part: p };
   const wall = D.print.keyWallMm, root = Math.sqrt(3);
   let { headHighMm, keyMm, keyDeepMm } = p;
-  const headMm = Math.max(p.headMm, up(p.wideMm + 0.5));
-  const radius = headMm / 2;
-  // Leave a floor below the socket and keep the hex corners inside the taper.
-  headHighMm = Math.max(headHighMm, 0.5 + wall);
-  if (p.head === 'button') headHighMm = Math.min(radius, headHighMm);
-  const flat = p.head === 'flat';
-  const lengthMm = flat ? Math.max(p.lengthMm, up(headHighMm + p.pitchMm)) : p.lengthMm;
+  const { headMm, lengthMm } = p;
+  const radius = headMm / 2, flat = p.head === 'flat';
+  // Width and length belong to validation. A lying bolt may open onto its flat side.
+  if (p.head === 'button') headHighMm = Math.min(radius, Math.max(headHighMm, 0.5 + wall));
+  const floor = Math.min(wall, headHighMm / 2);
+  const shallow = Math.min(0.5, headHighMm - floor);
   const slope = flat ? (radius - p.wideMm / 2) / headHighMm : 0;
   const rim = radius - (p.head === 'socket' ? 0.4 : 0);
-  const maxKey = Math.min(root * (rim - wall - slope * 0.5), p.lying ? 2 * (lyingAt(p) - wall / 2) : Infinity);
+  const maxKey = root * (rim - wall - slope * shallow);
   keyMm = Math.min(keyMm, down(maxKey));
   const limit = slope > 0 ? (radius - keyMm / root - wall) / slope : Infinity;
   // A narrow key may extend into a flat bolt if even the root of the thread surrounds it.
   const core = threadShape(p.wideMm, p.pitchMm, -p.roomMm).inner;
   const through = flat && keyMm / root + wall <= core;
-  const depth = through ? Math.min(headHighMm + lengthMm / 2, lengthMm - Math.min(0.8 * p.pitchMm, (lengthMm - headHighMm) / 4) - wall) : headHighMm - wall;
+  const depth = through ? Math.min(headHighMm + lengthMm / 2, lengthMm - Math.min(0.8 * p.pitchMm, (lengthMm - headHighMm) / 4) - wall) : headHighMm - floor;
   keyDeepMm = Math.min(keyDeepMm, down(Math.min(depth, limit < headHighMm ? limit : Infinity)));
   if (p.head === 'button') {
     // All six corners must enter the dome before the floor of the key opening.
@@ -153,12 +151,10 @@ export function fitMechanical(p: MechanicalPart): { part: MechanicalPart; note?:
     keyMm = Math.min(keyMm, down(root * Math.sqrt(height * (2 * R - height))));
     keyDeepMm = Math.max(0.5, keyDeepMm, up(domeAt(dome, keyMm / root) + 0.01));
   }
-  if (lengthMm !== p.lengthMm) changes.push('bolt length ' + lengthMm);
-  if (headMm !== p.headMm) changes.push('head width ' + headMm);
   if (headHighMm !== p.headHighMm) changes.push('head height ' + headHighMm);
   if (keyMm !== p.keyMm) changes.push('key width ' + keyMm);
   if (keyDeepMm !== p.keyDeepMm) changes.push('key depth ' + keyDeepMm);
-  return changes.length ? { part: { ...p, headMm, lengthMm, headHighMm, keyMm, keyDeepMm }, note: 'Used ' + changes.join(' mm and ') + (p.head === 'button' && p.headHighMm > radius ? ' mm to keep the dome within its width.' : ' mm to keep the key opening inside the head.') } : { part: p };
+  return changes.length ? { part: { ...p, headHighMm, keyMm, keyDeepMm }, note: 'Used ' + changes.join(' mm and ') + (p.head === 'button' && p.headHighMm > radius ? ' mm to keep the dome within its width.' : ' mm to keep the key opening inside the head.') } : { part: p };
 }
 
 const TAU = 2 * Math.PI, ROUND = 720;

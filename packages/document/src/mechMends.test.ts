@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
-import { commands, createProject, DocumentStore, solidZones, fitMechanical, gearMeasures, gearPair, gripHollows, threadShape, boltOf, nutOf, washerOf, gearOf, hingeOf, knobOf, postOf, mechPoints } from './index';
+import { THREAD_SIZES } from '@charm-studio/defaults';
+import { HEADS, type BoltHead, commands, createProject, DocumentStore, solidZones, fitMechanical, gearMeasures, gearPair, gripHollows, threadShape, boltOf, nutOf, washerOf, gearOf, hingeOf, knobOf, postOf, mechPoints } from './index';
 
 it('preserves every point of unaffected parts', () => {
   const parts = [boltOf('M8','flat'), boltOf('M8','button'), boltOf('M6','socket'), nutOf('M12','thumb'), washerOf('M6'), gearOf('wheel'), gearOf('ring'), gearOf('rack'), postOf(), knobOf(), hingeOf()];
@@ -66,5 +67,14 @@ it('keeps key corners inside the taper and dome at field limits', () => {
         expect(r - part.keyMm / Math.sqrt(3)).toBeGreaterThanOrEqual(0.4 - 1e-8);
       }
     }
+  }
+});
+
+it('keeps all standard bolt dimensions in either print orientation', () => {
+  const keys = { M6: 5, M8: 6, M10: 8, M12: 10 };
+  for (const size of THREAD_SIZES) for (const head of Object.keys(HEADS) as BoltHead[]) for (const lying of [false, true]) {
+    const bolt = boltOf(size, head, { lying });
+    expect(fitMechanical(bolt), [size, head, lying].join(' ')).toEqual({ part: bolt });
+    if (head === 'socket') expect(bolt.keyMm).toBeCloseTo(keys[size] + 0.3);
   }
 });

@@ -1,11 +1,16 @@
 /** A second gear beside one that is turned, mirrored or in a group: where it is seen, the two run together. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mat4, type Vec3 } from '@charm-studio/core';
-import { boltOf, commands, createProject, gearFor, gearOf, isMirrored, pairPlace, transformToMatrix, worldMatrix, type GearPart, type MechanicalNode, type Transform } from '@charm-studio/document';
-vi.mock('../state/app', async () => { const d = await import('@charm-studio/document'); return { docStore: new d.DocumentStore(d.createProject()), toast: () => undefined }; });
+import { boltOf, commands, createProject, gearFor, gearOf, hubFor, isMirrored, pairPlace, transformToMatrix, worldMatrix, type GearPart, type MechanicalNode, type Transform } from '@charm-studio/document';
+vi.mock('../printing/printing', async () => {
+  const { plateGeometry } = await import('@charm-studio/catalog');
+  return { usePrinting: { getState: () => ({ catalog: null }) }, geometryFor: () => plateGeometry(null, { width: 256, depth: 256, height: 256 }, 0.2) };
+});
+vi.mock('../state/app', async () => { const d = await import('@charm-studio/document'); return { docStore: new d.DocumentStore(d.createProject()), toast: vi.fn() }; });
 vi.mock('../state/actions', () => ({ freePlace: async () => [0, 0, 0], setSelection: () => undefined }));
-import { docStore } from '../state/app';
-import { addApart, addBeside, changePart } from './parts';
+import { useWorkspace } from '../state/workspace';
+import { docStore, toast } from '../state/app';
+import { addApart, addBeside, changePart, hardwareInput } from './parts';
 
 beforeEach(() => docStore.load(createProject()));
 const at = (x: number): Transform => ({ position: [x, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] });
@@ -49,4 +54,70 @@ it('stores the safe key depth on edit and keeps the old bolt on undo', () => {
   expect((docStore.project.nodes[id] as MechanicalNode).part).toMatchObject({ keyMm: 10, keyDeepMm: 2.786 });
   docStore.undo();
   expect((docStore.project.nodes[id] as MechanicalNode).part).toEqual(part);
+});
+
+it('refuses a narrow M10 head and a short flat bolt without changing the part', () => {
+  for (const [part, patch, message] of [
+    [boltOf('M10', 'button', { lengthMm: 16 }), { headMm: 9 }, 'The head must be wider than the bolt.'],
+    [boltOf('M10', 'flat'), { lengthMm: 4 }, 'The bolt must be longer than its head.'],
+  ] as const) {
+    const id = commands.addMechanical(docStore, { part, transform: at(0) });
+    const node = docStore.project.nodes[id] as MechanicalNode;
+    expect(changePart(node, { ...part, ...patch })).toBe(message);
+    expect(docStore.project.nodes[id]).toBe(node);
+  }
+});
+
+it('restores the requested key after a temporary shallow head and reports the cut in inches', () => {
+  const part = boltOf('M6', 'socket');
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  const node = () => docStore.project.nodes[id] as MechanicalNode;
+  useWorkspace.setState({ units: 'in' });
+  try {
+    expect(changePart(node(), { ...part, headHighMm: 2 })).toBeNull();
+    expect(node().part).toMatchObject({ keyDeepMm: 1.6 });
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('0.063 in'), 'info');
+    const saved = node().part;
+    if (saved.type !== 'bolt') throw Error('Missing bolt');
+    const input = hardwareInput(saved);
+    if (input.type !== 'bolt') throw Error('Missing input');
+    expect(changePart(node(), { ...input, headHighMm: part.headHighMm })).toBeNull();
+    expect(node().part).toEqual(part);
+  } finally { useWorkspace.setState({ units: 'mm' }); }
+});
+
+it('checks a collar added to the second wheel and later widened at working distance', async () => {
+  const part = gearOf('wheel', { teeth: 20, moduleMm: 2, hubMm: 42, hubHighMm: 7 });
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  const second = gearFor(part, 'wheel', 20);
+  const other = await added(() => addBeside(docStore.project.nodes[id] as MechanicalNode, second));
+  const node = () => docStore.project.nodes[other] as MechanicalNode;
+  const collar = { ...second, ...hubFor(second, true) };
+  const wide = { ...collar, hubMm: 42 };
+  expect(changePart(node(), wide)).toMatch(/collar would hit/);
+  expect(node().part).toEqual(second);
+  expect(changePart(node(), collar)).toBeNull();
+  expect(changePart(node(), wide)).toMatch(/collar would hit/);
+  expect(node().part).toEqual(collar);
+  commands.setTransform(docStore, other, at(60));
+  expect(changePart(node(), wide)).toBeNull();
+});
+
+it('ignores a wheel at the same working distance on a different plate', () => {
+  commands.addPlate(docStore);
+  const part = gearOf('wheel', { teeth: 20, moduleMm: 4, hubMm: 84, hubHighMm: 7 });
+  commands.addMechanical(docStore, { part, transform: at(110) });
+  const id = commands.addMechanical(docStore, { part: gearFor(part, 'wheel', 20), transform: at(190) });
+  expect(changePart(docStore.project.nodes[id] as MechanicalNode, part)).toBeNull();
+});
+
+it('keeps the standard socket through the lying-down checkbox round trip', () => {
+  const part = boltOf('M6', 'socket');
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  for (const lying of [true, false]) {
+    const node = docStore.project.nodes[id] as MechanicalNode;
+    if (node.part.type !== 'bolt') throw Error('Missing bolt');
+    expect(changePart(node, { ...node.part, lying }, 'lying')).toBeNull();
+    expect((docStore.project.nodes[id] as MechanicalNode).part).toEqual({ ...part, lying });
+  }
 });
