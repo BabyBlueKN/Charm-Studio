@@ -14,7 +14,7 @@ export { platemates, type Arrange, type Arranged, type ArrangeRules } from './ar
 export { isUseful, usefulPiece, type UsefulShape } from './usefulPiece';
 export { meshVolume, pieceForm, type PieceForm, type PieceShape, type PieceShapeRules } from './pieceShape';
 export { postSize, thinPost, type PostRules, type ThinPost } from './post';
-export { type ChangeCause, type PlateEstimate } from './estimate';
+export { solidCost, type ChangeCause, type PlateEstimate } from './estimate';
 export { wasteOf, type Waste } from './waste';
 export { changesOf, turnedPoints, turnFrom, type Turn } from './fewerChanges';
 export type { FilamentNeed } from './needs';
