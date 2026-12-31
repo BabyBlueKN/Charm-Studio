@@ -39,7 +39,7 @@ describe('what goes along', () => {
     expect(hand).toBeGreaterThan(50);
     expect(skirt).toBeGreaterThan(500);
   });
-  it('a head goes whole: it keeps its shape to a thousandth of a millimetre', () => {
+  it('a head goes whole: it keeps its shape to a thousandth of a millimeter', () => {
     const pose = take('neck', 'crown'), { after } = bend(pose, [0, 0, 60 * DEG]), eyes = [...figure.colours.keys()].filter((v) => figure.colours[v]![0] === 0.1);
     expect(eyes.length).toBeGreaterThan(10);
     for (const v of eyes) expect(Math.hypot(...where(v, after).map((c, d) => c - where(eyes[0]!, after)[d]!))).toBeCloseTo(Math.hypot(...where(v).map((c, d) => c - where(eyes[0]!)[d]!)), 3);
