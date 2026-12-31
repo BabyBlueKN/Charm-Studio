@@ -285,8 +285,8 @@
 .model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .model-side .cut-slider { height: 26px; margin: 0; }
 /* Five in one row; with larger letters they go on in a second one. */
-.model-side .connector-pictures { margin: 2px 0; }
-.model-side .connector-pictures button { min-height: 54px; padding: 3px 1px; font-size: var(--fs-xs); }
+.model-side .connector-pictures { flex-wrap: nowrap; margin: 2px 0; }
+.model-side .connector-pictures button { min-width: min-content; white-space: normal; min-height: 54px; padding: 3px 1px; font-size: var(--fs-xs); }
 .model-side .connector-pictures svg { width: 32px; height: 27px; }
 .model-side .peg-joints { margin: 4px 0; }
 .model-side .peg-joint { min-height: 32px; padding: 2px 8px; align-content: center; }
@@ -551,3 +551,4 @@
 .joints-alike .peg-joint[aria-expanded='true'] svg { transform: none; }
 /* Only there to put the other ways to split away together: it takes no part in the layout. */
 .other-ways:not([hidden]) { display: contents; }
+.model-side .plan-list .btn.plan-join.best { max-width: 92px; line-height: 1.15; text-align: left; white-space: normal; }

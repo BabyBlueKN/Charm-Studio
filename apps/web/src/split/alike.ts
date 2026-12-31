@@ -11,17 +11,17 @@ const TIMES = 2;
 const BY_PLACE = /^(White|Black|Gray|Red|Pink|Brown|Beige|Orange|Yellow|Green|Turquoise|Blue|Purple), (left|right|top|bottom|back|front)( \d+)?$/;
 
 type Item = Pick<PlanItem, 'id' | 'name' | 'kind' | 'given' | 'locked' | 'group' | 'drawn' | 'own' | 'band'>;
-/** `apart`: those that need a line of their own, as they may come out rough. Those whose size is not known yet are left alone. */
-export function alikeOf(items: readonly Item[], boxes: Readonly<Record<string, Box | null>>, apart: (k: number) => boolean = () => false): Alike[] {
+/** `apart`: those that need a line of their own, as they may come out rough. A size that is not known yet stands in no one's way, so that the list does not move once they come. */
+export function alikeOf(items: readonly Item[], boxes: Readonly<Record<string, Box | null | undefined>>, apart: (k: number) => boolean = () => false): Alike[] {
   const by = new Map<string, number[]>();
   items.forEach((i, k) => {
     const word = BY_PLACE.exec(i.name)?.[1];
-    if (!word || !boxes[i.id] || i.kind === 'plane' || i.band || i.locked || i.group || i.drawn || i.own || (i.given !== undefined && i.given !== i.name) || apart(k)) return;
+    if (!word || boxes[i.id] === null || i.kind === 'plane' || i.band || i.locked || i.group || i.drawn || i.own || (i.given !== undefined && i.given !== i.name) || apart(k)) return;
     by.set(word, [...(by.get(word) ?? []), k]);
   });
   return [...by].flatMap(([word, all]) => {
-    const long = (k: number): number => Math.max(...sizeOf(boxes[items[k]!.id]!)), mid = all.map(long).sort((a, b) => a - b)[all.length >> 1]!;
-    const at = all.filter((k) => long(k) <= TIMES * mid && long(k) * TIMES >= mid);
+    const long = (k: number): number | null => { const b = boxes[items[k]!.id]; return b ? Math.max(...sizeOf(b)) : null; }, known = all.flatMap((k) => long(k) ?? []).sort((a, b) => a - b), mid = known[known.length >> 1] ?? 0;
+    const at = all.filter((k) => { const mm = long(k); return mm === null || (mm <= TIMES * mid && mm * TIMES >= mid); });
     return at.length < LEAST ? [] : [{ name: `${word}, ${at.length} pieces`, at }];
   });
 }

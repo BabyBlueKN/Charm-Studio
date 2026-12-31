@@ -16,9 +16,11 @@ describe('parts of a plan that look alike', () => {
     expect(alikeOf([...flowers.slice(0, 3), item('e', 'Pink, top'), item('f', 'Left eye')], boxes)).toEqual([]);
     expect(alikeOf([...flowers.slice(0, 3), item('c', 'Yellow, top', { given: 'Yellow, right' })], boxes)).toEqual([]);
   });
-  it('leave out what a person changed or locked, what may come out rough, and what is not measured yet', () => {
+  it('leave out what a person changed or locked, what may come out rough, and what has no skin of its own', () => {
     for (const more of [{ locked: true }, { own: true }, { drawn: { points: [], groove: false } }]) expect(alikeOf([...flowers.slice(0, 3), item('c', 'Yellow, top', more)], boxes)).toEqual([]);
     expect(alikeOf(flowers, boxes, (k) => k === 3)).toEqual([]);
     expect(alikeOf(flowers, { ...boxes, b: null })).toEqual([]);
+    // Not measured yet: the line is there from the start.
+    expect(alikeOf(flowers, {})[0]!.at).toEqual([0, 2, 3]);
   });
 });

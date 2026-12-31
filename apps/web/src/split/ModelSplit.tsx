@@ -116,7 +116,7 @@ export function ModelSplit() {
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready">{brushing ? [ready, size] : [size, ready]}</Step>
-              <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><div className="other-ways" hidden={planned}><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></div></Step>
+              <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><div className="other-ways" hidden={planned}><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /></div><AssistantSection /></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
