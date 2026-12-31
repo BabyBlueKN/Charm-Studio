@@ -47,7 +47,7 @@ describe('the list of parts from several files', () => {
   it('reads several files one after another, and one that is broken does not keep the others out', async () => {
     await addFiles([file('one.stl'), file('bad.stl'), file('two.3mf'), file('note.txt')]);
     expect(now().files.map((f) => f.name)).toEqual(['one.stl', 'two.3mf']);
-    expect(now().problems).toEqual(['note.txt: only 3MF, STL, OBJ and GLB files have parts to print.', 'bad.stl: This file is damaged or not complete.']);
+    expect(now().problems).toEqual(['note.txt: only 3MF, STL, OBJ, GLB and Charm Studio files have parts to print.', 'bad.stl: This file is damaged or not complete.']);
     expect(now().on).toBe(true);
     expect(now().reading).toBeNull();
     expect(itemsOf(now())).toHaveLength(4);

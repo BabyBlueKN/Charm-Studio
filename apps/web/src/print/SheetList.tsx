@@ -7,11 +7,12 @@ import { EDITOR_NAME } from '../state/uiMode';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { howWords, lastHow, WALLS } from './partHow';
+import { SheetDesigns } from './SheetDesigns';
 import { addFiles, choiceOf, choose, loseFile, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
-export const FILE_TYPES = '.3mf,.stl,.obj,.glb,.mtl,.png,.jpg,.jpeg,.webp';
+export const FILE_TYPES = '.3mf,.stl,.obj,.glb,.wcad,.json,.mtl,.png,.jpg,.jpeg,.webp';
 
 /** Opens the window to choose files, several at once. */
 export function AddFiles({ children, primary, disabled }: { children: ReactNode; primary?: boolean; disabled?: boolean }) {
@@ -111,19 +112,20 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
   };
   return (
     <Group title={`Parts to print: ${all.length - out}${out ? ` of ${all.length}` : ''}`} testId="sheet-list" help={<HelpMark name="How do I arrange the parts?" testId="sheet-help">{helpLines(
-      'Add several files at once, or drop them on this page. Untick a part that is printed already.',
+      'Add several files at once, or drop them on this page. “My designs” adds what you saved here, without opening it. Untick a part that is printed already.',
       'Drag a part on the plate to move it, or drag its name to another plate. “All plates” shows them beside each other, to drag parts between them. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
       'Layer height, filling, support and walls can be chosen for one part: click it on the plate, or click its name.',
       'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
       'Print settings and support that was painted in Bambu Studio are not taken over from a file. Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
-      <div className="sheet-tools"><AddFiles>Add files</AddFiles>{placed && <button type="button" className="btn" data-testid="sheet-arrange" onClick={onArrange}>Arrange again</button>}</div>
+      <div className="sheet-tools"><AddFiles>Add files</AddFiles><SheetDesigns disabled={disabled} />{placed && <button type="button" className="btn" data-testid="sheet-arrange" onClick={onArrange}>Arrange again</button>}</div>
       <p className="print-hint" role="status" hidden={!reading}>{reading && `Reading ${reading}…`}</p>
       {problems.map((t) => <p key={t} className="sheet-problem" role="alert" data-testid="sheet-problem">{t}</p>)}
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
+          {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}
           {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}
           <ul>{f.parts.map((p) => row(f, p))}</ul>
         </section>
