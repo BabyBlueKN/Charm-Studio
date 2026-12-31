@@ -1,14 +1,44 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HOW_KEYS, withoutKeys } from '@charm-studio/printopt';
+import type { SheetJob } from '../export/worker';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, holdParts, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
+const { addFiles, addHeld, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, partNames, rearrange, runNames, setHeight, setHow, setOwns, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
 afterEach(() => useSheet.setState(NO_SHEET, true));
 
 describe('the list of parts from several files', () => {
+  it('keeps the layers and the filling of all parts and of single ones, beside their walls', async () => {
+    await addFiles([file('one.stl')]);
+    const id = now().files[0]!.parts[0]!.id;
+    setHow(id, { walls: 4 });
+    changeOwns(null, 'follow_layers', '1');
+    changeOwns(id, 'sparse_infill_density', '40%');
+    // A level takes the place of the number.
+    changeOwns(id, 'fill_places', 'strong');
+    expect(ownsOf(now())).toEqual({ all: { follow_layers: '1' }, parts: { [id]: { fill_places: 'strong' } } });
+    expect(now().hows[id]).toEqual({ walls: 4, own: { fill_places: 'strong' } });
+    changeOwns(id, 'fill_places', null);
+    expect(now().hows[id]).toEqual({ walls: 4 });
+    setOwns({ all: {}, parts: { [id]: { print_turn: '2' } } });
+    expect([now().all, now().hows[id]]).toEqual([{}, { walls: 4, own: { print_turn: '2' } }]);
+    setOwns({ all: {}, parts: {} });
+    expect(now().hows).toEqual({ [id]: { walls: 4 } });
+  });
+  it('takes along what was chosen on the page of a model, each part with its own before that of all', async () => {
+    vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [{ ...part('held 0'), own: { fill_places: 'light' } }, part('held 1')], heightMm: 0, guess: false, ignored: false });
+    await addHeld({ key: '1', plain: true, hexes: [] }, 'Toy', [], { sparse_infill_density: '30%', follow_layers: '2', layer_height: '0.12' });
+    expect(now().hows).toEqual({ 'held 0': { own: { follow_layers: '2', fill_places: 'light' } }, 'held 1': { own: { sparse_infill_density: '30%', follow_layers: '2' } } });
+  });
+  it('names the file of a part only where two files have one of that name', () => {
+    const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));
+    const names = partNames(files);
+    expect([...names.values()]).toEqual(['arm (Robot)', 'head', 'arm (House)', 'arm (House)', 'door']);
+    expect([itemName(names, { id: 'a 0', copy: 1 }), itemName(names, { id: 'b 2', copy: 3 })]).toEqual(['arm (Robot)', 'door 3']);
+  });
   it('sorts what is dropped: shapes, what belongs to an OBJ, and the rest', () => {
     const names = (list: readonly { name: string }[]): string[] => list.map((f) => f.name), all = ['a.STL', 'b.obj', 'b.mtl', 'b.png', 'c.txt'].map(file), r = sortFiles(all);
     expect([names(r.models), names(r.beside), r.no]).toEqual([['a.STL', 'b.obj'], ['b.mtl', 'b.png'], ['c.txt']]);
@@ -156,5 +186,21 @@ describe('the list of parts from several files', () => {
     await setHeight(now().files[0]!.id, 40);
     await addFiles([file('two.stl')]);
     expect(waysFor(now())).toEqual(['plates', 'colour', 'small', 'height', 'figure', 'fast']);
+  });
+});
+
+describe('the same job with other choices', () => {
+  const job = { title: 'Several files', items: [{ id: 'a 0', copy: 1 }, { id: 'a 0', copy: 2 }, { id: 'b 0', copy: 1 }], own: { follow_layers: '1' }, hows: { 'a 0': { walls: 4, own: { fill_range: '2-4:60%', free_edge: '1' } }, 'b 0': { own: { fill_places: 'strong' } } } } as unknown as SheetJob;
+
+  it('asks for the same job without what is chosen for how each part prints, and keeps the rest', () => {
+    const before = withOwns(job, (v) => withoutKeys(v, HOW_KEYS));
+    expect(before.own).toBeUndefined();
+    expect(before.hows).toEqual({ 'a 0': { walls: 4, own: { free_edge: '1' } } });
+    expect(before.items).toBe(job.items);
+  });
+  it('asks for variable layers of all, or of a part that has nothing of its own yet', () => {
+    const on = (which: string | null): SheetJob => withOwns({ ...job, own: {}, hows: {} }, (v, id) => (id === which ? { ...v, follow_layers: '1' } : v));
+    expect([on(null).own, on(null).hows]).toEqual([{ follow_layers: '1' }, undefined]);
+    expect([on('b 0').own, on('b 0').hows]).toEqual([undefined, { 'b 0': { own: { follow_layers: '1' } } }]);
   });
 });

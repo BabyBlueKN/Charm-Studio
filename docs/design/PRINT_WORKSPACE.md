@@ -239,6 +239,9 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 
 "Print several files" on the Print page (`print/SheetPrint.tsx`, `print/sheet.ts`): 3MF, STL, OBJ and GLB files, several at once by button or drop, and the parts of an open split by "Print together with other files". The list says from which file each part comes.
 
+- **To start:** one press on the empty Print page opens the window for files, and files can be dropped anywhere on it (2026-12-31).
+- **Names.** Parts of several files with the same name are told apart by their file on the page.
+- **Saved designs** (`print/SheetDesigns.tsx`, `print/designShapes.ts`, 2026-12-31): "My designs" beside "Add files", several at once by their pictures, or a `.wcad` file. None is opened or changed. Every shape that prints is a part with its name and its colors, as large and the way up it has in the design, so there is no field for its height. Cookie cutters, stamps, handles and locks are left out, since their tested settings belong to their own page, and hidden parts too; the list says how many.
 - **What is a part.** Volumes of a 3MF object that touch are one part, those that stand by themselves are parts of their own. Helpers of the slicer (blockers, enforcers) and what the file marks as not printed are left out. Up to eight colours are kept as they are; a part with more prints in its main one, and says so.
 - **What is not taken over from a slicer project:** its print settings and where its parts were on a plate. The number of its plate is shown, and parts keep the way up they had. Cookie cutters and stamps are printed from their own page, as their tested settings would be lost here.
 - **Order.** The rules of "Plates by colour" for all files together. Copies, and one click to leave out what is printed already.
@@ -249,6 +252,8 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 ## How each part prints (W-83 c, 2026-12-28)
 
 One group on the page (`print/HowParts.tsx`), for all parts or for the one that is clicked on the plate, with what it takes before and after, both worked out here. It writes own changes (`ownChanges.ts`), so nothing chosen means a file as before.
+
+**Several files (2026-12-31).** The same group is on the page with several files (`print/useSheetHow.ts`): for all parts under "How should it print?", for one part in the list right at its name or by a click on the plate. The kind of layers, the filling, a height range of either and the print order of a plate are each at most three clicks away, and the parts show the layers or the filling in colors. What was chosen on the page of a split model comes along to the list, but for the print order, which was of other plates. A print order in which the head would hit a part is said, and nothing is saved until it is changed.
 
 Each of the three has one row that is always there, in the words of a slicer: Layer height (Even or Variable), Filling (Even or Variable, then how much) and Print order. Where nothing is printed one after another, the row of the order says why, and where that can be chosen, one click does it.
 
@@ -329,7 +334,7 @@ No layer of a part is thinner than 0.08 mm, and from the third layer on they are
 | By colour | one filament |
 | Small parts together | those up to 15 mm by themselves; where the printer has a 0.2 mm nozzle, in a file of their own for it, also when all parts are small |
 | By height | up to 12 mm, up to 30 mm, taller (`arrangeDefaults`, lead choice) |
-| By figure | those of one file |
+| By file | those of one file |
 | Fastest | takes the one of these with the least hours; the usual one unless a minute is saved |
 
 - Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.

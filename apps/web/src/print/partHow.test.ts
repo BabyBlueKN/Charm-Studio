@@ -26,6 +26,20 @@ describe('how a part prints', () => {
     keepHows([part('a 0', 'Wheel', [10, 20, 30])], {});
     expect(lastHow(part('b 7', 'Wheel', [30, 10, 20]), undefined)).toBeNull();
   });
+  it('knows its layers and its filling again, but not its turn on a plate', () => {
+    const p = part('a 0', 'Wheel', [10, 20, 30]), how = { walls: 4, own: { follow_layers: '1', follow_fine: '20', print_turn: '2' } } as const;
+    expect(howWords(how)).toBe('Its own layers, 4 walls');
+    keepHows([p], { 'a 0': how });
+    expect(lastHow(p, undefined)).toEqual({ walls: 4, own: { follow_layers: '1', follow_fine: '20' } });
+    expect(lastHow(p, how)).toBeNull();
+    // Called alike, but finer now.
+    expect(lastHow(p, { walls: 4, own: { follow_layers: '1', follow_fine: '0' } })).not.toBeNull();
+    // A turn alone is nothing to be known again.
+    keepHows([p], { 'a 0': { own: { print_turn: '1' } } });
+    expect([lastHow(p, undefined), howWords({ own: { print_turn: '1' } })]).toEqual([null, '']);
+    store.set('charm-studio:print-part-how', '{"wheel 10x20x30":{"own":{"follow_layers":"9","fill_range":"no","fill_places":"strong","layer_height":"0.1"}}}');
+    expect(lastHow(p, undefined)).toEqual({ own: { fill_places: 'strong' } });
+  });
   it('does not trust what the browser kept', () => {
     for (const text of ['{', '[]', 'null', '{"wheel 10x20x30":5}', '{"wheel 10x20x30":{"walls":99,"support":"all","smooth":"yes"}}']) { store.set('charm-studio:print-part-how', text); expect(lastHow(part('a', 'Wheel', [10, 20, 30]), undefined), text).toBeNull(); }
   });

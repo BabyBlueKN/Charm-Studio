@@ -41,6 +41,16 @@ export const withoutKeys = (v: OwnValues, keys: readonly OwnKey[]): OwnValues =>
 /** `parts`: for one part alone, by its id. */
 export interface OwnChanges { all: OwnValues; parts: Readonly<Record<string, OwnValues>> }
 export const NO_CHANGES: OwnChanges = { all: {}, parts: {} };
+/** How full a part is, by hand or by a level: the one that is chosen takes the place of the other. */
+const INSTEAD: Partial<Record<OwnKey, OwnKey>> = { sparse_infill_density: 'fill_places', fill_places: 'sparse_infill_density' };
+/** With one change; null takes it back. */
+export function withChange(was: OwnValues, key: OwnKey, value: string | null): OwnValues {
+  if ((was[key] ?? null) === value) return was;
+  const other = value === null ? undefined : INSTEAD[key], rest = withoutKeys(was, other ? [key, other] : [key]);
+  return value === null ? rest : { ...rest, [key]: value };
+}
+/** What can be chosen for one part of a list from several files, beside its walls and its foot (`print/sheet.ts`). */
+export const EACH_KEYS: readonly OwnKey[] = [...HOW_KEYS, 'free_edge', 'sparse_infill_density', 'print_turn'];
 export const isUnchanged = (o: OwnChanges): boolean => !Object.keys(o.all).length && !Object.values(o.parts).some((v) => Object.keys(v).length);
 
 /* ------------------------------------------------------------------ what may be chosen */

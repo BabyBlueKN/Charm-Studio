@@ -55,8 +55,8 @@ function sizeOf({ shape }: PlatePart): { low: number; high: number; middle: [num
 interface PlateOrder { key: string; name: string; /** The objects by their places in the order of the plates. */ now: number[]; list: { id: string; high: number; parts: PlatePart[]; keys: string[] }[]; clashes: TurnClash[]; /** It was chosen, not the usual one. */ chosen: boolean }
 
 /** `keyOf`: the key of a part, by its id on the plates. */
-export function useHow({ h, shown, keyOf, single, apart }: { /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
-  const [part, setPart] = useState<string | null>(null), [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [above, setAbove] = useState<number | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
+export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
+  const [mine, setMine] = useState<string | null>(null), [part, setPart] = choice ?? [mine, setMine], [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [above, setAbove] = useState<number | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   /** One part prints and has nothing of its own: what is chosen is for it, and there is nothing to choose between. */
   const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density;
   const plates = shown?.plates, all = useMemo(() => plates?.flatMap((p) => p.parts) ?? [], [plates]), picked = part === null ? null : all.find((p) => keyOf(p.id) === part)?.id ?? null;
@@ -100,9 +100,9 @@ export function useHow({ h, shown, keyOf, single, apart }: { /** The only part t
     plate: (p) => (seen === 'colors' ? p : { ...p, parts: p.parts.map(paint) }),
     legend: seen === 'colors' ? null : seen === 'filling' ? legend(all) : <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span></p>,
   };
-  const { room } = shown ?? {};
-  /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
+    /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
   const orders = (plates ?? []).flatMap((p): PlateOrder[] => {
+    const room = p.size?.room ?? shown?.room;
     if (!room || (p.objects?.length ?? 0) < 2) return [];
     const now = move?.plate === p.key ? move.order : p.objects!.map((_, i) => i), list = now.map((i) => p.objects![i]!), of = list.map((o) => o.ids.flatMap((id) => p.parts.find((q) => q.id === id) ?? []));
     return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => keyOf(id) ?? []) })), chosen: p.parts.some((q) => h.own.parts[keyOf(q.id) ?? '']?.print_turn !== undefined) }];
@@ -238,12 +238,13 @@ const withLayers = (own: SettingsHost['wanted'], part: string | null, place: num
   return part === null ? { ...own, all: { ...own.all, ...v } } : { ...own, parts: { ...own.parts, [part]: { ...own.parts[part], ...v } } };
 };
 type Level = keyof typeof fillPlaceDefaults.levels;
-/** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
-export function HowParts({ h, how, careBetter = false, parts, layers, before, after, even, whyEven, colorOf, together, over = [], shared }: { /** More walls and slower speeds came out better in the test print of this person. */ careBetter?: boolean; /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
-  const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, above, setAbove, one, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
+interface RowsOf { h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; whyEven: string | null; careBetter?: boolean; /** At the name of a part in a list, where there is little room: its layers and its filling only. */ brief?: boolean }
+/** The layers and the filling of all parts, or of the one that is chosen. */
+export function HowRows({ h, how, parts, layers, whyEven, careBetter = false, brief = false }: RowsOf) {
+  const { part: chosen, apart, setView, drag, setDrag, range, setRange, above, setAbove, one, high, others } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
-  const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
-  const fillStart = startOf(h, 'fill_places', part), edgeStart = startOf(h, 'free_edge', part), careStart = startOf(h, 'care_places', part);
+  const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
+  const fillStart = startOf(h, 'fill_places', part);
   const chooseFill = (v: string): void => {
     const mine = part === null ? h.own.all : h.own.parts[part];
     if (v === fillStart && mine?.sparse_infill_density) h.change(part, 'sparse_infill_density', null);
@@ -251,27 +252,19 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
     if (v !== 'even') setView('filling');
   };
   return (
-    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster. Automatic chooses for each part: as fine as it can be where steps would show, and no finer elsewhere.', 'Edges that fit: a first layer comes out a little wide, and then a part jams in its joint. Set back takes a little away from hidden edges on the plate. Edges that show stay as drawn.', 'Weak places: with care gives thin places two more walls, as they break first, and prints slower from the height on at which a part is slim for what carries it, as it sways there. The rest prints as before.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling", "walls" and "slower" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
-      {!alone && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
+    <>
       <Row h={h} k="follow_layers" part={part} start={start}>
         <div className="print-row"><span>Layer height</span><Segments label={`Layer height of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v !== '0') setView('layers'); }} /></div>
       </Row>
       {layers && !whyEven && drag === null && <p className="print-hint" role="status" data-testid="how-layer-time">{layers.words}{layers.place !== null && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-layer-least" onClick={() => { h.setAll(withLayers(h.wanted, part, layers.place!)); setView('layers'); }}>{layers.place >= 100 ? 'Choose “Faster”' : 'Choose that'}</button></>}</p>}
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
-      {how.joints && <Row h={h} k="free_edge" part={part} start={edgeStart}>
-        <div className="print-row"><span>Edges that fit</span><Segments label={`Edges of ${what} that fit into another part`} value={valueOf(h, 'free_edge', part) ?? '0'} options={EDGES} disabled={h.disabled} testId="how-edges" onChoose={(v) => h.change(part, 'free_edge', v === edgeStart ? null : v)} /></div>
-      </Row>}
-      {how.fits && <p className="print-hint" role="status" data-testid="how-edges-words">{fitWords(how.fits)}</p>}
+      {!brief && <EdgeRow h={h} how={how} part={part} />}
       <details className="how-more" data-testid="how-above" onToggle={(e) => { if (e.currentTarget.open && place) setView('layers'); }}>
         <summary>Fine layers from a height up</summary>
         {apart ? <p className="print-hint">First take away the check mark at “Share the parts over two printers”: the height is chosen on the part as it lies on the plate.</p> : place ? <FineFrom key={place} h={h} part={place} piece={one} high={high} drag={above} onDrag={(v) => { setAbove(v); setView('layers'); }} /> : <p className="print-hint"><Tap>Choose one part first: click it on the plate, or choose it above.</Tap></p>}
       </details>
-
-      <Row h={h} k="care_places" part={part} start={careStart}>
-        <div className="print-row"><span>Weak places</span><Segments label={`Weak places of ${what}`} value={valueOf(h, 'care_places', part) ?? '0'} options={CARES} disabled={h.disabled} testId="how-care" onChoose={(v) => h.change(part, 'care_places', v === careStart ? null : v)} /></div>
-      </Row>
-      {careBetter && !how.cares && <p className="print-hint" data-testid="how-care-better">With care came out better in your test print.</p>}
-      {how.cares && <p className="print-hint" role="status" data-testid="how-care-words">{careWords(how.cares)}</p>}
+      {brief && (follow !== '0' || fineFrom(h.own.parts[part ?? '']?.fine_from) !== null) && others.length > 0 && <p className="print-hint" data-testid="how-others">One object with {listed(others)}: the finer layers count for {others.length === 1 ? 'both' : 'all'}.</p>}
+      {!brief && <CareRow h={h} how={how} part={part} better={careBetter} />}
       <Row h={h} k="fill_places" part={part} start={fillStart}>
         <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills === 'even' ? 'even' : 'on'} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { if (v === 'even') chooseFill(v); else if (fills === 'even') chooseFill('normal'); }} /></div>
         {fills !== 'even' && <div className="print-row how-level"><span>How much</span><Segments label={`How much filling in ${what}`} value={fills as Level} options={LEVELS} disabled={h.disabled} testId="how-level" onChoose={chooseFill} /></div>}
@@ -281,6 +274,55 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
         <summary>Filling between two heights</summary>
         {apart ? <p className="print-hint" data-testid="how-apart">First take away the check mark at “Share the parts over two printers”: the place is chosen on the part as it lies on the plate. It stays when you share them again.</p> : place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint"><Tap>Choose one part first: click it on the plate, or choose it above.</Tap></p>}
       </details>
+    </>
+  );
+}
+/** Hidden edges on the plate, set back a little so that they fit. Nothing where no part goes into another. */
+export function EdgeRow({ h, how, part }: { h: SettingsHost; how: ReturnType<typeof useHow>; part: string | null }) {
+  const edgeStart = startOf(h, 'free_edge', part), what = part === null ? 'all parts' : 'it';
+  return (
+    <>
+      {how.joints && <Row h={h} k="free_edge" part={part} start={edgeStart}>
+        <div className="print-row"><span>Edges that fit</span><Segments label={`Edges of ${what} that fit into another part`} value={valueOf(h, 'free_edge', part) ?? '0'} options={EDGES} disabled={h.disabled} testId="how-edges" onChoose={(v) => h.change(part, 'free_edge', v === edgeStart ? null : v)} /></div>
+      </Row>}
+      {how.fits && <p className="print-hint" role="status" data-testid="how-edges-words">{fitWords(how.fits)}</p>}
+    </>
+  );
+}
+/** Thin and slim places. */
+export function CareRow({ h, how, part, better }: { h: SettingsHost; how: ReturnType<typeof useHow>; part: string | null; better: boolean }) {
+  const careStart = startOf(h, 'care_places', part), what = part === null ? 'all parts' : 'it';
+  return (
+    <>
+      <Row h={h} k="care_places" part={part} start={careStart}>
+        <div className="print-row"><span>Weak places</span><Segments label={`Weak places of ${what}`} value={valueOf(h, 'care_places', part) ?? '0'} options={CARES} disabled={h.disabled} testId="how-care" onChoose={(v) => h.change(part, 'care_places', v === careStart ? null : v)} /></div>
+      </Row>
+      {better && !how.cares && <p className="print-hint" data-testid="how-care-better">With care came out better in your test print.</p>}
+      {how.cares && <p className="print-hint" role="status" data-testid="how-care-words">{careWords(how.cares)}</p>}
+    </>
+  );
+}
+/** One color is one object, with one set of layers. */
+function SameColor({ others }: { others: readonly string[] }) {
+  return others.length > 0 ? <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p> : null;
+}
+/** What it takes without and with all that is chosen here. */
+export function HowCost({ h, before, after }: { h: SettingsHost; before: PrintCost | undefined; after: PrintCost | undefined }) {
+  if (!howChanged(h.own)) return null;
+  return <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{changeNote(after, before)}</span></> : 'Working out what it takes…'}</p>;
+}
+/** What the plate shows on the parts. */
+export function ShowOn({ how: { view, setView }, brief = false }: { /** At the name of a part, where there is little room. */ brief?: boolean; how: Pick<ReturnType<typeof useHow>, 'view' | 'setView'> }) {
+  return <div className="print-row"><span>{brief ? 'Show' : 'Show on the parts'}</span><Segments label="Show on the parts" value={view} options={VIEWS} testId="how-view" onChoose={setView} /></div>;
+}
+/** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
+export function HowParts({ h, how, careBetter = false, parts, layers, before, after, even, whyEven, colorOf, together, over = [], shared, list = false }: { /** The page has a list of its parts, where one that is chosen has these rows at its name (`HowRows`). */ list?: boolean; /** More walls and slower speeds came out better in the test print of this person. */ careBetter?: boolean; /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; /** What variable layers take, before one chooses them. */ layers: ReturnType<typeof layerTimes>; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
+  const { part: chosen, setPart, alone, apart, others } = how, part = parts.some((p) => p.id === chosen) ? chosen : null, inList = !!list && part !== null;
+  if (!h.base || !h.plan) return null;
+  return (
+    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster. Automatic chooses for each part: as fine as it can be where steps would show, and no finer elsewhere.', 'Edges that fit: a first layer comes out a little wide, and then a part jams in its joint. Set back takes a little away from hidden edges on the plate. Edges that show stay as drawn.', 'Weak places: with care gives thin places two more walls, as they break first, and prints slower from the height on at which a part is slim for what carries it, as it sways there. The rest prints as before.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling", "walls" and "slower" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
+      {!alone && !list && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
+      {inList ? <div className="print-row how-in-list" data-testid="how-in-list"><span>{parts.find((p) => p.id === part)!.name}: at its name in the list</span><button type="button" className="link-btn" onClick={() => setPart(null)}>Choose for all parts</button></div> : <HowRows h={h} how={how} parts={parts} layers={layers} whyEven={whyEven} careBetter={careBetter} />}
       {over.map((o) => {
         const range = fillRange(h.own.parts[o.key]?.fill_range), name = parts.find((p) => p.id === o.key)?.name, D = fillPlaceDefaults.own, top = Math.floor(o.highMm / D.stepMm) * D.stepMm;
         if (!range || !name) return null;
@@ -288,10 +330,9 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
       })}
       {apart && shared && <p className="print-hint" role="status" data-testid="how-shared-order">{shared}</p>}
       {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
-      {others.length > 0 && <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p>}
+      {!inList && <SameColor others={others} />}
       {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: parts of several colors that share a tower need the same ones.`}</p>}
-      {changed && <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{changeNote(after, before)}</span></> : 'Working out what it takes…'}</p>}
-      {!apart && <div className="print-row"><span>Show on the parts</span><Segments label="Show on the parts" value={view} options={VIEWS} testId="how-view" onChoose={setView} /></div>}
+      {!inList && <><HowCost h={h} before={before} after={after} />{!apart && <ShowOn how={how} />}</>}
     </Group>
   );
 }
