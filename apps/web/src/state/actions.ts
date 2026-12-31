@@ -170,7 +170,8 @@ export async function addNear(kind: PrimitiveKind): Promise<void> {
   const here = staysHere('Add'), ok = await kernel.whenIdle();
   if (!here()) return;
   const boxes = ok && resultsAreCurrent() ? project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
-  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults)));
+  const { snapEnabled, snapMm } = project().settings;
+  await addPrimitive(kind, nearestFree(boxes, primitiveDefs[kind].size(primitiveDefs[kind].defaults), snapEnabled ? snapMm : 0));
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
