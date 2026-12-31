@@ -170,7 +170,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
   if (outside.length) {
     const text = `${file.name} asks for ${outside.join(' and ')} mm layers, and ${mp.name} prints ${min} to ${max} mm.`;
     // Whoever made the file for this very printer may have meant it. For another one it is a mistake.
-    if (!own) return { ok: false, error: `${text} Choose the printer the file was made for, or another strategy on the Optimise page.` };
+    if (!own) return { ok: false, error: `${text} Choose the printer the file was made for, or another strategy on the Optimize page.` };
     warn(`${text} Bambu Studio may ask to change it.`);
   }
 
@@ -188,7 +188,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
     }
     for (const [k, v] of Object.entries(file.code ?? {})) if (has(CODE_NAMES, k)) code[k] = v;
     const names = [...Object.keys(code).map((k) => CODE_NAMES[k]!), ...Object.values(filaments).flatMap((v) => Object.keys(v).filter((k) => has(FILAMENT_CODE_NAMES, k)).map((k) => FILAMENT_CODE_NAMES[k]!))];
-    if (names.length) warn(`The saved file will carry code from ${file.name}, as you chose: ${[...new Set(names)].join(', ')}. You can leave it out on the Optimise page.`);
+    if (names.length) warn(`The saved file will carry code from ${file.name}, as you chose: ${[...new Set(names)].join(', ')}. You can leave it out on the Optimize page.`);
   }
 
   // ---- plates
@@ -228,7 +228,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
       else if (happens.some((e) => e.kind === 'filament' && !e.filament)) gone.push(`changes of filament at certain heights on ${pl.name}, because one filament is gone`);
       else {
         out.events = happens.filter((e) => own || e.kind !== 'code');
-        if (out.events.some((e) => e.kind === 'code')) warn(`The saved file will carry code from ${file.name} at certain heights on ${pl.name}, as you chose. You can leave it out on the Optimise page.`);
+        if (out.events.some((e) => e.kind === 'code')) warn(`The saved file will carry code from ${file.name} at certain heights on ${pl.name}, as you chose. You can leave it out on the Optimize page.`);
       }
     }
     return out;

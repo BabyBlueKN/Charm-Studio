@@ -37,7 +37,7 @@ function added(r: ProposedRow, cat: BambuCatalog): Pick<Given, 'item' | 'unsure'
   const all = plainCatalogue(cat), { known } = matchRow(rough, all), f = known && all.find((p) => p.id === known.productId), c = f?.colours.find((x) => x.name === known!.colour);
   const base = f && c ? rowOf(f, c) : { ...rough, material: rough.material || materialIn(rough.product, cat) || '' };
   const full = withRolls({ ...base, price: said(r.price), bought: said(r.bought), shop: said(r.shop), grams: r.gramsPerRoll ?? NEW_FILAMENT.grams }, r.rolls ?? 1);
-  return { item: r.gramsLeft === undefined ? full : enteredLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalogue. Check its brand, name and colour.'] };
+  return { item: r.gramsLeft === undefined ? full : enteredLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalog. Check its brand, name and color.'] };
 }
 /** Rows for the table, or what is wrong, to tell the assistant. */
 export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: readonly Row[]): Reading {
@@ -53,7 +53,7 @@ export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: rea
       taken.add(had.key);
       of = { item: enteredLeft(had.item, r.gramsLeft), unsure: [], left: { key: had.key, was: had.item } };
     } else of = added(r, cat);
-    if (!FILAMENTS.keyOf(of.item)) return no(`Row ${id + 1} needs a product and a colour.`);
+    if (!FILAMENTS.keyOf(of.item)) return no(`Row ${id + 1} needs a product and a color.`);
     const unsure = [...of.unsure, ...(r.unsure ?? []).map((u) => plainText(u, NOTE_MAX)).filter(Boolean)];
     return { id, item: of.item, unsure, on: !unsure.length, ...(of.left && { left: of.left }) };
   });

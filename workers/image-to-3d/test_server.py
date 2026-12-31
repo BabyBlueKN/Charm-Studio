@@ -355,6 +355,28 @@ class Gateway(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual((tries, exits), ([1], []))
 
+    def test_a_finished_model_is_held_a_moment_past_the_limit(self):
+        for done, held, gone in ((True, 1, server.HOLD + 1), (False, None, 1)):
+            tries = []
+            state, exits = self.watcher(lambda: tries.append(1) or True)
+            state.jobs["e" * 32] = {"status": "done" if done else "failed", "made": time.monotonic()}
+            if held:
+                state.until = time.monotonic() - held
+                time.sleep(0.2)
+                self.assertEqual(tries, [], "held")
+            state.until = time.monotonic() - gone
+            time.sleep(0.3)
+            self.assertEqual((tries, exits), ([1], []))
+
+    def test_it_looks_no_later_than_at_the_limit(self):
+        tries = []
+        state = server.State(self.state.generator, self.state.key, 20, lambda: tries.append(1) or True, exit=lambda _: None, tick=30)
+        self.assertEqual(state.next_look(), 30)
+        for past, most in ((-10, 10.1), (30, server.HOLD - 29.9)):
+            state.until = time.monotonic() - past
+            self.assertLessEqual(state.next_look(), most)
+            self.assertGreater(state.next_look(), most - 1)
+
     def test_the_idle_minutes_begin_when_the_models_are_loaded(self):
         tries = []
         state, exits = self.watcher(lambda: tries.append(1) or True, load_seconds=60)

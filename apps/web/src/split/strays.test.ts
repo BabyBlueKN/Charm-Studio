@@ -89,7 +89,7 @@ it('does not name a place again that was left as it is, but on another model', a
   expect(ids()).toEqual([0, 1, 2]);
 });
 
-it('lists the shadows that Fix colours cleaned away, and puts them back one by one or all, each its own undo', async () => {
+it('lists the shadows that Fix colors cleaned away, and puts them back one by one or all, each its own undo', async () => {
   const shadows = [1, 2, 3].map((like) => ({ like, faces: [like, 1] })), ready = { part: '0', ready: { jobs: ['colours'], done: { colours: { lines: 0, specks: 0, mm2: 1, shadows } } } } as never;
   useModel.setState((s) => ({ now: { ...s.now, cuts: [ready] } }));
   await findStrays();

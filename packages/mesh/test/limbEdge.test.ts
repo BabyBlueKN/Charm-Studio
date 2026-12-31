@@ -31,7 +31,7 @@ function figure(look: 'opening' | 'channel' | 'plain'): { part: Part; paint: Uin
 }
 const areaOf = (part: Part, yes: (t: number) => boolean): number => { let a = 0; for (let t = 0; t < part.indices.length / 3; t++) if (yes(t)) a += triangleArea(part.positions, part.indices, t); return a; };
 
-describe('a limb that comes out of another colour', () => {
+describe('a limb that comes out of another color', () => {
   it('is taken with its stub, out to the edge of the opening it comes out of', () => {
     const { part, paint, limb } = figure('opening'), found = limbAtColour(part, paint, limb, sizes);
     expect(found).not.toBeNull();
@@ -48,7 +48,7 @@ describe('a limb that comes out of another colour', () => {
     expect(colourMm).toBeLessThan(2.2 * 2 * Math.PI * OPENING);
   });
 
-  it('is closed off across its own colour near the opening, where that colour goes on over the body', () => {
+  it('is closed off across its own color near the opening, where that color goes on over the body', () => {
     const { part, paint, limb } = figure('channel'), found = limbAtColour(part, paint, limb, sizes);
     expect(found).not.toBeNull();
     const { triangles, openMm, colourMm } = found!;
@@ -62,7 +62,7 @@ describe('a limb that comes out of another colour', () => {
     expect(highest).toBeLessThan(30 + OPENING + 6);
   });
 
-  it('stays a flat cut when the body has the colour of the limb, or no reach finds the edge', () => {
+  it('stays a flat cut when the body has the color of the limb, or no reach finds the edge', () => {
     const plain = figure('plain');
     expect(limbAtColour(plain.part, plain.paint, plain.limb, sizes)).toBeNull();
     // The opening lies out of reach: what could be closed off is a line through the limb's own colour, no better than the joint.
@@ -70,7 +70,7 @@ describe('a limb that comes out of another colour', () => {
     expect(limbAtColour(part, paint, limb, { ...sizes, reach: 1.3 })).toBeNull();
   });
 
-  it('stays a flat cut when the joint lies at a change of colour already', () => {
+  it('stays a flat cut when the joint lies at a change of color already', () => {
     const { part, limb } = figure('plain'), paint = Uint8Array.from(limb.triangles, (v) => (v ? SKIN : SHELL));
     expect(limbAtColour(part, paint, limb, sizes)).toBeNull();
   });

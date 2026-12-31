@@ -14,7 +14,7 @@ const mesh = (s: Solid): TriMesh => { const { vertProperties: v, triVerts, numPr
 const box = (size: Vec3, at: Vec3): Solid => e.Manifold.cube(size, true).translate(at);
 const fault = (whole: Solid, piece: Solid, way: Vec3 | null = [0, 0, 1]) => colourFault(mesh(whole), { mesh: mesh(piece), way }, mesh(whole.subtract(piece)), sizes);
 
-describe('an area cut off for its colour', () => {
+describe('an area cut off for its color', () => {
   it('is a part when it lifts straight off', () => {
     expect(fault(box([30, 30, 12], [0, 0, 0]), box([8, 8, 3], [0, 0, 5]))).toBeNull();
   });

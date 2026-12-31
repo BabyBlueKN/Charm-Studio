@@ -14,7 +14,7 @@ it('they take the other side when that one is full, and neither when the picture
   expect(besidePicture(room, { left: 100, right: 1100, top: 0, bottom: 800 }, 300, 300)).toBeNull();
 });
 
-it('a size goes to the side away from a neighbour', () => {
+it('a size goes to the side away from a neighbor', () => {
   const box = (x0: number, x1: number, y0 = 0, y1 = 5) => ({ min: [x0, y0, 0] as [number, number, number], max: [x1, y1, 0] as [number, number, number] });
   expect(freeSides(box(0, 5), [box(10, 15)])).toEqual([false, true]);
   expect(freeSides(box(10, 15), [box(0, 5)])).toEqual([false, false]);

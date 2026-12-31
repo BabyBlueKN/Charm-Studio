@@ -45,8 +45,8 @@ export function PartTools({ node, plain = false }: { node: StampNode | CutterNod
         {open && detail.map((_, i) => <option value={i} key={i}>Region {i+1}</option>)}
       </select>
       {editable ? <>
-        <NumberField label="Centre X" value={centerX} step={0.1} onCommit={(x) => move(x, centerY)} testId="region-x" />
-        <NumberField label="Centre Y" value={centerY} step={0.1} onCommit={(y) => move(centerX, y)} testId="region-y" />
+        <NumberField label="Center X" value={centerX} step={0.1} onCommit={(x) => move(x, centerY)} testId="region-x" />
+        <NumberField label="Center Y" value={centerY} step={0.1} onCommit={(y) => move(centerX, y)} testId="region-y" />
       </> : region && <p>Regions over {REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only.</p>}
     </details>}
   </>;

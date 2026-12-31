@@ -20,8 +20,8 @@ export function PurgeCard({ pieces, room, host }: { pieces: readonly ShownPiece[
       <div className="print-piece-top">
         <strong>{p.piece === 'block' ? 'Purge piece' : kept ? `${words.name} as the tower` : `${words.name}, the purge piece`}</strong>
         <HelpMark what="a purge piece">{helpLines(
-          kept ? 'It takes the first plastic after every change of color, as the usual tower does.' : 'Printed one after another, the parts get no tower of Bambu Studio that takes the first plastic after a change of colour. This piece beside the part takes it, so that the colours do not mix in the part.',
-          `${words.after} ${p.piece === 'block' || kept ? '' : 'Its own colours come out streaked. '}Not tested in print yet.`,
+          kept ? 'It takes the first plastic after every change of color, as the usual tower does.' : 'Printed one after another, the parts get no tower of Bambu Studio that takes the first plastic after a change of color. This piece beside the part takes it, so that the colors do not mix in the part.',
+          `${words.after} ${p.piece === 'block' || kept ? '' : 'Its own colors come out streaked. '}Not tested in print yet.`,
           'Drag it on the plate, or use the arrows. It only goes where it is still printed first after every change.',
           !kept && room.headMm !== undefined && `Parts stand at least ${L.len(room.headMm, 0)} apart, so that the print head does not hit one that is done.`,
         )}</HelpMark>

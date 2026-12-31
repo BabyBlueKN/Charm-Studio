@@ -60,7 +60,7 @@ export function colourEntries(ids: readonly NodeId[], on: Guard = plain): MenuEn
     row: colours.map((c) => ({ label: c.toUpperCase(), colour: c, checked: used.size === 1 && used.has(c.toLowerCase()), run: on(() => commands.setColor(docStore, ids, c)) })),
   });
   const recent = recentColours();
-  return [row(PALETTE, 'Colours'), recent.length > 0 && { heading: 'Used lately' }, recent.length > 0 && row(recent, 'Used lately')];
+  return [row(PALETTE, 'Colors'), recent.length > 0 && { heading: 'Used lately' }, recent.length > 0 && row(recent, 'Used lately')];
 }
 
 /** The sides the 3D view can be seen from. */

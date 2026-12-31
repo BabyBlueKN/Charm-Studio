@@ -292,7 +292,7 @@ export function layoutText(font: TypeFont, text: string, style: TextStyle, tolMm
     let maxDepth = 0;
     for (const r of rings) for (const p of r) maxDepth = Math.max(maxDepth, Math.abs(p[1]));
     if (c.direction === 'down' || c.mode === 'ellipse') {
-      if (maxDepth >= minR) issues.push({ severity: 'warning', code: 'text-curve-tight', message: `The curve is too tight for ${style.capHeightMm} mm letters: letters closer to the centre than the radius fold over. Use a larger radius.` });
+      if (maxDepth >= minR) issues.push({ severity: 'warning', code: 'text-curve-tight', message: `The curve is too tight for ${style.capHeightMm} mm letters: letters closer to the center than the radius fold over. Use a larger radius.` });
     }
     // Keep warped chords within the flattening tolerance: sagitta of a chord = len² / (8·r).
     const maxLen = Math.min(1, Math.sqrt(8 * tolMm * Math.max(0.5, minR - maxDepth)));

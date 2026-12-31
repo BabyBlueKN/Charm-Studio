@@ -196,7 +196,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       setStatus('Checking the new shape and sizes…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {
-        abort.signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
+        abort.signal.addEventListener('abort', () => reject(new Error('Canceled')), { once: true });
         worker!.onResult = resolve;
         worker!.update(proposal.project, 'performance');
         void worker!.whenIdle().then((ok) => { if (!ok) reject(new Error('Draft evaluation failed')); });
@@ -220,7 +220,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       if (active.current !== abort) return;
       const message = String(e);
       if (hold && /pairing code/.test(message)) stayConnected(false);
-      setStatus(abort.signal.aborted ? (docStore.revision !== rev ? 'Document changed. Request a new proposal once geometry is ready.' : 'Cancelled.') : message);
+      setStatus(abort.signal.aborted ? (docStore.revision !== rev ? 'Document changed. Request a new proposal once geometry is ready.' : 'Canceled.') : message);
       // Expiry and a share still closing are routine while connected: share again shortly.
       if (hold && !abort.signal.aborted) setTimeout(() => setRetry((k) => k + 1), /Session expired/.test(message) ? 0 : 2000);
     }

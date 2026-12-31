@@ -109,7 +109,7 @@ describe('a cradle of our own', () => {
     // One foot for the part and its posts.
     expect(holdOf([arm, c.parts[0]!.mesh, c.foot.part.mesh], { brimMm: H.brimMm, foot: true }, H).places).toBe(1);
   });
-  it('keeps those off the line between two colours, and gives up where there is no other place', () => {
+  it('keeps those off the line between two colors, and gives up where there is no other place', () => {
     const arm = boxes({ from: [0, 0, 0], to: [6, 8, 20], hide: [0] }, { from: [6, 0, 15], to: [50, 8, 20], hide: [] });
     expect(cradleFor({ ...arm, paint: Uint8Array.from(arm.hidden, (_, t) => (t < 12 ? 1 : 2)) } as never, arm.hidden, { lift: false }, { ...R, seen: { ...R.seen, borderMm: 60 } }, H)).toBeNull();
     expect(cradleFor({ ...arm, paint: Uint8Array.from(arm.hidden, (_, t) => (t < 12 ? 1 : 2)) } as never, arm.hidden, { lift: false }, R, H)).not.toBeNull();

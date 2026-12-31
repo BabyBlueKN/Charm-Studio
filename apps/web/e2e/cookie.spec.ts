@@ -146,7 +146,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   expect(height(after[1]!)).toBeCloseTo(19, 6);
 });
 
-test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
+test('a stamp given a larger backing shape no longer overlaps its neighbors (moved or re-packed); one undo restores everything', async ({ page }) => {
   await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));

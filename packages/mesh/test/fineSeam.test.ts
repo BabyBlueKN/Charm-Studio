@@ -126,7 +126,7 @@ describe('blur along a curved seam', () => {
     expect(shown(parts[0]!.source, is)).toBeGreaterThan(20);
     expect(shown(ownColours(parts, (s) => colours[s] ?? null, null, SIZES).sources[0]!, is)).toBe(0);
   });
-  it('goes where a triangle has a line of it, though its colour as a whole is right', () => {
+  it('goes where a triangle has a line of it, though its color as a whole is right', () => {
     const colours = paint((c) => (turnOf(c) >= 0.7 ? RED : CREAM)), line = paint((c) => (edge(c) ? [222, 170, 128] : turnOf(c) >= 0.7 ? RED : CREAM)), is = (s: number): boolean => line[s]![1] === 170, rgb = (s: number): Vec3 | null => colours[s] ?? null;
     expect(shown(ownColours(parts, rgb, null, SIZES).sources[0]!, is)).toBeGreaterThan(20);
     expect(shown(ownColours(parts, rgb, null, SIZES, null, (s) => line[s]!).sources[0]!, is)).toBe(0);
@@ -138,7 +138,7 @@ describe('blur along a curved seam', () => {
     // Taken from the nearest the tints differ by 0.032 on average.
     expect(lent.reduce((a, b) => a + b, 0) / lent.length).toBeLessThan(0.012);
   });
-  it('is told by the colour it is of, where the other side has another one that is nearer', () => {
+  it('is told by the color it is of, where the other side has another one that is nearer', () => {
     const BLUE: Vec3 = [60, 115, 125], GREY: Vec3 = [110, 100, 90], YELLOW: Vec3 = [165, 155, 80], colours = paint((c) => (turnOf(c) >= 0.7 ? (c[2] > 10 ? GREY : YELLOW) : edge(c) && c[2] > 10.5 && c[2] < 12.5 ? YELLOW : BLUE)), is = (s: number): boolean => colours[s] === YELLOW;
     expect(shown(parts[0]!.source, is)).toBeGreaterThan(1);
     expect(shown(ownColours(parts, (s) => colours[s] ?? null, null, SIZES).sources[0]!, is)).toBe(0);

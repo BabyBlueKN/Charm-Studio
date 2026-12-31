@@ -78,8 +78,8 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
       ))}
       {from !== 'printer' && mine && next && <LoadedThese printer={mine} list={{ subject, key: keyOfList(next, filaments) }} slots={todo} filaments={filaments} of={lists.length > 1 ? platesInWords(next.plates, names).toLowerCase() : null} />}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
-      {!rolls && lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">{model?.tools ? `The ${printer} has tools for ${slotsOf(model).length} colors at once. Join colors above.` : `One AMS has ${slotsOf(model).length} slots. Join colours above, or use a second AMS.`}</p>}
-      {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}
+      {!rolls && lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">{model?.tools ? `The ${printer} has tools for ${slotsOf(model).length} colors at once. Join colors above.` : `One AMS has ${slotsOf(model).length} slots. Join colors above, or use a second AMS.`}</p>}
+      {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colors do not fit into the printer at once.</p>}
       {!rolls && lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
       {from !== 'printer' && mine && <SayLoaded printer={mine} filaments={filaments} outside={outside} from={from} />}
       {children}

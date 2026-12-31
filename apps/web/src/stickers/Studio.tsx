@@ -243,8 +243,8 @@ export default function Studio() {
           {correcting&&!!item.versions?.length&&<p>Changing the source mask clears derived versions. Save a backup first.</p>}
         </>}
         {mask && <>
-          <p>Click a connected colour or draw a closed outline. {stage === 1 ? 'Each selection creates a decoration.' : 'Corrections reset approval and keep the longest side when locked.'}</p>
-          <Field label="Colour tolerance" min={0} max={255} value={tolerance} set={setTolerance}/>
+          <p>Click a connected color or draw a closed outline. {stage === 1 ? 'Each selection creates a decoration.' : 'Corrections reset approval and keep the longest side when locked.'}</p>
+          <Field label="Color tolerance" min={0} max={255} value={tolerance} set={setTolerance}/>
           {stage === 2 && item && <>
             <button aria-pressed={mode === 'add'} onClick={() => setMode('add')}>Add</button>
             <button aria-pressed={mode === 'erase'} onClick={() => setMode('erase')}>Erase</button>
@@ -262,7 +262,7 @@ export default function Studio() {
           </>}
           {stage === 3 && <>
             {Object.entries(view.checks??{}).map(([name,c])=><p key={name} data-status={c.status}><b>{c.status} · {name}</b> {c.reason}</p>)}
-            <p>Check spelling, edges and colours. Approval accepts all displayed warnings and failures.</p>
+            <p>Check spelling, edges and colors. Approval accepts all displayed warnings and failures.</p>
             {view.checks?.text.status==='fail'&&<p>Text mismatch. Correct lettering before approval.</p>}
             <button className="st-primary" disabled={!preview||view.checks?.text.status==='fail'} onClick={() => edit({ approved: !item.approved })}>
               {item.approved ? 'Withdraw approval' : 'Approve artwork'}</button>

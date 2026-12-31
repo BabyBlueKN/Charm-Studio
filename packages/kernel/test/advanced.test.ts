@@ -46,7 +46,7 @@ describe('sketch solids', () => {
     solid.delete();
   });
 
-  it('symmetric extrusion is centred on the sketch plane', () => {
+  it('symmetric extrusion is centered on the sketch plane', () => {
     const solid = buildSketchSolid(sketchNode(rectSketch(0, 0, 10, 10), { kind: 'extrude', depthMm: 6, draftDeg: 0, symmetric: true }));
     const b = bounds(solid);
     expect(b[0][2]).toBeCloseTo(-3, 9);
@@ -146,7 +146,7 @@ describe('feature history', () => {
     s.delete();
   });
 
-  it('chamfers only the top edges: removes 4 prisms of d²/2 less the mitred corner overlap', () => {
+  it('chamfers only the top edges: removes 4 prisms of d²/2 less the mitered corner overlap', () => {
     const d = 1;
     const s = applyFeatures(box(), [feat({ kind: 'chamfer', distanceMm: d, edges: 'top' })]);
     expect(valid(s)).toBe(true);
