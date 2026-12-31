@@ -89,7 +89,7 @@ export function SaveExtras() {
   const cardParts = pair && new Set([pair.stamp.id, pair.cutter.id, ...setPartsOf(project, pair.stamp.id).handleIds]);
   const materials = [...new Set(rows.filter(r => cardParts?.has(r.id)).map(r => r.material))].join(', ');
   return <details className="save-extras finish-card" data-testid="save-extras">
-    <summary><span>Filament, cost and care card</span><small>{total === null ? 'Weight unknown' : `about ${total.toFixed(1)} g`}</small></summary>
+    <summary><span>Filament, cost and care card</span><small>{total === null ? 'Weight unknown' : `the parts alone: about ${total.toFixed(1)} g`}</small></summary>
     {!project.printing.filaments.length && <label>Filament for this estimate <select value={product} onChange={e => setProduct(e.target.value)}>
       <option value="">Choose filament</option>
       {catalog?.filaments.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}

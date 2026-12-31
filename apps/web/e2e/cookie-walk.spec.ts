@@ -1,5 +1,8 @@
 /** What a walk from the start to the print file as a newcomer found (2026-12-29): the cookie beside its parts is in view, no word is hidden, a design is called like its file, and a missing handle is told before saving. */
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+
+const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
 test.setTimeout(180_000);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -54,6 +57,58 @@ test('a long name: the finished cookie comes into view, stays there when it grow
   await page.getByTestId('flow-export').click();
   await expect(page.getByTestId('export-no-handle')).toContainText('No handle is in this file. The stamp needs one');
   await page.getByTestId('export-no-handle').getByRole('button', { name: 'Make handles' }).click();
+  await expect(page.locator('#handles-title')).toBeVisible();
+});
+
+test('from a picture to the saved file nothing has to be looked at twice', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const id = (name: string) => page.getByTestId(name), views = id('view-switch');
+  await id('welcome-picture').click();
+  await expect(id('flow-start')).not.toContainText('Start here');
+  await id('import-file').setInputFiles(goat);
+  await expect(id('import-add')).toBeEnabled({ timeout: 90_000 });
+  // One switch on the page: the one over the pictures.
+  await expect(views).toHaveCount(0);
+  await expect(id('you-get')).toContainText('Add the handle under “More options”');
+  await id('import-add').click();
+  await expect(id('flow-export')).toContainText('Next step', { timeout: 90_000 });
+  await expect(views).toBeVisible();
+
+  // Picture brings the drawing, and Cutter takes it away again; a drawing somebody opened stays.
+  await id('flow-artwork').click();
+  await expect(id('view-split')).toHaveAttribute('aria-checked', 'true');
+  await id('flow-cutter').click();
+  await expect(id('view-3d')).toHaveAttribute('aria-checked', 'true');
+  await id('view-split').click();
+  await id('flow-cutter').click();
+  await expect(id('view-split')).toHaveAttribute('aria-checked', 'true');
+
+  // The step Check says what the page of the picture said.
+  await id('flow-check').click();
+  await expect(id('flow-close-lines')).toContainText('A larger cookie gives them more room.');
+  await id('flow-export').click();
+  await expect(id('flow-export')).not.toContainText('Next step');
+  await expect(id('export-menu'), 'the button that saves is on the page').toHaveCount(0);
+
+  // The handle with one press, and out again.
+  const cards = id('export-parts').getByRole('listitem'), one = id('export-one-handle');
+  await expect(cards).toHaveCount(2);
+  await one.press('Enter');
+  await expect(cards).toHaveCount(3);
+  await expect(id('export-no-handle')).toContainText('A handle for this stamp is in the file now.');
+  await expect(one).toBeFocused();
+  await one.press('Enter');
+  await expect(cards).toHaveCount(2);
+  await expect(id('export-no-handle')).toContainText('No handle is in this file.');
+
+  const down = page.waitForEvent('download');
+  await id('export-3mf').click();
+  await down;
+  // First how to print it, then whether it is printed.
+  const steps = (await id('export-next-steps').boundingBox())!, asked = (await id('waiting-here').boundingBox())!;
+  expect(asked.y).toBeGreaterThanOrEqual(steps.y + steps.height);
+  await id('export-next-steps').getByRole('button', { name: 'Make handles' }).click();
   await expect(page.locator('#handles-title')).toBeVisible();
 });
 

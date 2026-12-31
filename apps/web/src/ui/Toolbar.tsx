@@ -91,10 +91,11 @@ function SimpleToolbar() {
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
-  const welcome = useWelcome(), drawing = usePage() === 'draw';
-  const shows = place === 'cookie';
+  const welcome = useWelcome(), page = usePage(), drawing = page === 'draw';
+  // A page lies over the design: how the design is shown is of no use there, and the page that saves has the button itself.
+  const shows = place === 'cookie' && !page, saving = page === 'export';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(MORE.views, `${empty} ${welcome} ${drawing} ${shows}`), phone = useOnPhone();
+  const [ref, step] = useFit<HTMLElement>(MORE.views, `${empty} ${welcome} ${drawing} ${shows} ${saving}`), phone = useOnPhone();
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -123,7 +124,7 @@ function SimpleToolbar() {
       {!welcome && !drawing && shows && step < MORE.views && <ViewSwitch />}
       <div className="tb-spacer" />
       <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />
-      {!empty && (
+      {!empty && !saving && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
           <Download aria-hidden /> Save<span className={step < MORE.main ? undefined : 'sr-only'}> for printing</span>
         </button>

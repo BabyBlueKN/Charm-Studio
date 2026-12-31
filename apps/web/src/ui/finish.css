@@ -35,6 +35,7 @@
 .finish-steps { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .finish-steps li { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); counter-increment: step; }
 .finish-steps li::before { content: counter(step); display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-2); color: var(--accent); font-weight: 600; }
+.finish-steps ~ :is(.save-extras, .waiting) { margin-top: var(--sp-3); }
 .finish-steps strong { font-size: var(--fs-md); font-weight: 600; line-height: 28px; }
 .modal .finish-steps p { margin: 0; color: var(--text-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
 
