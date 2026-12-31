@@ -17,11 +17,13 @@ export function paintOf(made: Pick<Joined, 'shape' | 'triangle'>, nodes: readonl
   made.shape.forEach((i, t) => {
     const c = of(i, made.triangle[t]!), key = `${c.hex} ${c.filamentId}`;
     let at = known.get(key);
-    if (at === undefined) known.set(key, at = colours.push({ hex: c.hex, filamentId: c.filamentId }) - 1);
+    if (at === undefined) known.set(key, at = colours.push({ ...c }) - 1);
+    // Chosen by hand on one of them, it is a choice for both.
+    else if (c.near === undefined) delete colours[at]!.near;
     digits.push(at.toString(16));
   });
   if (colours.length > MOST) return { why: `Joined, this would have ${colours.length} colors, and one part can have ${MOST} at most. Give some of them the same color and filament first.` };
-  if (own[0] || colours.length > 1) return { paint: { of: digits.join(''), colours } };
+  if (own[0] || colours.length > 1 || colours[0]?.near !== undefined) return { paint: { of: digits.join(''), colours } };
   const [one] = colours, was = plain[0]!;
   return one && (one.hex !== was.hex || one.filamentId !== was.filamentId) ? { colour: one } : {};
 }
