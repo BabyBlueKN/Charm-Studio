@@ -43,9 +43,12 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
  * `along`: triangles of the file on pieces that went with another part as asked (`along` of a `PullCut`), which is no fault either.
  * Of a triangle that an earlier line divided, a part says only which one of the file its skin is of: what is missing of it on its side is
  * taken to be what shows, as in `lostSkin`, so that a piece nobody sees never stands in for one that shows and lies on the other part.
+ * `byPlace` (cleanup 32): such a triangle is measured where its skin lies instead. Added up, a piece of it that went to the wrong side and
+ * another that came from there cancel, and both show. Every other triangle counts the same either way.
  */
-export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen?: Uint8Array | null, along?: readonly number[]): number {
+export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen?: Uint8Array | null, along?: readonly number[], byPlace = false): number {
   const mine = new Map<number, number>(), other = new Map<number, number>(), shows = [new Map<number, number>(), new Map<number, number>()], gone = new Set(along);
+  const apart = byPlace ? dividedSkin(mesh, on, parts, seen, gone) : 0;
   mesh.source.forEach((s, t) => {
     if (s < 0 || gone.has(s)) return;
     const had = on[t] ? mine : other, mm2 = triangleArea(mesh.positions, mesh.indices, t);
@@ -56,9 +59,43 @@ export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chose
     const had = chosen ? mine : other;
     source.forEach((s, t) => { const was = s < 0 ? undefined : had.get(s); if (was !== undefined) had.set(s, was - triangleArea(positions, indices, t)); });
   }
-  let mm2 = 0;
+  let mm2 = apart;
   [mine, other].forEach((had, k) => { for (const [s, left] of had) if (left > 0) mm2 += Math.min(left, shows[k]!.get(s) ?? 0); });
   return mm2;
+}
+
+/**
+ * The same of the triangles of the file that `mesh` has in pieces, each piece by itself: how much of it no part of its side covers, by where
+ * the skin of the parts lies. They are put in `gone`, since nothing is left to count of them.
+ */
+function dividedSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen: Uint8Array | null | undefined, gone: Set<number>): number {
+  const pieces = new Map<number, number[]>();
+  mesh.source.forEach((s, t) => { if (s < 0 || gone.has(s)) return; const its = pieces.get(s); if (its) its.push(t); else pieces.set(s, [t]); });
+  for (const [s, its] of pieces) if (its.length < 2) pieces.delete(s); else gone.add(s);
+  const covered = new Map<number, number>();
+  for (const { chosen, mesh: m } of parts) m.source.forEach((s, t) => {
+    for (const piece of pieces.get(s) ?? []) if (!!on[piece] === chosen && (!seen || seen[piece])) covered.set(piece, (covered.get(piece) ?? 0) + overlapArea(mesh, piece, m, t));
+  });
+  let mm2 = 0;
+  for (const its of pieces.values()) for (const t of its) if (!seen || seen[t]) mm2 += Math.max(0, triangleArea(mesh.positions, mesh.indices, t) - (covered.get(t) ?? 0));
+  return mm2;
+}
+
+/** How much of triangle `t` of `mesh` triangle `o` of `other` covers, mm2, looked at straight along the axis that `t` faces most. Both lie in about one plane. */
+function overlapArea(mesh: TriMesh, t: number, other: TriMesh, o: number): number {
+  const corner = (m: TriMesh, tri: number, k: number): number[] => { const i = 3 * m.indices[3 * tri + k]!; return [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!]; };
+  const [a, b, c] = [0, 1, 2].map((k) => corner(mesh, t, k)) as [number[], number[], number[]], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+  const n = [0, 1, 2].map((k) => u[(k + 1) % 3]! * w[(k + 2) % 3]! - u[(k + 2) % 3]! * w[(k + 1) % 3]!), size = Math.hypot(...n), axis = [0, 1, 2].reduce((best, k) => (Math.abs(n[k]!) > Math.abs(n[best]!) ? k : best), 0);
+  if (!size) return 0;
+  // Flat, from the first corner of `t`, so that nothing is lost to rounding far from the middle.
+  const flat = (p: number[]): [number, number] => [p[(axis + 1) % 3]! - a[(axis + 1) % 3]!, p[(axis + 2) % 3]! - a[(axis + 2) % 3]!], clip = [a, b, c].map(flat), turn = Math.sign(n[axis]!);
+  let left = [0, 1, 2].map((k) => flat(corner(other, o, k)));
+  for (let k = 0; k < 3 && left.length; k++) {
+    const [px, py] = clip[k]!, [qx, qy] = clip[(k + 1) % 3]!, inside = ([x, y]: [number, number]): number => turn * ((qx - px) * (y - py) - (qy - py) * (x - px));
+    left = left.flatMap((p, i) => { const next = left[(i + 1) % left.length]!, d = inside(p), e = inside(next), cross: [number, number][] = d * e < 0 ? [[p[0] + (next[0] - p[0]) * d / (d - e), p[1] + (next[1] - p[1]) * d / (d - e)]] : []; return d >= 0 ? [p, ...cross] : cross; });
+  }
+  const twice = left.reduce((sum, [x, y], i) => { const [nx, ny] = left[(i + 1) % left.length]!; return sum + x * ny - nx * y; }, 0);
+  return Math.abs(twice) / 2 * size / Math.abs(n[axis]!);
 }
 
 /**

@@ -72,7 +72,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 31;
+export const CLEANUP = 32;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -168,6 +168,8 @@ export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 29;
 /** Cleanup 31 (2026-12-30): the rim of a shell stays thick where the flat face behind it lies near under its groove (`GrooveSizes.shallow`). Nothing in this file changes with it; the app asks for it. */
 export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 31;
+/** Cleanup 32 (2026-12-31): skin of a triangle that a line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`) when the cuts of a whole part are weighed. One kept with 31 or before is weighed as it was. Nothing in this file changes with it. */
+export const piecesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 32;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
