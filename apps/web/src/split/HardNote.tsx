@@ -15,7 +15,7 @@ export function HardNote({ plan, blocked }: { plan: PlanState; blocked: boolean 
       <p role="status"><TriangleAlert aria-hidden /> <span>May come out rough: {listed(hard.map((i) => i.name || 'a part without a name'))}</span></p>
       <div className="simple-line">
         <button type="button" className="btn" disabled={blocked || plan.asked !== undefined} data-testid="plan-leave-on" onClick={() => leaveOn(plan.items, hard)}>{many ? 'Leave these on' : 'Leave it on'}</button>
-        <HelpMark what={many ? 'Leave these on' : 'Leave it on'}>{many ? 'These hook into the parts beside them whichever way they come off, so their edges may tear.' : HARD_WHY} Left on, {many ? 'they are' : 'it is'} printed with the part beside. Nothing is cut yet. To cut {many ? 'one' : 'it'} off after all, tick it in the list.</HelpMark>
+        <HelpMark what={many ? 'Leave these on' : 'Leave it on'}>{many ? 'These hook into the parts beside them whichever way they come off, so their edges may tear.' : HARD_WHY} Left on, {many ? 'they are' : 'it is'} printed with the part beside. A part without this mark can still come out rough. Nothing is cut yet. To cut {many ? 'one' : 'it'} off after all, tick it in the list.</HelpMark>
       </div>
     </div>
   );
