@@ -37,7 +37,7 @@ const has = (page: Page, i: number): Promise<{ purple: number; cream: number }> 
   return n;
 });
 
-for (const [theme, width, letters] of [['light', 1024, false], ['dark', 768, true]] as const) test(`a small part with a patch of another colour is offered in one colour, shown before and after, and made so with one press (${theme})`, async ({ page }) => {
+for (const [theme, width, letters] of [['light', 1024, false], ['dark', 768, true]] as const) test(`a small part with a patch of another color is offered in one color, shown before and after, and made so with one press (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 760 });
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
@@ -50,7 +50,7 @@ for (const [theme, width, letters] of [['light', 1024, false], ['dark', 768, tru
   await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('stray-find').click();
   await expect(page.getByTestId('stray-says')).toContainText('1 place looks wrong', { timeout: 30_000 });
-  const undo = page.getByTestId('undo'), make = page.getByRole('button', { name: 'Make part 1 one colour' });
+  const undo = page.getByTestId('undo'), make = page.getByRole('button', { name: 'Make part 1 one color' });
   await expect(page.locator('.stray-part canvas')).toHaveCount(2);
   const [now, then] = [await has(page, 0), await has(page, 1)];
   expect(now.purple).toBeGreaterThan(200);
@@ -68,13 +68,13 @@ for (const [theme, width, letters] of [['light', 1024, false], ['dark', 768, tru
   // Words of a button stay on one line and inside it.
   expect(await page.locator('.stray-part button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent))).toEqual([]);
   await make.press('Enter');
-  await expect(page.getByTestId('stray-says')).toContainText('No colour looks wrong', { timeout: 15_000 });
+  await expect(page.getByTestId('stray-says')).toContainText('No color looks wrong', { timeout: 15_000 });
   await expect(undo).toBeEnabled();
   await undo.click();
   await expect(undo).toBeDisabled();
   await page.getByTestId('stray-find').click();
   await expect(make).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('stray-leave').click();
-  await expect(page.getByTestId('stray-says')).toContainText('No colour looks wrong');
+  await expect(page.getByTestId('stray-says')).toContainText('No color looks wrong');
   await expect(undo).toBeDisabled();
 });

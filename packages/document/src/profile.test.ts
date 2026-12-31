@@ -28,7 +28,7 @@ describe('outline (profile) nodes', () => {
     expect(s.revision).toBe(before);
   });
 
-  it('resize scales the outline about its centre and the height, keeping non-default values exact', () => {
+  it('resize scales the outline about its center and the height, keeping non-default values exact', () => {
     const s = new DocumentStore(createProject());
     const id = commands.addProfile(s, { name: 'Logo', regions: square(10), height: 3.3 });
     commands.resize(s, id, [1.5, 0.5, 2]);

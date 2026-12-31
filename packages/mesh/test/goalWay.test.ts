@@ -58,7 +58,7 @@ describe('narrow places', () => {
 });
 
 describe('what shows', () => {
-  it('knows it from the cuts and from how the figure stands, not from colour', () => {
+  it('knows it from the cuts and from how the figure stands, not from color', () => {
     const p = partOf(engine.Manifold.cube([10, 10, 10]).translate([0, 0, 20]), (x) => x > 9.99), side = (k: number, v: number): number[] => { const s = showing(p, 0, S), out: number[] = []; for (let t = 0; t < s.length; t++) if ([0, 1, 2].every((c) => Math.abs(p.positions[3 * p.indices[3 * t + c]! + k]! - v) < 0.01)) out.push(s[t]!); return [...new Set(out)]; };
     expect(side(0, 10)).toEqual([1]); // cut
     expect(side(0, 0)).toEqual([0]);

@@ -58,7 +58,7 @@ export function LoadThese({ printer, plan, gone, filaments, plates, words, disab
           <tbody>{s.rows.map(row)}</tbody>
         </table>
       ))}
-      {plan.steps.some((s) => s.rows.some((r) => r.over)) && <p className="print-hint">There are not enough slots for this plate. Join colours above, or use a second AMS.</p>}
+      {plan.steps.some((s) => s.rows.some((r) => r.over)) && <p className="print-hint">There are not enough slots for this plate. Join colors above, or use a second AMS.</p>}
       {plan.steps.length > 1 && <p className="print-hint" data-testid="load-order">{plan.moved ? 'Print the plates in this order: it needs the fewest changes.' : 'Change the filaments between these plates.'}</p>}
     </>
   );

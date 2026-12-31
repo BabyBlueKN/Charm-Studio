@@ -23,7 +23,7 @@ const pieces = (name: string) => now().shapes.find((s) => s.name === name)!;
 const old = (name: string, s: number, savedAt = 1_700_000_000_000 + s) => ({ name, regions: [solid(-s / 2, -s / 2, s)], savedAt });
 
 describe('outlines in my shapes', () => {
-  it('are kept at real size, centred; a taken name gets a number; one can be deleted and put back', async () => {
+  it('are kept at real size, centered; a taken name gets a number; one can be deleted and put back', async () => {
     expect((await saveShape('  Button ', [{ outer: sq(10, 20, 4), holes: [sq(11, 21, 2).reverse()] }])).name).toBe('Button');
     expect(pieces('Button').regions[0]!.outer.map((q) => q[0])).toEqual(expect.arrayContaining([-2, 2]));
     expect(totalArea(pieces('Button').regions)).toBeCloseTo(12, 9);

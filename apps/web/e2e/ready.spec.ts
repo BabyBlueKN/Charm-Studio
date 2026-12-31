@@ -88,7 +88,7 @@ for (const theme of ['light', 'dark'] as const) {
     await all.click();
     await expect(report).toContainText('Filled 1 hole', { timeout: 90_000 });
     await expect(report).toContainText('Removed 1 loose crumb');
-    await expect(report).toContainText('1 colour line made even');
+    await expect(report).toContainText('1 color line made even');
     await expect(report).toContainText(/fewer triangles|Half as many triangles/);
     await expect(report).toContainText('Not needed: smoothing.');
     await expect(page.getByTestId('model-faults')).toHaveCount(0);
@@ -202,7 +202,7 @@ test('each button does its own job, as one step', async ({ page }) => {
   await side(page, 'ready', 'model-ready');
   await page.getByTestId('ready-smooth-go').click();
   await expect(report).toContainText('Filled 1 hole');
-  await expect(report).not.toContainText('colour');
+  await expect(report).not.toContainText('color');
   // It can be split now, and one sentence says what would still help.
   await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('ready-first')).toContainText('It splits better when it is made ready first.', { timeout: 30_000 });
@@ -210,12 +210,12 @@ test('each button does its own job, as one step', async ({ page }) => {
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('Done');
   await page.getByTestId('ready-colours-go').click();
-  await expect(report).toContainText('1 colour line made even');
+  await expect(report).toContainText('1 color line made even');
   await page.getByTestId('ready-loose-go').click();
   await expect(report).toContainText('Removed 1 loose crumb');
   await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('ready-first')).toHaveCount(0);
-  for (const gone of ['loose crumb', 'colour line']) {
+  for (const gone of ['loose crumb', 'color line']) {
     await page.getByTestId('undo').click();
     await expect(report).not.toContainText(gone);
   }
@@ -239,7 +239,7 @@ test('pressed as soon as the model is there, it does just what it does later', a
       await page.evaluate(() => new Promise<void>((go) => { const at = (): void => { const b = document.querySelector<HTMLButtonElement>('[data-testid="ready-all"]:not(:disabled)'); if (b) { b.click(); go(); } else requestAnimationFrame(at); }; at(); }));
       await expect(busy).toContainText('Looking at what this model needs');
     }
-    await expect(report).toContainText('1 colour line made even', { timeout: 90_000 });
+    await expect(report).toContainText('1 color line made even', { timeout: 90_000 });
     await expect(busy).toHaveCount(0);
     said.push((await report.textContent())!);
     const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
@@ -312,7 +312,7 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(page.getByTestId('model-faults')).toBeVisible();
 });
 
-test('Fix colours on a model painted by a picture: round spots stay round, undone, done again and kept', async ({ page }) => {
+test('Fix colors on a model painted by a picture: round spots stay round, undone, done again and kept', async ({ page }) => {
   await start(page, 'light');
   await open(page, 'picture ball.glb', pictureBall());
   await side(page, 'ready', 'model-ready');
@@ -330,7 +330,7 @@ test('Fix colours on a model painted by a picture: round spots stay round, undon
   const before = await picture();
   await shot(page, 'picture-before');
   await page.getByTestId('ready-colours-go').click();
-  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(report).toContainText('2 color lines made even', { timeout: 60_000 });
   await expect(busy).toHaveCount(0);
   await page.waitForTimeout(600);
   const after = await picture(), moved = await changed(before, after);
@@ -340,12 +340,12 @@ test('Fix colours on a model painted by a picture: round spots stay round, undon
   await page.getByTestId('undo').click();
   await expect(report).toHaveCount(0);
   await page.getByTestId('redo').click();
-  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(report).toContainText('2 color lines made even', { timeout: 60_000 });
   await expect(busy).toHaveCount(0);
   await page.waitForTimeout(1500);
   await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
-  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(report).toContainText('2 color lines made even', { timeout: 60_000 });
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
 });

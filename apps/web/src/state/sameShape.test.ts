@@ -33,7 +33,7 @@ describe('what the 3D Editor changed', () => {
     const c = changeOf(put(turned, 'a', { transform: { ...identityTransform(), rotation: [0, 0, 180] } }), sent, false) as { pose: number[] };
     c.pose.forEach((v, i) => expect(v).toBeCloseTo([0, -1, 0, 1, 0, 0, 0, 0, 1][i]!, 5));
   });
-  it('other triangles or colours, a mirror, and a part more or less are another shape', () => {
+  it('other triangles or colors, a mirror, and a part more or less are another shape', () => {
     const { p, sent } = design(mesh('a', 0), mesh('b', 30)), n = p.nodes['a'] as MeshNode;
     expect(changeOf(put(p, 'a', { paint: { ...n.paint!, of: '0111' } }), sent, true)).toBe('other');
     expect(changeOf(put(p, 'a', { indices: packed(Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 3, 2])) }), sent, true)).toBe('other');
@@ -62,7 +62,7 @@ describe('what the 3D Editor changed', () => {
     const wide = put(mirrored, 'a', { positions: scaledPositions(mirrored.nodes['a'] as MeshNode, [2, 1, 1]) });
     expect(changeOf(wide, sent, false)).toMatchObject({ pose: [2, 0, 0, 0, 1, 0, 0, 0, 1] });
   });
-  it('the colour of a part that has no painted triangles counts, given to it or by its filament', () => {
+  it('the color of a part that has no painted triangles counts, given to it or by its filament', () => {
     const { p } = design(mesh('a', 0)), plain = put(p, 'a', { paint: undefined }), sent = [sentOf('0', plain.nodes['a']!, plain)];
     expect(changeOf(plain, sent, false)).toBe('none');
     expect(changeOf(put(plain, 'a', { color: '#112233' }), sent, false)).toBe('other');
@@ -70,7 +70,7 @@ describe('what the 3D Editor changed', () => {
     expect(changeOf(given, [sentOf('0', given.nodes['a']!, given)], false)).toBe('none');
     expect(changeOf(other, [sentOf('0', given.nodes['a']!, given)], false)).toBe('other');
   });
-  it('a part with another filament for a colour of its own is not replaced', () => {
+  it('a part with another filament for a color of its own is not replaced', () => {
     const { p, sent } = design(mesh('a', 0)), n = p.nodes['a'] as MeshNode, other = put(p, 'a', { paint: { ...n.paint!, colours: n.paint!.colours.map((c) => ({ ...c, filamentId: 'z' })) } });
     expect(untouched(p, sent, false)).toBe(true);
     expect(changeOf(other, sent, false)).toBe('none');

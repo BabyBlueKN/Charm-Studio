@@ -44,13 +44,13 @@ it('takes the ring off, and the filaments follow; without being asked everything
   expect((await share(null)).length).toBeGreaterThan(1);
 });
 
-it('one part in one colour, with the cleaning off, leaves the other as it was cut', async () => {
+it('one part in one color, with the cleaning off, leaves the other as it was cut', async () => {
   const r = (await api.cleanParts({ on: false, one: [low], keys }, []))!;
   expect(Object.keys(r.shapes)).toEqual([low]);
   expect(await share({ on: false, one: [low], keys })).toHaveLength(1);
 });
 
-it('a project gets the clean colours, in the same shape, also with pegs', async () => {
+it('a project gets the clean colors, in the same shape, also with pegs', async () => {
   const project = async (clean: Parameters<ModelWorkerApi['painted']>[7]) => {
     const inks = (await api.inks(keys, 6, {}, clean))!;
     return api.painted(keys.map((key) => ({ key, name: key })) as never, false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, {}, clean);
@@ -74,7 +74,7 @@ async function look(hand: HandNow, clean: Parameters<ModelWorkerApi['inks']>[3])
   const view = (await api.paintLook(keys, false, 6, to, hexes, true, hand, clean)).parts, file = await api.painted(keys.map((key) => ({ key, name: key })) as never, false, 6, to, hexes, true, hand, clean);
   return { hexes: hexes.map((h) => h.slice(0, 7)), green: hexes.findIndex((h) => h.startsWith('#00aa00')) + 1, view: view.find((p) => p.key === low)!, file: file[keys.indexOf(low)]! };
 }
-it('paint lies over the clean colours: where it was painted nothing is cleaned, and all the rest is one filament, in the view and in the file', async () => {
+it('paint lies over the clean colors: where it was painted nothing is cleaned, and all the rest is one filament, in the view and in the file', async () => {
   const hand = await byHand(), raw = await look(hand, null), clean = await look(hand, { on: true, one: [], keys }), painted = (l: typeof raw): number[] => [...l.view.of.keys()].filter((t) => l.view.of[t] === l.green);
   expect(painted(raw).length).toBeGreaterThan(5);
   expect(painted(clean)).toEqual(painted(raw));

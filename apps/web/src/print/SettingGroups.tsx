@@ -106,7 +106,7 @@ export function MyRows({ h, profile, onProfile, tested }: { h: SettingsHost; pro
       <SpeedRow h={h} />
       {mine.length > 0 && (
         <div className={`print-set-row${chosen ? ' changed' : ''}`} data-testid="my-settings">
-          <Pick label="My settings" help={helpLines('Settings you saved under a name, for any design. Colours, order, support on or off and the printer are not part of them.')} value={chosen?.name ?? ''} disabled={h.disabled} testId="my-settings-choice" onChoose={take}
+          <Pick label="My settings" help={helpLines('Settings you saved under a name, for any design. Colors, order, support on or off and the printer are not part of them.')} value={chosen?.name ?? ''} disabled={h.disabled} testId="my-settings-choice" onChoose={take}
             options={[{ id: '', name: 'Choose…' }, ...mine.map((m) => ({ id: m.name, name: m.name }))]} />
           {chosen && <button type="button" className="print-set-back" disabled={h.disabled} aria-label={`Remove ${chosen.name} from my settings`} title="Remove it from my settings" data-testid="my-settings-remove" onClick={(e) => { removeMine(chosen.name); if (byKey(e)) goOn(at('my-settings-choice'), at('my-settings-name'), `${at('set-speed')} [aria-checked="true"]`); }}><X aria-hidden /></button>}
         </div>

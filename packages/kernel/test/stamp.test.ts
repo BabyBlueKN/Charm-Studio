@@ -284,7 +284,7 @@ describe('embossing stamp', () => {
     expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
   });
 
-  it('neighbouring engravings keep a 0.6 mm wall at the face', () => {
+  it('neighboring engravings keep a 0.6 mm wall at the face', () => {
     const a = rect(-10, -5, -0.3, 5), b = rect(0.3, -5, 10, 5);
     const r = debossStamp([a, b], [rect(-12, -7, 12, 7)], eparams({ recess: null }));
     const s = buildPolySolid(r.solids[0]!.faces);

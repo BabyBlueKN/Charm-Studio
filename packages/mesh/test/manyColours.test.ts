@@ -27,11 +27,11 @@ function fit(d: Doll, parts: readonly ColourPart[], area: Float64Array, near: In
 describe.each<{ look: DollLook; whole: DollPart[][] }>([
   { look: 'round', whole: [['skirt'], ['bodice'], ['hair', 'braid'], ['arms'], ['sleeve left'], ['sleeve right'], ['flower'], ['braid flower'], ['low flower'], ['eye left'], ['eye right']] },
   { look: 'tall', whole: [['skirt', 'bodice'], ['hair'], ['arms'], ['sleeve left'], ['sleeve right'], ['flower'], ['eye left'], ['eye right']] },
-])('a doll of several large colours, $look', ({ look: kind, whole }) => {
+])('a doll of several large colors, $look', ({ look: kind, whole }) => {
   let d: Doll, seen: ReturnType<typeof look>, parts: ColourPart[];
   beforeAll(() => { d = makeDoll(engine, kind); seen = look(d); parts = colourParts(d.mesh, seen.paint, D.manyColours, seen.near); });
 
-  it('joins hair and face when it is taken for a figure of one body colour: the fault, whole or halved by the way it faces', () => {
+  it('joins hair and face when it is taken for a figure of one body color: the fault, whole or halved by the way it faces', () => {
     const pal = paletteOf(d.mesh, d.rgb, D.filaments.most), old = colourCandidates(d.mesh, withoutSpecks(d.mesh, pal.of, D.project.leastPatchMm2), { ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 }, rgbAt(d));
     const share = (on: Uint8Array, part: DollPart): number => { const k = DOLL_PARTS.indexOf(part); let a = 0, all = 0; d.truth.forEach((q, t) => { if (q === k) { all += seen.area[t]!; if (on[t]) a += seen.area[t]!; } }); return a / all; };
     expect(old.some((c) => share(c.triangles, 'hair') > 0.4 && share(c.triangles, 'face') > 0.4)).toBe(true);
@@ -62,7 +62,7 @@ describe.each<{ look: DollLook; whole: DollPart[][] }>([
   });
 });
 
-it('leaves a figure of one body colour, or of one that its head and legs have, to the other plan', () => {
+it('leaves a figure of one body color, or of one that its head and legs have, to the other plan', () => {
   const box = (paint: (z: number, y: number) => number): boolean => {
     const s = engine.Manifold.sphere(1, 64).scale([30, 25, 75]).getMesh(), m = { positions: Float32Array.from(s.vertProperties), indices: Uint32Array.from(s.triVerts) }, n = m.indices.length / 3;
     return severalColours(m, Uint8Array.from({ length: n }, (_, t) => { const v = m.indices[3 * t]!; return paint(m.positions[3 * v + 2]!, m.positions[3 * v + 1]!); }), D.manyColours);
@@ -127,7 +127,7 @@ describe('what belongs together, and what would fall off', () => {
     expect(split(12)).toBe(2);
   });
 
-  it('makes no part of a stain in a groove in nearly the colour around it, but one of a flower there', () => {
+  it('makes no part of a stain in a groove in nearly the color around it, but one of a flower there', () => {
     // A round dent of 5 mm radius with a sharp rim, on a sheet of hair.
     const inside = (x: number, y: number): boolean => Math.hypot(x - 60, y - 75) < 5, s = sheet(120, 150, 0.75, (x, y) => (inside(x, y) ? 1 : 0), (x, y) => (inside(x, y) ? -3 : 0));
     const count = (rgb: [number, number, number], on: [number, number, number] = [97, 44, 22]): number => colourParts(s.mesh, s.paint, D.manyColours, s.near, [on, rgb]).length;

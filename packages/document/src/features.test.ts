@@ -5,7 +5,7 @@ import { commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, Docume
 const T = () => workplaneTransform(null);
 const rect = () => addRectangle(emptySketch(), 0, 0, 20, 10);
 
-describe('advanced modelling in the document (schema 7)', () => {
+describe('advanced modeling in the document (schema 7)', () => {
   it('migrates schema 6 unchanged apart from the version', () => {
     expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(7);
     const raw = JSON.parse(serializeProject(createProject())) as { project: Record<string, unknown> };

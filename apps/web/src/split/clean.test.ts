@@ -16,7 +16,7 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140 })).toBe('About 1.4 cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · Taper · stands on it with no support');
     // What was not chosen and came along is said too, after that.
     expect(connectorLine({ ...plug, supportMm3: 0, cameMm2: 230 })).toBe('A piece that hung on by it alone came off with it (about 2.3 cm² of it shows) · Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, supportMm3: 0, leftShare: 0.14 })).toBe('About 14 % of what you see of it stayed on the other part, in its colour, because it would come loose on its own. Touch up the colour there · Taper · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, leftShare: 0.14 })).toBe('About 14 % of what you see of it stayed on the other part, in its color, because it would come loose on its own. Touch up the color there · Taper · stands on it with no support');
     expect(connectorLine({ ...plug, supportMm3: 0, behindMm3: 17 })).toBe('The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · Taper · stands on it with no support');
     expect(connectorLine({ ...plug, supportMm3: 0, tookMm2: 230 })).toBe('What goes round it came off with it, such as a band or a ribbon (about 2.3 cm²). You can split it off afterwards · Taper · stands on it with no support');
     expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140, tookMm2: 230 })).toMatch(/^About 1\.4 cm².* · What goes round it.* · Taper · stands/);
@@ -72,37 +72,37 @@ describe('words for a clean split', () => {
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
   });
 
-  it('says which colours could not be cut out', () => {
+  it('says which colors could not be cut out', () => {
     const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
     // Named by colour, not by a number: once the parts are made they are numbered again.
     expect(skippedWords([{ index: 2, why, colours: [{ rgb: [230, 120, 30] }] }])).toBe('The orange part could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
-    expect(skippedWords([{ index: 0, why, colours: [{ rgb: [20, 20, 20] }] }, { index: 3, why: 'It is too thin.' }])).toBe('The black part could not be cut out, so it stays with the rest: The parts would not have been what you chose. One colour could not be cut out, so it stays with the rest: It is too thin.');
+    expect(skippedWords([{ index: 0, why, colours: [{ rgb: [20, 20, 20] }] }, { index: 3, why: 'It is too thin.' }])).toBe('The black part could not be cut out, so it stays with the rest: The parts would not have been what you chose. One color could not be cut out, so it stays with the rest: It is too thin.');
   });
 
-  it('names colours as people say them', () => {
+  it('names colors as people say them', () => {
     const names = [[220, 40, 40], [230, 120, 30], [240, 220, 40], [40, 200, 60], [40, 90, 220], [120, 60, 200], [240, 120, 180], [110, 70, 30], [10, 10, 10], [128, 128, 128], [250, 250, 250], [40, 190, 200]].map(colourName);
-    expect(names).toEqual(['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'grey', 'white', 'turquoise']);
+    expect(names).toEqual(['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'gray', 'white', 'turquoise']);
   });
 
-  it('says what the grouping by colour did', () => {
+  it('says what the grouping by color did', () => {
     expect(groupWords(undefined)).toBe('');
     expect(groupWords({ nested: 0, merged: 0, whole: 0 })).toBe('');
-    expect(groupWords({ nested: 4, merged: 1, whole: 2 })).toBe(' 2 small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole. One patch is too small to be a part and goes with the colour around it.');
+    expect(groupWords({ nested: 4, merged: 1, whole: 2 })).toBe(' 2 small things of several colors, such as the eyes, are not split by their colors: they come off together as one part, each whole. One patch is too small to be a part and goes with the color around it.');
   });
 
-  it('says which colours went with another to stay within the part limit', () => {
+  it('says which colors went with another to stay within the part limit', () => {
     const white = [250, 250, 250], yellow = [240, 220, 40], pink = [220, 40, 170], blue = [40, 90, 220], red = [220, 40, 40], dark = [180, 20, 20];
     expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [] })).toBe('');
     expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [{ from: white, to: yellow }] })).toBe(' To stay within the part limit, the white goes with the yellow part. Raise the part limit to keep it apart.');
     expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [{ from: white, to: yellow }, { from: pink, to: blue, body: true }, { from: dark, to: red }] }))
       .toBe(' To stay within the part limit, the white goes with the yellow part, the pink stays on the body and one shade of red goes with the other red part. Raise the part limit to keep them apart.');
     expect(groupWords({ nested: 0, merged: 1, whole: 1, limited: [{ from: pink, to: blue, body: true }] }))
-      .toBe(' One small thing of several colours, such as an eye, is not split by its colours: it comes off whole. One patch is too small to be a part and goes with the colour around it. To stay within the part limit, the pink stays on the body. Raise the part limit to keep it apart.');
+      .toBe(' One small thing of several colors, such as an eye, is not split by its colors: it comes off whole. One patch is too small to be a part and goes with the color around it. To stay within the part limit, the pink stays on the body. Raise the part limit to keep it apart.');
   });
 });
 
-describe('the review of a split by colour', () => {
-  it('makes one part of each colour but the body, joins and leaves on the body as asked', () => {
+describe('the review of a split by color', () => {
+  it('makes one part of each color but the body, joins and leaves on the body as asked', () => {
     expect(unitsOf(4)).toEqual([{ members: [1], left: false }, { members: [2], left: false }, { members: [3], left: false }]);
     expect(unitsOf(5, { leave: [4], joins: [[3, 1]] })).toEqual([{ members: [1, 3], left: false }, { members: [2], left: false }, { members: [4], left: true }]);
     // One colour of a joined part left on the body takes the part with it.
@@ -110,7 +110,7 @@ describe('the review of a split by colour', () => {
     expect(unitsOf(1)).toEqual([]);
   });
 
-  it('names a colour that could not be cut out as it was listed, also after colours were joined or left on the body', () => {
+  it('names a color that could not be cut out as it was listed, also after colors were joined or left on the body', () => {
     // Blue is the body; then red, green, black, and the eyes (shown white).
     const groups = [{ rgb: [40, 90, 220] }, { rgb: [220, 40, 40] }, { rgb: [40, 200, 60] }, { rgb: [10, 10, 10] }, { rgb: [250, 250, 250], whole: true }];
     const say = (index: number, plan?: { leave: number[]; joins: number[][] }) => skippedWords([{ index, why: 'It is too thin.', colours: cutUnits(groups, plan)[index]?.colours }]);
@@ -120,8 +120,8 @@ describe('the review of a split by colour', () => {
     expect(say(1, { leave: [1], joins: [] })).toBe('The black part could not be cut out, so it stays with the rest: It is too thin.');
     // Joined: all its colours are named, and the small things of several colours as that.
     expect(say(0, { leave: [], joins: [[1, 3]] })).toBe('The joined part (red and black) could not be cut out, so it stays with the rest: It is too thin.');
-    expect(say(1, { leave: [2], joins: [[1, 3]] })).toBe('The part of small things of several colours could not be cut out, so it stays with the rest: It is too thin.');
-    expect(say(1, { leave: [], joins: [[2, 4]] })).toBe('The joined part (green and the small things of several colours) could not be cut out, so it stays with the rest: It is too thin.');
+    expect(say(1, { leave: [2], joins: [[1, 3]] })).toBe('The part of small things of several colors could not be cut out, so it stays with the rest: It is too thin.');
+    expect(say(1, { leave: [], joins: [[2, 4]] })).toBe('The joined part (green and the small things of several colors) could not be cut out, so it stays with the rest: It is too thin.');
     expect(cutUnits(groups, { leave: [2], joins: [[1, 3]] }).map((u) => u.members)).toEqual([[1, 3], [4]]);
   });
 });

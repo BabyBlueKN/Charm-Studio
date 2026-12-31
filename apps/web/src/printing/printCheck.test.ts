@@ -30,7 +30,7 @@ const issue = (kind: PrintIssue['kind'], severity: PrintIssue['severity'], extra
 const mm = lengthsFor('mm'), inch = lengthsFor('in');
 
 describe('print check in Get ready to print', () => {
-  it('colours overhangs amber, bridges that hold calm, and bridges that sag and islands red; the rest stays as it prints', () => {
+  it('colors overhangs amber, bridges that hold calm, and bridges that sag and islands red; the rest stays as it prints', () => {
     const classes = Uint8Array.from([TRI_CLASS.fine, TRI_CLASS.overhang, TRI_CLASS.bridge, TRI_CLASS.bridge, TRI_CLASS.island, TRI_CLASS.onPlate, TRI_CLASS.overhang]);
     const paint = paintOf(classes, [issue('bridge', 'warn', { triangles: Uint32Array.of(3) }), issue('overhang', 'fail', { triangles: Uint32Array.of(6) }), issue('island', 'fail', { triangles: Uint32Array.of(4, 99) })]);
     expect([...paint]).toEqual([PAINT.fine, PAINT.overhang, PAINT.bridge, PAINT.problem, PAINT.problem, PAINT.fine, PAINT.overhang]);

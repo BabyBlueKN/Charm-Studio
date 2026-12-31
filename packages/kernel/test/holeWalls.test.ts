@@ -27,7 +27,7 @@ describe('walls round a hole in an exact part', () => {
     // What it presses against further down is wider.
     expect(walls(rod(7.3, 20), { ...h, ...at }, ringAsk({ ...h, ...at }, 3))).toEqual([near(1.65), null]);
   });
-  it('a groove a quarter of a millimetre high, between two depths and two directions that were looked at before, is found', () => {
+  it('a groove a quarter of a millimeter high, between two depths and two directions that were looked at before, is found', () => {
     const h = hole({ type: 'insert', size: 'M3' }), part = box(30, 30, 20), slit = (buildPrimitive('box', { width: 10, depth: 0.1, height: 0.25 }).translate([h.holeMm / 2 + 0.4 + 5, 0, 16.9])) as Shape3D, cut = joined(part, slit, 'cut', false);
     part.delete(); slit.delete();
     expect(walls(cut, h)[0]).toBeCloseTo(0.4, 5);

@@ -56,7 +56,7 @@ async function churn(page: Page, round: number) {
   }, round);
 }
 
-test('memory stays bounded over repeated modelling rounds', async ({ page, browserName }) => {
+test('memory stays bounded over repeated modeling rounds', async ({ page, browserName }) => {
   test.setTimeout(240_000);
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   const heap = async () => {

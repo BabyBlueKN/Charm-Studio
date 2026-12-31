@@ -91,7 +91,7 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
       expect(a).toEqual(b);
     }
   });
-  it('goes to the border of two colours where the skin is even', () => {
+  it('goes to the border of two colors where the skin is even', () => {
     const { points } = snap(sheet(flat, (_, y) => (y < 20 ? 0 : 1)), [[10, 21.8, 0], [30, 18.5, 0], [50, 21.5, 0]], false);
     for (const [, y] of points) expect(Math.abs(y - 20)).toBeLessThan(0.5);
   });
@@ -108,7 +108,7 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     for (const [, y] of points) expect(Math.abs(y - 10)).toBeLessThan(0.1);
   });
 
-  it('a rough loop round a patch of colour follows its border, a thin patch to its very ends', () => {
+  it('a rough loop round a patch of color follows its border, a thin patch to its very ends', () => {
     for (const [w, h] of [[24, 16], [30, 4]] as const) {
       const inside = (x: number, y: number): boolean => Math.abs(x - 30) < w / 2 && Math.abs(y - 20) < h / 2, a = w / 2 + 1, b = h / 2 + 1;
       const { points, onEdge } = snap(sheet(flat, (x, y) => (inside(x, y) ? 1 : 0)), [[30 - a, 20 - b, 0], [30, 20 - b - 0.6, 0], [30 + a, 20 - b, 0], [30 + a, 20 + b, 0], [30, 20 + b - 0.4, 0], [30 - a, 20 + b, 0]], true);

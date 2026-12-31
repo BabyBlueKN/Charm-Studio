@@ -37,13 +37,13 @@ describe('a small patch that is meant', () => {
     expect(areaOf(made?.mesh ?? mesh, rgb, colour)).toBeCloseTo(mm2, 3);
     expect(unevenColours(mesh, rgb, null, most, D).specks).toBe(0);
   });
-  it('a hair of a colour, one that hardly differs, and the blend between two colours still go', () => {
+  it('a hair of a color, one that hardly differs, and the blend between two colors still go', () => {
     const SAND: Rgb = [235, 190, 70], GREY: Rgb = [132, 132, 132], rgb = painted(mesh, (c) => (inside(c, 2, 2.2, 2, 2.2) && c[0] - c[1] < 0 ? BLACK : inside(c, 4, 4.4, 4, 4.4) ? SAND : c[0] < 6 ? YELLOW : c[0] < 6.2 ? GREY : c[0] < 8 ? BLACK : WHITE)), made = colourLines(mesh, rgb, null, most, D)!;
     const spot = made.mesh.source.findIndex((_, t) => inside(middle(made.mesh, t), 2, 2.2, 2, 2.2));
     expect(shows(made.mesh, rgb, spot)).toBe(YELLOW.join());
     expect(made.specks).toBeGreaterThan(0);
   });
-  it('a button whose colour is nowhere else on a large model stays, and is in the list of filaments; with no place left there it is told', () => {
+  it('a button whose color is nowhere else on a large model stays, and is in the list of filaments; with no place left there it is told', () => {
     const wide = plate(30, 40, 0.2), rgb = painted(wide, (c) => (inside(c, 6, 6.4, 6, 6.6) ? BLACK : c[0] < 15 ? YELLOW : RED)), { whites, details } = splitterDefaults.filaments.paint, made = colourLines(wide, rgb, null, most, D);
     expect(areaOf(made?.mesh ?? wide, rgb, BLACK)).toBeCloseTo(0.24, 3);
     const all = paletteOf(wide, rgb, most, undefined, whites, details);
@@ -66,13 +66,13 @@ describe('a small patch that is meant', () => {
     expect(made.specks).toBe(1);
     expect(areaOf(made.mesh, rgb, BLACK)).toBe(0);
   });
-  it('no part of a surface whose colour lies just between two of the list is one, but a spot as pale as the other is', () => {
+  it('no part of a surface whose color lies just between two of the list is one, but a spot as pale as the other is', () => {
     // Two colours of the list, and a dress nearly in the middle of them: nobody sees a difference, but each triangle is counted to one or the other.
     const TEAL: Rgb = [122, 218, 199], PALE: Rgb = [214, 226, 214], near = neighboursOf(mesh.indices, mesh.positions.length / 3), of = new Uint8Array(mesh.source.length);
     const meant = (spot: Rgb): boolean => { const rgb = painted(mesh, (c) => (inside(c, 6, 6.6, 6, 6.6) ? spot : [171, 236, 226])), list = [...of.keys()].filter((t) => inside(middle(mesh, t), 6, 6.6, 6, 6.6)); of.fill(0); for (const t of list) of[t] = 1; return detailOn([TEAL, PALE], D.details, 1, undefined, { of, near, at: (t) => rgb.subarray(3 * t, 3 * t + 3) })({ list, is: 1, mm2: 0.36, long: 2.4, edge: new Map([[0, 2.4]]) }); };
     expect([meant([172, 234, 225]), meant(PALE)]).toEqual([false, true]);
   });
-  it('is told by its colour and by what lies round it', () => {
+  it('is told by its color and by what lies round it', () => {
     const meant = detailOn([YELLOW, BLACK, WHITE, [130, 130, 130], null], D.details), patch = (is: number, mm2: number, edge: [number, number][]): Parameters<typeof meant>[0] => ({ list: [0], is, mm2, edge: new Map(edge), long: edge.reduce((s, [, l]) => s + l, 0) });
     expect([meant(patch(1, 0.36, [[0, 2.4]])), meant(patch(1, 0.02, [[0, 0.6]])), meant(patch(3, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(0, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(1, 0.36, [[4, 2.4]]))]).toEqual([true, false, false, true, true]);
     // A single triangle of a blend, all round in one colour: blur where the other colour of the blend meets a corner of it, and else a dot.
@@ -86,7 +86,7 @@ describe('a small patch that is meant', () => {
 });
 
 describe('small spots that were kept', () => {
-  it('are offered, but no pair and nothing in hiding, and one that is cleaned away takes the colour round it', () => {
+  it('are offered, but no pair and nothing in hiding, and one that is cleaned away takes the color round it', () => {
     const mesh = plate(16, 16, 0.2), rgb = painted(mesh, (c) => (inside(c, 3, 3.6, 12, 12.6) || inside(c, 9, 9.6, 12, 12.6) || inside(c, 6, 6.4, 5, 5.4) ? BLACK : YELLOW)), paint = healPaint(mesh, { rgb, mixed: null }, { mostColours: most, lines: D });
     const sizes = { dotMm2: D.dotMm2, thinMm: D.thinMm, details: D.details, ...splitterDefaults.smallSpots }, tree = new TriTree(mesh.positions, mesh.indices), look = (m: Local, twinMm = 0.5): ReturnType<typeof smallSpots> => smallSpots(m, paint, tree, { ...sizes, twinMm }, splitterDefaults.faults.fix);
     // The plate lies flat, so all are at one height: the two of one size are partners, the third is not.
@@ -137,7 +137,7 @@ describe('a border that is made even', () => {
   });
 });
 
-describe('Fill on skin that has the colour already', () => {
+describe('Fill on skin that has the color already', () => {
   const mesh = plate(12, 12, 1), plates = platesOf(groovesOf(mesh, F), F.depthsMm[F.usual]!, F), mark = { lines: [[[6.3, 6.6, 5] as Vec3]], fill: F.depthsMm[F.usual]!, to: 0 };
   it('says that nothing looks different', () => {
     const rgb = painted(mesh, () => WHITE), paint = healPaint(mesh, { rgb, mixed: null }, { mostColours: most, lines: D }), r = fill(mesh, paint, mark, plates, F, D);

@@ -33,7 +33,7 @@ class Model {
   clean(...parts: Part[]): CleanedPart[] { return this.cleanWith([], ...parts); }
   cleanWith(wanted: readonly WantedPlace[], ...parts: Part[]): CleanedPart[] {
     const made = cleanColours(parts, Uint8Array.from(this.colours), null, SIZES, undefined, wanted);
-    made.forEach((c, i) => { let wrong = 0; c.shown?.forEach((v, t) => { if ((v === -1) !== (parts[i]!.source[t] === -1)) wrong++; }); expect(wrong, `faces of part ${i} without their colour`).toBe(0); });
+    made.forEach((c, i) => { let wrong = 0; c.shown?.forEach((v, t) => { if ((v === -1) !== (parts[i]!.source[t] === -1)) wrong++; }); expect(wrong, `faces of part ${i} without their color`).toBe(0); });
     return made;
   }
   /** What a cleaned part shows at a place. */
@@ -54,7 +54,7 @@ const faceWith = (m: Model, more: (x: number, y: number) => Rgb | null, eyePaint
   m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => more(x, y) ?? SKIN), m.sheet(12, (x, y) => r(x, y) <= EYE, eyePaint),
 ];
 
-describe('the colours of the parts after a cut', () => {
+describe('the colors of the parts after a cut', () => {
   it('takes the dark rim and its pale mixes off the face, and skin off the eye', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : r(x, y) < 4.8 ? mix(SKIN, DARK, 0.5) : r(x, y) < 5.4 ? mix(SKIN, DARK, 0.08) : null), (x) => (x > 3.2 ? SKIN : DARK)), [a, b] = m.clean(face, eye);
     for (const d of [4.2, 4.6, 5.1, 8]) near(m.at(face, a!, d, 0), SKIN, 8);
@@ -71,14 +71,14 @@ describe('the colours of the parts after a cut', () => {
     for (const d of [4.2, 4.6, 5.4, 5.7, 6.0, 6.4]) near(m.at(face, a!, d, 0), SKIN, 8);
     expect(a!.one).toBe(true);
   });
-  it('keeps a button in the colour of the part that was cut off', () => {
+  it('keeps a button in the color of the part that was cut off', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 8.5, y) < 1.5 ? DARK : r(x, y) < 4.4 ? DARK : null)), [a] = m.clean(face, eye);
     near(m.at(face, a!, 8.5, 0), DARK);
     near(m.at(face, a!, -4.2, 0), SKIN);
     expect(a!.one).toBe(false);
     expect(a!.colours.map((c) => c.rgb)).toHaveLength(2);
   });
-  it('leaves a colour that runs softly into another one as it is', () => {
+  it('leaves a color that runs softly into another one as it is', () => {
     const run = (x: number): Rgb => mix(WHITE, RED, Math.max(0, Math.min(1, (x + 6) / 12))), m = new Model(), part = m.sheet(12, () => true, (x) => run(x)), [a] = m.clean(part, m.sheet(3, () => true, () => BLUE));
     for (let x = -7; x <= 7; x += 0.5) near(m.at(part, a!, x, 0), run(x), 8);
   });
@@ -104,18 +104,18 @@ describe('the colours of the parts after a cut', () => {
       near(m.at(eye, b!, 3.9, 0), DARK, 6);
     }
   });
-  it('keeps a thin grey sheen inside an eye', () => {
+  it('keeps a thin gray sheen inside an eye', () => {
     const GREY: Rgb = [112, 111, 108], m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (r(x, y) > 1.8 && r(x, y) < 2.25 && y > 0.4 ? GREY : r(x, y) < 0.9 ? WHITE : DARK)), [, b] = m.clean(face, eye);
     for (const [x, y] of [[0, 2], [1.4, 1.4], [-1.4, 1.4]]) near(m.at(eye, b!, x!, y!), GREY, 6);
   });
-  it('keeps the small shine of a gem of one colour, and takes the rim of its setting', () => {
+  it('keeps the small shine of a gem of one color, and takes the rim of its setting', () => {
     const PINK: Rgb = [249, 100, 156], SETTING: Rgb = [170, 110, 30], m = new Model(), [ring, gem] = [m.sheet(8, (x, y) => r(x, y) > EYE, () => SETTING), m.sheet(8, (x, y) => r(x, y) <= EYE, (x, y) => (r(x, y) > 3.5 ? SETTING : r(x + 1, y - 1) < 0.4 ? WHITE : PINK))], [, b] = m.clean(ring, gem);
     near(m.at(gem, b!, -1, 1), WHITE);
     near(m.at(gem, b!, 3.8, 0), PINK);
     near(m.at(gem, b!, 1, 0), PINK);
     expect(b!.colours).toHaveLength(2);
   });
-  it('leaves a piece of the other part as it is, and names it, when no colour of the part is plainly the one below', () => {
+  it('leaves a piece of the other part as it is, and names it, when no color of the part is plainly the one below', () => {
     const LEAF: Rgb = [102, 153, 60], m = new Model(), scrap = m.sheet(5, (x, y) => r(x + 5, y) > 2, (x, y) => (r(x + 5, y) < 3.4 ? GOLD : y > 1.6 ? RED : y < -1.6 ? LEAF : BLUE)), dress = m.sheet(5, (x, y) => r(x + 5, y) <= 2, () => GOLD), [a] = m.clean(scrap, dress);
     near(m.at(scrap, a!, -2.3, 0), GOLD);
     near(m.at(scrap, a!, -4.5, 2.7), GOLD);
@@ -131,24 +131,24 @@ describe('the colours of the parts after a cut', () => {
     const [flower, hair] = [m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (streak(x, y, 0) ? [240, 32, 44] : streak(x, y, 0.2) ? DEEP : PETAL)), m.sheet(12, (x, y) => r(x, y) <= EYE, () => [240, 32, 44])], [a] = m.clean(flower, hair);
     for (const x of [4.3, 5.2, 6.3, 6.7]) near(m.at(flower, a!, x, 0), PETAL);
   });
-  it('keeps both colours of a flower, with no mixes between them', () => {
+  it('keeps both colors of a flower, with no mixes between them', () => {
     const m = new Model(), flower = m.sheet(6, (x, y) => r(x, y) < 5 && r(x, y + 4) > 1, (x, y) => (r(x, y) < 1.6 ? GOLD : r(x, y) < 1.9 ? mix(GOLD, RED, 0.5) : RED)), stem = m.sheet(6, (x, y) => r(x, y + 4) <= 1, () => BLUE), [a] = m.clean(flower, stem);
     expect(a!.colours).toHaveLength(2);
     near(m.at(flower, a!, 0, 0), GOLD);
     near(m.at(flower, a!, 3, 0), RED);
     for (let x = 1.5; x < 2.1; x += 0.1) { const is = m.at(flower, a!, x, 0); expect([GOLD, RED].some((c) => Math.hypot(...is.map((v, k) => v - c[k]!)) < 12)).toBe(true); }
   });
-  it('makes an uneven part of one colour the same all over', () => {
+  it('makes an uneven part of one color the same all over', () => {
     const m = new Model(), hair = m.sheet(10, (x, y) => r(x, y) > 2, (x, y) => mix(BLUE, [10, 50, 130], 0.5 + 0.3 * Math.sin(x) * Math.cos(y))), pin = m.sheet(10, (x, y) => r(x, y) <= 2, () => GOLD), [a] = m.clean(hair, pin);
     expect(a!.one).toBe(true);
     expect(new Set([...a!.shown!].filter((s) => s !== -1)).size).toBe(1);
   });
-  it('keeps two real tones of one colour', () => {
+  it('keeps two real tones of one color', () => {
     const m = new Model(), pale: Rgb = [173, 238, 226], deep: Rgb = [60, 180, 160], skirt = m.sheet(12, (x, y) => r(x, y) > 2, (x) => (x > 0 ? pale : deep)), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => GOLD), [a] = m.clean(skirt, pin);
     near(m.at(skirt, a!, 6, 0), pale);
     near(m.at(skirt, a!, -6, 0), deep);
   });
-  it('names a piece of the other part that stands up from the skin, and keeps its colour', () => {
+  it('names a piece of the other part that stands up from the skin, and keeps its color', () => {
     const m = new Model(), lash = (x: number, y: number): boolean => x > 0 && x < 6 && Math.abs(y) < 1.2;
     const face = m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (lash(x, y) ? DARK : SKIN), (x, y) => (lash(x, y) ? 1.5 * (1.2 - Math.abs(y)) : 0)), eye = m.sheet(12, (x, y) => r(x, y) <= EYE, () => DARK), [a] = m.clean(face, eye);
     near(m.at(face, a!, 5, 0), DARK);
@@ -162,7 +162,7 @@ describe('the colours of the parts after a cut', () => {
     near(m.at(body, a!, -8.2, 0), SKIN);
     near(m.at(body, a!, 8.2, 0), SKIN);
   });
-  it('keeps a stripe in the colour of the other part that runs on from the cut over flat skin', () => {
+  it('keeps a stripe in the color of the other part that runs on from the cut over flat skin', () => {
     const m = new Model(), stripe = (x: number, y: number): boolean => x < 17 && Math.abs(y) < 0.6, body = m.sheet(20, (x) => x > 0, (x, y) => (stripe(x, y) ? DARK : SKIN)), [a] = m.clean(body, m.sheet(20, (x) => x <= 0, () => DARK));
     for (const d of [5, 10, 15]) near(m.at(body, a!, d, 0), DARK);
     expect(a!.one).toBe(false);
@@ -176,11 +176,11 @@ describe('the colours of the parts after a cut', () => {
     near(n.at(dot, c!, 3.7, 0), DARK);
     expect(c!.one).toBe(true);
   });
-  it('leaves a thin shade between two colours alone when it lies far from every cut', () => {
+  it('leaves a thin shade between two colors alone when it lies far from every cut', () => {
     const shade = mix(DARK, SKIN, 0.5), m = new Model(), [face, eye] = faceWith(m, (x) => (x > 10.6 ? DARK : x > 10.2 ? shade : null)), [a] = m.clean(face, eye);
     for (const y of [-6, 0, 6]) near(m.at(face, a!, 10.4, y), shade);
   });
-  it('names an area at the cut in the main colour of a part that did not lie beside it, also in brighter light, and leaves it', () => {
+  it('names an area at the cut in the main color of a part that did not lie beside it, also in brighter light, and leaves it', () => {
     const LIT: Rgb = [43, 103, 213], m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 5.5, y) < 1.2 ? LIT : r(x + 5.5, y) < 1.2 ? RED : r(x, y - 5.5) < 1.2 ? mix(SKIN, BLUE, 0.8) : null)), hair = m.sheet(3, () => true, () => BLUE);
     for (const q of [0, 1, 2]) for (let v = q; v < hair.positions.length; v += 3) hair.positions[v]! += 60;
     const [a] = m.clean(face, eye, hair);
@@ -221,7 +221,7 @@ describe('the colours of the parts after a cut', () => {
     expect(m.cleanWith(a!.raised, face, eye)[0]!.one).toBe(true);
     expect(m.cleanWith([{ ...want, rgb: RED }, { at: [0, 8, 0], rgb: SKIN, areaMm2: 900 }], face, eye)[0]!.raised).toHaveLength(2);
   });
-  it('changes no shape, gives only colours the part has, and says the colour of all of it', () => {
+  it('changes no shape, gives only colors the part has, and says the color of all of it', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), before = [face, eye].map((p) => structuredClone(p)), out = m.clean(face, eye);
     [face, eye].forEach((p, i) => {
       expect(p).toEqual(before[i]);

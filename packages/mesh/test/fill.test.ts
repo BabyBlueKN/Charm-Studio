@@ -38,7 +38,7 @@ describe.each([10, 12, 14])('a sleeve of %i stripes, painted wrongly', (stripes)
     expect(h.issues).toEqual([]);
     expect(Math.abs(volume(now) - volume(mesh))).toBeLessThan(1e-4 * volume(mesh));
   });
-  it('one click with two colours by turns gives the whole ring a clean pattern, with the colours chosen or found by itself', () => {
+  it('one click with two colors by turns gives the whole ring a clean pattern, with the colors chosen or found by itself', () => {
     for (const turns of [colour(right(1)), true] as const) {
       const now = fillTurns(mesh, paint, { ...click(0), turns }, plates, mesh, F, D.colourLines);
       if (!now.ok) throw new Error(now.why);
@@ -49,13 +49,13 @@ describe.each([10, 12, 14])('a sleeve of %i stripes, painted wrongly', (stripes)
       expect(fillTurns(now.mesh, paint, { ...click(0), turns: colour(right(1)) }, plates, mesh, F, D.colourLines)).toEqual({ ok: false, why: 'same' });
     }
   });
-  it('on a model made ready, where much of the skin has a lent colour already, it takes no more than on one as it was opened', () => {
+  it('on a model made ready, where much of the skin has a lent color already, it takes no more than on one as it was opened', () => {
     const lent: Local = { ...mesh, source: mesh.source.map((s, t) => (t % 3 ? s : madeLike(s))) }, a = fill(mesh, paint, click(0), plates, F, D.colourLines), b = fill(lent, paint, click(0), plates, F, D.colourLines);
     if (!a.ok || !b.ok) throw new Error('not filled');
     const its = (m: Local): number => m.source.reduce((s, v, t) => s + (v === madeLike(click(0).to!) ? triangleArea(m.positions, m.indices, t) : 0), 0);
     expect(Math.abs(its(b.mesh) - its(a.mesh))).toBeLessThan(0.001 * its(a.mesh));
   });
-  it('without a chosen colour it takes the one it has most of', () => {
+  it('without a chosen color it takes the one it has most of', () => {
     const { to: _, ...plain } = click(1), now = fill(mesh, paint, plain, plates, F, D.colourLines);
     if (!now.ok) throw new Error(now.why);
     expect([...now.mesh.source].filter((v) => v < -1).every((v) => like(shown({ ...now.mesh, source: Int32Array.of(v) }, 0), right(1)))).toBe(true);

@@ -22,10 +22,10 @@ function foot(): { mesh: Part; grey: Uint8Array } {
 }
 
 describe('shades', () => {
-  it('takes light and shade of the colour of the body as that colour, not a flame, a belly or grey', () => {
+  it('takes light and shade of the color of the body as that color, not a flame, a belly or gray', () => {
     expect(shadesOf([ORANGE, [187, 108, 64], RED, CREAM, GREY, [147, 101, 72]], 0, D.oneBody)).toEqual([true, true, false, false, false, true]);
   });
-  it('gives a grey body no shades', () => {
+  it('gives a gray body no shades', () => {
     expect(shadesOf([GREY, [120, 118, 112], ORANGE], 0, D.oneBody)).toEqual([true, false, false]);
   });
 });
@@ -33,12 +33,12 @@ describe('shades', () => {
 describe('one body', () => {
   // A long block: its two ends are the limbs.
   const block = () => { const m = partOf(engine.Manifold.cube([60, 20, 20]).refine(12)); return { m, limbs: [{ triangles: where(m, (c) => c[0] < 15), tip: [0, 10, 10] as Vec3 }, { triangles: where(m, (c) => c[0] > 45), tip: [60, 10, 10] as Vec3 }] }; };
-  it('keeps limbs of the colour of the body on, and lets one of another colour come off', () => {
+  it('keeps limbs of the color of the body on, and lets one of another color come off', () => {
     const { m, limbs } = block(), belly = where(m, (c) => c[2] < 1e-3 && c[0] > 20 && c[0] < 40), paint = Uint8Array.from(belly, (v, t) => (v ? 1 : mid(m, t)[0] > 45 ? 2 : 0));
     const one = oneBody(m, paint, [ORANGE, CREAM, GREY], limbs, D.oneBody);
     expect(one).toMatchObject({ body: 0, stays: [true, false] });
   });
-  it('is not asked of a figure of one colour, nor of one whose limbs come out of another colour', () => {
+  it('is not asked of a figure of one color, nor of one whose limbs come out of another color', () => {
     const { m, limbs } = block();
     expect(oneBody(m, new Uint8Array(m.indices.length / 3), [ORANGE], limbs, D.oneBody).stays).toEqual([false, false]);
     // Only shade: still one colour.
@@ -114,7 +114,7 @@ describe('what a limb ends in', () => {
     const M = engine.Manifold, m = partOf(M.cylinder(40, 9, 4, 64).rotate([0, 90, 0]).add(M.sphere(9, 64).scale([1.6, 1, 1]).translate([52, 0, 0])).refineToLength(1.5));
     return { m, limb: { triangles: where(m, (c) => c[0] > 8), tip: [66.4, 0, 0] as Vec3 } };
   };
-  it('finds a flame by its tip and its neck, also when only a part of it has the colour', () => {
+  it('finds a flame by its tip and its neck, also when only a part of it has the color', () => {
     const { m, limb } = tail(), end = endOf(m, limb, where(m, (c) => c[0] > 54), D.oneBody)!;
     expect(end.plane.normal[0]).toBeGreaterThan(0.95);
     expect(Math.abs(end.plane.point[0] - 40)).toBeLessThan(2.5);

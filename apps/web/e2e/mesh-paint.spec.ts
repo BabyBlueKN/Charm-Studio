@@ -18,7 +18,7 @@ function tetrahedron() {
   return Buffer.concat([words(0x46546c67,2,28+header.length+data.length,header.length,0x4e4f534a),header,words(data.length,0x004e4942),data]);
 }
 
-test('change one imported GLB colour and save painted triangles', async ({page},info) => {
+test('change one imported GLB color and save painted triangles', async ({page},info) => {
   await page.addInitScript(() => localStorage.setItem('charm-studio:my-filaments',JSON.stringify(
     ['Black','Jade White','Red'].map(colour => ({productId:'GFA00',colour,rolls:1})))));
   await page.goto('/');
@@ -52,7 +52,7 @@ test('change one imported GLB colour and save painted triangles', async ({page},
 
 // Isolate import through delivery of the project. Repeated faces are a load fixture,
 // not a printable solid. End the worker before its independent Manifold check.
-test('four million GLB triangles leave the page responsive during colour import', async ({page}) => {
+test('four million GLB triangles leave the page responsive during color import', async ({page}) => {
   await page.goto('/');
   const result = await page.evaluate(async () => {
     const count = 4_000_000;

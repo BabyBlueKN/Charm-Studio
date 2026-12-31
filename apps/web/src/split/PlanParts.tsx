@@ -18,7 +18,7 @@ export function PlanParts({ plan, blocked }: { plan: PlanState; blocked: boolean
   /** What came off before the slider was moved last, so that it can be said what that changed. */
   const [before, setBefore] = useState<{ was: Named[]; move?: object | undefined } | null>(null);
   if (!levels) return !plan.reopened ? null : (
-    <div className="simple-line"><button type="button" className="link-btn" disabled={blocked} data-testid="plan-levels-back" onClick={() => void planLevelsBack()}>More ways to split</button><HelpMark what="More ways to split">This plan was kept with the model. More or fewer parts, By colour and By shape have to be worked out again, which takes as long as planning did. Your parts stay as they are.</HelpMark></div>
+    <div className="simple-line"><button type="button" className="link-btn" disabled={blocked} data-testid="plan-levels-back" onClick={() => void planLevelsBack()}>More ways to split</button><HelpMark what="More ways to split">This plan was kept with the model. More or fewer parts, By color and By shape have to be worked out again, which takes as long as planning did. Your parts stay as they are.</HelpMark></div>
   );
   // What is not ticked any more counts neither among the parts nor among those there can be.
   const less = items.filter((i) => !i.on).length - levels.off, least = Math.min(count, levels.least - less), most = Math.max(count, levels.most - less);

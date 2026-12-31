@@ -38,7 +38,7 @@ describe('wide surfaces made even', () => {
     expect(most((q) => mmFrom(q, nose) < 3)).toBeLessThan(0.05);
     expect(most((q) => q[0] < 0 && Math.abs(q[2]) < 0.7 && groove(q) < 0.6)).toBeLessThan(0.05);
   });
-  it('leaves what is protected, thin things, and a colour that is mostly folds', () => {
+  it('leaves what is protected, thin things, and a color that is mostly folds', () => {
     const mesh = ball(waves), d = dirs(mesh.positions), still = Uint8Array.from(d, (q) => (q[0] > 0 ? 1 : 0)), way = evenWide(mesh, SIZES, D.folds, still)!;
     expect(Math.max(...d.map((_, v) => (still[v] ? far(way.by, v) : 0)))).toBe(0);
     // A strand of 3 mm across with the same waves in it.

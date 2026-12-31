@@ -97,7 +97,7 @@ export function FontImport({ onImported }: { onImported: (f: FontEntry) => void 
       <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()} data-testid="font-import">
         <Upload size={14} /> {busy ? 'Reading font…' : 'Add your own font (TTF or OTF)'}
       </button>
-      <p className="hint">Your fonts stay in this browser and are never copied into project or export files. Check that the font's licence allows your use.</p>
+      <p className="hint">Your fonts stay in this browser and are never copied into project or export files. Check that the font's license allows your use.</p>
     </>
   );
 }
@@ -438,7 +438,7 @@ function TextEditor({ id }: { id: string | null }) {
           <div className="segmented" role="radiogroup" aria-label="Alignment">
             {(['left', 'center', 'right'] as const).map((a) => (
               <button key={a} type="button" role="radio" aria-checked={t.align === a} className={t.align === a ? 'on' : ''} onClick={() => set('align', a)}>
-                {a === 'left' ? 'Left' : a === 'center' ? 'Centre' : 'Right'}
+                {a === 'left' ? 'Left' : a === 'center' ? 'Center' : 'Right'}
               </button>
             ))}
           </div>

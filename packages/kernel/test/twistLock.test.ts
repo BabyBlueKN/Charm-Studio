@@ -165,7 +165,7 @@ const lopsided = (opts: { mode?: 'emboss'; standard?: Rev } = {}) => {
 const mountOf = (d: number) => ({ circular: true, widthMm: d, lengthMm: d, depthMm: 2.5, marginMm: 2 });
 const revs = [['V7.1', undefined, 15], ['V6.1', 'V6.1' as const, 30]] as const;
 
-it.each(revs)('centres the %s handle on the pressing balance point of lopsided artwork and grows the backing there', (_r, standard, d) => {
+it.each(revs)('centers the %s handle on the pressing balance point of lopsided artwork and grows the backing there', (_r, standard, d) => {
   const mountSpec = mountOf(d);
   const stamp = lopsided({ standard });
   expect(stamp.settings.mirror).toBe(true);

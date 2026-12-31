@@ -48,7 +48,7 @@ it('lets go of strokes for a model that was closed', async () => {
   expect(at.wait).toHaveLength(1);
   expect(h().waiting).toBe(0);
 });
-it('shows the filaments or the parts in colours of their own, never both', async () => {
+it('shows the filaments or the parts in colors of their own, never both', async () => {
   at.model.byPart = true;
   showOriginal(false);
   expect(at.model.byPart).toBe(false);

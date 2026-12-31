@@ -132,7 +132,7 @@ it('can be stopped, and then nothing is saved', async () => {
   expect(await files()).toHaveLength(2);
 }, 180_000);
 
-it('a part with room is saved in its clean colours, in the same shape', async () => {
+it('a part with room is saved in its clean colors, in the same shape', async () => {
   // A ball, red on top and blue below, with a red stripe down its front that ends at the seam, where the room begins. One click takes the stripe off.
   const m = sphere(20, 96), lines: string[] = [];
   for (let i = 0; i < m.positions.length; i += 3) lines.push(`v ${m.positions[i]} ${m.positions[i + 2]} ${-m.positions[i + 1]!} ${m.positions[i + 2]! > 0.1 || (Math.abs(m.positions[i]!) < 1.5 && m.positions[i + 1]! < 0 && m.positions[i + 2]! > -11) ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);

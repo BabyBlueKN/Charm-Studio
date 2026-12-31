@@ -23,7 +23,7 @@ const triangle = (more: object = {}): Uint8Array => glb({
 }, Uint8Array.from([...bytesOf(POINTS), ...bytesOf(INDEX)]));
 
 describe('GLB', () => {
-  it('a triangle, in metres and with y up', () => {
+  it('a triangle, in meters and with y up', () => {
     const m = readModel('a.GLB', triangle());
     expect([...m.positions]).toEqual([...POINTS]);
     expect([...m.indices]).toEqual([0, 1, 2]);
@@ -54,7 +54,7 @@ describe('GLB', () => {
   it('a used twice mesh comes twice; one outside the scene does not come', () => {
     expect(readModel('a.glb', triangle({ scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { mesh: 0, translation: [0, 0, 5] }, { mesh: 0 }] })).indices).toHaveLength(6);
   });
-  it('colour of the material', () => {
+  it('color of the material', () => {
     const m = readModel('a.glb', triangle({ meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0.5, 0, 1] } }] }));
     expect(m.materials).toEqual([{ colour: [1, 0.5, 0] }]);
     expect(m.coloured).toBe(true);
@@ -177,7 +177,7 @@ describe('OBJ', () => {
     expect([...m.indices]).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 2]);
     expect(m.coloured).toBe(false);
   });
-  it('colours beside the points', () => {
+  it('colors beside the points', () => {
     const m = readModel('a.obj', text('v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'));
     expect([...m.colours!]).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   });
