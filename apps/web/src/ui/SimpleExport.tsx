@@ -194,7 +194,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
-            {!done && (noHandle || addedNow) && <p className="finish-lead" data-testid="export-no-handle">
+            {!done && (noHandle || addedNow) && <p className="finish-lead no-handle" data-testid="export-no-handle">
               <span role="status">{addedNow ? 'A handle for this stamp is in the file now.' : noHandle}</span>{' '}
               {/* One button that stays in its place, so that the keyboard does too. */}
               {one && <><button type="button" className="link-btn" data-testid="export-one-handle" onClick={() => { const why = changeSetParts(one, { handle: !addedNow }); if (why) toast(why, 'warning'); else setAdded(addedNow ? null : one.id); }}>{addedNow ? 'Take it out again' : 'Add one here'}</button>{!addedNow && ' or '}</>}

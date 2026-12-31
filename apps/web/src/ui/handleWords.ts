@@ -21,7 +21,7 @@ export const holeNote = (hole: boolean, glued: boolean): string =>
 /** One line under "You get": what the set leaves for later, or how its handle goes on. */
 export function handleLine(o: { hole: boolean; handle: boolean; lock: boolean }): string | null {
   if (!o.handle && o.hole && !o.lock) return 'The stamp has a hole for a push-on handle. Add the handle under “More options”.';
-  if (!o.handle) return `${o.hole ? 'The stamp has a hole for a handle.' : 'The back of the stamp is flat.'} Add the handle under “More options”, or make many at once afterwards: press “Handles”.`;
+  if (!o.handle) return `${o.hole ? 'The stamp has a hole for a handle.' : 'The back of the stamp is flat.'} Add the handle under “More options”, or many at once later with “Handles”.`;
   if (!o.hole) return 'Glue the flat handle onto the back of the stamp.';
   return o.lock ? 'Glue the handle in. Without glue it comes loose with use.' : null;
 }
