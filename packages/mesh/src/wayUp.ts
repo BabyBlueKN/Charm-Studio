@@ -306,9 +306,10 @@ export interface AirStart { atMm: number; aloneMm: number; roomMm: number; point
 /**
  * What begins in the air with `down` to the plate, such as the tip of a lock beside the flat top: however steep it is, its first layer has nothing below it.
  * From the lowest point up: each new lowest place that grows by more than `aloneMm` before it meets what already stands, the one that grows furthest first.
+ * One that joins sooner counts too where it is as wide as `wideMm2` by then, seen from below: a petal that hangs a little is laid down over nothing just the same.
  * What begins inside another shell of the part, or right on its skin, does not begin in the air. Many ways of one part are looked at faster with the function this gives.
  */
-export function airStarts(mesh: TriMesh, aloneMm = LOW_MM): (down: Vec3) => AirStart[] {
+export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity): (down: Vec3) => AirStart[] {
   const { positions: p, indices: x } = connect(mesh), points = p.length / 3, normals = new Float64Array(x.length), used = new Uint8Array(points), next = new Int32Array(x.length), first = new Int32Array(points).fill(-1);
   for (let i = 0; i < x.length; i += 3) {
     const [a, b, c] = [3 * x[i]!, 3 * x[i + 1]!, 3 * x[i + 2]!] as const, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
@@ -320,11 +321,13 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM): (down: Vec3) => AirS
     const h = new Float64Array(points), root = new Int32Array(points).fill(-1), found: { v: number; aloneMm: number }[] = [];
     for (let v = 0; v < points; v++) h[v] = -(p[3 * v]! * down[0] + p[3 * v + 1]! * down[1] + p[3 * v + 2]! * down[2]);
     const order = all.slice().sort((a, b) => h[a]! - h[b]!), low = order.length ? h[order[0]!]! : 0;
+    /** Of each piece so far, by its lowest point: twice the skin of it that looks down, mm2 as seen from below. */
+    const wide = new Float64Array(wideMm2 < Infinity ? points : 0);
     const of = (v: number): number => { while (root[v] !== v) v = root[v] = root[root[v]!]!; return v; };
     /** How far the faces at a point look down: at the bottom of a hole they look up. */
     const looksDown = (v: number): boolean => { let l = 0; for (let i = first[v]!; i >= 0; i = next[i]!) { const t = i - (i % 3); l += normals[t]! * down[0] + normals[t + 1]! * down[1] + normals[t + 2]! * down[2]; } return l > 0; };
     /** Its lowest point begins above the plate, and it stands by itself up to `at`. */
-    const says = (v: number, at: number): void => { if (h[v]! - low > LOW_MM && at - h[v]! > aloneMm && looksDown(v)) found.push({ v, aloneMm: at - h[v]! }); };
+    const says = (v: number, at: number): void => { if (h[v]! - low > LOW_MM && (at - h[v]! > aloneMm || (at - h[v]! > LOW_MM && wide[v]! >= 2 * wideMm2)) && looksDown(v)) found.push({ v, aloneMm: at - h[v]! }); };
     for (const v of order) {
       root[v] = v;
       for (let i = first[v]!; i >= 0; i = next[i]!) for (let k = 1; k < 3; k++) {
@@ -335,6 +338,12 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM): (down: Vec3) => AirS
         const [older, younger] = h[a]! < h[b]! || (h[a] === h[b] && a < b) ? [a, b] : [b, a];
         says(younger, h[v]!);
         root[younger] = older;
+        if (wide.length) wide[older]! += wide[younger]!;
+      }
+      // The triangles that end here belong to it now.
+      if (wide.length) for (let i = first[v]!; i >= 0; i = next[i]!) {
+        const t = i - (i % 3), l = normals[t]! * down[0] + normals[t + 1]! * down[1] + normals[t + 2]! * down[2];
+        if (l > 0 && root[x[t]!]! >= 0 && root[x[t + 1]!]! >= 0 && root[x[t + 2]!]! >= 0) wide[of(v)]! += l;
       }
     }
     // A piece by itself that never meets the rest.

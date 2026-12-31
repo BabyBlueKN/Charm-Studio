@@ -61,7 +61,7 @@ const some = (n: number, one: string, more: string): string => `${n} ${n === 1 ?
 const high = (v: number): string => (v < 1 ? 'less than 1 mm' : `${Math.round(v)} mm`);
 type Named = Pick<HeldPart, 'key' | 'name'>;
 const names = (of: readonly Named[]): string => listed(of.map((p) => p.name));
-/** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`. */
+/** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`, unless they are wide. */
 export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
 /** So small a foot came off a plate where its brim did not touch it. */
 export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
@@ -89,7 +89,7 @@ export function answersOf(a: Asked): Answer[] {
     stop ? { ...stands, light: 'stop' } : stands,
     a.risky.some((p) => byFoot(p) && stopsSave(p)) ? { ...held, light: 'stop' } : held,
     answer('air', [
-      ...helped('air', bare, (of) => `${one(of) ? `A piece of ${names(of)} begins in the air, ${high(of[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(of)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
+      ...helped('air', bare, (of) => `${!one(of) ? `Pieces of ${names(of)} begin in the air` : `${(of[0]!.stand!.leg!.of ?? 1) > 1 ? `${of[0]!.stand!.leg!.of} pieces of ${names(of)} begin` : `A piece of ${names(of)} begins`} in the air, ${high(of[0]!.stand!.leg!.atMm)} up`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
       // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
       ...helped('only', only, (of) => `Only Bambu Studio’s support holds ${names(of)}.`),
       ...helped('slim', slim, (of) => `${names(of)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...of.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`),

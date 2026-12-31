@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
+import { petalBowl } from '../../../../packages/bambu3mf/test/petalBowl';
 import { better, positionOf, standsAs, tooTall, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
@@ -118,4 +119,15 @@ describe('the way that is found', () => {
     const { best } = positionOf(dumb);
     expect(best.stands).not.toBe('stands');
   }, 60_000);
+});
+
+describe('a bowl with six petals that hang a little', () => {
+  it('has something begin in the air at each petal, and is not stood on its edge for that', () => {
+    const { positions, indices } = petalBowl({ dropMm: 0.7 }), { now, best } = positionOf(connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }));
+    expect(now.air).toHaveLength(6);
+    expect(now.stands).toBe('held');
+    // On its rim it would be five times as high, on next to nothing.
+    expect(best.footMm2).toBeGreaterThan(100);
+    expect(best.stands).not.toBe('falls');
+  });
 });
