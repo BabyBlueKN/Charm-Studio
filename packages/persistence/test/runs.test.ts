@@ -24,6 +24,22 @@ it('keeps a run with its files, the last written first, and forgets the oldest w
   expect(await l.read('ab', 'front')).toBeNull();
 });
 
+it('never forgets one that the app says has to stay, however many come after it, and lets it go when it may', async () => {
+  const l = new RunLibrary(2, 'runs-3', (run) => !!(run as { paid?: boolean }).paid), model = Uint8Array.of(7);
+  await l.write('paid', 'model', model);
+  await l.put('paid', { paid: true });
+  for (const id of ['a', 'b', 'c', 'd']) { await l.write(id, 'model', model); await l.put(id, {}); }
+  // It takes no place from the newest ones.
+  expect((await l.list()).map((r) => r.id)).toEqual(['d', 'c', 'paid']);
+  expect([...(await l.read('paid', 'model'))!]).toEqual([7]);
+  expect(await l.read('a', 'model')).toBeNull();
+  await l.put('paid', {});
+  await l.put('e', {});
+  await l.put('f', {});
+  expect((await l.list()).map((r) => r.id)).toEqual(['f', 'e']);
+  expect(await l.read('paid', 'model')).toBeNull();
+});
+
 it('keeps a large model as a Blob, which the browser takes at any size, and reads one kept before', async () => {
   const l = new RunLibrary(2, 'runs-2'), whole = new Uint8Array(16_000_100).map((_, i) => i % 251), large = whole.subarray(50, 16_000_060), raw = async (what: string): Promise<unknown> => {
     const db = await openDB('runs-2', 1);

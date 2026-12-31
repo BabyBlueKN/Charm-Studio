@@ -45,7 +45,7 @@ it('holds under a brush that began with it', () => {
   same({ positions: hand.positions, indices: part.indices });
   expect(hand.positions).not.toEqual(part.positions);
 });
-it('keeps its colours, and says when nothing else was painted', () => {
+it('keeps its colors, and says when nothing else was painted', () => {
   const all = { ...part, source: part.source.map(() => 7) }, back = guard.coloursBack(all);
   back.source.forEach((s, t) => expect(s).toBe(faces[t] ? t : 7));
   expect(samePaint(part, back)).toBe(false);
@@ -118,7 +118,7 @@ describe('a small place on a large flat face', () => {
     expect(g.heldBy(over.mesh)).toBe(true);
   });
 });
-describe('colours of skin that was brushed', () => {
+describe('colors of skin that was brushed', () => {
   const m: TriMesh & { source: Int32Array } = { ...slab(() => 0, 4, 1, 0), source: new Int32Array() };
   m.source = Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t);
   // Its place in the picture is where it lies, x and y.

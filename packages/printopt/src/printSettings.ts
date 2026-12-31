@@ -227,8 +227,8 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   interlocking_depth: setting('shape', 'object', 'Depth of that lock', whole(100, 1)),
   interlocking_boundary_avoidance: setting('shape', 'object', 'That lock stays away from the outside', whole(100)),
   interlocking_orientation: setting('shape', 'object', 'Direction of that lock', { kind: 'number', unit: '°', min: 0, max: 360 }),
-  mmu_segmented_region_max_width: setting('shape', 'object', 'Deepest painted colour', mm(100)),
-  mmu_segmented_region_interlocking_depth: setting('shape', 'object', 'Painted colours reach into each other by', mm(100)),
+  mmu_segmented_region_max_width: setting('shape', 'object', 'Deepest painted color', mm(100)),
+  mmu_segmented_region_interlocking_depth: setting('shape', 'object', 'Painted colors reach into each other by', mm(100)),
 
   // Order
   print_sequence: setting('layers', 'print', 'Order of printing', choice({ 'by layer': 'all parts together, layer by layer', 'by object': 'one part after another' })),
@@ -239,7 +239,7 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   wall_filament: setting('colours', 'part', 'Filament for walls', filament),
   sparse_infill_filament: setting('colours', 'part', 'Filament for the filling', filament),
   solid_infill_filament: setting('colours', 'part', 'Filament for solid layers', filament),
-  enable_prime_tower: setting('colours', 'print', 'Prime tower (cleans the nozzle between colours)', yesno),
+  enable_prime_tower: setting('colours', 'print', 'Prime tower (cleans the nozzle between colors)', yesno),
   prime_tower_width: setting('colours', 'print', 'Width of the prime tower', mm(200, 2)),
   prime_tower_brim_width: setting('colours', 'print', 'Brim of the prime tower', mm(100, -1)),
   prime_tower_infill_gap: setting('colours', 'print', 'Space between lines in the prime tower', { kind: 'number', percent: 'only', min: 100, max: 1000 }),

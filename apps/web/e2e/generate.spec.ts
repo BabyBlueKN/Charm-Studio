@@ -187,6 +187,8 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   expect(parts).toEqual(['blue body', 'green shoes', 'cream belly']);
   await expect(page.getByTestId('generate-figure').locator('li')).toHaveText([/body.*On the model/, /shoes.*On the model/, /belly.*Not on the model/]);
   await expect(page.getByTestId('generate-parts')).toHaveText(/^[1-9]/);
+  // With all of this below it, what was spent is still the first thing.
+  await expect(page.getByTestId('generate-spent')).toBeInViewport({ ratio: 1 });
   await look(page, 'done');
   await page.getByTestId('generate-split').click();
   await expect(page.getByTestId('generate-page')).toHaveCount(0);
@@ -249,4 +251,70 @@ test('brings a model that is there already to the asked width', async ({ page })
   await expect(page.getByTestId('generate-result')).toContainText(/Width and depth(59\.\d|60)/);
   await expect(page.getByTestId('generate-step-split')).toHaveCount(0);
   await expect(page.getByTestId('generate-total')).toHaveText('$0.00');
+});
+
+test('says what it can cost before, what it costs meanwhile, and what was spent after', async ({ page }) => {
+  await page.goto('/');
+  const picture = await drawing(page);
+  const shot = async (name: string): Promise<void> => {
+    for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/money-${name}-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+  };
+  /** Seen without any scrolling, on a small screen too. */
+  const inSight = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.getByTestId(id), id).toBeInViewport({ ratio: 1 }); };
+  let lost = 0;
+  await page.route('**/__charm_generate', async (route) => {
+    const data = route.request().postDataJSON() as { action: string; run?: string };
+    forRun(data);
+    // The finished model does not come the first times: it is asked for again, and not made a second time.
+    if (data.action === 'model' && lost < 2) { lost++; return route.fulfill({ status: 502, json: { error: 'The model could not be fetched.' } }); }
+    return route.continue();
+  });
+  await toSplit(page);
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-input-front').setInputFiles({ name: 'bear.png', mimeType: 'image/png', buffer: picture });
+  await page.getByTestId('generate-propose').uncheck();
+  if (await page.getByTestId('generate-look').count()) await page.getByTestId('generate-look').uncheck();
+  // Before: what it usually costs, the most it can cost, and that the button allows that much.
+  await expect(page.getByTestId('generate-facts')).toContainText('about $0.20, 20 min');
+  await page.getByTestId('generate-limit').fill('0.4');
+  await expect(page.getByTestId('generate-missing')).toHaveText('By pressing the button you allow up to $0.40. Nothing is rented before you have seen the price of now and said yes.');
+  await inSight('generate-facts', 'generate-limit', 'generate-missing', 'generate-start');
+  await shot('before');
+  await page.getByTestId('generate-start').click();
+  // Nothing is on yet, and nothing was spent.
+  await expect(page.getByTestId('generate-needs')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('generate-spent')).toHaveText('$0.00 of at most $0.40');
+  await inSight('generate-spent', 'generate-copy', 'generate-stop');
+  await shot('needs');
+  await page.getByTestId('generate-stop').click();
+  await expect(page.getByTestId('generate-run')).toHaveAttribute('data-state', 'stopped');
+  await expect(page.getByTestId('generate-spent')).toHaveText('$0.00 of your $0.40');
+  await expect(page.getByTestId('generate-step-end')).toHaveAttribute('data-state', 'skipped');
+  await inSight('generate-spent');
+  await shot('stopped');
+  // Meanwhile: a computer that was started ten minutes ago.
+  await page.getByTestId('generate-go-on').click();
+  await expect(page.getByTestId('generate-needs')).toBeVisible({ timeout: 30_000 });
+  computer = await standIn({ model, workMs: 12_000 });
+  record({ startedAt: new Date(Date.now() - 600_000).toISOString() });
+  await expect(page.getByTestId('generate-step-model')).toHaveAttribute('data-state', 'running', { timeout: 30_000 });
+  await expect(page.getByTestId('generate-spent')).toHaveText(/^\$0\.1\d of at most \$0\.40$/);
+  await inSight('generate-spent', 'generate-stop');
+  await shot('meanwhile');
+  // After: what it cost, and that the computer is gone.
+  await expect(page.getByTestId('generate-page')).toHaveCount(0, { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Receipt' }).click({ timeout: 90_000 });
+  await expect(page.getByTestId('generate-total')).toHaveText(/^\$0\.1\d$/);
+  await expect(page.getByTestId('generate-receipt')).toContainText('Stand-in, $0.59 an hour');
+  await expect(page.getByTestId('generate-step-end')).toHaveAttribute('data-state', 'done');
+  expect([lost, computer.how.gone, computer.seen.filter((s) => s.url === '/jobs').length]).toEqual([2, true, 1]);
+  await expect(page.getByTestId('generate-spent')).toHaveText(/^\$0\.1\d of your \$0\.40$/);
+  await inSight('generate-spent', 'generate-total');
+  await shot('after');
+  // The two answers that were lost are errors of the browser, and none of the app.
+  expect(errors.splice(0)).toEqual([1, 2].map(() => expect.stringContaining('502')));
 });

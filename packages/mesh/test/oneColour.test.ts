@@ -25,7 +25,7 @@ function offered(on: (c: Vec3) => Rgb, shape: (c: Vec3) => number = () => 1): { 
   return { found: findOneColour(mesh, paint, groovesOf(mesh, D.faults), D.oneColour), near };
 }
 
-describe('small parts offered in one colour', () => {
+describe('small parts offered in one color', () => {
   it('offers a part with a patch that fades out, all of it and nothing beside it', () => {
     const { found, near } = offered(patch(TOE, 3, PURPLE, 1.5)), f = found[0]!;
     expect(found).toHaveLength(1);
@@ -37,7 +37,7 @@ describe('small parts offered in one colour', () => {
     // Seen from the side of the patch.
     expect(f.way[0] * TOE[0] + f.way[1] * TOE[1] + f.way[2] * TOE[2]).toBeGreaterThan(0.5);
   });
-  it('leaves no crumb of another colour in the patch, and takes no dot along that lies beside it', () => {
+  it('leaves no crumb of another color in the patch, and takes no dot along that lies beside it', () => {
     const DOT: Vec3 = [-0.6, -1, 0.9], SPECK: Vec3 = [-1, -0.3, -0.2], { found, near } = offered((c) => (from(c, TOE) < 0.45 ? GOLD : from(c, DOT) < 0.6 ? BLACK : from(c, SPECK) < 0.6 ? PURPLE : patch(TOE, 3, PURPLE, 1.5)(c))), f = found[0]!, dots = f.triangles.filter((t) => from(near(t)!, DOT) < 0.4);
     expect(found).toHaveLength(1);
     expect(f.triangles.some((t) => from(near(t)!, TOE) < 0.35)).toBe(true);
@@ -52,7 +52,7 @@ describe('small parts offered in one colour', () => {
   });
   it.each([
     ['a dot with a sharp edge', (c: Vec3) => (from(c, TOE) < 2.5 ? PURPLE : CREAM)],
-    ['a part of one colour', () => CREAM],
+    ['a part of one color', () => CREAM],
     ['a highlight on gold', patch(TOE, 3, PALE, 1.5, GOLD)],
     ['a shadow on gold', patch(TOE, 3, [120, 95, 30], 1.5, GOLD)],
     ['a part that is half one and half the other', (c: Vec3) => mix(PURPLE, CREAM, (c[2] + 0.75) / 1.5)],

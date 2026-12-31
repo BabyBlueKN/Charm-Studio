@@ -41,7 +41,7 @@ function saved(project: Project, n: MeshNode, turn: readonly number[], shift: Po
     if (n.texts || n.holes) of = marksOnText(n, kind, of, left ??= leftOfPainted(n));
     if (kind === 'colour') {
       const to = [0, ...n.paint!.colours.map((c) => project.printing.filaments.findIndex((f) => f.id === c.filamentId) + 1)], known = new Map<string, string>();
-      if (to.slice(1).some((k) => k < 1 || k > MOST_PAINTED)) throw Error(`Choose one of the first ${MOST_PAINTED} filaments for each colour on ${n.name}.`);
+      if (to.slice(1).some((k) => k < 1 || k > MOST_PAINTED)) throw Error(`Choose one of the first ${MOST_PAINTED} filaments for each color on ${n.name}.`);
       of = new Map([...of].map(([t, mark]) => {
         let m = known.get(mark);
         if (m === undefined) {

@@ -88,7 +88,7 @@ describe('photo surface', () => {
     expect(layerBands({ heightMm: 0.2, ranges: Array.from({ length: 40 }, (_, i) => ({ minZ: i, maxZ: i + 1, heightMm: 0.1 })) })).toHaveLength(12);
   });
 
-  it('adds flakes to sparkle filaments only, and keeps the colours of a mixed spool', () => {
+  it('adds flakes to sparkle filaments only, and keeps the colors of a mixed spool', () => {
     const m = new THREE.MeshPhysicalMaterial();
     decorateSpool(m, new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1)), { kind: 'gradient', hex: ['#ff0000', '#0000ff'] });
     decoratePhoto(m, 'sparkle', undefined, 0);

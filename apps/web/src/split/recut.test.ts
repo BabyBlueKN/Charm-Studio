@@ -268,7 +268,7 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   await redoModel();
   expect(await now()).toEqual(again);
 }, 300_000);
-it('has the same paint and the same clean colours after the switch, Undo, Redo, Cut again and Stop', async () => {
+it('has the same paint and the same clean colors after the switch, Undo, Redo, Cut again and Stop', async () => {
   const { names } = await cutBall(24), api = made.api as ModelWorkerApi, body = keys().find((k) => !names.some((n) => named(n) === k))!, one = names[0]!;
   // Half of the body and half of a knob are red by hand; the rest shows the colours of the file.
   const half = async (key: string) => { const { triangles } = (await api.paintPut(key, { tool: 'part' }, { productId: 'p', colour: 'Red', hex: '#cc0000' }, {})) as { triangles: number }; return packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % 40 < 20 ? 1 : 0)), [{ productId: 'p', colour: 'Red', hex: '#cc0000' }]); };
@@ -313,7 +313,7 @@ it('has the same paint and the same clean colours after the switch, Undo, Redo, 
 }, 300_000);
 it('refuses to cut again what has more filaments painted on it than one part can hold, and changes nothing', async () => {
   const { names, calls } = await cutBall(), api = made.api as ModelWorkerApi, one = named(names[0]!), body = keys().find((k) => !names.some((n) => named(n) === k))!, was = keys();
-  const many = async (key: string, from: number, n: number) => { const { triangles } = (await api.paintPut(key, { tool: 'part' }, { productId: 'p', colour: 'x', hex: '#000000' }, {})) as { triangles: number }; return packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % n) + 1), Array.from({ length: n }, (_, i) => ({ productId: 'p', colour: `Colour ${from + i}`, hex: '#808080' }))); };
+  const many = async (key: string, from: number, n: number) => { const { triangles } = (await api.paintPut(key, { tool: 'part' }, { productId: 'p', colour: 'x', hex: '#000000' }, {})) as { triangles: number }; return packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % n) + 1), Array.from({ length: n }, (_, i) => ({ productId: 'p', colour: `Color ${from + i}`, hex: '#808080' }))); };
   setPaint({ hand: { [body]: await many(body, 0, 128), [one]: await many(one, 128, 127) } });
   const paint = s().paint;
   reopenPlan();

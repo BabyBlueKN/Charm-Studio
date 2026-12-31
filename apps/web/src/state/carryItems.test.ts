@@ -38,7 +38,7 @@ describe('what can be picked up', () => {
     commands.setLocked(s, [box], false);
   });
 
-  it('artwork shapes are ready at once, centred on the pointer', () => {
+  it('artwork shapes are ready at once, centered on the pointer', () => {
     const a = artItem({ kind: 'shape', shape: 'heart' }, 'Heart');
     const xs = a.outlines.flat().map((q) => q[0]), ys = a.outlines.flat().map((q) => q[1]);
     expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(0, 9);

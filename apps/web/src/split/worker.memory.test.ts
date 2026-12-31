@@ -33,7 +33,7 @@ async function opened(edgeMm: number, look?: 'limbs'): Promise<number> {
 }
 
 describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in the worker', () => {
-  it('split by colour, then at the joints: what the library holds stays under the limit and does not grow from step to step', async () => {
+  it('split by color, then at the joints: what the library holds stays under the limit and does not grow from step to step', async () => {
     // With arms, legs, tail and head in the colour of the body, so that it has joints to find once its other colours are off.
     const triangles = await opened(0.48, 'limbs'), most = 6, held: number[] = [];
     expect(triangles).toBeGreaterThan(350_000);
@@ -57,15 +57,15 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
     expect(new Set(held).size).toBe(1);
   }, 1_800_000);
 
-  it('refuses in words to split a figure of 697,000 triangles by colour, and the library holds no more for it', async () => {
+  it('refuses in words to split a figure of 697,000 triangles by color, and the library holds no more for it', async () => {
     const triangles = await opened(0.33);
     expect(triangles).toBeGreaterThan(650_000);
     const { groups = [] } = await api.byColour('0', 6), before = await api.memory();
-    await expect(api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, clean, true)).rejects.toThrow('This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.');
+    await expect(api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, clean, true)).rejects.toThrow('This model is too large to split by color in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.');
     expect(await api.memory()).toBe(before);
   }, 600_000);
 
-  it('makes a figure of 697,000 triangles lighter, and then there is room to split it by colour (CX-45d)', async () => {
+  it('makes a figure of 697,000 triangles lighter, and then there is room to split it by color (CX-45d)', async () => {
     const triangles = await opened(0.33), { moveMm, colour } = splitterDefaults.lighten, before = await api.memory(), start = performance.now();
     const was = await api.inks(['0'], 6), { part, done } = (await api.lighten('0', { moveMm, colour }))!, ms = performance.now() - start, held = engineBytes(own.engines.at(-1) as Engine);
     console.log(`${triangles} triangles became ${done.after}, moved ${done.movedMm.toFixed(4)} mm at tolerance ${done.toleranceMm}, ${(ms / 1000).toFixed(1)} s; held ${(before / MiB).toFixed(0)} to ${(held / MiB).toFixed(0)} MiB, ${(held / triangles).toFixed(0)} B a triangle`);
@@ -76,6 +76,6 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
     const { groups = [] } = await api.byColour(part.key, 6);
     const made = await api.cutOut(part.key, groups.slice(1).map((g) => g.object), null, 6, clean, true);
     expect(made.parts.length).toBeGreaterThanOrEqual(4);
-    console.log(`split by colour after it: ${made.parts.length} parts, held ${((await api.memory()) / MiB).toFixed(0)} MiB`);
+    console.log(`split by color after it: ${made.parts.length} parts, held ${((await api.memory()) / MiB).toFixed(0)} MiB`);
   }, 1_800_000);
 });

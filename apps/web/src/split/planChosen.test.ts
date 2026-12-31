@@ -137,7 +137,7 @@ it('says by name which separate rim is switched off by a group, and Ungroup brin
   expect(rim().on).toBe(false);
   expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('“Shell rim” is no part of its own any more'), 'success', expect.any(Number));
 });
-it('divides only the chosen part, by colour and by a line, with one step back each', async () => {
+it('divides only the chosen part, by color and by a line, with one step back each', async () => {
   const before = plan().items;
   choose('p102');
   await splitByColour('p102', { items: [found('Part A', 'B1'), found('Part B', 'BBBB')], stays: [], narrow: null });
@@ -189,7 +189,7 @@ it('is kept with the model and read back the same, and a damaged or older one op
   expect(planToSave({ ...plan(), cut: true }, 0)).toBeUndefined();
 });
 /* What two reviews found (2026-12-28). */
-it('is opened again as a plan by shape and colour, so all of its list is cut, and its smoothing goes when it is cancelled', () => {
+it('is opened again as a plan by shape and color, so all of its list is cut, and its smoothing goes when it is canceled', () => {
   const { levels: _, ...rest } = plan(), after = s().now, p = { ...rest, byShape: true as const, after };
   expect(readPlan(JSON.parse(JSON.stringify(planToSave(p, 1))), 1)).toMatchObject({ byShape: true, undoes: true });
   expect(readPlan(JSON.parse(JSON.stringify(planToSave({ ...rest, after: null }, 1))), 1)).not.toHaveProperty('undoes');
@@ -223,7 +223,7 @@ it('draws no line any more once another part is chosen, and says so', async () =
   await vi.waitFor(() => expect(s().problem).toMatch(/not in the list any more/));
   expect(plan().line).toBeUndefined();
 });
-it('takes a colour off only as far as it is on that part, and nothing off a locked one', async () => {
+it('takes a color off only as far as it is on that part, and nothing off a locked one', async () => {
   choose('p101');
   lockPlanItem('p101', true);
   const before = plan().items;
@@ -235,7 +235,7 @@ it('takes a colour off only as far as it is on that part, and nothing off a lock
   expect(taken).toEqual([{ on: 1, had: 4 }]);
   expect(names()).toEqual(['Part A', 'Green', 'Part B', 'Part C', 'Part D']);
   await takeMixed(-1, [9], 'Blue');
-  expect(s().problem).toMatch(/Nothing of that colour is on the body/);
+  expect(s().problem).toMatch(/Nothing of that color is on the body/);
 });
 it('works its numbers out again from the list that was kept', async () => {
   const { levels: _, ...rest } = plan();

@@ -38,7 +38,7 @@ export function LayersSum({ plates, printer, sides }: { plates: readonly ShownPl
     <dl className="layers-facts" data-testid="layers-facts">
       {sides ? sides.map((s) => <div key={s.name}><dt>on the {s.name}</dt><dd data-testid="layers-time">{timeWords(s.plates.reduce((n, p) => n + p.seconds, 0))}</dd></div>) : <div><dt>{plates.length > 1 ? `for ${plates.length} plates` : printer ? `on the ${printer.replace(/^Bambu Lab /, '')}` : 'to print'}</dt><dd data-testid="layers-time">{timeWords(sum((p) => p.seconds))}</dd></div>}
       <div><dt>filament</dt><dd data-testid="layers-grams">{gramWords(sum((p) => p.grams))}</dd></div>
-      <div><dt><span className="layers-long">colour </span>{changes === 1 ? 'change' : 'changes'}</dt><dd data-testid="layers-changes">{changes}</dd></div>
+      <div><dt><span className="layers-long">color </span>{changes === 1 ? 'change' : 'changes'}</dt><dd data-testid="layers-changes">{changes}</dd></div>
       <div><dt>thrown away</dt><dd data-testid="layers-thrown">{gramWords(bin)}</dd></div>
     </dl>
   );
@@ -49,7 +49,7 @@ export function LayersBin({ plate, own, names }: { plate: ShownPlate; own: boole
   return (
     <section className="print-group" aria-label="Where the filament goes">
       {thrown.length > 0 && <div data-testid="layers-bin"><h3>Thrown away <HelpMark name="Where do these figures come from?">{helpLines('Time and filament are Bambu Studio’s own figures. How much of it is thrown away is worked out here.', ...(own ? ['Support made by Charm Studio counts as part of the model here.'] : []))}</HelpMark></h3>{thrown.map((l) => <Fact key={l.what} label={l.what[0]!.toUpperCase() + l.what.slice(1)}>{gramWords(l.grams)}</Fact>)}
-        {most && pairs.length > 1 && <div className="layers-most" data-testid="layers-pairs"><Fact label={`Most: ${most.what}`}>{gramWords(most.grams)}</Fact><HelpMark name="What is flushed for each pair of colours?">{helpLines(...pairs.slice(0, 8).map((p) => `${p.what}: ${gramWords(p.grams)}`), 'As much as the printer’s own profile asks for. Whether less is clean, only a print shows.')}</HelpMark></div>}</div>}
+        {most && pairs.length > 1 && <div className="layers-most" data-testid="layers-pairs"><Fact label={`Most: ${most.what}`}>{gramWords(most.grams)}</Fact><HelpMark name="What is flushed for each pair of colors?">{helpLines(...pairs.slice(0, 8).map((p) => `${p.what}: ${gramWords(p.grams)}`), 'As much as the printer’s own profile asks for. Whether less is clean, only a print shows.')}</HelpMark></div>}</div>}
     </section>
   );
 }
@@ -57,7 +57,7 @@ export function LayersBin({ plate, own, names }: { plate: ShownPlate; own: boole
 export function LayersLegend({ plate, by, onBy, names }: { plate: ShownPlate; by: ColourBy; onBy: (by: ColourBy) => void; names: ReadonlyMap<string, string> }) {
   return (
     <section className="layers-key" aria-label="What you see">
-      <div className="segmented" role="radiogroup" aria-label="Colour by" data-testid="layers-by">
+      <div className="segmented" role="radiogroup" aria-label="Color by" data-testid="layers-by">
         {(['kind', 'filament'] as const).map((b) => <button key={b} type="button" role="radio" aria-checked={by === b} tabIndex={by === b ? 0 : -1} className={by === b ? 'on' : ''} data-testid={`layers-by-${b}`} onClick={() => onBy(b)}>{b === 'kind' ? 'Kind of line' : 'Filament'}</button>)}
       </div>
       <ul className="layers-legend" data-testid="layers-legend">

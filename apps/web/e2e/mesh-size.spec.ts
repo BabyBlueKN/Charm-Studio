@@ -64,7 +64,7 @@ test('a number typed in a box never shows the old one again when the box is left
   }
 });
 
-test('a figure of 1.9 m gets the usual height, or the one that is typed; its size changes in one step back, and colours, saving and export follow', async ({ page }, info) => {
+test('a figure of 1.9 m gets the usual height, or the one that is typed; its size changes in one step back, and colors, saving and export follow', async ({ page }, info) => {
   const long = 'A figure with a very long name that does not fit in the heading.glb';
   await pick(page, long, glb([1.2, 2, 1.6]));
   const height = page.getByTestId('shape-height');

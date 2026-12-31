@@ -114,7 +114,7 @@ test('start, shape, adding and saving', async ({ page }) => {
   await look(page, 'saved');
 });
 
-test('picture, pieces and optimise', async ({ page }) => {
+test('picture, pieces and optimize', async ({ page }) => {
   await goatSet(page);
   await look(page, 'picture page');
   await id(page, 'import-add').click();
@@ -133,7 +133,7 @@ test('picture, pieces and optimise', async ({ page }) => {
   await id(page, 'view-3d').click();
   await look(page, 'piece chosen, 3D');
   await go(page, 'printing', 'optimise');
-  await look(page, 'optimise, simple');
+  await look(page, 'optimize, simple');
   await go(page, 'designs');
   await look(page, 'My designs');
 });

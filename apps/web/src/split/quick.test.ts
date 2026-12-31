@@ -60,7 +60,7 @@ it('a click and a stroke on a piece pulled away reach its own skin, whatever sto
   // The body from below: the foot stood before it, and its closing face shows now.
   expect(() => stroke(0, up, BODY)).toThrow('inside of the part');
 });
-it('keeps the colours of the plan on the exact parts', () => {
+it('keeps the colors of the plan on the exact parts', () => {
   const tint = planTints(['a', 'b']), tints = partTints([{ key: '0.1', number: 2, tint: rgbOf(tint.get('b')!) }, { key: '0.2', number: 1 }]);
   expect(tints.get('0.1')).toBe('rgb(60,140,230)');
   expect(tints.get('0.2')).not.toBe(tints.get('0.1'));
@@ -127,7 +127,7 @@ it('gives way to the areas of the plan while a connector is chosen, as the model
   expect(quickShown(useModel.getState())).toBe(quick);
   useModel.setState(s, true);
 });
-it('a click on a piece selects its part, with Ctrl also others; those keep their colour, and a line is drawn on the whole model', () => {
+it('a click on a piece selects its part, with Ctrl also others; those keep their color, and a line is drawn on the whole model', () => {
   const s = useModel.getState(), piece = (id: string) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [0, 0, 0] as Vec3 }), item = (id: string) => ({ id, on: true, object: id, name: id });
   const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b'), piece('b~2')], masks: ['a', 'b'], colours: true, order: ['a', 'b'] };
   useModel.setState({ quick, plan: { part: '0', items: [item('a'), item('b')], shown: null } as never });

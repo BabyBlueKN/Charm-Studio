@@ -185,7 +185,7 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   expect(Math.abs(volume - expected)).toBeLessThan(expected * 5e-4);
 });
 
-test('STEP export produces an AP214 file in millimetres', async ({ page }) => {
+test('STEP export produces an AP214 file in millimeters', async ({ page }) => {
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await idle(page);

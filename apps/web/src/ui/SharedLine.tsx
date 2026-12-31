@@ -4,7 +4,7 @@ import { lookAtFilaments, matchLists, useLists, type ListKind } from '../state/s
 import { HelpMark } from './HelpMark';
 
 const FILE = { filaments: 'Filaments.csv', shapes: 'my-shapes.json', fits: 'my-fit-tests.json', learned: 'what-i-learned.json' };
-const WHY = { empty: 'It is empty.', quote: 'A quotation mark in it is never closed', head: 'Its first line has to name the columns: Brand, Product, Material, Colour and so on.', long: 'It is much longer than a list of filaments can be.' };
+const WHY = { empty: 'It is empty.', quote: 'A quotation mark in it is never closed', head: 'Its first line has to name the columns: Brand, Product, Material, Color and so on.', long: 'It is much longer than a list of filaments can be.' };
 
 export function SharedLine({ kind }: { kind: ListKind }) {
   const offered = useLists((s) => s.offered), trouble = useLists((s) => s[kind]), whole = useLists((s) => s.file.whole);

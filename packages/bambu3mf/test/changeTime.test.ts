@@ -39,14 +39,14 @@ function slowerOnSecond(nozzleMm: number): number {
   const on = (nozzle: number, { positions, indices } = stripe, coolSeconds = 0): number => estimatePlates({ settings, objects: [{ mesh: { positions, indices }, name: 'stripe', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1.26, flow: flow('Direct Drive Standard'), secondFlow: flow('Bowden Standard'), coolSeconds, primeMm3: 30 } satisfies EstimateFilament] })[0]!.seconds;
   return (on(2) - on(1) - (on(1, whole, Number(settings['slow_down_layer_time']![0])) - on(1, whole))) / 60;
 }
-describe('minutes for each change of colour', () => {
+describe('minutes for each change of color', () => {
   // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included, with the purge amounts the file itself says (2026-12-28).
-  it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colours: about %s', (printer, nozzle, colours, sliced) => {
+  it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colors: about %s', (printer, nozzle, colours, sliced) => {
     const { minutes, said, all } = change(printer, nozzle, colours), slower = printer === 'N6' && colours === 2 ? slowerOnSecond(nozzle) / all.changes : 0;
     expect(Math.abs(minutes / sliced - 1)).toBeLessThan(0.25);
     expect(Math.abs(said / (minutes - slower) - 1)).toBeLessThan(0.1);
   });
-  it('flushes nothing between two nozzles with a colour each, and with a third only where one is loaded', () => {
+  it('flushes nothing between two nozzles with a color each, and with a third only where one is loaded', () => {
     const two = change('N6', 0.4, 2).all, three = change('N6', 0.4, 3).all;
     expect(two.swaps).toBe(two.changes);
     expect(three.swaps).toBeGreaterThan(0);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { isWasmFault } from '../src/occt/fault';
 
-it('recognises WebAssembly faults (never cached as a part error) and nothing else', () => {
+it('recognizes WebAssembly faults (never cached as a part error) and nothing else', () => {
   expect(isWasmFault(new WebAssembly.RuntimeError('memory access out of bounds'))).toBe(true);
   expect(isWasmFault(new Error('memory access out of bounds'))).toBe(true); // as seen in Chrome on the jumpsuit, 2026-12-14
   expect(isWasmFault(new Error('unreachable'))).toBe(true);

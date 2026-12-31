@@ -186,7 +186,7 @@ function parseCss(css: string, issues: Issue[]): CssRule[] {
       rules.push({ ...(tag ? { tag } : {}), ...(cls ? { cls } : {}), ...(id ? { id } : {}), specificity: (id ? 100 : 0) + (cls ? 10 : 0) + (tag ? 1 : 0), order: order++, decls });
     }
   }
-  if (unsupported) issues.push({ severity: 'warning', code: 'svg-css', message: 'Some CSS selectors in the SVG are too complex and were ignored; colours may differ from the original.' });
+  if (unsupported) issues.push({ severity: 'warning', code: 'svg-css', message: 'Some CSS selectors in the SVG are too complex and were ignored; colors may differ from the original.' });
   return rules.sort((a, b) => a.specificity - b.specificity || a.order - b.order);
 }
 
@@ -981,8 +981,8 @@ export function importSvg(text: string, o: SvgOptions): SvgResult {
   if (flags.has('text')) issues.push({ severity: 'warning', code: 'svg-text', message: 'Text in the SVG was ignored. Convert text to outlines (paths) in your drawing program first.' });
   if (flags.has('image')) issues.push({ severity: 'warning', code: 'svg-image', message: 'An embedded bitmap image in the SVG was ignored. Import the bitmap as a PNG instead.' });
   if (flags.has('clip')) issues.push({ severity: 'warning', code: 'svg-clip', message: 'Clipping paths and masks are not applied; clipped parts of the drawing are included in full.' });
-  if (flags.has('gradient')) issues.push({ severity: 'info', code: 'svg-gradient', message: 'Gradient and pattern fills are treated as solid colour.' });
-  if (flags.has('colour')) issues.push({ severity: 'info', code: 'svg-colour', message: 'Some colours were not recognised and are treated as black.' });
+  if (flags.has('gradient')) issues.push({ severity: 'info', code: 'svg-gradient', message: 'Gradient and pattern fills are treated as solid color.' });
+  if (flags.has('colour')) issues.push({ severity: 'info', code: 'svg-colour', message: 'Some colors were not recognized and are treated as black.' });
   if (flags.has('path')) issues.push({ severity: 'warning', code: 'svg-path', message: 'Some path data in the SVG is malformed; drawing stopped at the first error in those paths.' });
   if (flags.has('stroke-scale')) issues.push({ severity: 'info', code: 'svg-stroke-scale', message: 'Some strokes are stretched unevenly by a transform; their average width is used.' });
   if (flags.has('symbol-viewbox')) issues.push({ severity: 'info', code: 'svg-symbol', message: 'A <symbol> viewBox was not applied.' });

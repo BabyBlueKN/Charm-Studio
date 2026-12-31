@@ -39,7 +39,7 @@ test('schema 21 preserves unpainted schema 20 meshes and validates paint referen
   expect(() => parseProject(serializeProject(p))).toThrow(/paint/);
 });
 
-test('an opened mesh gets another size: each one step back, exact, its triangles and colours as they were', () => {
+test('an opened mesh gets another size: each one step back, exact, its triangles and colors as they were', () => {
   const s = new DocumentStore(createProject());
   const mesh = { ...makePrimitiveNode('box', 'Figure', '#abcdef'), kind: 'mesh' as const, paint: { of: '01', colours: [{ hex: '#abc123', filamentId: null }, { hex: '#000000', filamentId: null }] },
     positions: packed(Float32Array.of(-781.1665, 0, 0, 781.1665, 0, 0, 0, 1642.377, 0, 0, 0, 1905.796)), indices: packed(Uint32Array.of(0, 2, 1, 0, 1, 3)) };

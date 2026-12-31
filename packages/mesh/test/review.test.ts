@@ -51,7 +51,7 @@ describe('bodies that share space are refused, also with flush faces', () => {
     expect(kinds(join(...large, box(10, 10, 10, 199.5, 50, 50)))).toContain('overlapping-shells');
     expect(kinds(join(...large, box(0.3, 0.3, 0.3, 50, 50, 50)))).toContain('overlapping-shells');
   });
-  it('a peg pressed into a block that rests on its neighbour', () => {
+  it('a peg pressed into a block that rests on its neighbor', () => {
     for (const [size, peg] of [[50, 0.2], [100, 0.5], [200, 1], [400, 2]] as const) {
       const low = join(box(size, size, 20)), up = box(size, size, 20, 0, 0, 20);
       const half = size / 2, solid = engine.Manifold.union([engine.Manifold.cube([size, size, 20]), engine.Manifold.cube([peg, peg, 10 + peg]).translate([half, half, 10])]), g = solid.getMesh();

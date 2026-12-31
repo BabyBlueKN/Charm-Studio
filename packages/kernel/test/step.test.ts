@@ -148,7 +148,7 @@ describe('an opened part is edited like our own', () => {
     expect(r.volume).toBeCloseTo(4000 - Math.PI * 16 * 10 + 16 * 5, 5);
   });
 
-  it('gets rounded and bevelled edges and a hollow', async () => {
+  it('gets rounded and beveled edges and a hollow', async () => {
     const { s, ids: [id], ev } = await block();
     const before = (await evaluate(ev, s)).get(id!)!.volume!;
     commands.addFeature(s, id!, { ...defaultFeature('fillet'), radiusMm: 2, edges: 'vertical' } as never);
