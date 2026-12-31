@@ -82,11 +82,11 @@ test('a figure of 1.9 m gets the usual height, or the one that is typed; its siz
   const colours = await paint(page);
   expect(new Set(colours)).toEqual(new Set('01'));
 
-  // The heading: one line, with the whole name as its tip.
-  const head = page.locator('.part-title h2').first(), kind = head.locator('.part-kind');
-  const line = await kind.evaluate((e) => parseFloat(getComputedStyle(e).fontSize) * 2);
-  expect((await kind.boundingBox())!.height).toBeLessThan(line);
-  await expect(head.locator('input')).toHaveAttribute('title', /very long name that does not fit in the heading/);
+  // The heading: the whole name, over as many lines as it needs, and in its tip too.
+  const name = page.getByTestId('part-name');
+  await expect(name).toHaveValue(/very long name that does not fit in the heading/);
+  expect(await name.evaluate((e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight))).toBeLessThanOrEqual(1);
+  await expect(name).toHaveAttribute('title', /very long name that does not fit in the heading/);
 
   const field = (axis: string) => page.getByTestId('mesh-' + axis);
   await expect(field('z')).toHaveValue('100');

@@ -34,7 +34,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .tb-btn > svg, .tb-btn > .swatch { flex: none; }
 .tb-btn.active { background: var(--accent-2); color: var(--accent); }
-.tb-btn:disabled { opacity: 0.35; cursor: default; }
+.tb-btn:is(:disabled, [aria-disabled='true']) { opacity: 0.35; cursor: default; }
 .tb-cta { font-weight: 600; }
 .tb-label { font-size: var(--fs-sm); font-weight: 500; }
 .tb-menu { position: relative; display: inline-flex; }

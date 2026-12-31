@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { openCheck } from './checks';
 import { side } from './side';
 import { axe, reach, settle } from './reach';
 import { toSplit, toPrint } from './places';
@@ -89,9 +90,12 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await laid(page);
   // Said once, by the button that saves.
   const warning = id(page, 'hold-warning');
-  await expect(warning).toContainText('may come off the plate', { timeout: 90_000 });
-  await expect(warning).toHaveCount(1);
+  await expect(page.locator('[data-check="held"]')).toContainText('1 part may come off the plate', { timeout: 90_000 });
   await expect(page.getByText('may come off the plate')).toHaveCount(1);
+  await expect(warning, 'what to do about it is one press away').toHaveCount(0);
+  await openCheck(page, 'held');
+  await expect(warning).toContainText('may come off the plate');
+  await expect(warning).toHaveCount(1);
   // Its foot of 6 by 6 mm is small too: that brim comes by itself, and one line speaks of the part.
   await expect(id(page, 'small-brim')).toHaveCount(0);
   await expect(id(page, 'hold-fix')).toHaveText('Add a joined foot');
@@ -140,6 +144,7 @@ test('a small part says that it gets a brim, and can go without', async ({ page 
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  await openCheck(page, 'held');
   const line = id(page, 'small-brim');
   await expect(line).toContainText('it gets a brim that touches it', { timeout: 90_000 });
   await expect(id(page, 'hold-warning')).toHaveCount(0);
@@ -172,6 +177,7 @@ test('without 3D the warning does not offer to show the part, and its other butt
   await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-view')).toContainText('no 3D here');
+  await openCheck(page, 'held');
   await expect(id(page, 'hold-warning')).toBeVisible({ timeout: 90_000 });
   await expect(id(page, 'hold-show')).toHaveCount(0);
   await id(page, 'hold-fix').click();
@@ -368,11 +374,13 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   // 46 mm tall on 20 mm: the usual rule leaves it alone, and one print that came loose changes nothing.
   const warning = id(page, 'hold-warning');
   await known(1, 0);
+  await openCheck(page, 'held');
   await expect(warning).toHaveCount(0);
   // It is only said that a part like it came off, without a button as nothing is known that helped.
   await expect(id(page, 'came-off-before')).toContainText('a part came off the plate once before.');
   await expect(id(page, 'came-off-help')).toHaveCount(0);
   await known(2, 0);
+  await openCheck(page, 'held');
   await expect(id(page, 'came-off-before')).toHaveCount(0);
   await expect(warning).toContainText('may come off the plate');
   await expect(id(page, 'hold-usual')).toHaveCount(0);
@@ -381,6 +389,7 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   await page.keyboard.press('Escape');
   // Many that held do not take it away. They make it an offer.
   await known(2, 4);
+  await openCheck(page, 'held');
   await expect(warning).toContainText('may come off the plate');
   await shot(warning, 'hold-usual');
   await settle(page);
@@ -481,6 +490,7 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await shot(id(page, 'two-printers'), `panel-two-${name}`);
   // Whichever plate is on view, the warning brings the part it names and its plate.
   const plates = id(page, 'print-plate'), view = id(page, 'print-view');
+  await openCheck(page, 'held');
   await expect(plates).toHaveCount(2);
   for (const k of [0, 1]) {
     await plates.nth(k).click();
