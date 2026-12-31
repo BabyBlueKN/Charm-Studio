@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BoxGeometry, Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { writeGlb } from '@charm-studio/io';
@@ -102,3 +102,39 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 768]) {
     expect(await snapshot()).toBe(before);
   });
 }
+
+test('Arm or leg: a ring under the pointer says how thick it is there, and a click keeps it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('ready', { timeout: 60000, ignoreCase: true });
+  await toEdit(page);
+  await page.getByTestId('open-input').setInputFiles({ name: 'Arm.stl', mimeType: 'application/octet-stream', buffer: Buffer.from(new STLExporter().parse(new Mesh(new CylinderGeometry(4, 4, 40, 64, 10).rotateX(Math.PI / 2)))) });
+  await page.getByTestId('open-shapes').click();
+  await page.getByTestId('tile-measure').click();
+  const desk = page.getByTestId('measure-desk'), thick = page.getByTestId('measure-around'), label = page.getByTestId('measure-label');
+  await desk.getByRole('button', { name: 'Arm or leg' }).click();
+  await expect(desk).toContainText('Point at an arm, a leg or a braid');
+  const at = (z: number) => page.evaluate((z) => {
+    const v = window.__charmStudio!.viewport as unknown as { screenPoint(p: number[]): number[]; renderer: { domElement: HTMLElement } };
+    const r = v.renderer.domElement.getBoundingClientRect(), p = v.screenPoint([0, -4, z]);
+    return [p[0]! + r.left, p[1]! + r.top] as const;
+  }, z);
+  await expect(async () => { await page.mouse.move(...await at(18)); await page.mouse.move(...await at(20)); await expect(thick).toHaveText(/^≈ (7\.9\d|8) mm$/, { timeout: 1000 }); }).toPass({ timeout: 30_000 });
+  await expect(label).toHaveText(await thick.innerText());
+  // Away from the model it goes, unless it was kept.
+  await page.mouse.move(...await at(80));
+  await expect(thick).toHaveCount(0);
+  await page.mouse.click(...await at(20));
+  await expect(desk).toContainText('1 kept');
+  await page.mouse.click(...await at(28));
+  await expect(desk).toContainText('2 kept');
+  await page.mouse.move(...await at(80));
+  await expect(thick).toHaveText(/ mm$/);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    expect(await desk.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await page.screenshot({ path: `test-results/measure-around-${theme}.png` });
+  }
+  await desk.getByRole('button', { name: 'Remove the rings' }).click();
+  await expect(thick).toHaveCount(0);
+  await expect(label).toHaveCount(0);
+});

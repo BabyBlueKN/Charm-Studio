@@ -11,12 +11,16 @@ import { arrived } from '../state/sharedModel';
 import { useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { roundRing, type Ring } from './around';
 import { gap, type Reading, type Spot, type Scan } from './surface';
 import type { Inspect } from './inspect.worker';
 import { Tap } from '../ui/Tap';
 import './measure.css';
 
 const length = (r: Reading) => vec3.length(vec3.sub(r.b!.point, r.a.point));
+/** What is measured: from place to place, how thick a wall is, or how thick an arm or a leg is all round. */
+type Mode = 'distance' | 'wall' | 'around';
+const MODES: readonly [Mode, string][] = [['distance', 'Distance'], ['wall', 'Wall thickness'], ['around', 'Arm or leg']];
 const close = () => useApp.setState({ tool: 'select', measure: { a: null, b: null } });
 
 export function MeasureTile({ edit, disabled }: { edit: () => void; disabled: boolean }) {
@@ -40,8 +44,11 @@ export function MeasureTile({ edit, disabled }: { edit: () => void; disabled: bo
 
 function Panel() {
   const project = useApp(s => s.project), side = useApp(s => s.side), L = useLengths(), size = (v: number) => L.len(v, 2);
-  const [wall, setWall] = useState(false), [limit, setLimit] = useState({ text: L.num(smallGapDefaults.wallMm), mm: smallGapDefaults.wallMm as number });
+  const [mode, setMode] = useState<Mode>('distance'), wall = mode === 'wall', round = mode === 'around', [limit, setLimit] = useState({ text: L.num(smallGapDefaults.wallMm), mm: smallGapDefaults.wallMm as number });
   const [reading, setReading] = useState<Reading | null>(null), [map, setMap] = useState<Scan | null>(null);
+  /** The ring under the pointer, and those kept with a click. */
+  const [over, setOver] = useState<Ring | null>(null), [kept, setKept] = useState<readonly Ring[]>([]);
+  const thick = (r: Ring) => (roundRing(r) ? `≈ ${size((r.narrow + r.wide) / 2)}` : `≈ ${L.num(r.narrow, 2)} × ${size(r.wide)}`);
   const [busy, setBusy] = useState('Getting ready…'), [error, setError] = useState('');
   const scan = useRef<(limit: number) => void>(() => { });
   useEffect(() => {
@@ -61,10 +68,12 @@ function Panel() {
     if (!vp) { setError('Open the 3D view first.'); setBusy(''); return; }
     const worker = new Worker(new URL('./inspect.worker.ts', import.meta.url), { type: 'module' });
     const api = Comlink.wrap<Inspect>(worker);
-    const original = vp.onPick;
+    const original = vp.onPick, hover = vp.onHover;
     let alive = true, ready = false, picking = false, first: Spot | undefined;
     setReading(null);
     setMap(null);
+    setOver(null);
+    setKept([]);
     setError('');
     setBusy('Getting ready…');
     const fail = () => {
@@ -93,7 +102,38 @@ function Panel() {
       if (!hit) return null;
       return { ...s, point: hit.point, normal: hit.normal, kind: s.kind === 'Face' && !hit.face?.planar ? 'Surface' : s.kind };
     }
+    if (round) {
+      // One at a time, and always the last place next: the ring keeps up with the pointer, however large the model is.
+      let next: { id: string; point: Vec3 } | null = null, asking = false;
+      vp.onHover = hit => {
+        next = hit && !hit.inner ? { id: hit.id, point: hit.point } : null;
+        if (!next) setOver(null);
+        if (!asking) void ask().catch(fail);
+      };
+      const ask = async () => {
+        asking = true;
+        try {
+          while (ready && alive && next) {
+            const { id, point } = next;
+            next = null;
+            const ring = await api.around(id, point);
+            if (alive) setOver(ring);
+          }
+        } finally { asking = false; }
+      };
+    }
     vp.onPick = async (hit, ev) => {
+      if (round) {
+        if (!ready || !hit) return;
+        setError('');
+        if (hit.inner) { setError('Click a side of the part, not where it is cut open.'); return; }
+        try {
+          const ring = await api.around(hit.id, hit.point);
+          if (!alive) return;
+          if (ring) setKept(all => [...all, ring]); else setError('No ring closes here. Click another place.');
+        } catch { fail(); }
+        return;
+      }
       if (!ready || picking || (wall && !hit)) return;
       picking = true;
       setError('');
@@ -141,13 +181,22 @@ function Panel() {
       alive = false;
       worker.terminate();
       vp.onPick = original;
+      vp.onHover = hover;
       vp.setMeasure(null, null);
+      vp.setMarks([]);
     };
-  }, [project, side, wall]);
+  }, [project, side, wall, round]);
 
   useEffect(() => {
-    viewportRef.current?.setMeasure(reading?.a.point ?? null, reading?.b?.point ?? null, v => L.len(v, 2));
-  }, [reading, L]);
+    const vp = viewportRef.current, last = over ?? kept.at(-1);
+    if (!round || !vp) return;
+    vp.setMarks([...kept, ...(over ? [over] : [])].map(r => r.ring));
+    vp.setMeasure(last?.a ?? null, last?.b ?? null, () => thick(last!));
+  }, [round, over, kept, L]); // eslint-disable-line react-hooks/exhaustive-deps -- `thick` changes with the units alone
+
+  useEffect(() => {
+    if (!round) viewportRef.current?.setMeasure(reading?.a.point ?? null, reading?.b?.point ?? null, v => L.len(v, 2));
+  }, [round, reading, L]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -174,18 +223,21 @@ function Panel() {
     <div><strong>Measure</strong>
       <HelpMark what="Measure">{helpLines('Click near a corner or edge to snap. Click the rim or side of a round hole or pin for its center and diameter. Parallel flat sides give the gap straight across.',
         'Wall thickness goes straight in from the surface. Red marks walls thinner than your limit: places where two sides face each other. A slanted edge is not one. The check samples each triangle in the model and can miss small details. Curves and diameters are approximate. Use closed parts.',
-        `The starting limit of ${L.len(smallGapDefaults.wallMm)} leaves room for two lines of ${L.len(smallGapDefaults.wallMm / 2)}. Adjust it for your printer and material.`, 'Press Esc to finish.')}</HelpMark>
+        `The starting limit of ${L.len(smallGapDefaults.wallMm)} leaves room for two lines of ${L.len(smallGapDefaults.wallMm / 2)}. Adjust it for your printer and material.`, 'Arm or leg shows a ring round what is under the pointer, and how thick it is there. A click keeps it. Two numbers mean that it is flatter one way.', 'Press Esc to finish.')}</HelpMark>
       <button className="icon-btn" aria-label="End measuring" onClick={close}><X size={16} /></button>
     </div>
-    <div className="segmented">{['Distance', 'Wall thickness'].map((label, i) => <button type="button" key={label} aria-pressed={wall === !!i} className={wall === !!i ? 'on' : ''} onClick={() => setWall(!!i)}>{label}</button>)}</div>
+    <div className="segmented">{MODES.map(([of, label]) => <button type="button" key={of} aria-pressed={mode === of} className={mode === of ? 'on' : ''} onClick={() => setMode(of)}>{label}</button>)}</div>
     <output aria-live="polite">
-      <Tap>{busy || error || (!reading ? wall ? 'Click a wall' : 'Click the first place' : !d ? reading.a.kind + ' · Click the next place' : null)}</Tap>
+      <Tap>{busy || error || (round ? over || kept.length ? null : 'Point at an arm, a leg or a braid' : !reading ? wall ? 'Click a wall' : 'Click the first place' : !d ? reading.a.kind + ' · Click the next place' : null)}</Tap>
+      {round && !busy && !error && (over || kept.length > 0) && <div>Thickness <b data-testid="measure-around">{thick(over ?? kept.at(-1)!)}</b></div>}
       {reading && !busy && !error && <>
         {diameter && <div>Diameter <b>≈ {size(diameter)}</b></div>}
         {d && <><div>{wall ? 'Wall' : 'Distance'} <b>{wall ? '≈ ' : ''}{size(vec3.length(d))}</b></div>
           {!wall && ['Across', 'Deep', 'Up'].map((label, i) => <div key={label}>{label}<span>{size(Math.abs(d[i]!))}</span></div>)}</>}
       </>}
     </output>
+    {round && !busy && <span className="hint"><Tap>{kept.length ? `${kept.length} kept. Click for more.` : 'Click to keep the ring.'}</Tap></span>}
+    {round && kept.length > 0 && <button className="btn" onClick={() => setKept([])}>Remove the rings</button>}
     {wall && <>
       <label>Thinner than <input id="wall-guide" type="number" min="0" step={shownStep(0.01, L.unit)} value={limit.text} disabled={!!busy} onChange={e => { setLimit({ text: e.target.value, mm: toStored(Number(e.target.value), L.unit) }); setMap(null); }} /> {L.unit}</label>
       <button className="btn primary" disabled={!!busy || !(limit.mm > 0 && Number.isFinite(limit.mm))} onClick={() => map ? setMap(null) : scan.current(limit.mm)}>{map ? 'Hide thin places' : 'Show thin places'}</button>
