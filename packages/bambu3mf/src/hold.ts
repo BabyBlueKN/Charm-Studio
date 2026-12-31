@@ -273,7 +273,7 @@ function bottomFilament({ positions: p, indices: t, paint, filament }: Mesh & { 
   return [...all].sort((a, b) => b[1] - a[1])[0]?.[0] ?? filament;
 }
 /** A flat closed shape where `f` is above 0 (marching squares, the squares with two ways joined). */
-export function sheetOf(f: Float64Array, { x0, y0, w, h, cell }: Grid, z0: number, thickMm: number): (Mesh & { positions: number[]; indices: number[]; areaMm2: number }) | null {
+function sheetOf(f: Float64Array, { x0, y0, w, h, cell }: Grid, z0: number, thickMm: number): (Mesh & { positions: number[]; indices: number[]; areaMm2: number }) | null {
   const positions: number[] = [], indices: number[] = [], made = new Map<number, number>();
   let areaMm2 = 0;
   /** Two points for each: below at 2k, above at 2k + 1. */

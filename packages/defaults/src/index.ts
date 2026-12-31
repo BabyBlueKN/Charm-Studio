@@ -2445,12 +2445,6 @@ export const letGoDefaults = {
  * - `stand`: every piece of a support has to stand by itself (belowStand.ts), by the bar of `holdDefaults.lever.brimFrom`. A tie is two lines wide and
  *   goes to a wall at least 1.5 mm high within 10 mm; a foot is half a millimetre high. No source: chosen on three real parts, where they brought
  *   lone posts of a lid from 14.8 and a long wall from 3.4 down to 2.4 and less. NOT PRINTED: the samples of the test had no ties or feet.
- * - `brim`: the brim of a part that has the smooth support below it is drawn by us (ownBrim.ts), since the slicer's runs round both and ties them
- *   together. `clearMm`: so far from the support; in a slice the nearest line then lay more than 0.75 mm from the middle of the support's wall, where
- *   the slicer's lay at 0.48 to 0.55 mm. `besideMm`: where the support stands beside a small foot (`smallBrim.ts`) it gives way to this much of the brim, four
- *   lines, so that the foot is touched all round; what hangs over that strip has nothing below it. Round a foot that is not small, and with 0
- *   here, the support gives way to nothing and the brim is left out where the support stands, as the slicer leaves its brim out at a support. `lineMm`: the first layer's line. `print`: one bottom layer in rings, as a brim is laid.
- *   NO SOURCE for 0.8 and 2 mm, and NOT PRINTED.
  */
 export const belowDefaults = {
   kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
@@ -2458,7 +2452,6 @@ export const belowDefaults = {
   lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
   legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
   offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
-  brim: { besideMm: 2 as number, cellMm: 0.25, clearMm: 0.8, lineMm: 0.5, leastMm2: 2, print: { wall_loops: '1', sparse_infill_density: '100%', top_shell_layers: '0', bottom_shell_layers: '1', bottom_surface_pattern: 'concentric' } },
   cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },

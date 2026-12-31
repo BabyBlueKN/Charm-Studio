@@ -70,8 +70,6 @@ export interface PartInput {
   kind?: string;
   /** It touches its part nowhere and holds nothing up, as the smooth support: whether the part can stand is judged without it. Only the checks ask. */
   loose?: boolean;
-  /** A brim of ours, one layer round the foot (`ownBrim.ts`): it holds as a brim does, not as a foot. */
-  brim?: true;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
   /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %. `to`: how full it is here, where that does not come from its density. `turnMm`: it is filled with round walls, so wide in the middle (radius); those take longer. Only the estimate asks. */

@@ -15,11 +15,11 @@ async function shot(page: Page, name: string) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
-/** The parts of the saved file, and whether it is printed by object. The smooth support that comes by itself below the figure is counted on its own, and a brim of ours beside it is left out: they are not what this file is about. */
+/** The parts of the saved file, and whether it is printed by object. The smooth support that comes by itself below the figure is counted on its own: it is not what this file is about. */
 async function saved(page: Page): Promise<{ parts: number; supports: number; turns: boolean }> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!)), set = strFromU8(z['Metadata/model_settings.config']!);
-  const parts = set.split('<part ').slice(1).filter((p) => !p.includes(', brim"')), supports = parts.filter((p) => p.includes(', support"')).length;
+  const parts = set.split('<part ').slice(1), supports = parts.filter((p) => p.includes(', support"')).length;
   return { parts: parts.length - supports, supports, turns: set.includes('value="by object"') };
 }
 
