@@ -4,7 +4,7 @@
 
 - **Split it for me names the parts that are likely to come out rough, before anything is cut.** They hook into the parts beside them whichever way they come off, so their edges may tear. Each one has a small mark in the list, and a box above the list names them all.
 - **"Leave these on"** takes them out of the plan with one press, and Undo brings them back. A single part can be ticked again in the list.
-- **"How many parts?" leaves those on first** when fewer parts are wanted, the worst first, and only then joins others. Going back brings the same parts back.
+- **"How many parts?" leaves those on first** when fewer parts are wanted, the worst first, and only then joins others. Going back brings the same parts back. Under the slider it says "Left on:" with their names.
 - The plan itself stays as it was: nothing is left on unless you press the button or move the slider. Parts you locked, renamed or changed stay as they are.
 - A part without a mark can still come out rough: on six test figures the mark found 15 of 26 bad parts, and it also stood at 1 of 29 good ones. How it was tested is in `docs/research/HARD_PARTS.md`.
 

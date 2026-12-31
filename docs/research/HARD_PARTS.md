@@ -30,3 +30,6 @@ Eleven of the 26: five flowers whose filling shows behind the petals, two heads 
 
 ## How it is worked out
 `packages/mesh/src/hardParts.ts`. The skin is looked at along 80 ways, in columns of 1 % of the longest side of the model. In each column the part gets what lies above one height; what is then on the wrong side catches. The least over all ways, as a share of the skin of the part, is the sign. From 11 % on the part is marked. An even choice of at most 40,000 triangles is looked at, about 2 s for a figure once and about 0.3 s for each change of the plan, in the background. Nothing was printed for this.
+
+## In the plan
+![A made-up doll with a sash that hooks: the plan names it before the cut, after it was left on, and in the dark theme](../images/hard-parts-doll.png)

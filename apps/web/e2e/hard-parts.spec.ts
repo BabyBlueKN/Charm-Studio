@@ -71,6 +71,7 @@ test('a part that hooks into its neighbors is marked, left on with one press or 
   const fewer = await rows(page), gone = fewer.find((r) => !r.on && first.find((o) => o.name === r.name)?.on)!;
   expect(hard).toContain(gone.name);
   expect(fewer.map((r) => r.name)).toEqual(first.map((r) => r.name));
+  await expect(id(page, 'plan-changed')).toHaveText(`Left on: ${gone.name}.`);
   await shot(page, 'one-fewer');
   await page.keyboard.press('ArrowRight');
   await expect(id(page, 'plan-number')).toHaveText(String(number));

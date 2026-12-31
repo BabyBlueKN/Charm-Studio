@@ -25,7 +25,9 @@ export function PlanParts({ plan, blocked }: { plan: PlanState; blocked: boolean
   const less = items.filter((i) => !i.on).length - levels.off, least = Math.min(count, levels.least - less), most = Math.max(count, levels.most - less + slidOff(items));
   // While dragging the number follows the hand; once the plan has come, it is the number of its parts.
   const shown = asked ?? count, ask = (v: number, drag?: object): void => { if (!before || !drag || before.move !== drag) setBefore({ was: apart(plan), move: drag }); void askParts(v, drag); };
-  const now = apart(plan), come = before ? without(now, before.was) : [], gone = before ? without(before.was, now) : [];
+  const now = apart(plan), come = before ? without(now, before.was) : [], away = before ? without(before.was, now) : [];
+  // A part that is still in the list, without its tick, was left on; the others became part of another.
+  const left = away.filter((n) => items.some((i) => !i.on && i.name === n)), gone = away.filter((n) => !left.includes(n));
   return (
     <div className="plan-parts" data-testid="plan-parts">
       <div className="plan-how-many"><strong>How many parts?</strong> <output data-testid="plan-number" aria-hidden>{shown}</output><HelpMark what="More or fewer parts">Fewer parts first leaves on those that may come out rough, then joins what belongs together most. Parts you renamed, unticked or changed stay as they are. The body counts as one part.</HelpMark></div>
@@ -34,7 +36,7 @@ export function PlanParts({ plan, blocked }: { plan: PlanState; blocked: boolean
         <input type="range" className="cut-slider" min={least} max={most} step={1} value={shown} disabled={blocked || least === most} aria-label="Number of parts" aria-valuetext={`${shown} parts`} data-testid="plan-count" onPointerDown={() => { move.current = {}; }} onPointerUp={() => { move.current = undefined; }} onPointerCancel={() => { move.current = undefined; }} onChange={(e) => ask(Number(e.target.value), move.current)} />
         <button type="button" className="link-btn" disabled={blocked || shown >= most} data-testid="plan-more-parts" onClick={() => ask(shown + 1)}>More parts</button>
       </div>
-      <p className="plan-changed" role="status" data-testid="plan-changed">{asked === undefined && [come.length > 0 && `New: ${some(come)}.`, gone.length > 0 && `${now.length > before!.was.length ? 'Divided' : 'Joined to another part'}: ${some(gone)}.`].filter(Boolean).join(' ')}</p>
+      <p className="plan-changed" role="status" data-testid="plan-changed">{asked === undefined && [come.length > 0 && `New: ${some(come)}.`, left.length > 0 && `Left on: ${some(left)}.`, gone.length > 0 && `${now.length > before!.was.length ? 'Divided' : 'Joined to another part'}: ${some(gone)}.`].filter(Boolean).join(' ')}</p>
     </div>
   );
 }
