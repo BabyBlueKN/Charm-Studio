@@ -32,7 +32,7 @@ export function HandsPanel() {
             {MARKS.map(([id, word]) => (id !== 'made' || s.made || s.painted || more) && <li key={id}><i style={{ background: D.colours[id] }} aria-hidden /> {word}</li>)}
           </ul>
           <button type="button" className="btn" data-testid="hands-other" onClick={otherHand}><ArrowLeftRight aria-hidden /> Keep the other hand</button>
-          <button type="button" className="btn btn-small pose-more" aria-expanded={more} data-testid="hands-more" onClick={() => { setMore(!more); if (more) setHandsBrush(null); }}>{more ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} Correct the colors</button>
+          <button type="button" className="btn btn-small pose-adjust" aria-expanded={more} data-testid="hands-more" onClick={() => { setMore(!more); if (more) setHandsBrush(null); }}>{more ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} Correct the colors</button>
           {more && (
             <>
               <div className="hands-brush" role="group" aria-label="Brush">
