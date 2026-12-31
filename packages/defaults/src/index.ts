@@ -814,8 +814,8 @@ export const splitterDefaults = {
   flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], seatFrom: 0.25, leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, fillShare: 0.16, slopes: [1, 0.5, 0] as readonly number[], slopeShare: 0.5, slopeTo: 0.08, ownPlane: { thin: 0.35, mostDeg: 15 }, leastMm2: 5, leastShare: 0.35 },
   /**
    * From cleanup 32 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
-   * with the rest as a pad under it, `inMm` inside its edge. Tried on five flowers of two real figures: 0.2 to 1.7 mm3 of filling behind the petals
-   * where there were 1.7 to 18.7, first layers of 34 to 45 mm2 where there were 21 to 35, and next to no support. It has no seat to line up in. NOT TESTED in print.
+   * with the rest as a pad under it, `inMm` inside its edge. Tried on five flowers of two real figures: 0.2 to 2.6 mm3 of filling behind the petals
+   * where there were 1.7 to 18.7, first layers of 34 to 62 mm2; on four of them there were 21 to 35 before, and next to no support. It has no seat to line up in. NOT TESTED in print.
    */
   flatRaise: { to: 0.5, inMm: 0.6 },
   flatEnough: { enough: 0.6, littleMm3: 8, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3, /** It is laid on its flat back while that is still this share of the box round it there: after a later cut through the back it is laid like any other part. */ standsOn: 0.12 },
