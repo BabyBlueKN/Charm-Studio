@@ -22,6 +22,7 @@ import { SetOptions } from './SetCard';
 import { DesignPieces } from './DesignPieces';
 import { TextFields } from './TextFields';
 import { lengths, useLengths } from '../state/units';
+import { WordsBackwards } from './WordsBackwards';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -160,6 +161,7 @@ export function StampSection({ n, result, locked, rest = false }: { n: StampNode
         <label className="check" title="Mirror so the imprint reads correctly">
           <input type="checkbox" aria-description="Mirror so the imprint reads correctly" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Flip picture
         </label>
+        <WordsBackwards on={n.id} />
       </Section>
       <SetOptions stamp={n} locked={locked} />
       <Issues result={result} stamp={n} />

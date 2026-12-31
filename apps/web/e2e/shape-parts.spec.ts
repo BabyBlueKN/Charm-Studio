@@ -38,7 +38,7 @@ async function plan(page: Page): Promise<void> {
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
   await side(page, 'cut', 'model-auto');
-  await id(page, 'auto-plan').click();
+  await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   const rest = id(page, 'plan-rest');
@@ -62,10 +62,13 @@ test('more or fewer parts at once by keyboard, one part split further, and what 
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(least);
   expect(await names(page)).toContain('My top');
   await expect(id(page, 'plan-fewer')).toBeDisabled();
+  // It says by name which parts that changed.
+  await expect(id(page, 'plan-changed')).toContainText(/Joined to another part: .*Face/);
   await shot(page, 'fewest');
   await page.keyboard.press('End');
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
   expect(await names(page)).toContain('My top');
+  await expect(id(page, 'plan-changed')).toContainText(/^New: .*Left eye.* Divided: /);
   await shot(page, 'most');
   // Each key was a step to take back, and to do again.
   const most = Number(await slider.getAttribute('max'));

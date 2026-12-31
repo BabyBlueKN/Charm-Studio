@@ -40,7 +40,7 @@ const names = (page: Page) => page.locator('[data-testid="plan-item"] .plan-name
 test('plans hair, face, arms and sleeves by name, lights up the row pointed at, and cuts', async ({ page }) => {
   await open(page);
   await side(page, 'cut', 'model-auto');
-  await id(page, 'auto-plan').click();
+  await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   const list = await names(page);
@@ -114,7 +114,7 @@ test('with the plan by shape switched off, the plan there was: the small ones un
   await open(page);
   expect(off).toBeGreaterThan(0);
   await side(page, 'cut', 'model-auto');
-  await id(page, 'auto-plan').click();
+  await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   await expect(id(page, 'plan-parts')).toHaveCount(0);

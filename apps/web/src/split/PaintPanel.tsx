@@ -1,6 +1,6 @@
 /** "Paint with filaments", beside the model before and after a split: which filament each colour gets, by itself or by hand, and what is missing. */
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowRight, Brush, ChevronDown, Palette, PaintBucket, Printer, Puzzle, RotateCcw, SwatchBook, TriangleAlert, Undo2 } from 'lucide-react';
+import { ArrowRight, Brush, ChevronDown, Palette, PaintBucket, Puzzle, RotateCcw, SwatchBook, TriangleAlert, Undo2 } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { printerById, type Spool, type SpoolMatch } from '@charm-studio/catalog';
 import { slotsOf } from '@charm-studio/bambu3mf/load';
@@ -13,7 +13,6 @@ import { shortSpool } from '../print/words';
 import { useOwned } from '../printing/ownedFilaments';
 import { usePrinting } from '../printing/printing';
 import { likeness, nextToJoin, sameSpool, spoolFor, spoolsToPrint, toBuy, type InkPlan, type OwnedSpool } from '../printing/spools';
-import { goToTab } from '../ui/AppTabs';
 import { FilamentChoice } from '../ui/FilamentChoice';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
@@ -179,7 +178,6 @@ export function PaintPanel() {
             {h.missing > 0 && <p className="paint-missing" role="alert" data-testid="paint-missing"><TriangleAlert aria-hidden /> {h.missing === 1 ? 'A stroke is missing: it' : `${h.missing} strokes are missing: they`} could not be painted. Paint {h.missing === 1 ? 'it' : 'them'} again, or go on without {h.missing === 1 ? 'it' : 'them'}.</p>}
             <div className="paint-end">
               {hasHand(paint) && <button type="button" className="btn" disabled={waits} title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
-              <button type="button" className="btn" disabled={h.ending} data-testid="paint-print" onClick={() => void finishPaint().then((closed) => { if (closed) goToTab('print'); })}><Printer aria-hidden /> Print it</button>
               <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>Done</button>
             </div>
           </>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
 import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openShapes } from '../state/actions';
-import { openFiles, pictureFile } from './openFiles';
+import { openFiles, pictureFile, takeWaiting } from './openFiles';
 import { useJoined } from '../state/joined';
 import { COMPANION_FILE, isPicture, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
@@ -128,11 +128,14 @@ export function OpenShapes() {
       toast(`This file cannot be opened here. ${EDITOR_NAME} opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.`, 'warning');
     };
     window.addEventListener('open-shapes', pick);
+    // A moment later: React puts this in its place twice while the app is being developed.
+    const later = setTimeout(() => { const files = takeWaiting(); if (files) start(files); }, 0);
     window.addEventListener('dragover', dragOver, true);
     window.addEventListener('dragleave', leave, true);
     window.addEventListener('drop', drop, true);
     window.addEventListener('drop', stray);
     return () => {
+      clearTimeout(later);
       window.removeEventListener('open-shapes', pick);
       window.removeEventListener('dragover', dragOver, true);
       window.removeEventListener('dragleave', leave, true);

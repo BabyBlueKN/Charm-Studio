@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Project } from '@charm-studio/document';
+import { side } from './side';
 import { slicerSample } from '../src/printing/slicerSample';
 
 const errors: string[] = [];
@@ -86,6 +87,131 @@ test('shows the settings before anything uses them, and saves with them once cho
   await page.getByTestId('strategy-balanced').click();
   await page.keyboard.press('Escape');
   expect((await save(page)).cfg.sparse_infill_pattern).not.toBe('gyroid');
+});
+
+test('one line leads to the settings of the file, in Edit and in Print, also once they are not used', async ({ page }, info) => {
+  await start(page);
+  await pick(page);
+  await page.getByTestId('open-with-settings').check();
+  await page.getByTestId('open-shapes').click();
+  await expect.poll(async () => (await project(page)).rootIds.length).toBe(3);
+  const shot = async (name: string) => info.attach(name, { body: await page.screenshot({ path: process.env.CHARM_SHOTS && `${process.env.CHARM_SHOTS}/${name}.png` }), contentType: 'image/png' });
+  const box = page.getByTestId('printing-dialog'), used = page.getByTestId('strategy-file').getByRole('radio'), line = page.getByTestId('print-file');
+  const step = (name: string) => page.getByTestId(`tile-${name}`).click();
+  if (await page.getByTestId('tab-editor').getAttribute('aria-selected') !== 'true') await page.getByTestId('tab-editor').click();
+  await step('edit');
+  await expect(page.getByTestId('file-chip')).toHaveText('Settings from boat.3mf');
+  await shot('line-edit');
+  await page.getByTestId('file-chip').click();
+  await expect(used).toBeChecked();
+  await page.keyboard.press('Escape');
+
+  await step('print');
+  await expect(line).toHaveText('Settings from boat.3mfUsed');
+  await shot('line-print');
+  await page.getByTestId('print-file-open').click();
+  await expect(used).toBeChecked();
+  await expect(page.getByTestId('plan')).toContainText('walls 5');
+  await shot('line-window');
+  await page.getByTestId('strategy-balanced').click();
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await expect(line).toHaveText('Settings from boat.3mfNot used');
+
+  // Not used, the parts can be printed as the model they are in the other steps: the way is there too, and leads back.
+  await step('split');
+  await expect(page.getByTestId('model-split')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('parts-view')).toBeVisible({ timeout: 60_000 });
+  await step('print');
+  await expect(line).toHaveText('Settings from boat.3mfNot used');
+  await shot('line-print-model');
+  await page.getByTestId('print-file-open').click();
+  await expect(used).not.toBeChecked();
+  await used.click();
+  // Print goes on with the design, and the window shows what each part gets.
+  await expect(used).toBeChecked({ timeout: 60_000 });
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveText('Settings from boat.3mfUsed');
+  await step('edit');
+  await expect(page.getByTestId('file-chip')).toBeVisible();
+});
+
+for (const own of [false, true]) test(`looking at the settings of the file leaves Print of a cut model as it was, with its loose pegs${own ? '; they do not fit its parts any more' : '; choosing them says that the pegs stay behind'}`, async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const id = (name: string) => page.getByTestId(name), step = (name: string) => id(`tile-${name}`).click(), line = id('print-file'), used = id('strategy-file').getByRole('radio');
+  const shot = async (name: string) => info.attach(name, { body: await page.screenshot({ path: process.env.CHARM_SHOTS && `${process.env.CHARM_SHOTS}/${name}.png` }), contentType: 'image/png' });
+  await start(page);
+  await pick(page);
+  await id('open-with-settings').check();
+  await id('open-shapes').click();
+  await expect.poll(async () => (await project(page)).rootIds.length).toBe(3);
+  // One part is enough: the other two go.
+  for (const name of ['Top', 'Lid']) {
+    await page.locator('.tree-row').filter({ hasText: name }).locator('.tree-label').click();
+    await page.keyboard.press('Delete');
+  }
+  await expect(page.locator('.tree-row')).toHaveCount(1);
+  // A part that did not come with the file has nothing of its own in it, so what is cut from it goes back into the design.
+  if (!own) await page.evaluate(() => { const { docStore } = (window as unknown as { __charmStudio: { docStore: { transact(l: string, f: (d: Project) => void): void } } }).__charmStudio; docStore.transact('Another part', (d) => { for (const n of Object.values(d.nodes)) if (n.kind === 'mesh') { delete n.filePrint; delete n.support; } }); });
+  await step('split');
+  await expect(id('parts-view')).toBeVisible({ timeout: 60_000 });
+  await expect(id('shared-busy')).toHaveCount(0);
+  await expect(id('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
+  await id('model-cut-side').click();
+  await id('model-cut-go').click();
+  await expect(id('model-part')).toHaveCount(2, { timeout: 120_000 });
+  await side(page, 'join', 'model-pegs');
+  await id('join-all-peg').click();
+  await expect(id('pegs-found')).toContainText(/loose/, { timeout: 60_000 });
+
+  await step('print');
+  await id('print-printer').first().selectOption('N2S');
+  await id('print-pegs').check({ timeout: 90_000 });
+  await id('print-quality').getByRole('radio', { name: /Fast/ }).click();
+  const file = async () => {
+    await expect(id('print-stage-note')).toBeHidden({ timeout: 90_000 });
+    await expect(id('print-save')).toBeEnabled({ timeout: 90_000 });
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id('print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
+    return { names: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!).sort(), layer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { layer_height: string }).layer_height };
+  };
+  const before = await file();
+  expect(before.names.some((n) => n.startsWith('Pegs ('))).toBe(true);
+
+  await expect(line).toHaveText('Settings from boat.3mfNot used');
+  await id('print-file-open').click();
+  await expect(id('strategy-page').getByRole('radio')).toBeChecked();
+  await expect(id('plan-file-settings')).toContainText('gyroid');
+  if (own) {
+    await expect(used).toBeDisabled();
+    await expect(id('file-cannot')).toContainText('it was changed after opening');
+  } else await expect(id('pegs-left')).toContainText('With the settings of the file, the loose pegs are left out.');
+  await shot(`look-model-${own}`);
+  expect((await new AxeBuilder({ page }).include('[data-testid=printing-dialog]').analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(id('printing-dialog')).toBeHidden();
+  await expect(id('print-pegs')).toBeChecked();
+  await expect(id('print-quality').getByRole('radio', { name: /Fast/ })).toBeChecked();
+  await expect(id('print-printer').first()).toHaveValue('N2S');
+  await expect(id('pegs-left')).toHaveCount(0);
+  expect(await file()).toEqual(before);
+  if (own) return;
+
+  // Chosen, it is the page of the design, and it says what is not in the file.
+  await id('print-file-open').click();
+  await used.click();
+  await expect(used).toBeChecked({ timeout: 60_000 });
+  await expect(id('pegs-left')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveText('Settings from boat.3mfUsed');
+  await expect(id('pegs-left')).toContainText('The loose pegs are not in this file. For them, go to Join and then to Print.');
+  await shot('pegs-left');
+  // The way it names leads back to the pegs.
+  await step('join');
+  await expect(id('model-split')).toBeVisible({ timeout: 60_000 });
+  await expect(id('shared-busy')).toHaveCount(0);
+  await step('print');
+  await expect(id('print-pegs')).toBeChecked({ timeout: 90_000 });
 });
 
 test('opens only the shapes by default, and keeps code only when it was turned on', async ({ page }) => {

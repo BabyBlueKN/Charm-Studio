@@ -77,6 +77,7 @@ test('the height is asked for, and decides between flat and a connector', async 
   await expect(busy).toHaveCount(0);
   await fits(page);
   // Nothing is planned before it is answered.
+  await side(page, 'cut');
   await page.getByTestId('tool-split').click();
   await expect(problem).toContainText('First say how tall it will be printed.');
   await shot(page, 'ask');

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { Bandage, Move3d, Printer, Puzzle, Scissors, SwatchBook, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useApp } from '../state/app';
+import { toast, useApp } from '../state/app';
 import { arrived, isModel } from '../state/sharedModel';
 import { useAppTab, useUiMode, useWorkspaceId, EDITOR_NAME } from '../state/uiMode';
 import { closePaint } from '../split/byHand';
@@ -13,14 +13,16 @@ import { modelInView, useModel } from '../split/model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from '../split/side';
 import { toPaint } from '../split/TilePanel';
 import { goToTab, showOpenModel } from './AppTabs';
+import { useOpenProject } from './Welcome';
 import { MeasureTile } from '../measure/MeasureTile';
 import './tiles.css';
 
 export type Tile = 'edit' | SideStep;
 const about = (id: SideStep): string => SIDE_STEPS.find((s) => s.id === id)!.about;
+export const EDIT_ABOUT = 'Move, shape and add to the model.';
 const TILES: readonly { id: Tile; test: string; name: string; about: string; icon: LucideIcon }[] = [
   { id: 'ready', test: 'prepare', name: 'Prepare', about: about('ready'), icon: Bandage },
-  { id: 'edit', test: 'edit', name: 'Edit', about: 'Move, shape and add to the model.', icon: Move3d },
+  { id: 'edit', test: 'edit', name: 'Edit', about: EDIT_ABOUT, icon: Move3d },
   { id: 'cut', test: 'split', name: 'Split', about: about('cut'), icon: Scissors },
   { id: 'paint', test: 'paint', name: 'Paint', about: about('paint'), icon: SwatchBook },
   { id: 'join', test: 'join', name: 'Join', about: about('join'), icon: Puzzle },
@@ -72,7 +74,10 @@ export function TileRail({ inert }: { inert: boolean }) {
   // While exact shapes are on screen, only Edit, Split and Print have something to do with them.
   const model = useModel((s) => modelInView(s)) && side, exact = !model && !empty && !mesh;
   const wrong = useModel((s) => (s.pegProblem ? 'join' : s.wayProblem ? 'save' : null));
-  const why = (id: Tile): string | null => (exact && id !== 'edit' && id !== 'cut' && id !== 'save' ? 'This is for a 3D model from a file. Open one first.' : null);
+  const why = (id: Tile): string | null => (exact && id !== 'edit' && id !== 'cut' && id !== 'save' ? `${TILES.find((t) => t.id === id)!.name} is for a 3D model from a file.` : null);
+  const [input, openFile] = useOpenProject('tile-open-input');
+  // A gray step says why when it is pressed, and offers what it needs.
+  const press = (id: Tile): void => { const no = why(id); if (no) toast(no, 'info', 8000, { label: 'Open a 3D file', run: openFile }); else if (open !== id || id === 'edit' || id === 'save') goToTile(id); };
   useEffect(() => { row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [open]);
   return (
     <nav className="tiles" aria-label={EDITOR_NAME} inert={inert} data-testid="tiles">
@@ -87,11 +92,12 @@ export function TileRail({ inert }: { inert: boolean }) {
         row.current?.querySelector<HTMLElement>(`[data-testid="tile-${can[to]!.test}"]`)?.focus();
       }}>
         {TILES.map(({ id, test, name, about: text, icon: Icon }) => (
-          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => { if (open !== id || id === 'edit' || id === 'save') goToTile(id); }}>
+          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} aria-disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => press(id)}>
             <Icon aria-hidden /><span>{name}</span>{wrong === id && <TriangleAlert className="tile-warn" aria-label="Something to look at" />}
           </button>
         ))}
       </div>
+      {input}
       <MeasureTile edit={() => goToTile('edit')} disabled={empty && !model} />
     </nav>
   );

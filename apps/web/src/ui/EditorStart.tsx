@@ -6,10 +6,12 @@ import { useEffect, useState } from 'react';
 import { FolderOpen, PenTool, Type } from 'lucide-react';
 import * as A from '../state/actions';
 import { useCarry } from '../state/carry';
+import { useShared } from '../state/sharedModel';
 import { openPage } from '../state/pages';
 import { onPhone } from '../state/thisDevice';
 import { KeptModels, useClosedEarly } from '../split/OpenModel';
 import { MakeFromPictures } from '../generate/MakeFromPictures';
+import { SIDE_STEPS, useSide } from '../split/side';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
@@ -27,6 +29,7 @@ function Start({ full }: { full: boolean }) {
   const build = (run: () => void) => () => { if (full) A.newProject(); run(); };
   return <>
     <WhichKind now="editor" />
+    {full && <StepSays />}
     <h1 id="editor-start">What would you like to make?</h1>
     <div className="welcome-files">
       <button type="button" className="btn btn-primary welcome-file" data-testid={full ? 'model-open' : 'welcome-open'} onClick={open}><FolderOpen aria-hidden /> Open a 3D file</button>
@@ -64,6 +67,8 @@ function Start({ full }: { full: boolean }) {
 
 /** Over the plate of the tile Edit. */
 export function EditorStart() {
+  // A model that is on its way from another step is no empty design.
+  const coming = useShared((s) => !!s.busy);
   const booted = useBooted(), carried = useCarry((s) => s.item !== null), [over, setOver] = useState(false);
   // The 3D view takes drops, so the card is out of the way during any drag.
   useEffect(() => {
@@ -80,8 +85,14 @@ export function EditorStart() {
       window.removeEventListener('drop', off, true);
     };
   }, []);
-  if (!booted || over || carried) return null;
+  if (!booted || over || carried || coming) return null;
   return <section className="welcome-card editor-start" aria-labelledby="editor-start" data-testid="welcome"><Start full={false} /></section>;
+}
+
+/** What the step is for that was pressed before there is a model. */
+function StepSays() {
+  const step = useSide((u) => u.step), { name, about } = SIDE_STEPS.find((s) => s.id === step)!;
+  return <p className="start-step"><strong>{name}</strong> {about} It works on a 3D model, so open one first.</p>;
 }
 
 /** In the place of the model, in the other tiles. */

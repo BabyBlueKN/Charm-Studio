@@ -1,11 +1,11 @@
 // Local MCP stdio adapter. No provider key, file access, or arbitrary URL.
-import { createInterface } from 'node:readline';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
 import { designInstructions, designSchema } from '../apps/web/src/ai/designContract.ts';
 import { isSplitTool, splitTools } from '../apps/web/src/ai/splitContract.ts';
 import { isStockTool, stockTools } from '../apps/web/src/ai/stockContract.ts';
 
 import { loadSecrets } from './mcp-secrets.mjs';
+import { shortLines } from './short-lines.mjs';
 
 // From the client's settings if given, else the kept secrets file (so clients need no token).
 const token = process.env.CHARM_MCP_TOKEN || loadSecrets()?.token;
@@ -48,12 +48,13 @@ async function inApp(path, name, args) {
   return { isError: !ok, content: [{ type: 'text', text: String(text) }, ...pictures.map((data) => ({ type: 'image', data, mimeType: 'image/jpeg' }))] };
 }
 let initialized = false;
-const input = createInterface({ input: process.stdin });
-for await (const line of input) {
+/** The longest message in characters. While it is read only bytes are known: at most three for each. */
+const MOST = 32768;
+for await (const line of shortLines(process.stdin, MOST * 3)) {
   let id = null;
   const send = (response) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...response }) + '\n');
   try {
-    if (line.length > 32768) throw new Error();
+    if (line === null || line.length > MOST) throw new Error();
     const message = JSON.parse(line);
     if (message.jsonrpc !== '2.0' || typeof message.method !== 'string') throw new Error();
     if (!Object.hasOwn(message, 'id')) continue;

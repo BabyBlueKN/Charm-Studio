@@ -18,6 +18,7 @@ import { docStore, useApp } from '../state/app';
 import { resetAllKeys, useKeyBindings, useKeyLabels } from '../state/keyBindings';
 import { applyLayout, deleteLayout, LAYOUT_NAME_MAX, refuseLayoutName, saveLayout, useLayouts } from '../state/layouts';
 import { openPage } from '../state/pages';
+import { useToolNames } from './ToolPanel';
 import { resetRibbon, RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { applySettings, parseSettingsFile, SETTINGS_FILE_MAX_BYTES, settingsFileName, settingsFileText } from '../state/settingsFile';
 import { decisionsKept, forget, isAlways, learnedLines, setAlways, setLearning, unreadCount, useLearning } from '../state/learning';
@@ -169,7 +170,7 @@ function useOptions(say: Say): Option[] {
   const settings = useApp((s) => s.project.settings);
   const printer = useApp((s) => s.project.printing.printer), watched = usePrinters((s) => s.added);
   const savedAt = useApp((s) => s.autosavedAt);
-  const ribbon = useRibbon();
+  const ribbon = useRibbon(), toolNames = useToolNames();
   const help = useKeyLabels().key('help');
   const cat = usePrinting((s) => s.catalog);
   const model = cat && printer ? printerById(cat, printer.modelId) : undefined;
@@ -238,7 +239,7 @@ function useOptions(say: Say): Option[] {
     { id: 'choose', section: 'mouse', title: 'Choose parts', text: 'Click a part. Hold Shift and click to choose more than one.', words: 'select' },
     { id: 'keys', section: 'mouse', title: 'All keys', text: `See every key, and change the ones you want.${help ? ` You can also press ${help}.` : ''}`, words: 'shortcuts keyboard help', control: <button type="button" className="btn" onClick={() => { closeSettings(); useApp.setState({ helpOpen: true }); }} data-testid="set-keys">Open the list</button> },
 
-    { id: 'names', section: 'toolbar', title: 'Names beside the tools', text: 'The tools of the tile Edit are one slim column of pictures. With names they take more room.', words: 'narrow wide words labels icons', control: <Switch id="names" on={ribbon.names} set={(on) => setRibbon({ names: on })} /> },
+    { id: 'names', section: 'toolbar', title: 'Names beside the tools', text: 'In Edit, as in every other step. Without them the tools are one slim column of pictures.', words: 'narrow wide words labels icons', control: <Switch id="names" on={toolNames} set={(on) => setRibbon({ names: on })} /> },
     ...ribbon.order.map((id, i): Option => {
       const { label } = RIBBON_GROUPS.find((g) => g.id === id)!;
       return {

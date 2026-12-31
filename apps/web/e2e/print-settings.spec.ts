@@ -31,6 +31,20 @@ async function design(page: Page, what: 'boxes' | 'cross', first = true) {
   await expect(id(page, 'set-layers')).toBeVisible({ timeout: 90_000 });
 }
 
+test('in a small window the question mark of a setting stands beside its choice, not on it, also in wide letters', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await design(page, 'boxes');
+  await id(page, 'print-support').selectOption('normal');
+  await id(page, 'support-more').locator('summary').click();
+  await expect(row(page, 'support_on_build_plate_only')).toBeVisible();
+  const on = () => page.evaluate(() => [...document.querySelectorAll('.print-set-row .print-row:has(> select)')].filter((e) => e.checkVisibility()).map((e) => ({ name: e.querySelector('label')!.textContent, room: e.querySelector('select')!.getBoundingClientRect().left - e.querySelector('.help-mark')!.getBoundingClientRect().right })));
+  expect((await on()).length).toBeGreaterThan(3);
+  expect((await on()).filter((r) => r.room < 0)).toEqual([]);
+  await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await page.waitForTimeout(400);
+  expect((await on()).filter((r) => r.room < 0)).toEqual([]);
+});
+
 test('a design: changed with mouse and keyboard, in the file, for one part alone, and back to the profile', async ({ page }) => {
   test.setTimeout(400_000);
   await design(page, 'boxes');
@@ -203,6 +217,8 @@ for (const theme of ['light', 'dark'] as const) test(`every setting can be read 
   await expect(id(page, 'my-settings-text')).toBeFocused();
   await page.keyboard.type('Sturdy');
   await page.keyboard.press('Enter');
+  // The keyboard goes on at the choice a moment after the name is saved; nobody types a value before that.
+  await expect(id(page, 'my-settings-choice')).toBeFocused();
   await type(page, 'brim_width', '7');
   await id(page, 'my-settings-name').click();
   await id(page, 'set-part-choice').selectOption({ index: 1 });
@@ -218,4 +234,27 @@ for (const theme of ['light', 'dark'] as const) test(`every setting can be read 
       }
     }
   }
+});
+
+test('a number typed right after saving settings under a name is not lost, also when the page is slow', async ({ page }) => {
+  await design(page, 'cross');
+  await value(page, 'brim_type').selectOption('outer_only');
+  await id(page, 'my-settings-name').click();
+  await expect(id(page, 'my-settings-text')).toBeFocused();
+  await page.keyboard.type('Sturdy');
+  // A slow page: what waits for the next picture on the screen comes when somebody is already in the next box.
+  await page.evaluate(() => { const w = window as unknown as { held: FrameRequestCallback[]; real: typeof requestAnimationFrame }; w.held = []; w.real = window.requestAnimationFrame; window.requestAnimationFrame = (f) => w.held.push(f); });
+  const next = () => page.evaluate(() => { const w = window as unknown as { held: FrameRequestCallback[]; real: typeof requestAnimationFrame }; window.requestAnimationFrame = w.real; for (const f of w.held) f(performance.now()); });
+  await page.keyboard.press('Enter');
+  await value(page, 'brim_width').focus();
+  await next();
+  await page.keyboard.insertText('7');
+  await value(page, 'brim_width').press('Enter');
+  await expect(value(page, 'brim_width')).toHaveValue('7', { timeout: 5000 });
+  await expect(row(page, 'brim_width')).toHaveAttribute('data-changed', 'true');
+  // With nobody in another box, the keyboard goes on at the choice as before.
+  await id(page, 'my-settings-name').click();
+  await page.keyboard.type('Wide');
+  await page.keyboard.press('Enter');
+  await expect(id(page, 'my-settings-choice')).toBeFocused();
 });

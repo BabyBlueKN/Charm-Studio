@@ -6,7 +6,7 @@ import { hasDrawing } from '../state/drawings';
 import { askForCookie } from '../state/joined';
 import { closePages, openImport } from '../state/pages';
 import { enterWorkspace, goToPlace, onlyIn, ownTab, useTabs } from '../state/tabs';
-import { isJoined, placeNow } from '../state/uiMode';
+import { isBeside, isJoined, placeNow, useUiMode, workspaceOf } from '../state/uiMode';
 import { useCutTool } from '../split/cutTool';
 import { openModelFile } from '../split/model';
 
@@ -18,6 +18,16 @@ export function roomForModel(): void {
   if (isJoined() && placeNow() === 'cookie' && !docStore.project.rootIds.length && !hasDrawing(useTabs.getState().active)) { onlyIn('splitter'); return goToPlace('splitter'); }
   goToPlace('splitter');
   (docStore.project.rootIds.length ? ownTab : enterWorkspace)('splitter');
+}
+
+/** Files that were chosen where their questions are not asked, such as on Print: `OpenShapes` takes them as soon as it is there. */
+let waiting: File[] | null = null;
+export function takeWaiting(): File[] | null { const files = waiting; waiting = null; return files; }
+function askAbout(files: readonly File[]): void {
+  const { tab } = useUiMode.getState();
+  if (!isBeside(tab)) return void window.dispatchEvent(new CustomEvent('open-shapes', { detail: [...files] }));
+  waiting = [...files];
+  goToPlace(workspaceOf(tab));
 }
 
 /** One tab for everything (W-82): on the first page of a cookie a picture is its picture. Anywhere else it is asked about. */
@@ -36,7 +46,7 @@ export function openFiles(files: readonly File[], toEdit = false): void {
   const design = files.find((f) => /\.(wcad|json)$/i.test(f.name)), shapes = files.filter((f) => SHAPE_FILE.test(f.name));
   if (design) {
     // Dropped together with shapes: the project first, then they open beside it, in a design of their own.
-    if (shapes.length) return void A.openProjectFile(design).then(() => { window.dispatchEvent(new CustomEvent('open-shapes', { detail: shapes })); });
+    if (shapes.length) return void A.openProjectFile(design).then(() => askAbout(shapes));
     return void A.openProjectFile(design);
   }
   if (isJoined() && !shapes.length && files[0] && isPicture(files[0])) return pictureFile(files[0]);
@@ -45,5 +55,5 @@ export function openFiles(files: readonly File[], toEdit = false): void {
     closePages();
     return void openModelFile(files[0]!);
   }
-  window.dispatchEvent(new CustomEvent('open-shapes', { detail: [...files] }));
+  askAbout(files);
 }

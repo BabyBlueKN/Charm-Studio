@@ -22,7 +22,9 @@ async function toTheEnd(film: Film): Promise<void> {
 }
 
 /** Opens a tool that has no window of its own. */
-const start = (button: string) => async (page: Page): Promise<void> => { await page.getByTestId(button).dispatchEvent('click'); await look(page, 'front'); };
+const toPrepare = (page: Page): Promise<void> => page.getByTestId('tile-prepare').dispatchEvent('click');
+/** A tool of Prepare, or a step itself. The clip starts in Split. */
+const start = (button: string) => async (page: Page): Promise<void> => { if (!button.startsWith('tile-')) await toPrepare(page); await page.getByTestId(button).dispatchEvent('click'); await look(page, 'front'); };
 
 /** Of the view, for the whole figure, and for a close look. */
 const NEAR = 0.86, CLOSE = 0.42;
@@ -104,7 +106,7 @@ export const SCENES: Record<string, Scene> = {
   touch: {
     near: SHIRT.near, middle: SHIRT.middle,
     fault: 'patch',
-    before: start('tool-touch'),
+    before: start('touch-start'),
     film: async (film, page) => {
       await film.until(async () => (await page.getByTestId('touch-colour').count()) > 1);
       await film.hold(500);
@@ -157,7 +159,7 @@ export const SCENES: Record<string, Scene> = {
   spot: {
     near: HEAD.near, middle: HEAD.middle,
     fault: 'lump',
-    before: async (page) => { await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '8'); },
+    before: async (page) => { await toPrepare(page); await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '8'); },
     film: async (film, page) => {
       await film.hold(500);
       await film.click(HEAD.at(0, 62));

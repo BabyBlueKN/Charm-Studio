@@ -33,6 +33,7 @@ async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefine
   await page.getByTestId('model-input').setInputFiles({ name: 'Bear.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await bear({ fault })) });
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await page.getByTestId('tile-split').click();
   await expect(page.getByTestId('tool-click')).toBeEnabled({ timeout: 60_000 });
   // It is looked over once, so that a click answers at once.
   await page.getByTestId('tool-click').hover();

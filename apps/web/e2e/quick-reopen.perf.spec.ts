@@ -137,7 +137,7 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   await side(page, 'ready', 'model-ready');
   await time('make ready', () => page.getByTestId('ready-all').click());
   await side(page, 'cut', 'model-auto');
-  await time('plan', () => page.getByTestId('auto-plan').click());
+  await time('plan', () => page.getByTestId('tool-split').click());
   await expect(page.getByTestId('plan-list')).toBeVisible();
   const planned = await page.getByTestId('plan-item').count();
   await time('cut as planned', () => page.getByTestId('plan-cut').click(), true);

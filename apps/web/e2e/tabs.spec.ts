@@ -33,6 +33,8 @@ test('going to another workspace or place changes nothing in the design; the las
   // The stored "full" mode of earlier versions is the 3D Editor.
   await expect(tab(page, 'editor')).toHaveAttribute('aria-selected', 'true');
   await addShape(page, 'box');
+  // The first is there before the second is put beside it, or that is a step of its own.
+  await page.evaluate(() => (window.__charmStudio as unknown as { kernel: { whenIdle: () => Promise<unknown> } }).kernel.whenIdle());
   await addShape(page, 'cylinder');
   await expect.poll(() => page.evaluate(() => window.__charmStudio!.docStore!.project.rootIds.length)).toBe(2);
   const before = await design(page);
@@ -102,6 +104,8 @@ test('Sketch: each tool opens, and what was drawn is shown in the 3D Editor', as
 });
 
 test('3D tools: they work, say why when they cannot be used, fold, and a hidden group is one button', async ({ page }) => {
+  // First the slim column, where the tools of a group come up beside it.
+  await page.getByTestId('rb-names').click();
   await openTools(page, 'combine', 'rb-hole');
   await expect(page.getByTestId('rb-hole')).toBeDisabled();
   await expect(page.getByTestId('rb-hole')).toHaveAttribute('title', /Select an object first/);
@@ -116,7 +120,8 @@ test('3D tools: they work, say why when they cannot be used, fold, and a hidden 
   expect(await roles()).toEqual(['solid', 'solid']);
   await ribbonTool(page, 'copies', 'rb-mirror');
   await page.getByRole('menuitem', { name: 'Left and right' }).click();
-  await page.getByTestId('rb-measure').click();
+  await ribbonTool(page, 'measure', 'rb-measure');
+  await openTools(page, 'measure', 'rb-measure');
   await expect(page.getByTestId('rb-measure')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('rb-measure').click();
 

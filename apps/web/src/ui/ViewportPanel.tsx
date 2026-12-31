@@ -137,7 +137,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const failed = useApp(s => s.kernelStatus === 'error');
   const preview = useStampPreview(project, failed ? null : resultsProject);
   const boring = useHoles((s) => !!s.draft || !!s.placing);
-  const writing = useModelText((s) => !!s.draft), textOthers = useModelText((s) => s.others);
+  const writing = useModelText((s) => !!s.draft || s.placing), textOthers = useModelText((s) => s.others);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
   const [pointedPiece, setHover] = useState<PointedPiece | null>(null);
@@ -174,6 +174,8 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     vp.renderer.domElement.setAttribute('role', 'img');
     vp.renderer.domElement.setAttribute('aria-label', 'Your design in 3D');
     viewportRef.current = vp;
+    // `useTheme` only hears of a change of theme, and this view may come later, as after the phone page.
+    vp.setTheme(document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light');
     vp.floating = () => floatingOver(host.current!);
     let chosenAt = -Infinity;
     setReady(true);

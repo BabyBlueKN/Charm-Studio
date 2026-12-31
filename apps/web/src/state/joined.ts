@@ -60,8 +60,10 @@ export function askForCookie(file: File): void {
 /** What a place is called in a text, and how one goes back to it. With one tab there is none called Cookie Cutter to name. */
 export function placeWords(space: WorkspaceId, joined: boolean): { name: string; go: string; back: string; change: string; make: string } {
   if (joined && space === 'cookie') return { name: 'the cookie', go: 'Make a cookie', back: 'Back to the cookie', change: 'Change the cookie', make: 'Make a cookie first, then come back here.' };
+  // Print is a step of the same tab for these, so there is no other place to name.
+  if (space !== 'cookie') return { name: 'the model', go: 'Open a 3D file', back: 'Back to the model', change: 'Change the model', make: 'Open a 3D model, or make a shape in Edit.' };
   const name = APP_TABS.find((t) => t.id === space)!.label;
-  return { name, go: `Go to ${name}`, back: `Back to ${name}`, change: `Change it in ${name}`, make: space === 'splitter' ? `Open a model in ${name} first, then come back here.` : `Make something in ${name} first, then come back here.` };
+  return { name, go: `Go to ${name}`, back: `Back to ${name}`, change: `Change it in ${name}`, make: `Make something in ${name} first, then come back here.` };
 }
 /** The way from a cookie to every tool, for its button and for the line above that. */
 export const allToolsWords = (joined: boolean): { where: string; open: string } => (joined ? { where: 'With all tools open.', open: 'Show all tools' } : { where: `In the tab ${EDITOR_NAME}.`, open: `Open ${EDITOR_NAME}` });

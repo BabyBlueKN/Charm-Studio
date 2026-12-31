@@ -31,18 +31,19 @@ const drag = (page: Page, type: 'dragover' | 'drop', name: string, text: string,
 test.beforeEach(({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)); });
 test.afterEach(() => expect(errors).toEqual([]));
 
-test('empty: one slim column without scrolling, 3D even after "2D" was chosen, no cookie steps, and a file or a shape to start with', async ({ page }) => {
+test('empty: the tools with their names and without scrolling, 3D even after "2D" was chosen, no cookie steps, and a file or a shape to start with', async ({ page }) => {
   // What a browser kept from before: the steps on, which was the default, and the 2D view.
   await start(page, { 'charm-studio:workspace': { view: '2d', flowOpen: true }, 'charm-studio:layouts': [{ name: 'Mine', arrangement: { view: 'split', flowOpen: true } }], 'charm-studio:ribbon': { order: ['measure'], hidden: ['edges'], folded: ['shapes'] } });
   await expect(id(page, 'workspace')).toHaveAttribute('data-view', '3d');
-  await expect(id(page, 'status-mode')).toHaveText('3D model');
   for (const t of ['flowbar', 'view-switch', 'artwork-view']) await expect(id(page, t)).toHaveCount(0);
   for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
     const rail = await id(page, 'tool-rail').evaluate((e) => ({ wide: e.getBoundingClientRect().width, over: e.scrollHeight - e.clientHeight, sideways: e.scrollWidth - e.clientWidth }));
-    expect(rail.wide).toBeLessThanOrEqual(56);
+    // As wide as the panel of every other step, so that the model stays where it is.
+    expect(rail.wide).toBeGreaterThanOrEqual(280);
+    expect(rail.wide).toBeLessThanOrEqual(331);
     expect([rail.over, rail.sideways]).toEqual([0, 0]);
-    for (const t of ['add-panel-open', 'rail-open', 'tool-move', 'tool-turn', 'tool-resize', 'rb-box', 'rb-cylinder', 'rb-sphere', 'rb-cone', 'rb-text', 'tab-sketch', 'rb-measure', 'rb-names']) await expect(id(page, t)).toBeInViewport({ ratio: 1 });
+    for (const t of ['add-panel-open', 'rail-open', 'tool-move', 'tool-turn', 'tool-resize', 'rb-box', 'rb-cylinder', 'rb-sphere', 'rb-cone', 'rb-text', 'tab-sketch', 'rb-head-measure', 'rb-names']) await expect(id(page, t)).toBeInViewport({ ratio: 1 });
     await expect(id(page, 'welcome')).toBeInViewport({ ratio: 1 });
   }
   // A layout of one's own brings back its view and widths, and no steps.
@@ -93,7 +94,7 @@ test('a 3D file opens from the tools, the start card and the list, and by droppi
 });
 
 test('the slim column by mouse and keyboard: names, groups beside it, and the wider tools with names', async ({ page }) => {
-  await start(page, { 'charm-studio:ribbon': { order: ['shapes', 'combine'], hidden: ['arrange'], folded: ['edges'] } });
+  await start(page, { 'charm-studio:ribbon': { order: ['shapes', 'combine'], hidden: ['arrange'], folded: ['edges'], slim: true } });
   const rail = id(page, 'tool-rail'), nameOf = (t: string) => id(page, t).locator('span').first();
   await expect(nameOf('tool-move')).toBeHidden();
   await id(page, 'tool-move').hover();
@@ -243,6 +244,8 @@ for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: noth
   }
   await id(page, 'rb-box').press('Enter');
   await expect.poll(() => roots(page)).toHaveLength(1);
+  bad.push(...await cut('names'), ...await scan('names'));
+  await id(page, 'rb-names').click();
   for (const [group, tool] of [['combine', 'rb-hole'], ['copies', 'rb-row'], ['edges', 'rb-shell'], ['arrange', 'rb-face']] as const) {
     await openTools(page, group, tool);
     bad.push(...await cut(group), ...await scan(group));
@@ -251,8 +254,6 @@ for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: noth
     expect(new Set(looks).size).toBe(3);
     await page.keyboard.press('Escape');
   }
-  await id(page, 'rb-names').click();
-  bad.push(...await cut('names'), ...await scan('names'));
   expect(bad).toEqual([]);
 });
 

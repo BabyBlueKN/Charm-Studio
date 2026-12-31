@@ -67,7 +67,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Split it for me says what comes first.
     await side(page, 'cut', 'model-auto');
     await expect(page.getByTestId('ready-first')).toContainText('It has to be made ready before it can be split.');
-    await expect(page.getByTestId('auto-plan')).toHaveCount(0);
+    await expect(page.getByTestId('tool-split')).toBeDisabled();
     // Loose bits are shown before they go.
     await side(page, 'ready', 'model-ready');
     await page.getByTestId('ready-loose-show').click();
@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Nothing is left to do, and it can be split.
     await expect(all).toHaveCount(0);
     await side(page, 'cut', 'model-auto');
-    await expect(page.getByTestId('auto-plan')).toBeEnabled();
+    await expect(page.getByTestId('tool-split')).toBeEnabled();
     await expect(page.getByTestId('ready-first')).toHaveCount(0);
     // Before and after, on the model.
     const view = page.getByTestId('parts-view');
@@ -206,7 +206,7 @@ test('each button does its own job, as one step', async ({ page }) => {
   // It can be split now, and one sentence says what would still help.
   await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('ready-first')).toContainText('It splits better when it is made ready first.', { timeout: 30_000 });
-  await expect(page.getByTestId('auto-plan')).toBeEnabled();
+  await expect(page.getByTestId('tool-split')).toBeEnabled();
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('Done');
   await page.getByTestId('ready-colours-go').click();

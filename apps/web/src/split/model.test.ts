@@ -36,7 +36,7 @@ function worker(fails: number[]) {
 
 it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
   const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
-  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [], holes: [] };
   const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
   const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
   expect(cutFindings(state)).toEqual([]);
@@ -46,6 +46,9 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
   cutCheck.off = { ...at, mm: 3, lengthMm: 1 };
   cutCheck.fallbacks.push('The edge kept its steps.');
   expect(cutFindings(state)).toEqual([]);
+  cutCheck.holes.push({ ...at, aroundMm: 1.2 });
+  expect(cutFindings(state)).toMatchObject([{ message: 'The joint broke a small hole through the skin here.', part: 'a', place: { centre: at.centre } }]);
+  cutCheck.holes.length = 0;
   cutCheck.p95.mm = 0.8;
   expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
   cutCheck.off.lengthMm = 4;

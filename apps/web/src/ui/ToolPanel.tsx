@@ -1,7 +1,7 @@
 /**
- * The tools of the 3D Editor, down the left side. One slim column (owner, 2026-12-24): what is used most is a button of
- * its own, the other groups are a button that shows their tools beside it, and pointing at a button shows its name.
- * With "Show names" they are the wider, named groups that fold (owner, 2026-12-16). Which groups show, and their order,
+ * The tools of the step Edit, down the left side, in a panel like that of every other step (owner, 2026-12-29): the name of the step, a word on
+ * each tool, the rarer groups folded to a line, and what comes next at the foot. "Hide names" makes it one slim column of pictures
+ * (owner, 2026-12-24): there the rarer groups are a button that shows their tools beside it, and pointing at a button shows its name. Which groups show, and their order,
  * come from `state/ribbon.ts`; a hidden group is one button at the end. Only tools that exist are here. What changes
  * only the view is one button in the top bar.
  */
@@ -21,7 +21,10 @@ import { useHasStamp, useMakesCookies } from '../state/shownView';
 import { startPlacing, useModelText } from '../state/modelText';
 import { useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
+import { NextFromEdit } from './NextStep';
+import { EDIT_ABOUT } from './TileRail';
 import { RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
+import { useOnPhone } from '../state/phoneLayout';
 import { useWorkspace } from '../state/workspace';
 import { goToTab } from './AppTabs';
 import { Unfold } from './BarControls';
@@ -256,15 +259,24 @@ function NamedTools({ order, hidden, folded }: { order: RibbonGroup[]; hidden: R
   );
 }
 
+/** Whether the tools have their names beside them now. */
+export function useToolNames(): boolean {
+  const chosen = useRibbon((s) => s.names), stamp = useHasStamp(), phone = useOnPhone();
+  // A phone has the room for the column only (`phone/small.css`).
+  return !phone && (chosen ?? !stamp);
+}
+
 export function ToolPanel() {
-  const { order, hidden, folded, names } = useRibbon();
+  const { order, hidden, folded } = useRibbon(), names = useToolNames();
   return (
     <nav className={`tool-rail ${names ? 'tool-panel' : 'tool-slim'}`} aria-label="3D tools" data-testid="tool-rail">
+      {names && <div className="tile-head"><h2>Edit</h2><p>{EDIT_ABOUT}</p></div>}
       <StartTools />
       <WayUpPanel />
       <ChangeTools />
       {names ? <NamedTools order={order} hidden={hidden} folded={folded} /> : <SlimTools order={order} hidden={hidden} />}
       <NamesButton on={names} />
+      {names && <NextFromEdit />}
     </nav>
   );
 }

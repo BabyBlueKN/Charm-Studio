@@ -39,7 +39,7 @@ import { HelpMark } from './HelpMark';
 import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
 import { PrintOrder } from './PrintOrder';
-import { OptimiseTab } from './OptimiseTab';
+import { FileOfModel, OptimiseTab } from './OptimiseTab';
 import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
 import { setupForModel } from './printerChoice';
@@ -47,6 +47,8 @@ import { HandleNozzle } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { SimplePrinting } from './SimplePrinting';
 import { ToPrint } from './ToPrint';
+import { printAsFile } from './AppTabs';
+import { PegsLeft, useFileOfModel } from '../print/fileOfModel';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
@@ -395,7 +397,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
 // ---------------------------------------------------------------- dialog
 
 export function PrintingDialog() {
-  const simple = useSimple();
+  const simple = useSimple(), ofModel = useFileOfModel();
   const tab = usePrinting((s) => s.dialog);
   const cat = usePrinting((s) => s.catalog);
   const err = usePrinting((s) => s.catalogError);
@@ -416,7 +418,8 @@ export function PrintingDialog() {
   }, [open]);
   if (!tab) return null;
   const close = () => usePrinting.setState({ dialog: null });
-  if (simple) return <SimplePrinting close={close} />;
+  // The settings of an opened file are here only, also from Print, which has the printer, filaments and plates itself.
+  if (simple && tab !== 'optimise') return <SimplePrinting close={close} />;
   const tabs = [
     ['printer', 'Printer'],
     ['filaments', 'Filaments'],
@@ -428,20 +431,22 @@ export function PrintingDialog() {
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Printer and filaments" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
         <div className="modal-head">
           <h2><Printer size={18} /> Printing</h2>
-          <div className="segmented studio-tabs" role="tablist" aria-label="Printing settings">
-            {tabs.map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
-            ))}
-          </div>
+          {!simple && (
+            <div className="segmented studio-tabs" role="tablist" aria-label="Printing settings">
+              {tabs.map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
+              ))}
+            </div>
+          )}
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
-        <ToPrint />
+        {!simple && <ToPrint />}
         {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printers…</p>}
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}
         {tab === 'plates' && <PlatesTab cat={cat} />}
-        {cat && tab === 'optimise' && <OptimiseTab cat={cat} />}
+        {cat && tab === 'optimise' && (ofModel ? <FileOfModel cat={cat} of={ofModel} onUse={() => void printAsFile()}><PegsLeft /></FileOfModel> : <OptimiseTab cat={cat} />)}
       </div>
     </div>
   );

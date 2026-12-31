@@ -53,7 +53,7 @@ test('every colour its own part: what stays is listed with its reason, and can b
   expect(await id(page, 'parts-every').evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight])).toEqual([0, 0]);
   await wide.evaluate((e) => (e as HTMLElement).remove());
   await shot(page, 'choice');
-  await id(page, 'auto-plan').click();
+  await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   const first = await names(page), list = id(page, 'plan-colours');
   expect(first.some((n) => /green/.test(n))).toBe(true);

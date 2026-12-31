@@ -1,6 +1,6 @@
 /** W-08: one snapping engine for the 3D handles and the sketch editor too. Real drags; the numbers are worked out by hand. */
 import { expect, test, type Page } from '@playwright/test';
-import { openSketch } from './ribbon';
+import { buildingAids, openSketch } from './ribbon';
 import { toEdit } from './places';
 
 type V3 = [number, number, number];
@@ -119,6 +119,7 @@ test('3D move: a clean gap, edge to edge, on top, and free with Alt; the other d
 test('3D move: equal gaps between three parts, and the same pull on the screen at any zoom and turn of the view', async ({ page }) => {
   const [a] = await blocks(page, [{ size: [10, 10, 10], at: [0, 40, 0] }, { size: [10, 10, 10], at: [-40.4, 0, 0] }, { size: [10, 10, 10], at: [40, 0, 0] }]);
   // The snap menu of the status bar: only equal gaps from here.
+  await buildingAids(page);
   await page.getByTestId('snap-menu-3d').click();
   for (const k of ['grid', 'edges', 'points']) await page.getByTestId(`snap-${k}`).uncheck();
   await page.keyboard.press('Escape');
@@ -278,6 +279,7 @@ test('sketch: a dragged point snaps to the origin and other points, keeps its co
   await page.keyboard.press('Escape');
   await page.getByTestId('sketch-close').click();
   await toEdit(page);
+  await buildingAids(page);
   await page.getByTestId('snap-menu-3d').click();
   await expect(page.getByTestId('snap-edges')).toBeChecked();
   await expect(page.getByTestId('snap-points')).not.toBeChecked();

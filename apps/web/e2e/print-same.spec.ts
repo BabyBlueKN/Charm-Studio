@@ -167,7 +167,7 @@ test('a split model after a reload in Edit is still printed as from its tiles, a
   await split(page);
   await tile(page, 'edit');
   await expect.poll(() => inEdit(page)).toBe(2);
-  await expect(page.getByText(/^(Kept on this computer|Autosaved)/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^(Kept on this computer|Saved by itself)/).first()).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect.poll(() => inEdit(page), { timeout: 60_000 }).toBe(2);
   await id(page, 'tile-print').click();

@@ -1,4 +1,4 @@
-/* The splitting tools of the 3D Splitter (CX-56): their buttons beside the model, and the open one over the whole window. */
+/* The splitting tools of the 3D Splitter (CX-56): their buttons in the panel of Split (`tiles.css`), and the open one over the whole window, with its panel at the left too. */
 .tool-rail-3d[hidden] { display: none; }
 .tool-rail-3d { position: absolute; left: var(--sp-3); top: var(--sp-3); z-index: 3; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
 .tool-choice { position: relative; }
@@ -8,9 +8,9 @@
 .tool-choice > button:disabled { color: var(--text-2); cursor: default; }
 .tool-choice > button:disabled svg { color: inherit; }
 /* The one that does it all is the main one. */
-.tool-choice:first-child > button:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.tool-choice:first-child > button:not(:disabled) svg { color: inherit; }
-.tool-choice:first-child > button:hover:not(:disabled) { background: var(--accent-hover); }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:not(:disabled) svg { color: inherit; }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:hover:not(:disabled) { background: var(--accent-hover); }
 .tool-about { position: absolute; left: calc(100% + 10px); top: 0; width: 190px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s 0.25s, visibility 0s 0.25s; }
 .tool-about p { margin: 6px 2px 0; font-size: var(--fs-sm); line-height: 1.4; }
 .tool-choice:hover > button:not(:disabled) + .tool-about, .tool-choice > button:focus-visible + .tool-about { visibility: visible; opacity: 1; }
@@ -18,12 +18,12 @@
 .tool-choice:last-child .tool-about, .tool-choice:nth-child(3) .tool-about { top: auto; bottom: 0; }
 
 /* The whole window. Toasts (80), the text of a "?" (1000) and dialogs (60) stay over it. */
-.model-split.tool-open { position: fixed; inset: 0; z-index: 50; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 26em, 40vw); }
+.model-split.tool-open { position: fixed; inset: 0; z-index: 50; grid-template: auto minmax(0, 1fr) / clamp(280px, 28.5em, 40vw) minmax(0, 1fr); }
 /* With the mouse no ring in the middle and no frame: those are for the keys. */
 .by-mouse .parts-canvas:focus-visible { outline: none; }
 .by-mouse .parts-view.choosing::after { display: none; }
 .model-side[hidden] { display: none; }
-.tool-open > .model-view { grid-area: 2 / 1; }
+.tool-open > .model-view { grid-area: 2 / 2; }
 .tool-top { grid-area: 1 / 1 / 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-3); min-height: 52px; padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); background: var(--panel); }
 .tool-top .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; }
 .tool-top .btn svg { width: 16px; height: 16px; }
@@ -40,7 +40,7 @@
 .tool-history .icon-btn { width: 36px; height: 36px; color: var(--text); }
 .tool-history .icon-btn:disabled { opacity: 0.4; cursor: default; }
 
-.tool-panel.inspector { grid-area: 2 / 2; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); --sec: var(--accent); --sec-line: var(--border-strong); }
+.tool-panel.inspector { grid-area: 2 / 1; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel); --sec: var(--accent); --sec-line: var(--border-strong); }
 .tool-body { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: var(--sp-3); overflow-y: auto; }
 .tool-body > * { flex: none; margin: 0; }
 .tool-end { display: grid; gap: 8px; padding: var(--sp-3); border-top: 1px solid var(--border); }
@@ -145,7 +145,8 @@
 /* On a phone the picture stands over the panel, and only the step that is now is named above. */
 @media (max-width: 640px) {
   .model-split.tool-open { grid-template: auto minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr); }
-  .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-left: 0; }
+  .tool-open > .model-view { grid-area: 2 / 1; }
+  .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-right: 0; }
   .tool-top { gap: 4px var(--sp-2); padding: 4px var(--sp-2); }
   .tool-steps { flex: 1 0 auto; }
   .tool-steps li:not(.now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

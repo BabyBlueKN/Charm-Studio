@@ -20,7 +20,7 @@ export function Btn(props: { title: string; onClick: () => void; disabled?: bool
 }
 
 /** A button that shows tools below or beside it. A menu opened from one of the tools keeps it open. */
-export function Unfold({ label, title, children, testId, side = 'below', className = 'tb-btn' }: { label: React.ReactNode; title: string; children: (close: () => void) => React.ReactNode; testId?: string; side?: 'below' | 'right'; className?: string }) {
+export function Unfold({ label, title, children, testId, side = 'below', className = 'tb-btn' }: { label: React.ReactNode; title: string; children: (close: () => void) => React.ReactNode; testId?: string; side?: 'below' | 'right' | 'above'; className?: string }) {
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -44,7 +44,8 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
     // Fixed position from the trigger, so a scrolling rail or the window edge never clips the menu.
     // To the right of the whole tool rail, so a menu never covers the buttons beside its own.
     const edge = trigger.current!.closest('.tool-rail')?.getBoundingClientRect().right ?? r.right;
-    if (side === 'right') setPos({ left: Math.max(r.right, edge) + 8, top: r.top });
+    if (side === 'above') setPos({ left: r.left, bottom: window.innerHeight - r.top + 6 });
+    else if (side === 'right') setPos({ left: Math.max(r.right, edge) + 8, top: r.top });
     else if (r.left + 260 > window.innerWidth) setPos({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
     else setPos({ left: r.left, top: r.bottom + 6 });
   };

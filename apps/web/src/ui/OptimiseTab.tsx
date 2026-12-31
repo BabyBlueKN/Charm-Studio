@@ -3,12 +3,14 @@
  * each part and height range will get. The plan is recomputed from the document, so it follows
  * every change of geometry, printer, nozzle and strategy.
  */
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { BambuCatalog } from '@charm-studio/catalog';
-import { commands, hasFileCode, type OptimisationSettings } from '@charm-studio/document';
-import { FEATURE_LABELS, fileInUse, printSetting, settingValueText, STRATEGIES, type PlanObject, type PlanRange, type Settings } from '@charm-studio/printopt';
+import { commands, hasFileCode, type NodeId, type OptimisationSettings, type Project } from '@charm-studio/document';
+import type { NodeResult } from '@charm-studio/kernel/browser';
+import { FEATURE_LABELS, fileInUse, printSetting, settingValueText, STRATEGIES, type PlanObject, type PlanRange, type PrintPlan, type Settings } from '@charm-studio/printopt';
 import { docStore, useApp } from '../state/app';
 import { faultyParts } from '../state/faults';
+import { comesInto } from '../state/sharedModel';
 import { planFor, runPrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { Problem } from './Problem';
@@ -37,6 +39,20 @@ function RangeRow({ r, file }: { r: PlanRange; file: boolean }) {
       <td>{r.layers} × {fmtMm(r.layerHeightMm)} mm</td>
       <td>{settingsText(r.settings, file)}</td>
     </tr>
+  );
+}
+
+const NO_RESULTS: Map<NodeId, NodeResult> = new Map();
+/** What a file brought for all parts. */
+function PlanOfFile({ plan, open = false }: { plan: PrintPlan; open?: boolean }) {
+  return (
+    <>
+      {plan.fromFile && (
+        <details className="disclosure" data-testid="plan-file-settings" open={open || undefined}><summary>Settings for the whole print ({Object.keys(plan.globalSettings).length})</summary>
+          <p className="hint">{settingsText(plan.globalSettings, true)}.</p></details>
+      )}
+      {plan.fromFile?.warnings.map((w) => <Problem key={w} severity="warning" message={w} />)}
+    </>
   );
 }
 
@@ -69,6 +85,36 @@ function ObjectPlan({ o, file }: { o: PlanObject; file: boolean }) {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+/** What the settings of the file would do for a 3D model on its own Print page. Only when they are chosen does that page change. */
+export function FileOfModel({ cat, of, onUse, children }: { cat: BambuCatalog; of: Project; onUse: () => void; children?: ReactNode }) {
+  // Only while the model still goes into the design that the settings belong to.
+  const can = useMemo(() => comesInto(of), [of]), file = of.printing.fromFile!, plan = useMemo(() => planFor({ ...of, printing: { ...of.printing, fromFile: { ...of.printing.fromFile!, use: true } } }, NO_RESULTS, cat), [of, cat]);
+  return (
+    <div className="printing-grid">
+      <div>
+        <h3 className="section-title">Strategy</h3>
+        <div role="radiogroup" aria-label="Print strategy">
+          <label className="strategy on" data-testid="strategy-page">
+            <input type="radio" name="strategy" checked readOnly />
+            <span><strong>As chosen in Print</strong><span className="hint block">The printer, the quality and the plates of the page you came from.</span></span>
+          </label>
+          <label className="strategy" data-testid="strategy-file">
+            <input type="radio" name="strategy" checked={false} disabled={!can} onChange={onUse} />
+            <span><strong>As in {file.name}</strong><span className="hint block">The print settings that came with the file you opened, with its printer and its plates.</span>
+              {!can && <span className="hint block" data-testid="file-cannot">Not for this model: it was changed after opening, so they do not fit its parts any more. To use them, open the file again.</span>}</span>
+          </label>
+        </div>
+        {can && children}
+      </div>
+      <div>
+        <h3 className="section-title">In {file.name}</h3>
+        {plan && !plan.ok && <Problem severity="error" message={plan.error} testId="plan-error" />}
+        {plan?.ok && <PlanOfFile plan={plan.plan} open />}
+      </div>
     </div>
   );
 }
@@ -194,11 +240,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
               Bambu Studio profile <strong>{p.process.name}</strong>
               {inUse ? '' : Object.keys(p.globalSettings).length ? `, with ${Object.entries(p.globalSettings).map(([k, v]) => `${k} ${first(v)}`).join(', ')}` : ''}.
             </p>
-            {p.fromFile && (
-              <details className="disclosure" data-testid="plan-file-settings"><summary>Settings for the whole print ({Object.keys(p.globalSettings).length})</summary>
-                <p className="hint">{settingsText(p.globalSettings, true)}.</p></details>
-            )}
-            {p.fromFile?.warnings.map((w) => <Problem key={w} severity="warning" message={w} />)}
+            <PlanOfFile plan={p} />
             {p.notes.map((n) => (
               <p key={n} className="hint">
                 {n}

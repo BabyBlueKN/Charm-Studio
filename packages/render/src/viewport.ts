@@ -18,6 +18,7 @@ import { buildCookie } from './cookieMesh';
 import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
 import { dimensionLines, slideLabel, type ScreenBox } from './dimensions';
 import { maskTexture, TintMaterial, type PieceTint } from './pieceTint';
+import { FLAT_BELOW } from './partsView';
 import { faceIndices, meshFace, vertexFaces, type MeshFace } from './meshFace';
 
 // BVH-accelerated picking for large meshes.
@@ -1503,7 +1504,7 @@ export class Viewport {
   }
 
   private makeMaterial(item: ViewItem, geometry: THREE.BufferGeometry) {
-    const material = this.baseMaterial(item);
+    const material = this.baseMaterial(item, geometry);
     const box = geometry.boundingBox;
     if (item.role === 'hole' || !box) return material;
     if (this.look === 'photoreal') {
@@ -1513,9 +1514,10 @@ export class Viewport {
     return material;
   }
 
-  private baseMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
+  private baseMaterial(item: ViewItem, geometry: THREE.BufferGeometry): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
     const f = FINISHES[item.finish ?? 'basic'];
-    const common = { flatShading: item.meshKey.startsWith('mesh-'), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+    // As in the other steps (`partsView.ts`): only a model of few triangles is a technical shape with hard edges.
+    const common = { flatShading: item.meshKey.startsWith('mesh-') && (geometry.index?.count ?? 0) / 3 < FLAT_BELOW, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
     if (this.look === 'performance' && !f.metalness && !f.sheen) return new THREE.MeshLambertMaterial(common);
     if (this.look !== 'photoreal') {
       // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.

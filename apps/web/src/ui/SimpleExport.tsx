@@ -12,6 +12,7 @@ import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-ru
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { faultSaid, faultyParts } from '../state/faults';
+import { WORDS_BACKWARDS } from '../state/backwards';
 import { flowIssues } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { openPage } from '../state/pages';
@@ -28,6 +29,7 @@ import { SaveExtras } from './save/SaveExtras';
 import { ToPrint } from './ToPrint';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
+import { WordsBackwards } from './WordsBackwards';
 import { filamentWhenNone, plateHandlesOf } from '@charm-studio/bambu3mf';
 import { NeedList, NeedWarning, useNeeds } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
@@ -106,7 +108,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
   const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
-  const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning') : [];
+  const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning' && i.message !== WORDS_BACKWARDS) : [];
   const noHandle = noHandleLine(project);
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
@@ -193,6 +195,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             {!done && <NeedList needs={needs} />}
             {!exporting && <WaitingHere subject={subject} />}
             <div className="finish-problems" data-testid="export-report">
+              {!done && <WordsBackwards />}
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
                 <Problem key={n.id} severity="error" message={faultSaid(n)}>

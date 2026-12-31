@@ -107,6 +107,7 @@ test('3D Splitter: the four steps', async ({ page }) => {
   await id(page, 'join-all-peg').click();
   await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
   await id(page, 'peg-joint').first().click();
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/joint.png' });
   await within(page, 'splitter: a joint', '.side-scroll');
   await side(page, 'save');
   await within(page, 'splitter: print', '.side-scroll');

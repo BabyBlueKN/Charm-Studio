@@ -18,6 +18,7 @@ import { Problem } from '../ui/Problem';
 import { ByPrintsLine } from './ByPrintsLine';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
+import { WordsBackwards } from '../ui/WordsBackwards';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
 import { ownPrintDefaults } from '@charm-studio/defaults';
 import { holdWith } from '@charm-studio/bambu3mf/hold';
@@ -33,6 +34,7 @@ import { isTurns, PrintOrders, PurgeChoice } from './PrintOrders';
 import { SHAPE_WORDS } from './pieceShapes';
 import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
+import { FileLine } from './FileLine';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
 import { fileRinse, rinseStops } from '../printing/contact';
@@ -81,6 +83,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   return (
     <PrintPage subject={subject} needs={needs} name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} purge={{ disabled: exporting, move: (part, at) => putPiece(designSubject(project), part, at), off: () => choosePrintOrder('bare') }} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
       saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.`, warn: holding.length > 0 && <HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(keys) => { for (const k of keys) changeDesign(k, 'brim_type', null, false); }} /> }}>
+      <WordsBackwards />
       {late.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} testId="print-late" />)}
       {(issues.length > 0 || !shapes) && (
         <div className="print-problems" data-testid="print-problems">
@@ -93,8 +96,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       <Group title="How should it print?">
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
-            : file ? <p className="print-fact">With the settings that came with {file.name}.</p>
+            : file ? null
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
+        <FileLine />
         <ByPrintsLine printer={printer?.modelName} cost={takes} />
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
       </Group>

@@ -28,6 +28,12 @@ export async function openRules(page: Page): Promise<void> {
   if (!(await page.getByTestId('sk-constraints').isVisible())) await page.getByTestId('sk-more').click();
 }
 
+/** The grid and where a new shape lands: behind one button in the line at the bottom, or in that line where a design has a stamp. */
+export async function buildingAids(page: Page): Promise<void> {
+  const button = page.getByTestId('building-aids');
+  if (await button.count() && !(await page.getByTestId('place-mode').isVisible())) await button.click();
+}
+
 /** The tools that change only the view: open their button in the top bar, if it is not open. */
 export async function openView(page: Page): Promise<void> {
   if (!(await page.getByTestId('layouts').isVisible())) await page.getByTestId('rb-fold-view').click();

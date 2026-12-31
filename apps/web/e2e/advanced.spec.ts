@@ -290,7 +290,7 @@ test('loft and revolve from the dialog; exact measurement between objects and fa
   // The loft's widest point is x = 15 at its base; the tube's outer radius 10 at x = 40.
   await expect(page.getByTestId('measure-gap')).toContainText('25 mm');
   // Face to face: the tube's top and the loft's base face opposite ways, 30 mm apart.
-  await page.getByTestId('rb-measure').click();
+  await ribbonTool(page, 'measure', 'rb-measure');
   await page.evaluate(async () => {
     const w = window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } }; actions: { measurePick: (h: unknown) => Promise<void> } } };
     const [loft, tube] = w.__charmStudio.docStore.project.rootIds;

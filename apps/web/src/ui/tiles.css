@@ -1,6 +1,8 @@
 /* The tiles of the 3D Editor (W-82): a column at the left of every one of its views, with the tools of the open tile beside it. */
 .app.app.with-tiles {
   --tiles-w: max(76px, var(--fs-xs) * 6.2); --docs-h: 34px;
+  /* The panel of the open step: as wide in every one of them, so that the model keeps its place. */
+  --step-w: clamp(280px, calc(var(--fs-md) * 23), 330px);
   grid-template-columns: var(--tiles-w) var(--rail-w) 0 minmax(0, 1fr) auto;
   grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'flow flow flow flow flow' 'tiles rail left center parts' 'status status status status status';
 }
@@ -11,12 +13,12 @@
 .tiles [role='tablist'] { display: grid; gap: 4px; }
 .tile { position: relative; display: grid; align-content: center; justify-items: center; gap: 5px; min-height: 62px; padding: 6px 2px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; cursor: pointer; }
 .tile > svg { width: 22px; height: 22px; color: var(--text-2); }
-.tile:hover:not(:disabled, [aria-selected='true'], .on) { background: var(--hover); }
+.tile:hover:not(:disabled, [aria-disabled='true'], [aria-selected='true'], .on) { background: var(--hover); }
 :is(.tile[aria-selected='true'], .tile.on) { background: var(--accent); color: var(--on-accent); }
 :is(.tile[aria-selected='true'], .tile.on) > svg { color: inherit; }
 .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tile:disabled { color: var(--text-3); cursor: default; }
-.tile:disabled > svg { opacity: 0.45; }
+.tile:is(:disabled, [aria-disabled='true']) { color: var(--text-3); cursor: default; }
+.tile:is(:disabled, [aria-disabled='true']) > svg { opacity: 0.45; }
 /* Print is what comes after. */
 :is(.tile[data-testid='tile-print'], .tile[data-testid='flow-print']) { margin-top: 9px; }
 :is(.tile[data-testid='tile-print'], .tile[data-testid='flow-print'])::before { content: ''; position: absolute; inset: -8px 4px auto; border-top: 1px solid var(--border); }
@@ -47,12 +49,13 @@
 .welcome-card > .segmented.which-kind { margin-bottom: 0; }
 
 /* The open tile, the model, and its parts at the right. */
-.with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }
+.with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / var(--step-w) minmax(0, 1fr) auto; }
 .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { order: -1; border-right: 1px solid var(--border); border-left: 0; }
 .model-side.parts-side { width: var(--rw); }
 /* Two lines: the name with its colours, and under them the size with what can be done to the part. */
 /* The middle of a row is above its buttons, so a click there chooses the part. */
-.parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px 26px; }
+/* The second line is as high as what is said about the chosen part. */
+.parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px minmax(26px, auto); align-items: start; }
 .parts-side .model-parts li > * { grid-row: 2; z-index: 1; }
 .parts-side .model-parts li > :nth-last-child(1) { grid-column: 6; }
 .parts-side .model-parts li > :nth-last-child(2) { grid-column: 5; }
@@ -70,6 +73,16 @@
 .parts-side .model-parts .icon-btn { width: 26px; height: 26px; }
 .parts-side .model-parts .model-part small { flex-basis: 100%; margin: 7px 0 0; }
 .parts-side .model-parts .model-part small + small { padding: 6px 0 3px; }
+/* On a computer the size is level with its buttons, what is said about the chosen part is under both, and its name is read whole. */
+@media (min-width: 768px) and (min-height: 500px) {
+  .parts-side .model-parts li { grid-template-rows: minmax(28px, auto) 26px auto auto; align-items: center; }
+  .parts-side .model-parts li > .model-part { grid-row: 1 / 5; align-self: stretch; display: grid; grid-template-rows: subgrid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 0 6px; min-height: 0; padding: 0 4px; }
+  .parts-side .model-parts .model-part i { grid-area: 1 / 1; }
+  .parts-side .model-parts li .model-part.model-part span:not(.part-dots) { max-width: none; }
+  .parts-side .model-parts li.on .model-part span:not(.part-dots) { padding: 4px 0; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+  .parts-side .model-parts .model-part small { grid-column: 1 / -1; margin: 0; }
+  .parts-side .model-parts .model-part small + small { padding: 0 0 4px; }
+}
 .model-side.parts-side[hidden], .model-side.parts-side:empty { display: none; }
 .model-side.parts-side > .model-parts { flex: 0 1 auto; max-height: none; margin: 0; padding: 4px var(--sp-2); border: 0; }
 .tile-head { min-width: 0; }
@@ -79,22 +92,71 @@
 /* In the tile Split its tools are rows: a sign, the name and one line. */
 .side-step > .tool-rail-3d { position: static; gap: 2px; margin: 0 0 6px; padding: 0; border: 0; background: none; box-shadow: none; }
 .side-step > .tool-rail-3d .tool-choice { display: grid; border-radius: var(--radius-sm); }
-.side-step > .tool-rail-3d .tool-choice > button { grid-area: 1 / 1; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto; align-content: start; justify-items: start; gap: 0 10px; width: auto; min-height: 58px; padding: 8px; text-align: left; }
+.side-step > .tool-rail-3d .tool-choice > button { grid-area: 1 / 1; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto; align-content: start; justify-items: start; gap: 0 10px; width: auto; min-height: 52px; padding: 5px 8px; text-align: left; }
 .side-step > .tool-rail-3d .tool-choice > button svg { box-sizing: border-box; width: 38px; height: 38px; padding: 8px; border-radius: var(--radius-sm); background: var(--accent-2); }
-.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) svg { background: none; }
-.side-step > .tool-rail-3d .tool-about { grid-area: 1 / 1; position: static; align-self: end; width: auto; margin: 26px 8px 6px 57px; padding: 0; border: 0; background: none; box-shadow: none; visibility: visible; opacity: 1; }
+.side-step > .tool-rail-3d:not(.is-cut) .tool-choice:first-child > button:not(:disabled) svg { background: none; }
+.side-step > .tool-rail-3d .tool-about { grid-area: 1 / 1; position: static; align-self: end; width: auto; margin: max(23px, 7px + 1.25 * var(--fs-sm)) 8px 3px 57px; padding: 0; border: 0; background: none; box-shadow: none; visibility: visible; opacity: 1; }
 .side-step > .tool-rail-3d .tool-about p { margin: 0; color: var(--text-2); line-height: 1.3; }
-.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
+.side-step > .tool-rail-3d:not(.is-cut) .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
 .side-step > .tool-rail-3d .tool-about .tool-picture { display: none; }
 /* Under Split it for me are its settings and its plan. */
 .with-tiles .tool-choice.tool-choice[hidden] { display: none; }
 .side-step > .tool-rail-3d > .section { margin: 2px 0 4px; }
-/* Colours have their own places: Paint, and Prepare for touching them up. */
-.with-tiles .tool-choice:has([data-testid='tool-paint']), .side-step > .tool-rail-3d .tool-choice:has([data-testid='tool-touch']), .model-split:has(#side-ready:not([hidden])) .tool-choice:has([data-testid='tool-touch']) { display: none; }
-/* Beside the model in the other tiles they are as near as ever, but quiet: the open tile is what counts. */
-.model-view > .tool-rail-3d .tool-choice > button { min-height: 52px; font-weight: 500; }
-.model-view > .tool-rail-3d .tool-choice:first-child > button:not(:disabled):not(:hover) { background: none; color: var(--text); }
-.model-view > .tool-rail-3d .tool-choice:first-child > button:not(:disabled):not(:hover) svg { color: var(--accent); }
+/* The list of the parts has its place also while there is nothing to list. */
+.parts-head { padding: 9px var(--sp-3) 2px; }
+.parts-head h2 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.parts-head .count { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.model-side .parts-head .hint { margin-top: 4px; padding: 0; }
+
+/* The foot of every step: what comes next. */
+.next-step { flex: none; margin-top: auto; padding: var(--sp-2); border-top: 1px solid var(--border); background: var(--panel); }
+.btn.btn-next { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 40px; font-size: var(--fs-md); font-weight: 600; }
+.btn-next .lucide { width: 18px; height: 18px; }
+
+/* The tools of Edit in the same panel as those of the other steps: signs with their word, four in a row; a rarer group is one line. */
+.with-tiles .tool-rail.tool-panel { gap: 6px; padding: 6px var(--sp-2) 0; }
+.with-tiles .tool-panel > .tile-head { flex: none; padding: 0 0 2px; }
+.with-tiles .tool-panel .tp-start { gap: 6px; }
+.with-tiles .tool-panel .rb-group { gap: 2px; }
+.with-tiles .tool-panel .rb-group h2 > button { min-height: 30px; font-size: var(--fs-sm); }
+.with-tiles .tool-panel .rb-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; }
+.with-tiles .tool-panel .rb-tools .rb-btn { flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 2px; font-size: var(--fs-xs); text-align: center; }
+.with-tiles .tool-panel .rb-tools .rb-btn > svg { width: 20px; height: 20px; }
+.with-tiles .tool-panel .rb-tools > :only-child { grid-column: auto; }
+.with-tiles .tool-panel .tp-names { align-self: flex-start; height: 28px; margin: 0; padding: 0 6px; font-size: var(--fs-xs); }
+.with-tiles .tool-panel > .next-step { position: sticky; bottom: 0; z-index: 2; margin: auto calc(-1 * var(--sp-2)) 0; }
+
+/* The tools for one place, two in a row. */
+.ready-hand { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
+.model-side .ready-hand .simple-line { gap: 2px; min-width: 0; }
+.model-side .ready-hand .btn { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 3px 6px; line-height: 1.2; text-align: left; white-space: normal; }
+.ready-hand > :not(.simple-line) { grid-column: 1 / -1; }
+.model-side .ready-jobs, .model-side .ready-jobs li { min-width: 0; }
+.model-side .ready-job { flex: 1 1 0; }
+.model-side .ready-job.ready-job :is(span, small) { min-width: 0; white-space: normal; }
+.start-step { justify-self: stretch; margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--panel-2); }
+
+.model-side .ready-job > span { flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.statusbar .sb-item > .tb-menu > .sb-btn, .statusbar .sb-item > .sb-btn { border: 0; }
+.building-aids { display: grid; gap: 8px; padding: 8px 10px; font-size: var(--fs-sm); }
+.building-aids .sb-item { height: auto; border: 0; }
+
+.with-tiles .print-side > .tile-head { flex: none; padding: 6px var(--sp-2) 2px; }
+.with-tiles .print-side > .tile-head h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.2; }
+/* Print: the settings are where the tools of every other step are, and the plates where the model was. */
+@media (min-width: 768px) {
+  /* As wide as they need: a row has a name, its "?", a slider and a number, and stays on one line. */
+  .with-tiles .print-tab { grid-template-columns: max(var(--step-w), clamp(320px, 28%, 460px)) minmax(0, 1fr); }
+  .with-tiles .print-side { grid-column: 1; grid-row: 1; border-right: 1px solid var(--border); border-left: 0; }
+  .with-tiles .print-side ~ *, .with-tiles .print-main { grid-row: 1; }
+}
+
+/* What was saved is read without a scroll of its own. */
+.with-tiles .print-foot p { max-height: none; }
+
+/* The question for the height is read whole, on two lines when there is no room for one. */
+.height-ask .field { flex: 1; grid-template-columns: minmax(0, 1fr) 100px; margin: 0; }
+.height-ask .field > span:first-child { overflow: visible; line-height: 1.3; white-space: normal; }
 
 /* The start page: one card, higher with what one has made before. */
 .welcome-card.editor-start { width: min(640px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
@@ -104,12 +166,32 @@
 
 /* Little width: the parts stand over the tools, as wide as those. */
 @media (max-width: 1180px) {
-  .with-tiles > .model-split:not(.tool-open) { grid-template: auto minmax(0, 1fr) / clamp(260px, 22em, 300px) minmax(0, 1fr); }
+  .app.app.with-tiles { --step-w: clamp(260px, calc(var(--fs-md) * 22), 300px); }
+  .with-tiles > .model-split:not(.tool-open) { grid-template: auto minmax(0, 1fr) / var(--step-w) minmax(0, 1fr); }
+  .parts-head:has(.hint) { display: none; }
   .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 2 / 3 / 3; }
   .with-tiles .model-split:not(.tool-open) > .model-side { grid-column: 1; grid-row: 2; }
   .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 1; width: auto; border-right: 1px solid var(--border); border-left: 0; }
+  /* In Edit too the list and its settings are at the left, under the tools. */
+  .app.app.with-tiles.named-tools { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 1fr) minmax(0, 1fr) var(--status-h); grid-template-columns: var(--tiles-w) var(--step-w) 0 minmax(0, 1fr) 0; grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'flow flow flow flow flow' 'tiles rail left center center' 'tiles parts left center center' 'status status status status status'; }
+  .named-tools .props-window.one-panel:not(.over) { width: auto; border-right: 1px solid var(--border); border-left: 0; }
+  .named-tools .one-panel > .divider { display: none; }
+  /* The list put away is one row under the tools. */
+  .app.app.with-tiles.named-tools:has(.parts-window.folded) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 1fr) auto var(--status-h); }
+  .named-tools .parts-window.folded { width: auto; align-items: stretch; padding: 6px var(--sp-2); border-top: 1px solid var(--border); border-left: 0; }
+  .named-tools .folded > .parts-tile { flex-direction: row; justify-content: center; width: auto; min-height: 40px; }
+  /* What is chosen in a narrow window has that place too, above the row of the list, and not the room of the model. */
+  .app.app.with-tiles.named-tools:has(.one-panel.over) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 1fr) minmax(0, 1fr) var(--status-h); }
+  .named-tools .props-window.one-panel.over { grid-area: parts; justify-self: stretch; z-index: auto; width: auto; margin-bottom: 53px; border-top: 1px solid var(--border); border-left: 0; box-shadow: none; }
+  .named-tools:has(.one-panel.over) .parts-window.folded { align-self: end; }
+  .app.app.app.named-tools:has(.one-panel.over) :is(.ws-3d, .workspace) { --over: 0px; --hint-over: 0px; }
   .model-side.parts-side > .model-parts { max-height: 132px; border-bottom: 1px solid var(--border); }
 }
+/* The room of View in the bar where it is in the row below: nothing in the bar moves when Edit opens. */
+.view-room { visibility: hidden; }
+/* With very large letters the tabs need it more. */
+.fit-4 > .view-room.view-room { display: none; }
+@media (max-width: 640px) { .view-room.view-room { display: none; } }
 @media (max-height: 800px) { .tile { min-height: 54px; } }
 @media (max-width: 640px) {
   .app.app.with-tiles { --tiles-w: 58px; }
@@ -119,9 +201,20 @@
   .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1; }
   .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 2; border-right: 0; }
   .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }
-  .side-step > .tool-rail-3d .tool-choice > button { min-width: 0; min-height: 58px; font-size: var(--fs-sm); }
-  .side-step > .tool-rail-3d { display: grid; overflow: visible; }
-  .side-step > .tool-rail-3d .tool-about { display: block; }
+  .with-tiles .viewport > .six-views { display: none; }
+  /* What is being worked on stands under "Ask AI", beside the cube. */
+  .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { top: 56px; }
+  /* Nothing slides sideways when a control at the edge is reached. */
+  .app.with-tiles { overflow: clip; }
+  /* A message is as wide as the window. */
+  body:has(.with-tiles) .toasts { width: calc(100vw - 2 * var(--sp-3)); }
+  /* The start card needs the room of the cube. */
+  .with-tiles:has(.editor-start) .view-cube-corner { display: none; }
+  .with-tiles .welcome-card.editor-start { max-height: calc(100% - 60px); margin-top: 22px; }
+  /* Edit: the plate above, the tools below it, and under them the list with what is chosen. */
+  .app.app.with-tiles.named-tools { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr) var(--status-h); grid-template-columns: var(--tiles-w) minmax(0, 1fr); grid-template-areas: 'top top' 'docs docs' 'flow flow' 'tiles center' 'tiles rail' 'tiles parts' 'status status'; }
+  .app.app.with-tiles.named-tools:has(.parts-window.folded) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 2fr) minmax(0, 3fr) auto var(--status-h); }
+  .app.app.with-tiles.named-tools:has(.one-panel.over) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 3fr) minmax(0, 3fr) minmax(0, 4fr) var(--status-h); }
 }
 /* Nothing to look at yet, and the start card needs the room. */
 .with-tiles:has(.editor-start) .viewport > .six-views { display: none; }
@@ -130,15 +223,26 @@
 .chosen-parts { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
 .chosen-parts > span { flex: 1; color: var(--text-2); }
 .with-tiles .tree:not(.simple) .tree-row:not(.piece-row) { height: 32px; }
+/* The name of the chosen one is read whole. */
+.with-tiles .tree:not(.simple) .tree-row.selected:not(.piece-row) { height: auto; min-height: 32px; }
+.with-tiles .tree:not(.simple) .tree-row.selected :is(.tree-name, .tree-label) { line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
-/* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
-@media (max-width: 1000px) {
-  .with-tiles .quick-note { max-width: min(200px, calc(100% - 276px)); }
-  /* In Split the tools are in the panel, so their room is free. */
-  .with-tiles .model-view:not(:has(> .tool-rail-3d)) .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; }
-}
+/* ...and to that beside the button of the assistant. */
+.with-tiles .quick-note { flex-wrap: nowrap; max-width: 100%; margin: 0; line-height: 1.3; white-space: normal; border-radius: var(--radius); }
+/* What to click next, over the plate of Edit: from the left edge to "Ask AI", never under it. */
+@media (min-width: 768px) { .with-tiles .viewport:has(.view-cube-corner) .viewport-hint { left: var(--sp-3); max-width: calc(100% - 266px - var(--hint-over, 0px)); transform: none; } }
+.with-tiles .model-note { grid-template-columns: minmax(0, 1fr); }
+/* What is being worked on, with its Cancel, keeps to the room beside "Ask AI" and the cube. */
+.with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 254px; left: var(--sp-3); }
+.with-tiles .model-split:not(.tool-open) > .model-view[data-cube$='-left'] > .model-note { right: 124px; left: 124px; }
+@media (max-width: 1000px) { .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 124px; left: var(--sp-2); justify-items: start; } }
+/* The word about the quick preview keeps to the room beside the view cube, which the tiles made narrower. */
+@media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, 100%); } }
+
+/* A message lies over the model, between the panel and the six views, and never over a button of the step. */
+@media (min-width: 1101px) { body:has(.with-tiles .six-views) .with-tiles > .toasts { right: calc(var(--rw) + 226px); left: calc(var(--tiles-w) + var(--step-w) + var(--sp-3)); transform: none; } }
 
 /* The row of open designs is the same in every tile. */
 .with-tiles .doc-tab { height: 33px; }

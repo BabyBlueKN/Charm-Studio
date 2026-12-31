@@ -12,6 +12,11 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**One layout for 3D Imagine (2026-12-29, branch `claude/easy-workspace-40dc35`)**
+
+- Owner: the joined workspace felt weird and not intuitive. Now all six steps have the same four places and one button for what comes next; see "One layout for all six steps" in `docs/design/ONE_3D_EDITOR.md`. [O][L]
+- Open: Edit shows a model in the colors of its nearest filaments, the other steps in its own; Edit, Split and Print each have a printer of their own; Print opened from Edit shows the model in one piece. The "Phone layout" bar and the top bar at 390 px belong to the drawing work. [V]
+
 **Less thrown away, W-70d (2026-12-29, branch `claude/loving-einstein-7k1c42`)**
 
 - Built on the branch of #398, which goes in first. The Print page says what the changes of color cost and for which part or height, and offers another order, another way up, another plate for a color, and fine layers only where they show; each with figures before and after, and Undo. Open: a real print or a sliced file to confirm the numbers; fine layers for painted parts that share a tower (Bambu Studio keeps those even). When #409 joins, its corrected time and weight work with the shares in `PrintCost.waste` unchanged.

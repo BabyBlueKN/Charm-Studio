@@ -13,6 +13,7 @@ import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
+import { stampsBackwards } from '../state/backwards';
 import { faultyParts } from '../state/faults';
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
@@ -23,6 +24,7 @@ import { Problem } from './Problem';
 import { FineStampRow, SimpleExport } from './SimpleExport';
 import { SaveExtras } from './save/SaveExtras';
 import { ToPrint } from './ToPrint';
+import { WordsBackwards } from './WordsBackwards';
 
 export function ExportDialog() {
   const simple = useSimple();
@@ -63,6 +65,7 @@ export function ExportDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="page-narrow">
+        <WordsBackwards />
         {picksQuality && <QualityPicker disabled={exporting} />}
         <ToPrint />
         {current && !failed && <SaveExtras />}
@@ -144,7 +147,8 @@ export function ExportDialog() {
           <div>
             <h3 className="section-title">Compatibility</h3>
             <div data-testid="export-report">
-              {rep.issues.length === 0 && <div className="issue issue-info" data-testid="export-ok">No problems found here. This file has not been sliced: open it in Bambu Studio and look it over before you print.</div>}
+              <WordsBackwards />
+              {rep.issues.length === 0 && !stampsBackwards(project).length && <div className="issue issue-info" data-testid="export-ok">No problems found here. This file has not been sliced: open it in Bambu Studio and look it over before you print.</div>}
               {rep.issues.map((i, k) => (
                 <Problem key={k} severity={i.severity} message={i.message} />
               ))}

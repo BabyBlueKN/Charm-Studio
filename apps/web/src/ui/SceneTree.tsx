@@ -15,6 +15,7 @@ import { NumberField } from './NumberField';
 import { useOpenProject } from './Welcome';
 import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { colourOf } from '../state/sameShape';
+import { useShared } from '../state/sharedModel';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { PieceRows } from './PieceRows';
@@ -40,25 +41,27 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
   const simple = useSimple();
   const { rows, count } = useListed();
   const idle = useApp((s) => s.selection.length === 0);
+  // A model on its way here from another step: not empty, only not there yet.
+  const coming = useShared((s) => !!s.busy);
   return (
-    <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
+    <section className={`panel tree${simple ? ' simple' : ''}`} aria-label="Parts">
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{count || (simple ? '' : 0)}</span>
+          Parts <span className="count">{count || ''}</span>
         </h2>
         {tools}
       </div>
       <div
         className="tree-body"
         role={project.rootIds.length ? 'tree' : undefined}
-        aria-label={project.rootIds.length ? (simple ? 'Parts' : 'Objects') : undefined}
+        aria-label={project.rootIds.length ? 'Parts' : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           const id = e.dataTransfer.getData('application/x-charm-studio-node');
           if (id && e.target === e.currentTarget) moveNode(id, null);
         }}
       >
-        {project.rootIds.length === 0 && (
+        {project.rootIds.length === 0 && !coming && (
           <div className="empty tree-empty">
             <p>{simple ? 'The parts you make are listed here.' : 'Nothing here yet.'}</p>
             {simple

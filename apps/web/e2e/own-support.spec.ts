@@ -74,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`a shell stands up with a brace, or is printed the usual way (${theme})`, async ({ page }) => {
     await open(page, theme, 'turtle.obj', await turtle());
     await side(page, 'cut', 'model-auto');
-    await page.getByTestId('auto-plan').click();
+    await page.getByTestId('tool-split').click();
     await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
     await idle(page);
     // Only the shell, so that the rest takes no time.
@@ -222,7 +222,7 @@ test('a model made ready keeps the brace of its shell, worked out again when its
   await expect(page.getByTestId('ready-report')).toBeVisible({ timeout: 200_000 });
   await idle(page);
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
   await idle(page);
   for (const item of await page.getByTestId('plan-item').all()) await item.getByRole('checkbox').first().setChecked((await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent)) === 'Shell');

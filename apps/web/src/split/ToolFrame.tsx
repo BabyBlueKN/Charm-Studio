@@ -4,7 +4,7 @@
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, SwatchBook, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { EdgeTaperShape } from '@charm-studio/mesh';
@@ -26,15 +26,10 @@ import { useEvery } from './PlanColours';
 import { UnlockOffer } from './LockUi';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach } from './recipe';
-import { goToStep } from './side';
 import { HideOthers } from './HideOthers';
 import { useEven } from './even';
 import { useSculpt } from './sculpt';
-import { canTouch, closeTouch, openTouch, useTouch } from './touch';
-import { canPaint, closePaint, openPaint } from './byHand';
-import { useInks } from './inkChoice';
 import { ToolPicture, type PictureOf } from './ToolPictures';
-import { ClipsHelp } from '../clips/ClipsHelp';
 import { ToolClip } from '../clips/ToolClip';
 import { modelPlace } from '../clips/ClipPop';
 import { Tap, useTap } from '../ui/Tap';
@@ -48,11 +43,12 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
   { of: 'straight', name: NAMES.straight, about: 'Cut straight through: level, upright or at a slant.', icon: Scissors },
 ];
 
-/** The four tools beside the model. `most`: how many parts Split it for me may make; `under`: its settings and its plan, which stay when the tools make way. */
-export function SplitToolRail({ most, under }: { most: number; under?: ReactNode }) {
-  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, inPlan = useModel(planTakes), id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
+/** The four tools of the step Split. `most`: how many parts Split it for me may make; `under`: its settings and its plan, which stay when the tools make way. */
+export function SplitToolRail({ most, under }: { most: number; under: ReactNode }) {
+  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, inPlan = useModel(planTakes), id = useId();
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
+  const planning = useModel((s) => !!(s.plan || s.splitting || s.dots?.plan));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
   const model = useModel((s) => s.id), looked = useRef<string | null>(null);
   useEffect(() => {
@@ -62,27 +58,19 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
   }, [ready, model]);
   useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
+  // What is in parts already goes on to the next step; "Split it for me" is there still, but no longer the loudest.
+  const cut = useModel((s) => s.now.parts.length > 1);
   return (
-    <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid={under && away ? undefined : 'split-rail'} hidden={away && !under}>
-      {RAIL.map(({ of, name, about, icon: Icon }) => (
-        <Fragment key={of}>
-        <div className="tool-choice" hidden={away}>
+    <div className={`tool-rail-3d${cut ? ' is-cut' : ''}`} role="group" aria-label="Tools for the model" data-testid={away ? undefined : 'split-rail'}>
+      {/* The settings come after the four; the plan is right under what made it. */}
+      {(planning ? [RAIL[0]!, null, ...RAIL.slice(1)] : [...RAIL, null]).map((tool) => {
+        if (!tool) return <Fragment key="under">{under}</Fragment>;
+        const { of, name, about, icon: Icon } = tool;
+        return <div className="tool-choice" hidden={away} key={of}>
           <button type="button" disabled={!ready && !(inPlan && of === 'click')} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span><Tap>{name}</Tap></span></button>
           <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p><Tap>{about}</Tap></p></div>
-        </div>
-        {of === 'split' && under}
-        </Fragment>
-      ))}
-      {colours && <div className="tool-choice" hidden={away}>
-        <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
-        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p><Tap>Click a wrong colour, and it takes the colour around it.</Tap></p></div>
-      </div>}
-      {paints && <div className="tool-choice" hidden={away}>
-        <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
-        <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
-      </div>}
-      {/* In the panel it stands in the heading, where it takes no row (`TilePanel.tsx`). */}
-      {!under && <ClipsHelp />}
+        </div>;
+      })}
     </div>
   );
 }
@@ -205,7 +193,7 @@ function ChooseDraw() {
   const n = useModel((m) => m.dots?.points.length ?? 0), snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
   return (
     <>
-      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
+      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots all the way round the part. Turn the model to go on at its back.' : 'Go on round the back too, then click the first dot to close the line.'}</Card>
       <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
       <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
       <SeamDoubts />

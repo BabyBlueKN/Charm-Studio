@@ -32,6 +32,7 @@ import {
   type ImportedPart,
   type FaceInfo,
 } from '@charm-studio/document';
+import { backwardsNote, stampsBackwards, wordsBackwards } from './backwards';
 import { looseParts } from './flow';
 import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
@@ -862,6 +863,25 @@ function noSolid(p: Project, files: readonly { ids?: NodeId[] }[]): string {
   return n ? ` It cannot say that the plastic round ${n === 1 ? 'the screw hole' : `the ${n} screw holes`} prints solid. The file for Bambu Studio does.` : '';
 }
 
+/** Flips the picture of stamps whose words would read backwards, in one step for Undo. Only for a button: nothing is flipped by itself. */
+export const flipRight = (ids: readonly NodeId[]): void => run('Flip picture', () => docStore.oneStep(() => {
+  for (const id of ids) {
+    const n = project().nodes[id];
+    if (n?.kind === 'stamp' && wordsBackwards(project(), n)) commands.setStampSettings(docStore, id, { mirror: !n.settings.mirror });
+  }
+}));
+
+/** Said when shapes are saved, with what the person has to know of them: some ways to here have no page that says it before. */
+function savedShapes(p: Project, files: readonly { ids?: NodeId[] }[], text: string): void {
+  const back = files.some((f) => !f.ids) ? stampsBackwards(p) : stampsBackwards(p, files.flatMap((f) => f.ids!));
+  const more = [
+    noSolid(p, files),
+    project() === p ? '' : ' You changed the design while the file was made, and that is not in it. Save it again to have the change.',
+    back.length ? ` ${backwardsNote(p, back)} Flip the picture and save again.` : '',
+  ];
+  toast(text + more.join(''), more[1] || more[2] ? 'warning' : 'success', more.some(Boolean) ? 9000 : undefined, back.length ? { label: 'Flip the picture', run: () => flipRight(back) } : undefined);
+}
+
 /** Save one after another: browsers can drop a download that starts in the same moment as another. */
 async function saveEach(files: { bytes: Uint8Array; name: string }[], type: string): Promise<void> {
   for (const [i, f] of files.entries()) {
@@ -885,8 +905,7 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
     }
     await saveEach(made, 'model/stl');
     void keepLines();
-    const leftOut = noSolid(p, files);
-    toast((made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`) + leftOut, 'success', leftOut ? 9000 : undefined);
+    savedShapes(p, files, made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`);
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -902,8 +921,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    const leftOut = noSolid(p, files);
-    toast((made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.') + leftOut, 'success', leftOut ? 9000 : undefined);
+    savedShapes(p, files, made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }

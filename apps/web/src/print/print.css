@@ -26,6 +26,8 @@
 
 .print-note[data-middle='true'] { top: 50%; padding: var(--sp-3) var(--sp-5); transform: translate(-50%, -50%); font-size: var(--fs-md); }
 .print-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); }
+/* The name of the step, as in the panels of the other steps; the Cookie Cutter has it in its own line of steps. */
+.app:not(.with-tiles) .print-side > .tile-head { display: none; }
 .print-choices { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) 28px; overflow: hidden auto; container: choices / inline-size; }
 .print-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .print-card { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 44px; padding: var(--sp-2); border: 2px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-xs); line-height: 1.35; text-align: left; overflow-wrap: break-word; cursor: pointer; }
@@ -43,6 +45,9 @@
 .print-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--sp-3); min-height: 38px; padding: 2px 0; border-bottom: 1px solid var(--border); }
 .print-row > span { min-width: 0; overflow-wrap: anywhere; }
 .print-row > strong { font-weight: 600; }
+.file-line { flex-wrap: nowrap; }
+.file-line > .link-btn { flex: 0 1 auto; min-width: 0; min-height: 32px; font-size: var(--fs-sm); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.file-line > strong { flex: none; }
 .print-row > select { min-width: 0; max-width: 100%; height: auto; min-height: 32px; font-size: var(--fs-sm); }
 .print-colour-list { margin: 0; padding: 0; list-style: none; }
 .print-colour > .print-row { flex-wrap: nowrap; }

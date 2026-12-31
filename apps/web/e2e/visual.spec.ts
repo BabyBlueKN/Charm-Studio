@@ -108,11 +108,17 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
     expect(await page.locator('.toolbar').evaluate((e) => e.scrollWidth - e.clientWidth), font || 'default font').toBeLessThanOrEqual(0);
   }
   const bar = (await page.locator('.statusbar').boundingBox())!;
+  const aids = (await page.getByTestId('building-aids').boundingBox())!;
+  expect(aids.y).toBeGreaterThanOrEqual(bar.y);
+  expect(aids.y + aids.height).toBeLessThanOrEqual(bar.y + bar.height + 0.5);
+  // What it holds opens above the line, whole.
+  await page.getByTestId('building-aids').click();
   for (const id of ['place-mode', 'place-offset']) {
+    await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
     const b = (await page.getByTestId(id).boundingBox())!;
-    expect(b.y, id).toBeGreaterThanOrEqual(bar.y);
-    expect(b.y + b.height, id).toBeLessThanOrEqual(bar.y + bar.height + 0.5);
+    expect(b.y + b.height, id).toBeLessThanOrEqual(bar.y + 0.5);
   }
+  await page.getByTestId('building-aids').click();
   await page.keyboard.press('?');
   const panel = page.getByTestId('shortcuts-panel');
   const head = (await panel.locator('.modal-head').boundingBox())!;
