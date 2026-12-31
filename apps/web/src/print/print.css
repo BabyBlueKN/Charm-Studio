@@ -254,7 +254,7 @@
 .print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
 .print-start > .print-nothing { padding: 0; }
 .sheet-page { display: contents; }
-.sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'], .print-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
 .plate-list button.onto { border-color: var(--accent); border-style: dashed; background: var(--accent-2); }
 .sheet-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .sheet-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -338,7 +338,12 @@
 /* How one part prints, and painting its support (W-83 d). */
 .sheet-paint { display: inline-flex; align-items: center; gap: 6px; }
 .sheet-paint .lucide { width: var(--icon-sm); height: var(--icon-sm); }
-.sheet-more .sheet-guess, .sheet-how { flex-basis: 100%; }
+.sheet-more .sheet-guess, .sheet-how, .sheet-prints { flex-basis: 100%; min-width: 0; }
+.sheet-prints .print-row { flex-wrap: wrap; }
+.sheet-prints .print-row > span { white-space: nowrap; }
+.sheet-prints .segmented { flex: 0 0 auto; margin-left: auto; }
+.sheet-prints .segmented button { flex: 1 0 auto; }
+.how-in-list > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .sheet-how > summary, .sheet-printer > summary { min-height: 32px; line-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
 .sheet-how > :is(label, .help) { display: inline-flex; margin-right: var(--sp-4); vertical-align: middle; }
 .sheet-printer > .btn { margin-top: var(--sp-2); }

@@ -20,7 +20,7 @@ const PICTURES: Readonly<Record<Row, ReactNode>> = {
   fast: <><circle cx="17" cy="12.5" r="8" /><path d="M17 8v4.5l3 2M14.5 1.800h5" /></>,
   hand: <><rect x="8" y="3" width="18" height="18" rx="2" />{DOT(13, 8, 2.5)}<path d="M15.5 15.5h6m-2-2 2 2-2 2" /></>,
 };
-export const WAY_NAMES: Readonly<Record<Row, string>> = { plates: 'Fewest plates', colour: 'By color', small: 'Small parts together', height: 'By height', figure: 'By figure', fast: 'Fastest', hand: 'As you placed them' };
+export const WAY_NAMES: Readonly<Record<Row, string>> = { plates: 'Fewest plates', colour: 'By color', small: 'Small parts together', height: 'By height', figure: 'By file', fast: 'Fastest', hand: 'As you placed them' };
 const MEANS: Readonly<Record<ArrangeBy, string>> = {
   plates: 'Several colors share a plate, one printed after another. The usual way.',
   colour: 'One color on each plate, so no filament is changed while it prints.',

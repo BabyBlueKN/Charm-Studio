@@ -4,9 +4,10 @@
  */
 import { create } from 'zustand';
 import { arrangeDefaults, sheetDefaults } from '@charm-studio/defaults';
+import { EACH_KEYS, withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetTurnInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
-import type { SheetAdded, SheetItem } from '../export/worker';
+import type { SheetAdded, SheetItem, SheetJob } from '../export/worker';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 
 export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; parts: readonly SheetPartSaid[] }
@@ -18,6 +19,7 @@ export interface Sheet {
   choices: Readonly<Record<string, SheetChoice>>;
   /** How single parts print, by their ids. */
   hows: Readonly<Record<string, PartHow>>;
+  /** The layers and the filling of all of them (`EACH_KEYS`). */ all: OwnValues;
   /** By the id of the part and its number (`itemKey`). */
   stays: Readonly<Record<string, SheetStay>>;
   /** Those of `stays` that stay when the rest is arranged again; the others were only not moved. */
@@ -34,11 +36,19 @@ export interface Sheet {
   /** What is being read. */ reading: string | null;
   problems: readonly string[];
 }
-export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
+export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
 export const useSheet = create<Sheet>(() => NO_SHEET);
 const set = useSheet.setState, get = useSheet.getState;
+const MODEL = /\.(3mf|stl|obj|glb)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
 const ONE: SheetChoice = { copies: 1, done: false };
 export const choiceOf = (choices: Sheet['choices'], id: string): SheetChoice => choices[id] ?? ONE;
+/** What each part is called away from the list, by its id: with its file where parts of several files have the same name. */
+export function partNames(files: Sheet['files']): ReadonlyMap<string, string> {
+  const inFiles = new Map<string, Set<string>>();
+  for (const f of files) for (const p of f.parts) inFiles.set(p.name, (inFiles.get(p.name) ?? new Set()).add(f.id));
+  return new Map(files.flatMap((f) => f.parts.map((p) => [p.id, inFiles.get(p.name)!.size > 1 ? `${p.name} (${f.name.replace(MODEL, '')})` : p.name] as const)));
+}
+export const itemName = (names: ReadonlyMap<string, string>, { id, copy }: Pick<SheetItem, 'id' | 'copy'>): string => { const name = names.get(id) ?? 'A part'; return copy > 1 ? `${name} ${copy}` : name; };
 export const itemKey = (i: Pick<SheetItem, 'id' | 'copy'>): string => `${i.id} ${i.copy}`;
 
 /** Everything that is printed, in the order of the list. */
@@ -49,7 +59,6 @@ export const hexesOf = ({ files, choices }: Pick<Sheet, 'files' | 'choices'>): s
 /** What stays, but for parts that are not there any more. */
 const staysOf = (stays: Sheet['stays'], keep: (id: string, copy: number) => boolean): Sheet['stays'] => Object.fromEntries(Object.entries(stays).filter(([k]) => { const at = k.lastIndexOf(' '); return keep(k.slice(0, at), Number(k.slice(at + 1))); }));
 
-const MODEL = /\.(3mf|stl|obj|glb)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
 /** Which files hold shapes, those that go with an OBJ, and those that cannot be used. */
 export function sortFiles<F extends { name: string }>(files: readonly F[]): { models: F[]; beside: F[]; no: string[] } {
   const models = files.filter((f) => MODEL.test(f.name)), beside = files.filter((f) => BESIDE.test(f.name)), obj = models.some((f) => /\.obj$/i.test(f.name));
@@ -82,12 +91,14 @@ export function addFiles(list: readonly File[]): Promise<void> {
     set({ reading: null });
   }));
 }
-/** The parts of the model in view, as they lie on its own page, with their filaments. */
-export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[]): Promise<boolean> {
+/** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
+export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {
   const id = `file${++made}`, a = await sheetHeldInWorker({ ...ask, id });
   if (!a) return false;
   take(id, name, a);
-  set((s) => ({ on: true, problems: [], chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
+  // Here other files are beside it: what counted for all of its parts is now of each of them, but for what it had of its own.
+  const each = Object.entries(own).filter(([k]) => EACH_KEYS.includes(k as OwnKey)), hows = Object.fromEntries(a.parts.flatMap((p) => { const mine = [...each, ...Object.entries(p.own ?? {})].reduce((v: OwnValues, [k, x]) => withChange(v, k as OwnKey, x), {}); return Object.keys(mine).length ? [[p.id, { own: mine }]] : []; }));
+  set((s) => ({ on: true, problems: [], hows: { ...s.hows, ...hows }, chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
   return true;
 }
 /** What the page with several files calls itself where the layers are kept. */
@@ -122,6 +133,23 @@ export const setHow = (id: string, change: { [K in keyof PartHow]?: PartHow[K] |
   const { [id]: was, ...others } = s.hows, next = Object.fromEntries(Object.entries({ ...was, ...change }).filter(([, v]) => v !== undefined)) as PartHow;
   return { hows: Object.keys(next).length ? { ...others, [id]: next } : others };
 });
+/** How all and how single parts print, as `HowParts` shows and changes it. */
+export const ownsOf = ({ all, hows }: Pick<Sheet, 'all' | 'hows'>): OwnChanges => ({ all, parts: Object.fromEntries(Object.entries(hows).flatMap(([id, h]) => (h.own ? [[id, h.own]] : []))) });
+export function setOwns({ all, parts }: OwnChanges): void {
+  set({ all });
+  for (const id of new Set([...Object.keys(get().hows), ...Object.keys(parts)])) { const own = parts[id]; setHow(id, { own: own && Object.keys(own).length ? own : undefined }); }
+}
+/** One of them; null takes it back. `part`: for that one alone. */
+export function changeOwns(part: string | null, key: OwnKey, value: string | null): void {
+  const { all, parts } = ownsOf(get());
+  setOwns(part === null ? { all: withChange(all, key, value), parts } : { all, parts: { ...parts, [part]: withChange(parts[part] ?? {}, key, value) } });
+}
+/** The same job with other choices for how each part prints. */
+export function withOwns({ own: whole = {}, hows, ...job }: SheetJob, to: (own: OwnValues, part: string | null) => OwnValues): SheetJob {
+  const all = to(whole, null), ids = [...new Set([...Object.keys(hows ?? {}), ...job.items.map((i) => i.id)])], next = Object.fromEntries(ids.flatMap((id) => { const { own: was = {}, ...rest } = hows?.[id] ?? {}, own = to(was, id), how = { ...rest, ...(Object.keys(own).length > 0 && { own }) }; return Object.keys(how).length ? [[id, how]] : []; }));
+  return { ...job, ...(Object.keys(all).length > 0 && { own: all }), ...(Object.keys(next).length > 0 && { hows: next }) };
+}
+
 export const giveSpool = (hex: string, spool: Spool): void => set((s) => ({ chosen: { ...s.chosen, [hex]: spool } }));
 export const setSupport = (support: boolean): void => set({ support });
 /** Each of these stays there; null: it may go anywhere again. */
