@@ -373,6 +373,11 @@ export const splitterDefaults = {
       ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[],
     },
     /**
+     * What the rest gains where a part sat is worked out from the skin round that place alone. `marginMm`: how far round it that goes, and where that
+     * is not shown to do, how far once more; then it is the whole figure. `mostShare`: a patch of more than this share of the figure saves nothing.
+     */
+    patch: { marginMm: [1, 3] as readonly number[], mostShare: 0.5 },
+    /**
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
      * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of
      * several colours close together (an eye: a patch with others inside it) smaller than `clusterMm2`, about 20 by 20 mm, is not split
