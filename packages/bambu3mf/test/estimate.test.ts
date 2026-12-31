@@ -210,10 +210,10 @@ describe('what each filament gives', () => {
     expect(of({ ironing_type: 'top' }).seconds).toBeGreaterThan(of({}).seconds + 20);
     expect(of({ wall_loops: '1', sparse_infill_density: '10%' }).grams).toBeLessThan(of({}).grams);
   });
-  it('takes the usual layers when a list of heights ends below the top, as Bambu Studio does', () => {
+  it('takes the usual layers when a list of heights does not end at the top or has another first layer, as Bambu Studio does', () => {
     const { positions, indices } = box(0, 0, 0, 20, 20, 8), of = (layers?: string) => solidCost({ mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, settings: {}, ...(layers && { layers }) } as unknown as ObjectInput, { layer_height: '0.2', initial_layer_print_height: '0.2' }, { hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament).seconds;
     const list = (end: number) => `0;0.2;0.2;0.2;0.24;0.08;${end};0.08`;
     expect(of(list(8))).toBeGreaterThan(of() * 1.5);
-    expect(of(list(5))).toBeCloseTo(of(), 6);
+    for (const other of [list(5), list(7.998), list(8.002), list(8).replace('0;0.2;0.2;0.2', '0;0.25;0.25;0.25')]) expect(of(other)).toBeCloseTo(of(), 6);
   });
 });

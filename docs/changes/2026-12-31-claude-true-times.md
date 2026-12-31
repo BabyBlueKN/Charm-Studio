@@ -8,7 +8,8 @@
   - slower heads, and profiles that go round the walls instead of over them
   - support printed with a filament of its own, with its changes, its grams and the pace of its nozzle
   - long straight support under flat faces, which is quicker than small branches
-- A list of layer heights that ends below the top of its part is left out, as Bambu Studio drops it and prints the usual layers.
+- A list of layer heights that does not end at the top of its part, or has another first layer than the file, is left out, as Bambu Studio drops it and prints the usual layers.
+- The "?" beside the ways to print says how near the "≈" figures are: 6 of 10 plates came within a tenth of Bambu Studio, and with much support or many changes of filament it can be off by half. Before, it promised more.
 - Two shapes that reach into each other weigh the same as one, also where their walls run straight along the plate.
 - `solidCost` tells the time and grams of one solid by the same clock, for supports the app makes.
 
