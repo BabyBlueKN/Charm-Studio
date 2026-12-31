@@ -148,3 +148,56 @@ test('a whole figure whose chin hangs is offered a tilt with a wide foot under i
   await expect(line).toContainText('Upright');
   expect(await parts(page)).not.toMatch(/value="[^"]+, foot"/);
 });
+/** A cone on its tip, in one color: 40 mm tall, and flat on top. */
+function cone(): string {
+  const n = 64, v = ['v 0 40 0 0.9 0.1 0.1', 'v 0 0 0 0.9 0.1 0.1'], f: string[] = [];
+  for (let j = 0; j < n; j++) {
+    const a = (2 * Math.PI * j) / n, k = 3 + ((j + 1) % n);
+    v.push(`v ${(16 * Math.cos(a)).toFixed(4)} 40 ${(-16 * Math.sin(a)).toFixed(4)} 0.9 0.1 0.1`);
+    f.push(`f 1 ${3 + j} ${k}`, `f 2 ${k} ${3 + j}`);
+  }
+  return [...v, ...f].join('\n');
+}
+test('a part on its tip holds the save back, and the way out stands right there; the model is found again in My designs and on the empty Print page', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'cone.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(cone()) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-kept')).toBeVisible({ timeout: 60_000 });
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  const got: string[] = [];
+  page.on('download', (d) => got.push(d.suggestedFilename()));
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'print-save').click();
+  await expect(id(page, 'save-held')).toContainText('stands on a tip');
+  expect(got).toEqual([]);
+  await settle(page);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'save-lay').click();
+  await expect(id(page, 'pose-said')).toContainText('Turned.', { timeout: 120_000 });
+  await laid(page);
+  await expect(id(page, 'save-held')).toHaveCount(0);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'print-save').click();
+  await expect.poll(() => got.length, { timeout: 90_000 }).toBe(1);
+
+  // Closed: it is in the list on the empty page of Print, and opens there.
+  await id(page, 'model-close').click();
+  await id(page, 'tile-print').click();
+  await expect(id(page, 'print-start')).toBeVisible();
+  await id(page, 'print-start').getByTestId('kept-model').click();
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  // And in My designs, which does not say that there is nothing.
+  await id(page, 'model-close').click();
+  await page.getByRole('button', { name: 'My designs' }).first().click();
+  const designs = id(page, 'designs-page');
+  await expect(designs.getByTestId('kept-model')).toHaveCount(1);
+  await expect(id(page, 'designs-none')).toHaveCount(0);
+  await designs.getByTestId('kept-model').click();
+  await expect(designs).toHaveCount(0);
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+});

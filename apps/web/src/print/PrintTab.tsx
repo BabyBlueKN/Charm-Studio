@@ -11,6 +11,9 @@ import { placeWords, useJoined } from '../state/joined';
 import { useWorkspaceId } from '../state/uiMode';
 import { modelInView, useModel } from '../split/model';
 import { goToTab } from '../ui/AppTabs';
+import { goToPlace } from '../state/tabs';
+import { KeptModels } from '../split/OpenModel';
+import { roomForModel } from '../ui/openFiles';
 import { useOpenProject } from '../ui/Welcome';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
@@ -63,6 +66,7 @@ export function PrintTab({ inert }: { inert: boolean }) {
             <button type="button" className="btn" data-testid="sheet-open" onClick={startSheet}>Print files from this computer</button>
             <p className="print-hint">3MF, STL, OBJ or GLB, several at once. You can also drop them here.</p>
             <MyPrinters />
+            {space !== 'cookie' && <KeptModels before={roomForModel} then={() => goToPlace('print')} />}
           </div>
         )}
       </section>
@@ -90,6 +94,8 @@ export interface Saving {
   warn?: ReactNode;
   /** Parts that cannot stand while they print, each in words: the first press on Save only says so. */
   risky?: readonly string[] | undefined;
+  /** Lays every part for the best print, offered beside those; missing where that was done already. */
+  lay?: (() => void) | undefined;
   /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
   save: (made: Made | null) => void;
 }
@@ -201,7 +207,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
           {!saving.said && <NeedWarning needs={needs} />}
           {!saving.said && <ShowPart.Provider value={noView ? null : showPart}>{saving.warn}</ShowPart.Provider>}
           <WaitingHere subject={subject} />
-          {held && <SaveHeld held={held} several={plates.length > 1} subject={sliced.none === undefined ? sliced.subject : subject} {...(sliced.none === undefined && { post: sliced.post, keyOf: sliced.keyOf })} />}
+          {held && <SaveHeld held={held} onLay={saving.lay} several={plates.length > 1} subject={sliced.none === undefined ? sliced.subject : subject} {...(sliced.none === undefined && { post: sliced.post, keyOf: sliced.keyOf })} />}
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <p role="status" className="print-unchecked" data-testid="print-unchecked" hidden={!unchecked}>{unchecked && `This file was not checked: ${unchecked}. Look through its layers in Bambu Studio.`}</p>
           <div className="print-buttons">

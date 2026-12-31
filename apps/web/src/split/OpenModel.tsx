@@ -1,5 +1,5 @@
 /** Your 3D models: go on with one opened before. */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Box, Trash2 } from 'lucide-react';
 import type { ModelCard } from '@charm-studio/persistence';
 import { toast } from '../state/app';
@@ -15,11 +15,16 @@ export function useClosedEarly(): void {
   }, []);
 }
 
-/** `before`: what has to be done first, where no 3D model is shown yet. */
-export function KeptModels({ before }: { before?: () => void }) {
-  const [cards, setCards] = useState<ModelCard[]>([]), open = useModel((s) => s.id), version = useLibraryVersion((s) => s.version);
+/** The 3D models kept in this browser, and how to read them anew. Null until they are read. */
+export function useKeptModels(): [ModelCard[] | null, () => Promise<void>] {
+  const [cards, setCards] = useState<ModelCard[] | null>(null), version = useLibraryVersion((s) => s.version);
   const load = () => modelLibrary.list().then(setCards, () => setCards([]));
   useEffect(() => { void load(); }, [version]);
+  return [cards, load];
+}
+/** `before`: what has to be done first, where no 3D model is shown yet. `then`: once it is open, such as on to Print. */
+export function KeptModels({ before, then }: { before?: () => void; then?: () => void }) {
+  const [kept, load] = useKeptModels(), cards = kept ?? [], open = useModel((s) => s.id), title = useId();
   if (!cards.length) return null;
   const remove = (c: ModelCard) => {
     if (!confirm(`Delete “${c.name}” and its cuts from this browser? This cannot be undone. The file you opened stays where it is.`)) return;
@@ -27,12 +32,12 @@ export function KeptModels({ before }: { before?: () => void }) {
     modelLibrary.remove(c.id).then(load, () => toast('The model was not deleted.', 'error'));
   };
   return (
-    <section aria-labelledby="kept-models">
-      <h2 id="kept-models">Your 3D models</h2>
+    <section aria-labelledby={title}>
+      <h2 id={title}>Your 3D models</h2>
       <ul className="split-cards">
         {cards.map((c) => (
           <li key={c.id} className="kept-model">
-            <button type="button" className="welcome-shape" aria-label={`Open ${c.name}`} title={c.name} data-testid="kept-model" onClick={() => { before?.(); if (c.id === open) showOpenModel(); else void openKeptModel(c.id); }}>
+            <button type="button" className="welcome-shape" aria-label={`Open ${c.name}`} title={c.name} data-testid="kept-model" onClick={() => { before?.(); if (c.id === open) showOpenModel(); else void openKeptModel(c.id).then(() => { if (then && useModel.getState().id === c.id) then(); }); }}>
               <span className="design-picture">{c.picture ? <img src={c.picture} alt="" /> : <Box aria-hidden />}</span>
               <span>{c.name}</span>
               <small>{c.about}</small>

@@ -53,14 +53,14 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
   expect(cutFindings(state)).toMatchObject([{ message: 'A scrap of skin is stuck on the cut face here.', part: 'a' }]);
   cutCheck.scraps.length = 0;
   cutCheck.p95.mm = 0.8;
-  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
+  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places on Face.']);
   cutCheck.off.lengthMm = 4;
   cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
   cutCheck.missingMm2 = 5;
   cutCheck.missing = at;
   const faults = cutFindings(state, 2);
   expect(faults.map((f) => f.place.id)).toEqual([2, 3, 4]);
-  expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam.');
+  expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam on Face.');
   expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
   expect(faults[2]?.message).toContain('5 mm²');
 });

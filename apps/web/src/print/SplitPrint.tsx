@@ -11,7 +11,7 @@ import { changeOwn, setOwn, useOwnOf } from '../printing/ownPrint';
 import { nearness, spoolFor, spoolsToPrint } from '../printing/spools';
 import type { ShownPlate } from '../printing/shownLayers';
 import { saveMade, type Made } from '../printing/madeFiles';
-import { alikeNow, canUseTower, keepNow, printAlike, useMeeting, withoutOurs, splitJob, joinedNow, joinInks, joinOkNow, joinSupport, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, mainInks, missingWords, neededOf } from '../split/inkChoice';
+import { alikeNow, canUseTower, keepNow, printAlike, useMeeting, withoutOurs, splitJob, joinedNow, joinInks, joinOkNow, joinSupport, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, losingColors, mainInks, missingWords, neededOf } from '../split/inkChoice';
 import { openFitTest } from '../split/fitTest';
 import { jointWays } from '../split/jointWays';
 import { HARD_TO_CLEAN, ownWay, tooSmallForOurs } from '../split/holdWords';
@@ -55,7 +55,7 @@ import { GoesWhere, type Loaded } from './GoesWhere';
 import { HardSupportBefore, heldSaidOf, HoldSays, movedHint, saidBefore, type Here } from './BeforeHints';
 import { ByPrintsLine } from './ByPrintsLine';
 import { usePrinterName } from './byPrints';
-import { StuckSupport, TinyWarning, type HeldPart } from './HoldCheck';
+import { listed, StuckSupport, TinyWarning, type HeldPart } from './HoldCheck';
 import { holdSaysIt, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { turnSafely } from './turnSafely';
 import { toast } from '../state/app';
@@ -348,6 +348,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name, model = catalog && printer ? printerById(catalog, printer) : undefined;
   const products = rows.flatMap(([c]) => (c?.now?.productId && !left.includes(c.key) ? [c.now.productId] : []));
   // Pegs and pins that stand up while they are printed, by the filament that their part has most of.
+  // One filament for each part: whose other colors do not print is said, with the way to have them all.
+  const losing = plan && found?.inks && found.of === now && many > 1 && !painted ? losingColors(found.inks, plan, now.parts, left) : [];
   const mains = plan && found?.inks ? mainInks(found.inks, plan, now.parts, left) : null, standing = jointWays(s).flatMap((j) => { const p = j.stands && j.kind !== 'taper' ? plan?.[mains?.get(j.on) ?? -1] : undefined, id = (p?.has ? p.own : p?.buy[0])?.spool.productId; return id ? [id] : []; });
   const on: PrintsOn | null = model ? { modelId: model.id, nozzleMm: way.nozzleMm, bedType: way.bedType ?? model.bedTypes.default } : null;
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
@@ -356,7 +358,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const heldSaid = heldSaidOf(holding, shaky, moved, hereOf);
   return (
     <PrintPage over={paint.stage} how={sharing.on ? undefined : how.look} subject={subject} needs={needs} name={s.name} on={name ? `${name}, ${way.nozzleMm} mm` : null} sliced={sharing.on ? { subject: `model ${s.id}`, of: [...of, ...sharing.of], make: sharing.make, printer: null, sides: sharing.sides, names, own: support === 'own' && !!plates.own, note: contactSaid, keyOf: (part) => plates.held[Number(part)] } : { subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names, own: support === 'own' && !!plates.own, note: (...a) => <>{note(...a)}{contactSaid(...a)}{postRows}</>, post, keyOf: (part) => plates.held[Number(part)] }} purge={{ disabled: fixed, move: (part, at) => putPiece(subject, part, at), off: () => (keep ? chooseTowerUse(null) : chooseOrder('bare')) }} shown={shown} {...(canPut && files.length > 0 && { hand: moving.hand })} stage={sharing.on && !sharing.shown && !sharing.problem && !plates.problem ? sharing.fine ? 'Making both files ready…' : 'Sharing the parts over two printers…' : plates.problem ? 'The parts do not lie on a plate like this.' : !printer ? (catalog ? 'Choose your printer, and the plates show here.' : null) : plan && !neededOf(plan, left).length ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
-      saving={{ wait: saving ? null : paint.painting ? 'Finish painting the support first.' : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}`, label: sharing.on ? (sharing.files === 1 ? 'Save the file' : 'Save both files') : undefined, warn: (stuck.length > 0 || (!!printer && !plates.problem && !plates.working)) && <><TinyNote sharing={sharing} parts={sharedParts} disabled={off} /><StuckSupport names={stuck.map(nameOf)} disabled={off} onJoin={() => joinSupport(stuck)} onStudio={() => setSupport('studio')} />{!!printer && !plates.problem && !plates.working && laid.sure && <OneCheck answers={answers} idOf={(key) => String(plates.held.indexOf(key))} onFix={putRight} disabled={off} subject={`model ${s.id}`} post={sharing.on ? undefined : post} keyOf={(part) => plates.held[Number(part)]} seen={heldSaid === 'seen' ? ['held'] : []} told={{ stands: shaky.length > 0 && holdSays('stands'), held: heldSaid && holdSays('held'), thin: thin.length > 0 && <TinyWarning parts={thin} /> }} />}</>, risky: risky.filter(stopsSave).map(shakyWords) }}>
+      saving={{ wait: saving ? null : paint.painting ? 'Finish painting the support first.' : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}`, label: sharing.on ? (sharing.files === 1 ? 'Save the file' : 'Save both files') : undefined, warn: (stuck.length > 0 || (!!printer && !plates.problem && !plates.working)) && <><TinyNote sharing={sharing} parts={sharedParts} disabled={off} /><StuckSupport names={stuck.map(nameOf)} disabled={off} onJoin={() => joinSupport(stuck)} onStudio={() => setSupport('studio')} />{!!printer && !plates.problem && !plates.working && laid.sure && <OneCheck answers={answers} idOf={(key) => String(plates.held.indexOf(key))} onFix={putRight} disabled={off} subject={`model ${s.id}`} post={sharing.on ? undefined : post} keyOf={(part) => plates.held[Number(part)]} seen={heldSaid === 'seen' ? ['held'] : []} told={{ stands: shaky.length > 0 && holdSays('stands'), held: heldSaid && holdSays('held'), thin: thin.length > 0 && <TinyWarning parts={thin} /> }} />}</>, risky: risky.filter(stopsSave).map(shakyWords), lay: looked?.whole || layState.busy ? undefined : () => void layAll({ keys: toPrint.map((p) => p.key), whole: true, tilting }) }}>
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One color for each part</button>}</Problem></div>}
       {canPut && moving.said && (
         <div className="print-problems" data-testid="hand-plates">
@@ -391,6 +393,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
             );
           })}
         </ul>
+        {losing.length > 0 && <p className="print-hint" data-testid="print-losing">{listed(losing.map(nameOf))} {losing.length > 1 ? 'have' : 'has'} other colors too, which do not print. <button type="button" className="link-btn" disabled={fixed} data-testid="print-all-colors" title="Takes longer and uses more filament" onClick={() => setInks({ painted: true })}>Print all colors</button></p>}
         <AlikeShades offers={alikeRows} done={alikeNow(useInks.getState())} disabled={fixed} />
         <FilamentNotes catalog={catalog} products={products} on={on} standing={standing} />
         {joined && <Joined words={joined.words} />}
