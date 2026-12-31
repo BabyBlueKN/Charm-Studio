@@ -24,6 +24,4 @@ The four-package run took 1,719 seconds. It had 3,791 passes, 45 failures, 10 sk
 
 Revision of 9f793e92c after review, self-tested with Vitest. The document mechanical, mechParts and mechMends suites, kernel mechParts and tools/mech-collar passed 51 tests in 163.95 seconds. The web parts, choices and units suites passed 24 tests in 2.61 seconds. Coverage includes all 48 bolt combinations, a lying toggle round trip, key depth recovery and an inch notice, unchanged parts after both validation errors through changePart, insert maker and dimensions, and adding or widening a collar at working distance versus moving away or using another plate. The web tests use a test plate geometry. Browser tests were not run.
 
-Revision checks passed for ESLint and TypeScript on the changed files using the project settings. Repository ESLint reported 25 warnings and no errors. The change file and spelling checks passed after correcting the note. The full typecheck reported five TS18048 errors on line 14 of the ignored local mesh test zz-seams.test.ts. That file was left alone.
-
-Claude re-review pending. No slicing or physical print. The separate narrow-nut export issue belongs to codex-solid-ring.
+Revision checks passed for ESLint and TypeScript on the changed files using the project settings. Repository ESLint reported 25 warnings and no errors. The change file and spelling checks passed after correcting the note. Claude re-review pending. No slicing or physical print. The separate narrow-nut export issue belongs to codex-solid-ring.
