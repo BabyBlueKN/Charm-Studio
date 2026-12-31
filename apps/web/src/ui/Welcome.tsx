@@ -17,7 +17,7 @@ import { GO_ON, useWaiting } from '../state/drawings';
 import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
 import { startAs, useJoined, type Kind } from '../state/joined';
-import { inEditor, useAppTab } from '../state/uiMode';
+import { inEditor, useAppTab, useWorkspaceId } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
@@ -68,7 +68,7 @@ export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'na
 /** A hidden file field for saved projects, and for 3D models where they can be used, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
-  const joined = useJoined(), editor = inEditor(useAppTab()) || joined;
+  const joined = useJoined(), editor = inEditor(useWorkspaceId()) || joined; // On Print it is about the workspace one came from.
   return [
     <input
       key="open-project"

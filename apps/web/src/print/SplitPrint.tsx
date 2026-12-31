@@ -28,6 +28,7 @@ import { useNeeds } from '../inventory/NeedLine';
 import { backToUsual, holdLimitFor, wordCode, type SupportKind } from '../state/learnedUse';
 import { useLearning } from '../state/learning';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
+import { FileLine } from './FileLine';
 import type { PrintsOn } from './filamentNote';
 import type { MoreFilament, PrintCost } from '../export/shownPart';
 import { leaveOut, useLeftOut } from '../printing/printedAlready';
@@ -364,6 +365,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} onTilt={(key, on) => changeOwn(subject, key, 'tilt_foot', on ? '1' : null)} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
+        <FileLine model />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />
         {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: way.strategy }} onProfile={(id) => { const strategy = SPLIT_PROFILES.find((p) => p === id); if (strategy) chooseSplitWay({ strategy }); }} />}

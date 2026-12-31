@@ -88,8 +88,10 @@ export function PlateBar() {
       </div>
     );
   }
-  // A 3D model has its printer in Split and in Print; this is the one of a design of exact shapes.
-  if (model) return sides || preview ? <div className="plate-bar folded" data-testid="plate-bar">{sides}{preview}</div> : null;
+  const from = project.printing.fromFile;
+  // The printer of a 3D model is chosen in Print, so the strip stays away from it, unless there is something here that Print is not needed for:
+  // settings that came with its file, a second plate to look at, or parts that do not fit.
+  if (model && !from && project.printing.plates.length < 2 && !problems) return sides || preview ? <div className="plate-bar folded" data-testid="plate-bar">{sides}{preview}</div> : null;
   if (!unfolded) {
     return (
       <div className="plate-bar folded" data-testid="plate-bar">
@@ -98,6 +100,11 @@ export function PlateBar() {
           <Printer size={14} /> {printerLabel} · plate {active + 1}/{project.printing.plates.length}
           {problems > 0 && <span className="fold-badge" data-testid="print-problems-count">{problems}</span>}
         </button>
+        {from && (
+          <button type="button" className="plate-chip file-chip" onClick={() => open('optimise')} title={`${file ? 'They are used' : 'They are not used'}. Press to see them, use them or leave them out.`} data-testid="file-chip">
+            <Gauge size={14} /> <span>Settings from {from.name}</span>
+          </button>
+        )}
         {sides}
         {preview}
       </div>

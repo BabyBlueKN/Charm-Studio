@@ -45,6 +45,9 @@
 .print-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--sp-3); min-height: 38px; padding: 2px 0; border-bottom: 1px solid var(--border); }
 .print-row > span { min-width: 0; overflow-wrap: anywhere; }
 .print-row > strong { font-weight: 600; }
+.file-line { flex-wrap: nowrap; }
+.file-line > .link-btn { flex: 0 1 auto; min-width: 0; min-height: 32px; font-size: var(--fs-sm); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.file-line > strong { flex: none; }
 .print-row > select { min-width: 0; max-width: 100%; height: auto; min-height: 32px; font-size: var(--fs-sm); }
 .print-colour-list { margin: 0; padding: 0; list-style: none; }
 .print-colour > .print-row { flex-wrap: nowrap; }

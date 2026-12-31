@@ -1,9 +1,9 @@
 /** One 3D Editor with tiles (W-82): the same object in every tile, one way in for every file, and what people have stored from before. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
 import { tile } from './places';
 import { side } from './side';
-import { openToy } from './toy';
+import { openToy, toy } from './toy';
 import { EDITOR_NAME } from '../src/state/uiMode';
 
 const id = (page: Page, name: string) => page.getByTestId(name);
@@ -97,6 +97,94 @@ test('from Print, Edit shows the model from the side one looked from last', asyn
   await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
   const across = () => page.evaluate(() => (window.__charmStudio.viewport as unknown as { cameraView(): { direction: number[] } }).cameraView().direction[0]!);
   await expect.poll(across).toBeLessThan(-0.95);
+});
+
+/** The file is chosen with the button, as a person does; the field has to offer it. */
+const choose = async (page: Page, button: Locator, files: { name: string; mimeType: string; buffer: Buffer }[]) => {
+  const asked = page.waitForEvent('filechooser');
+  await button.click();
+  const chooser = await asked;
+  for (const kind of ['.stl', '.obj', '.glb', '.3mf', '.step']) expect(await chooser.element().getAttribute('accept')).toContain(kind);
+  await chooser.setFiles(files);
+};
+const toyFile = async () => ({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await toy(3)) });
+/** The model is on screen at Prepare, with its size, and goes on to Print. */
+const shown = async (page: Page) => {
+  await open(page, 'prepare');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'parts-view')).toBeVisible();
+  await expect(page.locator('.doc-tab.on')).toContainText('Toy');
+  await tile(page, 'print');
+  await expect(page.getByRole('heading', { name: 'Which printer do you have?' })).toBeVisible({ timeout: 60_000 });
+};
+for (const from of ['prepare', 'edit'] as const) test(`the empty Print step, come to from ${from}, opens a 3D file and the model is shown`, async ({ page }) => {
+  await page.goto('/');
+  await tile(page, from);
+  await tile(page, 'print');
+  await choose(page, id(page, 'print-nothing').getByRole('button', { name: 'Open a 3D file' }), [await toyFile()]);
+  await shown(page);
+});
+
+test('a gray step pressed on Print opens a 3D file too, and the shape that was there stays', async ({ page }) => {
+  await page.goto('/');
+  await tile(page, 'edit');
+  await id(page, 'start-box').click();
+  await expect(page.locator('.tree-row')).toHaveCount(1);
+  await tile(page, 'print');
+  await id(page, 'tile-prepare').click({ force: true });
+  await choose(page, page.locator('.toast').getByRole('button', { name: 'Open a 3D file' }), [await toyFile()]);
+  await shown(page);
+  await expect(page.locator('.doc-tab').filter({ hasText: 'Box' })).toHaveCount(1);
+});
+
+test('files that are asked about first are asked about from Print as well', async ({ page }) => {
+  await page.goto('/');
+  await tile(page, 'edit');
+  await tile(page, 'print');
+  await choose(page, id(page, 'print-nothing').getByRole('button', { name: 'Open a 3D file' }), [await toyFile(), { name: 'Toy.mtl', mimeType: 'text/plain', buffer: Buffer.from('newmtl a\nKd 1 0 0\n') }]);
+  await expect(id(page, 'shape-size')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'open-shapes').click();
+  await open(page, 'edit');
+  await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
+});
+
+test('a saved design and a 3D file chosen together on Print: the design opens, and the 3D file beside it', async ({ page }) => {
+  await page.goto('/');
+  await tile(page, 'edit');
+  const saved = await page.evaluate(async () => {
+    const { commands, createProject, DocumentStore, serializeProject } = await import(/* @vite-ignore */ '/@id/@charm-studio/document' as string) as typeof import('@charm-studio/document');
+    const store = new DocumentStore(createProject('Kept'));
+    commands.addPrimitive(store, 'box');
+    return serializeProject(store.project);
+  });
+  await tile(page, 'print');
+  await choose(page, id(page, 'print-nothing').getByRole('button', { name: 'Open a 3D file' }), [{ name: 'Kept.wcad', mimeType: 'application/json', buffer: Buffer.from(saved) }, await toyFile()]);
+  await expect(id(page, 'shape-size')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'open-shapes').click();
+  await expect(page.locator('.doc-tab').filter({ hasText: 'Toy' })).toHaveCount(1, { timeout: 60_000 });
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  await id(page, 'doc-name').first().click();
+  await expect(page.locator('.tree-row')).toHaveText([/Box/]);
+});
+
+test('a design that was emptied by mistake stays in the row, and Undo brings it back', async ({ page }) => {
+  await page.goto('/');
+  await tile(page, 'edit');
+  await id(page, 'start-box').click();
+  await expect(page.locator('.tree-row')).toHaveCount(1);
+  await id(page, 'doc-new').click();
+  await id(page, 'start-box').click();
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  await page.locator('.tree-row').first().locator('.tree-label').click();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.tree-row')).toHaveCount(0);
+  await id(page, 'doc-name').first().click();
+  await expect(page.locator('.tree-row')).toHaveCount(1);
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  await id(page, 'doc-name').nth(1).click();
+  await expect(page.locator('.tree-row')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.tree-row')).toHaveCount(1);
 });
 
 /** A box beside the parts, as the key for it does; then the parts are all there are plus one. */

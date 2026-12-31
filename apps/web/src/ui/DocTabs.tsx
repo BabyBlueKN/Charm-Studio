@@ -7,7 +7,7 @@ import { hasDrawing, leaveDrawing } from '../state/drawings';
 import { isCookieTab, useJoined } from '../state/joined';
 import { closePages, usePage } from '../state/pages';
 import { closeOthers, closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
-import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
+import { closeTab, goToPlace, openIn, rowOfTabs, showTab, stepsOfTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { openSheet, useSheet } from '../print/sheet';
@@ -18,6 +18,9 @@ import { hideFiles, useFilesShown } from './filesShown';
 import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
 import { useWelcome } from './Welcome';
+
+/** What was in an emptied design can still come back with Undo or Redo. */
+const canGoBack = (key: number): boolean => { const steps = stepsOfTab(key); return !!steps && steps.undo.length + steps.redo.length > 0; };
 
 export function DocTabs() {
   const space = useWorkspaceId(), place = useAppTab(), simple = useSimple(), joined = useJoined();
@@ -33,7 +36,7 @@ export function DocTabs() {
   const pair = opened ? tabOfModel() : null, modelOn = opened && inView && space === 'splitter', paired = space === 'editor' && pair !== null && pair === active;
   const model = opened && (joined || inEditor(space)) && !paired;
   // Under a model lies an empty design, which is nothing to go to; nor is one that was left empty in 3D Imagine.
-  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)) && !((joined || inEditor(space)) && t.empty && t.key !== active && !hasDrawing(t.key)));
+  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)) && !((joined || inEditor(space)) && t.empty && t.key !== active && !hasDrawing(t.key) && !canGoBack(t.key)));
   const host = useRef<HTMLUListElement>(null);
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 

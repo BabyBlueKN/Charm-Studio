@@ -375,8 +375,8 @@
 .plan-list .plan-pick[aria-pressed='true'] { border-color: var(--accent); }
 .plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
-.which-parts .segmented { flex: 1; min-width: 0; margin: 0; }
-.model-side .simple-line.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.which-parts .segmented { flex: 1; flex-wrap: wrap; min-width: 0; margin: 0; }
+.model-side .simple-line.which-parts .segmented button { flex: 1 1 min-content; min-width: min-content; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
 .plan-colours ul { list-style: none; margin: 0; padding: 0; }
 .plan-colours li { margin: 0 0 8px; }
 .plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }

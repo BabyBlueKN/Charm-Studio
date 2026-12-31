@@ -272,6 +272,8 @@
 .plate-bar { left: 12px; }
 .plate-chip { height: var(--ctl-h); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); }
 .plate-chip.on { background: var(--accent); color: var(--on-accent); }
+.file-chip { max-width: min(320px, 100%); }
+.file-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .plate-warn { background: var(--warn-bg); color: var(--warn-text); }
 .vp-label { background: var(--overlay); color: var(--text); border-color: var(--border-strong); }
 .statusbar { font-size: var(--fs-xs); padding: 0 4px; }

@@ -4,7 +4,7 @@ import { Box, Cookie, Package, Printer, type LucideIcon } from 'lucide-react';
 import { fileInUse, isUnchanged } from '@charm-studio/printopt';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
-import { closePages } from '../state/pages';
+import { closePages, openPage } from '../state/pages';
 import { docStore, viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
@@ -80,6 +80,18 @@ export async function printFromEdit(): Promise<void> {
   if (!here()) return;
   if (!modelInView() || designOfModel()?.project !== id || !colored()) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
   goToPlace('print');
+}
+/** The settings that came with the opened file, from Print. They are of the design, so a model that is printed as a model is printed as its design from there on. */
+export async function showFileSettings(): Promise<void> {
+  const { tab, from } = useUiMode.getState();
+  if (tab === 'print' && from === 'splitter') {
+    const seen = viewOfModel.view?.cameraView() ?? lookBefore();
+    goToPlace('editor');
+    await bringModel('editor', seen);
+    if (useUiMode.getState().tab !== 'editor') return;
+    goToPlace('print');
+  }
+  openPage('printing', 'optimise');
 }
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {

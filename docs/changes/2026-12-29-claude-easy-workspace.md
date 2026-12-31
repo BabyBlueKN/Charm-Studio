@@ -13,11 +13,17 @@
 - On a narrow window the parts stand with the tools; on a phone, in the layout for computers, the model is above and the step below it, and no words lie over each other.
 - The plan of "Split it for me" asks "How many parts?" over the slider for fewer or more, and says after each change which parts are new and which were joined to another or divided.
 - The name of the chosen part is read whole in the list of parts, also in Edit.
-- An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine.
+- An empty "New design" that was left behind is no longer in the row of open designs in 3D Imagine. A design that was emptied stays there, as Undo can bring it back.
+- "Open a 3D file" takes 3D files on the empty Print step too, and the model opens at Prepare.
 - While the place for a word on the model is chosen, the arrows of Move are away.
 - From Print, Edit shows the model from the side one looked from last, as from the other steps.
+- In Print the "?" of a setting stands beside its choice and no longer on it in a small window.
 - A gray step says why when it is pressed, and offers to open a 3D file.
 - Messages lie over the model and no longer over the buttons of a step; the quick preview's note and the hints in Edit keep clear of "Ask AI".
+- Settings that came with a file from Bambu Studio have a line of their own, "Settings from boat.3mf", in Edit and in Print, also once they are not used. It opens the window where they are seen, used or left out.
+- For a 3D model, Edit shows the printer and its plates again when there is a second plate, when a part does not fit, or when the file brought settings. Otherwise they are in Print, and under Download in "Printer, filaments and plates…".
+- A saved design and a 3D file chosen together on Print both open.
+- With large letters the two choices "Natural parts" and "Every color its own part" stand below one another, and the names of the four ways to cut no longer lie on their text.
 
 ## Test results
 

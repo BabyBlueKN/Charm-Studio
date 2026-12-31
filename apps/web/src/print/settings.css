@@ -9,6 +9,9 @@
 .print-set-row .field-message { grid-row: 2; }
 .print-set-row .print-row { flex-wrap: nowrap; }
 .print-set-row .print-row > select { flex: 0 1 auto; width: min(100%, 13.5em); }
+/* The choice gives way to the name and its "?", so that neither lies on the other. */
+.print-set-row .print-row > span:has(+ select) { flex: none; max-width: calc(100% - 8em); }
+.print-set-row .print-row > span:has(+ select) > label { white-space: normal; }
 .print-set-row .print-row > .segmented { flex: 0 1 auto; margin: 0; }
 .print-set-row .print-row > .segmented button { flex: 1 0 auto; height: auto; min-height: 28px; padding: 0 var(--sp-2); }
 .print-set-note { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }

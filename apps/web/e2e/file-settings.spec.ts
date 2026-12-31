@@ -88,6 +88,51 @@ test('shows the settings before anything uses them, and saves with them once cho
   expect((await save(page)).cfg.sparse_infill_pattern).not.toBe('gyroid');
 });
 
+test('one line leads to the settings of the file, in Edit and in Print, also once they are not used', async ({ page }, info) => {
+  await start(page);
+  await pick(page);
+  await page.getByTestId('open-with-settings').check();
+  await page.getByTestId('open-shapes').click();
+  await expect.poll(async () => (await project(page)).rootIds.length).toBe(3);
+  const shot = async (name: string) => info.attach(name, { body: await page.screenshot({ path: process.env.CHARM_SHOTS && `${process.env.CHARM_SHOTS}/${name}.png` }), contentType: 'image/png' });
+  const box = page.getByTestId('printing-dialog'), used = page.getByTestId('strategy-file').getByRole('radio'), line = page.getByTestId('print-file');
+  const step = (name: string) => page.getByTestId(`tile-${name}`).click();
+  if (await page.getByTestId('tab-editor').getAttribute('aria-selected') !== 'true') await page.getByTestId('tab-editor').click();
+  await step('edit');
+  await expect(page.getByTestId('file-chip')).toHaveText('Settings from boat.3mf');
+  await shot('line-edit');
+  await page.getByTestId('file-chip').click();
+  await expect(used).toBeChecked();
+  await page.keyboard.press('Escape');
+
+  await step('print');
+  await expect(line).toHaveText('Settings from boat.3mfUsed');
+  await shot('line-print');
+  await page.getByTestId('print-file-open').click();
+  await expect(used).toBeChecked();
+  await expect(page.getByTestId('plan')).toContainText('walls 5');
+  await shot('line-window');
+  await page.getByTestId('strategy-balanced').click();
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await expect(line).toHaveText('Settings from boat.3mfNot used');
+
+  // Not used, the parts can be printed as the model they are in the other steps: the way is there too, and leads back.
+  await step('split');
+  await expect(page.getByTestId('model-split')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('parts-view')).toBeVisible({ timeout: 60_000 });
+  await step('print');
+  await expect(line).toHaveText('Settings from boat.3mfNot used');
+  await shot('line-print-model');
+  await page.getByTestId('print-file-open').click();
+  await expect(used).not.toBeChecked();
+  await used.check();
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveText('Settings from boat.3mfUsed');
+  await step('edit');
+  await expect(page.getByTestId('file-chip')).toBeVisible();
+});
+
 test('opens only the shapes by default, and keeps code only when it was turned on', async ({ page }) => {
   await start(page);
   await pick(page);
