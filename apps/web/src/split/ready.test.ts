@@ -135,6 +135,13 @@ describe('the version of the step', () => {
     expect(read(now)!.cuts).toEqual([now]);
     for (const bad of [{ ...lines, details, hold: { ...hold!, offMm: 300 } }, { ...lines, details: { ...details!, far: -1 }, hold }]) expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: bad } }))).toBeNull();
   });
+  it('one from before repainted triangles had numbers of their own is read without them, so that its parts are those that were kept', () => {
+    const { numbers, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), now = step({ colours }, { jobs: ['colours'] });
+    expect(numbers).toBe(1);
+    expect(read(old)!.cuts).toEqual([old]);
+    expect(read(now)!.cuts).toEqual([now]);
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...older, numbers: 2 } }))).toBeNull();
+  });
   it('colors fixed before there was a picture to follow stay as they were, and a new step names it', () => {
     const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });
     expect(read(old)!.cuts).toEqual([old]);

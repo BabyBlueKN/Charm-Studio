@@ -640,11 +640,13 @@ function everyPlan(): ShapePlan {
  * leave the shape, but each line and limb is found by the triangles, and with others the same figure came apart otherwise (CX-62).
  */
 const planned = (() => {
-  const known = new WeakMap<Mesh, Mesh | (() => Mesh)>();
+  const known = new WeakMap<Mesh, Mesh | (() => Mesh)>(), lent = new WeakMap<Mesh, ReadonlyMap<number, number>>();
   return {
+    /** Where the triangles of this model have their colors from, when they have numbers of their own (`ownNumbers`). */
+    lent: (mesh: Mesh): ReadonlyMap<number, number> | undefined => lent.get(mesh),
     get(mesh: Mesh): Mesh | undefined { const is = known.get(mesh), made = typeof is === 'function' ? is() : is; if (made) known.set(mesh, made); return made; },
     /** `later`: worked out when a plan asks for it. */
-    set: (mesh: Mesh, later: Mesh | (() => Mesh)): void => void known.set(mesh, later),
+    set: (mesh: Mesh, later: Mesh | (() => Mesh), from?: ReadonlyMap<number, number>): void => { known.set(mesh, later); if (from) lent.set(mesh, from); },
     has: (mesh: Mesh): boolean => known.has(mesh),
   };
 })();
@@ -724,7 +726,7 @@ function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly He
     const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes, kept).mesh, roomForKept(was, kept));
     if (fixed.has(was)) fixed.add(under);
     return under;
-  });
+  }, planned.lent(from));
 }
 /** From where a spot that faces `way` is seen: from there, or the least to one side that nothing stands before it. */
 function pastCut(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
@@ -1537,7 +1539,7 @@ const api = {
     dropCutter();
     objects = touchPaint = null;
     const made = as(mesh), under = planned.get(mesh), health = checked.get(mesh);
-    if (under) planned.set(made, as(under));
+    if (under) planned.set(made, as(under), planned.lent(mesh));
     if (health) checked.set(made, { ...health, volumeMm3: health.volumeMm3 * factor ** 3, issues: health.issues.map((i) => ({ ...i, at: i.at.map((q) => q.map((v) => v * factor) as Vec3) })) });
     placed = { positions: at(placed), indices: placed.indices };
     found = new Map([...found].map(([k, l]) => [k, l.map((q) => q.map((v) => v * factor) as Vec3)]));
@@ -1973,7 +1975,7 @@ const api = {
     checked.set(r.mesh as Mesh, r.health); // it need not be looked at again
     if (r.done.colours || fixed.has(mesh)) fixed.add(r.mesh as Mesh);
     if (r.before && fixed.has(mesh)) fixed.add(r.before as Mesh);
-    if (r.done.colours || r.done.simplify) planned.set(r.mesh as Mesh, (r.before as Mesh | undefined) ?? planned.get(mesh) ?? mesh);
+    if (r.done.colours || r.done.simplify) planned.set(r.mesh as Mesh, (r.before as Mesh | undefined) ?? planned.get(mesh) ?? mesh, r.lent);
     putUnder(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, done: said, health }, buffersOf(d));
@@ -2471,7 +2473,7 @@ const api = {
     if (under) {
       const places = roughIn(under), rough = new Uint8Array(under.source.length);
       for (const q of places) for (const t of q.triangles) rough[t] = 1;
-      planned.set(r.mesh, under);
+      planned.set(r.mesh, under, planned.lent(mesh));
       try {
         // With the limit there as well, so that what is planned on has the same knobs.
         if (limit) planned.set(r.mesh, evenOut(engine, under, places, limit, colours, guard?.faces(under)).made?.mesh ?? under);
@@ -2764,7 +2766,7 @@ const api = {
     const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
-    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, carryChoice(mesh, chosen, shown, (on ??= liesOn(shown, mesh)), splitterDefaults.carriedMm)));
+    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, carryChoice(mesh, chosen, shown, (on ??= liesOn(shown, mesh)), splitterDefaults.carriedMm, planned.lent(shown))));
     const D = splitterDefaults, n = mesh.indices.length / 3, from = await figureOf(key), onCut = cutFrom(mesh, from, D.pick.cut);
     /** The way the figure faces. A part that was cut from it does not tell. */
     const frontBy = (areas: readonly { triangles: Uint8Array }[]): Vec3 | undefined => { const front = from?.front ?? frontFromEyes(mesh, areas, total); if (!from && front) faces(shown, front); return front; };

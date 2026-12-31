@@ -18,6 +18,7 @@ import { mend, type Mended, type MendSizes } from './mend';
 import type { Protection } from './protect';
 import { neighboursOf } from './regions';
 import { evenOut, type EvenLimit } from './evenOut';
+import { ownNumbers } from './ownNumbers';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
 import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
@@ -46,6 +47,8 @@ export interface ReadySizes {
   simplify: Pick<LightenSizes, 'moveMm' | 'colour' | 'mostLeft'>;
   /** A model with fewer triangles than this is light enough. */
   simplifyFrom: number;
+  /** Triangles that were painted anew or made new get numbers of their own in the end (`ownNumbers`). Missing in a step from before: many share one then, as they did. */
+  numbers?: 1;
 }
 /**
  * How far facets may be made round. Points on a round surface with flat triangles between them hold less than that surface, so a round model
@@ -205,12 +208,13 @@ export function liesOn({ positions: p, indices: x }: TriMesh, other: TriMesh, lo
  * the cut follows the line as it is now. By where it lies it could be on both sides of the old edge, and as a choice is kept by the triangles
  * that skin looks like (`packChoice`), all of it went to one of them: a notch of 1 mm in the edge of a mouth. Not where any of it lies further
  * than `mostMm` from that edge: that is a detail, a dark line that goes on from an eye, and stays with what is around it. `on`: `liesOn(to, from)`.
+ * `lent`: where its triangles have their colors from, when they have numbers of their own.
  */
-export function carryChoice(from: Local, chosen: Uint8Array, to: Local, on: Int32Array, mostMm: number): Uint8Array {
+export function carryChoice(from: Local, chosen: Uint8Array, to: Local, on: Int32Array, mostMm: number, lent?: ReadonlyMap<number, number>): Uint8Array {
   const { positions: p, indices: x } = to, share = new Map<number, number>(), model = (s: number): number => Math.max(s, likeOf(s)), out = Uint8Array.from(on, (t) => chosen[t] ?? 0);
   from.source.forEach((s, t) => { if (model(s) >= 0) share.set(model(s), (share.get(model(s)) ?? 0) + (chosen[t] ? 1 : -1) * triangleArea(from.positions, from.indices, t)); });
   const moved = new Map<number, number[]>();
-  to.source.forEach((s, t) => { const by = s < -1 ? share.get(likeOf(s)) : undefined; if (by !== undefined && by > 0 !== !!out[t]) { const l = moved.get(s); if (l) l.push(t); else moved.set(s, [t]); } });
+  to.source.forEach((s, t) => { if (s >= -1) return; const q = lent?.get(likeOf(s)) ?? likeOf(s), by = share.get(q); if (by !== undefined && by > 0 !== !!out[t]) { const l = moved.get(q); if (l) l.push(t); else moved.set(q, [t]); } });
   if (!moved.size) return out;
   const near = neighboursOf(x, p.length / 3), edge: number[] = [];
   for (let i = 0; i < x.length; i++) if (out[Math.floor(i / 3)] && near[i]! >= 0 && !out[near[i]!]) edge.push(3 * x[i]!);
@@ -273,7 +277,7 @@ export interface ReadyHooks {
   /** Places that no job may move or recolour. A job that cannot be done round them is left (`ReadyDone.left`). */
   guard?: Protection | null;
 }
-export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local }
+export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local; /** For each number that a made triangle got for its own, the triangle it has its color from (`OwnNumbers`). */ lent?: Map<number, number> }
 
 /** Does these jobs, each only where the model needs it, and checks the model again. It gives a sound model, or the one that came in. */
 export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again, health: known, guard }: ReadyHooks = {}): MadeReady {
@@ -384,5 +388,8 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     }
   }
   if (left.length) done.left = left;
-  return { mesh: now === mesh ? null : now, done, health, ...(before !== mesh && before !== now && { before }) };
+  // Last of all, as every job goes by what a triangle looks like. What is protected keeps its number, and so does a color that can be put back.
+  const count = paint ? paint.rgb.length / 3 : now.source.reduce((m, s) => Math.max(m, s, likeOf(s)), -1) + 1, own = sizes.numbers && now !== mesh ? ownNumbers(now, count, paint?.rgb ?? null, guard?.faces(now), done.colours?.shadows?.map((s) => s.like)) : null, was = now;
+  if (own) now = { ...now, source: own.source };
+  return { mesh: now === mesh ? null : now, done, health, ...(before !== mesh && before !== was && { before }), ...(own && { lent: own.lent }) };
 }

@@ -110,6 +110,7 @@ export { mend, type Mended, type MendFinding, type MendSizes } from './mend';
 export { flatFilled, type ThinPatchSizes } from './thinPatch';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
+export { ownNumbers, type OwnNumbers } from './ownNumbers';
 export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type RoundLimit } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
