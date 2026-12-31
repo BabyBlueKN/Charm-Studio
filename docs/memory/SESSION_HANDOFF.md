@@ -12,6 +12,12 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Pose, W-88 (2026-12-31, branch `claude/pose-tool-088f5a`, PR 561)**
+
+- Owner: bend legs, lift arms and turn the head of a model in real time, easier than other tools. First version in Edit: two clicks and a drag, one joint at a time, no word like skeleton. How it works and its limits: `docs/design/POSE_TOOL.md`. [O][L]
+- A shape is always made from the figure as it was when the joint was chosen; the graphics card and the worker use the same table of 33 steps, so what one sees while dragging is what one gets. Change both together (`bendPose.ts`, `posedPart.ts`). [V]
+- Tried on three detailed figures: heads, a bun and a braid that hang free move; arms with joined hands and a head whose hair has grown to the shoulders do not, and Pose says so. Open: a lift from the shoulder itself (the bend sits in the upper arm), and parting two joined hands. [V]
+
 **One layout for 3D Imagine (2026-12-29, branch `claude/easy-workspace-40dc35`)**
 
 - Owner: the joined workspace felt weird and not intuitive. Now all six steps have the same four places and one button for what comes next; see "One layout for all six steps" in `docs/design/ONE_3D_EDITOR.md`. [O][L]
