@@ -229,7 +229,16 @@ export class Sweep extends Base {
     }
     if (next > this.nextTop) this.nextTop = next;
     if (!turned.length) return;
-    this.crossings(y);
+    // With one descent the two sides are sorted. If neither edge crosses
+    // its next neighbour, the merge would emit just this pair.
+    const i = turned[0]!, left = row[i - 1]!, right = row[i]!;
+    if (turned.length === 1 && (i === 1 || x[row[i - 2]!]! <= x[right]!) &&
+        (i + 1 === n || x[left]! <= x[row[i + 1]!]!)) {
+      const a = this.edges[left]!, b = this.edges[right]!;
+      this.place(a);
+      this.place(b);
+      this.addNewIntersectNode(a, b, y);
+    } else this.crossings(y);
     this.processIntersectList();
     // The clipper left them the place where they crossed.
     for (const { edge1, edge2 } of this.intersectList) this.at[edge1.slot] = this.at[edge2.slot] = NaN;
