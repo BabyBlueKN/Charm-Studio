@@ -1,7 +1,7 @@
 /** Surfaces cut down to what lies round the one place where they differ, and what a rest gains worked out from that: against the whole. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { cleanSplit, connect, cutObject, loadEngine, volume, type CleanSizes, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { cleanSplit, connect, cutObject, loadEngine, patchesIn, volume, type CleanSizes, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { lumpsGained, type Known } from '../src/gained';
 import { meetsBox, patchOf, type Patched } from '../src/patch';
 
@@ -70,6 +70,9 @@ describe('a patch', () => {
 });
 
 describe('what the rest gains', () => {
+  it('is worked out so only from cleanup 33 on: a split kept before comes out as it did', () => {
+    expect([1, 31, 32, 33, undefined].map(patchesIn)).toEqual([false, false, false, true, true]);
+  });
   const known = (mesh: TriMesh): Known => ({ mesh, id: engine.Manifold.reserveIDs(1) }), own = <T,>(m: T): T => m;
   it('is the same lump as from the whole surfaces', () => {
     const model = meshOf(engine.Manifold.sphere(20, 96)), rest = bumped(model, [0, 0, 20], 6, -3), whole = bumped(model, [0, 0, 20], 6, -1);
