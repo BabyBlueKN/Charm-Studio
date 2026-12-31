@@ -8,14 +8,17 @@
   - slower heads, and profiles that go round the walls instead of over them
   - support printed with a filament of its own, with its changes, its grams and the pace of its nozzle
   - long straight support under flat faces, which is quicker than small branches
+- A list of layer heights that ends below the top of its part is left out, as Bambu Studio drops it and prints the usual layers.
 - Two shapes that reach into each other weigh the same as one, also where their walls run straight along the plate.
 - `solidCost` tells the time and grams of one solid by the same clock, for supports the app makes.
 
 ## Test results
 
 ### Print time against Bambu Studio
-- 86 plates that were sliced before (A1 and X2D, 0.2 and 0.4 mm nozzles, layers of 0.08 to 0.2 mm, with and without support), read without changing them. Within 10 % of the slicer's time: 60 before, 74 now. Within 20 %: 79 before, 84 now. Farthest off: 85 % before, 26 % now.
-- 54 of the 86 were used to set the numbers. The other 32, whose grams were 10 to 20 % off before, went from 16 to 22 within 10 %.
-- Still off: one plate of hair with support (26 % too long) and one test table with a second filament under it (24 %). Tall trees of support are counted too light, so four plates with much support come out 14 % too short.
-- 16 tests of the estimate passed on made-up shapes, six of them new. The estimate's time is compared with the slicer's own count, not with a clock beside a printer.
+- Sliced plates from before, read without changing them: A1, X2D and H3C, 0.2 and 0.4 mm nozzles, layers of 0.08 to 0.2 mm, with and without support.
+- 55 plates that were not looked at while the numbers were set. Within 10 % of the slicer's time: 25 before, 33 now. Within 20 %: 41 before, 45 now. Farthest off: 77 % before, 62 % now. One fix, for lists of layer heights, was found on these plates and changed two of them.
+- On 26 of these 55 the grams are within 10 % of the slicer's. There the time is within 10 % on 24 (16 before), and the farthest is 21 % too short.
+- On the other 29 the app has the wrong amount of plastic: support, prime tower, or changes of filament. There 9 of 29 are within 10 %, the same as before.
+- 54 plates were used to set the numbers: 44 within 10 % before, 52 now, farthest off 14 %.
+- 17 tests of the estimate passed on made-up shapes, seven of them new. The measure is the slicer's own time, not a clock beside a printer.
 - `tools/bambu/time-table.ts` prints this comparison for any folder of sliced plates.

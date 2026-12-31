@@ -109,7 +109,8 @@ interface Work {
 
 function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
   const out: { top: number; h: number; of: Of }[] = [], usual = of('layer_height', 0.2), start = of('initial_layer_print_height', usual), at = (z: number): Of => { const r = o.ranges.find((q) => z >= q.minZ - 1e-6 && z < q.maxZ - 1e-6); return r ? Object.assign((k: string, or: number, second?: boolean) => (r.settings[k] !== undefined ? num(r.settings[k], or) : of(k, or, second)), { text: (k: string) => (r.settings[k] !== undefined ? first(r.settings[k]) : of.text(k)) }) : of; };
-  if (o.layers) { let z = 0; for (const top of topsOfProfile(o.layers, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
+  // Bambu Studio drops a list of heights that ends anywhere but at the top of the object, and prints all of it in its usual layers.
+  if (o.layers && Math.abs(Number(o.layers.split(';').at(-2)) - heightMm) < E.listEndsMm) { let z = 0; for (const top of topsOfProfile(o.layers, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
   for (let z = 0; ;) {
     const here = at(z), h = z ? here('layer_height', usual) : start;
     if (!(h > 0) || (z && z + h / 2 > heightMm)) return out;
