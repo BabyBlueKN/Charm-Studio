@@ -121,8 +121,8 @@ export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null
   return changedOf(h, key, part) ?? startOf(h, key, part);
 };
 
-/** For someone at the keyboard: where to go on when the button that was pressed goes away with what it did. The first of these that is there. */
-export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { for (const s of to) { const el = document.querySelector<HTMLElement>(s); if (el) { el.focus({ preventScroll: true }); return; } } }); };
+/** For someone at the keyboard: where to go on when the button that was pressed goes away with what it did. The first of these that is there. Nobody is taken out of a box they went to meanwhile: what they type would be lost. */
+export const goOn = (...to: string[]): void => { const from = document.activeElement; requestAnimationFrame(() => { const now = document.activeElement; if (now && now !== from && now !== document.body) return; for (const s of to) { const el = document.querySelector<HTMLElement>(s); if (el) { el.focus({ preventScroll: true }); return; } } }); };
 /** A press of Enter or the space bar, not of a mouse or finger. */
 export const byKey = (e: { detail: number }): boolean => e.detail === 0;
 const idOf = (k: OwnKey, part: string | null): string => `${part === null ? 'set' : 'part'}-${k}`;
