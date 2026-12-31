@@ -58,7 +58,7 @@ export const passesThrough = (health: MeshHealth): boolean => health.issues.some
 export function mendThrough(engine: Engine, mesh: Local, sizes: ThroughSizes, health: MeshHealth, onStage?: (stage: ThroughStage) => void): Through | null {
   onStage?.('looking');
   const { positions: p, indices: x } = mesh, tree = new TriTree(p, x), least = 4 * roundingOf(p), bodies = health.issues.some((i) => i.kind === 'overlapping-shells');
-  const met = crossings(p, x, undefined, Infinity, tree).filter((c) => c.depthMm > least);
+  const met = crossings(p, x, undefined, Infinity, tree, true).filter((c) => c.depthMm > least);
   if (!met.length && !bodies) return null;
   const s: Surface = { mesh, tree, across: twins(x, p.length / 3), shells: edges(x), met, bodies, least }, spared: Place[] = [];
   onStage?.('cutting');
