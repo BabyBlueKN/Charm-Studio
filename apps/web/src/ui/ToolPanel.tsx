@@ -95,7 +95,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
     case 'shapes':
       return (
         <>
-          {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Add a ${s.word.toLowerCase()} in a free place, or drag it to where it should go`} testId={`rb-${s.kind}`} drag={s} onDropped={done} onClick={() => { cancelCarry(); void A.addPrimitive(s.kind); done(); }} />)}
+          {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Add a ${s.word.toLowerCase()} in a free place, or drag it to where it should go`} testId={`rb-${s.kind}`} drag={s} onDropped={done} onClick={() => { cancelCarry(); void A.addNear(s.kind); done(); }} />)}
           <Tool icon={<Type />} word="Text" title={cookies ? 'Add text: 3D letters or a text stamp' : 'Add text: 3D letters'} testId="rb-text" onClick={run(() => openPage('text'))} />
           <Tool icon={<TextCursorInput />} word="Text on model" title="Text on model: raised or sunken letters on the surface of a part. Press this, then click the place" on={placing} testId="rb-text-on" onClick={run(startPlacing)} />
           <Tool icon={<PenTool />} word="Sketch" title="Draw a flat shape with exact sizes, then turn it into 3D" testId="tab-sketch" onClick={run(() => goToTab('sketch'))} />

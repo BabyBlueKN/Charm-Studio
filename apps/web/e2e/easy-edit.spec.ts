@@ -127,6 +127,7 @@ test('a click on a shape puts it in a free place at once, and one that is dragge
   await placed(page);
   const [a, b] = await at();
   expect(Math.hypot(a![0]! - b![0]!, a![1]! - b![1]!)).toBeGreaterThan(15);
+  expect(Math.hypot(b![0]!, b![1]!), 'and near the middle, in sight').toBeLessThan(60);
   await id(page, 'undo').click();
   await expect.poll(async () => (await at()).length).toBe(1);
   const view = page.locator('.viewport').first(), box = (await view.boundingBox())!;
@@ -148,6 +149,9 @@ test('Prepare has one mark for its tools, Split shows which parts are chosen, an
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await expect(id(page, 'parts-one')).toContainText('Block is in one piece');
   await expect(page.locator('.ready-hand .help-mark')).toHaveCount(0);
+  // Two in a row, so that all six are seen with little scrolling.
+  const tops = await page.locator('.ready-hand .btn').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect([tops[0], tops[2]]).toEqual([tops[1], tops[3]]);
   const tools = page.getByRole('button', { name: 'What do these tools do?' });
   await tools.click();
   for (const name of await page.locator('.ready-hand button').allInnerTexts()) await expect(page.locator('.help-line', { hasText: `${name.trim()}.` }).first()).toBeVisible();
