@@ -12,6 +12,7 @@ import { followPosed, setPosed, turnPosed, type PickHit } from '@charm-studio/re
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
 import { slotsOf } from '../printing/printing';
 import { docStore, toast, useApp, viewportRef } from '../state/app';
+import { arrive } from '../state/arriving';
 import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
 import type { PoseApi, PoseFound } from './pose.worker';
@@ -83,8 +84,7 @@ export function startPose(): void {
   if (get().step) return closePose();
   finishText(); stopText(); finishHole(); stopHole();
   useApp.setState({ tool: 'select', selection: [] });
-  opened++;
-  set({ ...CLOSED, brushMm: get().brushMm, making: get().making, step: 'start' });
+  fromTheStart();
   // The only model there is can be read already.
   const one = Object.values(docStore.project.nodes).filter((n) => n.kind === 'mesh');
   if (one.length === 1) void working().ready(one[0] as MeshNode).catch(() => undefined);
@@ -92,6 +92,8 @@ export function startPose(): void {
 /** Done. What is still being made goes into the design first. */
 export function closePose(): void {
   if (!get().step) return;
+  // Moved by keys a moment ago: that turn counts as well.
+  if (get().dragging) letGo();
   opened++;
   const { nodeId, making } = get(), mine = opened, wait = making ? made : Promise.resolve();
   set({ ...CLOSED, brushMm: get().brushMm, making });
@@ -100,7 +102,7 @@ export function closePose(): void {
     letGoOfJoint();
     worker?.it.terminate();
     worker = null;
-    if (nodeId && docStore.project.nodes[nodeId] && !useApp.getState().selection.length) useApp.setState({ selection: [nodeId] });
+    if (nodeId && docStore.project.nodes[nodeId] && !useApp.getState().selection.length) arrive(() => useApp.setState({ selection: [nodeId] }));
   });
 }
 function letGoOfJoint(): void {
@@ -111,6 +113,11 @@ function letGoOfJoint(): void {
 }
 /** Another place of the figure. */
 export function nextPose(): void {
+  if (get().dragging) letGo();
+  fromTheStart();
+}
+/** Asks for the first click. The joint before is let go once its last shape is in the design, also when Pose is opened again right after Done. */
+function fromTheStart(): void {
   const mine = ++opened, { making, brushMm } = get(), wait = making ? made : Promise.resolve();
   set({ ...CLOSED, brushMm, making, step: 'start' });
   void wait.then(shownNow).then(() => { if (mine === opened) letGoOfJoint(); });
@@ -201,7 +208,7 @@ export function letGo(): void {
     const after = await working().low(up), now = docStore.project.nodes[base.id];
     if (mine !== job || now?.kind !== 'mesh' || !known.has(now.positions)) return;
     known.set(out.positions, { turn: out.turn, soft, paint: painted });
-    if (now.positions !== out.positions) docStore.transact('Pose', (d) => {
+    if (now.positions !== out.positions) arrive(() => docStore.transact('Pose', (d) => {
       const n = d.nodes[base.id] as MeshNode;
       n.positions = out.positions;
       // A figure that stood on the plate stands on it again, and none reaches below it.
@@ -209,7 +216,7 @@ export function letGo(): void {
       if (high < 0 || Math.abs(before + transformToMatrix(n.transform)[14]!) < 0.1) n.transform.position[2] -= high;
       // The letters on it are part of the figure from now on: they were bent with it.
       if (out.positions === base.positions && base.texts) n.texts = base.texts; else delete n.texts;
-    });
+    }));
     if (get().step !== 'move') return;
     set((s) => ({ turn: out.turn, making: false, stopped: out.stopped ? 'through' : s.stopped }));
     draw();
@@ -276,7 +283,7 @@ docStore.subscribe((p, kind) => {
   if (kind === 'load' || n?.kind !== 'mesh') { opened++; letGoOfJoint(); set({ ...CLOSED, brushMm: get().brushMm }); return; }
   if (step !== 'move' || !part) return;
   const was = known.get(n.positions);
-  if (!was || n.indices !== part.indices || n.paint !== part.paint || n.color !== part.color || n.filamentId !== part.filamentId) return nextPose();
+  if (!was || n.indices !== part.indices || n.paint !== part.paint || n.color !== part.color || n.filamentId !== part.filamentId) return fromTheStart();
   if (kind === 'edit') return draw();
   goBack(was);
 });

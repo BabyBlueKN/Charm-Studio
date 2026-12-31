@@ -165,11 +165,12 @@ test('a file that is asked for right after Done has the last drag in it', async 
   await page.mouse.move(x + 90, up, { steps: 8 });
   await page.mouse.up();
   const file = page.waitForEvent('download');
-  // At once, before the exact shape can be there. An open menu closes when the shape arrives, as with every change of the design; then it is opened again.
+  // At once, before the exact shape can be there.
   await page.evaluate(async () => {
     const press = (name: string): boolean => { const e = document.querySelector<HTMLElement>(`[data-testid="${name}"]`); e?.click(); return !!e; };
     press('pose-done');
-    while (!press('export-stl')) { press('export-menu'); await new Promise((next) => requestAnimationFrame(next)); }
+    press('export-menu');
+    while (!press('export-stl')) await new Promise((next) => requestAnimationFrame(next));
   });
   const bytes = readFileSync((await (await file).path())!), count = bytes.readUInt32LE(80);
   let most = -Infinity;
@@ -227,4 +228,28 @@ test('a model that is split already says so', async ({ page }) => {
   await id(page, 'tool-pose').click();
   await expect(id(page, 'pose-split')).toContainText('split already');
   await id(page, 'pose-done').click();
+});
+
+test('the menu to save stays open when the exact shape arrives, and the last key press counts', async ({ page }) => {
+  test.setTimeout(120_000);
+  await figure(page);
+  const before = await shape(page);
+  await id(page, 'tool-pose').click();
+  await twoClicks(page, SHOULDER, HAND);
+  await id(page, 'pose-end').focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  // Before the key press is let go by itself, and before the shape can be there.
+  await page.evaluate(() => { for (const name of ['pose-done', 'export-menu']) document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!.click(); });
+  await expect.poll(async () => (await shape(page)).positions).not.toBe(before.positions);
+  await expect(id(page, 'pose-making')).toHaveCount(0);
+  // The figure is chosen after Done, and the open menu knows it.
+  await expect(id(page, 'export-stl-some')).toBeEnabled();
+  const file = page.waitForEvent('download');
+  await id(page, 'export-stl').click();
+  await file;
+  // Any other change still closes it.
+  await id(page, 'export-menu').click();
+  await expect(id(page, 'context-menu')).toBeVisible();
+  await page.evaluate(() => { document.querySelector<HTMLElement>('[data-testid="undo"]')!.click(); });
+  await expect(id(page, 'context-menu')).toHaveCount(0);
 });
