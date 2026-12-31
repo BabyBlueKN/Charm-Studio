@@ -22,6 +22,12 @@ export interface FlatBackSizes {
   seatsMm: readonly number[];
   /** That is measured from where so much of what the part covers has come down: a bump on its back goes into the seat, and the part is no thicker for it. */
   seatFrom: number;
+  /**
+   * From cleanup 32, tried before all seats: the back lies flat where `to` of what the part covers has come down, and not below its lowest petal,
+   * where the filling under all the others stood out behind them. What of the part is lower and lies on the rest becomes a pad of it, `inMm`
+   * inside its edge, where nobody sees it; the rest of that is left out. Not given: only seats and backs below all of the part.
+   */
+  raise?: { to: number; inMm: number };
   /** The walls of the seat lean in by this, degrees, over at most so much of their height, mm. */
   leanDeg: number; leanMm: number;
   /** The lower edge of the back is slanted at 45 degrees over this much, mm: petals keep their round look from the side, and the first layer has room to spread. */
@@ -59,7 +65,7 @@ export interface FlatBackSizes {
 /** What was made: the way the part comes off, how deep its seat is (0: none), and how large its back is and what the part covers. */
 export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; /** How far the wall under its edge goes in for each mm down. */ slope: number; backMm2: number; footMm2: number }
 /** What is added to the cutter, for the part and for the rest with its room; and the height along `way` under which nothing is the part's. */
-export interface FlatShaft { plug: Manifold; room: Manifold; floor: number; /** The same for the hole in the rest. */ under: number; /** What the hollows under it are filled with. */ fill: Manifold | null; /** Triangles of the model on what of the rest is cut away for it: hidden behind it. */ hidden: number[]; made: FlatBack }
+export interface FlatShaft { plug: Manifold; room: Manifold; floor: number; /** The same for the hole in the rest. */ under: number; /** What the hollows under it are filled with. */ fill: Manifold | null; /** Triangles of the model on what of the rest is cut away for it: hidden behind it. */ hidden: number[]; /** The same on what of the part lies below a raised back. */ lower?: number[]; /** All of the part below a raised back, and what of that is no pad: on neither part. */ below?: Manifold; gone?: Manifold; made: FlatBack }
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -179,7 +185,7 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
   // Only what is given back stays: the two halves of a large body from every try would fill the library.
   return withSolids((brief) => {
     const made = shaftIn(engine, brief, whole, cutter, originalId, s, small, inPlane), kept = (m: Manifold): Manifold => own(m.translate([0, 0, 0]));
-    return { ...made, plug: kept(made.plug), room: kept(made.room), fill: made.fill && kept(made.fill) };
+    return { ...made, plug: kept(made.plug), room: kept(made.room), fill: made.fill && kept(made.fill), ...(made.below && { below: kept(made.below) }), ...(made.gone && { gone: kept(made.gone) }) };
   });
 }
 function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, s: FlatBackSizes, small: HoldSizes, inPlane: boolean): FlatShaft {
@@ -197,7 +203,7 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
     });
     if (!(Math.hypot(...sum) > 0)) throw new MeshError('bad-pick', 'What was chosen is held from all around.');
     const seam = unit(sum), plane = inPlane ? planeOf(mesh, seam) : null, w = plane && plane.thin <= s.ownPlane.thin && dot(plane.way, seam) >= Math.cos((s.ownPlane.mostDeg * Math.PI) / 180) ? plane.way : seam, u = unit(cross(Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], w)), v = cross(w, u), on = (i: number, a: Vec3): number => p[3 * i]! * a[0] + p[3 * i + 1]! * a[1] + p[3 * i + 2]! * a[2];
-    const cover: Ring[] = [];
+    const cover: Ring[] = [], faced: Ring[] = [];
     let low = Infinity, high = -Infinity, top = -Infinity;
     mesh.source.forEach((from, t) => {
       const c = [0, 1, 2].map((k) => x[3 * t + k]!), q = c.map((i): [number, number] => [on(i, u), on(i, v)]), area = areaOf(q);
@@ -208,7 +214,7 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
         if (from < 0 || area < 0) high = Math.max(high, h);
         top = Math.max(top, h);
       }
-      if (from >= 0 && area) cover.push(area > 0 ? q : q.reverse());
+      if (area) (from >= 0 ? cover : faced).push(area > 0 ? q : q.reverse());
     });
     const seen = keep(new engine.CrossSection(cover)), footMm2 = seen.area();
     const acrossMm = widest(cover.flat()), fillMm = Math.max(s.fillMm, s.fillShare * acrossMm);
@@ -226,12 +232,12 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
       const over = own(level.trimByPlane([0, 0, 1], h));
       return over.volume() > 0 ? [{ h, seen: keep(keep(over.project()).offset(-0.02, 'Round')) }] : [];
     });
-    const shadow = (floor: number): Manifold => put(own(engine.Manifold.union(under.map(({ h, seen }) => own(own(seen.extrude(h - floor)).translate([0, 0, floor]))))));
+    const shadow = (floor: number): Manifold => put(own(engine.Manifold.union(under.filter(({ h }) => h > floor + 1e-3).map(({ h, seen }) => own(own(seen.extrude(h - floor)).translate([0, 0, floor]))))));
     // What of the part reaches down to each of those heights, for walls that go in under its edge.
     const heights = [0, ...under.map(({ h }) => h - low)].map((d) => low + d), layers = heights.map((h, i) => {
       const down = i ? own(level.trimByPlane([0, 0, -1], -h)) : null;
       return { h, at: i === heights.length - 1 ? inside : keep(down && down.volume() > 0 ? keep(down.project()).intersect(inside) : new engine.CrossSection([])) };
-    }), downTo = (share: number): typeof layers => layers.filter(({ at }, i) => i === layers.length - 1 || at.area() >= share * footMm2), over = downTo(s.slopeTo), foot = downTo(s.seatFrom)[0]!.h;
+    }), downTo = (share: number): typeof layers => layers.filter(({ at }, i) => i === layers.length - 1 || at.area() >= share * footMm2), foot = downTo(s.seatFrom)[0]!.h, base0 = s.raise ? downTo(s.raise.to)[0]!.h : low, over = downTo(s.slopeTo).filter(({ h }) => h >= base0);
     const straight = inSteps(outline), ways: { slope: number; base: Ring; walls: NonNullable<ReturnType<typeof flare>> }[] = [];
     for (const slope of s.slopes) {
       const walls = slope && over.length > 1 ? flare(engine, straight, over, slope, s.gapMm) : [], base = walls?.[0]?.ring ?? straight;
@@ -241,27 +247,33 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
     // Only what lies about the part is looked at: each try against all of a figure of a million triangles took a second.
     const wide = outline.reduce((b, [a, c]) => [Math.min(b[0]!, a), Math.min(b[1]!, c), Math.max(b[2]!, a), Math.max(b[3]!, c)], [Infinity, Infinity, -Infinity, -Infinity]), under1 = low - Math.max(...s.seatsMm) - s.endGapMm - s.gapMm - s.behindMm - ABOUT_MM;
     const about = put(own(own(engine.Manifold.cube([wide[2]! - wide[0]! + 2 * ABOUT_MM, wide[3]! - wide[1]! + 2 * ABOUT_MM, Math.max(top, high) + ABOUT_MM - under1])).translate([wide[0]! - ABOUT_MM, wide[1]! - ABOUT_MM, under1]))), [near, beside] = [whole, left].map((m) => own(m.intersect(about))) as [Manifold, Manifold];
-    for (const seatMm of s.seatsMm) for (const { slope, base, walls: sloped } of ways) for (const [leanDeg, edgeMm] of [[s.leanDeg, s.edgeMm], [0, 0]] as const) {
+    // Of the part below a raised back, what lies on the rest stays as a pad: under its cut face, a little inside its edge and without thin necks.
+    const lower = s.raise && base0 > low ? own(piece.trimByPlane(w.map((v) => -v) as Vec3, -base0)) : null;
+    const pad = lower && own(lower.intersect(put(own(own(keep(keep(keep(new engine.CrossSection(faced)).intersect(keep(seen.offset(-s.raise!.inMm, 'Round')))).offset(-PAD_MM, 'Round')).offset(PAD_MM, 'Round').extrude(base0 - low + 2 * ABOVE_MM)).translate([0, 0, low - ABOVE_MM])))));
+    for (const seatMm of s.raise ? [0] : s.seatsMm) for (const { slope, base, walls: sloped } of ways) for (const [leanDeg, edgeMm] of [[s.leanDeg, s.edgeMm], [0, 0]] as const) {
       // Walls that go in higher up have to reach their narrowest place in the seat.
-      const floor = seatMm ? Math.min(low, foot - seatMm) : low, start = high + ABOVE_MM, most = sloped.length ? low - floor : Infinity, edge = Math.min(edgeMm, (start - floor) / 2, most), high1 = Math.min(s.leanMm, start - floor - edge, most - edge), lean = Math.tan((leanDeg * Math.PI) / 180) * high1, at = (by: number): Ring | null => movedIn(engine, base, by);
+      const floor = seatMm ? Math.min(base0, foot - seatMm) : base0, start = high + ABOVE_MM, most = sloped.length ? base0 - floor : Infinity, edge = Math.min(edgeMm, (start - floor) / 2, most), high1 = Math.min(s.leanMm, start - floor - edge, most - edge), lean = Math.tan((leanDeg * Math.PI) / 180) * high1, at = (by: number): Ring | null => movedIn(engine, base, by);
       const gap = s.gapMm, end = seatMm ? Math.max(s.endGapMm, s.gapMm) : 0, [knee, back, hole, bottom] = [at(lean), at(lean + edge), at(-gap), at(lean + edge - gap)], hip = at(lean - gap);
       if (!knee || !back || !hole || !bottom || !hip) continue;
       const backMm2 = areaOf(back);
       if (backMm2 < s.leastMm2 || backMm2 < s.leastShare * footMm2) { why = 'Its back would be too small to stand on.'; continue; }
       // The hole goes down as steep as the part does, with its room beside that.
       const walls = [...(edge ? [{ ring: hip, at: floor + edge }] : []), ...(lean && high1 < start - floor - edge ? [{ ring: hole, at: floor + edge + high1 }] : [])], up = [...walls, { ring: hole, at: start }], seatRings = [{ ring: bottom, at: floor - end - UNDER_MM }, { ring: bottom, at: floor }], seat = put(loft(engine, own, [...seatRings, ...up])), room = sloped.length ? put(loft(engine, own, [...seatRings, ...walls, ...upTo(start, sloped.map(({ h, wide }) => ({ ring: wide, at: h })), floor + edge + high1)])) : seat;
-      // Behind the hole there is enough of the rest left. Where the rest does not reach up to the hole there was nothing before either.
+      // Behind the hole there is enough of the rest left. Where the rest does not reach up to the hole there was nothing before either. A raised
+      // back goes no deeper than the part did, and what it cuts of the rest are the undersides of petals, with air behind them.
       const cut = own(near.intersect(own(seat.trimByPlane(w, floor - end)))), behind = own(own(cut.translate(w.map((v) => -s.behindMm * v) as Vec3)).subtract(seat));
-      if (own(behind.subtract(near)).volume() > Math.max(0.05, 0.02 * behind.volume())) { why = 'The rest has no room behind it for a flat back.'; continue; }
+      if (!lower && own(behind.subtract(near)).volume() > Math.max(0.05, 0.02 * behind.volume())) { why = 'The rest has no room behind it for a flat back.'; continue; }
       // The plane itself is cut once for all, so it begins a little lower.
       const plug = put(loft(engine, own, [{ ring: back, at: floor - UNDER_MM }, { ring: back, at: floor }, ...(edge ? [{ ring: knee, at: floor + edge }] : []), ...(lean && high1 < start - floor - edge ? [{ ring: base, at: floor + edge + high1 }] : []), ...(sloped.length ? upTo(start, sloped.map(({ h, ring }) => ({ ring, at: h })), floor + edge + high1) : [{ ring: base, at: start }])]));
       // What of the rest stands in front of it would be taken along.
       const column = put(loft(engine, own, [{ ring: base, at: floor }, { ring: base, at: Math.max(top, high) + 1 }]));
       if (own(beside.intersect(column)).decompose().map(own).some((q) => q.volume() > 0.05 && reachOf(q, w) > high + 0.1)) throw new MeshError('too-deep', 'Something of the rest lies over it.');
       const sunk = seatMm ? own(own(plug.trimByPlane(w, floor)).trimByPlane([-w[0], -w[1], -w[2]], -foot)) : null, sits = sunk ? own(sunk.intersect(near)).volume() / sunk.volume() : 0;
-      const clean = own(plug.trimByPlane(w, floor)), fill = own(clean.intersect(shadow(floor)));
+      // A raised back has open air under it: there the filling begins where the plane does.
+      const from = lower ? floor - UNDER_MM : floor, fill = own(own(plug.trimByPlane(w, from)).intersect(shadow(from)));
+      const gone = lower && pad ? own(lower.subtract(pad)) : null;
       const hidden = [...new Set(read(own(beside.intersect(room)), originalId).source)].filter((t) => t >= 0);
-      return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };
+      return { plug, room: gone && gone.volume() > 1e-3 ? own(room.add(gone)) : room, ...(lower && { lower: [...new Set(read(lower, originalId).source)].filter((t) => t >= 0) }), ...(lower && { below: lower }), ...(gone && { gone }), floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };
     }
     throw new MeshError('too-deep', why);
   } finally {
@@ -272,5 +284,7 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
 const ABOUT_MM = 4;
 /** The plug ends this far over the highest place behind the part, and begins this far under its plane, mm. */
 const ABOVE_MM = 0.02, UNDER_MM = 0.05;
+/** A pad narrower than twice this is none, mm. */
+const PAD_MM = 0.4;
 /** How far a solid reaches along `w`. */
 const reachOf = (m: Manifold, w: Vec3): number => { const { vertProperties: q, numProp } = m.getMesh(); let d = -Infinity; for (let i = 0; i < q.length; i += numProp) d = Math.max(d, q[i]! * w[0] + q[i + 1]! * w[1] + q[i + 2]! * w[2]); return d; };

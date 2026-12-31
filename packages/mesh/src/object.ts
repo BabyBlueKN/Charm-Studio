@@ -93,13 +93,14 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
     return withSolids((own) => {
       // Both ways are cut along the same faces, which take longest to work out.
       const shapes: Shapes = new Map(), backs = backsOf(shapes);
-      let seatsMm = [...sizes.seatsMm], slopes = sizes.slopes, refused = '', inPlane = true;
+      let seatsMm = [...sizes.seatsMm], slopes = sizes.slopes, refused = '', inPlane = true, raise = sizes.raise;
       const next = (e: unknown): void => {
-        if (!inPlane || !(e instanceof MeshError) || e.code === 'bad-pick') throw e;
-        [seatsMm, slopes, refused, inPlane] = [[...sizes.seatsMm], sizes.slopes, '', false];
+        if ((!inPlane && !raise) || !(e instanceof MeshError) || e.code === 'bad-pick') throw e;
+        // A raised back both ways first, then the seats both ways.
+        [seatsMm, slopes, refused, raise, inPlane] = [[...sizes.seatsMm], sizes.slopes, '', inPlane ? raise : undefined, !inPlane];
       };
       for (;;) {
-        const flat = { ...sizes, seatsMm, slopes, small, inPlane }, cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, 0.37, own, mesh.source, mesh.shown, (stage) => onStage(stage, smooth ? 1 : 2), shapes, null, room, smooth, null, flat);
+        const flat = { ...sizes, seatsMm, slopes, small, inPlane, raise }, cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, 0.37, own, mesh.source, mesh.shown, (stage) => onStage(stage, smooth ? 1 : 2), shapes, null, room, smooth, null, flat);
         try {
           const part = cut(false), made = backs(), rest = cut(true);
           if (made.length !== 1) throw new MeshError('bad-pick', 'What was chosen is not one piece.');
@@ -119,7 +120,7 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
             refused = e.message;
             // First the same seat with steeper walls, then a shallower one.
             if (used.slope) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
-            else [seatsMm, slopes] = [seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
+            else [seatsMm, slopes] = [raise ? [] : seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
             if (!seatsMm.length) next(e);
           }
           for (const shape of shapes.values()) delete shape.flat;
@@ -822,7 +823,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     }
     if (flat) shape.flat ??= flatShaft(engine, own, whole, shape.cutter, originalId, flat, flat.small, flat.inPlane);
     // Their skin is on another part than its colour says, which is what was asked for.
-    for (const s of [...(shape.along ?? []), ...((room ? shape.gave : shape.scraped) ?? []), ...(shape.flat?.hidden ?? []).filter((t) => !mine[t])]) skin.sure[s] = 0;
+    for (const s of [...(shape.along ?? []), ...((room ? shape.gave : shape.scraped) ?? []), ...(shape.flat?.hidden ?? []).filter((t) => !mine[t]), ...(shape.flat?.lower ?? [])]) skin.sure[s] = 0;
     const back = shape.flat;
     // What lies under the plane of its back is the rest's, whatever the cut along its edge took.
     const cutter = back ? here(here(shape.cutter.trimByPlane(back.made.way, room ? back.under : back.floor)).add(room ? back.room : back.plug)) : shape.shafts.length ? here(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : room && shape.rest ? shape.rest : shape.cutter;
@@ -887,6 +888,12 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     }
     // What gives way for the part goes off the rest, and is no crumb that belongs back on it.
     // A tip of the rest that lay on the part's side as well. Where too much of it shows after all, it goes back.
+    // What of a flower lies below its raised back and is no pad of the rest is left out: it goes back on neither.
+    const raised = shapes.get(q.body)?.flat, away = room ? (q.side === 'above' && q !== object ? raised?.gone : undefined) : q.side === 'below' && q !== base ? raised?.below : undefined;
+    if (away && q.solid && here(q.solid.intersect(away)).volume() > q.volume / 2) {
+      into.set(q, room ? object : base);
+      continue;
+    }
     const gives = room && q.side === 'above' && q !== object ? shapes.get(q.body)?.gives : undefined;
     if (gives && q.solid && here(q.solid.intersect(gives)).volume() > q.volume / 2) {
       const mm2 = (tips.get(q.body) ?? 0) + showsMm2();
