@@ -1,8 +1,8 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { flatBackWords } from './clean';
 import { useFilamentRoom } from './filamentRoom';
-import { Download, Eye, Puzzle, RotateCw, Ruler } from 'lucide-react';
+import { ChevronDown, Download, Eye, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { cutLine, drillLine, noFilamentWords, printedOf } from './filamentPins';
 import { NEW_PEG_SHAPES, type PegShape } from '@charm-studio/mesh';
@@ -27,7 +27,7 @@ import { Tap } from '../ui/Tap';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
-const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on', locked: 'one of the two is locked', sharp: 'leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size', caught: 'a taper would catch on the other part when it is pulled out. Loose pegs or glue work here', plain: 'flat' } as const;
+const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it slides in already', off: 'you chose none', small: 'it is small, so it is glued on', locked: 'one of the two is locked', sharp: 'leaning in this much, its side comes to a point too soon. Choose less Slant or a larger Size', caught: 'a side that slides in would catch on the other part when it is pulled out. Loose pegs or glue work here', plain: 'flat' } as const;
 /** Why this connector, by what it does to the printing of the two parts. */
 const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'parts lie flat', lifts: 'needs support' } as const;
 /** Some shapes come from splits made before; they are kept, and not offered any more. */
@@ -72,14 +72,14 @@ function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: st
 }
 function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
   if (j.eye) return eyeLine(j.eye, len);
-  if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
+  if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `slides in, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
   const pin = j.loose.find((p) => p.filament);
   if (pin) return `${j.pegs === 1 ? 'One piece' : `${j.pegs} pieces`} of ${pin.widthMm} mm filament, ${len(pin.lengthMm, 1)} long${pin.turns ? ', line up the edges, it can turn' : ''}`;
   if (j.peg && j.loose[0]?.pivot) return `One round pin, ${mmOf(j.peg.widthMm)} mm drill bit, glued into ${name(j.loose[0].into!)} only, so that it can turn`;
   if (j.peg && hasDrill(j)) return `${j.pegs} round ${j.pegs === 1 ? 'pin' : 'pins'}, ${mmOf(j.peg.widthMm)} mm drill bit${j.loose[0]!.turns ? ', line up the edges, it can turn' : ''}`;
   if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} loose ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
-  if (j.why === 'plain') return 'Taper from the seam, then flat. Click to add holes for loose pegs';
-  return j.why === 'seated' ? 'Its own taper, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
+  if (j.why === 'plain') return 'Slides in, with a flat back. Click to add holes for loose pegs';
+  return j.why === 'seated' ? 'Slides in, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
 }
 
 export function JointsSection() {
@@ -88,7 +88,7 @@ export function JointsSection() {
   const mine = joined?.now === now ? joined : null, pieces = mine?.joints.flatMap((j) => j.loose) ?? [], count = printedOf(pieces).filter((p) => !p.drill).length;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0, balls = mine?.joints.filter((j) => j.eye?.made && j.eye.ballMm).length ?? 0;
-  const found = [cutLine(pieces), drillLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved ${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? 'too, with spares' : 'as one file'}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`, balls > 0 && `${balls === 1 ? '1 eye is a ball' : `${balls} eyes are balls`}.`].filter(Boolean).join(' ');
+  const found = [cutLine(pieces), drillLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved ${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? 'too, with spares' : 'as one file'}.`, built > 0 && `Pegs, pins or a side that slides in at ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`, balls > 0 && `${balls === 1 ? '1 eye is a ball' : `${balls} eyes are balls`}.`].filter(Boolean).join(' ');
   const forAll = kindOfAll(s, joints, !!said && said.now === now && said.pegs.joints === pegs.joints);
   return (
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square. Round pins go in round holes of both parts, which a drill bit can clean; there are two where there is room, so that the parts cannot turn. They are printed as halves, or cut from filament. A taper is the shape of the cut itself: it goes in at a slant from the seam and then is flat, so the parts center themselves and need no peg. The cuts are made again for it, and one with no room for it keeps what it has; parts that sit in a taper of their own keep it. With magnets the parts come apart again. None: two flat faces, held by glue alone.')}>
@@ -97,7 +97,7 @@ export function JointsSection() {
       {pegs.on && forAll === 'magnet' && <MagnetsForAll mine={mine} />}
       {!pegs.on ? (
         <>
-          <p className="hint">{now.parts.every((p) => p.flats) ? 'Tapers from the seam to a flat face, no pegs.' : 'Flat faces, glued as they are.'}</p>
+          <p className="hint">{now.parts.every((p) => p.flats) ? 'They slide in from the seam and have a flat back, no pegs.' : 'Flat faces, glued as they are.'}</p>
           {now.parts.some((p) => p.flats) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-holes" onClick={() => setPegs({ on: true })}><Puzzle aria-hidden /> Add holes for loose pegs</button>}
           {now.parts.some((p) => tapered(p.clean)) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-eyes" onClick={() => setPegs({ on: true })}><Eye aria-hidden /> Choose for each joint, also ball eyes</button>}
         </>
@@ -118,32 +118,52 @@ export function JointsSection() {
   );
 }
 
+/** More joints than this do not fit on the screen at once. */
+const LONG_LIST = 6;
 /** Where the parts meet, each with what holds it. A click on one, or on a peg in the view, opens it to choose another connector. */
 function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magnets: readonly JointMagnets[]; /** False while they are worked out again. */ ready: boolean }) {
   const L = useLengths(), s = useModel(), { pegs, pegPick } = s, name = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : ''; };
   // Magnets chosen for two parts that do not meet here any more are said too.
   const lost = magnets.filter((m) => !joints.some((j) => jointKey(...j.between) === jointKey(...m.between)));
   // They come by the size of their faces, which a choice changes: the list stays as it was shown, so that nothing moves away from the mouse.
-  const all = [...joints, ...lost.map((m): Joint => ({ between: m.between, pegs: 0, why: 'no-room', at: m.at, loose: [] }))], keys = all.map((j) => jointKey(...j.between)), [order, setOrder] = useState(keys);
+  const all = [...joints, ...lost.map((m): Joint => ({ between: m.between, pegs: 0, why: 'no-room', at: m.at, loose: [] }))], keys = all.map((j) => jointKey(...j.between)), [order, setOrder] = useState(keys), [unfolded, setUnfolded] = useState<readonly string[]>([]);
   const same = order.length === keys.length && keys.every((k) => order.includes(k)), listed = same ? [...all].sort((a, b) => order.indexOf(jointKey(...a.between)) - order.indexOf(jointKey(...b.between))) : all;
   if (!same) setOrder(keys);
+  const magnetOf = (j: Joint): JointMagnets | undefined => magnets.find((m) => jointKey(...m.between) === jointKey(...j.between));
+  const lineNow = (j: Joint): string => { const m = magnetOf(j); return m ? magnetLine(m, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name, s.now.parts); };
+  const row = (j: Joint) => {
+    const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
+    const magnet = magnetOf(j), changed = (isMagnet(hand) !== !!magnet || isEye(hand) !== !!j.eye || (isEye(hand) && hand.eye !== j.eye?.asked)) && !ready;
+    return (
+      <li key={key} className={open ? 'on' : ''}>
+        <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
+          <span>{name(j.between[0])} and {name(j.between[1])}</span>
+          <small>{changed ? 'Working it out…' : lineNow(j)}{hand ? ' · set for this joint' : ''}</small>
+        </button>
+        {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
+      </li>
+    );
+  };
+  // In a long list, joints held in the same way have one line that opens; one chosen by hand keeps its own.
+  const kinds = new Map<string, Joint[]>();
+  if (listed.length > LONG_LIST) for (const j of listed) if (!pegs.joints?.[jointKey(...j.between)]) { const said = lineNow(j); kinds.set(said, [...(kinds.get(said) ?? []), j]); }
+  const lines = (j: Joint) => {
+    const said = lineNow(j), alike = kinds.get(said);
+    if (!alike || alike.length < 3 || !alike.includes(j)) return row(j);
+    if (alike[0] !== j) return null;
+    const shown = unfolded.includes(said) || alike.some((o) => jointKey(...o.between) === pegPick);
+    return (
+      <Fragment key={jointKey(...j.between)}>
+        <li className="joints-alike"><button type="button" className="peg-joint" aria-expanded={shown} data-testid="joints-alike" onClick={() => setUnfolded(shown ? unfolded.filter((o) => o !== said) : [...unfolded, said])}><span>{alike.length} joints <ChevronDown aria-hidden /></span><small>{said}</small></button></li>
+        {shown && alike.map(row)}
+      </Fragment>
+    );
+  };
   return (
     <div className="peg-joints">
       <span className="field-label">For one joint</span>
       <ul data-testid="peg-joints" aria-busy={!ready}>
-        {listed.map((j) => {
-          const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
-          const magnet = magnets.find((m) => jointKey(...m.between) === key), changed = (isMagnet(hand) !== !!magnet || isEye(hand) !== !!j.eye || (isEye(hand) && hand.eye !== j.eye?.asked)) && !ready;
-          return (
-            <li key={key} className={open ? 'on' : ''}>
-              <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
-                <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name, s.now.parts)}{hand ? ' · set for this joint' : ''}</small>
-              </button>
-              {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
-            </li>
-          );
-        })}
+        {listed.map(lines)}
       </ul>
     </div>
   );
@@ -208,7 +228,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
         <>
           {!own && kind === 'peg' && !isMagnet(chosen) && layout >= LOOSE_LAYOUT && !flatBetween(s.now.parts, j.between) && <PegWay jointKey={key} loose={!ready && hand?.loose !== undefined ? hand.loose : !j.built} disabled={blocked} />}
           {!own && kind === 'peg' && !j.built && !filament && layout >= LOOSE_LAYOUT && <PegShapes now={hand?.shape ?? j.peg?.shape ?? pegs.shape ?? 'square'} disabled={blocked} testId="peg-shape" onChoose={(shape) => setPegJoint(key, { mode: 'on', shape })} />}
-          {own ? <p className="hint" role="status" data-testid="own-seat">{ready && j.eye ? j.eye.text : isEye(chosen) ? 'Working it out…' : `${flatWords(j, s.now.parts) ?? 'Its own taper was made with the cut, and it needs no other connector'}.`}</p>
+          {own ? <p className="hint" role="status" data-testid="own-seat">{ready && j.eye ? j.eye.text : isEye(chosen) ? 'Working it out…' : `${flatWords(j, s.now.parts) ?? 'It slides in: that was made with the cut, and it needs no other connector'}.`}</p>
             : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
           {ready && !!j.peg && layout >= 5 && layout < LOOSE_LAYOUT && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {leans && (
@@ -234,7 +254,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
         <summary data-testid="joint-more">More options</summary>
         {eye && <EyeSection jointKey={key} chosen={chosen} found={ready ? j.eye : undefined} other={other} disabled={blocked} />}
         {j.built && (
-          <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The taper is on' }[j.built.kind]}</span>
+          <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The raised side is on' }[j.built.kind]}</span>
             <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind === 'peg' ? 'on' : j.built!.kind, on: e.target.value, ...(j.built!.kind === 'peg' && { loose: undefined }) })}>
               {j.between.map((k) => <option key={k} value={k}>{name(k)}</option>)}
             </select>

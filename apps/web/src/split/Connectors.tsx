@@ -12,13 +12,13 @@ import { hideJoin, isOf, joinStartOf, keepTune, round2, showJoin, snap, withTune
 import { useModel } from './model';
 import { TAPER_RANGE, type JoinKind, type Tune, type TunedKind } from './recipe';
 
-export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', dowel: 'Round pin', pin: 'Built-in pins', taper: 'Taper', filament: `Filament ${splitterDefaults.pegs.loose.filament.widthMm} mm`, none: 'None' };
+export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', dowel: 'Round pin', pin: 'Built-in pins', taper: 'Slides in', filament: `Filament ${splitterDefaults.pegs.loose.filament.widthMm} mm`, none: 'None' };
 const F = splitterDefaults.pegs.loose.filament, R = splitterDefaults.pegs.loose.round;
 const ABOUT: Record<JoinKind, string> = {
   peg: 'A square peg that is part of one piece, with a hole in the other.',
   dowel: 'Round pins of their own in round holes of both parts. The holes have the size of a drill bit, so a bit cleans them. Two pins, where there is room, so that the parts cannot turn.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
-  taper: 'The shape of the cut itself, narrower toward its end, goes into the other part and centers it. Both lie flat, and no peg is needed.',
+  taper: 'A taper: the shape of the cut itself, narrower toward its end, slides into the other part and centers it. Both lie flat, and no peg is needed.',
   filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };
@@ -105,7 +105,7 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
   if (ask.kind !== 'taper') return [];
   return ([
     { key: 'heightMm', label: 'Height', unit: 'mm', step: 0.5, by: 1, about: 'How far it goes into the other part.' },
-    { key: 'taperDeg', label: 'Taper', unit: 'deg', step: 1, by: 1, about: 'How much its sides lean in.' },
+    { key: 'taperDeg', label: 'Slant', unit: 'deg', step: 1, by: 1, about: 'How much its sides lean in.' },
     { key: 'coverShare', label: 'Size', unit: '%', step: 1, by: percent, about: 'How much of the cut face it covers.' },
     { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, by: 1, about: 'Room around it, on each side.' },
   ] as const).map(({ by, key, ...row }): Row => {

@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part that lies flat gets
   await built.focus();
   await page.keyboard.press('Enter');
   await expect(built).toHaveAttribute('aria-checked', 'true');
-  await expect(found).toHaveText('Pegs, pins or a taper in 1 joint. ?', { timeout: 60_000 });
+  await expect(found).toHaveText('Pegs, pins or a side that slides in at 1 joint. ?', { timeout: 60_000 });
   await expect(joint).toHaveText(/On .*square peg/);
   await shot(page, `built-${theme}`);
   await loose.click();

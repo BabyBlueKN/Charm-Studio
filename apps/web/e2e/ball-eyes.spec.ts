@@ -182,7 +182,7 @@ test('one button gives the other eye the same, and Undo takes it back', async ({
   await id(page, 'eye-turn').click();
   await ready(page);
   await expect(lines.first()).toContainText('Ball, can be turned');
-  await expect(lines.last()).toContainText('Its own taper, made with the cut');
+  await expect(lines.last()).toContainText('Slides in, made with the cut');
   await both.click();
   await ready(page);
   await expect(lines.last()).toContainText('Ball, can be turned');
@@ -191,7 +191,7 @@ test('one button gives the other eye the same, and Undo takes it back', async ({
   await page.keyboard.press('Control+z');
   await ready(page);
   await expect(lines.first()).toContainText('Ball, can be turned');
-  await expect(lines.last()).toContainText('Its own taper, made with the cut');
+  await expect(lines.last()).toContainText('Slides in, made with the cut');
 });
 
 test('an eye that is not round stays flat and says why', async ({ page }) => {

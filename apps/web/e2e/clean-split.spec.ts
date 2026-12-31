@@ -174,12 +174,12 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   console.log(`dome split off, filled and connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
-  await expect(toasts).toContainText(/Split off\. (The hidden sides are filled and the object|The object) got a taper to stand on\./);
+  await expect(toasts).toContainText(/Split off\. (The hidden sides are filled and the object|The object) got a back that slides in\./);
   // Known (CX-35 review): the dome as clicked here is not filled, though the same figure chosen in a unit test is. Said, not hidden.
   const said = await toasts.innerText();
   if (!said.includes('The hidden sides are filled')) test.info().annotations.push({ type: 'known issue', description: `dome not filled: ${said}` });
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText(/^Taper · (stands on it with no support|needs )/);
+  await expect(line).toHaveText(/^Slides in · (stands on it with no support|needs )/);
   const dome = await line.innerText();
   console.log(`dome: ${said} / ${dome}`);
   await shot(page, 'dome');
@@ -298,7 +298,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   console.log(`eye split by color, connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText(/^Taper · /);
+  await expect(line).toHaveText(/^Slides in · /);
   // Painted on, it lies in the surface: it gets a flat seat to lie on (or, where none can be made, stays as it was cut).
   await expect(toasts).toContainText(/lies in the surface, so it (got a flat seat to lie on|was left as cut)\./);
   const eye = (await saved(page)).map(stlVolume).sort((a, b) => a - b);

@@ -40,7 +40,7 @@ export function FilamentNotes({ catalog, products, on, standing = [] }: { catalo
         <span>{name}: {says}</span>
         <HelpMark name={`${name}: why does that matter?`}>{helpLines(
           note.weak !== null && `Its layers hold together less well, so thin parts that stand up break more easily. Bambu Studio's profile says ${note.weak} kJ/m² across the layers${usually ? `; PLA Basic has ${usually}` : ''}.`,
-          note.weak !== null && standing.includes(id) && 'A thicker peg, a taper or a stronger filament for that part holds better.',
+          note.weak !== null && standing.includes(id) && 'A thicker peg, “Slides in” or a stronger filament for that part holds better.',
           note.notOn.length > 0 && `Bambu Studio has no bed temperature for it on the ${listed(note.notOn)}: it may not hold there, or not come off again.`,
           note.noProfile && 'Bambu Studio has no settings of this filament for this printer and nozzle. Choose another filament or nozzle.',
         )}</HelpMark>

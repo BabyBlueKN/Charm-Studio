@@ -19,7 +19,7 @@ import { askModel, useModel } from './model';
 import { splitWayFor, useSplitPrinter, useSplitWay } from './plates';
 
 /** The names of the connectors here and in the file. */
-export const FIT_NAMES: Record<FitKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper' };
+export const FIT_NAMES: Record<FitKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Slides in' };
 /** `printsIn`: the filament that was said for the design in view, while its colours were not looked at yet. */
 export const useFitTest = create<{ open: boolean; printsIn: string | null }>(() => ({ open: false, printsIn: null }));
 export const sayFilament = (productId: string): void => useFitTest.setState({ printsIn: productId });

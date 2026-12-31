@@ -7,19 +7,19 @@ const bars: PartClean = { filled: false, connectors: [{ kind: 'bars', areaMm2: 2
 
 describe('words for a clean split', () => {
   it('says what each part got, and how much support it needs', () => {
-    expect(connectorLine(plug)).toBe('Taper · needs next to no support, under 0.01 cm³');
-    expect(connectorLine({ ...plug, supportMm3: 0 })).toBe('Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }], supportMm3: 0 })).toBe('Taper · stands on it with no support');
-    expect(cleanWords([{ ...plug, filled: false, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }] }], true, true, 0, null)).toBe('Split off. The object got a taper to stand on.');
-    expect(connectorLine({ ...plug, supportMm3: null })).toBe('Taper · support not estimated');
+    expect(connectorLine(plug)).toBe('Slides in · needs next to no support, under 0.01 cm³');
+    expect(connectorLine({ ...plug, supportMm3: 0 })).toBe('Slides in · stands on it with no support');
+    expect(connectorLine({ ...plug, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }], supportMm3: 0 })).toBe('Slides in · stands on it with no support');
+    expect(cleanWords([{ ...plug, filled: false, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }] }], true, true, 0, null)).toBe('Split off. The object got a back that slides in.');
+    expect(connectorLine({ ...plug, supportMm3: null })).toBe('Slides in · support not estimated');
     // What had to stay on the other part is said first.
-    expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140 })).toBe('About 1.4 cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · Taper · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140 })).toBe('About 1.4 cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · Slides in · stands on it with no support');
     // What was not chosen and came along is said too, after that.
-    expect(connectorLine({ ...plug, supportMm3: 0, cameMm2: 230 })).toBe('A piece that hung on by it alone came off with it (about 2.3 cm² of it shows) · Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, supportMm3: 0, leftShare: 0.14 })).toBe('About 14 % of what you see of it stayed on the other part, in its color, because it would come loose on its own. Touch up the color there · Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, supportMm3: 0, behindMm3: 17 })).toBe('The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, supportMm3: 0, tookMm2: 230 })).toBe('What goes round it came off with it, such as a band or a ribbon (about 2.3 cm²). You can split it off afterwards · Taper · stands on it with no support');
-    expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140, tookMm2: 230 })).toMatch(/^About 1\.4 cm².* · What goes round it.* · Taper · stands/);
+    expect(connectorLine({ ...plug, supportMm3: 0, cameMm2: 230 })).toBe('A piece that hung on by it alone came off with it (about 2.3 cm² of it shows) · Slides in · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, leftShare: 0.14 })).toBe('About 14 % of what you see of it stayed on the other part, in its color, because it would come loose on its own. Touch up the color there · Slides in · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, behindMm3: 17 })).toBe('The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · Slides in · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, tookMm2: 230 })).toBe('What goes round it came off with it, such as a band or a ribbon (about 2.3 cm²). You can split it off afterwards · Slides in · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140, tookMm2: 230 })).toMatch(/^About 1\.4 cm².* · What goes round it.* · Slides in · stands/);
     expect(connectorLine(bars)).toBe('Raised bars · needs about 0.02 cm³ of support');
     expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Raised bars · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');
@@ -41,8 +41,8 @@ describe('words for a clean split', () => {
     expect([by({ placed: 2 }), by({ kind: 'seat' }), by({}), plug, bars, undefined].map(holdsItself)).toEqual([true, true, false, false, false, false]);
     expect([by({ kind: 'seat' }), plug, bars, undefined].map(tapered)).toEqual([true, true, false, false]);
     // A flat seat is said after the rest, and only when one was made.
-    expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Taper · stands on it with no support · flat seat');
-    expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Taper · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Slides in · stands on it with no support · flat seat');
+    expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Slides in · stands on it with no support');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: 4, seat: true })).toBe('No connector: no room behind it · flat seat to lie on');
   });
   it('says that a small part got a flat back, and whether it sits in a seat', () => {
@@ -56,17 +56,17 @@ describe('words for a clean split', () => {
     expect(holdsItself(flat('glue', 0))).toBe(true);
   });
   it('tells what happened after the split', () => {
-    expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a taper to stand on.');
-    expect(cleanWords([{ ...plug, filled: false }], true, true, 1, null)).toBe('Split off. The object got a taper to stand on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a back that slides in.');
+    expect(cleanWords([{ ...plug, filled: false }], true, true, 1, null)).toBe('Split off. The object got a back that slides in. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([plug, bars], true, true, 0, null)).toBe('Split off. The hidden sides are filled and both objects got a connector to stand on.');
     expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
     // An object in the surface that got a flat seat is not called left as cut; one beside it that got none still is.
-    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null, 1)).toBe('Split off. The object got a taper to stand on. It lies in the surface, so it got a flat seat to lie on.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null, 1)).toBe('Split off. The object got a back that slides in. It lies in the surface, so it got a flat seat to lie on.');
     // Seats are counted as the objects in the surface are: each piece by itself. Two patches of one colour are one part, and two objects.
-    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 2)).toBe('Split off. The object got a taper to stand on. 2 objects lie in the surface, so they got a flat seat to lie on.');
-    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 1)).toBe('Split off. The object got a taper to stand on. One object lies in the surface, so it got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 2)).toBe('Split off. The object got a back that slides in. 2 objects lie in the surface, so they got a flat seat to lie on.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 1)).toBe('Split off. The object got a back that slides in. One object lies in the surface, so it got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
     // Never more seats said than there are, and none without the count of them.
-    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null)).toBe('Split off. The object got a taper to stand on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null)).toBe('Split off. The object got a back that slides in. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([{ ...plug, filled: false, seat: true }, { ...bars, seat: true }, bars], true, true, 3, null, 2)).toBe('Split off. All 3 objects got a connector to stand on. 2 objects lie in the surface, so they got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');

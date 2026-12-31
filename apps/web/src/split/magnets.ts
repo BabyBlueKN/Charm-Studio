@@ -30,7 +30,7 @@ export interface Instead { line: string; says: string; many: string }
 /** What holds a joint that found no room for its magnets: in its line of the list, as a sentence in its panel, and for several joints at once. `why`: why it has no peg either. */
 export function insteadOf(pegs: number, why: NoPeg | null): Instead {
   if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.', many: 'So these joints have a glued peg instead.' };
-  if (why === 'seated') return { line: 'it keeps its own taper', says: 'It keeps its own taper, which is glued.', many: 'They keep their own taper, which is glued.' };
+  if (why === 'seated') return { line: 'it slides in already', says: 'It slides in already, and is glued.', many: 'They slide in already, and are glued.' };
   if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.', many: 'Other parts hold these already.' };
   return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.', many: 'There is no peg there either, so only glue holds them.' };
 }
@@ -172,7 +172,7 @@ export function allWords(got: readonly { magnet: Magnet }[], told: readonly { na
     got.length ? `Magnets in ${joints(got.length)}: ${listed([...sizes].map(([size, n]) => (sizes.size === 1 ? size : `${n} with ${size}`)))}.` : 'No joint took a magnet.',
     ...[...why.values()].map(({ names, text, instead }) => [`${names.join('; ')}: ${text}`, ...(instead ? [names.length > 1 ? instead.many : instead.says] : [])].join(' ')),
     ...(rest.held ? [`${joints(rest.held)} ${rest.held === 1 ? 'needs' : 'need'} none: other parts hold there already.`] : []),
-    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'keeps its' : 'keep their'} own taper.`] : []),
+    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'slides' : 'slide'} in already.`] : []),
     ...(rest.none ? [`${joints(rest.none)} you set to none ${rest.none === 1 ? 'stays' : 'stay'} so.`] : []),
   ];
 }

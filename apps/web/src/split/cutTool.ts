@@ -738,7 +738,7 @@ async function noTaper(line: Vec3[], r: Extract<CutTried, { ok: false }>, mine: 
     return preview(mine);
   }
   hidePreview(false);
-  set({ working: null, plug: null, smaller: false, problem: r.thin ? refused(line, r.message, r.stretch) : { text: 'A taper has no room here. Make it less deep, put it on the other side, or choose another connector.' } });
+  set({ working: null, plug: null, smaller: false, problem: r.thin ? refused(line, r.message, r.stretch) : { text: 'A side that slides in has no room here. Make it less deep, put it on the other side, or choose another connector.' } });
 }
 function showPlug(part: string, r: PlugShown): void {
   const shape = (kind: 'face' | 'plug' | 'hole', { positions, indices }: { positions: Float32Array; indices: Uint32Array }) => ({ kind, parts: [part], positions, indices });
@@ -840,7 +840,7 @@ async function cutNow(): Promise<void> {
       await noTaper(line, r, mine);
       // Cut was pressed before the taper was tried: another connector stands there now, and nothing was cut. Not without a word.
       const now = get(), kind = now.join?.kind;
-      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A taper has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
+      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A side that slides in has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
       return;
     }
     if (!r.thin && (await alongEdge(line, mine))) return;

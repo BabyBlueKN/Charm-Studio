@@ -76,6 +76,8 @@ import { colourName, connectorLine, groupWords, pullWords } from './clean';
 import { partTints } from './apart';
 import { quickItems, quickPieceOf, quickShown } from './quick';
 import { Tap } from '../ui/Tap';
+import { WorkSteps, WorkTime } from '../ui/WorkSteps';
+import { useSteps } from '../ui/workSteps';
 import './split.css';
 
 /** The support made with a part, as a thing of its own in the 3D view. */
@@ -85,6 +87,8 @@ const two = (v: number): number => Math.round(v * 100) / 100;
 export function ModelSplit() {
   const corner = useWorkspace((s) => s.cubeCorner);
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
+  // An open plan, or one that is being cut, has the panel to itself.
+  const planned = useModel((s) => !!(s.plan || s.splitting || s.dots?.plan));
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse')), painting = useInks((i) => i.panel);
   useEffect(() => { if (opening) firstStep(); }, [opening]);
   // A splitting tool belongs to the step Cut: the panel is there when it comes back.
@@ -112,7 +116,7 @@ export function ModelSplit() {
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready">{brushing ? [ready, size] : [size, ready]}</Step>
-              <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><div className="other-ways" hidden={planned}><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></div></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
@@ -344,10 +348,11 @@ function View() {
 
 function Busy() {
   const hand = useHandCut((s) => !!s.active);
-  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding), stoppable = useModel((s) => s.stoppable), cleaning = useClean((c) => c.working);
+  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding), stoppable = useModel((s) => s.stoppable), cleaning = useClean((c) => c.working), work = useSteps(hand ? null : busy);
   return (
     <div className="model-note" role="status">
-      {hand ? <HandWorking /> : busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={() => void closeModel()}>Cancel</button>}{stoppable && <button type="button" className="btn" data-testid="step-stop" onClick={stopStep}>Cancel</button>}</span>
+      {busy && !hand && <WorkSteps steps={work.steps} />}
+      {hand ? <HandWorking /> : busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} <WorkTime {...work} />{opening && <button type="button" className="btn" onClick={() => void closeModel()}>Cancel</button>}{stoppable && <button type="button" className="btn" data-testid="step-stop" onClick={stopStep}>Cancel</button>}</span>
         : finding ? <span className="model-busy" data-testid="model-finding"><span className="spinner" aria-hidden="true" /> {finding}</span>
         : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : cleaning ? <CleanWorking /> : null}
       <QuickNote />

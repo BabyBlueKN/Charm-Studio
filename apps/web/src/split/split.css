@@ -24,6 +24,11 @@
 .model-busy .spinner { width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: model-spin 0.9s linear infinite; }
 @keyframes model-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .model-busy .spinner { animation-duration: 4s; } }
+/* The steps that are done, over the one that goes on. */
+.work-steps { display: grid; gap: 4px; margin: 0; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); font-size: var(--fs-sm); list-style: none; }
+.work-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
+.work-steps .lucide { width: var(--icon-sm); height: var(--icon-sm); color: var(--ok); }
+.work-steps small, .work-time { color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* What lies over the bottom of the view: the bar in the middle and the six sides on the right. Where there is no room for both side by side, the sides go above the bar. */
 .model-foot { position: absolute; inset: auto var(--sp-3) var(--sp-3); z-index: 2; display: flex; flex-wrap: wrap-reverse; align-items: flex-start; gap: var(--sp-2); pointer-events: none; }
 .model-foot > * { pointer-events: auto; }
@@ -535,3 +540,12 @@
 .seam-points > .hint:focus { outline: none; }
 .designs-body section > h2 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
 .designs-body .split-cards { justify-content: start; }
+/* Parts of a plan that look alike in one line, and the button for one more. */
+.plan-list .plan-alike .btn { display: flex; flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; min-height: 36px; padding-inline: 4px; border-color: transparent; background: none; text-align: left; }
+.plan-list .plan-alike .btn svg { flex: none; transition: transform 0.15s; transform: rotate(-90deg); }
+.plan-list .plan-alike .btn[aria-expanded='true'] svg { transform: none; }
+.plan-alike .swatches { display: inline-flex; flex: none; }
+.plan-alike .swatches .swatch + .swatch { margin-left: -9px; }
+.model-side .plan-new { align-self: flex-start; }
+.joints-alike .peg-joint svg { width: 16px; height: 16px; vertical-align: -3px; transition: transform 0.15s; transform: rotate(-90deg); }
+.joints-alike .peg-joint[aria-expanded='true'] svg { transform: none; }

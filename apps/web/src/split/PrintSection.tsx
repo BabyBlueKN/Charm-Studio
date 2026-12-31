@@ -1,7 +1,7 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
 import { ReadyFirst } from './ReadySection';
-import { useEffect, useState } from 'react';
-import { ChevronDown, Footprints, Layers, Lock, Minus, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { ChevronDown, Footprints, Layers, Lock, Minus, MousePointerClick, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
 import { cradleDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
@@ -10,12 +10,15 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
 import { PlanName } from './PlanName';
-import { laidThere, BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
+import { laidThere, BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, tickPlan, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
 import { KeepCut } from './KeepCut';
 import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
+import { alikeOf, type Alike } from './alike';
+import { openInPlan } from './cutTool';
+import { hardIn, leftOn, useHardParts } from './hardParts';
 import { HardMark, HardNote } from './HardNote';
 import { PlanParts } from './PlanParts';
 import { PlanColours, WhichParts, useEvery } from './PlanColours';
@@ -103,6 +106,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   const usual = useModel((m) => m.pegs.gapMm), boxes = usePlanSizes((p) => p.boxes);
   // What is not worth it on its own stands under one line, opened when one of it is taken (CX-68).
   const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);
+  const hard = hardIn(items, useHardParts(plan)), [unfolded, setUnfolded] = useState<readonly string[]>([]);
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
   if (edit) {
@@ -137,7 +141,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         <HardMark plan={plan} item={item} />
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
-      <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
+      <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Best for this part, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
       <button type="button" className="icon-btn" disabled={held || !(changeable(item) || lineCan(item))} title={item.locked ? 'Locked: unlock it under “Go over the parts” to change it' : lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
       {open === i && item.on && !item.band && (
         <div className="plan-joint" data-testid="plan-joint">
@@ -166,6 +170,28 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       )}
     </li>
   ); };
+  // What looks alike has one line, which opens to its pieces; one that is chosen on the model is shown.
+  const together = alikeOf(items, boxes, (k) => (fold && folded.includes(k)) || hard.includes(items[k]!));
+  const lines = (item: PlanState['items'][number], i: number) => {
+    const all = together.find((a) => a.at.includes(i));
+    if (!all) return row(item, i);
+    if (all.at[0] !== i) return null;
+    const shown = unfolded.includes(all.name) || all.at.some((k) => k === open || chosen.includes(items[k]!.id));
+    return <Fragment key={i}>{alikeLine(all, shown)}{shown && all.at.map((k) => row(items[k]!, k))}</Fragment>;
+  };
+  const every = all;
+  const alikeLine = (all: Alike, shown: boolean) => {
+    const its = all.at.map((k) => items[k]!), taken = its.filter((q) => q.on).length, joins = new Set(its.filter((q) => q.on).map((q) => (q.band ? 'None' : joinKnown(q) ? JOIN_NAMES[planJoin(q, every)] : 'Best for each')));
+    return (
+      <li className="plan-alike" data-testid="plan-alike">
+        <label className="plan-take"><input type="checkbox" checked={taken > 0} ref={(e) => { if (e) e.indeterminate = taken > 0 && taken < its.length; }} disabled={blocked} aria-label={`Cut off ${all.name}`} onChange={() => tickPlan(taken < its.length ? items.map((q) => (its.includes(q) ? { ...q, on: true } : q)) : leftOn(items, its))} /></label>
+        <button type="button" className="btn" aria-expanded={shown} data-testid="plan-alike-open" onClick={() => setUnfolded(shown ? unfolded.filter((n) => n !== all.name) : [...unfolded, all.name])}>
+          <span className="swatches" aria-hidden>{all.at.slice(0, 3).map((k) => <span key={k} className="swatch" style={{ background: tints[k] }} />)}</span>
+          <span className="plan-what">{all.name}<small>{taken < its.length ? `${taken} of them cut off` : joins.size === 1 ? [...joins][0] : 'Held in different ways'}</small></span><ChevronDown aria-hidden />
+        </button>
+      </li>
+    );
+  };
   return (
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
@@ -174,8 +200,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       <PlanGroup plan={plan} blocked={blocked} />
       {plan.every && <PlanColours plan={plan} blocked={blocked} />}
       <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked || !items.some((i) => i.on && i.object)} data-testid="plan-walk" onClick={() => void openWalk()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows each part close up, those that may be wrong first. Put them right with a brush, a click or a slider, before anything is cut.</HelpMark></div>
+      <button type="button" className="btn plan-new" disabled={blocked || !!plan.line} title="Click something, and it becomes a part" data-testid="plan-new" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> <Tap>Click a new part</Tap></button>
       <ul className="choice-list plan-list" data-testid="plan-list">
-        {items.map((item, i) => (fold && folded.includes(i) ? null : row(item, i)))}
+        {items.map((item, i) => (fold && folded.includes(i) ? null : lines(item, i)))}
         {fold && <li className="plan-rest"><button type="button" className="btn" aria-expanded={showAll} disabled={folded.some((k) => items[k]!.on)} data-testid="plan-rest" onClick={() => setRest(!rest)}><ChevronDown aria-hidden /> {folded.length} {folded.every((k) => items[k]!.kind === 'colour') ? 'small ones' : 'more, worth little'}</button><HelpMark name="Why are these apart?">Taking them off saves little: each costs a seam and a part to glue. They stay in one piece with what they lie on, in their own color. Tick any you want off all the same.</HelpMark></li>}
         {fold && showAll && folded.map((i) => row(items[i]!, i))}
         {on > 0 && <li className={`plan-body${chosen.includes(BODY) ? ' chosen' : ''}`} data-testid="plan-body"><button type="button" className="plan-pick" aria-pressed={chosen.includes(BODY)} disabled={blocked} title="Select the body" aria-label="Select the body" data-testid="plan-pick-body" onClick={(e) => pick(BODY, e)}><span className="swatch" aria-hidden /></button><span className="plan-what">The body, with all that stays on it</span></li>}
@@ -183,9 +210,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       {items.some(plugged) && (
         <details className="more-options">
           <summary data-testid="plan-plug-more">Eyes and mouths</summary>
-          <p className="hint" data-testid="plan-plug-hint">{plan.plug ? 'They get a rounded taper, glued into the body.' : 'They get a deep flat back to print on.'} <HelpMark name="What do these change?">With a width or depth of your own they get a rounded taper instead of the flat back. Where there is less room, it gets wider or shorter.</HelpMark></p>
-          <NumberField label="Taper width" description="Compared with the eye or mouth it belongs to." value={Math.round(100 * (plan.plug?.share ?? splitterDefaults.inlayPlug.shares[0]!))} min={100 * PLUG_SHARE[0]} max={100 * PLUG_SHARE[1]} step={5} unit="%" integer disabled={blocked} testId="plan-plug-width" onCommit={(v) => setPlanPlug({ share: v / 100 })} />
-          <NumberField label="Taper depth" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
+          <p className="hint" data-testid="plan-plug-hint">{plan.plug ? 'They get a rounded back that slides in and is glued.' : 'They get a deep flat back to print on.'} <HelpMark name="What do these change?">With a width or depth of your own they get a rounded back that slides in, not the flat one. Where there is less room, it gets wider or shorter.</HelpMark></p>
+          <NumberField label="Width of the back" description="Compared with the eye or mouth it belongs to." value={Math.round(100 * (plan.plug?.share ?? splitterDefaults.inlayPlug.shares[0]!))} min={100 * PLUG_SHARE[0]} max={100 * PLUG_SHARE[1]} step={5} unit="%" integer disabled={blocked} testId="plan-plug-width" onCommit={(v) => setPlanPlug({ share: v / 100 })} />
+          <NumberField label="Depth of the back" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>
       )}
       <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />

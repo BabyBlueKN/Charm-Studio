@@ -72,6 +72,8 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Horizontal, vertical, equal, perpendicular, tangent | Level, upright, same size, square corner, smooth join |
 | Construction line | Helper line |
 | Degrees of freedom | The drawing can still change in 4 ways (under More only) |
+| Taper (of a joint), taper joint | Slides in |
+| Auto, Automatic (of a joint) | Best for this part |
 | Twist lock: geometry only, print on hold | Twist-lock handle: not yet tested in print |
 
 Names in the engine, files and tests keep their technical terms; only what is shown changes. The same thing has the same name on every screen.
