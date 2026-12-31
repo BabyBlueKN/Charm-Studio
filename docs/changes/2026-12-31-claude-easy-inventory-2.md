@@ -7,6 +7,7 @@
 - Inventory: with no filaments yet, the five ways to add them are five cards instead of a menu behind one button.
 - Inventory: Undo is always for the last thing, now also for rolls, grams and every other field of a filament. The list stays where it is when that line appears.
 - Inventory, By hand: the catalog fits the window, and the page itself no longer scrolls. The colors have more room, so on a screen of 1440 x 900 no color lies below the edge.
+- The clip beside a tool counts as seen only after it was really visible for 0.4 seconds, and there is still room for it at that moment. On a busy computer it could count as seen without ever having been on the screen.
 
 ## Test results
 

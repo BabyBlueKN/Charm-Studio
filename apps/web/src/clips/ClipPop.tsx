@@ -13,8 +13,8 @@ import { isSeen, setSeen } from './seen';
 import { ToolClip } from './ToolClip';
 import { Tap } from '../ui/Tap';
 
-/** Longer than the panel takes to change beside a tool that was chosen, ms. */
-const STAYS = 400;
+/** Longer than the panel takes to change beside a tool that was chosen, ms. A frame counts as `FRAME` at most: a computer that is busy making the panel shows nothing meanwhile. */
+const STAYS = 400, FRAME = 50;
 const { waitMs, widthsPx } = workspaceDefaults.clips;
 /** The place of the model on the screen, told by the view that shows it. */
 export const modelPlace: { of: (() => Box | null) | null } = { of: null };
@@ -22,7 +22,7 @@ export const modelPlace: { of: (() => Box | null) | null } = { of: null };
 interface Shown { name: ToolName; button: HTMLElement; /** It came because the tool was chosen: it stays until it has been played. */ chosen: boolean }
 
 export function ClipPop() {
-  const on = useWorkspace((s) => s.clips), theme = useShownTheme(), [shown, setShown] = useState<Shown | null>(null), [at, setAt] = useState<ReturnType<typeof placeClip>>(null), pop = useRef<HTMLDivElement>(null);
+  const on = useWorkspace((s) => s.clips), theme = useShownTheme(), [shown, setShown] = useState<Shown | null>(null), [at, setAt] = useState<ReturnType<typeof placeClip>>(null), pop = useRef<HTMLDivElement>(null), look = useRef<(() => boolean) | null>(null);
   useEffect(() => {
     document.documentElement.classList.toggle('with-clips', on);
     if (!on) return;
@@ -68,9 +68,10 @@ export function ClipPop() {
   const there = !!shown && on && !!clipOf(shown.name, theme);
   useLayoutEffect(() => {
     if (!there || !shown) return setAt(null);
-    const place = (): void => {
+    /** Whether there is room for it now. */
+    const place = (): boolean => {
       const box = pop.current;
-      if (!box) return;
+      if (!box) return false;
       // The room for each width: the text under the picture is higher when it is narrow.
       const own = box.style.width, sizes = widthsPx.map((w) => { box.style.width = `${w}px`; return { width: w, height: box.offsetHeight }; }), b = shown.button.getBoundingClientRect(), tools = (shown.button.closest('[role="group"], [role="tablist"]') ?? shown.button).getBoundingClientRect(), view = document.querySelector('.model-view')?.getBoundingClientRect();
       // The tools beside the model, when the button is one of the panel or a tile.
@@ -80,26 +81,36 @@ export function ClipPop() {
       const presses = [...document.querySelectorAll('.model-side :is(button, a[href], input, select, textarea, summary, label, [role="slider"])')].filter((e) => !shown.button.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
       const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others, presses, shown.chosen) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
+      return !!next;
     };
+    look.current = place;
     place();
     // A tool that was chosen changes the panel beside it a moment later.
     const again = setInterval(place, 250);
     addEventListener('resize', place);
-    return () => { clearInterval(again); removeEventListener('resize', place); };
+    return () => { look.current = null; clearInterval(again); removeEventListener('resize', place); };
   }, [there, shown]);
   // It counts as seen once it is there and stays: in a window without room for it, it comes the next time there is some.
   const lies = !!at, came = there && shown?.chosen ? shown.name : null;
   useEffect(() => {
     if (!lies || !came) return;
-    const soon = setTimeout(() => setSeen(came), STAYS);
-    return () => clearTimeout(soon);
+    let before = performance.now(), long = 0;
+    const count = (now: number): void => {
+      long += Math.min(FRAME, Math.max(0, now - before));
+      before = now;
+      // The room is asked for once more: the panel may have changed since it was looked at last.
+      if (long < STAYS) frame = requestAnimationFrame(count);
+      else if (look.current?.()) setSeen(came);
+    };
+    let frame = requestAnimationFrame(count);
+    return () => cancelAnimationFrame(frame);
   }, [lies, came]);
   if (!there || !shown) return null;
   const { name, about } = TOOLS[shown.name];
   // What it says is what the button says already to a screen reader.
   return (
     <div ref={pop} className="clip-pop" aria-hidden="true" data-testid="clip-pop" style={at ? { left: at.left, top: at.top, width: widthsPx[at.size] } : { visibility: 'hidden' }}>
-      <ToolClip of={shown.name} onEnd={() => { if (at) setSeen(shown.name); if (shown.chosen) setShown(null); }} />
+      <ToolClip of={shown.name} onEnd={() => { if (at && look.current?.()) setSeen(shown.name); if (shown.chosen) setShown(null); }} />
       <p><Tap><strong>{name}</strong> {about}</Tap></p>
     </div>
   );
