@@ -2961,13 +2961,13 @@ export interface Stayed { name: string; why: 'tiny' | 'round' | 'thin' | 'bare' 
 /** The same in words, each reason once. */
 export function stayedWords(stayed: readonly Stayed[]): string {
   const say = (why: Stayed['why'], one: string, more: string): string => { const its = stayed.filter((s) => s.why === why).map((s) => s.name); return its.length ? ` Left on, as ${its.length === 1 ? one : more}: ${its.join(', ')}.` : ''; };
-  return say('tiny', 'it cannot come off cleanly', 'they cannot come off cleanly') + say('round', 'it could not be put back on', 'they could not be put back on') + say('thin', 'a wall beside it would be too thin to print', 'a wall beside them would be too thin to print') + say('bare', 'cutting it off would leave a bare place on the figure', 'cutting them off would leave bare places on the figure');
+  return say('tiny', 'it cannot come off cleanly', 'they cannot come off cleanly') + say('round', 'it could not be put back on', 'they could not be put back on') + say('thin', 'a wall beside it would be too thin to print', 'a wall beside them would be too thin to print') + say('bare', 'cutting it off would leave a bare or torn place on the figure', 'cutting them off would leave bare or torn places on the figure');
 }
 /** While a plan is cut and there is more to cut after this one: a part on which something else still hangs is not cut yet (`WAITS`). */
 let mayWait: MayWait = false;
 /** And that part is one only for its colour: left on where it would be no good part (`colourCut.ts`). */
 let forColour = false;
-/** A part of a plan, not one cut off by hand: left on where its cut would lose skin that shows (`BARE`). */
+/** A part of a plan, not one cut off by hand: left on where its cut would lose skin that shows, or tear (`BARE`). */
 let planned = false;
 /** A place that was touched up and kept its colour, and why. */
 /** Which protection the touches of a step were made with: its list of triangles, and the number the worker gave it. */

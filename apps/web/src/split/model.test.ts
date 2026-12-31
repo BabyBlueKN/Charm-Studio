@@ -384,7 +384,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(asked).toHaveLength(3);
     expect(asked.map((a) => a[10])).toEqual([true, true, true]);
     expect(now().now.parts).toHaveLength(1);
-    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as cutting it off would leave a bare place on the figure: Hair band.');
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as cutting it off would leave a bare or torn place on the figure: Hair band.');
   });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();

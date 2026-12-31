@@ -5,7 +5,7 @@
  */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
@@ -128,16 +128,20 @@ it('measures an outline and a touch-up once each, without counting new paint as 
 }, 120_000);
 
 it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {
-  const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean): Promise<string[]> => {
+  const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean, wrongMm2 = 0): Promise<string[]> => {
     await fresh();
-    vi.mocked(cutCheck).mockImplementationOnce((...a) => ({ ...real(...a), missingMm2 }));
+    vi.mocked(cutCheck).mockImplementationOnce((...a) => ({ ...real(...a), missingMm2, patches: [0.5, 0.5].map((v) => ({ from: 0, to: 1, mm2: v * wrongMm2, widthMm: 1 }) as CutCheck['patches'][number]) }));
     return (await api.cutOut('0', top, null, undefined, null, false, undefined, CLEANUP, mayWait, false, plan)).parts.map((p) => p.key);
   };
   // The post is 60 mm tall: what may be missing goes with the square of that.
-  const most = splitterDefaults.plannedBareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
+  const most = splitterDefaults.plannedCut.bareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
   expect(await cut(0.9 * most, false, true)).toEqual(['0.1', '0.2']);
   await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
   for (const mayWait of [false, 'last'] as const) await expect(cut(1.1 * most, mayWait, true)).rejects.toThrow(BARE);
+  // Skin on the wrong part counts as well, all patches of it together.
+  const torn = (most * splitterDefaults.plannedCut.wrongMm2) / splitterDefaults.plannedCut.bareMm2;
+  expect(await cut(0, false, true, 0.9 * torn)).toEqual(['0.1', '0.2']);
+  await expect(cut(0, false, true, 1.1 * torn)).rejects.toThrow(BARE);
   // The part it was to come off is whole and can be cut another way.
   expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
   expect(await cut(100 * most, false, false)).toEqual(['0.1', '0.2']);

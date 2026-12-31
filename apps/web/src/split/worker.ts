@@ -1355,8 +1355,12 @@ function measured(before: Mesh, made: PartData[], list: readonly { mesh: Mesh; s
   });
 }
 
-/** Whether a finished cut left too much skin that shows on neither part (`plannedBareMm2`, of a figure of the usual height). */
-const isBare = (before: Mesh, check: CutReport | undefined): boolean => !!check && check.missingMm2 > lostSkinMost(before.positions, splitterDefaults.plannedBareMm2, splitterDefaults.height.usualMm);
+/** Whether a finished cut left too much skin that shows on neither part, or on the wrong one (`plannedCut`, of a figure of the usual height). */
+function isBare(before: Mesh, check: CutReport | undefined): boolean {
+  if (!check) return false;
+  const { bareMm2, wrongMm2 } = splitterDefaults.plannedCut, most = (mm2: number): number => lostSkinMost(before.positions, mm2, splitterDefaults.height.usualMm);
+  return check.missingMm2 > most(bareMm2) || check.patches.reduce((sum, p) => sum + p.mm2, 0) > most(wrongMm2);
+}
 
 /** What was done to the seams of a cut by itself: `even`, laid along one even line; `fixedMm2`, how much skin beside them took the colour of its own side. */
 export interface Seams { even: boolean; fixedMm2: number }
@@ -1773,7 +1777,7 @@ const api = {
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
   /** `area`: it is a part only for its colour, so nothing is cut, and it throws `ROUND` or `THIN`, where it would be no good part (`colourFault`); `HELD` while it may wait. */
   /** From cleanup 25 a large piece that comes loose with it is cut once more, now with it: what hung on the body by this part alone stays on this part. Not one chosen by hand: that comes off as it was chosen. */
-  /** `whole`: a part of a plan, which throws `BARE` when the finished cut left more skin that shows on no part than `plannedBareMm2`; `HELD` while it may wait. */
+  /** `whole`: a part of a plan, which throws `BARE` when the finished cut left more skin that shows on no part or on the wrong one than `plannedCut` says; `HELD` while it may wait. */
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false, whole = false): Promise<ObjectCutData> {
     if (whole) {
       const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait, area);
