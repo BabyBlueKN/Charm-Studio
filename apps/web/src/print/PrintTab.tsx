@@ -17,7 +17,7 @@ import { roomForModel } from '../ui/openFiles';
 import { useOpenProject } from '../ui/Welcome';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
-import { WorkSteps, WorkTime } from '../ui/WorkSteps';
+import { WorkSteps, WorkTime } from '../ui/WorkList';
 import { atWork, usePrintWork, useSteps } from '../ui/workSteps';
 import type { Made } from '../printing/madeFiles';
 import type { ShownPlate } from '../printing/shownLayers';

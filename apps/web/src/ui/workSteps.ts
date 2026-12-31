@@ -5,8 +5,10 @@ import { create } from 'zustand';
 export interface WorkStep { says: string; from: number; /** Missing while it goes on. */ to?: number }
 /** Words that end in "…" say that something is being worked on; all others say what to do. */
 export const atWork = (says: string | null | undefined): says is string => !!says && says.endsWith('…');
-/** One step may count: "Cutting off Hair (3 of 13)…" and "Cutting off Shoe (4 of 13)…" are one, or the list would be as long as the figure has parts. */
-const sameStep = (a: string, b: string): boolean => a === b || (/\d+ of \d+/.test(a) && /\d+ of \d+/.test(b) && a.split(' ')[0] === b.split(' ')[0]);
+/** The words once it is done, without what it counted. */
+export const doneWords = (says: string): string => says.replace(/(, step)?\s*\(?\d+ of \d+\)?/, '').replace(/…$/, '');
+/** One step may count: "Checking 3 of 13…" and "Checking 4 of 13…" are one. "Cutting off Hair (3 of 13)…" and "Cutting off Shoe (4 of 13)…" are two. */
+const sameStep = (a: string, b: string): boolean => doneWords(a) === doneWords(b);
 
 /** The list with what is said now. Null: it is done, and the next work starts a list of its own. */
 export function nextSteps(steps: readonly WorkStep[], says: string | null, now: number): readonly WorkStep[] {
@@ -17,11 +19,6 @@ export function nextSteps(steps: readonly WorkStep[], says: string | null, now: 
 }
 /** Done steps worth a line: nobody can read one that was over at once. The last `most`. */
 export const doneSteps = (steps: readonly WorkStep[], most = 5): readonly WorkStep[] => steps.filter((s) => s.to !== undefined && s.to - s.from >= 500).slice(-most);
-/** The words once it is done: "Cutting off Shoe (13 of 13)…" was the last of 13 parts. */
-export function doneWords(says: string): string {
-  const parts = /^Cutting off .*\((\d+) of \d+\)…$/.exec(says);
-  return parts ? `Cutting off ${parts[1]} ${parts[1] === '1' ? 'part' : 'parts'}` : says.replace(/(, step)?\s*\(?\d+ of \d+\)?/, '').replace(/…$/, '');
-}
 /** "8 s", "2 min 5 s". */
 export function passedWords(ms: number): string { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; }
 

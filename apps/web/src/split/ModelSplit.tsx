@@ -76,7 +76,7 @@ import { colourName, connectorLine, groupWords, pullWords } from './clean';
 import { partTints } from './apart';
 import { quickItems, quickPieceOf, quickShown } from './quick';
 import { Tap } from '../ui/Tap';
-import { WorkSteps, WorkTime } from '../ui/WorkSteps';
+import { WorkSteps, WorkTime } from '../ui/WorkList';
 import { useSteps } from '../ui/workSteps';
 import './split.css';
 

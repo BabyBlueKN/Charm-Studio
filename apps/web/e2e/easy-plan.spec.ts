@@ -80,7 +80,7 @@ test('a plan has the panel to itself, with the flowers in one line; then the joi
   await expect(id(page, 'auto-stop')).toBeVisible();
   // What was done stands with a check mark above what is being done, and the seconds run.
   await expect(id(page, 'model-busy')).toContainText(/\d+ s/, { timeout: 60_000 });
-  await expect(page.locator('.busy-list [data-testid="work-steps"] li, [data-testid="work-steps"] li').first()).toBeVisible({ timeout: 200_000 });
+  await expect(id(page, 'work-steps').locator('li').first()).toBeVisible({ timeout: 200_000 });
   for (const o of others) await expect(o).toBeHidden();
   await shot(page, 'cutting');
   await expect(id(page, 'auto-stop')).toHaveCount(0, { timeout: 400_000 });
