@@ -184,6 +184,35 @@ describe('a shoulder and a hip', () => {
     // What the screen goes by, without the model, stops at the same place.
     expect(new PoseJoint(sizes, structuredClone(pose.facts())).allowed([0, -130 * DEG, 0])).toEqual(up(130));
   });
+  it('stiffer, softer and turned about its own length an arm stops before a notch as well', () => {
+    const pose = take('shoulder', 'hand'), { positions: p, indices: x } = figure, usual = pose.allowed([0, -130 * DEG, 0]).turn[1];
+    /** The skin that is squeezed to less than half, mm2. */
+    const squeezed = (q: Float32Array): number => {
+      let mm2 = 0;
+      for (let t = 0; t < x.length; t += 3) {
+        const [e, f, g, h] = [p, q].flatMap((o) => [1, 2].map((k) => where(x[t + k]!, o).map((v, d) => v - where(x[t]!, o)[d]!) as Vec3)) as [Vec3, Vec3, Vec3, Vec3], by = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ee = by(e, e), ef = by(e, f), ff = by(f, f), det = ee * ff - ef * ef;
+        if (det < 1e-6 * ee * ff) continue;
+        const half = (ff * by(g, g) - 2 * ef * by(g, h) + ee * by(h, h)) / det / 2, all = (by(g, g) * by(h, h) - by(g, h) ** 2) / det;
+        if (half - Math.sqrt(Math.max(0, half * half - all)) < 0.25) mm2 += Math.sqrt(det) / 2;
+      }
+      return mm2;
+    }, most = sizes.root.notch * pose.halfMm ** 2;
+    const stops: number[] = [];
+    for (const soft of [0, 0.4, 1]) {
+      const screen = new PoseJoint(sizes, structuredClone(pose.facts()));
+      screen.takeStops(pose.settle(soft));
+      for (const [bend, about] of [[[0, -130 * DEG, 0], 0], [[-130 * DEG, 0, 0], 0], [[-130 * DEG, 0, 0], 60 * DEG], [[0, -130 * DEG, 0], -45 * DEG]] as [Vec3, number][]) {
+        const asked = pose.whole(pose.parts(bend).bend, about), { turn, held } = pose.allowed(asked);
+        expect(squeezed(pose.bent(turn, pose.reach(turn, soft))), `${soft}, ${bend}, ${about}`).toBeLessThan(1.5 * most);
+        expect(screen.allowed(asked)).toEqual({ turn, held });
+      }
+      stops.push(-pose.allowed([0, -130 * DEG, 0]).turn[1]);
+    }
+    // Stiff it stops sooner, and it comes back to what it was.
+    expect(stops[0]!).toBeLessThan(-usual - 5 * DEG);
+    pose.settle(null);
+    expect(pose.allowed([0, -130 * DEG, 0]).turn[1]).toBe(usual);
+  }, 30_000);
   it('the skin of a shoulder is the best fit of its turned edges, and a joint that turns whole is only turned', () => {
     const pose = take('shoulder', 'hand'), softMm = pose.reach([0, 0, 0], null), share = pose.shares(softMm).map(shareAt), { positions: p, indices: x } = figure, turn: Vec3 = [0.2, -1, 0.3], after = pose.bent(turn, softMm);
     // At each point the pulls of all its edges, each turned by its own share, cancel out.

@@ -239,12 +239,16 @@ it('a lifted arm is on the screen as it is made: as it comes, softer, stiffer, w
       expect(most, what).toBeLessThan(0.01);
     }, { timeout: 20_000, interval: 50 });
   };
-  dragTo([42, -4, 52]); letGo(); await idle();
+  dragTo([42, -4, 62]); letGo(); await idle();
   await same('as it comes');
   setSoft(1); letGo(); await idle();
   await same('softer');
+  const softer = Math.hypot(...state().turn);
   setSoft(0); letGo(); await idle();
   await same('stiffer');
+  // Stiff, the arm gets a notch sooner, so it goes back a little, and the panel says so.
+  expect(Math.hypot(...state().turn)).toBeLessThan(softer - 0.1);
+  expect(state().stopped).toBe('fold');
   await stroke([20.8, -3.7, 46]);
   await same('a part of it stays');
   docStore.undo(); docStore.undo(); await idle();
