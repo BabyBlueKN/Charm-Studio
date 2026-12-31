@@ -3,7 +3,7 @@ import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { belowDefaults as B, holdDefaults } from '@charm-studio/defaults';
+import { belowDefaults as B, holdDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
 import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
@@ -255,7 +255,8 @@ describe('the closed lid in the file', () => {
   });
   it('keeps clear of a joined foot, which is one with the part, and the foot still counts for how the part holds', () => {
     const thin = boxes([[18, 8, 0], [22, 12, 42]], [[0, 0, 42], [40, 20, 46]]), of = (own: FigurePart['own']) => make({ positions: Float64Array.from(thin.positions), indices: Uint32Array.from(thin.indices), noSlicer: true, own });
-    const alone = of({ own_cradle: '1' }), footed = of({ own_cradle: '1', joined_foot: '1' }), foot = joinedFoot({ ...thin, filament: 1 }, holdDefaults)!;
+    // Without a brim, to which the support would give way as well.
+    const alone = of({ own_cradle: '1', brim_type: 'no_brim' }), footed = of({ own_cradle: '1', joined_foot: '1', brim_type: 'no_brim' }), foot = joinedFoot({ ...thin, filament: 1 }, holdDefaults)!;
     // The lid stands on less of the plate by the foot, but for the leg it went round before; what hangs over the foot has nothing below it.
     expect(foot.areaMm2).toBeGreaterThan(60);
     expect(alone.cradles![0]!.lid!.footMm2 - footed.cradles![0]!.lid!.footMm2).toBeGreaterThan(0.8 * (foot.areaMm2 - 16) - 10);
@@ -287,6 +288,229 @@ describe('the closed lid in the file', () => {
     expect(make({ positions: Float64Array.from(block.positions), indices: Uint32Array.from(block.indices), noSlicer: true }).cradles![0]).toEqual({ can: false, alone: true, asked: false, made: null });
     expect(make({ noSlicer: true, lidAsked: true }).cradles![0]).toEqual({ can: true, alone: true, asked: false, made: null });
     expect(make({ noSlicer: true, lidAsked: true, own: { own_cradle: '6' } }).cradles![0]!.lid).toMatchObject({ kind: 'legs' });
+  });
+  describe('and the brim', () => {
+    const ring = { brim_type: 'outer_only', brim_width: '6' };
+    /** The object of the saved file: its own settings, and its parts by their names with their corners as x and y. */
+    const saved = (more: Partial<FigurePart>) => {
+      const z = unzipSync(make(more, false).bytes), config = strFromU8(z['Metadata/model_settings.config']!), object = config.split('<object ')[1]!, names = new Map([...object.matchAll(/<part id="(\d+)"[^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
+      const models = Object.keys(z).filter((k) => /^3D\/Objects\/.*\.model$/.test(k)).map((k) => strFromU8(z[k]!)), shapes = new Map(models.flatMap((model) => model.split('<object ').slice(1)).map((o) => [names.get(/^id="(\d+)"/.exec(o)![1]!) ?? '', [...o.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])] as [number, number, number])]));
+      return { object: object.split('<part ')[0]!, parts: object.split('<part ').slice(1), shapes };
+    };
+    const least = (a: readonly (readonly number[])[], b: readonly (readonly number[])[]): number => a.reduce((d, p) => b.reduce((e, q) => Math.min(e, Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!)), d), Infinity);
+    // A low bridge on two small feet, 6 by 10 mm each, with the support between them: it stands by itself, and apart from its support no less wide than joined.
+    const low = boxes([[0, 0, 0], [6, 10, 5]], [[26, 0, 0], [32, 10, 5]], [[0, 0, 5], [32, 10, 8]]), bridge = (own: Record<string, string> = {}) => ({ positions: Float64Array.from(low.positions), indices: Uint32Array.from(low.indices), noSlicer: true as const, own: { own_cradle: '1', ...own } });
+    it('is not the slicer\'s where the part stands by itself: a brim that was chosen is drawn round the feet alone', () => {
+      const drawn = saved(bridge(ring)), ours = drawn.parts.find((p) => p.includes('value="table, brim"'))!;
+      expect(drawn.object).toContain('key="brim_type" value="no_brim"');
+      expect(drawn.object).not.toContain('brim_width');
+      expect(drawn.parts.some((p) => p.includes('value="table, support"'))).toBe(true);
+      // One layer, laid in rings as a brim is.
+      expect(ours).toContain('key="bottom_surface_pattern" value="concentric"');
+      expect(ours).toContain('key="bottom_shell_layers" value="1"');
+      const brim = drawn.shapes.get('table, brim')!, zs = [...new Set(brim.map((p) => p[2]))].sort((a, b) => a - b);
+      expect(zs).toHaveLength(2);
+      expect(zs[1]! - zs[0]!).toBeCloseTo(0.2, 6);
+      // It counts as the brim the part has; that it is ours is said beside it, so that no brim of the slicer is looked for in the sliced file.
+      const look = make(bridge(ring));
+      expect(look.holds![0]!.has).toEqual({ brimMm: 6, foot: false });
+      expect(look.ownBrims).toEqual([true]);
+      expect(look.cradles![0]!.lid!.brim).toMatchObject({ how: 'apart', own: true });
+    });
+    it('touches a small foot on every side, also where the support stands: the support gives way to its first lines, and the two stay apart', () => {
+      const drawn = saved(bridge(ring)), brim = drawn.shapes.get('table, brim')!, table = drawn.shapes.get('table')!, support = drawn.shapes.get('table, support')!;
+      const x0 = Math.min(...table.map((p) => p[0])), y0 = Math.min(...table.map((p) => p[1])), floor = Math.min(...support.map((p) => p[2])), on = support.filter((p) => p[2] < floor + 0.01);
+      for (const side of [[0, 5], [3, 0], [3, 10], [6, 5], [6, 2], [6, 8], [26, 5], [32, 5]]) expect(least([[x0 + side[0]!, y0 + side[1]!]], brim)).toBeLessThan(0.5);
+      expect(Math.max(...on.map((p) => p[0])) - x0).toBeGreaterThan(20);
+      expect(least(on, brim)).toBeGreaterThan(B.brim.clearMm - 2 * B.brim.cellMm);
+      // On that side the brim is as wide as the support gives way; on the others it is as wide as chosen.
+      const beside = brim.filter((p) => p[1] > y0 + 3 && p[1] < y0 + 7 && p[0] > x0 + 6 && p[0] < x0 + 16), far = brim.filter((p) => p[1] > y0 + 3 && p[1] < y0 + 7 && p[0] < x0);
+      expect(Math.max(...beside.map((p) => p[0])) - (x0 + 6)).toBeGreaterThan(B.brim.besideMm - B.brim.cellMm);
+      expect(Math.max(...beside.map((p) => p[0])) - (x0 + 6)).toBeLessThan(B.brim.besideMm + 1.5);
+      expect(x0 - Math.min(...far.map((p) => p[0]))).toBeGreaterThan(6 - B.brim.cellMm);
+      // What the support gives way for is said: more of the part has nothing below it than without a brim.
+      const with_ = make(bridge(ring)).cradles![0]!.lid!, without = make(bridge({ brim_type: 'no_brim' })).cradles![0]!.lid!;
+      expect(with_.footMm2).toBeLessThan(without.footMm2 - 2 * 10 * (B.brim.besideMm - 1));
+      expect(with_.leftMm2).toBeGreaterThan(without.leftMm2);
+      expect(with_.leftMm2 - without.leftMm2).toBeLessThan(2 * 10 * (B.brim.besideMm + 1.5));
+    });
+    it('gives way itself where the foot is not small: the support stays whole, and the brim is left out beside it', () => {
+      // Two feet of 20 by 10 mm, 5 mm high, with a slab across them: the support stands between the feet.
+      const broad = boxes([[0, 0, 0], [20, 10, 5]], [[50, 0, 0], [70, 10, 5]], [[0, 0, 5], [70, 10, 8]]), wide = (own: Record<string, string>) => ({ positions: Float64Array.from(broad.positions), indices: Uint32Array.from(broad.indices), noSlicer: true as const, own: { own_cradle: '1', ...own } });
+      const with_ = make(wide(ring)).cradles![0]!.lid!, without = make(wide({ brim_type: 'no_brim' })).cradles![0]!.lid!;
+      expect(with_.brim).toMatchObject({ how: 'apart', own: true });
+      expect(with_.footMm2).toBe(without.footMm2);
+      expect(with_.leftMm2).toBe(without.leftMm2);
+      const drawn = saved(wide(ring)), brim = drawn.shapes.get('table, brim')!, part = drawn.shapes.get('table')!, support = drawn.shapes.get('table, support')!;
+      const x0 = Math.min(...part.map((p) => p[0])), y0 = Math.min(...part.map((p) => p[1])), floor = Math.min(...support.map((p) => p[2])), on = support.filter((p) => p[2] < floor + 0.01);
+      expect(least(on, brim)).toBeGreaterThan(B.brim.clearMm - 2 * B.brim.cellMm);
+      // Nothing of it between the feet, where the support stands; all of it on the other sides.
+      expect(brim.some((p) => p[0] > x0 + 20.2 && p[0] < x0 + 49.8 && p[1] > y0 + 1 && p[1] < y0 + 9)).toBe(false);
+      for (const side of [[0, 5], [10, 0], [10, 10], [70, 5], [60, 0]]) expect(least([[x0 + side[0]!, y0 + side[1]!]], brim)).toBeLessThan(0.5);
+      expect(x0 - Math.min(...brim.map((p) => p[0]))).toBeGreaterThan(6 - B.brim.cellMm);
+      expect(make(wide(ring)).holds![0]!.has).toEqual({ brimMm: 6, foot: false });
+    });
+    it('comes by itself for a small foot as before, and is then drawn too', () => {
+      const self = make(bridge()), bare = make(bridge({ own_cradle: '0' }));
+      expect(bare.holds![0]!.has).toMatchObject({ small: 'outside' });
+      expect(self.holds![0]).toEqual(bare.holds![0]);
+      expect(self.ownBrims).toEqual([true]);
+      expect(bare.ownBrims).toBeUndefined();
+      const file = saved(bridge());
+      expect(file.parts.some((p) => p.includes('value="table, brim"'))).toBe(true);
+      expect(file.object).toContain('key="brim_type" value="no_brim"');
+      // The first layer of a small foot is not drawn in, with our brim as with the slicer's.
+      expect(file.object).toContain('key="elefant_foot_compensation" value="0"');
+      expect(saved(bridge({ own_cradle: '0' })).object).toContain('key="elefant_foot_compensation" value="0"');
+    });
+    it('reaches the foot as it is printed where edges that fit are set back in the first layer, and comes after the shape that is taken away', () => {
+      const hidden = new Uint8Array(low.indices.length / 3).fill(1), fit = saved({ ...bridge({ free_edge: '1' }), hidden }), plain = saved({ ...bridge(), hidden }), back = splitterDefaults.jointRoom.firstLayer.backMm;
+      // Where the brim begins on the outer side of the first foot, from the edge of that foot as it is drawn.
+      const inner = (file: typeof fit): number => { const table = file.shapes.get('table')!, x0 = Math.min(...table.map((p) => p[0])), y0 = Math.min(...table.map((p) => p[1])); return Math.max(...file.shapes.get('table, brim')!.filter((p) => Math.abs(p[1] - (y0 + 5)) < 0.6 && p[0] < x0 + 3).map((p) => p[0])) - x0; };
+      const at = (file: typeof fit, name: string): number => file.parts.findIndex((p) => p.includes(`value="table, ${name}"`));
+      // The edge of the foot goes back in the first layer, and the brim goes with it: nothing is left between the two.
+      expect(at(fit, 'room for the first layer')).toBeGreaterThanOrEqual(0);
+      expect(inner(fit)).toBeGreaterThan(back - B.brim.cellMm);
+      expect(inner(fit)).toBeLessThan(back + B.brim.cellMm);
+      expect(at(plain, 'room for the first layer')).toBe(-1);
+      expect(Math.abs(inner(plain))).toBeLessThan(B.brim.cellMm);
+      // After it in the file: the slicer takes that shape only from what comes before it.
+      expect(at(fit, 'brim')).toBeGreaterThan(at(fit, 'room for the first layer'));
+      expect(at(fit, 'support, brim')).toBeGreaterThan(at(fit, 'room for the first layer'));
+      // It still counts as the brim the part has.
+      expect(make({ ...bridge({ free_edge: '1' }), hidden }).holds![0]!.has).toMatchObject({ brimMm: 2 });
+    });
+    it('stays the slicer\'s, round part and support, where apart the two would stand less wide: a part on one leg with its support beside it', () => {
+      // The table: until its top reaches the support, it stands on its one leg. With one brim round both, the support is part of what it stands on.
+      for (const own of [{}, ring]) {
+        const look = make({ noSlicer: true, own }), file = saved({ noSlicer: true, own });
+        expect(look.holds![0]!.need).toBe('ok');
+        expect(look.cradles![0]!.lid!.brim).toEqual({ how: 'one', wider: true });
+        expect(file.object).toContain('key="brim_type" value="outer_only"');
+        expect(file.parts.some((p) => p.includes(', brim"'))).toBe(false);
+        expect(look.ownBrims).toBeUndefined();
+        // The support gives way to nothing: it stands where it stands without a brim.
+        expect(look.cradles![0]!.lid!.footMm2).toBe(make({ noSlicer: true, own: { brim_type: 'no_brim' } }).cradles![0]!.lid!.footMm2);
+      }
+      expect(saved({ noSlicer: true, own: ring }).object).toContain('key="brim_width" value="6"');
+      // By itself it is the brim of its small foot, which touches it.
+      expect(saved({ noSlicer: true }).object).toContain('key="brim_object_gap" value="0"');
+      expect(make({ noSlicer: true }).holds![0]!.has).toMatchObject({ small: 'outside' });
+    });
+    it('is none where the slicer was to decide by itself, since it would decide for part and support as one; without the support nothing changes', () => {
+      // Low and wide: it needs no brim, and gets none for a small foot.
+      const low = boxes([[0, 0, 0], [30, 24, 6]], [[30, 0, 3], [50, 24, 6]]), wide = { positions: Float64Array.from(low.positions), indices: Uint32Array.from(low.indices), noSlicer: true as const };
+      const auto = saved(wide);
+      expect(auto.parts.some((p) => p.includes('value="table, support"'))).toBe(true);
+      expect(auto.object).toContain('key="brim_type" value="no_brim"');
+      expect(auto.parts.some((p) => p.includes(', brim"'))).toBe(false);
+      expect(make(wide).holds![0]!.has).toEqual({ brimMm: 0, foot: false });
+      expect(make(wide).ownBrims).toBeUndefined();
+      // Without the support: the slicer's brim, as chosen or left to it.
+      expect(saved({ ...wide, own: { own_cradle: '0' } }).object).not.toContain('brim_type');
+      const plain = saved({ ...wide, own: { own_cradle: '0', ...ring } });
+      expect(plain.object).toContain('key="brim_type" value="outer_only"');
+      expect(plain.object).toContain('key="brim_width" value="6"');
+      expect(plain.parts.some((p) => p.includes(', brim"'))).toBe(false);
+      expect(make({ ...wide, own: { own_cradle: '0', ...ring } }).ownBrims).toBeUndefined();
+      // Switched off by hand stays off.
+      expect(saved({ ...wide, own: { brim_type: 'no_brim' } }).parts.some((p) => p.includes(', brim"'))).toBe(false);
+    });
+    describe('is decided by how the part stands by its own foot', () => {
+      const as = (m: Mesh) => ({ positions: Float64Array.from(m.positions), indices: Uint32Array.from(m.indices), noSlicer: true as const });
+      const from = (shape: readonly (readonly number[])[]): [number, number, number] => [0, 1, 2].map((k) => Math.min(...shape.map((p) => p[k]!))) as [number, number, number];
+      // A thin post with an arm at its top: it does not stand by itself.
+      const post = as(boxes([[0, 0, 0], [6, 6, 30]], [[6, 0, 26], [26, 6, 30]]));
+      it('gives a part that does not stand by itself one brim round part and support: the slicer\'s, and never left to the slicer', () => {
+        const look = make(post), file = saved(post);
+        expect(look.holds![0]!.need).not.toBe('ok');
+        expect(look.cradles![0]!.lid!.brim).toEqual({ how: 'one' });
+        expect(file.parts.some((p) => p.includes('value="table, support"'))).toBe(true);
+        expect(file.parts.some((p) => p.includes(', brim"'))).toBe(false);
+        expect(file.object).toContain('key="brim_type" value="outer_only"');
+        expect(file.object).toContain(`key="brim_width" value="${holdDefaults.brimMm}"`);
+        expect(look.holds![0]!.has.brimMm).toBe(holdDefaults.brimMm);
+        expect(look.ownBrims).toBeUndefined();
+        // "The slicer decides", chosen by hand, is decided by the app all the same.
+        expect(saved({ ...post, own: { brim_type: 'auto_brim' } }).object).toContain('key="brim_type" value="outer_only"');
+        // A brim that was chosen stays as chosen, round both.
+        const narrow = { ...post, own: { brim_type: 'outer_only', brim_width: '3' } }, chosen = saved(narrow);
+        expect(chosen.object).toContain('key="brim_width" value="3"');
+        expect(chosen.parts.some((p) => p.includes(', brim"'))).toBe(false);
+        expect(make(narrow).cradles![0]!.lid!.brim).toEqual({ how: 'one' });
+        // The support gives way to nothing here: it stands where it stands without a brim.
+        expect(look.cradles![0]!.lid!.footMm2).toBe(make({ ...post, own: { brim_type: 'no_brim' } }).cradles![0]!.lid!.footMm2);
+        // Switched off by hand stays off, and nothing is said of it.
+        expect(make({ ...post, own: { brim_type: 'no_brim' } }).cradles![0]!.lid!.brim).toBeUndefined();
+        expect(saved({ ...post, own: { brim_type: 'no_brim' } }).object).toContain('key="brim_type" value="no_brim"');
+      });
+      it('draws that brim itself where a face that shows lies on the plate, and keeps clear of it; a small foot keeps a brim that touches it', () => {
+        // A tower on a foot that is not small, too tall for it, with an arm at its top. Its underside on the plate shows.
+        const tower = boxes([[0, 0, 0], [30, 30, 85]], [[30, 0, 78], [40, 30, 85]]), n = tower.indices.length / 3, onPlate = (t: number): boolean => [0, 1, 2].every((e) => tower.positions[3 * tower.indices[3 * t + e]! + 2] === 0);
+        const shows = { ...as(tower), hidden: Uint8Array.from({ length: n }, (_, t) => (onPlate(t) ? 0 : 1)) }, look = make(shows), file = saved(shows);
+        expect(look.holds![0]!.need).not.toBe('ok');
+        expect(look.holds![0]!.has.small).toBeUndefined();
+        // All of its foot shows, so the brim lies against none of it, and that is said.
+        expect(look.cradles![0]!.lid!.brim).toEqual({ how: 'one', clear: true, bare: true });
+        expect(file.object).toContain('key="brim_type" value="no_brim"');
+        const brim = file.shapes.get('table, brim')!, [x0, y0, z0] = from(file.shapes.get('table')!), support = file.shapes.get('table, support')!.filter((p) => p[2] < z0 + 0.01);
+        expect(least([[0, 0], [15, 0], [30, 0], [0, 15], [0, 30], [15, 30], [30, 30]].map(([x, y]) => [x0 + x!, y0 + y!]), brim)).toBeGreaterThan(B.brim.clearMm - 2 * B.brim.cellMm);
+        // It lies against the support, and round it as wide as a brim the page advises.
+        expect(least(support, brim)).toBeLessThan(0.5);
+        expect(Math.max(...brim.map((p) => p[0])) - Math.max(...support.map((p) => p[0]))).toBeGreaterThan(holdDefaults.brimMm - 2 * B.brim.cellMm);
+        expect([...new Set(brim.map((p) => p[2]))]).toHaveLength(2);
+        // It does not touch the part, so it does not count as the part's brim.
+        expect(look.holds![0]!.has.brimMm).toBe(0);
+        // A brim chosen by hand stays the slicer's, as chosen, and touches the part: nothing is drawn in its place.
+        const byHand = { ...shows, own: { brim_type: 'outer_only', brim_width: '6' } }, hand = saved(byHand), handLook = make(byHand);
+        expect(handLook.cradles![0]!.lid!.brim).toEqual({ how: 'one' });
+        expect(hand.object).toContain('key="brim_type" value="outer_only"');
+        expect(hand.object).toContain('key="brim_width" value="6"');
+        expect(hand.parts.some((p) => p.includes(', brim"'))).toBe(false);
+        expect(handLook.holds![0]!.has.brimMm).toBe(6);
+        // The same tower with its underside hidden: the slicer's brim round both.
+        const under = { ...as(tower), hidden: new Uint8Array(n).fill(1) };
+        expect(make(under).cradles![0]!.lid!.brim).toEqual({ how: 'one' });
+        // Its first layer is not drawn in, so that the brim lies against support and part. With the brim drawn by the app it is left as it is.
+        expect(saved(under).object).toContain('key="elefant_foot_compensation" value="0"');
+        expect(file.object).not.toContain('elefant_foot_compensation');
+        // A small foot that shows keeps the brim that touches it: small parts came off a real plate where it did not.
+        const tip = { ...post, hidden: new Uint8Array(24) };
+        expect(make(tip).holds![0]!.has.small).toBe('outside');
+        expect(make(tip).cradles![0]!.lid!.brim).toEqual({ how: 'one' });
+        expect(saved(tip).object).toContain('key="brim_type" value="outer_only"');
+      }, 120_000);
+      it('counts that brim as the part\'s only where it lies against most of the part\'s own foot, and says so where it does not', () => {
+        const arm: [number[], number[]] = [[30, 0, 78], [40, 30, 85]], onPlate = (m: Mesh, t: number): boolean => [0, 1, 2].every((e) => m.positions[3 * m.indices[3 * t + e]! + 2] === 0);
+        // A corner of the underside shows, 2 by 10 mm: the brim keeps clear of it and lies against the rest of the foot.
+        const corner = boxes([[0, 0, 0], [2, 10, 85]], [[0, 10, 0], [2, 30, 85]], [[2, 0, 0], [30, 30, 85]], arm), most = make({ ...as(corner), hidden: Uint8Array.from({ length: corner.indices.length / 3 }, (_, t) => (t < 12 && onPlate(corner, t) ? 0 : 1)) });
+        expect(most.cradles![0]!.lid!.brim).toEqual({ how: 'one', clear: true });
+        expect(most.holds![0]!.has.brimMm).toBe(holdDefaults.brimMm);
+        // All of it shows but a strip of 4 mm along one side: the brim lies against that strip only, and does not count as a brim all round.
+        const strip = boxes([[0, 0, 0], [4, 30, 85]], [[4, 0, 0], [30, 30, 85]], arm), little = { ...as(strip), hidden: Uint8Array.from({ length: strip.indices.length / 3 }, (_, t) => (t >= 12 && onPlate(strip, t) ? 0 : 1)) }, look = make(little), file = saved(little);
+        expect(look.cradles![0]!.lid!.brim).toEqual({ how: 'one', clear: true, bare: true });
+        expect(look.holds![0]!.has.brimMm).toBe(0);
+        const [x0, y0] = from(file.shapes.get('table')!);
+        expect(least([[x0, y0 + 15]], file.shapes.get('table, brim')!)).toBeLessThan(0.5);
+      }, 120_000);
+      it('gives every piece of the support that stands alone a brim of its own, clear of a part that stands by itself', () => {
+        // A leg in the middle with a slab that hangs out to both sides: two blocks of support that touch nowhere.
+        const tee = as(boxes([[20, 0, 0], [30, 24, 12]], [[0, 0, 8], [50, 24, 12]])), look = make(tee), file = saved(tee);
+        expect(look.holds![0]!.need).toBe('ok');
+        expect(look.cradles![0]!.lid!.brim).toEqual({ how: 'apart', pieces: 2 });
+        expect(file.object).toContain('key="brim_type" value="no_brim"');
+        expect(file.parts.some((p) => p.includes('value="table, brim"'))).toBe(false);
+        const brim = file.shapes.get('table, support, brim')!, [x0, y0, z0] = from(file.shapes.get('table')!), support = file.shapes.get('table, support')!.filter((p) => p[2] < z0 + 0.01);
+        expect(least([[20, 0], [20, 12], [20, 24], [25, 0], [25, 24], [30, 0], [30, 12], [30, 24]].map(([x, y]) => [x0 + x!, y0 + y!]), brim)).toBeGreaterThan(B.brim.clearMm - 2 * B.brim.cellMm);
+        // Round both blocks, on the outside, as wide as it is to be.
+        for (const side of [Math.min, Math.max]) expect(Math.abs(side(...brim.map((p) => p[0])) - side(...support.map((p) => p[0])))).toBeGreaterThan(B.brim.pieceMm - 2 * B.brim.cellMm);
+        expect(least(support, brim)).toBeLessThan(0.5);
+        expect([...new Set(brim.map((p) => p[2]))]).toHaveLength(2);
+        // The part has no brim, and none of the slicer's is looked for.
+        expect(look.holds![0]!.has).toEqual({ brimMm: 0, foot: false });
+        expect(look.ownBrims).toBeUndefined();
+      });
+    });
   });
   it('takes the layer height that is printed', () => {
     const top = (own: Record<string, string>): number => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, own, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!.lid!.grams; };
