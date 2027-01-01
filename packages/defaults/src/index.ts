@@ -134,6 +134,8 @@ export const splitterDefaults = {
    * their mm (the deepest plug is 4 mm). `farShare`: a place of a part is found again within this much of the part. `usPerTriangle`: how long a cut takes for each triangle, to say
    * how long all will take (measured on a busy computer; a rough number).
    */
+  /** The cuts of a split laid again on the posed figure (`followPose.ts`): an outline is that of the limb up to so many `times` its area, and its middle within `away` of its width. Planes tried where it is not: leaning by `tilts` degrees in `ways` ways, and `shifts` of its width further along, none further off the old line than `off` of that. */
+  followPose: { times: 1.5, away: 0.35, tilts: [4, 8, 16, 24, 32, 40], ways: 12, shifts: [0, 0.03, -0.03, 0.06, -0.06, 0.12, -0.12, 0.25, -0.25], off: 0.3 },
   newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
   /** Splits kept beside the one in view, to compare. `most` of them. `plain`: when a seam runs across plain skin (`PlainSizes`): for the eye, no manufacturing dimension. */
   splits: { most: 6, /** How far apart the parts are when the two are looked at. */ apart: 0.5, plain: { nearMm: 0.6, bendDeg: 25, stepMm: 1 } },

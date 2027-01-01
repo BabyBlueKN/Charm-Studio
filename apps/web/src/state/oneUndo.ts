@@ -10,7 +10,7 @@ import { inStep, modelInView, openingNow, redoModel, stepOver, stood, undoModel,
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
-import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
+import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared, wholeInEdit } from './sharedModel';
 import { docOfTab, showTab, stepsOfTab, useTabs } from './tabs';
 import { placeNow, useUiMode } from './uiMode';
 
@@ -85,6 +85,8 @@ const ownSteps = (s: ModelState): boolean => !!(useCutTool.getState().kind || s.
 /** Which side goes next. Null: only the one on screen has steps, so it is the Undo of that side alone. */
 function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab: number } | null {
   const place = placeNow(), s = useModel.getState(), pair = designOfModel(), here = useTabs.getState().active;
+  // Pose has the whole figure of a split model: only its own steps count until it is done.
+  if (wholeInEdit()) return { side: way === 'undo' || docStore.canRedo() ? 'design' : 'none', many: 1, tab: here };
   // Both were kept: neither side may take away what is on the other.
   if (keptApart()) return null;
   if (!pair || pair.tab === null || s.phase !== 'open' || (place !== 'editor' && place !== 'splitter')) return null;
@@ -157,7 +159,8 @@ function alone(way: Way): void {
 }
 function go(way: Way): void {
   if (working || useShared.getState().busy) return;
-  const to = next(way), inEdit = placeNow() === 'editor';
+  const to = next(way), inEdit = placeNow() === 'editor', whole = wholeInEdit();
+  if (way === 'undo' && whole?.asCame()) return void whole.close();
   if (to?.side === 'none') return;
   // Only what is on view: a model can wait behind the Cookie Cutter.
   if (!to) return placeNow() === 'splitter' && modelInView() ? alone(way) : A[way]();

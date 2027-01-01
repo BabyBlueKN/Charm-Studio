@@ -77,9 +77,19 @@ While the pointer moves, only 33 turns and places of the middle line go to the g
 
 A figure that stood on the plate stands on it again after a pose, and none reaches below it; that is part of the same step of Undo.
 
-When the model was split before, the panel says so. The split itself is safe: going to Split with another shape asks first, as after any change of the shape ([SHARED_3D_SPACE.md](SHARED_3D_SPACE.md)), and the one that was made is kept.
+When the model that is open is split, Edit gets the whole figure while Pose is open, and the cuts go along ("A model that is split" below). When that cannot be (the split is not open since a reload, or its parts were changed by themselves), the panel says so and one part is posed as before. The split itself is safe: going to Split with another shape asks first, as after any change of the shape ([SHARED_3D_SPACE.md](SHARED_3D_SPACE.md)).
 
 `positions` of the part change and nothing else: triangles keep their numbers, so colors and painting stay. Text on the part is bent with it and is from then on part of the model. Parts with screw holes or extra shaping are refused with the reason: pose first, holes after. Parts of a cookie set are never posed.
+
+## A model that is split
+
+The person clicks Pose, sees the whole figure in place of its parts, poses it, and clicks Done. The cuts are made again in the new pose and the parts are back, with their names, colours and connectors. One Undo brings the old split back at once, one Redo the new one. Close without a turn, or Undo before the first one, puts the parts back as they were.
+
+- The pose is a step of the model (`PosedStep`, `apps/web/src/split/recipe.ts`), before its first cut, like the step for another size. It holds only the corners that moved (`posedStep.ts`). The file stays the same and every triangle keeps its number, so an eye or a shoe that was chosen by its triangles is the same one.
+- A line, a loop or a place goes along with the triangle it lies on. A straight cut is laid again through the line it made on the skin (`followPose.ts`), on the part it is made in. When that plane meets more than the limb, as where a chin came down over the neck, planes beside it are tried, leaning up to 40 degrees and at most 0.3 of the limb's width off the old line (`splitterDefaults.followPose`).
+- Connectors are chosen and laid out as they were for that joint: a taper stays a taper. Pegs that were laid out over several parts at once are laid out anew. When one does not fit any more the app takes the kind that does, and says so.
+- All or nothing. When one cut cannot go along, comes out as another part, or is more than 1.5 times as large or as small, the old split stays and one line names the part. Redo then shows the posed figure without its cuts.
+- Not yet: after "Part two hands" the figure has other triangles, so it stays whole in Edit and that is said. A claw on a shelf of its foot, a loop with a stop at the foot, a rejoined part and a cut into many pieces at once (`GridStep`) do not go along.
 
 ## Limits of the first version
 

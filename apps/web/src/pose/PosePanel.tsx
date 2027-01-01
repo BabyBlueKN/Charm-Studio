@@ -5,7 +5,7 @@ import { poseDefaults as D } from '@charm-studio/defaults';
 import { canFree, openFree } from '../split/free';
 import { useModel } from '../split/model';
 import { useApp } from '../state/app';
-import { arrived, designOfModel } from '../state/sharedModel';
+import { arrived, designOfModel, useShared } from '../state/sharedModel';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
@@ -36,7 +36,7 @@ export function PosePanel() { return usePose((s) => s.step === 'hands') ? <Hands
 function Posing() {
   const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow(), grown = s.why === 'grown' || s.pulls;
   const soft = Math.round(100 * (s.soft ?? usualNow()));
-  const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
+  const design = useApp((a) => a.project.id), whole = useShared((m) => m.whole), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
   const turned = useSeam((h) => h.turned), seam = useApp((a) => seamOff(a.project, turned));
   const says = s.finding ? 'Looking for what goes along…'
     : step === 'start' ? 'Click where the movement starts, such as the shoulder.'
@@ -53,7 +53,7 @@ function Posing() {
         {(['start', 'end', 'move'] as const).map((id, i) => <li key={id} aria-current={step === id ? 'step' : undefined} className={step === id ? 'on' : ''}>{i + 1}. {['Start', 'End', 'Drag'][i]}</li>)}
       </ol>
       <p className="pose-says" role="status" data-testid="pose-says"><Tap>{says}</Tap></p>
-      {split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
+      {whole ? <p className="hint" data-testid="pose-split">The whole figure is here while you pose. Done cuts it again, the same way.</p> : split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
       {seam && <div className="notice issue issue-warning" role="alert" data-testid="pose-seam"><p>{SEAM}</p></div>}
       {(s.why || (s.pulls && !moved)) && (
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
