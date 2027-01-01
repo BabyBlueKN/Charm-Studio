@@ -49,7 +49,7 @@ export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour, type SmallPatch } from './palette';
 export { detailOn, detailWidth, metAtCorners, type DetailSizes } from './smallDetails';
 export { coarser } from './coarser';
-export { airStarts, type AirStart, bandBack, bestWayUp, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
+export { airStarts, type AirStart, bandBack, bestWayUp, type Ceiling, ceilings, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
 export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
