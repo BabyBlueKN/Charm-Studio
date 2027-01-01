@@ -213,4 +213,17 @@ describe('an inlay cut along the way it comes out', () => {
     const M = engine.Manifold, m = modelOf(M.cube([40, 40, 40]).translate([-20, 0, 0]).add(M.cylinder(12, 4, 5, 32).rotate([90, 0, 0]).translate([0, 0.5, 20])).refineToLength(1)), nose = pickOn(m, (c) => c[1] < -0.01);
     expect(freeWay(engine, m, nose, { ...W, ...D.inlayPocket[0]! })).toBeNull();
   });
+
+  it('a leg with an edge at both ends is no pocket either: it was cut lengthwise, half of it left on the skirt', () => {
+    // Under a skirt, its foot cut off before: of the face below only some went with the leg, along a ragged edge, longer than the one above.
+    const M = engine.Manifold, leg = M.cylinder(14, 4.2, 4.8, 32).translate([0, 0, -14]), m = modelOf(M.cube([40, 40, 20]).translate([-20, -20, -0.5]).add(leg).refineToLength(1)), side = pickOn(m, (c) => c[2] < -0.6 && (c[2] > -13.99 || (Math.floor(c[0] / 2) + Math.floor(c[1] / 2)) % 2 === 0));
+    // As it was, and as a split kept from then is made again.
+    expect(freeWay(engine, m, side, { ...W, ...D.inlayPocket[1]! })).not.toBeNull();
+    for (const pocket of D.inlayPocket) expect(freeWay(engine, m, side, { ...W, ...pocket, hollow: true })).toBeNull();
+  });
+
+  it('a true pocket stays one, also with the teeth taken out of it', () => {
+    const m = modelOf(pocketHead(engine, 14)), mouth = pickOn(m, inPocket);
+    for (const pocket of D.inlayPocket) expect(cutInlayAlong(engine, m, mouth, sizes, { ...W, ...pocket, hollow: true })).toEqual(cutInlayAlong(engine, m, mouth, sizes, { ...W, ...pocket }));
+  });
 });

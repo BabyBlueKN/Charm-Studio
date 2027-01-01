@@ -60,6 +60,8 @@ export interface OutSizes {
    * what stands in front of some of it stays on the body though it was chosen itself, such as a lip with a hollow behind it. Missing: as any other thing.
    */
   pocket?: { openShare: number; ownInWay?: boolean; /** Before that is given up on, the hollow behind such a lip is filled, and both come out as one piece (`InlaySizes.behind`): all that is seen of it, and `pastMm` beyond its edge. */ behind?: { pastMm: number }; /** As `InlaySizes.leastWall`. */ leastWall?: { mm: number; highMm: number; layerMm: number } };
+  /** From cleanup 39: a pocket has to be hollow (`behindRim`). Missing: one cut before is made again as it was. */
+  hollow?: true;
   /** The check before printing: a wall of a pocket is made thicker only where it finds one too thin. Missing: always. */
   check?: PartsCheckSizes;
 }
@@ -124,20 +126,25 @@ export function freeWay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
 }
 
 /** Whether a thing lies behind its own rim, as a pocket does, and does not stand out in front of it. */
-function behindRim(x: Uint32Array, p: Float32Array, which: readonly number[], area: readonly number[], at: readonly Vec3[], way: Vec3): boolean {
+function behindRim(x: Uint32Array, p: Float32Array, which: readonly number[], area: readonly number[], at: readonly Vec3[], up: readonly Vec3[], way: Vec3, hollow: boolean): boolean {
   const sides = new Map<string, [number, number]>();
   for (const t of which) for (let k = 0; k < 3; k++) {
     const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, key = a < b ? `${a} ${b}` : `${b} ${a}`;
     if (!sides.delete(key)) sides.set(key, [a, b]);
   }
   let rim = 0, long = 0, skin = 0, all = 0;
+  const middle: Vec3 = [0, 0, 0];
   for (const [a, b] of sides.values()) {
     const q: Vec3 = [p[3 * a]!, p[3 * a + 1]!, p[3 * a + 2]!], o: Vec3 = [p[3 * b]!, p[3 * b + 1]!, p[3 * b + 2]!], l = Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]);
     rim += (l * (dot(q, way) + dot(o, way))) / 2;
     long += l;
+    for (let k = 0; k < 3; k++) middle[k]! += (l * (q[k]! + o[k]!)) / 2;
   }
   at.forEach((q, i) => { skin += area[i]! * dot(q, way); all += area[i]!; });
-  return long > 0 && all > 0 && skin / all < rim / long;
+  if (!(long > 0 && all > 0 && skin / all < rim / long)) return false;
+  // A leg with its foot cut off has an edge at both ends, and its skin lies between them too. But it goes round the leg itself: seen from the
+  // middle of its edges a pocket's skin faces inward, round the space it holds, and that of a thing that stands out faces away.
+  return !hollow || at.reduce((sum, q, i) => sum + area[i]! * up[i]!.reduce((s, n, k) => s + n * (q[k]! - middle[k]! / long), 0), 0) < 0;
 }
 
 /** `straightOut`: seen the way it faces, whatever another way would leave. */
@@ -160,7 +167,7 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
   }
   const all = area.reduce((a, b) => a + b, 0), facing = Math.hypot(...sum);
   // All ways its skin faces, added up, are the size of its opening and the way that looks, however deep it is.
-  if (!(facing > (sizes.pocket ? 1e-6 : 0.3 * all)) || (sizes.pocket && !behindRim(x, p, which, area, at, unit(sum)))) return null;
+  if (!(facing > (sizes.pocket ? 1e-6 : 0.3 * all)) || (sizes.pocket && !behindRim(x, p, which, area, at, up, unit(sum), !!sizes.hollow))) return null;
   const face = unit(sum), [u, v] = across(face);
   // Its long side and its short side, seen the way it faces: from how it is spread.
   let xx = 0, xy = 0, yy = 0;
