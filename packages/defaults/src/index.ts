@@ -635,12 +635,11 @@ export const splitterDefaults = {
    * The joints of a planned figure (packages/mesh/src/naturalJoints.ts, where each number is explained; owner, 2026-12-31: a taper wherever it can
    * be made). `crumbMm2`: skin of a thing in places smaller than this is no thing on a part, and `placeMm2`: a further place of one that is as large has a joint of its own. `smallShare`: of the skin of a part; less is too small for a
    * flat face of its own, a mouth, and stays on what it lies on; where that is also less than `leftShare` of the thing, an earlier cut left it there. `mostOffMm`: a taper whose seam leaves its line by more
-   * is not kept, and up to `goodOffMm` the other side is not tried for a better one. Chosen on one plain figure, NOT TESTED on prints. The raised side goes where the seam is off by less, and where
-   * both are off by about the same (`goodOffMm`), where the two parts need less support as they would be laid; `littleMm3` of it or less is no reason. `lip`: what hangs over a joint, a cuff over a wrist.
+   * is not kept, and up to `goodOffMm` the other side is not tried for a better one. Chosen on one plain figure, NOT TESTED on prints. `lip`: what hangs over a joint, a cuff over a wrist.
    * `close`: where the seam of the cut that was chosen is off by more than `offMm`, it is made again in finer steps, and where it goes on outward the sheet may turn faster from one step to the next: where a
    * line turned a corner beside an ear the sheet shaved a strip of up to 1 mm off the hair. Such a cut takes about twice as long. The better of the two is kept.
    */
-  naturalJoints: { mostThings: 10, mostGroups: 4000, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, leastRingMm: 8, mostUneven: 0.45, lip: { stripMm: 2.5, reachMm: 4, mostShare: 0.9 }, crumbMm2: 3, placeMm2: 20, smallShare: 0.008, leftShare: 0.5, goodOffMm: 0.3, mostOffMm: 1.5, littleMm3: 50, close: { offMm: 0.2, stepMm: 0.5, mostSteps: 480, turnMm: 0.004, awayMm: 0.0005 } },
+  naturalJoints: { mostThings: 10, mostGroups: 4000, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, leastRingMm: 8, mostUneven: 0.45, lip: { stripMm: 2.5, reachMm: 4, mostShare: 0.9 }, crumbMm2: 3, placeMm2: 20, smallShare: 0.008, leftShare: 0.5, goodOffMm: 0.3, mostOffMm: 1.5, close: { offMm: 0.2, stepMm: 0.5, mostSteps: 480, turnMm: 0.004, awayMm: 0.0005 } },
   /**
    * A joint that tapers in from the seam itself and then is flat (packages/mesh/src/edgeTaper.ts; W-75; owner, 2026-12-28), along a drawn line and
    * for a straight cut; the rest of its numbers are those of `curveCut`. `deepMm`: the flat face behind the lowest place of the line;

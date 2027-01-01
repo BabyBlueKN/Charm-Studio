@@ -14,7 +14,7 @@ const data = (key: string, volumeMm3 = 1000): PartData => ({ key, volumeMm3, min
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!;
 /** A head (0: face, 1: hair, 3: mouth) on a body with a shirt (2). What is on each part, and what its joints part off. */
 const NAMES = ['Face', 'Hair', 'Shirt', 'Mouth'], BODY = 4;
-let on: Record<string, number[]> = {}, tapers: { part: string; on: 'part' | 'body' }[] = [], usual: string[] = [], off: (part: string, side: 'part' | 'body', clear: boolean, close: boolean) => number | null = () => 0, closer: boolean[] = [], needs: (part: string, side: 'part' | 'body') => number = () => 0;
+let on: Record<string, number[]> = {}, tapers: { part: string; on: 'part' | 'body' }[] = [], usual: string[] = [], off: (part: string, side: 'part' | 'body', clear: boolean, close: boolean) => number | null = () => 0, closer: boolean[] = [];
 const CLEAR = [[0, 0, 1], [1, 0, 1], [0, 1, 1]];
 const joint = (members: number[], up: boolean) => ({ members, line: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], way: [0, 0, up ? 1 : -1], above: up, unevenMm: 1, wideMm: 10, ...(members.includes(2) && { clear: { line: CLEAR, way: [0, 0, 1] } }) });
 
@@ -22,12 +22,12 @@ beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.useFakeTimers();
   vi.mocked(toast).mockClear();
-  [closer, on, tapers, usual, off, needs] = [[], { 0: [0, 1, 2, 3, BODY] }, [], [], () => 0, () => 0];
+  [closer, on, tapers, usual, off] = [[], { 0: [0, 1, 2, 3, BODY] }, [], [], () => 0];
   const from = (object: string): number => NAMES.indexOf(object), worker = {
     planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined,
     isAll: async (object: string, key: string) => on[key]!.length === 1 && on[key]![0] === from(object), home: async (object: string, keys: string[]) => keys.find((k) => on[k]!.includes(from(object))) ?? null,
     locate: async (object: string, keys: string[]) => keys.find((k) => on[k]?.includes(from(object))) ?? null,
-    rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined, ways: async (keys: string[]) => keys.map((k) => ({ best: { costMm3: needs(k.slice(0, -2), tapers.at(-1)!.on) / 2 } })), links: async () => [], rings: async () => [], lights: async () => ({}),
+    rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined, links: async () => [], rings: async () => [], lights: async () => ({}),
     joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, things: { small: [3], mm2: [] } }; },
     taperCut: async (key: string, taper: TaperStep['taper']) => {
       tapers.push({ part: key, on: taper.on });
@@ -99,22 +99,6 @@ it('leaves a plan alone where something was chosen for a part', async () => {
   expect(tapersAll(plan())).toBe(false);
   await cut();
   expect(tapers).toHaveLength(0);
-});
-
-it('puts the raised side where the two parts need less support when both seams are as clean', async () => {
-  needs = (part, side) => (part === '0' ? (side === 'part' ? 6000 : 400) : 20);
-  await cut();
-  expect(tapers.filter((t) => t.part === '0').map((t) => t.on)).toEqual(['part', 'body']);
-  expect(s().now.cuts.find((c) => 'taper' in c && c.part === '0')).toMatchObject({ taper: { on: 'body' } });
-  // One that needs hardly any is not tried the other way round.
-  expect(tapers.filter((t) => t.part !== '0')).toHaveLength(2);
-});
-
-it('takes the clean seam all the same where that side needs more support', async () => {
-  [needs, off] = [(part, side) => (part === '0' && side === 'part' ? 6000 : 400), (part, side) => (part === '0' && side === 'body' ? 0.9 : 0.1)];
-  await cut();
-  expect(s().now.cuts.find((c) => 'taper' in c && c.part === '0')).toMatchObject({ taper: { on: 'part' } });
-  expect(s().now.cuts.filter((c) => c.part === '0')).toHaveLength(1);
 });
 
 it.each([['better', 0.1, [false, true]], ['worse', 0.29, [false, true, false]]] as const)('makes the cut it chose again closer to the line where the seam is off, and keeps the better one: %s', async (_, mm, tries) => {
