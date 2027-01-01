@@ -25,7 +25,7 @@ beforeEach(() => {
   alsoLoose = {};
   vi.mocked(toast).mockClear();
   worker = {
-    planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
+    planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, joints: async () => ({ joints: [], on: [], things: { small: [], mm2: [] } }), isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand stays, the rest is made anew for this number, the body among them.
     planLevel: async (_: string, count: number, had: HadPart[]) => {
@@ -149,7 +149,7 @@ it('a planned part that comes off in several pieces gives each of them its name,
   // And no planned part stays on because of them, where there may be just as many parts as were planned.
   useModel.setState({ plan: { ...plan(), most: 2 } });
   await cutPlan();
-  expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 1 (2)', 'Part 2']);
+  expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 1, piece 2', 'Part 2']);
   const [said, kind] = vi.mocked(toast).mock.calls.at(-1)!;
   expect(said).toContain('Part 1 came off in 2 pieces.');
   expect(said).toContain('A large piece that was not planned came loose: it is named “Loose piece”.');

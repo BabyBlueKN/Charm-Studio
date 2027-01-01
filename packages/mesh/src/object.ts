@@ -747,21 +747,22 @@ export function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Arr
     spots.push(spot);
   }
   near.forEach((o, i) => { const a = of[Math.floor(i / 3)]!, b = o < 0 ? a : of[o]!; if (a !== b) spots[a]!.beside.add(b); });
-  const corner = (c: number, k: number): number => positions[3 * indices[c]! + k]!;
-  /** Whether the middle of this one is that close to skin of its side that stays. */
-  const nearOwn = (i: number, list: readonly number[]): boolean => {
-    const at = [0, 1, 2].map((k) => list.reduce((sum, t) => sum + corner(3 * t, k) + corner(3 * t + 1, k) + corner(3 * t + 2, k), 0) / (3 * list.length));
-    for (let c = 0; c < indices.length; c++) {
-      const t = Math.floor(c / 3), o = of[t]!;
-      if (side[o] === side[i] && spots[o]!.mm2 >= largest[side[i]!]! / 10 && seen[t] && Math.hypot(corner(c, 0) - at[0]!, corner(c, 1) - at[1]!, corner(c, 2) - at[2]!) < nearMm) return true;
-    }
-    return false;
-  };
   const side = spots.map((s) => mine[s.list[0]!]!), largest = [0, 1].map((v) => spots.reduce((a, s, i) => (side[i] === v ? Math.max(a, s.mm2) : a), 0));
   const stray = (s: (typeof spots)[number]): boolean => s.mm2 <= mostMm2 || (s.mm2 <= hidden.mostMm2 && s.mm2 <= hidden.share * s.allMm2), known = spots.map((s, i) => !stray(s) || s.mm2 >= largest[side[i]!]!);
-  if (nearMm > 0) {
-    const close = spots.map((s, i) => !known[i] && nearOwn(i, s.list));
-    close.forEach((yes, i) => { if (yes) known[i] = true; });
+  if (nearMm > 0 && known.includes(false)) for (const v of [0, 1]) {
+    // The closest point of each to the skin of its side, and not to no more than another leftover. Only what lies about them is looked at.
+    const mostly = spots.map((s, i) => side[i] === v && s.mm2 >= largest[v]! / 10), few = spots.flatMap((s, i) => (side[i] === v && !known[i] ? [{ i, corners: [...new Set(s.list.flatMap((t) => [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!]))] }] : []));
+    if (!few.length) continue;
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], about: number[] = [];
+    for (const { corners } of few) for (const c of corners) for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k]!, positions[3 * c + k]! - nearMm); high[k] = Math.max(high[k]!, positions[3 * c + k]! + nearMm); }
+    for (let t = 0; t < mine.length; t++) {
+      if (!seen[t] || !mostly[of[t]!]) continue;
+      const three = [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!];
+      if ([0, 1, 2].every((k) => three.some((c) => positions[3 * c + k]! >= low[k]!) && three.some((c) => positions[3 * c + k]! <= high[k]!))) about.push(...three);
+    }
+    if (!about.length) continue;
+    const skin = new TriTree(positions, Uint32Array.from(about));
+    for (const { i, corners } of few) known[i] = corners.some((c) => skin.nearest(positions[3 * c]!, positions[3 * c + 1]!, positions[3 * c + 2]!, nearMm) < nearMm);
   }
   const line = [...spots.keys()].filter((i) => known[i]);
   for (const i of line) for (const o of spots[i]!.beside) if (!known[o]) {

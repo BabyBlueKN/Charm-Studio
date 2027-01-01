@@ -46,7 +46,7 @@ function fileOf({ mesh: { positions: p, indices: x }, rgb }: ReturnType<typeof m
   return new TextEncoder().encode(lines.join('\n')).slice().buffer as ArrayBuffer;
 }
 async function split(figure: Figure) {
-  LOG = []; NAME = figure.id;
+  LOG = []; NAME = figure.id; (globalThis as any).ZZ_ID = figure.id; (globalThis as any).ZZ_N = 0;
   const made = makeFigure(engine, figure), p = made.mesh.positions, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   p.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3]!, v); hi[i % 3] = Math.max(hi[i % 3]!, v); });
   run.said.length = 0;

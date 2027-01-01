@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { create } from 'zustand';
-import { printEstimateDefaults } from '@charm-studio/defaults';
+import { littleSavedShare, printEstimateDefaults } from '@charm-studio/defaults';
 import type { PrintCost } from '../export/shownPart';
 import { useLearning } from '../state/learning';
 import { wordCode } from '../state/learnedUse';
@@ -119,3 +119,5 @@ export function changeNote(one: PrintCost | undefined, than: PrintCost | undefin
 }
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);
+/** Said under the profiles where Speed is hardly worth it. */
+export const littleSaved = (speed: PrintCost | undefined, balanced: PrintCost | undefined): string | null => (speed && balanced && !('problem' in speed) && !('problem' in balanced) && speed.seconds > balanced.seconds * (1 - littleSavedShare) ? 'Speed saves hardly any time here.' : null);

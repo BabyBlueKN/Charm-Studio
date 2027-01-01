@@ -50,18 +50,20 @@ export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: s
 }
 
 /** The same for all connectors of a plan at once, each with the gap of its kind. */
-export function PlanGaps({ on, usual, kinds, disabled }: { on: boolean; usual: number; kinds: readonly JoinKind[]; disabled: boolean }) {
+export function PlanGaps({ on, usual, kinds: ofParts, tapers, disabled }: { on: boolean; usual: number; kinds: readonly JoinKind[]; /** The whole plan is cut along its joints, each a taper that stands on its flat face. */ tapers: boolean; disabled: boolean }) {
+  const kinds = tapers ? ['taper' as const] : ofParts;
   const L = useLengths(), { fit, other } = useFitForAll();
   const items = useModel((s) => s.plan?.items), all = useModel((s) => s.pegs.all);
   const down = useModel((s) => s.plan && downOf(s, s.plan.part).down);
   const active = useMemo(() => {
     const keys = new Set<string>();
+    if (tapers) return keys.add('taper');
     items?.forEach((item) => {
       const kind = planJoin(item, all);
       if (item.on && !item.locked && kind !== 'none') keys.add(kind + (plannedSide(item, down ?? undefined) ? '-side' : ''));
     });
     return keys;
-  }, [items, all, down]);
+  }, [items, all, down, tapers]);
   const has = (['peg', 'pin', 'taper'] as const).flatMap((k) => {
     if (!fit || !kinds.includes(k)) return [];
     const standing = testedGap(fit.gaps, k, false), side = testedGap(fit.gaps, k, true);
