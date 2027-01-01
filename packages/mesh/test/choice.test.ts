@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { choiceShape, connect, cutObject, inRegion, loadEngine, madeLike, packChoice, rayHit, regionTree, unpackChoice, wayOut, type Engine, type TriMesh } from '../src/index';
+import { choiceShape, chosenSkin, connect, cutObject, inRegion, loadEngine, madeLike, packChoice, rayHit, regionTree, unpackChoice, wayOut, type Engine, type TriMesh } from '../src/index';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -41,6 +41,13 @@ describe('a kept choice', () => {
     expect(packChoice(made, new Uint8Array(on.length))).toBe('');
   });
 
+  it('is measured with the faces that a repair made, and without those of a cut', () => {
+    const ball = connect(sphere(10, 16)), on = above(ball, 0), { chosen, all } = chosenSkin(ball, on);
+    expect(chosen / all).toBeCloseTo(0.5, 1);
+    const mended = { ...ball, source: ball.source.map((s, t) => (on[t] ? madeLike(s) : s)) };
+    expect(chosenSkin(mended, on)).toEqual({ chosen, all });
+    expect(chosenSkin({ ...ball, source: ball.source.map((s, t) => (on[t] ? s : -1)) }, on)).toEqual({ chosen, all: chosen });
+  });
   it('means the same on a part that was cut before, and takes a cut face along', () => {
     const m = connect(sphere(50, 60)), cap = cutObject(engine, m, above(m, 30)), part = cap.parts[0]!.mesh;
     // All of the skin is chosen, so the cut face goes with it.

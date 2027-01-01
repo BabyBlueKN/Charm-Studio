@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact, wantsFoot, wantsOurs } from './layWords';
+import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, freedWords, troubleWords, wantsContact, wantsFoot, wantsOurs } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -26,6 +26,22 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'falls', why: 'top' }), len, null, column)).toMatch(/^It is tall on little\. Thin fins .*Not proven by a print\.$/);
     expect(helpedBy('falls', has({ asked: true }))).toBeNull();
     expect([helpedBy('fins', has({ ours: true, fins: true })), helpedBy('held', has({ contact: true, asked: true })), helpedBy('fins', has({}))]).toEqual(['ours', 'contact', null]);
+  });
+  it('says what touches the plate, not how wide a round bottom is just above it', () => {
+    expect(lieWords(lying({ footMm2: 41, touchMm2: 5.4 }), len)).toBe('Upright on 5 mm², 10 mm high');
+  });
+  it('tells that a part was turned so that it needs no support, and what that costs', () => {
+    const part = (lies: Partial<Lying>, was: Partial<Lying>, turned = true) => freedWords({ turned, was: lying(was), lies: lying(lies) }, len);
+    expect(part({ heightMm: 27 }, { propped: true, heightMm: 24 })).toBe('Turned so that it needs no support; 3 mm higher than before.');
+    expect(part({ heightMm: 20 }, { propped: true, heightMm: 24 })).toBe('Turned so that it needs no support.');
+    expect(part({ propped: true }, { propped: true })).toBeNull();
+    expect(part({}, {})).toBeNull();
+    // What needs support there too is not said to need none.
+    expect(part({ stands: 'held' }, { propped: true, stands: 'falls' })).toBeNull();
+    expect(part({}, { propped: true }, false)).toBeNull();
+  });
+  it('does not call a part simply good that has support of ours below it', () => {
+    expect(lightOf(lying({ propped: true }), 'smooth')).toEqual({ light: 'green', word: 'Good, on smooth support' });
   });
   it('has a word beside each color, and a helped part is never red', () => {
     const say = (stands: Lying['stands'], helped: Parameters<typeof lightOf>[1] = null, why: Lying['why'] = null) => lightOf({ stands, why, seenMm2: 0 }, helped);

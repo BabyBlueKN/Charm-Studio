@@ -53,6 +53,8 @@ export interface StandSizes {
   bendMm: number;
   /** Things thinner than this in a layer are not judged by how they bend, such as the first tip of a peg that rests on support, mm2. Missing: all are. */
   tipMm2?: number;
+  /** What touches the plate by itself and ends, or is one with something else that does, below this height is not judged on its own, mm. Missing: it is. */
+  crumbMm?: number;
 }
 
 export type StandVerdict = 'stands' | 'wobbly' | 'falls';
@@ -416,7 +418,7 @@ function brimmed(f: Foot, wide: number): Foot {
 }
 
 /** `foot`: its own. `all`: with what holds it. `grips`: what each of them holds each way, until they change. */
-interface Body { parent: number; grams: number; x: number; y: number; z: number; foot: Foot | null; all: Foot | null; held: Held[]; grips: [Float64Array, Float64Array] | null }
+interface Body { parent: number; grams: number; x: number; y: number; z: number; foot: Foot | null; all: Foot | null; held: Held[]; grips: [Float64Array, Float64Array] | null; /** What was found of it while it was no more than a crumb. */ early?: (() => void)[] }
 
 /**
  * Whether a part stands at every height while it grows: as it is, with a brim that holds as if it were `brimMm` wide, or with something that
@@ -425,7 +427,7 @@ interface Body { parent: number; grams: number; x: number; y: number; z: number;
 export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brimMm = 0, enough = 0): Standing {
   const { regions, first, layers, stepMm: step } = g, bodies: Body[] = [], bodyOf = new Int32Array(regions.length), gives = new Float64Array(3 * regions.length).fill(Infinity), curled = new Float32Array(regions.length);
   const density = (s.gramsPerCm3 / 1000) * s.filled, shake = s.shakeMmS2 / 1e6; // g per mm3, N per gram
-  let safety = Infinity, bend = 0, hanging = 0, balanced = true;
+  let safety = Infinity, bend = 0, hanging = 0, balanced = true, grew = false;
   const root = (i: number): number => {
     while (bodies[i]!.parent !== i) i = bodies[i]!.parent = bodies[bodies[i]!.parent]!.parent;
     return i;
@@ -441,6 +443,8 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
     if (i === j) return i;
     const A = bodies[i]!, B = bodies[j]!;
     for (const b of [A, B]) if (!b.all && b.grams > HANG_MM3 * density) hanging++;
+    // Two that stand on the plate are one now: what each would have done by itself no longer counts.
+    A.early = A.all && B.all ? [] : [...A.early ?? [], ...B.early ?? []];
     B.parent = i;
     A.grams += B.grams;
     A.x += B.x;
@@ -506,6 +510,7 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
       if (!foot || !all) continue;
       const [gripAll, gripOwn] = (bodies[i]!.grips ??= [gripsOf(all, s.gripMPa), hold.length ? gripsOf(foot, s.gripMPa) : NONE]);
       const cx = x / grams, cy = y / grams, weight = (grams / 1000) * G, turn = force * z + shake * h;
+      const edges: (() => void)[] = [];
       let least = Infinity, way = 0, out = false;
       for (let d = 0; d < WAYS; d++) {
         const c = COS[d]!, n = SIN[d]!, over = c * cx + n * cy, edge = all.reach[d]!, deep = edge + all.reach[(d + WAYS / 2) % WAYS]!, inside = edge - over;
@@ -520,16 +525,25 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
           way = d;
           out = weight * -inside > turn;
         }
-        if (inside < s.margin * deep) balanced = false;
-        if (inside < s.margin * deep && got < s.alone) note(got < 1 ? 'falls' : 'wobbly', z, inside < 0 || got >= s.sure ? 'weight' : 'push', d, foot);
+        if (inside < s.margin * deep) edges.push(() => {
+          balanced = false;
+          if (got < s.alone) note(got < 1 ? 'falls' : 'wobbly', z, inside < 0 || got >= s.sure ? 'weight' : 'push', d, foot);
+        });
       }
-      safety = Math.min(safety, least);
-      if (least < 1) note('falls', z, out ? 'weight' : 'push', way, foot);
-      if (least < s.sure) note('wobbly', z, out ? 'weight' : 'push', way, foot);
+      const tell = (): void => {
+        for (const e of edges) e();
+        safety = Math.min(safety, least);
+        if (least < 1) note('falls', z, out ? 'weight' : 'push', way, foot);
+        if (least < s.sure) note('wobbly', z, out ? 'weight' : 'push', way, foot);
+      }, B = bodies[i]!;
+      if (z <= (s.crumbMm ?? 0) + 1e-6) (B.early ??= []).push(tell);
+      else { grew = true; for (const e of B.early ?? []) e(); B.early = []; tell(); }
     }
     if (z < enough && (bad.falls || bad.wobbly)) break;
   }
   const tops = bodies.filter((b, i) => b.parent === i);
+  // A crumb that ends as low as that knocks nothing over, unless nothing else stands there.
+  if (!grew) for (const b of tops) for (const e of b.early ?? []) e();
   for (const b of tops) if (!b.all && b.grams > HANG_MM3 * density) hanging++;
   const verdict: StandVerdict = bad.falls ? 'falls' : bad.wobbly ? 'wobbly' : 'stands', why = verdict === 'stands' ? null : bad[verdict];
   const stood = tops.filter((b) => b.all).sort((a, b) => b.grams - a.grams), whole = stood[0], foot = footOf();

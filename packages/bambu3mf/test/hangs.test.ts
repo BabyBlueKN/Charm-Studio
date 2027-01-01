@@ -54,6 +54,13 @@ describe('skin that hangs out over nothing', () => {
     const inner = [0, 1, 2, 3].map((i) => n + i), outer = inner.map((i) => i + 4);
     return { positions: [...a.positions, ...hole.flatMap(([y, h]) => [22, y, h]), ...hole.flatMap(([y, h]) => [22 + out, y, h])], indices: [...keep, ...[0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [...q(rim[i]!, rim[j]!, inner[j]!, inner[i]!), ...q(inner[i]!, inner[j]!, outer[j]!, outer[i]!)]; }), ...q(outer[0]!, outer[1]!, outer[2]!, outer[3]!)] };
   };
+  it('leaves out the top of a window that is a straight bridge, as the check of the sliced layers does, but not a longer one', () => {
+    // A wall 2 mm thick and 10 mm more on each side, from two posts and the wall over them: one shape from the side, pushed 2 mm deep.
+    const window = (wide: number): M => { const x = [0, 10, 10 + wide, 20 + wide], out: readonly (readonly [number, number])[] = [[x[0]!, 0], [x[1]!, 0], [x[1]!, 12], [x[2]!, 12], [x[2]!, 0], [x[3]!, 0], [x[3]!, 20], [x[0]!, 20]], n = out.length, face = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]];
+      return { positions: [0, 2].flatMap((y) => out.flatMap(([a, z]) => [a, y, z])), indices: [...face.flat(), ...face.flatMap(([a, b, c]) => [n + a!, n + c!, n + b!]), ...out.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + j, j, i, n + i, n + j]; })] }; };
+    expect(of(window(20))).toBeNull();
+    expect(of(window(30))!.mm2).toBeCloseTo(60, 0);
+  });
   it('names a ledge that stands out further than two lines hold, however small it is', () => {
     // 1.6 mm2, less than any patch that counts, and nothing of it begins by itself: no check said a word about it, and the slicer laid it over nothing.
     expect(inAir([ledge(1.6)], dangerDefaults)).toMatchObject({ count: 0, leg: null });
@@ -77,18 +84,41 @@ describe('skin that hangs out over nothing', () => {
     for (const m of all) { const n = one.positions.length / 3; one.positions.push(...m.positions); one.indices.push(...m.indices.map((i) => i + n)); }
     expect(of(one)?.ledgeMm).toBeUndefined();
   });
+  /** Turned on the plate. */
+  const turn = ({ positions: p, indices }: M, deg: number): M => { const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180); return { positions: p.map((v, i) => (i % 3 === 0 ? c * v - s * p[i + 1]! : i % 3 === 1 ? s * p[i - 1]! + c * v : v)), indices }; };
+  /** A block `deep` mm deep with a round hole lying through it, 6 mm of it on each side. One mesh, each face of the block a ring of strips round the hole. */
+  const holed = (wide: number, deep: number, n = 96): M => {
+    const h = wide / 2 + 6, ring = Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * (i + 0.5)) / n, c = Math.cos(a), s = Math.sin(a), k = h / Math.max(Math.abs(c), Math.abs(s)); return [[h + (wide / 2) * c, h + (wide / 2) * s], [h + k * c, h + k * s]] as const; });
+    const positions = [0, deep].flatMap((y) => [0, 1].flatMap((o) => ring.flatMap((r) => [r[o]![0]!, y, r[o]![1]!]))), indices: number[] = [], [inA, outA, inB, outB] = [0, n, 2 * n, 3 * n] as const;
+    const strip = (a: number, b: number): void => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; indices.push(a + i, b + j, b + i, a + i, a + j, b + j); } };
+    strip(outA, inA); strip(inA, inB); strip(inB, outB); strip(outB, outA);
+    return { positions, indices };
+  };
+  it('leaves out a round hole that closes over a narrow gap, in any layers, but not a wide one', () => {
+    // Sliced (2027-01-01): up to 8 mm a layer or two reach out, then the next is a bridge. From 12 mm on whole walls lie over nothing; 10 mm deep that one is right at the bar.
+    for (const wide of [3, 5, 8]) for (const layer of [0.08, 0.12, 0.2, 0.28]) for (const deep of [2, 10]) expect(hangsOut(holed(wide, deep), [], LINE, layer, null, H, 0.2)?.mm2 ?? 0, `${wide} mm wide, ${deep} deep, layers of ${layer}`).toBeLessThan(H.saidMm2);
+    for (const wide of [3, 5, 7, 8]) for (const deg of [0, 7, 30, 45, 60]) {
+      const found = hangsOut(turn(holed(wide, 20), deg), [], LINE, LAYER, null, H);
+      expect(found?.ledgeMm, `${wide} mm wide, turned by ${deg}`).toBeUndefined();
+      expect(found?.mm2 ?? 0, `${wide} mm wide, turned by ${deg}`).toBeLessThan(H.saidMm2);
+    }
+    for (const wide of [12, 20, 30]) expect(hangsOut(holed(wide, 25), [], LINE, LAYER, null, H)!.mm2, `${wide} mm wide`).toBeGreaterThan(H.saidMm2);
+  });
   it('leaves out a level ceiling that is laid straight across from side to side, but not a wide one, nor a shelf', () => {
-    const gate = (wide: number): M => {
-      // One mesh: an outline in x and z, 6 mm deep.
-      const o = [[0, 0], [4, 0], [4, 8], [4 + wide, 8], [4 + wide, 0], [8 + wide, 0], [8 + wide, 12], [0, 12]] as const, n = o.length, faces = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]] as const;
-      return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, 6, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
+    const gate = (wide: number, rise = 0, deep = 6): M => {
+      // One mesh: an outline in x and z, 6 mm deep, or as said.
+      const o = [[0, 0], [4, 0], [4, 8 + rise], [4 + wide, 8], [4 + wide, 0], [8 + wide, 0], [8 + wide, 12], [0, 12]] as const, n = o.length, faces = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]] as const;
+      return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, deep, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
     };
-    const turn = ({ positions: p, indices }: M, deg: number): M => { const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180); return { positions: p.map((v, i) => (i % 3 === 0 ? c * v - s * p[i + 1]! : i % 3 === 1 ? s * p[i - 1]! + c * v : v)), indices }; };
     // However it lies on the plate.
     for (const deg of [0, 7, 20, 45, 70, 90, 135]) {
       for (const wide of [6, 8]) expect(of(turn(gate(wide), deg)), `${wide} mm, turned by ${deg}`).toBeNull();
-      expect(of(turn(gate(20), deg))!.mm2, `20 mm, turned by ${deg}`).toBeGreaterThan(100);
+      expect(of(turn(gate(30), deg))!.mm2, `30 mm, turned by ${deg}`).toBeGreaterThan(100);
     }
     expect(of(turned([[8, 0], [8, 5], [11, 5], [11, 15]]))!.mm2).toBeGreaterThan(170);
+    // As narrow as the top of a small hole, but it comes over from one side, 0.6 mm in each of six layers: so does a chin over a chest, and it came out in loops.
+    for (const deg of [0, 20, 45]) expect(of(turn(gate(3.5, 1.2), deg))!.mm2, `a fold, turned by ${deg}`).toBeGreaterThan(H.saidMm2);
+    // One lock of a fringe is small, 3 mm2. What is left of it counts, though that is less than a patch must have: together they came out torn in a real print.
+    expect(of(gate(3.5, 1.2, 0.8))!.mm2, 'a small fold').toBeGreaterThan(1);
   });
 });

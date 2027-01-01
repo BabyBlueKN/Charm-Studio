@@ -6,14 +6,15 @@ import { slotsOf, outsideNozzle } from './load';
 import type { CradleSaid } from './cradle';
 import type { TinyColour } from './tinyColour';
 import { needsFlexibleTool, arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
-import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { printingDefaults, sliceReachDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, SolidZone } from '@charm-studio/document';
 import { movedZones } from './solidRound';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
 import type { PieceShape } from './pieceShape';
-import { lastTop } from './finalJob';
+import { highestTop } from './finalJob';
+import { onPlate, type Margins } from './sliceReach';
 import type { Slopes } from './shapeLayers';
 import type { Stood } from './turns';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
@@ -112,7 +113,7 @@ export interface Ordered {
   headMm?: number;
 }
 /** A post beside a part, and its triangles, with the filament of each as the parts were given. `part`: in the order the parts were given. */
-export interface PostBlock extends Pick<PieceBlock, 'part' | 'plate' | 'positions' | 'indices' | 'paint'> { wideMm: number; heightMm: number }
+export interface PostBlock extends Pick<PieceBlock, 'part' | 'plate' | 'positions' | 'indices' | 'paint'> { wideMm: number; heightMm: number; /** Of what is printed with a part: so many of the last `indices` hold it, as its joined foot does. The rest only stands by it. */ holds?: number }
 /** A purge piece on its plate, with the middle of the plate at 0, 0. */
 export interface PieceBlock {
   /** Of which part, in the order the parts were given. */
@@ -177,7 +178,7 @@ export function boxOf(id: string, positions: ArrayLike<number>, extruders: numbe
 /** The head passes over finished parts when they are printed one after another: what it needs is in the printer's preset. */
 export function headRoom(presets: PresetData, machinePreset: string): HeadRoom {
   const head = resolvePreset(presets, 'machine', machinePreset), mm = (key: string): number => Number.parseFloat(String(head[key]));
-  return { aroundMm: Math.max(mm('extruder_clearance_max_radius'), mm('extruder_clearance_dist_to_rod') || 0) + 1, underRodMm: mm('extruder_clearance_height_to_rod'), underLidMm: mm('extruder_clearance_height_to_lid') };
+  return { aroundMm: Math.max(mm('extruder_clearance_max_radius'), mm('extruder_clearance_dist_to_rod') || 0) + 1, underRodMm: mm('extruder_clearance_height_to_rod') - sliceReachDefaults.heightMm, underLidMm: mm('extruder_clearance_height_to_lid') - sliceReachDefaults.heightMm };
 }
 export const unknownClearance = (printer: string): string => `Bambu Studio does not say how much room the head of the ${printer} needs. Print layer by layer instead.`;
 /** Plates called after their colour. `plates`: the filaments of each, counted from 1. */
@@ -208,6 +209,8 @@ export interface LayOutInput {
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
   /** Source of each part when grouping by file. */
   files?: readonly string[];
+  /** What the slicer puts beyond the box of each part by itself, and round its purge piece (`sliceReach.ts`). */
+  beyond?: (i: number, piece: PurgePiece | undefined) => { part: Margins; pieceMm: number };
   /** Whether the filaments of these parts can all be loaded at once. */
   loads?: (list: readonly number[]) => boolean;
   /** Printed together: the parts of several colors that have this filament get plates apart from the others. */
@@ -279,7 +282,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return towerFallback && inp.keepAlone ? { ...best, towerFallback } : best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, files, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, files, away, beyond }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn || coloured?.plates.some((p) => p.length > 1)) {
     const limits = { 'rod height': room.underRodMm, 'lid height': room.underLidMm, 'head clearance': room.aroundMm };
@@ -323,7 +326,8 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const aids = [...(p.with ?? []), ...(p.foot ? [p.foot.part] : [])];
     if (aids.length) {
       extra.set(id, besides(aids));
-      feet.push({ part: i, plate, wideMm: 0, heightMm: 0, ...joinedMesh(aids, (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
+      const holding = aids.filter((e) => !e.loose && !e.brim), holds = holding.reduce((n, e) => n + e.mesh.indices.length, 0);
+      feet.push({ part: i, plate, wideMm: 0, heightMm: 0, ...(holds > 0 && { holds }), ...joinedMesh([...aids.filter((e) => !holding.includes(e)), ...holding], (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
     }
     if (!p.post) return;
     const { x0, y0, x1, y1, wideMm, heightMm } = p.post, [a, b] = toPrinter(geometry, plate, x0 + by[0], y0 + by[1]), [c, d] = toPrinter(geometry, plate, x1 + by[0], y1 + by[1]);
@@ -360,15 +364,17 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   });
   for (const [key, list] of groups) {
     if (inTurn && key === 'several') {
-      const area = areaOf(list[0]!), first = plates.length;
+      const area = areaOf(list[0]!), first = plates.length, wide = area.x1 - area.x0, deep = area.y1 - area.y0;
       // With its piece, from the part's own lowest corner.
       const sizesWith = (of: ReadonlyMap<number, PurgePiece>) => list.map((i) => {
-        const { min, max } = boxes[i]!, q = of.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0);
-        return { id: boxes[i]!.id, i, x0, y0, w: Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d: Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, // The head passes over what is really printed: the last layer, the post in the box, the purge piece.
-          h: Math.max(max[2] - min[2], lastTop(layersOf(i), max[2] - min[2]), ...(q?.parts ?? []).map((e) => boundsOf([e.mesh]).hi[2]!)) };
+        const { min, max } = boxes[i]!, q = of.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0), w = Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d = Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, more = beyond?.(i, q), side = (own: number, piece: number | undefined): number => Math.max(0, own, piece === undefined ? 0 : piece + more!.pieceMm);
+        // With what the slicer puts round both by itself.
+        const [left, right] = more ? onPlate(side(more.part.left + x0, q && x0 - q.x0), side(max[0] - min[0] + more.part.right - w - x0, q && q.x1 - w - x0), w, wide) : [0, 0], [front, back] = more ? onPlate(side(more.part.front + y0, q && y0 - q.y0), side(max[1] - min[1] + more.part.back - d - y0, q && q.y1 - d - y0), d, deep) : [0, 0];
+        return { id: boxes[i]!.id, i, x0: x0 - left, y0: y0 - front, w: w + left + right, d: d + front + back, // The head passes over what is really printed: the last layer, the post in the box, the purge piece.
+          h: Math.max(highestTop(layersOf(i), max[2] - min[2]), ...(q?.parts ?? []).map((e) => boundsOf([e.mesh]).hi[2]!)) };
       });
       // One that is too large together with its piece has a plate of its own, where Bambu Studio's tower needs less room.
-      const wide = area.x1 - area.x0, deep = area.y1 - area.y0, onPlates = (sizes: ReturnType<typeof sizesWith>) => { const large = sizes.filter((s) => s.w > wide || s.d > deep); return { sizes, large, none: large.filter((s) => !besideTower(s.i, area)), placed: inTurns(sizes.filter((s) => !large.includes(s)), wide, deep, room) }; };
+      const onPlates = (sizes: ReturnType<typeof sizesWith>) => { const large = sizes.filter((s) => s.w > wide || s.d > deep); return { sizes, large, none: large.filter((s) => !besideTower(s.i, area)), placed: inTurns(sizes.filter((s) => !large.includes(s)), wide, deep, room) }; };
       const wished = sizesWith(pieces), asUsual = usual.size ? onPlates(sizesWith(new Map([...pieces, ...usual]))) : null;
       // A piece that was put elsewhere leaves every part where it is, as long as the print head has its room; else all are laid anew.
       const { sizes, large, none, placed } = asUsual?.placed && !asUsual.none.length && staysClear(asUsual.placed, asUsual.sizes, wished, wide, deep, room.aroundMm) ? asUsual : onPlates(wished);

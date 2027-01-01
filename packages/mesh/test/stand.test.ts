@@ -94,6 +94,20 @@ describe('a part that stands by itself, or not', () => {
     expect(standing(hook, S).hanging).toBe(1);
     expect(standing(box(15, 15, 40), S).hanging).toBe(0);
   });
+  it('a crumb that touches the plate beside a wide foot and is one with it right above does not fall on its own', () => {
+    // A block 20 mm wide; beside it a speck 0.6 mm wide, which a shelf of the block joins at 0.6 mm, or a leg as thin that it joins at 6 mm.
+    const beside = (joins: number): TriMesh => meshOf(engine.Manifold.union([engine.Manifold.cube([20, 20, 20]), engine.Manifold.cube([0.6, 0.6, joins + 0.5]).translate([22, 10, 0]), engine.Manifold.cube([4, 2, 2]).translate([19, 9.3, joins])]));
+    const told = (joins: number, crumbMm?: number) => { const s = { ...S, ...(crumbMm && { crumbMm }) }; return judge(growthOf(beside(joins), s), s).verdict; };
+    expect(told(0.6), 'judged by itself').toBe('falls');
+    expect(told(0.6, 1)).toBe('stands');
+    expect(told(6, 1), 'a thin leg').toBe('falls');
+    // One that ends at 0.4 mm and joins nothing.
+    const ends = meshOf(engine.Manifold.union([engine.Manifold.cube([20, 20, 20]), engine.Manifold.cube([0.6, 0.6, 0.4]).translate([22, 10, 0])]));
+    expect(judge(growthOf(ends, S), S).verdict, 'ends low, judged by itself').toBe('falls');
+    expect(judge(growthOf(ends, S), { ...S, crumbMm: 1 }).verdict, 'ends low').toBe('stands');
+    const alone = { ...S, crumbMm: 1 };
+    expect(judge(growthOf(meshOf(engine.Manifold.cube([0.6, 0.6, 0.8])), alone), alone).verdict, 'a part no taller than that').toBe(judge(growthOf(meshOf(engine.Manifold.cube([0.6, 0.6, 0.8])), S), S).verdict);
+  });
   it('a brim holds a low part with little foot, and is only counted when asked for', () => {
     const g = growthOf(box(4, 4, 15), S);
     expect(judge(g, S).verdict).not.toBe('stands');
