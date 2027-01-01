@@ -52,8 +52,8 @@ export function PrintOrders({ ids, value, costs, disabled, onChoose }: { ids: re
   );
 }
 /** How large the purge piece is, or none: one click each. */
-export function PurgeChoice({ value, shape, towerNotice, pieces, costs, headMm, disabled, onChoose }: { towerNotice?: string | undefined; value: Exclude<Order, 'layers' | 'plates'>; shape: PieceShape; /** Those on the plates; without, they are being laid out. */ pieces: readonly ShownPiece[] | null; /** What each shape takes in this size, all worked out here. */ costs: Readonly<Partial<Record<PieceShape, PrintCost>>>; /** Room that the print head needs between two parts, once they are laid out. */ headMm: number | undefined; disabled: boolean; onChoose: (o: Order) => void }) {
-  const L = useLengths(), id = useId(), stays = value === 'bare' || !pieces ? null : towerNotice ?? staysBlock(shape, pieces);
+export function PurgeChoice({ value, shape, pieces, costs, headMm, disabled, onChoose }: { value: Exclude<Order, 'layers' | 'plates'>; shape: PieceShape; /** Those on the plates; without, they are being laid out. */ pieces: readonly ShownPiece[] | null; /** What each shape takes in this size, all worked out here. */ costs: Readonly<Partial<Record<PieceShape, PrintCost>>>; /** Room that the print head needs between two parts, once they are laid out. */ headMm: number | undefined; disabled: boolean; onChoose: (o: Order) => void }) {
+  const L = useLengths(), id = useId(), stays = value === 'bare' || !pieces ? null : staysBlock(shape, pieces);
   return (
     <>
       <div className="print-row print-purge">

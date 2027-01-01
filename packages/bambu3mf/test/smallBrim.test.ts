@@ -85,7 +85,7 @@ describe('in the file', () => {
   it.each([['together', {}], ['one after another', { inTurn: true }], ['each on its plate', { alone: true }]] as const)('only the small part gets it, printed %s', (_, more) => {
     const r = make([part('Pin', pin), part('Body', body)], more), [a, b] = settings(r).sort((p, q) => p.get('name')! < q.get('name')! ? 1 : -1);
     expect(brimOf(a)).toEqual(['outer_only', String(of(pin)!.mm), '0', '0']);
-    expect(brimOf(b)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(brimOf(b)).toEqual(['no_brim', undefined, undefined, undefined]);
     expect(r.holds!.map((h) => h.has.small)).toEqual(['outside', undefined]);
   });
   it('is not there where it was switched off, for one part or for all', () => {
@@ -99,12 +99,13 @@ describe('in the file', () => {
     // One that was chosen by hand stays as wide as it was chosen.
     expect(brimOf(settings(make([part('Pin', pin, { own: { brim_type: 'outer_only', brim_width: '9' } })]))[0])).toEqual(['outer_only', '9', '0', '0']);
   });
-  it('stays inside when the parts of a color are one object, unless another needs it outside', () => {
+  it('goes to each part as that needs it when the parts of a color are one object: in the holes of one, round another', () => {
     const r = ring(6, 5, 2), bodyRing = part('Ring', r, { hidden: r.inside }), type = (...parts: FigurePart[]) => { const all = settings(make(parts, { byColour: true })); expect(all).toHaveLength(1); return all[0]!.get('brim_type'); };
-    expect(type(bodyRing, part('Body', body))).toBe('inner_only');
-    expect(type(bodyRing, part('Pin', pin))).toBe('outer_only');
-    // One without a brim by hand is an object by itself.
-    expect(settings(make([part('Pin', pin, { own: { brim_type: 'no_brim' } }), part('Knob', block(5, 5, 8))], { byColour: true })).map((s) => s.get('brim_type')).sort()).toEqual(['no_brim', 'outer_only']);
+    expect(type(bodyRing, part('Body', body))).toBe('brim_ears');
+    expect(type(bodyRing, part('Pin', pin))).toBe('brim_ears');
+    expect(type(bodyRing, { ...bodyRing, name: 'Other' })).toBe('inner_only');
+    // One without a brim by hand stays in the object, and gets none.
+    expect(settings(make([part('Pin', pin, { own: { brim_type: 'no_brim' } }), part('Knob', block(5, 5, 8))], { byColour: true })).map((s) => s.get('brim_type')).sort()).toEqual(['brim_ears']);
   });
   it('is a ring inside holes where only those are hidden', () => {
     const r = ring(6, 5, 2), made = make([part('Ring', r, { hidden: r.inside })]);
@@ -131,21 +132,12 @@ describe('in the file', () => {
     expect(b!.mid![0] - a!.mid![0]).toBeCloseTo(14);
     expect(b!.mid![1]).toBeCloseTo(a!.mid![1]);
   });
-  it('keeps room for the widest brim when one from a hole goes outside', () => {
-    // The pin needs less than the ring, so the object has the width of the ring, all round.
-    const r = ring(6, 5, 2), low = block(7, 7, 2), wide = of(r, r.inside)!.mm, one = [part('Ring', r, { hidden: r.inside }), part('Chip', low)], [s] = settings(make(one, { byColour: true }));
-    expect(wide).toBeGreaterThan(of(low)!.mm);
-    expect([s!.get('brim_type'), s!.get('brim_width')]).toEqual(['outer_only', String(wide)]);
-    // A slab that just fits with its own brim of 2 mm, but not with that of the ring: the two go on plates of their own.
-    const pair = (long: number, how: Partial<FigurePart>) => make([part('Ring', r, { hidden: r.inside }), part('Slab', block(long, 200, 2), how)], { byColour: true });
-    // Automatic brims share the widest ring. Keep both size limits.
-    const plates = (long: number): number => pair(long, { brimMm: 2 }).plates.length;
-    expect([plates(240), plates(246)]).toEqual([1, 2]);
-    // A hand choice must keep its width even beside an automatic inside ring.
-    for (const long of [240, 246]) {
-      const saved = settings(pair(long, { own: { brim_type: 'outer_only', brim_width: '2' } }));
-      expect(saved.map((o) => [o.get('brim_type'), o.get('brim_width')])).toEqual(expect.arrayContaining([['inner_only', String(wide)], ['outer_only', '2']]));
-    }
+  it('takes no more room beside one that has its brim in a hole: each keeps its own width', () => {
+    const r = ring(6, 5, 2), wide = of(r, r.inside)!.mm;
+    expect(wide).toBeGreaterThan(2);
+    // A slab that just fits with its own brim of 2 mm, and would not with that of the ring, stays on its plate.
+    const plates = (long: number): number => make([part('Ring', r, { hidden: r.inside }), part('Slab', block(long, 200, 2), { own: { brim_type: 'outer_only', brim_width: '2' } })], { byColour: true }).plates.length;
+    expect([plates(240), plates(246)]).toEqual([1, 1]);
   });
   it('keeps the support of slopes that were given it by hand', () => {
     // Its walls lean out by 30 degrees from upright: 60 from flat.

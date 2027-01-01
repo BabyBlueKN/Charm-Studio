@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
@@ -34,45 +34,32 @@ it('keeps fine layers on separate plates', () => {
   expect(profiles([p, p])).toEqual([one, one]);
 });
 
-it('keeps six unaffected archives byte for byte', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  try {
-    vi.setSystemTime(new Date(2026, 5, 1, 12));
-    const hashes = [];
-    for (const printerId of ['N2S', 'N6']) for (const count of [1, 2, 4]) {
-      const byColour = (count === 2) === (printerId === 'N2S');
-      const parts = byColour ? Array.from({ length: count }, (_, i) => block(String(i), 12 + i, i + 1))
-        : [block('A', 20, 1, Array.from({ length: 12 }, (_, i) => i % count + 1))];
-      const r = make(parts, { printerId, byColour });
-      expect(r.plates).toHaveLength(1);
-      expect(r.plates[0]).toHaveLength(count);
-      hashes.push(Buffer.from(await crypto.subtle.digest('SHA-256', Uint8Array.from(r.bytes))).toString('hex'));
-    }
-    expect(hashes).toEqual([
-      '5e5ace9c0d46aa0da20506e5c8f46c63d3a2ab692352c15af67ff7785e1ac85a',
-      '79e0948b9e95711412e172322cbeedcc08c8661b23b5b175ac1b31c5491f0092',
-      '56e449b1bac599d942cc98c27e463f31f4816e730799d95d9249e9516cc7d5d7',
-      'f643d5064612c1f36ead1ba447818f6ef8ab7392674bc1fbeda63af9640805ce',
-      'cf58ccf6f32b1afd33d5e7c250acaad5d21c87265560b26ba6e71b5cfd0a51e9',
-      '02ac42ab7fbaa36a1f517aae909ce71ada1234c05c104e285602065dff35ec5a',
-    ]);
-  } finally { vi.useRealTimers(); }
+it('keeps fine layers where the parts share no plate for want of room for the prime tower', () => {
+  // The two fit on one plate by themselves, not with the tower.
+  const slab = (name: string): FigurePart => ({ ...painted(120, 15), name, positions: Array.from(painted(120, 15).positions, (v, i) => i % 3 === 1 && v ? 235 : v), own: { fine_from: '5' } });
+  const files = [[slab('A')], [slab('A'), slab('B')]].map((parts) => { const r = make(parts); return { plates: r.plates.length, layers: strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).trim().split('\n').map((l) => l.split('|')[1]) }; });
+  expect(files.map((q) => q.plates)).toEqual([1, 2]);
+  expect(files[0]!.layers[0]).toContain('0.08');
+  expect(files[1]!.layers).toEqual([files[0]!.layers[0], files[0]!.layers[0]]);
 });
 
-it('separates only different hand brims', () => {
+it('gives each part of a color the brim that was chosen for it, in one object', () => {
   const ring = (width: string, kind = 'outer_only') => ({ ...block(width, 20, 1), own: { brim_type: kind, brim_width: width } });
-  const settings = (...parts: FigurePart[]) => {
-    const r = make(parts, { byColour: true });
+  const read = (...parts: FigurePart[]) => {
+    const r = make(parts, { byColour: true }), z = unzipSync(r.bytes);
     expect(r.plates).toHaveLength(1);
-    return strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1)
-      .map((o) => ['brim_type', 'brim_width'].map((key) => new RegExp('key="' + key + '" value="([^"]+)"').exec(o)?.[1]));
+    const reach = strFromU8(z['Metadata/brim_ear_points.txt'] ?? new Uint8Array()).split('\n').slice(1).filter(Boolean).flatMap((l) => l.split('|')[1]!.trim().split(' ').map(Number).filter((_, i) => i % 5 === 3));
+    return { objects: strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ['brim_type', 'brim_width'].map((key) => new RegExp('key="' + key + '" value="([^"]+)"').exec(o)?.[1])), reach: [...new Set(reach)].sort((a, b) => a - b) };
   };
-  expect(settings(ring('2'), ring('10'))).toEqual([['outer_only', '2'], ['outer_only', '10']]);
-  expect(settings(ring('2', 'inner_only'), ring('2'))).toEqual([['inner_only', '2'], ['outer_only', '2']]);
-  expect(settings(ring('2'), ring('2.0'))).toHaveLength(1);
-  expect(settings(block('A', 20, 1), block('B', 4, 1))).toHaveLength(1);
-  const wide = { ...block('A', 100, 1), positions: painted(100, 5).positions };
-  expect(settings(wide, { ...wide, own: { brim_type: 'no_brim' } })).toEqual([['no_brim', undefined]]);
+  const two = read(ring('2'), ring('10')), one = (w: string) => read(ring(w), block('None', 20, 1)).reach;
+  expect(two.objects).toEqual([['brim_ears', undefined]]);
+  // Points of both widths, as each has beside one without a brim.
+  expect(two.reach).toEqual([...new Set([...one('2'), ...one('10')])].sort((a, b) => a - b));
+  expect(one('2')).not.toEqual(one('10'));
+  expect(read(ring('2', 'inner_only'), ring('2')).objects).toHaveLength(1);
+  expect(read(ring('2'), ring('2.0')).objects).toEqual([['outer_only', expect.stringMatching(/^2/)]]);
+  // Outside and in holes cannot go by points: there two widths are two objects.
+  expect(read(ring('6', 'outer_and_inner'), ring('10', 'outer_and_inner')).objects).toEqual([['outer_and_inner', '6'], ['outer_and_inner', '10']]);
 });
 
 it('keeps the chosen order on its own plate', () => {

@@ -275,7 +275,7 @@ export function layOut(inp: LayOutInput): LaidOut {
     best = next;
     shaped.add(part);
   }
-  return towerFallback ? { ...best, towerFallback } : best;
+  return towerFallback && inp.keepAlone ? { ...best, towerFallback } : best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
 function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, files, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
