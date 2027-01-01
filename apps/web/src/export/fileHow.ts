@@ -38,6 +38,11 @@ export function howInFile({ project, objects }: Pick<SlicerSettings, 'project' |
   }
   return { own: readChanges({ parts: { x: said } }).parts.x ?? {}, support };
 }
+/** The printer a file was made for, as it calls it, and its nozzle. */
+export function madeOn({ project }: Pick<SlicerSettings, 'project'>): { printer: string; nozzleMm: number } | null {
+  const [printer, nozzle] = ['printer_model', 'nozzle_diameter'].map((k) => { const v = project.get(k); return (Array.isArray(v) ? v[0] : v) ?? ''; }) as [string, string], nozzleMm = Number(nozzle);
+  return printer && nozzleMm > 0 ? { printer, nozzleMm } : null;
+}
 /** What else its maker set and the list has no place for, in one sentence; null: nothing. */
 export function notFromFile({ ranges, events, layers, ears }: Pick<SlicerSettings, 'ranges' | 'events' | 'layers' | 'ears'>, painted: boolean): string | null {
   const what = [painted && 'painted support', layers.size > 0 && 'layer heights that follow the shape', ranges.size > 0 && 'settings for some heights only', ears.size > 0 && 'brim ears placed by hand', events.length > 0 && 'pauses and other steps at a height'].filter((t): t is string => !!t);

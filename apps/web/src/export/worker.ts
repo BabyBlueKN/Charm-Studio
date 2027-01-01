@@ -27,7 +27,7 @@ import { turnKey, costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan
 import { readShapes } from '../state/readShapes';
 import { cutsIn, withCuts } from './cutOuts';
 import { engine } from './engine';
-import { notFromFile } from './fileHow';
+import { madeOn, notFromFile } from './fileHow';
 import { defaultRecipe, sizeSource } from '../split/recipe';
 import { figuresOf, shownPart, type FigureLook, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
 
@@ -73,8 +73,12 @@ export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' |
 export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; /** What each of its plates takes. */ each?: { seconds: number; grams: number }[]; clashes: Clash[] }
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
+/** Worked out for all plates of a file. */
+export interface WasCost { seconds: number; grams: number; plates: number }
+/** As its maker set it, and the same with each further change. */
+export interface AsWas { was: WasCost; printer?: WasCost; size?: WasCost }
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
-export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It was saved by a slicer: what its maker set beside how each part prints, and the list has no place for; empty: nothing. */ notTaken?: string; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
+export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It was saved by a slicer: what its maker set beside how each part prints, and the list has no place for; empty: nothing. */ notTaken?: string; /** The printer a slicer's file was made for, as it calls it. */ madeOn?: { printer: string; nozzleMm: number }; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const usedHexes = (p: SheetPart): string[] => {
   const used = new Set(filamentsIn(p.part));
   return p.hexes.filter((_, i) => used.has(i + 1));
@@ -258,7 +262,7 @@ const api = {
     leftOut.push(...open.map((name) => `“${name}” has a hole in this file that cannot be cut here, as its surface is not closed. To print with the hole, open this file by itself with Open.`));
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
-    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored, ...(slicer && { notTaken: notFromFile(slicer, shapes.some((s) => !!s.from?.marks?.support?.size)) ?? '' }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored, ...(slicer && { notTaken: notFromFile(slicer, shapes.some((s) => !!s.from?.marks?.support?.size)) ?? '', ...(madeOn(slicer) && { madeOn: madeOn(slicer)! }) }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
   },
   /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
   sheetShapes({ id, name, shapes, solid, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; /** Where it prints solid round a thread or an insert, as in a GLB file. */ solid: Parameters<typeof partsOfShapes>[4]; triangles: number }): SheetAdded {
@@ -381,6 +385,28 @@ const api = {
   },
   sheetDrop(ids: readonly string[]): void {
     for (const id of ids) { sheet.delete(id); laidFrom.delete(id); }
+  },
+  /**
+   * What the parts of one slicer's file take as their maker set them, on the plates of the file: on the printer it was made for and in its own size, then on the printer of `job`, then in the size
+   * they have now (`size`, times their own). A step that changes nothing is left out. Null: it cannot be worked out.
+   */
+  async sheetAsWas({ items, filamentOf, catalog, printerId, nozzleMm, filaments }: SheetJob, on: { printerId: string; nozzleMm: number }, size: number): Promise<AsWas | null> {
+    const profiles = await profilesFor(catalog), all = items.map(({ id }) => sheet.get(id)), asks = all.some((p) => p?.file?.support), plates = [...new Set(all.map((p) => p?.plate ?? 1))].sort((a, b) => a - b);
+    if (all.some((p) => !p?.stood || !p.file)) return null;
+    const parts = sheetParts({ items: items.map(({ id }) => ({ id, copy: 1 })), filamentOf, ...(!asks && { bare: true }), hows: Object.fromEntries(items.map(({ id }, i) => [id, { own: all[i]!.file!.own, ...(!all[i]!.file!.support && { support: 'none' as const }) }])) });
+    const took = (at: { printerId: string; nozzleMm?: number | undefined }, by: number): WasCost | null => {
+      const sum = { seconds: 0, grams: 0, plates: 0 };
+      for (const k of plates) {
+        const r = figuresOf(buildFigureProject({ title: '', catalog, filaments, strategy: 'balanced', mainNozzle: true, printerId: at.printerId, ...(at.nozzleMm && { nozzleMm: at.nozzleMm }), ...profiles, parts: parts.flatMap((p, i) => ((all[i]!.plate ?? 1) === k ? [{ ...p, positions: Float32Array.from(all[i]!.stood!, (v) => v * by) }] : [])), layoutOnly: true, estimate: true }));
+        if ('problem' in r) return null;
+        sum.seconds += r.seconds; sum.grams += r.grams; sum.plates += 1;
+      }
+      return sum;
+    };
+    const here = { printerId, nozzleMm }, same = on.printerId === printerId && on.nozzleMm === (nozzleMm ?? on.nozzleMm), sized = Math.abs(size - 1) > 1e-6, was = took(on, 1 / size);
+    if (!was) return null;
+    const printer = same ? null : took(here, 1 / size), now = sized ? took(here, 1) : null;
+    return { was, ...(printer && { printer }), ...(now && { size: now }) };
   },
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {

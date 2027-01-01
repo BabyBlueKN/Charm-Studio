@@ -42,6 +42,7 @@ import { looksOf } from './looks';
 import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { SupportStage } from './SupportStage';
 import { SheetDesigns } from './SheetDesigns';
+import { AsWasLine } from './AsWasLine';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
 import { changeOwns, choiceOf, giveSpool, holdParts, itemKey, itemName, openSheet, painted, partNames, rearrange, runNames, setHow, setSupport, SHEET, smallApart, stay, takeFewest, turnAway, undoArrange, useSheet } from './sheet';
 import { clashWords } from './clashWords';
@@ -168,6 +169,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
             <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={second && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
           </ArrangeWays>
         ) : cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
+        {catalog && p.job && sheet.files.length === 1 && sheet.files[0]!.maker?.on && printing.length === sheet.files[0]!.parts.length && items.length === printing.length && <AsWasLine catalog={catalog} job={p.job} file={sheet.files[0]!} now={cost || null} disabled={saving || !!work} />}
         <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={FIGURE_QUALITIES} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
         {printing.length > 0 && <HowParts list h={h} how={how} parts={called} layers={each.layers} before={each.before} after={each.after} even={each.even.map(nameOf)} whyEven={null} over={ready ? each.over : []} together={!ready || printing.some((q) => q.painted) ? null : { words: items.length > 1 ? 'one color on each plate' : 'only one part' }} colorOf={(hex) => p.to.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
         <Group title="Colors" testId="print-colours">

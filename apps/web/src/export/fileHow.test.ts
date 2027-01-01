@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SlicerObject, SlicerSettings } from '@charm-studio/io';
-import { howInFile, notFromFile } from './fileHow';
+import { howInFile, madeOn, notFromFile } from './fileHow';
 
 const WHOLE = { layer_height: '0.2', wall_loops: '2', top_shell_layers: '5', top_shell_thickness: '1', bottom_shell_layers: '3', bottom_shell_thickness: '0', sparse_infill_density: '10%', sparse_infill_pattern: 'gyroid', brim_type: 'auto_brim', brim_width: '5', ironing_type: 'no ironing', enable_support: '1', support_type: 'tree(auto)', support_style: 'tree_hybrid', support_threshold_angle: '25', support_top_z_distance: '0.2', outer_wall_speed: '200' };
 const file = (object: Record<string, string>, part: Record<string, string> = {}, whole: Record<string, string> = WHOLE): Pick<SlicerSettings, 'project' | 'objects'> => ({
@@ -37,5 +37,13 @@ describe('how a part prints by the word of its file', () => {
     const none = { ranges: new Map(), events: [], layers: new Map(), ears: new Map() };
     expect(notFromFile(none, false)).toBeNull();
     expect(notFromFile({ ...none, layers: new Map([[1, [0, 0.2]]]) }, true)).toBe('Not taken from it: painted support, layer heights that follow the shape. To print with them, open this file by itself with Open.');
+  });
+});
+
+describe('the printer a file was made for', () => {
+  const of = (o: Record<string, string | string[]>) => madeOn({ project: new Map(Object.entries(o)) });
+  it('reads its name and its nozzle, or says that it is not known', () => {
+    expect(of({ printer_model: 'Bambu Lab P1S', nozzle_diameter: ['0.4'] })).toEqual({ printer: 'Bambu Lab P1S', nozzleMm: 0.4 });
+    expect([of({ printer_model: 'Bambu Lab P1S' }), of({ nozzle_diameter: '0.4' })]).toEqual([null, null]);
   });
 });

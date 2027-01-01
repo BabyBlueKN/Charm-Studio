@@ -271,6 +271,9 @@
 .sheet-head, .sheet-line { display: flex; align-items: center; gap: var(--sp-2); }
 .sheet-head > strong { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-size { flex-wrap: wrap; }
+.sheet-was { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--fs-sm); }
+.sheet-was dt { color: var(--text-2); }
+.sheet-was dd { margin: 0; }
 .sheet-guess { margin: 0; font-size: var(--fs-xs); color: var(--warn-text); }
 .sheet-file li { border-bottom: 1px solid var(--border); }
 .sheet-file li.on { background: var(--accent-2); }
