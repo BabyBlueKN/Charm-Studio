@@ -111,6 +111,13 @@ export function packChoice(part: Part, chosen: Uint8Array): string {
   return made || (file && part.source.some((s) => s < -1)) ? `${file}${MADE}${made}` : file;
 }
 
+/** How much skin of a part is chosen, and how much it has, mm2. Faces that a repair made are skin too, only those of a cut are none: of a joined plate and cake they were nearly all there is. */
+export function chosenSkin({ positions, indices, source }: Part, on: Uint8Array): { chosen: number; all: number } {
+  let chosen = 0, all = 0;
+  source.forEach((s, t) => { if (s === -1) return; const mm2 = triangleArea(positions, indices, t); all += mm2; if (on[t]) chosen += mm2; });
+  return { chosen, all };
+}
+
 /** The triangles of a part that belong to a kept choice. Faces made by earlier cuts go with the skin nearest to them. */
 export function unpackChoice({ indices, positions, source }: Part, text: string, neighbours?: Int32Array): Uint8Array {
   const most = source.reduce((m, s) => Math.max(m, s, likeOf(s)), -1) + 1, [file, made] = text.split(MADE) as [string, string?], on = unpackRuns(file, most), like = made === undefined ? null : unpackRuns(made, most);
