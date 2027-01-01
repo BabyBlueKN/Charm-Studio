@@ -71,6 +71,7 @@ describe('the assembly sheet as a page', () => {
     expect(holdWords({ kind: 'pins', on: 'b', count: 2, widthMm: 6, lengthMm: 5 }, 'a', 'b', name)).toBe('The two round pins on B, 6 mm wide and 5 mm long, go into the holes in A.');
     expect(holdWords({ kind: 'pins', on: 'a', count: 1, widthMm: 4, lengthMm: 5 }, 'a', 'b', name)).toMatch(/goes into the hole in B\. One pin can turn/);
     const pin = { shape: 'round', widthMm: 3, lengthMm: 12, sized: true, drill: true } as const;
+    expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, pivot: true, into: 'b', blockedBy: 'a' }] }, 'a', 'b', name)).toContain('A blocks the turn.');
     expect(holdWords({ kind: 'pegs', pegs: [pin, pin] }, 'a', 'b', name)).toBe('Two round pins, 3 mm wide and 12 mm long, each of two halves laid flat on flat.');
     expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, turns: true }] }, 'a', 'b', name)).toMatch(/^One round pin, .* of two halves laid flat on flat\. One alone can turn/);
     expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, turns: true, pivot: true, into: 'b' }] }, 'a', 'b', name)).toBe('One round pin that the part turns on, 3 mm wide and 12 mm long, of two halves laid flat on flat. Glue it into B only.');

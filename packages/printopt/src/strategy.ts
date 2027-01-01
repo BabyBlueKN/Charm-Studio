@@ -6,7 +6,7 @@
  * a layer boundary.
  */
 import type { FileHelper } from '@charm-studio/document';
-import { printOptDefaults } from '@charm-studio/defaults';
+import { printOptDefaults, quickPrintDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@charm-studio/catalog';
 import { checkSetup } from '@charm-studio/catalog';
 import type { CustomStrategy, PrinterSetup, Project, StrategyKind } from '@charm-studio/document';
@@ -157,6 +157,17 @@ export function processesFor(cat: BambuCatalog, machinePreset: string): ProcessP
   return cat.processes.filter((p) => p.printerPresets.includes(machinePreset)).sort((a, b) => a.layerHeightMm - b.layerHeightMm || Number(isHq(b)) - Number(isHq(a)));
 }
 
+const firstOf = (v: string | string[] | undefined): number => Number.parseFloat(String([v ?? ''].flat()[0]));
+/** What the lines of a part take with this profile, to compare by: the same part has more layers the thinner they are. */
+const lineTime = (p: ProcessPreset): number => Object.entries(quickPrintDefaults.lines).reduce((s, [k, share]) => s + share / (firstOf(p.settings[k]) || firstOf(p.settings.outer_wall_speed) || 1), 0) / p.layerHeightMm;
+/** The profile whose lines are done first. Not always the thickest one: some of those print slower. */
+export const quickestOf = (procs: readonly ProcessPreset[]): ProcessPreset => procs.reduce((a, b) => (lineTime(b) < lineTime(a) - EPS ? b : a));
+/** What Fast changes in that profile, for figures. */
+function quickSettings(p: ProcessPreset, mp: MachinePreset): Settings {
+  const Q = quickPrintDefaults, most = Math.min(mp.maxAccelMmS2.x, mp.maxAccelMmS2.y, mp.maxAccelMmS2.extruding), now = p.settings.default_acceleration, quicker = (v: string): string => (Number(v) > 0 ? String(Math.max(Number(v), Math.min(Q.accelMmS2, most))) : v);
+  return { ...Q.settings, ...(now !== undefined && { default_acceleration: Array.isArray(now) ? now.map(quicker) : quicker(now) }) };
+}
+
 function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePreset, nozzle: number, custom: CustomStrategy | null) {
   const hq = procs.filter(isHq);
   const fast = procs.filter((p) => !isHq(p));
@@ -169,7 +180,11 @@ function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePres
   switch (kind) {
     case 'max-speed':
       return { structural: coarsest, precision: coarsest };
-    case 'balanced':
+    case 'quick': {
+      const quickest = quickestOf(procs);
+      return { structural: quickest, precision: quickest };
+    }
+    case 'balanced': case 'light':
       return { structural: standard, precision: standard };
     case 'max-detail':
       return { structural: finestHq, precision: finestHq };
@@ -320,6 +335,7 @@ export function planPrint(
   const zoned = kind === 'intelligent' || kind === 'custom';
   const globalSettings: Settings = {};
   if (kind === 'max-detail') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
+  if (kind === 'quick' || kind === 'light') Object.assign(globalSettings, quickSettings(process, mp));
   if (own.layerMm !== undefined) globalSettings.layer_height = String(own.layerMm);
   if (own.firstMm !== undefined) globalSettings.initial_layer_print_height = String(own.firstMm);
 
@@ -358,7 +374,7 @@ export function planPrint(
   const plans: PlanObject[] = objects.map((o) => {
     const hasDetail = o.regions.some((r) => r.cls === 'precision');
     const objSettings: Settings = {};
-    if (hasDetail && kind !== 'max-speed') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
+    if (hasDetail && kind !== 'max-speed' && kind !== 'quick' && kind !== 'light') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
     const allPrecision = o.regions.every((r) => r.cls === 'precision');
     const sh = sharedRanges.get(o.id);
     if (sh) {

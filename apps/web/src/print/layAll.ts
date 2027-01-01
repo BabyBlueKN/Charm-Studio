@@ -1,7 +1,7 @@
 /** "Position for me" (owner, 2026-12-29): looks at all parts of a figure, a few at a time, and lays them all in one step to undo. What a person laid by hand stays, unless it is asked for too. */
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
-import type { Lying, Position } from '../export/position';
+import type { FinLayers, Lying, Position } from '../export/position';
 import type { TiltLayers, TiltOffer } from '../export/tilted';
 import { askModel, downOf, laidByHand, LANES, setPartsDown, useModel, waysNow, type ModelState } from '../split/model';
 import type { PositionApi } from './position.worker';
@@ -44,8 +44,8 @@ let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
 export function stopLaying(): void { run++; end(); useLayAll.setState({ busy: null }); }
 
-/** `keys`: only these. `also`: those that were laid by hand too. `tilting`: the layers of a whole figure, for which a tilt is looked for as well. False: it was stopped, or something else was changed meanwhile. */
-export async function layAll({ keys, whole, also = false, tilting = null }: { keys: readonly string[]; whole: boolean; also?: boolean; tilting?: TiltLayers | null }): Promise<boolean> {
+/** `keys`: only these. `also`: those that were laid by hand too. `tilting`: the layers of a whole figure, for which a tilt is looked for as well. `finsIn`: the layers of a part, for which its fins would be made. False: it was stopped, or something else was changed meanwhile. */
+export async function layAll({ keys, whole, also = false, tilting = null, finsIn }: { keys: readonly string[]; whole: boolean; also?: boolean; tilting?: TiltLayers | null; finsIn?: ((key: string) => FinLayers | null) | undefined }): Promise<boolean> {
   stopLaying();
   const s = useModel.getState(), mine = ++run, still = (): boolean => { const n = useModel.getState(); return mine === run && n.now === s.now && n.lay === s.lay; };
   // A part that was clicked is asked for by name.
@@ -61,7 +61,7 @@ export async function layAll({ keys, whole, also = false, tilting = null }: { ke
       for (let key = todo.shift(); key !== undefined && still(); key = todo.shift()) {
         const part = await askModel((a) => a.laidPart(key!, !!s.joined)), known = ways?.parts[key]?.best.down, now = downOf(s, key).down ?? [0, 0, -1];
         if (!still()) return;
-        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting, true), broken]));
+        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting, finsIn?.(key) ?? true), broken]));
         if (still()) useLayAll.setState({ busy: { done: found.size, all } });
       }
     }));

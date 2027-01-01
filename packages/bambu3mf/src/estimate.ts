@@ -396,7 +396,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     if (step === Infinity || step > 0.1) {
       const up = from[2] > 0, kz = Math.min(n - 1, up ? under((lo + hi) / 2) : under((lo + hi) / 2 + 1e-5)), shells = shellsOf(l0.of, up ? 'top' : 'bottom', up ? 5 : 3, layers[kz]!.h), counted = asStep[q / 3] === 1;
       // On a slope each layer is solid as far as `shells` layers reach beyond each other, less its walls.
-      const bare = step === Infinity ? 1 : Math.max(0, 1 - (E.slopeWalls * loops) / step / Math.max(1, shells));
+      const bare = step === Infinity ? 1 : Math.max(0, 1 - (E.slopeWalls * loops) / step / Math.max(1, shells)) * (layers[kz]!.of.text('ensure_vertical_shell_thickness') === 'partial' ? E.partly.slopes : 1);
       if (up && !counted && shells) { topSkin[kz]! += flat * Math.max(0, 1 - loops / step); if (step > loops) topRim[kz]! += flat / (step * w); }
       for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { if (!counted) { if (step > 3 && (up ? s === shells - 1 : s === 0 && lo > 0.05)) bridge[k]! += flat * bare; solid[k]! += flat * bare; if (step !== Infinity && (step * shells - loops) * w < E.narrowMm) narrow[k]! += flat * bare; } if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
@@ -458,7 +458,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, loops = of('wall_loops', 2), varied = layers[k]!.of.text('wall_generator') === 'arachne', wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), fo = filled(wo, h), fi = filled(wi, h), turn = strip ? 0 : 2 * Math.PI * left[k]!.turns, room = strip || loops === 1 ? { outer: 1, inner: 1, gap: 0 } : roomFor(left[k]!, line, wo, fo, fi, loops, varied), outer = Math.min(A, Math.max(P / 2, P - (turn * wo) / 2) * fo * room.outer), round = Math.min(A - outer, room.inner * Math.max(0, loops - 1) * Math.max(P / 2, P - turn * (wo / 2 + (fi * loops) / 2)) * fi);
     // Where two colours meet, each has walls of its own, from the skin to the middle of the part.
     const meet = crossed[k]! * ((2 * A) / line), inner = Math.min(A - outer, round + E.meetShare * 2 * meet * (fo + Math.max(0, loops - 1) * fi)), thinly = Math.min(A - outer - inner, A * room.gap), inside = A - outer - inner - thinly;
-    const full = of('sparse_infill_density', 15) / 100, bed = start ? inside : 0, close = full && inside < of('minimum_sparse_infill_area', 15) ? inside : Math.max(bed, Math.min(inside, solid[k]!)), top = Math.min(close, topSkin[k]!), rest = inside > close ? (inside - close) * full + E.fillIntoWalls * wi * P : 0;
+    const light = of('sparse_infill_density', 15) < 100 && of.text('sparse_infill_pattern') === 'lightning', full = (of('sparse_infill_density', 15) / 100) * (light ? E.lightning.share : 1), bed = start ? inside : 0, close = full && inside < of('minimum_sparse_infill_area', 15) ? inside : Math.max(bed, Math.min(inside, solid[k]!)), top = Math.min(close, topSkin[k]!), rest = inside > close ? (inside - close) * full + (light ? 0 : E.fillIntoWalls * wi * P) : 0;
     // The flow of the filament that most of the outline is printed with.
     let main = filament, most = -1;
     for (let f = 1; f <= count; f++) {
@@ -492,6 +492,8 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       // What is filled whole and leaves less than two lines of room between its walls gets a line or two along them, not across.
       const gap = full >= 1 && (2 * (inside - close)) / line < 2 * sw, bent = pattern === 'gyroid' && full > 0 && full < 1 ? waves(full, filled(sw, h), sw) : null, sparse = (v: number, a: number): number => {
         if (pattern === 'concentric' || gap) return walls(v, a);
+        // It branches: short lines, each with an end of its own.
+        if (light) { const mm = Math.min(chord, E.lightning.mm); return (stretch(mm, v, a, jerk) - mm / v) / mm; }
         const inWaves = bent ? bent(v, a) : 0, real = 1 / (1 / v + inWaves);
         return links * walls(v, a) + (1 - links) * (inWaves + (stretch(chord, real, a, jerk) - chord / real) / chord);
       };
