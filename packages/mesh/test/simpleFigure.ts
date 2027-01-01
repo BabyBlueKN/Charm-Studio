@@ -13,12 +13,12 @@ type Inside = (p: Vec3) => number;
 const ball = (c: Vec3, r: Vec3): Inside => { const least = Math.min(...r); return (p) => least * (1 - Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])); };
 const any = (...list: Inside[]): Inside => (p) => Math.max(...list.map((f) => f(p)));
 
-/** 80 mm tall, looking to -y. `mouthMm`: half the width of the mouth. */
-export function makeSimple(engine: Engine, { edgeMm = 1, mouthMm = 4.5 } = {}): SimpleFigure {
+/** 80 mm tall, looking to -y. `mouthMm`: half the width of the mouth. `tail`: both shoes in one block, one narrow leg above it and a tail on the trousers that hangs low and does not touch the shoes. */
+export function makeSimple(engine: Engine, { edgeMm = 1, mouthMm = 4.5, tail = false } = {}): SimpleFigure {
   const head: Vec3 = [0, -2, 50], R = 19, pair = (f: (s: number) => Inside): Inside => any(f(-1), f(1));
   const shapes: { part: SimplePart; f: Inside }[] = [
-    { part: 'trousers', f: any(ball([0, 0, 15], [16, 12, 9]), pair((s) => ball([s * 8, 0, 9], [7.5, 8, 9]))) },
-    { part: 'shoes', f: pair((s) => (p) => Math.min(ball([s * 8, -3, 2], [8.6, 11, 6])(p), p[2])) },
+    { part: 'trousers', f: tail ? any(ball([0, 0, 18], [16, 12, 8]), ball([0, 0, 10], [9, 8, 8]), ball([0, 15, 17], [9, 7, 5])) : any(ball([0, 0, 15], [16, 12, 9]), pair((s) => ball([s * 8, 0, 9], [7.5, 8, 9]))) },
+    { part: 'shoes', f: tail ? (p) => Math.min(ball([0, -2, 2], [17, 13, 6])(p), p[2]) : pair((s) => (p) => Math.min(ball([s * 8, -3, 2], [8.6, 11, 6])(p), p[2])) },
     { part: 'shirt', f: any(ball([0, 0, 25], [16.5, 12.5, 11.5]), pair((s) => ball([s * 13, -5, 26], [6, 8, 6]))) },
     { part: 'hands', f: pair((s) => ball([s * 3.4, -14.5, 25], [4, 4, 4])) },
     { part: 'face', f: any(ball(head, [R, R * 0.9, R * 0.85]), pair((s) => ball([s * R, 0, 47], [3.5, 3, 4.5]))) },
