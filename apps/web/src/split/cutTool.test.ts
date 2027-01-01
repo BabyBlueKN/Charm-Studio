@@ -336,7 +336,7 @@ describe('Straight cut', () => {
       goOn();
       await until(() => tool().join?.kind !== 'taper' && canGoOn(tool(), model()));
       expect([tool().step, model().now.parts.length]).toEqual(['check', 1]);
-      expect(run.said.at(-1)).toMatch(/^A taper has no room here, so nothing was cut yet\. .*press Cut again\.$/);
+      expect(run.said.at(-1)).toMatch(/^A side that slides in has no room here, so nothing was cut yet\. .*press Cut again\.$/);
       goOn();
       await until(() => tool().step === 'done');
       expect(model().now.parts).toHaveLength(2);

@@ -18,7 +18,7 @@ const ABOUT: Record<JoinKind, string> = {
   peg: 'A square peg that is part of one piece, with a hole in the other.',
   dowel: 'Round pins of their own in round holes of both parts. The holes have the size of a drill bit, so a bit cleans them. Two pins, where there is room, so that the parts cannot turn.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
-  taper: 'A taper: the shape of the cut itself, narrower toward its end, slides into the other part and centers it. Both lie flat, and no peg is needed.',
+  taper: 'Slides in: the cut itself gets narrower toward its end, goes into the other part and centers it. Both lie flat, and no peg is needed.',
   filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };

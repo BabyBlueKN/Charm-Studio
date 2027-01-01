@@ -18,7 +18,7 @@ export function nextSteps(steps: readonly WorkStep[], says: string | null, now: 
   return [...steps.slice(0, -1), ...(last ? [{ ...last, to: now }] : []), { says, from: now }];
 }
 /** Done steps worth a line: nobody can read one that was over at once. The last `most`. */
-export const doneSteps = (steps: readonly WorkStep[], most = 5): readonly WorkStep[] => steps.filter((s) => s.to !== undefined && s.to - s.from >= 500).slice(-most);
+export const doneSteps = (steps: readonly WorkStep[], most = 5): readonly WorkStep[] => steps.filter((s) => s.to !== undefined && s.to - s.from >= 1000).slice(-most);
 /** "8 s", "2 min 5 s". */
 export function passedWords(ms: number): string { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; }
 

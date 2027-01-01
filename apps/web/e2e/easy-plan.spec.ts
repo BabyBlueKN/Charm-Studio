@@ -89,6 +89,8 @@ test('a plan has the panel to itself, with the flowers in one line; then the joi
   // The joints in plain words.
   await side(page, 'join', 'model-pegs');
   await expect(id(page, 'join-all').getByRole('radio').first()).toHaveText('Slides in');
+  await expect(page.getByRole('group', { name: 'Connectors', exact: true })).toContainText('some parts slide in');
+  await id(page, 'joints-eyes').click();
   await expect(id(page, 'peg-joints').getByRole('button').first()).toBeVisible({ timeout: 100_000 });
   await expect(id(page, 'peg-joints')).not.toContainText(/taper/i);
   await both(page, 'join', async () => undefined);
