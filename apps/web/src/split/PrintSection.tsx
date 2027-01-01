@@ -215,7 +215,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
           <NumberField label="Depth of the back" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>
       )}
-      <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
+      <PlanGaps on={!!plan.gaps} tapers={tapers} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       {locks > 0 && <button type="button" className="btn" disabled={blocked} data-testid="plan-again" title="Locked parts stay exactly as they are" onClick={() => void planAgain()}><Lock aria-hidden /> Plan again, but keep {locks === 1 ? 'the locked part' : `${locks} locked parts`}</button>}
       {/* It stays in view over the list. A click just above it, on a row that is half under it, does nothing: it never cuts. */}

@@ -4,7 +4,8 @@
 - "Split it for me" on a figure of up to nine parts takes it apart along its joints, the flattest first: the head comes off at the collar before the face comes off its hair, then the lower half, the shoes and the hands. Each joint is a taper that starts at the seam and ends in one flat face, so there is no flat cut with a visible seam (owner, 2026-12-31). Small things, such as a mouth, keep their own seat (`naturalJoints` in the defaults, `packages/mesh/src/naturalJoints.ts`).
 - The raised side of a joint goes on the upper part, which then stands on its flat face to print. Where the seam would leave its line there, it goes on the other part.
 - Where something hangs over a joint, such as a cuff over a wrist, the seam follows the place where the lip is seen to end. The cuff keeps its rim, and the strip of wrist under it stays behind, out of sight.
-- A thing that lies in several places, two ears that touch only the hair, has a joint at each. Its pieces are named after it ("Face, piece 2").
+- A thing that lies in several places, two ears that touch only the hair, has a joint at each. Its pieces are named after it ("Face, piece 2"). They count as one part of the plan. A place whose joint is refused is cut the usual way, and the app says so.
+- A gap from a fit test that was chosen for the whole plan is used for these tapers too, and the line above the list speaks of the taper.
 - After the cut the app names the parts for which no even taper could be made. Those are cut as before.
 
 ### Changed

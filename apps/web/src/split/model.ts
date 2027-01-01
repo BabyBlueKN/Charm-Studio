@@ -6187,10 +6187,12 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // The planned part and what comes of it, and not what is already cut off from it.
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
+  /** Pieces of a planned part that lies in several places, past its first: one part of the plan, however many pieces it comes off in. */
+  const morePieces = new Set<string>();
   /** How many parts there are, by what the plan counts: small pieces that came loose beside a cut keep no planned part from being cut. */
   const counted = (): number => {
-    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length;
-    return n.now.parts.length - Math.max(0, loose - 1); // one of them is the body
+    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length, more = [...morePieces].filter((k) => n.now.parts.some((p) => p.key === k || p.key.startsWith(`${k}.`))).length;
+    return n.now.parts.length - Math.max(0, loose - 1) - more; // one of the loose ones is the body
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
@@ -6211,7 +6213,10 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // One that has something in front of it waits as long as another could still go with what hangs on it: that one may be what is in front.
   // One on which something large hangs, a face between the hair and the body, is cut as before only once each of the others was tried as well:
   // with the hair off, the face comes straight off too.
-  const log: PlanCutStep[] = [...(onto?.cut.steps ?? [])], had = log.length, logged = (step: PlanCutStep): void => { log.push(step); set((n) => ({ cutSoFar: n.cutSoFar && { ...n.cutSoFar, ready: { ...n.cutSoFar.ready, [step.id]: step.pieces } } })); }, queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>(), stuck = new Map<PlanItem, number>();
+  const log: PlanCutStep[] = [...(onto?.cut.steps ?? [])], had = log.length, logged = (next: PlanCutStep): void => { const k = log.findIndex((q, i) => i >= had && !!q.id && q.id === next.id), was = log[k], step = was ? { ...next, at: was.left.length ? was.at : next.at, pieces: [...was.pieces, ...next.pieces], left: [...was.left, ...next.left] } : next; if (was) log[k] = step; else log.push(step); set((n) => ({ cutSoFar: n.cutSoFar && { ...n.cutSoFar, ready: { ...n.cutSoFar.ready, [step.id]: step.pieces } } })); }, queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>(), stuck = new Map<PlanItem, number>();
+  /** The pieces of a thing that came off before, and the name of the next one: one that lies in several places, two shoes, can come off in as many cuts. */
+  const offOf = (item: PlanItem): string[] => log.find((q, i) => i >= had && !!q.id && q.id === item.id)?.pieces ?? [];
+  const nameNext = (item: PlanItem, key: string, name = item.name): void => { const n = offOf(item).length; if (name) nameFromCut(key, n ? `${name}, piece ${n + 1}` : name); if (n) morePieces.add(key); };
   const later = (item: PlanItem, n: number): void => {
     const end = queue.findIndex((i, k) => k > n && i.kind === 'plane');
     queue.splice(end < 0 ? queue.length : end, 0, item);
@@ -6284,8 +6289,9 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     const things = [...queue];
     let whole: JointThings | null = null;
     const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
-    const parts = first ? [first] : [];
-    while (parts.length && !gone()) {
+    const parts = first ? [first] : [], stuck: number[][] = [], tested = testedGap(planGaps(plan) ?? {}, 'taper', false);
+    let full = false;
+    while (parts.length && !full && !gone()) {
       const key = parts.pop()!, { joints, on, things: told } = await ask((a) => a.joints(key, asked, whole)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], things: whole ?? { small: [], mm2: [] } }; }), here = on.filter((i) => !told.small.includes(i));
       if (gone()) return;
       whole ??= told;
@@ -6293,30 +6299,32 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       if (here.length < 2) {
         const item = things[here[0] ?? -1];
         if (item && key !== first) {
-          // One that lies in several places, two shoes, comes off in as many pieces.
-          const at = log.findIndex((q) => q.id === item.id), had = log[at], n = had?.pieces.length ?? 0;
-          if (item.name) nameFromCut(key, n ? `${item.name}, piece ${n + 1}` : item.name);
+          nameNext(item, key);
           made.push(key);
-          if (had) log[at] = { ...had, pieces: [...had.pieces, key] };
-          else { queue.splice(queue.indexOf(item), 1); logged({ id: item.id, at: key, pieces: [key], left: [] }); }
+          if (!offOf(item).length) queue.splice(queue.indexOf(item), 1);
+          logged({ id: item.id, at: key, pieces: [key], left: [] });
         }
         continue;
       }
+      let apart = false;
       for (const joint of joints) {
-        if (counted() >= limit) return;
+        if (counted() >= limit) { full = true; break; }
         set({ busy: `Cutting along joint ${get().now.parts.length - s.now.parts.length + 1}…` });
-        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = taperShape(), sizes = taperSizes();
+        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = { ...taperShape(), ...(tested !== undefined && { gapMm: tested }) }, sizes = taperSizes();
         let taper = { line: joint.line, way: joint.way, shape, sizes };
+        const { mostOffMm, goodOffMm } = splitterDefaults.naturalJoints;
         /** How far its seam leaves the line, mm; null: refused. */
         const tried = async (side: 'part' | 'body'): Promise<number | null> => {
           try {
             if (await cutNow({ part: key, taper: { ...taper, on: side } }, 0)) return null;
-            return get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck?.off?.mm ?? 0;
+            // One whose seam could not be measured is none to prefer.
+            const check = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck;
+            return check ? check.off?.mm ?? 0 : mostOffMm;
           } catch (e) { if (gone() || stops(e)) throw e; return null; }
         };
         const undo = (): void => { takeBack(); set({ future: [] }); seamsNow = told; };
         // The raised side on the upper part, which then stands on its flat face while the hollow below looks up; on the other where that keeps to the line better.
-        const { mostOffMm, goodOffMm } = splitterDefaults.naturalJoints, [one, two]: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
+        const [one, two]: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
         let off = await tried(one);
         if (gone()) return;
         if (off === null || off > goodOffMm) {
@@ -6343,10 +6351,14 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         parts.push(...get().now.parts.map((p) => p.key).filter((k) => !was.has(k) && k.startsWith(`${key}.`)));
         isSafe();
         through = false;
+        apart = true;
         break;
       }
+      if (!apart) stuck.push(here);
     }
-    for (const i of queue) if (!whole?.small.includes(things.indexOf(i))) noTaper.push(i.name || 'a part');
+    // Of a thing in several places one came free and another did not: that one goes the usual way, like all that is left.
+    for (const i of stuck.flat()) { const item = things[i]; if (item && offOf(item).length) queue.push(item); }
+    if (!full) for (const i of new Set(queue)) if (!whole?.small.includes(things.indexOf(i))) noTaper.push(i.name || 'a part');
   };
   /** The model as it was after the last part that is finished. */
   let safe: { state: Aside; log: number } | null = null, current: PlanItem | null = null;
@@ -6471,7 +6483,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           continue;
         }
         // Anywhere on the planned part or what came of it: an ear on a head cut off before, the yellow under a tail.
-        const among = get().now.parts.map((p) => p.key).filter(ours), found = await ask((a) => a.locate(item.object, among));
+        const among = get().now.parts.map((p) => p.key).filter((k) => ours(k) && !offOf(item).some((p) => under(k, p))), found = await ask((a) => a.locate(item.object, among));
         if (gone()) return null;
         if (!found) throw new Error('It is no longer there.');
         let at = found;
@@ -6537,9 +6549,9 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           // The new part with most of the limb in it is the limb.
           const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), limb = await ask((a) => a.locate(item.object, fresh));
           if (gone()) return null;
+          if (limb) nameNext(item, limb);
           logged(stepOf(item, at, was, limb ? [limb] : []));
           if (limb) {
-            if (item.name) nameFromCut(limb, item.name);
             made.push(limb);
             hold(item, limb, was);
           }
@@ -6557,7 +6569,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           const home = await ask((a) => a.home(item.object, among));
           if (gone()) return null;
           if (!home || home === at) {
-            if (item.name) nameFromCut(at, item.name);
+            nameNext(item, at);
             made.push(at);
             logged({ id: item.id, at, pieces: [at], left: [] });
             continue;
@@ -6618,7 +6630,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         }
         if (!cut) throw last ?? new Error('It could not be cut.');
         if (tooMany(item)) continue;
-        if (item.name) nameFromCut(`${at}.1`, item.name);
+        nameNext(item, `${at}.1`);
         // Pins need a flat face: where there is none, the joint says so.
         if (item.connector === 'pin' || item.connector === 'filament' || item.connector === 'dowel' || item.connector === 'none') hold(item, `${at}.1`, was);
         // Everything chosen that came off, not only the first piece: what stays is the largest piece of the rest.
