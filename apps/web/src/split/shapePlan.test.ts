@@ -5,7 +5,7 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { FIGURES, makeFigure } from '../../../../packages/mesh/test/figures';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { countFor, inPairs, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { countFor, inPairs, joinsOf, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapeFigure, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -163,6 +163,15 @@ it('gives up both of a pair when there are too many parts, never one leg alone',
     for (let most = low + 1; most <= figure.natural; most++) { const roots = rootsAt(figure, countFor(figure, most)); for (const [a, b] of twins) expect(roots[a] === a, `${look} ${most}: ${a} and ${b}`).toBe(roots[b] === b); }
   }
 }, 120_000);
+
+it('puts a hand onto its arm while that is a part, also where it is given up earlier as one of a pair', () => {
+  // The body, two arms and a hand on each; given up by itself in the order left hand, right arm, right hand, left arm.
+  const piece = (worth: number, beside: [number, number][]) => ({ mm2: 10, worth, from: -1, beside: new Map(beside) }) as unknown as ShapeFigure['pieces'][number];
+  const pieces = [piece(1, [[1, 5], [2, 5]]), piece(0.9, [[0, 5], [3, 3]]), piece(0.7, [[0, 5], [4, 3]]), piece(0.6, [[1, 3]]), piece(0.8, [[2, 3]])];
+  const joins = joinsOf(pieces, 0, new Map([[1, 2], [2, 1], [3, 4], [4, 3]]));
+  expect(joins.slice(0, 2)).toEqual([{ from: 3, to: 1 }, { from: 4, to: 2, goesWith: true }]);
+  expect(rootsAt({ pieces, joins, most: 5 } as unknown as ShapeFigure, 3)).toEqual([0, 1, 2, 1, 2]);
+});
 
 describe('changes by hand', () => {
   it('leaves kept parts exactly as they are at every number of parts', () => {

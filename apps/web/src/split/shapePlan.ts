@@ -291,18 +291,18 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length, twins = twinsOf(pieces, left, centre, sizes.shape, mm);
-  const joins = inPairs(joined(pieces), live.length - natural, twins, (i, a, b) => pieces[i]!.beside.has(a) && pieces[i]!.beside.has(b));
+  const joins = joinsOf(pieces, live.length - natural, twins);
   return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, twins, ...(figure && { cut: figure }) };
 }
 
 /**
  * Joined one by one, what a person would miss least first. The body, the first of the parts of colour, holds what is left. `goal`: what a piece goes
- * into, of all it lies against, when that is not what it was cut from or lies on most.
+ * into, of all it lies against, when that is not what it was cut from or lies on most. `order`: in this order instead.
  */
-export function joined(pieces: readonly Piece[], goal?: (i: number, sides: ReadonlyMap<number, number>) => number | undefined): Join[] {
+export function joined(pieces: readonly Piece[], goal?: (i: number, sides: ReadonlyMap<number, number>) => number | undefined, order?: readonly number[]): Join[] {
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), to = new Map<number, number>(), root = (i: number): number => { while (to.has(i)) i = to.get(i)!; return i; }, joins: Join[] = [];
   const bunch = new Map(live.map((i) => [i, [i]]));
-  for (const i of live.filter((v) => v).sort((a, b) => pieces[a]!.worth - pieces[b]!.worth || pieces[a]!.mm2 - pieces[b]!.mm2)) {
+  for (const i of order ?? live.filter((v) => v).sort((a, b) => pieces[a]!.worth - pieces[b]!.worth || pieces[a]!.mm2 - pieces[b]!.mm2)) {
     if (joins.length >= live.length - LEAST_PARTS) break;
     const sides = new Map<number, number>();
     for (const k of bunch.get(i)!) for (const [o, l] of pieces[k]!.beside) { const r = root(o); if (r !== i) sides.set(r, (sides.get(r) ?? 0) + l); }
@@ -334,6 +334,11 @@ export function inPairs(joins: readonly Join[], first: number, twins: ReadonlyMa
   const out = joins.slice(0, first), left = joins.slice(first);
   while (left.length) { const j = left.shift()!, other = twins.get(0), mate = twins.get(j.from) ?? (j.to === 0 && other !== undefined && between(j.from, 0, other) ? other : undefined), k = left.findIndex((o) => o.from === mate); out.push(j); if (k >= 0) out.push({ ...left.splice(k, 1)[0]!, goesWith: true }); }
   return out;
+}
+/** The joins of these pieces with both of a pair together (`inPairs`). What each goes into is asked in that order: a hand goes onto its arm while that is still a part. */
+export function joinsOf(pieces: readonly Piece[], first: number, twins: ReadonlyMap<number, number>): Join[] {
+  const order = inPairs(joined(pieces), first, twins, (i, a, b) => pieces[i]!.beside.has(a) && pieces[i]!.beside.has(b)), along = new Set(order.filter((j) => j.goesWith).map((j) => j.from));
+  return joined(pieces, undefined, order.map((j) => j.from)).map((j) => (along.has(j.from) ? { ...j, goesWith: true } : j));
 }
 /** How many parts a plan has by itself, at most `most`: all natural ones, or as many as fit, and one fewer where a pair would be parted. One leg off and the other left on is no plan. */
 export function countFor(f: Pick<ShapeFigure, 'joins' | 'most' | 'natural'>, most: number): number {
