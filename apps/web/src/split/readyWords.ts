@@ -136,6 +136,9 @@ export const CANNOT_WORDS = {
   other: 'This model could not be repaired here.',
 } as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
 
+/** How many edges of the model have a fault. */
+export const faultyEdgeCount = (health: { issues: readonly { kind: MeshIssueKind; count: number }[] } | null): number => (health?.issues ?? []).reduce((n, i) => (i.kind === 'open' || i.kind === 'non-manifold' || i.kind === 'flipped' ? n + i.count : n), 0);
+
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {
   'bad-numbers': { what: 'Damaged numbers in the file', blocks: true },
