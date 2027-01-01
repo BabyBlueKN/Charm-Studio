@@ -113,6 +113,23 @@ it.each([1.6, 2.16, 2.5, 3.25, 3.4, 4])('leaves a wall under the hollow side, or
   expect(Math.min(...Array.from(body.mesh.positions).filter((_, i) => i % 3 === 2))).toBeCloseTo(0, 5);
 });
 
+// The elbow of a figure: the skin leaned in nearly as the wall did, and a strip of the joint was seen on the outside of the arm (found 2027-01-01).
+it('leans the wall in further where the joint would be seen from outside beside the seam', () => {
+  const lean = Math.tan((43 * Math.PI) / 180), limb = meshOf(engine.Manifold.cylinder(40, 8, 8, 96, true).warp((q) => { q[0] = q[0]! + lean * q[2]!; })), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 0]);
+  // How far below the line skin of the lower part is gone.
+  const gone = ({ parts }: ReturnType<typeof cutTaper>): number => {
+    const tree = new TriTree(parts[1].mesh.positions, parts[1].mesh.indices);
+    let low = 0;
+    for (let a = 0; a < 2 * Math.PI; a += 0.05) for (let z = 0; z < 3; z += 0.05) if (tree.nearest(8 * Math.cos(a) - lean * z, 8 * Math.sin(a), -z) > 0.05) low = Math.max(low, z);
+    return low;
+  };
+  const { wallMm: _, ...before } = SIZES;
+  expect(gone(cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, before))).toBeGreaterThan(1.5);
+  const now = cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, SIZES);
+  expect(gone(now)).toBeLessThan(1);
+  expect(now.deepMm).toBe(D.deepMm);
+  expect(now.gates.passed).toBe(true);
+});
 it('a cut kept before walls were measured is made again as it was', () => {
   const { wallMm: _w, ...before } = SIZES, model = meshOf(engine.Manifold.cylinder(14.16, 10, 10, 64)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 2.16], 64);
   expect(cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, before).deepMm).toBe(D.deepMm);
