@@ -32,7 +32,7 @@ function MakeRoom({ ids, disabled }: { ids: readonly NodeId[]; disabled: boolean
         <button type="button" className="btn" disabled={disabled} data-testid="make-room" onClick={() => void makeRoom(goesIn.id, part.id)}><PackageOpen aria-hidden /> Make room</button>
         {swaps && <button type="button" className="btn" disabled={disabled} data-testid="make-room-swap" onClick={() => setTurned(!turned)}><ArrowLeftRight aria-hidden /> Other way round</button>}
       </div>
-      {said?.design === project && <p className="hint" role="status" data-testid="make-room-said">{said.caught && <TriangleAlert aria-hidden />} {said.text}</p>}
+      {said?.design === project && <p className="hint" role="status" data-testid="make-room-said">{(said.caught || said.tight) && <TriangleAlert aria-hidden />} {said.text}</p>}
     </>
   );
 }

@@ -19,7 +19,7 @@ it('gives a part room with the gap of every joint: that of the rim at the seam, 
   const M = engine.Manifold;
   for (const thing of [M.sphere(20, 96).translate([0, 0, 18]), M.cylinder(20, 8, 8, 64).translate([0, 0, 5]), M.cylinder(20, 6, 8, 64).rotate([0, 20, 0]).translate([0, 0, 6])]) {
     const r = room(block, thing), rim = gaps(r, 0.4, 1), deep = gaps(r, 4, 30);
-    expect(r).toMatchObject({ why: null, gap: { rimMm: 0.15 } });
+    expect(r).toMatchObject({ why: null, gap: { rimMm: 0.15 }, thin: false });
     expect(r.way![2]).toBeGreaterThan(0.9);
     expect(Math.abs(rim[Math.floor(rim.length / 2)]! - 0.15)).toBeLessThan(0.03);
     expect(deep[Math.floor(deep.length / 2)]).toBeGreaterThan(0.2);
@@ -47,4 +47,9 @@ it('is refused where the part would fall in two, and where the two do not stand 
   const M = engine.Manifold;
   expect(() => room(M.cube([50, 10, 10], true), M.sphere(12, 64))).toThrow('"Thing" goes right through "Block" and would cut it in two');
   expect(() => room(block, M.sphere(5, 32).translate([0, 0, 40]))).toThrow('nothing to cut out');
+});
+it('says when they still touch over a good part, as the wall there is too thin for a gap', () => {
+  const cup = engine.Manifold.cylinder(30, 8.3, 9.6, 96).translate([0, 0, -15]).refineToLength(2), r = room(cup, engine.Manifold.cylinder(28, 8, 8, 64).translate([0, 0, -13]));
+  expect(r).toMatchObject({ why: null, thin: true });
+  expect(checkMesh(engine, r.mesh).ready).toBe(true);
 });

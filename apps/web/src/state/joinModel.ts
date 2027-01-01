@@ -99,6 +99,6 @@ export async function makeRoom(goesInId: NodeId, partId: NodeId): Promise<boolea
     commands.reshapeModel(docStore, part.id, r, WORDS.room.name);
     const said = roomWords(r, { part: part.name, goesIn: goesIn.name }, worldMatrix(p, part.id));
     useJoining.setState({ said: { ...said, design: docStore.project } });
-    toast(said.caught ? said.text : `“${part.name}” has room for “${goesIn.name}”. Undo takes it back.`, said.caught ? 'warning' : 'success', said.caught ? 8000 : undefined);
+    toast(said.caught || said.tight ? said.text : `“${part.name}” has room for “${goesIn.name}”. Undo takes it back.`, said.caught || said.tight ? 'warning' : 'success', said.caught || said.tight ? 8000 : undefined);
   });
 }

@@ -28,15 +28,15 @@ export function joinWork(engine: Engine, parts: readonly JoinPart[], way: JoinWa
   }
 }
 /** A part with room for another one (`makeRoomIn`), and how the other one comes out, in the frame of the first. */
-export interface RoomDone extends JoinDone, Pick<RoomIn, 'way' | 'gap' | 'why'> {}
+export interface RoomDone extends JoinDone, Pick<RoomIn, 'way' | 'gap' | 'why' | 'thin'> {}
 /** Only the first of the two changes. The walls of the room get the color that is nearest on it: nothing of the other part's color goes into it. */
 export function roomWork(engine: Engine, [part, goesIn]: readonly [JoinPart, JoinPart], first: string | null): RoomDone | { why: string; refused: true } {
   const fail = (why: string) => ({ why, refused: true as const });
   try {
-    const was = skinOf(part) as TriMesh, { mesh, way, gap, why } = makeRoomIn(engine, { ...was, name: part.name }, { ...(skinOf(goesIn) as TriMesh), name: goesIn.name }, { room: splitterDefaults.jointRoom, check: checkSizes(), ...splitterDefaults.makeRoom });
+    const was = skinOf(part) as TriMesh, { mesh, way, gap, why, thin } = makeRoomIn(engine, { ...was, name: part.name }, { ...(skinOf(goesIn) as TriMesh), name: goesIn.name }, { room: splitterDefaults.jointRoom, check: checkSizes(), ...splitterDefaults.makeRoom });
     const tree = new TriTree(was.positions, was.indices), { positions: p, indices: x } = mesh, middle = (t: number): [number, number, number] => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number, number];
     const colours = paintOf({ shape: new Uint32Array(mesh.source.length), triangle: Uint32Array.from(mesh.source, (s, t) => (s < 0 ? tree.nearestTriangle(...middle(t)) : s)) }, [part.painted], first);
-    return 'why' in colours ? fail(colours.why) : { positions: packed(p), indices: packed(x), ...colours, way, gap, why };
+    return 'why' in colours ? fail(colours.why) : { positions: packed(p), indices: packed(x), ...colours, way, gap, why, thin };
   } catch (e) {
     if (e instanceof Error && e.name === 'MeshError') return fail(e.message);
     throw e;
