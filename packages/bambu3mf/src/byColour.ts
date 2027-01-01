@@ -7,8 +7,9 @@
  * that hold all colours are the plates. A colour too large for one plate is cut into several; and a plate that the others have room for is emptied into them, part by part.
  */
 import { isPrinted } from './finalJob';
+import { boundsOf } from './hold';
 import type { HeadRoom } from './purge';
-import type { PartInput } from './writer';
+import type { Mesh, PartInput } from './writer';
 import type { PartMesh } from './project';
 
 export interface ColourRules {
@@ -59,6 +60,27 @@ export function hullOf(points: readonly number[]): [number, number][] {
     return h;
   };
   return p.length < 3 ? p : [...half(p), ...half([...p].reverse())];
+}
+/** How far a brim reaches past the part, seen from above: round a small foot much of it lies below the part itself. `firstMm`: the first layer, which alone has a brim. */
+export function brimPast(all: readonly Pick<Mesh, 'positions' | 'indices'>[], brimMm: number, firstMm: number): number {
+  if (!(brimMm > 0) || !all.length) return 0;
+  const top = boundsOf(all).lo[2]! + firstMm, foot: number[] = [], body: number[] = [];
+  for (const { positions: p, indices: t } of all) {
+    const xy: number[] = [], low: number[] = [];
+    for (let i = 0; i < p.length; i += 3) { xy.push(p[i]!, p[i + 1]!); if (p[i + 2]! <= top) low.push(p[i]!, p[i + 1]!); }
+    for (let i = 0; i < t.length; i++) {
+      const a = 3 * t[i]!, b = 3 * t[i % 3 === 2 ? i - 2 : i + 1]!, za = p[a + 2]!, zb = p[b + 2]!;
+      if (za > top === zb > top) continue;
+      const f = (top - za) / (zb - za);
+      low.push(p[a]! + f * (p[b]! - p[a]!), p[a + 1]! + f * (p[b + 1]! - p[a + 1]!));
+    }
+    body.push(...hullOf(xy).flat()); foot.push(...hullOf(low).flat());
+  }
+  const far = (points: readonly number[], c: number, s: number): number => { let most = -Infinity; for (let i = 0; i < points.length; i += 2) most = Math.max(most, points[i]! * c + points[i + 1]! * s); return most; };
+  let past = 0;
+  for (let deg = 0; deg < 360; deg += 2) { const [c, s] = turnOf(deg); past = Math.max(past, far(foot, c, s) + brimMm - far(body, c, s)); }
+  // Up to the next tenth, for the directions in between.
+  return Math.min(brimMm, Math.ceil(past * 10 + 0.1) / 10);
 }
 const turnOf = (deg: number): [number, number] => (deg === 90 ? [0, 1] : deg === 0 ? [1, 0] : [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
 /** Turned about the vertical through 0, 0. */
@@ -220,6 +242,8 @@ export const SETTLED: ReadonlySet<string> = new Set(['enable_support', 'brim_typ
 /** A brim that was given to a part, round it or in its holes. */
 export const RING = /^(outer|inner)_only$/;
 export type Values = Record<string, string | string[]>;
+/** What does not keep parts of a colour apart where that would cost a further plate: the finest layers count at each height (`finestOf`), and where the layers start and how support is built is that of the largest part. */
+export const JOINED: ReadonlySet<string> = new Set(['layer_height', 'seam_position', 'support_type', 'support_style', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers']);
 /** One part as it goes into an object. */
 export interface Joining { name: string; filament: number; mesh: PartMesh; settings: Values; extra: readonly PartInput[] }
 
@@ -229,8 +253,12 @@ const noSupport = (mesh: PartMesh): PartMesh => ({ ...mesh, marks: new Map([...(
 /** The parts of one colour as one object: the first is its mesh, the others are volumes of it. `ofPart`: whether a setting can be given to a single volume. `flat`: a wide part of this material holds without a brim; of others one that nobody gave "none" keeps the ring that goes round the whole object. */
 export function joinedColour(list: readonly Joining[], ofPart: (key: string) => boolean, inheritedWidth = 0, inheritedBrim = '', flat = true): { mesh: PartMesh; extra: PartInput[]; settings: Values; partSettings: Values; /** Only these get a brim, this wide: by points, as a ring would go round the others too. */ brims?: Map<Joining, { mm: number; side: 'outside' | 'inside' }> } {
   const keys = [...new Set(list.flatMap((p) => Object.keys(p.settings)))], same = (k: string): boolean => list.every((p) => JSON.stringify(p.settings[k]) === JSON.stringify(list[0]!.settings[k]));
+  const big = (p: Joining): number => { const { lo, hi } = boundsOf([p.mesh]); return [0, 1, 2].reduce((n, k) => n * (hi[k]! - lo[k]!), 1); };
   const settings: Values = {}, own = keys.filter((k) => !same(k) && !SETTLED.has(k) && ofPart(k)), of = (p: Joining): Values => Object.fromEntries(own.flatMap((k) => (p.settings[k] === undefined ? [] : [[k, p.settings[k]!]])));
   for (const k of keys) if (same(k)) settings[k] = list[0]!.settings[k]!;
+  // What only a whole object can have, and differs, is that of the largest part (`JOINED`).
+  const other = keys.filter((k) => !same(k) && !SETTLED.has(k) && !ofPart(k));
+  if (other.length) { const most = list.reduce((a, b) => (big(b) > big(a) + 1e-6 ? b : a)); for (const k of other) if (most.settings[k] !== undefined) settings[k] = most.settings[k]!; }
   const ringed = list.filter((p) => RING.test(String(p.settings.brim_type))), wideOf = (p: Joining): number => Number(p.settings.brim_width ?? inheritedWidth);
   // With a ring for some of them only, chosen for a part or for all, or round one and in the holes of another, it goes by points to where each is to have it.
   const kindOf = (p: Joining): string => String(p.settings.brim_type ?? inheritedBrim), rings = list.filter((p) => RING.test(kindOf(p)));

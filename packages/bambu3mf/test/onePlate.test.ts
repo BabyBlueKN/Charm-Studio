@@ -6,6 +6,7 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import type { OwnValues } from '@charm-studio/printopt';
 import { buildFigureProject, type FigureInput, type FigurePart } from '../src';
+import { brimPast } from '../src/byColour';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 const block = (name: string, [x, y, z]: [number, number, number], own?: OwnValues, more: Partial<FigurePart> = {}): FigurePart => ({
@@ -44,4 +45,28 @@ it('goes one after another as before where that takes no further plate, where an
   expect([low.plates, low.how]).toEqual([1, ['by object']]);
   expect(look(two({ ...fine, print_turn: '1' })).plates).toBe(2);
   expect(look(two(undefined, { filament: 2 })).plates).toBe(2);
+});
+/** Two of one color with values of their own and one of another: as three objects they need two plates on an A1, as two objects one. */
+const three = (a?: OwnValues, b?: OwnValues): FigurePart[] => [block('P', [100, 60, 30], a), block('Q', [100, 60, 40], b), block('R', [150, 90, 50], undefined, { filament: 2 })];
+it('makes one object of a color before it takes another plate, with the finest layers and the largest part\'s seam', () => {
+  const r = build(three({ ...fine, seam_position: 'back' }, { seam_position: 'aligned' })), files = unzipSync(r.bytes), text = strFromU8(files['Metadata/model_settings.config']!);
+  expect(r.plates.length).toBe(1);
+  const first = text.split('<object ').slice(1).find((o) => (o.match(/<part /g) ?? []).length === 2)!.split('<part ')[0]!;
+  expect(first).toContain('key="seam_position" value="aligned"');
+  // P is 30 mm tall and has layers of 0.12 mm; above it those of Q count.
+  const list = strFromU8(files['Metadata/layer_heights_profile.txt']!).split('|')[1]!.split(';').map(Number), at = (z: number): number => { let h = 0; for (let i = 0; i < list.length; i += 2) if (list[i]! <= z) h = list[i + 1]!; return h; };
+  expect([at(20), at(35)]).toEqual([0.12, 0.2]);
+});
+it('leaves them objects of their own where they fit, and where an order was chosen', () => {
+  const small = (own?: OwnValues): FigurePart[] => [block('P', [30, 30, 30], own), block('Q', [30, 30, 40]), block('R', [30, 30, 50], undefined, { filament: 2 })];
+  expect(look(small(fine))).toMatchObject({ plates: 1, objects: { length: 3 } });
+  expect(look(three({ ...fine, print_turn: '1' })).plates).toBe(2);
+});
+it('counts of a brim only what reaches past the part', () => {
+  const [foot, top] = [block('foot', [10, 10, 5]), block('top', [40, 40, 5])];
+  const mushroom = [{ ...foot, positions: Array.from(foot.positions, (v, i) => (i % 3 < 2 ? v + 15 : v)) }, { ...top, positions: Array.from(top.positions, (v, i) => (i % 3 === 2 ? v + 5 : v)) }];
+  expect(brimPast(mushroom, 15, 0.2)).toBeLessThan(0.3);
+  expect(brimPast(mushroom, 20, 0.2)).toBeCloseTo(5, 0);
+  expect(brimPast([foot], 8, 0.2)).toBe(8);
+  expect(brimPast([foot], 0, 0.2)).toBe(0);
 });
