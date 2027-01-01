@@ -135,6 +135,9 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
+  // As the profile has it: layers along the shape.
+  const usual = (await saved(page))['layer_heights_profile.txt'];
+  expect(usual).not.toBe('');
   await expect(id(page, 'how-edges-words')).toHaveCount(0);
   await id(page, 'how-layers-2').click();
   await expect(id(page, 'how-legend')).toBeVisible();
@@ -151,7 +154,7 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   await id(page, 'set-back-all').click();
   await expect(id(page, 'how-edges-words')).toHaveCount(0);
   await laid(page);
-  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  expect((await saved(page))['layer_heights_profile.txt']).toBe(usual);
 });
 
 test('fine layers from a height up, in the part that was chosen', async ({ page }) => {
@@ -162,6 +165,7 @@ test('fine layers from a height up, in the part that was chosen', async ({ page 
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
+  const usual = (await saved(page))['layer_heights_profile.txt'];
   const above = id(page, 'how-above'), from = id(page, 'how-above-from'), cost = page.locator('[data-testid=how-cost][data-known=true]');
   const lists = (text: string) => text.split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number)), thick = (list: readonly number[], up: boolean, at: number) => list.filter((_, i) => i % 2 === 1 && (up ? list[i - 1]! > at + 0.01 : list[i - 1]! <= at));
   await above.locator('summary').click();
@@ -180,12 +184,12 @@ test('fine layers from a height up, in the part that was chosen', async ({ page 
   await clean(page);
   const at = Number(await from.inputValue()), one = lists((await saved(page))['layer_heights_profile.txt']!);
   expect(one).toHaveLength(1);
-  expect(new Set(thick(one[0]!, false, at))).toEqual(new Set([0.2]));
+  expect(Math.max(...thick(one[0]!, false, at))).toBeGreaterThan(0.12);
   expect(new Set(thick(one[0]!, true, at))).toEqual(new Set([0.08]));
   await id(page, 'how-above-remove').click();
   await expect(id(page, 'how-cost')).toHaveCount(0);
   await laid(page);
-  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  expect((await saved(page))['layer_heights_profile.txt']).toBe(usual);
 });
 
 /** Turned about the vertical, y up: a foot, a neck 7 mm thick and a head, 70 mm high. */

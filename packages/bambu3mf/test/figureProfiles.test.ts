@@ -1,7 +1,7 @@
 /** The four profiles of a figure: how fine the skin is, never how strong the part. Made-up shapes only. */
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { slotFor } from '@charm-studio/catalog';
+import { resolvePreset, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { settingsNow, type OwnValues } from '@charm-studio/printopt';
@@ -41,6 +41,13 @@ describe('the four profiles of a figure', () => {
   it('slow what shows, and never make a printer quicker than its own profile', () => {
     expect(FOUR.map((s) => Number([planOf(s).globalSettings.outer_wall_speed].flat()[0]))).toEqual([120, 100, 60, 40]);
     for (const p of catalog.printers) for (const { nozzleMm } of p.presets) for (const s of FOUR) { const { globalSettings: g, process } = planOf(s, {}, p.id, nozzleMm); for (const k of ['outer_wall_speed', 'inner_wall_speed', 'top_surface_speed']) if (g[k] !== undefined) [g[k]].flat().forEach((v, i) => expect(Number(v), `${p.name} ${nozzleMm} ${s} ${k}`).toBeLessThanOrEqual(Number([process.settings[k]].flat()[i]))); }
+  });
+  it('end with Ultra, which is in nothing coarser or quicker than the finest profile of designs', () => {
+    const now = (p: ReturnType<typeof planOf>, k: string): number[] => [p.globalSettings[k] ?? p.process.settings[k] ?? resolvePreset(presets, 'process', p.process.name)[k] ?? '0'].flat().map((v) => Number.parseFloat(String(v)));
+    for (const p of catalog.printers) for (const { nozzleMm } of p.presets) {
+      const [mine, fine] = [planOf('figure-ultra', {}, p.id, nozzleMm), planOf('max-detail', {}, p.id, nozzleMm)];
+      for (const k of ['layer_height', 'resolution', 'support_top_z_distance', 'outer_wall_acceleration', 'outer_wall_speed', 'inner_wall_speed', 'top_surface_speed', 'sparse_infill_speed', 'overhang_2_4_speed', 'overhang_3_4_speed', 'overhang_4_4_speed', 'bridge_speed']) now(mine, k).forEach((v, i) => expect(v, `${p.name} ${nozzleMm} ${k}`).toBeLessThanOrEqual(now(fine, k)[i]!));
+    }
   });
   it('tell the page that the layers follow the shape', () => {
     expect(FOUR.map((s) => settingsNow(planOf(s), {}).all.follow_layers)).toEqual(['1', '1', '1', '0']);

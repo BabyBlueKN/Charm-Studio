@@ -181,7 +181,7 @@ test('on an H3C: support for PLA for the layers a part lies on, offered beside a
   await id(page, 'how-above').locator('summary').click();
   await id(page, 'how-above-add').click();
   await laid(page);
-  await expect(id(page, 'how-even')).toHaveCount(0);
+  await expect(id(page, 'how-even')).toHaveText('With contact layers the layers do not follow the shape.');
   expect((await saved(page)).layers).toMatch(/;0\.08$/m);
   // It does not go along to a printer whose filaments share a nozzle.
   await id(page, 'print-printer').first().selectOption('N2S');
