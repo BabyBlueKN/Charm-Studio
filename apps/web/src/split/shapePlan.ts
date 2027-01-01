@@ -81,6 +81,8 @@ export interface ShapeFigure {
   cut?: WholeFigure | null;
   /** Every colour its own part (`everyColour.ts`). */
   every?: true;
+  /** Of each piece the one like it on the other side of the figure, as the other leg. */
+  twins?: ReadonlyMap<number, number>;
 }
 /** A part of the plan: the pieces it is made of. */
 /** `on`: the pieces of what lies on it and comes off before it, as an eye on a face: not taken off, they stay on it. */
@@ -251,7 +253,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   // What is held far before the body, a flower or an apple, is one thing.
   const lying = measure(mesh, near, of, paint, names.length, front).map((q) => q.mid[0] * front[0] + q.mid[1] * front[1]), held = (i: number): boolean => i > 0 && !/arms?$|gloves?$/i.test(base[i]!) && lying[i]! - lying[0]! > sizes.heldMm * mm;
   const weigh = base.map((v, i) => (/ eye$| eyebrow$|^Mouth$/.test(v) ? 0 : /^Hair( \d+)?$/.test(v) ? sizes.weigh.hair : /skirt|band/i.test(v) ? sizes.weigh.layer : small(i) || held(i) ? sizes.weigh.small : 1));
-  const split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre: [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3 });
+  const centre = [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3, split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre });
   standsOnFeet(mesh, split, base.length, lo + many.bodyEnds * (hi - lo));
   gems.forEach((ts, i) => { for (const t of ts) split.of[t] = i; });
   if (openMouth) for (let t = 0; t < n; t++) if (openMouth.wide[t] === openMouth.id) split.of[t] = openMouth.id; else if (split.of[t] === openMouth.id) split.of[t] = face;
@@ -287,9 +289,9 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
-  const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), joins = joined(pieces);
-  const natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length;
-  return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, ...(figure && { cut: figure }) };
+  const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length, twins = twinsOf(pieces, left, centre, sizes.shape, mm);
+  const joins = inPairs(joined(pieces), live.length - natural, twins);
+  return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, twins, ...(figure && { cut: figure }) };
 }
 
 /**
@@ -311,6 +313,29 @@ export function joined(pieces: readonly Piece[], goal?: (i: number, sides: Reado
     bunch.get(into)!.push(...bunch.get(i)!);
   }
   return joins;
+}
+
+/** Pieces cut from one thing, or with no cut in one color, that are alike on both sides of the figure: its legs, its arms. */
+function twinsOf(pieces: readonly Piece[], left: Vec3, centre: Vec3, { twinMm, twinTimes }: ShapePlanSizes['shape'], mm: number): Map<number, number> {
+  const out = new Map<number, number>(), across = (q: Piece): number => left.reduce((s, l, k) => s + l * (q.mid[k]! - centre[k]!), 0), colour = (q: Piece): number => [...q.by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
+  pieces.forEach((a, i) => pieces.forEach((b, j) => {
+    if (j <= i || !i || !a.mm2 || !b.mm2 || a.from !== b.from || colour(a) !== colour(b) || out.has(i) || out.has(j)) return;
+    const xa = across(a), xb = across(b);
+    if (xa * xb < 0 && Math.max(a.mm2, b.mm2) < twinTimes * Math.min(a.mm2, b.mm2) && Math.hypot(...left.map((l, k) => a.mid[k]! - b.mid[k]! - (xa - xb) * l), xa + xb) < twinMm * mm) { out.set(i, j); out.set(j, i); }
+  }));
+  return out;
+}
+/** From the `first` join on, where natural parts are given up as there are too many, the second of a pair goes right after the first. */
+export function inPairs(joins: readonly Join[], first: number, twins: ReadonlyMap<number, number>): Join[] {
+  const out = joins.slice(0, first), left = joins.slice(first);
+  while (left.length) { const j = left.shift()!, k = left.findIndex((o) => o.from === twins.get(j.from)); out.push(j); if (k >= 0) out.push(left.splice(k, 1)[0]!); }
+  return out;
+}
+/** How many parts a plan has by itself, at most `most`: all natural ones, or as many as fit, and one fewer where a pair would be parted. One leg off and the other left on is no plan. */
+export function countFor(f: Pick<ShapeFigure, 'joins' | 'most' | 'natural' | 'twins'>, most: number): number {
+  if (f.natural <= most) return f.natural;
+  const last = f.joins[f.most - most - 1], next = f.joins[f.most - most];
+  return last && next && f.twins?.get(last.from) === next.from ? most - 1 : most;
 }
 
 /** Which part each piece is in when there are `count` parts. */

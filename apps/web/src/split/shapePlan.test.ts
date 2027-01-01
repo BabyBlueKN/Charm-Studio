@@ -5,7 +5,7 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { FIGURES, makeFigure } from '../../../../packages/mesh/test/figures';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { countFor, inPairs, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -143,6 +143,21 @@ it('something small on the face is not worth more than an arm, when no ear shows
   const studs = figure.pieces.flatMap((q, i) => (q.mm2 > 0 && skin(doll, on(i), (t) => DOLL_PARTS[doll.truth[t]!] === 'flower') > 0.6 * q.mm2 && q.mid[1] < 0 && q.beside.has(figure.pieces.findIndex((f) => f.name === 'Face')) ? [q] : []));
   expect(studs).toHaveLength(1);
   for (const q of studs) { expect(q.worth).toBeGreaterThanOrEqual(D.shapeParts.natural); expect(q.worth).toBeLessThan(0.5); }
+}, 120_000);
+
+it('gives up both of a pair when there are too many parts, never one leg alone', async () => {
+  const join = (from: number) => ({ from, to: 0 }), twins = new Map([[2, 5], [5, 2], [3, 6], [6, 3]]), joins = inPairs([1, 2, 3, 4, 5, 6].map(join), 1, twins), f = { joins, most: 8, natural: 7, twins };
+  expect(joins.map((j) => j.from)).toEqual([1, 2, 5, 3, 6, 4]);
+  // What is no natural part anyway is given up in its own turn.
+  expect(inPairs([1, 2, 3, 4, 5, 6].map(join), 3, twins).map((j) => j.from)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect([9, 7, 6, 5, 4, 3, 2].map((most) => countFor(f, most))).toEqual([7, 7, 5, 5, 3, 3, 2]);
+  // Shoes, hands, eyes, ears and sleeves: whatever the limit, both of a pair are parts or none is. With two parts in all there is no room for a pair.
+  const child = makeFigure(await loadEngine(), FIGURES.find((q) => q.id === 'small-mouth')!) as unknown as Doll;
+  for (const [look, figure, pairs] of [['round', made.round.plan.figure, 2], ['tall', made.tall.plan.figure, 1], ['child', planOf(child).figure, 5]] as const) {
+    const low = figure.most - figure.joins.length;
+    expect(figure.twins!.size).toBe(2 * pairs);
+    for (let most = low + 1; most <= figure.natural; most++) { const roots = rootsAt(figure, countFor(figure, most)); for (const [a, b] of figure.twins!) expect(roots[a] === a, `${look} ${most}: ${a} and ${b}`).toBe(roots[b] === b); }
+  }
 }, 120_000);
 
 describe('changes by hand', () => {
