@@ -50,8 +50,8 @@ it('makes the gap beside the taper less where the skin leans in like the wall, n
 });
 
 it('is less deep where there is no room for more, and refuses where no flat face is left', () => {
-  const bar = meshOf(engine.Manifold.cylinder(6, 5, 5, 64)), line = ring((a) => [5 * Math.cos(a), 5 * Math.sin(a), 2.2]);
-  expect(cutTaper(engine, bar, line, [0, 0, 1], 'part', { ...SHAPE, deepMm: 3 }, SIZES).deepMm).toBeLessThan(2.2);
+  const bar = meshOf(engine.Manifold.cylinder(7, 5, 5, 64)), line = ring((a) => [5 * Math.cos(a), 5 * Math.sin(a), 3.2]);
+  expect(cutTaper(engine, bar, line, [0, 0, 1], 'part', { ...SHAPE, deepMm: 3 }, SIZES).deepMm).toBe(1.5);
   const rod = meshOf(engine.Manifold.cylinder(20, 0.8, 0.8, 32));
   expect(() => cutTaper(engine, rod, ring((a) => [0.8 * Math.cos(a), 0.8 * Math.sin(a), 10]), [0, 0, 1], 'part', SHAPE, SIZES)).toThrow();
 });
@@ -76,8 +76,55 @@ it.each(['part', 'body'] as const)('goes outward through the groove where someth
 
 it('stays on the line beside a notch, less deep, and does not go outward there', () => {
   const post = engine.Manifold.cylinder(40, 8, 8, 96, true), model = meshOf(post.subtract(engine.Manifold.cube([2, 3, 1.5], true).translate([7.1, 0, -0.85]))), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]);
-  const around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean }, was = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES), now = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, { ...SIZES, around });
+  // As it was made before the wall behind it was measured, of which there is none here.
+  const { wallMm: _w, ...before } = SIZES, around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean }, was = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, before), now = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, { ...before, around });
   expect(was.deepMm).toBeLessThan(D.deepMm);
   expect([now.deepMm, now.seamOffMm]).toEqual([was.deepMm, was.seamOffMm]);
   expect(now.seamOffMm).toBeLessThan(0.05);
+  // A new cut has no joint that opens into the notch: the side that slides in is on the body.
+  expect(() => cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, { ...SIZES, around })).toThrow(/too thin behind this line/);
+  expect(cutTaper(engine, model, line, [0, 0, 1], 'body', SHAPE, { ...SIZES, around }).deepMm).toBe(D.deepMm);
+});
+
+/** How much material lies under the flat face of the hollow side, straight down, where it is thinnest: 0 where it goes through. Read off the finished part. */
+function floorLeft({ positions, indices }: TriMesh, reach: number, top: number, rim: number): number {
+  const tree = new TriTree(positions, indices);
+  let least = Infinity;
+  for (let i = 0; i < 200; i++) {
+    const r = rim * Math.sqrt((i + 0.5) / 200), a = 2.399963 * i, met: [number, number][] = [];
+    tree.ray([r * Math.cos(a), r * Math.sin(a), top], [0, 0, -1], (_, mm, side) => { met.push([mm, side]); }, reach);
+    met.sort((m, n) => m[0] - n[0]);
+    least = Math.min(least, met.length ? met.slice(0, 2).reduce((mm, [d, side]) => mm + side * d, 0) : 0);
+  }
+  return least;
+}
+// A taper near the bottom of a figure went through it, or left a skin of 0.06 mm (found 2027-01-01): the room in the joint is taken away after the division was checked.
+it.each([1.6, 2.16, 2.5, 3.25, 3.4, 4])('leaves a wall under the hollow side, or refuses: a line %s mm over the bottom', (low) => {
+  const model = meshOf(engine.Manifold.cylinder(low + 12, 10, 10, 64)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), low], 64), least = D.wallMm;
+  let cut: ReturnType<typeof cutTaper> | null = null;
+  try { cut = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES); } catch (e) { expect(String(e)).toContain('thin'); }
+  // Less deep where that leaves enough; the full depth from 2 + 0.1 + 1.2 mm on.
+  expect(cut?.deepMm ?? null).toBe(low < 2.3 ? null : low < 2.8 ? 1 : low < 3.3 ? 1.5 : 2);
+  if (cut) expect(floorLeft(cut.parts[1].mesh, 50, low + 1, 7)).toBeGreaterThan(least - 1e-3);
+  // The side that slides in on the body has all the room there is over the line.
+  const other = cutTaper(engine, model, line, [0, 0, 1], 'body', SHAPE, SIZES), [part, body] = other.parts;
+  expect(other.deepMm).toBe(D.deepMm);
+  expect(checkMesh(engine, part.mesh).ready && checkMesh(engine, body.mesh).ready).toBe(true);
+  expect(Math.min(...Array.from(body.mesh.positions).filter((_, i) => i % 3 === 2))).toBeCloseTo(0, 5);
+});
+
+it('a cut kept before walls were measured is made again as it was', () => {
+  const { wallMm: _w, ...before } = SIZES, model = meshOf(engine.Manifold.cylinder(14.16, 10, 10, 64)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 2.16], 64);
+  expect(cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, before).deepMm).toBe(D.deepMm);
+});
+
+it.each([[4, 'part'], [4, 'body'], [3, 'part'], [5, 'part']] as const)('follows a line of %s corners, as the same line with many points, the raised side on the %s', (corners, on) => {
+  const model = meshOf(engine.Manifold.cylinder(27, 14, 14, corners)), at = (a: number): Vec3 => [14 * Math.cos(a), 14 * Math.sin(a), 15], few = ring(at, corners);
+  const many = few.flatMap((q, i) => Array.from({ length: 5 }, (_, k): Vec3 => { const r = few[(i + 1) % corners]!; return [q[0] + (k / 5) * (r[0] - q[0]), q[1] + (k / 5) * (r[1] - q[1]), 15]; }));
+  const a = cutTaper(engine, model, few, [0, 0, 1], on, SHAPE, SIZES), b = cutTaper(engine, model, many, [0, 0, 1], on, SHAPE, SIZES);
+  expect(a.deepMm).toBe(D.deepMm);
+  expect(a.floorMm2).toBeCloseTo(b.floorMm2, 3);
+  expect(a.parts.every((p) => checkMesh(engine, p.mesh).ready && checkMesh(engine, p.mesh).shells === 1)).toBe(true);
+  // The seam goes into every corner of the figure.
+  for (const part of a.parts) { const tree = new TriTree(part.mesh.positions, part.mesh.indices); for (const q of few) expect(tree.nearest(...q)).toBeLessThan(0.15); }
 });

@@ -710,8 +710,9 @@ interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way
  */
 export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null, byHand: { corners: readonly number[]; across?: Vec3 } | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
-  if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
-  const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), stepped = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
+  if (drawn.length < 3 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
+  // Of a line of only a few points each is a corner: a square was refused here, and dots added to it were taken out again before they came here (2027-01-01).
+  const kept = byHand || drawn.length >= 6 ? (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0) : drawn.map((_, i) => i), stepped = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
   // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
   const model = connect(mesh), shown = (triangle: number): boolean => (sizes.madeIsSkin ? model.source[triangle] !== -1 : model.source[triangle]! >= 0), normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(stepped).plane.normal);

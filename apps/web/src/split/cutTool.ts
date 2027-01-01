@@ -897,6 +897,45 @@ async function cutNow(): Promise<void> {
     set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
   } finally { ours--; }
 }
+/** Whether the lines lie apart everywhere, so that what is inside them does not touch. */
+const linesApart = (lines: readonly (readonly Vec3[])[]): boolean => lines.every((a, i) => lines.slice(i + 1).every((b) => a.every((p) => b.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) >= D.cutTools.apartMm))));
+/**
+ * Several places that were clicked at once, each with one line round it and none beside another, as both arms: each gets the joint it would get alone, a taper from its
+ * seam and a flat face, where the cut along their whole edge left them nearly flat (found 2027-01-01). One step to undo. Null, with everything as it was, where one
+ * of them has no room for it: then they come off along their whole edge as before.
+ */
+async function taperEach(s: CutTool, since: number): Promise<Done | null> {
+  const part = s.part!, areas = s.picked?.areas ?? [], lines = areas.flatMap(({ line }) => (line ? [line] : []));
+  if (s.kind !== 'click' || !s.area?.hold || s.strokes.length || areas.length < 2 || lines.length < areas.length || !linesApart(lines)) return null;
+  const steps: TaperStep['taper'][] = [], { future } = model();
+  // All of them are tried before the first is cut. The last one tried is there for the cut already, so it goes first.
+  for (const { line, way } of areas) {
+    const cut = await askModel((a) => a.cutLine(part, line!.map(rounded), way) as Promise<CutLine | CutLineFailed>);
+    if (!cut.ok) return null;
+    const taper: TaperStep['taper'] = { line: cut.level ?? cut.line ?? line!.map(rounded), way: cut.flat ? cut.plane.normal : cut.way, on: 'part', shape: taperShape(), sizes: taperSizes() }, r = await tryCut(part, { taper, either: true });
+    if (!toolOpen() || !r.ok || !r.taper) return null;
+    steps.push({ ...taper, on: r.taper.on });
+  }
+  let body = part, cuts = 0;
+  const pieces: string[] = [], undone = (): void => { for (; cuts; cuts--) own(() => stepModel('past')); own(() => useModel.setState({ future })); };
+  try {
+    for (const [i, taper] of [...steps].reverse().entries()) {
+      const r = await cutWith({ part: body, taper }, 0, null, { since, check: { taper }, ...(i > 0 && { also: true as const }), ...(i === steps.length - 1 && { last: true as const }) });
+      if (!toolOpen()) return null;
+      if (!r || 'places' in r) { undone(); return null; }
+      cuts++;
+      pieces.unshift(r.piece);
+      body = r.body;
+    }
+  } catch (e) {
+    if (toolOpen()) undone();
+    if (e instanceof RefusedCut) return null;
+    throw e;
+  }
+  for (const [i, { name }] of areas.entries()) if (name) nameFromCut(pieces[i]!, freeName(name, pieces[i]!));
+  const [piece, ...others] = pieces;
+  return { piece: piece!, body, others };
+}
 /** The cut along a whole edge: with a connector, else without one, and last as it is cut, as a part of a plan is. */
 async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   const part = s.part!, round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots };
@@ -905,27 +944,28 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   set({ working: 'Working out where to cut\u2026', problem: null });
   ours++;
   try {
-    const since = performance.now();
+    const since = performance.now(), each = await taperEach(s, since);
+    if (!toolOpen()) return;
     let r: Awaited<ReturnType<typeof cutWith>> = null;
-    for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
+    if (!each) for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
       const whole = i ? tried : { ...tried, whole: 2 as const }, step = area.line?.length && tried.cleanup !== undefined ? { ...whole, line: area.line } : whole;
       r = await cutWith(step, 0, null, { since });
       if (!toolOpen()) return;
       if (r) break;
     }
-    if (!r || 'places' in r) {
+    if (!each && (!r || 'places' in r)) {
       const why = model().problem;
       backTo(round, why ?? 'The cut could not be made. Choose a little more or less.');
       if (area.front) set({ problem: { text: 'It cannot be cut cleanly behind it. Take the part in front off first, then draw this line again.', fix: 'front' } });
       return;
     }
     hidePreview();
-    const made = nameArea(s, r.piece, r.body);
+    const made = each ?? nameArea(s, (r as { piece: string }).piece, (r as { body: string }).body);
     rounds.push({ ...round, made });
     forgetSteps();
     set({ ...FRESH, step: 'done', made });
     useModel.setState({ selected: made.piece });
-    if (s.kind === 'click') { set({ part: r.body }); look(r.body); }
+    if (s.kind === 'click') { set({ part: made.body }); look(made.body); }
   } finally { ours--; }
 }
 /** Each piece gets the name of the place it was clicked on: places that touch are one piece, and what else came loose is none of them. */

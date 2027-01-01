@@ -781,12 +781,12 @@ export function readRecipe(raw: unknown): Recipe | null {
     return alike(o.sizes, like) && Array.isArray(o.sizes.tiltsDeg) && o.sizes.tiltsDeg.length <= 4 * tilts.length && o.sizes.tiltsDeg.every((t) => num(t, 0, 89));
   };
   const taper = (c: TaperStep): boolean => {
-    const t = c.taper, z = t?.sizes, { less: _, madeIsSkin: _1, around, ...numbers } = taperSizes(), { clear, ...turns } = around!;
+    const t = c.taper, z = t?.sizes, { less: _, madeIsSkin: _1, around, wallMm: _2, ...numbers } = taperSizes(), { clear, ...turns } = around!;
     // Cuts from before have no way round what hangs over the line. One that has it names every number of it.
     const past = (g: GrooveSizes): boolean => !!g && typeof g === 'object' && (Object.keys(turns) as (keyof typeof turns)[]).every((k) => num(g[k], 0, 1000)) && (g.clear === undefined || (!!g.clear && typeof g.clear === 'object' && (Object.keys(clear!) as (keyof NonNullable<typeof clear>)[]).every((k) => num(g.clear![k], 0, 1000))));
     return !!t && typeof t === 'object' && Array.isArray(t.line) && t.line.length >= 3 && t.line.length <= OUTLINE_MOST && t.line.every(three) && way(t.way) && (t.on === 'part' || t.on === 'body')
       && !!t.shape && num(t.shape.deepMm, 0.1, 100) && num(t.shape.leanDeg, 0, 80) && num(t.shape.gapMm, 0, 5)
-      && !!z && typeof z === 'object' && z.madeIsSkin === true && (Object.keys(numbers) as (keyof typeof numbers)[]).every((k) => num(z[k], 0, 1000)) && Array.isArray(z.less) && z.less.length > 0 && z.less.length <= 16 && z.less.every((q) => num(q, 0.01, 1)) && (z.around === undefined || past(z.around));
+      && !!z && typeof z === 'object' && z.madeIsSkin === true && (Object.keys(numbers) as (keyof typeof numbers)[]).every((k) => num(z[k], 0, 1000)) && Array.isArray(z.less) && z.less.length > 0 && z.less.length <= 16 && z.less.every((q) => num(q, 0.01, 1)) && (z.around === undefined || past(z.around)) && (z.wallMm === undefined || num(z.wallMm, 0, 1000));
   };
   const divide = (c: DivideStep): boolean => {
     const d = c.divide;

@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { CLEANUP, PEG_LAYOUT, readRecipe, type PegChoice } from './recipe';
+import { CLEANUP, PEG_LAYOUT, readRecipe, taperShape, taperSizes, type PegChoice } from './recipe';
 import { withJoints } from './magnets';
 import { makeDoll } from '../../../../packages/mesh/test/doll';
 
@@ -29,7 +29,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
+const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, triedNow, tryParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan, pickNamed, namesOfPart, otherParts, toolKnife, knifeMissed, knifeOn, setKnife, cancelTool, undoTool } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -684,6 +684,67 @@ describe('The cut along a whole edge', () => {
   // Two whole parts by hand, each weighed against other ways and cut once more with the exact edge (`weighed`), and both made again by Redo:
   // with the flat back of cleanup 26 each of those cuts is slower, 114 s on the test machine where the file's 60 s were enough before.
   }, 480_000);
+
+  it('gives each of two arms that were clicked at once the joint it has alone: a taper from the seam and a flat face, in one step to undo', async () => {
+    const jointOf = (key: string) => { const p = model().now.parts.find((q) => q.key === key)!, x = p.shape.cut.positions.filter((_, i) => i % 3 === 0).map(Math.abs); return { mm3: p.volumeMm3, deepMm: x.reduce((a, b) => Math.max(a, b)) - x.reduce((a, b) => Math.min(a, b)), flats: p.flats?.length ?? 0 }; };
+    await open();
+    await checkArm();
+    await until(() => tool().tried);
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const alone = jointOf(tool().made!.piece);
+    closeTool();
+    await open();
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'check' && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const { piece, body, others } = tool().made!, parts = model().now.parts.map((p) => [p.key, p.volumeMm3]);
+    expect([parts.length, others?.length, model().past.length]).toEqual([3, 1, 1]);
+    for (const key of [piece, others![0]!]) {
+      const { mm3, deepMm, flats } = jointOf(key);
+      expect(mm3 / alone.mm3).toBeCloseTo(1, 2);
+      expect(Math.abs(deepMm - alone.deepMm)).toBeLessThan(0.1);
+      expect(flats).toBeGreaterThan(0);
+    }
+    expect(model().now.parts.find((p) => p.key === body)!.volumeMm3).toBeGreaterThan(100_000);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(model().now.parts).toHaveLength(1);
+    redoModel();
+    await until(() => tool().step === 'done');
+    expect(model().now.parts.map((p) => [p.key, p.volumeMm3])).toEqual(parts);
+    closeTool();
+    // Kept and opened again it is the same, and still one step.
+    await quiet();
+    const made = await files();
+    await open(run.kept as object);
+    expect([model().now.parts.length, model().past.length]).toEqual([3, 1]);
+    expect(await files()).toEqual(made);
+  }, 240_000);
+
+  it('measures the wall behind a taper by one number: what a cut may leave the check lets pass, also with room behind the seams, and what was kept with less it tells', async () => {
+    const { Manifold: M } = await loadEngine(), ring = Array.from({ length: 60 }, (_, i): Vec3 => [8 * Math.cos((Math.PI * i) / 30), 8 * Math.sin((Math.PI * i) / 30), 0]), { deepMm, flatGapMm, wallMm } = splitterDefaults.taperCut, taper = { way: [0, 0, 1] as Vec3, on: 'part' as const, shape: taperShape() };
+    /** A post on a plate that keeps so much behind the joint of the post. */
+    const faults = async (left: number, sizes: object) => {
+      const high = left + deepMm + flatGapMm, g = M.union([M.cube([60, 60, high], true).translate([0, 0, -high / 2]), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5).getMesh();
+      const bytes = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer, whole = { ...plain, tallMm: 20 + high };
+      await open(whole, bytes);
+      const line = ring.map(([x, y]) => [x, y, model().now.parts[0]!.min[2] + high]);
+      await open({ ...whole, version: 4, cuts: [{ part: '0', taper: { ...taper, line, sizes } }] }, bytes);
+      expect(model().now.parts).toHaveLength(2);
+      await tryParts();
+      return triedNow(model())!.faults.filter((f) => f.kind === 'thin').map((f) => [f.joint, Math.round(10 * f.mm) / 10]);
+    };
+    const { wallMm: _, ...unmeasured } = taperSizes();
+    expect(await faults(wallMm + 0.05, taperSizes())).toEqual([]);
+    expect(await faults(0.8, unmeasured)).toEqual([[true, 0.8]]);
+  }, 120_000);
 
   it('leaves the steps of an earlier check behind', async () => {
     await open();
