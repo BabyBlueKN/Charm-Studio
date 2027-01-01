@@ -725,28 +725,33 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
 }
 /**
  * A sliver of skin that an earlier cut left on the wrong side takes the hidden face round it along (`withHidden`): a spot of the rest in the middle of
- * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin goes with what lies round it. Never the largest of a side.
+ * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin goes with the nearest one that has more, also
+ * where one lies in the middle of another. Never the largest of a side.
  */
 function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number): void {
-  const near = neighboursOf(indices, positions.length / 3), done = new Uint8Array(mine.length), spots: { list: number[]; mm2: number; beside: boolean }[] = [];
+  const near = neighboursOf(indices, positions.length / 3), of = new Int32Array(mine.length).fill(-1), spots: { list: number[]; mm2: number; beside: Set<number> }[] = [];
   for (let first = 0; first < mine.length; first++) {
-    if (done[first]) continue;
-    const list = [first], spot = { list, mm2: 0, beside: false };
-    done[first] = 1;
+    if (of[first]! >= 0) continue;
+    const list = [first], spot = { list, mm2: 0, beside: new Set<number>() };
+    of[first] = spots.length;
     for (const t of list) {
       if (seen[t]) spot.mm2 += triangleArea(positions, indices, t);
       for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
-        if (o < 0) continue;
-        if (mine[o] !== mine[t]) spot.beside = true;
-        else if (!done[o]) { done[o] = 1; list.push(o); }
+        if (o >= 0 && of[o]! < 0 && mine[o] === mine[t]) { of[o] = spots.length; list.push(o); }
       }
     }
     spots.push(spot);
   }
-  const largest = [0, 1].map((side) => spots.filter((s) => mine[s.list[0]!] === side).reduce((a, b) => Math.max(a, b.mm2), 0));
-  const stray = spots.filter((s) => s.beside && s.mm2 <= mostMm2 && s.mm2 < largest[mine[s.list[0]!]!]!);
-  for (const { list } of stray) { const side = 1 - mine[list[0]!]!; for (const t of list) mine[t] = side; }
+  near.forEach((o, i) => { const a = of[Math.floor(i / 3)]!, b = o < 0 ? a : of[o]!; if (a !== b) spots[a]!.beside.add(b); });
+  const side = spots.map((s) => mine[s.list[0]!]!), largest = [0, 1].map((v) => spots.reduce((a, s, i) => (side[i] === v ? Math.max(a, s.mm2) : a), 0));
+  const known = spots.map((s, i) => s.mm2 > mostMm2 || s.mm2 >= largest[side[i]!]!), line = [...spots.keys()].filter((i) => known[i]);
+  for (const i of line) for (const o of spots[i]!.beside) if (!known[o]) {
+    known[o] = true;
+    side[o] = side[i]!;
+    line.push(o);
+    for (const t of spots[o]!.list) mine[t] = side[o]!;
+  }
 }
 
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
