@@ -82,3 +82,11 @@ test('only the part using a picture remembers it', async () => {
   const { shapes } = await readShapes('a.obj', bytes, [material, new File([Uint8Array.of(1)], 'a.png', { type: 'image/png' })]);
   expect(shapes.map((s) => !!s.hadPicture)).toEqual([true, false]);
 });
+
+test('an unused point between colored corners leaves both faces and their picture coordinates intact', () => {
+  const source = 'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nvt 0 0\nvt 1 1\nusemtl pic\n';
+  const read = (v: string, b: number) => readModel('a.obj', new TextEncoder().encode(v +
+    `f 1/1 ${b}/2 ${b+1}/1\nf 1/2 ${b+1}/2 ${b}/1`), 'newmtl pic\nmap_Kd a.png',
+    new Map([['a.png', { mime: 'image/png', bytes: Uint8Array.of(1) }]]));
+  expect(read(source.replace('v 1', 'v 0 80 0 1 1 1\nv 1'), 3)).toEqual({ ...read(source, 2), trimmed: true });
+});

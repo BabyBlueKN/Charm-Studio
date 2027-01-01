@@ -36,6 +36,8 @@ export interface GridSizes {
   most: number;
   /** A piece keeps this far from the sides of the plate and the top of the printer, mm: a rail stands out of it as well. */
   edgeMm: number;
+  /** Maximum rail depth for checking joins near the plate limit. Older steps checked only the body. */
+  railReachMm?: number;
   /** Rails, the largest first: how wide at the root and at the end, and how far it stands out. */
   rails: readonly { rootMm: number; headMm: number; deepMm: number }[];
   /** Solid round a rail and its groove, mm. */
@@ -128,35 +130,40 @@ export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, m
     // In the order in which they are put together: layer by layer.
     const rank = ({ cell: [x, y, z] }: Cell): number => (z * sizes.most + y) * sizes.most + x;
     cells.sort((a, b) => rank(a) - rank(b) || b.solid.volume() - a.solid.volume());
-    const settled = settle(engine, own, cells, mostMm, sizes);
+    const addRails = (cells: Cell[], own: Own) => {
+      const roots = cells.map((): NonNullable<GridPart['railRoots']> => []);
+      const joints: GridJoint[] = [], held = cells.map((c) => c.solid);
+      for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
+        const k = beside(cells[a]!.cell, cells[b]!.cell);
+        if (k < 0 || !near(cells[a]!.solid, cells[b]!.solid)) continue;
+        const areaMm2 = common(cells[a]!.solid, cells[b]!.solid, k);
+        if (areaMm2 < LEAST_FACE) continue;
+        if (k === 2) { joints.push({ parts: [a, b], rails: 0, level: true, areaMm2 }); continue; }
+        const layer = cells[a]!.cell[2], last = layer === counts[2] - 1, low = layer ? levels[layer - 1]! : box.min[2], high = last ? box.max[2] : levels[layer]!;
+        const plane = sides[layer]![k as 0 | 1][Math.min(cells[a]!.cell[k]!, cells[b]!.cell[k]!)]!;
+        let rails = 0;
+        // Later pieces come down from above. A groove that opens below is on the one that comes, one that opens above on the one that stands.
+        // A level cut face first; the underside where there is none, or no room in it, as in a skirt below a narrow waist.
+        for (const down of layer ? (last ? [true] : [true, false]) : last ? [true] : [false, true]) {
+          const [rail, groove] = down ? [a, b] : [b, a], out = cells[rail]!.cell[k]! < cells[groove]!.cell[k]! ? 1 : -1;
+          const made = railsOn(engine, own, [held[rail]!, held[groove]!], { k, at: plane, out, low, high, down }, { gapMm, endGapMm }, sizes);
+          if (!made || !slides(made.solids, down)) continue;
+          [held[rail], held[groove]] = made.solids;
+          roots[rail]!.push({ axis: k, at: plane, out });
+          rails = made.rails;
+          break;
+        }
+        joints.push({ parts: [a, b], rails, level: false, areaMm2 });
+      }
+      return { roots, joints, held };
+    };
+    const settled = settle(engine, own, cells, mostMm, sizes, (ordered, check) =>
+      withSolids((trial) => addRails(ordered, trial).held.every((solid, i) => check(ordered[i]!, solid))));
     cells = settled.cells;
     const plain = cells.map((c) => read(c.solid, originalId)), report = checkCut(model, plain, null, false);
     if (!report.passed) throw refusal(model, plain, report, 'Move a cut a little, or choose another number of pieces.');
 
-    const roots = cells.map((): NonNullable<GridPart['railRoots']> => []);
-    const joints: GridJoint[] = [], held = cells.map((c) => c.solid);
-    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
-      const k = beside(cells[a]!.cell, cells[b]!.cell);
-      if (k < 0 || !near(cells[a]!.solid, cells[b]!.solid)) continue;
-      const areaMm2 = common(cells[a]!.solid, cells[b]!.solid, k);
-      if (areaMm2 < LEAST_FACE) continue;
-      if (k === 2) { joints.push({ parts: [a, b], rails: 0, level: true, areaMm2 }); continue; }
-      const layer = cells[a]!.cell[2], last = layer === counts[2] - 1, low = layer ? levels[layer - 1]! : box.min[2], high = last ? box.max[2] : levels[layer]!;
-      const plane = sides[layer]![k as 0 | 1][Math.min(cells[a]!.cell[k]!, cells[b]!.cell[k]!)]!;
-      let rails = 0;
-      // Later pieces come down from above. A groove that opens below is on the one that comes, one that opens above on the one that stands.
-      // A level cut face first; the underside where there is none, or no room in it, as in a skirt below a narrow waist.
-      for (const down of layer ? (last ? [true] : [true, false]) : last ? [true] : [false, true]) {
-        const [rail, groove] = down ? [a, b] : [b, a], out = cells[rail]!.cell[k]! < cells[groove]!.cell[k]! ? 1 : -1;
-        const made = railsOn(engine, own, [held[rail]!, held[groove]!], { k, at: plane, out, low, high, down }, { gapMm, endGapMm }, sizes);
-        if (!made || !slides(made.solids, down)) continue;
-        [held[rail], held[groove]] = made.solids;
-        roots[rail]!.push({ axis: k, at: plane, out });
-        rails = made.rails;
-        break;
-      }
-      joints.push({ parts: [a, b], rails, level: false, areaMm2 });
-    }
+    const { roots, joints, held } = addRails(cells, own);
     // What was given to another piece has faces in common with more than the pieces beside that one, and the end of a rail stands on the next layer: no place for a peg.
     for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
       if (!near(held[a]!, held[b]!) || joints.some((j) => j.parts[0] === a && j.parts[1] === b)) continue;
@@ -210,9 +217,13 @@ function passes(engine: Engine, up: Manifold, stays: Manifold): boolean {
 }
 
 /** Gives every sliver, and what is cut off from the main piece of its place, to the piece it has most in common with, as long as all of them still go together from above, and puts them in the order for that. */
-function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare, holdShare }: GridSizes): { cells: Cell[]; joined: number; caught: [Cell, Cell][] } {
+function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare, holdShare, railReachMm, rails }: GridSizes,
+  testRails: (ordered: Cell[], check: (cell: Cell, solid: Manifold) => boolean) => boolean): { cells: Cell[]; joined: number; caught: [Cell, Cell][] } {
   let cells = given.slice(), before: Before[] = [], joined = 0;
   const caught: [Cell, Cell][] = [];
+  const fits = (x: number, y: number): boolean => (x <= wide && y <= deep) || (x <= deep && y <= wide);
+  const reach = railReachMm === undefined ? 0 : Math.max(railReachMm, ...rails.map((r) => r.deepMm));
+  const tight = new Set<Cell>();
   /** What `moved`, as a bit of `a`, asks of the order of `a` and `b`: false when neither comes down past the other. */
   const order = (a: Cell, moved: Manifold, b: Cell): Before[] | false => {
     const later = passes(engine, b.solid, moved), sooner = passes(engine, moved, b.solid);
@@ -228,15 +239,31 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
     for (const { q } of best) {
       // With it the piece still has to fit the printer.
       const a = q.solid.boundingBox(), b = bit.solid.boundingBox(), [x, y, z] = a.max.map((v, k) => Math.max(v, b.max[k]!) - Math.min(a.min[k]!, b.min[k]!)) as Vec3;
-      if (z > tall || !((x <= wide && y <= deep) || (x <= deep && y <= wide))) continue;
+      if (z > tall || !fits(x, y)) continue;
       const all = own(q.solid.add(bit.solid));
       if (all.decompose().map(own).length !== 1) continue;
       // On the other piece it must not stand in the way of those that come down beside it, or those come first.
       const rest = cells.filter((o) => o !== bit), asks = rest.filter((o) => o !== q && (o.cell[2] === q.cell[2] || o.cell[2] === bit.cell[2])).map((o) => order(q, bit.solid, o));
       if (asks.includes(false)) continue;
       const now = [...before.filter((p) => !p.includes(bit)), ...(asks as Before[][]).flat()];
-      if (now.some(([a, b]) => a.cell[2] > b.cell[2]) || !inOrder(rest, now)) continue;
+      if (now.some(([a, b]) => a.cell[2] > b.cell[2])) continue;
+      const ordered = inOrder(rest, now);
+      if (!ordered) continue;
+      // Only try the rails when a join could run out of room. A later join can change
+      // assembly order and move a rail to a different piece, so recheck earlier joins too.
+      const close = reach > 0 && !fits(x + 2 * reach, y + 2 * reach);
+      const previous = q.solid;
       q.solid = all;
+      if ((close || tight.size) && !testRails(ordered, (cell, solid) => {
+        if (cell !== q && !tight.has(cell)) return true;
+        const { min, max } = solid.boundingBox();
+        return fits(max[0] - min[0], max[1] - min[1]);
+      })) {
+        q.solid = previous;
+        continue;
+      }
+      tight.delete(bit);
+      if (close) tight.add(q);
       [cells, before] = [rest, now];
       joined++;
       return true;

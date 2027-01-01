@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { evened, evenWide, faceOf, furthestMoved, type EvenWay, type HealPaint, type PartPicture, type TriMesh } from '@charm-studio/mesh';
+import { evened, evenWide, faceOf, surfaceMovement, type EvenWay, type HealPaint, type PartPicture, type TriMesh } from '@charm-studio/mesh';
 import type { KeptDesk } from './keptDesk';
 import type { EvenStep } from './recipe';
 import { kindsOf } from './shapeWork';
@@ -76,7 +76,7 @@ export function evenDesk({ part, paint, picture, keep, sound, buffers, kept }: T
       const made: Mesh = { positions: evened(from.positions, way.by, step.share), indices: from.indices.slice(), source: from.source.slice() };
       if (!(await sound(made, from))) throw new Error('The surface would go through itself, so nothing was changed. Try it with the slider lower.');
       const d = keep(key, made, from.positions);
-      return Comlink.transfer({ part: d, movedMm: furthestMoved(from, made) }, buffers(d));
+      return Comlink.transfer({ part: d, movedMm: surfaceMovement(from, made) }, buffers(d));
     },
   };
 }

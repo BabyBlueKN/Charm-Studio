@@ -1,7 +1,7 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { Matrix4 } from 'three';
 import type { TriMesh } from '@charm-studio/mesh';
-import { isSlicerSettingsFile, LEFT_OUT, MODEL_LIMITS, PAINT_LIMITS, paintStates, readSlicerSettings, SLICER_LIMITS, xmlPlain, type SlicerObject } from '@charm-studio/io';
+import { keepUsedPoints, isSlicerSettingsFile, LEFT_OUT, MODEL_LIMITS, PAINT_LIMITS, paintStates, readSlicerSettings, SLICER_LIMITS, xmlPlain, type SlicerObject } from '@charm-studio/io';
 import { MOST_MARKS, type MarkKind, type Marks } from './marks';
 
 /** Where a shape was in the file, for the print settings that belong to it. */
@@ -258,6 +258,7 @@ export function read3mf(bytes: Uint8Array) {
     const reflected = transform.determinant() < 0;
     if (reflected) indices.reverse();
     const shape: Shape = { name: called, positions, indices, origin };
+    keepUsedPoints(shape);
     const slot = slotOf(slicer?.objects ?? new Map(), from.object, a.objectid!);
     shape.from = { ...from, part: a.objectid!, kind: slicer?.objects.get(from.object)?.parts.get(a.objectid!)?.kind ?? 'normal_part', slot };
     if (obj.slots.some(Boolean)) {
@@ -289,10 +290,12 @@ export function read3mf(bytes: Uint8Array) {
     // The points of an object are measured from its own middle, as in the file.
     const placed = matrix(item.transform, main.scale).elements, [x, y, z] = placed.slice(12, 15) as [number, number, number];
     const turned = [...placed.slice(0, 3), ...placed.slice(4, 7), ...placed.slice(8, 11)];
-    visit(item, root, new Matrix4().makeTranslation(-x, -y, -z), 0, { item: i, object, copy, printable: item.printable !== '0', turn: turned.map((v) => v.toFixed(6)).join(' '), matrix: turned }, [x, y, z]);
+    visit(item, root, new Matrix4().makeTranslation(-x, -y, -z), 0, { item: i, object, copy, printable: item.printable !== '0' && item.printable !== 'false', turn: turned.map((v) => v.toFixed(6)).join(' '), matrix: turned }, [x, y, z]);
   }
   if (!shapes.length) throw Error('There is no 3D shape in this file.');
+  const skipped = new Set(shapes.filter((s) => s.from?.printable === false).map((s) => s.from!.item)).size;
   const list = [...empty], leftOut: string[] = [
+    ...(skipped ? [skipped === 1 ? '1 copy is hidden and left out of printing.' : `${skipped} copies are hidden and left out of printing.`] : []),
     ...(list.length ? [`${list.length === 1 ? '1 part of this file has no shape in it and is' : `${list.length} parts of this file have no shape in them and are`} left out: ${list.slice(0, MOST_NAMED).join(', ')}${list.length > MOST_NAMED ? ` and ${list.length - MOST_NAMED} more` : ''}.`] : []),
     ...(early ? [LEFT_OUT.early] : []), ...(bars ? ['Thin bars (a beam lattice) in this file cannot be read and are left out.'] : []),
   ];

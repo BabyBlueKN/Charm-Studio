@@ -85,6 +85,22 @@ it('uses changed and removed Edit settings while keeping list choices', async ()
   expect(sheet().problems.join(' ')).toContain('was changed in Edit, so it was taken again');
 });
 
+it('keeps settings off across visits and names each removal that conflicts with Edit', async () => {
+  useSheet.setState(NO_SHEET, true);
+  const visit = (walls: string, fill: string) => addOpenDesign('Shapes', {
+    id: 'p', rootIds: ['Bar'], printing: { own: { all: { wall_loops: walls, sparse_infill_density: fill, layer_height: '0.2' }, parts: {} } },
+  } as unknown as Project, []);
+  const id = () => sheet().files[0]!.parts[0]!.id;
+  await visit('3', '15%');
+  setHow(id(), { walls: undefined, own: { layer_height: '0.2' } });
+  await visit('3', '15%');
+  expect(sheet().hows[id()]).toEqual({ own: { layer_height: '0.2' } });
+  expect(sheet().problems.join(' ')).not.toContain('could not keep');
+  await visit('5', '40%');
+  expect(sheet().hows[id()]).toEqual({ walls: 5, own: { sparse_infill_density: '40%', layer_height: '0.2' } });
+  expect(sheet().problems.join(' ')).toMatch(/Bar.*walls.*filling/i);
+});
+
 it('releases automatic support exclusions and names lost choices', async () => {
   useSheet.setState({ ...NO_SHEET, support: true, fileSupport: [] }, true);
   await read('Bar');

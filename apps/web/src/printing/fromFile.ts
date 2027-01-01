@@ -452,7 +452,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     parts.set(s, { settings: cache.get(f.object)!, partSettings, ranges: heights.get(f.object)! });
   }
   if (outside) left('Parts beside the plates', `${count(outside, 'object')}. With the print settings, they stand behind the plates and must be moved onto one to print.`);
-  if (unprinted) left('Parts that are not printed', `${count(unprinted, 'object')} turned off for printing. With the print settings, they are opened hidden.`);
+  if (unprinted) left('Parts that are not printed', `${count(unprinted, 'object')} turned off for printing. They are opened hidden.`);
   for (const [item, low] of lowest(file.shapes)) if (low.z < -0.005) left(`“${low.name}” stands ${num(String(-low.z))} mm below the plate`, `The slicer cuts that off.${item >= 0 ? ' With the print settings, the whole object stands on the plate here.' : ''}`);
 
   // ---- what is painted, happens at a height, or is in other files

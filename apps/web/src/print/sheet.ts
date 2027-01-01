@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import { arrangeDefaults, sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { Project } from '@charm-studio/document';
-import { withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
+import { printSetting, withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetShapesInWorker, sheetTurnInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import type { PrintCost } from '../export/shownPart';
@@ -168,8 +168,8 @@ function restoreChoices(before: Sheet, was: Opened, next: Opened): void {
   for (const [node, old] of was.partOf) {
     const id = next.partOf.get(node), choice = before.choices[old], part = file.parts.find((p) => p.id === old)!;
     const original = was.source.parts.find((p) => p.id === old)!;
-    const how = differences(before.hows[old], { ...was.source.hows[old], ...(before.fileSupport?.includes(old) && { support: 'none' }) });
-    const keys = Object.keys(how);
+    const mine = before.hows[old], source = was.source.hows[old], fresh = id ? next.source.hows[id] : undefined;
+    const how = differences(mine, { ...source, ...(before.fileSupport?.includes(old) && { support: 'none' }) });
     const missing = [
       Object.keys(before.stays).some((k) => k.startsWith(old + ' ')) && 'place on the plate',
       [...before.held].some((k) => k.startsWith(old + ' ')) && 'hold',
@@ -177,11 +177,26 @@ function restoreChoices(before: Sheet, was: Opened, next: Opened): void {
       (part.away !== original.away || part.flat !== original.flat) && 'turn',
       part.support && 'painted support',
     ];
+    // A missing setting is a choice too. Compare against Edit, without automatic support exclusions.
+    const change: Parameters<typeof setHow>[1] = { ...how };
+    const own = { ...fresh?.own, ...how.own };
+    const rows = { walls: 'wall_loops', smooth: 'ironing_type', foot: 'joined_foot' } as const;
+    for (const key of Object.keys(rows) as (keyof typeof rows)[]) {
+      if (source?.[key] === undefined || mine?.[key] !== undefined) continue;
+      if (id && fresh?.[key] === source[key]) change[key] = undefined;
+      else if (!id || fresh?.[key] !== undefined || fresh?.own?.[rows[key]] !== undefined) missing.push(key === 'foot' ? 'joined foot' : key === 'smooth' ? 'smooth top' : 'walls');
+    }
+    for (const key of Object.keys(source?.own ?? {}) as OwnKey[]) {
+      if (mine?.own?.[key] !== undefined) continue;
+      if (id && fresh?.own?.[key] === source?.own?.[key]) delete own[key];
+      else if (!id || fresh?.own?.[key] !== undefined || Object.entries(rows).some(([row, k]) => k === key && fresh?.[row as keyof typeof rows] !== undefined)) missing.push(printSetting(key)?.label ?? key);
+    }
+    if (how.own || Object.keys(own).length !== Object.keys(fresh?.own ?? {}).length) change.own = Object.keys(own).length ? own : undefined;
     if (id) {
       if (choice) choose(id, choice);
-      if (keys.length) setHow(id, { ...how, ...(how.own && { own: { ...get().hows[id]?.own, ...how.own } }) });
+      if (Object.keys(change).length) setHow(id, change);
     } else {
-      missing.push(choice && 'copies or print status', how?.foot && 'joined foot', keys.some((k) => k !== 'foot') && 'print settings');
+      missing.push(choice && 'copies or print status', how.foot && 'joined foot', Object.keys(how).some((k) => k !== 'foot') && 'print settings');
     }
     if (missing.some(Boolean)) lost.push(`${part.name}: ${missing.filter(Boolean).join(', ')}`);
   }

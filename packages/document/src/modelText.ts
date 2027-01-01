@@ -235,8 +235,14 @@ export function bareFactors(node: MeshNode, f: Sides): Sides {
   if (meshSum(node) !== plain.sum) return f;
   const moved = movedTexts(list, f), grown = grownTexts(moved, f);
   if (grown && !stretched) return f;
-  const p = triangles(node).positions, now = meshSize(node), least = [Infinity, Infinity, Infinity], most = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < 3 * plain.points; i++) { const d = i % 3; least[d] = Math.min(least[d]!, p[i]!); most[d] = Math.max(most[d]!, p[i]!); }
+  const bare = plainMesh(node);
+  if (!bare) return f;
+  const p = bare.positions, now = meshSize(node), least = [Infinity, Infinity, Infinity], most = [-Infinity, -Infinity, -Infinity];
+  for (const i of bare.indices) for (let d = 0; d < 3; d++) {
+    const v = p[3 * i + d]!;
+    least[d] = Math.min(least[d]!, v);
+    most[d] = Math.max(most[d]!, v);
+  }
   return f.map((k, d) => {
     if (k === 1) return 1;
     // What can be the end of the part along this side: a place that grows along, and what stands on it and does not.

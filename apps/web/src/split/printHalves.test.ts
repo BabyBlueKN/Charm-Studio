@@ -30,7 +30,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } addEventListener(): void { /* the design is not needed here */ } postMessage(): void { /* nor its worker */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { inksOfModel, layFlat, layForPrint, modelLibrary, openKeptModel, quiet, saveParts, setStay, useModel } = await import('./model');
+const { makeProject, inksOfModel, layFlat, layForPrint, modelLibrary, openKeptModel, quiet, saveParts, setStay, useModel } = await import('./model');
 const { makeSplit, setInks } = await import('./inkChoice');
 const { splitSubject } = await import('../printing/ownPrint');
 const { planInks } = await import('../printing/spools');
@@ -69,6 +69,24 @@ async function project(during: (() => void) | null = null): Promise<Record<strin
   const file = unzipSync(made!.files[0]!.bytes);
   return Object.fromEntries(Object.entries(file).filter(([name]) => /\.(model|config)$/.test(name)).map(([name, b]) => [name, strFromU8(b)]));
 }
+it('checks all three filaments when saving a painted figure with a waiting figure on the H3C', async () => {
+  const { slotFor } = await import('@charm-studio/catalog');
+  const { withFigures } = await import('../export/figureSet');
+  const pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const slots = pla.colours.slice(0, 3).map((c) => slotFor(pla, c));
+  const inks = (await inksOfModel(8))!;
+  const spy = vi.spyOn(await import('../export/client'), 'figureInWorker').mockImplementationOnce(async (job) => {
+    const other = { ...job.parts[0]!, filament: 1, paint: new Uint8Array(job.parts[0]!.indices.length / 3) };
+    const all = withFigures(job.filaments, job.parts, [{ name: 'Cube', subject: 'b', parts: [other], filaments: slots.slice(2), tiny: [false] }], job.set);
+    const result = buildFigureProject({ ...job, ...all, presets });
+    return { ...result, more: all.more };
+  });
+  const made = await makeProject({ catalog, printerId: 'N10', filaments: slots.slice(0, 2), most: 8, to: inks.map((_, i) => i % 2 + 1), colours: inks.map((i) => i.hex), painted: true, set: { not: 'a', which: 'all' } });
+  spy.mockRestore();
+  expect([s().problem, !!made]).toEqual([null, true]);
+  expect(JSON.parse(strFromU8(unzipSync(made!.files[0]!.bytes)['Metadata/project_settings.config']!)).filament_colour).toHaveLength(3);
+});
+
 const stls = async (): Promise<string[]> => { await quiet(); saved.zip = null; await saveParts(); return Object.entries(unzipSync(saved.zip!)).map(([name, b]) => `${name} ${b.length} ${b.reduce((n, v) => (n * 31 + v) | 0, 7)}`); };
 /** How tall each object of the project is, mm. */
 const tall = (f: Record<string, string>): number[] => Object.entries(f).filter(([name]) => name.includes('Objects/')).flatMap(([, t]) => { const z = [...t.matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1])); return z.length ? [Math.round(z.reduce((a, b) => Math.max(a, b)) - z.reduce((a, b) => Math.min(a, b)))] : []; });

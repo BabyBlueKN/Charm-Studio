@@ -555,7 +555,7 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
     const kept = model !== null ? await readKeptModel(model) : null, recipe = kept?.source === source && readRecipe(kept.recipe);
     if (kept && recipe && stampOf(recipe) === stamp) await openAsRead(model!, { ...kept, recipe: later.steps });
     else if (source === sourceNow()) await openSteps(later.steps);
-    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, () => later.steps, source);
+    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, later.steps, source);
     else return null;
     if (useModel.getState().phase !== 'open' || sourceNow() !== source) return null;
     withSizes(later.sizes);
@@ -567,7 +567,7 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
   const kept = model !== null ? await readKeptModel(model) : null, recipe = kept && readRecipe(kept.recipe);
   if (!kept || kept.source !== source) return null;
   // It is in the list just so: no second one is made of it.
-  if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, () => steps, source);
+  if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, steps, source);
   await openAsRead(model!, kept);
   const s = useModel.getState();
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;

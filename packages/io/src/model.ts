@@ -22,6 +22,7 @@ export interface ModelMaterial {
 }
 
 export interface ModelFile {
+  trimmed?: boolean;
   objects?: { name: string; start: number }[];
   format: ModelFormat;
   /** x, y, z for each point, in the file's own units. */
@@ -74,7 +75,28 @@ export function modelFormat(name: string): ModelFormat | null {
   return ext === 'glb' || ext === 'obj' || ext === 'stl' ? ext : null;
 }
 
-export function readModel(name: string, bytes: Uint8Array, mtl = '', images: ReadonlyMap<string, ModelPicture> = new Map()): ModelFile {
+/** OBJ and 3MF have global point lists. Keep point order and leave all face and corner data in place. */
+export function keepUsedPoints(mesh: { positions: Float32Array; indices: Uint32Array; colours?: Float32Array }): boolean {
+  const { positions, indices, colours } = mesh, map = new Uint32Array(positions.length / 3);
+  let count = 0;
+  for (const i of indices) if (!map[i]) { map[i] = 1; count++; }
+  if (count === map.length) return false;
+  const points = new Float32Array(3 * count), rgb = colours && new Float32Array(3 * count);
+  let next = 0;
+  for (let i = 0; i < map.length; i++) if (map[i]) {
+    for (let k = 0; k < 3; k++) {
+      points[3 * next + k] = positions[3 * i + k]!;
+      if (rgb && colours) rgb[3 * next + k] = colours[3 * i + k]!;
+    }
+    map[i] = next++;
+  }
+  for (let j = 0; j < indices.length; j++) indices[j] = map[indices[j]!]!;
+  mesh.positions = points;
+  if (rgb) mesh.colours = rgb;
+  return true;
+}
+
+export function readModel(name: string, bytes: Uint8Array, mtl = '', images: ReadonlyMap<string, ModelPicture> = new Map(), legacyObj = false): ModelFile {
   const format = modelFormat(name) ?? bad('Choose a GLB, OBJ or STL file.');
   if (bytes.length > MODEL_LIMITS.bytes) bad(`This file is ${Math.round(bytes.length / 1e6)} MB. Files up to ${MODEL_LIMITS.bytes / 1e6} MB can be opened.`);
   let m: ModelFile;
@@ -88,6 +110,8 @@ export function readModel(name: string, bytes: Uint8Array, mtl = '', images: Rea
   const points = m.positions.length / 3;
   for (const i of m.indices) if (i >= points) bad(DAMAGED);
   for (const v of m.positions) if (!Number.isFinite(v)) bad(DAMAGED);
+  // GLB already filters each primitive. STL stores three points per face.
+  if (format === 'obj' && !legacyObj && keepUsedPoints(m)) m.trimmed = true;
   return m;
 }
 

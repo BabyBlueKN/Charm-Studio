@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
+import { surfaceMovement, checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
 import { triangleArea } from '../src/topology';
 import { TriTree } from '../src/tree';
 
@@ -194,4 +194,46 @@ describe('making a spot smooth', () => {
     expect(() => smoothSpots(engine, part, { spots: [{ triangle: part.source.indexOf(-1), radiusMm: 0.1 }], keepColours: false })).toThrow('made by a cut');
     expect(() => smoothSpots(engine, part, { spots: [{ triangle: 1e9, radiusMm: 1 }], keepColours: false })).toThrow('no longer there');
   });
+});
+
+it('bounds movement across a face when its corners stay connected', () => {
+  const before = { positions: Float32Array.of(0,0,0, 1,0,0, 0,1,0), indices: Uint32Array.of(0,1,2) };
+  const after = { positions: Float32Array.of(0,0,0, 1,0,0.25, 0,1,0), indices: before.indices.slice() };
+  expect(surfaceMovement(before, after)).toBe(0.25);
+});
+
+it.each(['ball', 'rounded box'])('bounds movement tightly across 24 spots on a %s', (shape) => {
+  const M = engine.Manifold;
+  const solid = shape === 'ball' ? M.sphere(20, 128) : M.cube([40, 30, 20], true).minkowskiSum(M.sphere(4, 48));
+  const g = solid.getMesh(), before = connect({ positions: Float32Array.from(g.vertProperties), indices: g.triVerts });
+  const spots = Array.from({ length: 24 }, (_, i) => ({ triangle: Math.floor(i * before.indices.length / 72), radiusMm: 3 }));
+  const { mesh } = smoothSpots(engine, before, { spots, keepColours: false });
+  let sample = 0;
+  for (const [from, to] of [[before, mesh], [mesh, before]] as const) {
+    const tree = new TriTree(to.positions, to.indices), p = from.positions, x = from.indices;
+    for (let t = 0; t < x.length; t += 3) {
+      const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!;
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4 - i; j++) {
+        const at = (k: number) => (i * p[a + k]! + j * p[b + k]! + (4 - i - j) * p[c + k]!) / 4;
+        sample = Math.max(sample, tree.nearest(at(0), at(1), at(2)));
+      }
+    }
+  }
+  const bound = surfaceMovement(before, mesh);
+  expect(bound).toBeGreaterThanOrEqual(sample);
+  expect(bound).toBeLessThanOrEqual(sample + 0.05);
+});
+
+it('bounds the distance at an edge midpoint after smoothing a spot', () => {
+  const before = connect({
+    positions: Float32Array.of(-10,10,0, 10,10,0, 10,10,20, -10,10,20, -10,-10,0, 10,-10,0, 10,-10,20, -10,-10,20),
+    indices: Uint32Array.of(0,3,2, 0,2,1, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7),
+  });
+  const { mesh } = smoothSpots(engine, before, { spots: [{ triangle: 0, radiusMm: 10 }], keepColours: false });
+  const distance = new TriTree(mesh.positions, mesh.indices).nearest(-10, 10, 10);
+  expect(distance).toBeCloseTo(1.355983, 5);
+  const bound = surfaceMovement(before, mesh);
+  expect(bound).toBeGreaterThanOrEqual(distance);
+  expect(bound).toBeLessThan(1.61);
+  expect(surfaceMovement(before, before)).toBe(0);
 });

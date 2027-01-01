@@ -62,7 +62,7 @@ import { toast } from '../state/app';
 import { saveContactPiece } from './contactFile';
 import { openLetGoTest, ribsWereBetter } from './letGoTest';
 import { careWasBetter, risksOn } from './ruleTest';
-import { filamentAt } from './filamentAt';
+import { activeContact, filamentAt } from './filamentAt';
 import { OwnSupport } from './OwnSupport';
 import { SecondNozzle } from './SecondNozzle';
 import { TinyFile, TinyNote } from './TinyFile';
@@ -175,7 +175,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const lessDone = useLessDone(subject, row);
   const joined = useInks(joinedNow), to = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]);
   // The rolls at home that Bambu Studio's support can touch the parts with.
-  const rolls = useMemo(() => (to && catalog ? contactRolls(owned, to.spools, catalog, printer) : []), [to, owned, catalog, printer]), contact = to && catalog ? contactOf(wanted, owned, to.spools, catalog, printer) : null, tools = !!catalog && ownNozzles(catalog, printer);
+  const rolls = useMemo(() => (to && catalog ? contactRolls(owned, to.spools, catalog, printer) : []), [to, owned, catalog, printer]), selectedContact = to && catalog ? contactOf(wanted, owned, to.spools, catalog, printer) : null, contact = activeContact(selectedContact, several && inTurn, noSlicerNow(noSupport, lay)), tools = !!catalog && ownNozzles(catalog, printer);
   /** The parts that have one of these colours, the most of it first, in words. */
   const whereOf = (is: readonly number[], parts = now.parts.filter((q) => is.some((i) => (found!.inks![i]!.parts[q.key] ?? 0) >= 0.005)).sort((a, b) => is.reduce((n, i) => n + (found!.inks![i]!.parts[b.key] ?? 0) - (found!.inks![i]!.parts[a.key] ?? 0), 0))): string =>
     many < 2 ? (is.length > 1 ? `${is.length} colors` : isHandInk(plan![is[0]!]!.hex) ? 'Painted by hand' : `Color ${is[0]! + 1}`) : !parts.length ? 'Small spots' : parts.length > 2 ? `${partNamed(s, parts[0]!)} and ${parts.length - 1} more` : parts.map((q) => partNamed(s, q)).join(' and ');
@@ -389,7 +389,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} mainNozzle={!partsToo.includes(printer)} parted={plates.parted} disabled={fixed} onUseNear={useNear}>{plates.outside && <SecondNozzle printerId={printer} disabled={fixed} />}</GoesWhere>}
       {printer && !plates.problem && <TwoPrinters sharing={sharing} parts={sharedParts} printers={printers} loadedOf={loadedOf} disabled={off} />}
       {printer && !plates.problem && <TinyFile sharing={sharing} parts={sharedParts} can={canFine(catalog, printer, sharedParts, way.nozzleMm)} printer={(name ?? '').replace(/^Bambu Lab /, '')} loadedOf={loadedOf} disabled={off} />}
-      {printer && many > 1 && <PartsToPrint parts={now.parts.map((p) => ({ key: p.key, name: partNamed(s, p), done: aside.done.includes(p.key) }))} pegs={plates.loose ? aside.pegs : null} flat={now.cuts.length > 0 ? lay.on : null} others={others} disabled={fixed} onDone={(key, done) => leaveOut(subject, { done: done ? [...aside.done, key] : aside.done.filter((k) => k !== key) }, splitSubject(null))} onPegs={(pegs) => leaveOut(subject, { pegs }, splitSubject(null))} onFlat={(on) => { leaveOut(subject, { stand: !on }, splitSubject(null)); layFlat(on); }} onKeep={painted || !plates.key || plates.problem ? null : keepThis} onSheet={!plates.key || plates.problem ? null : toSheet} onLose={loseFigure} />}
+      {printer && many > 1 && <PartsToPrint parts={now.parts.map((p) => ({ key: p.key, name: partNamed(s, p), done: aside.done.includes(p.key), hidden: s.hidden.includes(p.key) }))} pegs={plates.loose ? aside.pegs : null} flat={now.cuts.length > 0 ? lay.on : null} others={others} disabled={fixed} onDone={(key, done) => leaveOut(subject, { done: done ? [...aside.done, key] : aside.done.filter((k) => k !== key) }, splitSubject(null))} onPegs={(pegs) => leaveOut(subject, { pegs }, splitSubject(null))} onFlat={(on) => { leaveOut(subject, { stand: !on }, splitSubject(null)); layFlat(on); }} onKeep={painted || !plates.key || plates.problem ? null : keepThis} onSheet={!plates.key || plates.problem ? null : toSheet} onLose={loseFigure} />}
       {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colors" testId="print-colours">
         <ul className="print-colour-list">
@@ -424,7 +424,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {support === 'own' && <SmallKept />}
         {!looking && postRows}
         {support === 'own' && !!plates.own && <HoldTouch disabled={off} />}
-        {printer && !alone && <SupportContact rolls={rolls} missing={support === 'studio' && !!to && !!catalog && contactMissing(rolls, to.spools, catalog, printer)} tools={tools} value={contact} inTurn={several && inTurn} second={!!plates.outside && withContact.length > 0 && withContact.every((p) => p.outside === contactNo)} used={plates.working || contactNo > 0} disabled={off} />}
+        {printer && !alone && <SupportContact rolls={rolls} missing={support === 'studio' && !!to && !!catalog && contactMissing(rolls, to.spools, catalog, printer)} tools={tools} value={selectedContact} inTurn={several && inTurn} second={!!plates.outside && withContact.length > 0 && withContact.every((p) => p.outside === contactNo)} used={plates.working || contactNo > 0} disabled={off} />}
         {printer && !alone && <SupportRows h={host} contact={!!contact && !(several && inTurn)} />}
         <button type="button" className="link-btn print-fit" data-testid="print-fit" onClick={openFitTest}>Test how tight it fits</button>
         {printer && <button type="button" className="link-btn print-fit" data-testid="print-let-go" onClick={openLetGoTest}>Test which support comes off</button>}

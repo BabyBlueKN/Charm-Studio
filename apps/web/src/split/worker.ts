@@ -9,7 +9,7 @@ import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
 import { assistDefaults, sheetDefaults, contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
+import { keepUsedPoints, readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
 import { placesLaid, placesNow, placesOn } from './solid';
 import { printedOf } from './filamentPins';
 import { apartBy } from './cutWays';
@@ -43,7 +43,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
-import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
+import { evenOut, type EvenLimit, surfaceMovement, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { byPlace, chosenSkin, type NaturalJoint, naturalJoints, withoutCrumbs } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, rimInGroove, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes, type EdgeLoop } from '@charm-studio/mesh';
@@ -80,6 +80,7 @@ import { assistBody, assistSeams, assistSeen } from './assistJob';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
 export interface Opened {
+  trimmed?: boolean;
   triangles: number;
   coloured: boolean;
   /** The picture on its surface, when the whole model has one. Otherwise parts come with a colour for each point. */
@@ -104,7 +105,7 @@ export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { cutCheck?: CutReport; key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { edgePlaces?: number; sampled?: boolean; id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
-export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
+export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Stuck only after its joint is clear: something further off shuts it in. */ away?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
@@ -340,7 +341,7 @@ function dropPegs(): void {
   pegging?.end();
   pegging = pegged = null;
 }
-let file: ModelFile | null = null;
+let file: (ModelFile & { legacyObj?: boolean }) | null = null;
 let look: Look | undefined;
 let missing = false;
 /** The one picture of the model as it came, until its colours are asked for. */
@@ -906,12 +907,16 @@ function wayUpOf(mesh: Mesh, flat: FlatFirst | false, back?: Vec3 | null): PartW
   return w;
 }
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
-function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
+function bounds(p: Float32Array, indices?: Uint32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i++) {
-    const k = i % 3;
-    if (p[i]! < min[k]!) min[k] = p[i]!;
-    if (p[i]! > max[k]!) max[k] = p[i]!;
+  const count = indices?.length ?? p.length / 3;
+  for (let j = 0; j < count; j++) {
+    const i = 3 * (indices ? indices[j]! : j);
+    for (let k = 0; k < 3; k++) {
+      const v = p[i + k]!;
+      if (v < min[k]!) min[k] = v;
+      if (v > max[k]!) max[k] = v;
+    }
   }
   return { min, max };
 }
@@ -930,7 +935,7 @@ function lookPlaces(key: string): LookPlaces | undefined {
 }
 function setBrushed(key: string, mesh: Mesh, was: Float32Array): void { brushed.set(mesh, { was, places: new LookPlaces(mesh, was, lookPlaces(key)) }); }
 function dataOf(key: string, m = part(key)): PartData {
-  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look, lookPlaces(key)) };
+  return { key, volumeMm3: volume(m), ...bounds(m.positions, m.indices), picture: partPicture(m, placed!, look, lookPlaces(key)) };
 }
 const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
 
@@ -1531,8 +1536,8 @@ const api = {
     dropCutter();
     for (const [key, mesh] of made) parts.set(key, mesh);
   },
-  async open(name: string, data: ArrayBuffer): Promise<Opened> {
-    const m = readModel(name, new Uint8Array(data));
+  async open(name: string, data: ArrayBuffer, legacyObj = false): Promise<Opened> {
+    const m = readModel(name, new Uint8Array(data), undefined, undefined, legacyObj);
     missing = false;
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
@@ -1540,9 +1545,9 @@ const api = {
     partPaint.forget();
     shaped = triangleColours = objects = mixedTriangles = strayColours = readPicture = touchPaint = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
-    file = { ...m, pictures: [] };
+    file = { ...m, pictures: [], legacyObj: legacyObj && m.format === 'obj' };
     const { min, max } = bounds(m.positions);
-    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, ...(m.leftOut && { leftOut: m.leftOut }), size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
+    const opened: Opened = { ...(m.trimmed && { trimmed: true }), triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, ...(m.leftOut && { leftOut: m.leftOut }), size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
     return Comlink.transfer(opened, picture ? [picture] : []);
   },
 
@@ -1556,7 +1561,13 @@ const api = {
     heldParts = telling = null;
     touchPaint = null;
     placed = { positions: place(pose ? posed(file.positions, pose) : file.positions, { scale, turns }), indices: file.indices };
-    parts.set('0', connect(placed));
+    // A legacy OBJ needs its old frame for replay. Only the surface goes on to cuts and print.
+    const whole = connect(placed);
+    if (file.legacyObj) {
+      if (whole.indices === file.indices) whole.indices = whole.indices.slice();
+      keepUsedPoints(whole);
+    }
+    parts.set('0', whole);
     const d = dataOf('0');
     return Comlink.transfer(d, buffersOf(d));
   },
@@ -1688,7 +1699,7 @@ const api = {
   marks(kind: MeshIssueKind | 'edges', aroundMm: number, key = '0'): PlaceData[] {
     const mesh = part(key), { positions: q, indices: x } = mesh;
     if (kind === 'edges') {
-      const { edgeShare, mostEdges } = splitterDefaults.check, { min, max } = bounds(q), tall = max[2] - min[2];
+      const { edgeShare, mostEdges } = splitterDefaults.check, { min, max } = bounds(q, x), tall = max[2] - min[2];
       return faultyEdges(mesh, edgeShare * tall, mostEdges).map((face, id) => ({ edgePlaces: face.places, sampled: face.sampled, ...placeOf({ id, centre: [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < face.positions.length; i += 3) s += face.positions[i]!; return (3 * s) / face.positions.length; }) as Vec3, areaMm2: 0, face }) }));
     }
     return placesAround(mesh, (key === '0' ? found.get(kind) : checked.get(mesh)?.issues.find((i) => i.kind === kind)?.at) ?? [], aroundMm).map((triangles, id) => {
@@ -2146,7 +2157,7 @@ const api = {
     if (checking !== mine) return null;
     // Tiny patches stay: the cleanup of a saved project (`filamentsOn`) would erase the evidence.
     const inkOf = (key: string): Uint8Array | null => { if (!palette) return null; const w = was(key), saved = shown(key, w.mesh); return inkOn(saved, inks ? inks(key, shapeOf(key, pegs), w) : { palette, filamentOf: palette.colours.map((_, i) => i + 1) }); };
-    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key), out = pegs ? ballWay(key) : undefined; return { mesh: lies(key), ways: out ? [out] : ways, ...(printed && { printed }) }; }), joints, checkSizes());
+    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key), out = pegs ? ballWay(key) : undefined; return { mesh: lies(key), ways: out ? [out] : ways, ...(printed && { printed }) }; }), joints, checkSizes(true));
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.
@@ -2160,8 +2171,8 @@ const api = {
           if (checking !== mine) return null;
           since = performance.now();
         }
-        return [...[...r.value, ...first.value.map((f) => ({ ...f, blocker: undefined, pegs: undefined, flake: undefined, flat: undefined }))].map(({ kind, part: p, on, other, blocker, pegs: held, flake, flat, mm, look, areaMm2, centre, face }, id) => ({
-          kind, part: list[p]!.key, on: list[on]!.key, ...(other !== undefined && { other: list[other]!.key }), ...(blocker !== undefined && { blocker: list[blocker]!.key }), ...(held && { pegs: held }), ...(flake && { flake }), ...(flat && { flat }), mm, look, place: placeOf({ id, areaMm2, centre, face }),
+        return [...[...r.value, ...first.value.map((f) => ({ ...f, blocker: undefined, pegs: undefined, away: undefined, flake: undefined, flat: undefined }))].map(({ kind, part: p, on, other, blocker, pegs: held, away, flake, flat, mm, look, areaMm2, centre, face }, id) => ({
+          kind, part: list[p]!.key, on: list[on]!.key, ...(other !== undefined && { other: list[other]!.key }), ...(blocker !== undefined && { blocker: list[blocker]!.key }), ...(held && { pegs: held }), ...(away && { away }), ...(flake && { flake }), ...(flat && { flat }), mm, look, place: placeOf({ id, areaMm2, centre, face }),
         })), ...deeper.map(({ kind, part: p, other, magnet, mm, look, areaMm2, centre, face }, i): PartsFault => ({ kind, part: keys[p]!, on: keys[p]!, other: keys[other]!, magnet, mm, look, place: placeOf({ id: r.value.length + first.value.length + i, areaMm2, centre, face }) }))];
       }
       if (performance.now() - since < CHECK_TURN_MS) continue;
@@ -2553,7 +2564,7 @@ const api = {
     }
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
-    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: Math.max(furthestMoved(mesh, r.mesh), furthestMoved(r.mesh, mesh)) }, buffersOf(d));
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: surfaceMovement(mesh, r.mesh) }, buffersOf(d));
   },
 
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */

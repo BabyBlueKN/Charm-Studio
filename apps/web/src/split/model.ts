@@ -612,7 +612,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   set({ ...NOTHING, phase: 'opening', inView: true, name, id, busy: 'Opening the model…' });
   try {
     const data = await read();
-    const info = await ask((a) => a.open(fileName, data));
+    const info = await ask((a) => a.open(fileName, data, !!known && typeof known !== 'function' && known.version < 6));
     if (!mine()) return;
     const recipe = typeof known === 'function' ? known(info) : known, r = recipe ?? defaultRecipe(info);
     if (r.pose) info.size = await ask((a) => a.sizeWith(r.pose!));
@@ -932,7 +932,7 @@ async function otherStand(from: 'past' | 'future', to: Sized): Promise<void> {
   lastGood = { ...good, session: me };
   try {
     const { fileName, data } = file;
-    await ask((a) => a.open(fileName, data));
+    await ask((a) => a.open(fileName, data, !was.info?.trimmed));
     if (me !== session) return;
     set({ pose: to.pose, info: { ...was.info!, size: to.size } });
     if (!(await settle(to.tallMm, to.turns, (now) => ({ now: to.was ?? now, past, future: [{ ...plain.now, shelf: old }] })))) return;
@@ -1112,7 +1112,7 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
   try {
     set({ stoppable: true, joined: null, ways: null, holds: null, tried: null, pegs: anew ? { ...oneLayout(r.pegs ?? s.pegs), layout: PEG_LAYOUT } : r.pegs ?? s.pegs, links: [] });
     const { fileName, data } = file;
-    await ask((a) => a.open(fileName, data));
+    await ask((a) => a.open(fileName, data, !s.info?.trimmed));
     if (me !== session) return;
     remaking = me;
     if (!(await settle(r.tallMm, r.turns))) return;
@@ -1248,7 +1248,7 @@ export const beforeGoing: (() => Promise<boolean>)[] = [];
 /** Which opening this is: it stays the same while the model is cut, and is another one when it is opened again. */
 export const openingNow = (): number => opening;
 /** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. Gives which opening it is, or null when it did not open. */
-export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe, from?: string): Promise<number | null> {
+export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: Recipe | ((info: Opened) => Recipe), from?: string): Promise<number | null> {
   let mine: number | null = null;
   // Asked for as soon as its file is read: until then the one before is there.
   await load(fileName, name, () => { mine = session; return Promise.resolve(data); }, null, recipe, 0, from);
@@ -1307,7 +1307,7 @@ export async function shapeAsBefore({ tallMm, turns, pose = null, paint = NO_PAI
 /** The same file with other steps, as a new model. The one that is open stays in the list. */
 export async function openSteps(steps: Recipe): Promise<number | null> {
   const was = session, from = source, name = get().name, file = await fileNow();
-  return file && was === session ? openWith(file.fileName, name, file.data, () => steps, from) : null;
+  return file && was === session ? openWith(file.fileName, name, file.data, steps, from) : null;
 }
 /** The same file turned or stretched, as a new model without the steps of this one, which stays in the list. Null when it did not open. */
 export async function openChanged(change: Pose): Promise<number | null> {
@@ -1315,7 +1315,7 @@ export async function openChanged(change: Pose): Promise<number | null> {
   // What was painted on the parts by hand cannot be put on the uncut model.
   if (Object.keys(paint.hand ?? {}).some((k) => k !== '0')) return null;
   const { size: _size, ...to } = await withChange(change);
-  return was === session && readable(to) ? openSteps({ version: 3, ...to, cuts: [], names: {}, ...(!isBare(paint) && { paint }) }) : null;
+  return was === session && readable(to) ? openSteps({ version: get().info?.trimmed ? 6 : 3, ...to, cuts: [], names: {}, ...(!isBare(paint) && { paint }) }) : null;
 }
 /** Where the 3D view looked from, for when it comes back to the same parts. */
 let lastLook: { now: WeakRef<Shown>; view: CameraView } | null = null;
@@ -2893,7 +2893,8 @@ const inColors = (t: Tried, { paint, tidyColours: tidy }: Pick<ModelState, 'pain
  * apart as well: only what each cut added is a way out. Where the part catches along the way of the cut it moves the way beside it that is free (`FlatCut.aside`).
  */
 export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key: string): Vec3[] {
-  const all = new Map([...past, now].flatMap((s) => s.parts.map((p) => [p.key, p] as const))), out: Vec3[] = [];
+  // With what lay between the cuts of a plan too: that is one step to undo, and its steps are not in `past`.
+  const all = new Map(partsThen({ past, now }).map((p) => [p.key, p] as const)), out: Vec3[] = [];
   for (let k = key, up: string; k.includes('.'); k = up) {
     up = k.slice(0, k.lastIndexOf('.'));
     const to = all.get(k), from = all.get(up), way = to && from && (to.way.map((v, i) => v - from.way[i]!) as Vec3);
@@ -3140,7 +3141,7 @@ async function make(...a: Parameters<typeof makeStep>): Promise<PlaceData[] | nu
 /** How far the last step that made something smooth moved the surface, mm: a plan that smooths first says it with its parts. */
 let smoothMovedMm = 0;
 /** Said after a step that is meant to change the shape: by how much at most. Nothing under a hundredth of a mm. */
-export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surface moved by up to ${mm.toFixed(2)} mm there` : '');
+export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surface moved by up to ${(Math.ceil(mm * 100) / 100).toFixed(2)} mm there` : '');
 /** Parts of a plan that were left on, and why. */
 export interface Stayed { name: string; why: 'tiny' | 'round' | 'thin' }
 /** The same in words, each reason once. */
@@ -3936,7 +3937,9 @@ export async function takeSplit(id: string): Promise<boolean> {
     const alas = undoOnly();
     set({ splits: keptToo(from) });
     showSplit(to.state, from);
-    bringKept(k);
+    if (!bringKept(k)) {
+      for (const key of k.recipe.tiltFeet ?? []) changeOwn(splitSubject(get().id), key, 'tilt_foot', '1');
+    }
     toast(`“${k.name}” is the split now. Undo goes back.${alas}`, alas ? 'info' : 'success');
     return true;
   } catch (e) {
@@ -4884,7 +4887,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
   const spared = s.staged ? s.stagedSpared : s.spared, lay = layKept(s.lay);
   const planned = (waiting || s.staged ? undefined : planToSave(s.plan ?? s.dots?.plan?.state ?? overModel.plan?.(), cuts.length)) ?? (s.staged ? undefined : keptPlan(cuts.length + s.rest.length));
   const tiltFeet = feetIn(ownOf(splitSubject(s.id)), lay);
-  return { version: tiltFeet.length ? 5 : recipeVersion(s.pegs, s.pose, s.locks), ...(tiltFeet.length && { tiltFeet }), ...(planned ? { plan: planned } : s.planAside && { planAside: s.planAside }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.all || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
+  return { version: s.info?.trimmed ? 6 : tiltFeet.length ? 5 : recipeVersion(s.pegs, s.pose, s.locks), ...(tiltFeet.length && { tiltFeet }), ...(planned ? { plan: planned } : s.planAside && { planAside: s.planAside }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.all || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
 };
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
@@ -5198,7 +5201,7 @@ async function makeProjectNow(job: PrintJob): Promise<(Made & { text: string }) 
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
     const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), lids: r.parts.map((_, i) => { const l = f.cradles?.[i]?.lid; return !!l && !l.not && !l.offered; }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
-    const name = notTheOriginal(safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf')), model = printerById(catalog, printerId), slots = slotsOf(model).length, many = f.plates.flatMap((l, k) => (l.filter((n) => !needsFlexibleTool(model, catalog, filaments[f.given[n - 1]! - 1]!)).length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
+    const name = notTheOriginal(safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf')), model = printerById(catalog, printerId), slots = slotsOf(model).length, all = filaments.concat(f.more ?? []), many = f.plates.flatMap((l, k) => (l.filter((n) => !needsFlexibleTool(model, catalog, all[f.given[n - 1]! - 1]!)).length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
