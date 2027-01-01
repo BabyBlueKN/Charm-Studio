@@ -1176,7 +1176,8 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     try {
       const usual = once({}, how > 2 ? undefined : failed[i]);
       if (!usual) continue;
-      const first = !whole2 && backsIn(cleanup) ? stripInstead(usual, once, from, (made) => !pull.comesOff || comesOffWith(made.cut, made.parts, pull.comesOff, pull.looseMm3)) : usual;
+      const off = (made: Made): boolean => !pull.comesOff || comesOffWith(made.cut, made.parts, pull.comesOff, pull.looseMm3), strip = !whole2 && backsIn(cleanup) ? stripInstead(usual, once, from, off) : usual;
+      const first = !whole2 && backsIn(cleanup) && strip === usual ? cleanerWay(usual, once, from, off, pull.tries) : strip;
       const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen, pull.comesOff && { off: (made, parts) => comesOffWith(made, parts, pull.comesOff!, pull.looseMm3), caught: (made, parts) => catchesAt(made, parts, pull.comesOff!, pull.looseMm3) }, flatOnly, piecesIn(cleanup), back) : withCrumbs(first, back(first.parts), pull.comesOff ? (parts) => comesOffWith(first.cut, parts, pull.comesOff!, pull.looseMm3) : null), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
@@ -1245,6 +1246,27 @@ function stripInstead(made: Made, once: (more: StripAsk) => Made | null, from: {
     if (!(e instanceof MeshError) || isFatal(e)) throw e;
     return made;
   }
+}
+/**
+ * A cut of a plan, or one along another of its ways (`splitterDefaults.pullCleaner`). Of ways about as clean the one with the most flat is taken, by a guess before anything is cut: where the finished
+ * cut with its flat face leaves much of what shows on the wrong side, the next ways are cut too, and the first that leaves clearly less there and comes off is kept.
+ */
+function cleanerWay(made: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, comes: (made: Made) => boolean, ways: number): Made {
+  const { leastMm2, share } = splitterDefaults.pullCleaner, wrong = ({ parts }: Made, seen: Uint8Array | null): number => wrongSkin(from.mesh, from.on, parts, seen, undefined, true);
+  // Looking at what shows takes seconds: only where there is enough at all.
+  if (!made.cut.flat || wrong(made, null) <= leastMm2) return made;
+  const seen = shownFrom(from.mesh, splitterDefaults.pull.sight), was = wrong(made, seen), notWays = [made.cut.at];
+  if (was <= leastMm2) return made;
+  for (let k = 1; k < ways; k++) try {
+    const other = once({ notWays: [...notWays] });
+    if (!other) break;
+    if (wrong(other, seen) <= share * was && comes(other)) return other;
+    notWays.push(other.cut.at);
+  } catch (e) {
+    if (!(e instanceof MeshError) || isFatal(e)) throw e;
+    break;
+  }
+  return made;
 }
 /** A cut of a plan with what was left out as a crumb and shows back on its parts (`more`), unless it does not come off so. */
 function withCrumbs(made: Made, more: PullCut['parts'] | null, comes: ((parts: PullCut['parts']) => boolean) | null): Made & { even: PullCut['parts'] } {

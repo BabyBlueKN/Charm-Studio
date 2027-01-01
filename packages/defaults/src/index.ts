@@ -844,6 +844,11 @@ export const splitterDefaults = {
    */
   pullStrip: { leastMm2: 5, share: 0.5, times: 4, sharp: { sharpMm: 0.02, skinMm: 1, jumpMm: 0.03, seamFineMm: 0.3 } },
   /**
+   * From cleanup 36 a planned part with a flat back that leaves more than `leastMm2` of what shows on the wrong side is also cut along its other ways, and keeps the first
+   * of them that leaves no more than `share` of that there. On a real bodice the way with the flat back left 23 mm2, the next one 7. NOT TESTED in print.
+   */
+  pullCleaner: { leastMm2: 5, share: 0.5 },
+  /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
    * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm
    * a side pressed in well, so small parts keep what they had). `rimMm` and `bowlMm`: chosen by the owner after one test print on an A1, one
