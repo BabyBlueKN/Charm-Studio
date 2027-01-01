@@ -165,11 +165,20 @@ test('once the plan is cut, only what the assistant changes is cut again, and al
     setAssist(true);
   });
   const now = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string); const s = useModel.getState(); return { keys: s.now.parts.map((p: { key: string }) => p.key) as string[], names: s.now.parts.map((p: { key: string }) => s.names[p.key]) as string[], past: s.past.length as number, plan: !!s.plan }; });
+  // What it did and when, so that a run that takes too long says where.
+  await page.evaluate(async () => {
+    const { useAssist } = await import('/src/split/assist.ts' as string), { useModel } = await import('/src/split/model.ts' as string), t0 = Date.now(), did: string[] = (((window as unknown) as { did: string[] }).did = []);
+    const note = (): void => { const r = useAssist.getState().running, m = useModel.getState(), is = `round ${r?.round ?? '-'}, ${r?.doing ?? 'not running'}, ${m.busy ?? 'free'}${m.plan ? ', plan open' : ''}${m.problem ? `, ${m.problem}` : ''}`; if (did.at(-1)?.replace(/^\d+ s: /, '') !== is) did.push(`${Math.round((Date.now() - t0) / 1000)} s: ${is}`); };
+    useAssist.subscribe(note);
+    useModel.subscribe(note);
+  });
   await id(page, 'plan-cut').click();
   await expect(id(page, 'assist-running')).toContainText('Checking the cut parts', { timeout: 400_000 });
   const first = await now();
   expect(first.keys.length).toBeGreaterThan(2);
-  await expect(id(page, 'assist-report')).toBeVisible({ timeout: 400_000 });
+  const came = await id(page, 'assist-report').waitFor({ timeout: 400_000 }).then(() => true, () => false), did = await page.evaluate(() => ((window as unknown) as { did: string[] }).did.join('\n'));
+  console.log(did);
+  expect(came, did).toBe(true);
   await shot(page, 'cut-report');
   await expect(id(page, 'assist-change')).toHaveCount(2);
   const last = await now();
