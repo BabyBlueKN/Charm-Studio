@@ -7,7 +7,7 @@
 import { isPrinted } from './finalJob';
 import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
-import { boundsOf, farFrom, gridOf, sectionAt } from './hold';
+import { boundsOf, farFrom, gridOf, outsideOf, sectionAt } from './hold';
 import { toolTower } from './toolTower';
 import { gyroid, paced, piecesOf, stretch, type Piece } from './pace';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
@@ -256,12 +256,13 @@ class Joined {
   }
 }
 
-/** The ring round the foot that keeps a part on the plate, mm², where one was asked for: once where the rings of two feet meet. Not the kind the slicer decides on by itself. */
+/** The ring round the foot that keeps a part on the plate, mm², where one was asked for: once where the rings of two feet meet, and not in a hole the foot closes all round, unless that was asked for too. Not the kind the slicer decides on by itself. */
 function brimOf(of: Of, solids: readonly Mesh[]): number {
-  const w = of('brim_width', 0);
-  if (!(w > 0) || !/outer/.test(of.text('brim_type'))) return 0;
+  const w = of('brim_width', 0), type = of.text('brim_type');
+  if (!(w > 0) || !/outer/.test(type)) return 0;
   const { lo, hi } = boundsOf(solids), g = gridOf(lo, hi, w + 1, Math.max(E.brim.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / E.brim.mostCells)), on = sectionAt(solids, lo[2]! + E.brim.atMm, g);
-  return farFrom((k) => !!on[k], g).reduce((n, mm, k) => (on[k] || mm > w ? n : n + 1), 0) * g.cell ** 2;
+  const open = /inner/.test(type) ? null : outsideOf(on, g);
+  return farFrom((k) => !!on[k], g).reduce((n, mm, k) => (on[k] || (open && !open[k]) || mm > w ? n : n + 1), 0) * g.cell ** 2;
 }
 /**
  * How much of the walls there is room for: a strip narrower than one line gets none, one too narrow for a second loop only the outer one, and what is left between is

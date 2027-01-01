@@ -239,6 +239,16 @@ describe('what each filament gives', () => {
     // Two mm apart: a strip of 2 mm between them, and one ring round both.
     fits(ring(2), 2 * 10 + 2 * (22 + 10) * 5 + Math.PI * 25);
   });
+  it('lays an outer brim round the outside of a hollow foot alone, and one for both sides in its hole too', () => {
+    // A frame 70 mm wide with a wall of 1.2 mm, closed or with a door in one side.
+    const frame = (door: number) => [box(0, 0, 0, 70, 1.2, 5), box(0, 68.8, 0, 70, 70, 5), box(0, 1.2, 0, 1.2, 68.8, 5), ...(door ? [box(68.8, 1.2, 0, 70, 35 - door / 2, 5), box(68.8, 35 + door / 2, 0, 70, 68.8, 5)] : [box(68.8, 1.2, 0, 70, 68.8, 5)])];
+    const grams = (door: number, brim: string) => plain([{ boxes: frame(door), settings: { brim_type: brim, brim_width: '5' } }]).grams, ring = (door: number, brim: string) => (grams(door, brim) - grams(door, 'no_brim')) / (0.2 * 0.00124);
+    const outside = 4 * 70 * 5 + Math.PI * 25, inside = 67.6 ** 2 - 57.6 ** 2, fits = (is: number, area: number) => { expect(is / area).toBeGreaterThan(0.85); expect(is / area).toBeLessThan(1.02); };
+    fits(ring(0, 'outer_only'), outside);
+    fits(ring(0, 'outer_and_inner'), outside + inside);
+    // Through a door the inside is outside too.
+    fits(ring(20, 'outer_only'), outside + inside);
+  });
   it('gives no support to what hangs over by next to nothing, unless the file asks for it', () => {
     const shape = (mm: number) => [{ boxes: [box(0, 0, 0, 10, 10, 20), box(10, 4, 10, 10 + mm, 4 + mm, 12)] }], grams = (mm: number, on: object) => plain(shape(mm), { support_type: 'tree(auto)', support_threshold_angle: '30', ...on }).grams;
     const more = (mm: number, on: object = {}) => grams(mm, { enable_support: '1', ...on }) - grams(mm, { enable_support: '0' });
