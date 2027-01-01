@@ -27,7 +27,7 @@ beforeEach(() => {
     isAll: async (object: string, key: string) => on[key]!.length === 1 && on[key]![0] === from(object), home: async (object: string, keys: string[]) => keys.find((k) => on[k]!.includes(from(object))) ?? null,
     locate: async (object: string, keys: string[]) => keys.find((k) => on[k]?.includes(from(object))) ?? null,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined, links: async () => [], rings: async () => [], lights: async () => ({}),
-    joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, small: has.filter((i) => i === 3) }; },
+    joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, things: { small: [3], mm2: [] } }; },
     taperCut: async (key: string, taper: TaperStep['taper']) => {
       tapers.push({ part: key, on: taper.on });
       const mm = off(key, taper.on, taper.line[0]![2] === 1);

@@ -69,7 +69,7 @@ import type { HadPart } from './shapeLevels';
 import { colourWord } from './figure';
 import type { ByColour } from './groupJob';
 import { lastId, planToSave, type SavedPlan } from './savedPlan';
-import type { CutReport, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
+import type { CutReport, JointThings, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
 import type { Body, CheckColors, DotPlace, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
@@ -6182,13 +6182,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   const byJoints = async (): Promise<void> => {
     if (onto || !tapersAll(plan, all)) return;
     const things = [...queue];
-    let tiny: number[] | null = null;
+    let whole: JointThings | null = null;
     const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
     const parts = first ? [first] : [];
     while (parts.length && !gone()) {
-      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked, tiny)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], small: [] as number[] }; }), here = on.filter((i) => !small.includes(i));
+      const key = parts.pop()!, { joints, on, things: told } = await ask((a) => a.joints(key, asked, whole)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], things: whole ?? { small: [], mm2: [] } }; }), here = on.filter((i) => !told.small.includes(i));
       if (gone()) return;
-      tiny ??= small;
+      whole ??= told;
       // Cut free: what is left here is one thing. The body keeps no name.
       if (here.length < 2) {
         const item = things[here[0] ?? -1];
@@ -6239,7 +6239,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         break;
       }
     }
-    for (const i of queue) if (!tiny?.includes(things.indexOf(i))) noTaper.push(i.name || 'a part');
+    for (const i of queue) if (!whole?.small.includes(things.indexOf(i))) noTaper.push(i.name || 'a part');
   };
   /** The model as it was after the last part that is finished. */
   let safe: { state: Aside; log: number } | null = null, current: PlanItem | null = null;

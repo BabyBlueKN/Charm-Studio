@@ -1471,6 +1471,8 @@ const tools = toolDesk({
 
 /** Whether a rough place lies along the faces of a cut. */
 const besideCut = (mesh: Mesh, near: Int32Array, r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
+/** Of the whole figure: which things of the plan are too small for a joint of their own, a mouth, and stay on what they lie on (beside a face alone a mouth is not small); and the skin of each, mm2, that of the body last. */
+export interface JointThings { small: number[]; mm2: number[] }
 /** What `even` made last, for the step that follows it. */
 let lastEven: { mesh: Mesh; triangles: number[]; made: RepairResult } | null = null;
 /** What a cut by hand needs in a worker of its own: the part, the skin it came from with its colours, and the parts before it that were brushed. */
@@ -3350,15 +3352,16 @@ const api = {
     return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
   },
   /** The joints this part comes apart at, the flattest first, by the things of the plan that are on it (`naturalJoints`); `members` and `on`: places in `objects`. What none of them has is the body. */
-  joints(key: string, objects: readonly string[], known: readonly number[] | null = null): { joints: NaturalJoint[]; on: number[]; /** Those too small for a joint of their own, a mouth: they stay on what they lie on. `known`: as told of the whole figure, since beside a face alone a mouth is not small. */ small: number[] } {
+  joints(key: string, objects: readonly string[], whole: JointThings | null = null): { joints: NaturalJoint[]; on: number[]; things: JointThings } {
     const mesh = part(key), sizes = splitterDefaults.naturalJoints, body = objects.length, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), of = Int32Array.from(mesh.source, (s) => (s === -1 ? -1 : body));
     for (let i = body - 1; i >= 0; i--) unpackChoice(mesh, objects[i]!).forEach((v, t) => { if (v && of[t]! >= 0) of[t] = i; });
-    const skin = objects.map(() => 0);
-    let all = 0;
-    of.forEach((i, t) => { if (i < 0) return; const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (i < body) skin[i]! += a; });
-    const small = skin.map((a, i) => (known ? known.includes(i) : a > 0 && a < sizes.smallShare * all));
     withoutCrumbs(mesh, near, of, sizes.crumbMm2);
-    return { joints: naturalJoints(mesh, near, of, [...small, false], sizes), on: [...new Set(of)].filter((i) => i >= 0).sort((a, b) => a - b), small: known ? [...known] : small.flatMap((v, i) => (v ? [i] : [])) };
+    const mm2 = Array.from({ length: body + 1 }, () => 0);
+    of.forEach((i, t) => { if (i >= 0) mm2[i]! += triangleArea(mesh.positions, mesh.indices, t); });
+    const few = sizes.smallShare * mm2.reduce((a, v) => a + v, 0), things = whole ?? { small: mm2.flatMap((v, i) => (i < body && v > 0 && v < few ? [i] : [])), mm2 };
+    // What an earlier cut left of a thing that is elsewhere, along its seam, is none of this part.
+    const left = mm2.map((v, i) => !!whole && v < few && v < sizes.leftShare * whole.mm2[i]!);
+    return { joints: naturalJoints(mesh, near, of, mm2.map((_, i) => left[i]! || things.small.includes(i)), sizes), on: mm2.flatMap((v, i) => (v > 0 && !left[i] ? [i] : [])), things };
   },
   /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
   home(object: string, keys: string[]): string | null {

@@ -25,7 +25,7 @@ beforeEach(() => {
   alsoLoose = {};
   vi.mocked(toast).mockClear();
   worker = {
-    planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, joints: async () => ({ joints: [], on: [], small: [] }), isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
+    planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, joints: async () => ({ joints: [], on: [], things: { small: [], mm2: [] } }), isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand stays, the rest is made anew for this number, the body among them.
     planLevel: async (_: string, count: number, had: HadPart[]) => {
