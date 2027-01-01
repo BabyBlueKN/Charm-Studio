@@ -5,11 +5,11 @@
 import { HelpMark } from './HelpMark';
 import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
-import { handleRevision, sideOf, type NodeId, type PrintSide, type Project, type SceneNode } from '@charm-studio/document';
+import { handleRevision, isEffectivelyLocked, sideOf, type NodeId, type PrintSide, type Project, type SceneNode, type StampNode } from '@charm-studio/document';
 import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
 import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
-import { useApp } from '../state/app';
+import { toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { faultSaid, faultyParts } from '../state/faults';
 import { WORDS_BACKWARDS } from '../state/backwards';
@@ -19,6 +19,7 @@ import { openPage } from '../state/pages';
 import { goToTab } from '../ui/AppTabs';
 import { showAllTools } from '../state/tabs';
 import { noHandleLine } from './handleWords';
+import { changeSetParts, partsValue } from './setPartsChange';
 import { useLengths } from '../state/units';
 import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, filamentWords, madeFor, nextSteps, plural } from '../state/wording';
 import { arrangeAll, checkProject, exportBambu, exportFineStamps, requiresGeometryOnly, savesHandles, savesShapesOnly, slotOf, slotsOf, usePrinting, type ExportReport } from '../printing/printing';
@@ -103,13 +104,18 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
   const waiting = !current || !cat;
-  const subject = designSubject(project), needs = useNeeds(useDesignCosts(cat, ready && !exporting, null, true).now, subject);
+  const subject = designSubject(project), takes = useDesignCosts(cat, ready && !exporting, null, true).now, needs = useNeeds(takes, subject);
   const other = shapesOnly
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
   const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
   const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning' && i.message !== WORDS_BACKWARDS) : [];
   const noHandle = noHandleLine(project);
+  /** The only stamp here: its handle can be put into this file with one press, as with the switch of its set. */
+  const [added, setAdded] = useState<string | null>(null);
+  const stamps = parts.filter((n): n is StampNode => n.kind === 'stamp'), only = stamps.length === 1 ? stamps[0]! : null;
+  const addedNow = !!only && added === only.id && partsValue(project, only).handle, one = only && (addedNow || !partsValue(project, only).handle) && !isEffectivelyLocked(project, only.id) ? only : null;
+  const toHandles = <button type="button" className="link-btn" onClick={() => { close(); goToTab('handles'); }}>Make handles</button>;
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
   const files = saved && saved.project === project ? saved.files : null;
@@ -188,12 +194,17 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
-            {!done && noHandle && <p className="finish-lead" data-testid="export-no-handle">{noHandle} <button type="button" className="link-btn" onClick={() => { close(); goToTab('handles'); }}>Make handles</button></p>}
+            {!done && (noHandle || addedNow) && <p className="finish-lead no-handle" data-testid="export-no-handle">
+              <span role="status">{addedNow ? 'A handle for this stamp is in the file now.' : noHandle}</span>
+              <span>{/* One button that stays in its place, so that the keyboard does too. */}
+              {one && <><button type="button" className="link-btn" data-testid="export-one-handle" onClick={() => { const why = changeSetParts(one, { handle: !addedNow }); if (why) toast(why, 'warning'); else setAdded(addedNow ? null : one.id); }}>{addedNow ? 'Take it out again' : 'Add one here'}</button>{!addedNow && ' or '}</>}
+              {!addedNow && toHandles}</span>
+            </p>}
             {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <PrintOrder />
             {parts.length > 0 && !done && <ToPrint />}
             {!done && <NeedList needs={needs} />}
-            {!exporting && <WaitingHere subject={subject} />}
+            {!exporting && !done && <WaitingHere subject={subject} />}
             <div className="finish-problems" data-testid="export-report">
               {!done && <WordsBackwards />}
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
@@ -214,7 +225,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">
                 {nextSteps(done, { ...(apart ? { apart: files! } : {}), shapesOnly, handlesOnly, ...glueStep(project), files: inZip, ...made }).map((s) => (
-                  <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
+                  <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}{s.handles && <> {toHandles}</>}</p></div></li>
                 ))}
               </ol>
             ) : parts.length ? (
@@ -235,13 +246,14 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               </ul>
             ) : null}
 
+            {!exporting && done && <WaitingHere subject={subject} />}
             {notes.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-notes">
                 <summary>{plural(notes.length, 'thing')} to look at before printing</summary>
                 {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
               </details>
             )}
-            {current && !failed.length && isSet && <SaveExtras />}
+            {current && !failed.length && isSet && <SaveExtras {...(ready && !shapesOnly && !(takes && 'problem' in takes) && { file: takes ? takes.grams : null })} />}
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>

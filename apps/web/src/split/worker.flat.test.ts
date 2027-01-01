@@ -36,7 +36,7 @@ async function split(cleanup: number): Promise<{ flower: ObjectCutData['parts'][
   return { flower: parts.find((p) => p.chosen)!, told: `${parts.map((p) => p.clean?.connectors.map((c) => c.kind).join()).join('/')} ${h.digest('hex').slice(0, 16)}` };
 }
 
-it.each([['from cleanup 35 raised, and glued on flat', CLEANUP, 'glue'], ['before that in a shallow seat', 31, 'seat'], ['with 33 in a shallow seat too', 33, 'seat']] as const)('gives a flower a flat back, on which it prints with next to no support: %s', async (_, cleanup, flat) => {
+it.each([['from cleanup 35 raised, and glued on flat', CLEANUP, 'glue'], ['before that in a shallow seat', 34, 'seat'], ['with 33 in a shallow seat too', 33, 'seat']] as const)('gives a flower a flat back, on which it prints with next to no support: %s', async (_, cleanup, flat) => {
   expect(CLEANUP).toBeGreaterThanOrEqual(35);
   const { clean } = (await split(cleanup)).flower, [back] = clean!.connectors;
   expect(clean!.connectors).toHaveLength(1);

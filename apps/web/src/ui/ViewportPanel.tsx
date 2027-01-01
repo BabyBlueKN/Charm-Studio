@@ -4,6 +4,8 @@ import { useStampPreview } from './useStampPreview';
 import { TextOnModel } from './TextOnModel';
 import { HolesInView } from '../mechanical/HolesInView';
 import { holePick, useHoles } from '../mechanical/holes';
+import { PoseInView } from '../pose/PoseInView';
+import { posePick, usePose } from '../pose/pose';
 import { textPick, useModelText } from '../state/modelText';
 
 import { showStamp } from '../state/artwork';
@@ -136,7 +138,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const resultsProject = useApp((s) => s.resultsProject);
   const failed = useApp(s => s.kernelStatus === 'error');
   const preview = useStampPreview(project, failed ? null : resultsProject);
-  const boring = useHoles((s) => !!s.draft || !!s.placing);
+  const boring = useHoles((s) => !!s.draft || !!s.placing), posing = usePose((s) => !!s.step);
   const writing = useModelText((s) => !!s.draft || s.placing), textOthers = useModelText((s) => s.others);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
@@ -151,7 +153,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const selectedPieces = useMemo(() => livePieces(picture, pieceSel), [picture, pieceSel]);
   const splitter = useAppTab() === 'splitter';
   const split = useSplit();
-  const cutting = !!lineCut || (splitter && split.cutting) || writing || boring;
+  const cutting = !!lineCut || (splitter && split.cutting) || writing || boring || posing;
   // 3D Splitter: where the chosen part would be cut.
   const splitLine = useMemo(() => {
     const n = selection.length === 1 ? project.nodes[selection[0]!] : undefined;
@@ -196,7 +198,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         else useApp.setState({ tool: 'select' });
         return;
       }
-      if (holePick(hit) || textPick(hit)) return;
+      if (posePick(hit, ev) || holePick(hit) || textPick(hit)) return;
       // Cutting a line (W-09): clicks on the stamp pick the cut's points and keep the selection.
       if (useWorkspace.getState().lineCut && lineCutPick(hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null)) return;
       const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -504,6 +506,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       <LineGhost />
       {ready && !only && <TextOnModel host={host} />}
       {ready && !only && <HolesInView host={host} />}
+      {ready && !only && <PoseInView host={host} />}
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && !covered && <ViewCube view={() => viewportRef.current} home={() => A.viewFrom([1, -1.4, 1])} fit={A.fitAll} />}
       {ready && !covered && !only && shownView === '3d' && <SixViews of={[meshes, project.nodes, project.rootIds, side]} within={hasViews(tab, stamped) ? null : '.workspace'}

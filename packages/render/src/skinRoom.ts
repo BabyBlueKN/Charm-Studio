@@ -5,7 +5,9 @@ import type { PartShape } from './partsView';
 /** Screen colours to the linear light the shader works with, still one byte each. */
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
 export function linear(c: Uint8Array): Uint8Array {
-  return c.map((v) => LINEAR[v]!);
+  const out = new Uint8Array(c.length);
+  for (let i = 0; i < c.length; i++) out[i] = LINEAR[c[i]!]!;
+  return out;
 }
 
 /**

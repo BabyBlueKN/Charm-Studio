@@ -9,8 +9,10 @@ export interface PlainNote { tone: 'fixed' | 'look' | 'stop'; text: string; fix?
 
 const THIN = /^(thin|thicken-conflict|nozzle)$/;
 
+/** Said of the picture before a set is made, and again at the step Check. */
+export const CLOSE_LINES = 'Some lines are very close together and may join when you press the dough. A larger cookie gives them more room.';
 const WORDS: Record<string, PlainNote> = {
-  'narrow-gap': { tone: 'look', text: 'Some lines are very close together and may join when you press the dough. A larger cookie gives them more room.' },
+  'narrow-gap': { tone: 'look', text: CLOSE_LINES },
   noise: { tone: 'fixed', text: 'We cleaned up tiny dots and pinholes.' },
   'thin-removed': { tone: 'look', text: 'We left out the parts that are too thin to print. Check that the picture still looks right.' },
   'no-transparency': { tone: 'look', text: 'This picture has no see-through background, so check that the background is not part of the cookie.' },

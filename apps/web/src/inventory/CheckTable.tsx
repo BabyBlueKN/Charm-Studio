@@ -7,7 +7,7 @@ import { Fields, GramsLeft, Rolls } from './Fields';
 import { FILAMENTS, capacityWarning, gramsLeft, type Filament } from './filaments';
 import { priced, priceOf, type Given, type Reading } from './given';
 import { plainCatalogue, resolve } from './known';
-import { StockName, words } from './parts';
+import { Heads, StockName, words } from './parts';
 import { wasAdded } from './readBefore';
 import { rowFor, sameRow } from './stock';
 
@@ -38,6 +38,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
       {reading.mark && wasAdded(reading.mark) && <Problem severity="warning" testId="check-again" message="The same filaments with the same day were added from a picture before. Add them only if this is another order." />}
       {reading.notes?.map((n) => <Problem key={n} severity="warning" message={n} />)}
       {reading.bad.map((b) => <Problem key={b.line} severity="warning" message={`Line ${b.line} is left out. ${b.why}`} />)}
+      {rows.length > 0 && <Heads />}
       <ul className="stock-list">
         {rows.map((r) => {
           const ref = refs.get(String(r.id)), had = r.on && !r.left ? (reading.stock ? sameRow : rowFor)(r.item) : undefined, gone = r.left?.was === null, name = [r.item.product, r.item.colour].filter(Boolean).join(' ') || 'filament', set = (item: Filament): null => { put(r.id, { ...priced(r, item), on: !gone }); return null; }, own = r.on && !r.left && !reading.stock && !had && !!sameRow(r.item);
@@ -45,13 +46,13 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
             <li key={r.id} className={`stock-row${r.on ? '' : ' off'}${r.unsure.length || capacityWarning(r.item) ? ' unsure' : ''}`} data-testid="check-row">
               <div className="stock-line">
                 <label className="check stock-on"><input type="checkbox" checked={r.on} disabled={gone} aria-label={`Add ${name}`} data-testid="check-on" onChange={(e) => put(r.id, { on: e.target.checked })} /></label>
-                <StockName item={r.item} at={ref} />
+                <StockName item={r.item} at={ref} {...(!r.left && { onOpen: () => setOpen(open === r.id ? null : r.id) })} />
                 {r.left ? <span className="stock-fixed">{words(r.item.rolls, 'roll')}</span> : <Rolls item={r.item} set={set} name={name} />}
                 <GramsLeft item={r.item} set={set} name={name} />
                 {!r.left && <button type="button" className="icon-btn stock-open" aria-expanded={open === r.id} aria-label={`Change ${name}`} title="Change it" data-testid="check-open" onClick={() => setOpen(open === r.id ? null : r.id)}><ChevronDown aria-hidden /></button>}
               </div>
               {r.cut && <img className={`stock-cut${open === r.id ? ' large' : ''}`} src={r.cut} alt={`${name} in the picture`} data-testid="check-cut" />}
-              {r.unsure.map((u) => <p key={u} className="stock-note warn" data-testid="check-unsure"><strong>Look at this.</strong> {u}</p>)}
+              {r.unsure.map((u) => <p key={u} className="stock-note warn" data-testid="check-unsure"><strong>Look at this.</strong> {u}{u === r.unsure[0] && !r.left && open !== r.id && <> <button type="button" className="link-btn" data-testid="check-write" onClick={() => setOpen(r.id)}>Change it</button></>}</p>)}
               {r.asks?.map((a) => <p key={a} className="stock-note" data-testid="check-ask">{a}</p>)}
               {r.cost !== undefined && r.item.rolls > 1 && <p className="stock-note" data-testid="check-price" role="group" aria-label={`Price of ${name}`}><span>Is {r.cost} for one roll, or for all {r.item.rolls}? {r.answer ? `One roll cost ${r.item.price}.` : 'Until you say so, no price is kept.'}</span>
                 {(['one', 'all'] as const).map((a) => <button key={a} type="button" className="btn" aria-pressed={r.answer === a} data-testid={`price-${a}`} onClick={() => answer(r, a)}>{a === 'one' ? 'One roll' : `All ${r.item.rolls}`}</button>)}</p>}

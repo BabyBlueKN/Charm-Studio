@@ -1,6 +1,6 @@
 /** Saving, closing and opening again, with real files of the browser (brief 73): a large design, two designs and one file, and a copy that does not open. */
 import { expect, test, type Page } from '@playwright/test';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.setTimeout(240_000);
 /** More than the 256 million characters that could not be opened again before. LARGE_MB: another size, to look for the limit of a browser. */
@@ -169,7 +169,7 @@ test('a model file of more than 127 MB is still there after a reload, the same t
   const bytes = await giveLarge(page, 'model-input');
   expect(bytes).toBeGreaterThan(160 * 2 ** 20);
   await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });

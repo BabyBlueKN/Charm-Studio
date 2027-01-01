@@ -9,7 +9,7 @@
  *   into the part where that hangs lower between the two (`room`); a wall that can only be reached through the part is not taken;
  * - a post of the lid with no wall near is left out: the part bridges there;
  * - a wall with no wall near gets a flat foot on the plate under the middle of its weight.
- * How large things are: `belowDefaults.stand` (packages/defaults). NOTHING HERE HAS BEEN PRINTED.
+ * How large things are: `belowDefaults.stand` (packages/defaults). NOT PRINTED: the samples of the support test had no ties or feet.
  */
 
 export interface StandRules {

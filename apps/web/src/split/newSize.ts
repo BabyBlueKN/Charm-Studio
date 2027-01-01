@@ -2,8 +2,9 @@
  * The same split at another size. What belongs to the shape of the figure goes with it: lines, planes, places, how far into it something goes. What is
  * made for the printer and for fingers stays in mm: gaps, pegs and pins, tapers, seats, walls, magnets, and the band in which a seam is made even.
  */
+import type { Pocket } from '@charm-studio/mesh';
 import type { Vec3 } from '@charm-studio/core';
-import { TUNE_MOST, isHand, uncutSteps, type CutStep, type JointChoice, type PegChoice, type Plane, type Recipe, type Tune } from './recipe';
+import { TUNE_MOST, isHand, isMagnet, uncutSteps, type CutStep, type JointChoice, type PegChoice, type Plane, type Recipe, type Tune } from './recipe';
 import type { PlanItem, PlanState } from './model';
 
 const by = (v: readonly number[], k: number): Vec3 => [v[0]! * k, v[1]! * k, v[2]! * k];
@@ -29,11 +30,28 @@ export function stepAt(step: CutStep, k: number): CutStep {
 }
 
 const upTo = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
-/** Where a connector sits and how far two are from one another go with the figure, as far as can be stored (`TUNE_MOST`); how thick and deep it is, and its gap, do not. */
-const tuneAt = <T extends Tune>(t: T, k: number): T => ({ ...t, ...(t.at && { at: [upTo(t.at[0] * k, TUNE_MOST.atMm), upTo(t.at[1] * k, TUNE_MOST.atMm)] as const }), ...(t.betweenMm !== undefined && { betweenMm: upTo(t.betweenMm * k, TUNE_MOST.betweenMm) }) });
+/** Only hand adjustments have slider limits. Shared positions are model coordinates. */
+const tuneAt = <T extends Tune>(t: T, k: number): T => ({
+  ...t,
+  ...(t.shared && { shared: t.shared.map((p) => ({ ...p, at: by(p.at, k) })) }),
+  ...(t.at && { at: [upTo(t.at[0] * k, TUNE_MOST.atMm), upTo(t.at[1] * k, TUNE_MOST.atMm)] as const }),
+  ...(t.betweenMm !== undefined && { betweenMm: upTo(t.betweenMm * k, TUNE_MOST.betweenMm) }),
+});
 /** The joints whose connectors cannot go as far out as `k` times the size asks for. */
 export const heldBack = (pegs: PegChoice | undefined, k: number): string[] => Object.entries(pegs?.joints ?? {}).flatMap(([key, c]) => (isHand(c) && ((c.betweenMm ?? 0) * k > TUNE_MOST.betweenMm || c.at?.some((v) => Math.abs(v * k) > TUNE_MOST.atMm)) ? [key] : []));
-export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, isHand(c) ? tuneAt(c, k) : c])) } : pegs);
+function jointAt(c: JointChoice, k: number): JointChoice {
+  if (isHand(c)) return tuneAt(c, k);
+  if (!isMagnet(c)) return c;
+  // Move the magnet with the mouth, keeping its depth below the face.
+  const move = (p: Pocket): Pocket => {
+    const at = by(p.at, k);
+    return { ...p, at, magnetAt: p.magnetAt.map((v, i) => at[i]! + (v - p.at[i]!)) as Vec3 };
+  };
+  return { ...tuneAt(c, k), ...(c.sharedPairs && { sharedPairs: c.sharedPairs.map((pair) => ({
+    ...pair, pockets: [move(pair.pockets[0]), move(pair.pockets[1])] as [Pocket, Pocket],
+  })) }) };
+}
+export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, jointAt(c, k)])) } : pegs);
 
 /** How tall the model is now: a size step makes it another height than it was opened at. */
 export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.reduce((mm, c) => ('size' in c ? mm * c.size.factor : mm), r.tallMm);

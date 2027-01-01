@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, checkSummary, didNotWork, filamentWords, madeFor, nextSteps, partsNotReady, plainMessage, withDetails } from './wording';
+import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, checkSummary, copyName, didNotWork, filamentWords, madeFor, nextSteps, partsNotReady, plainMessage, withDetails } from './wording';
 import { handleNote } from '../ui/handleWords';
 
 /** Words of the left column of the list in docs/design/FRIENDLY_UI.md, and engine words. */
@@ -142,5 +142,15 @@ describe('honest wording (manufacturing claims)', () => {
     expect(checkSummary({ building: true, errors: 2, warnings: 0 })).toBe('Working…');
     expect(checkSummary({ building: false, errors: 1, warnings: 4 })).toBe('1 thing to fix');
     expect(checkSummary({ building: false, errors: 0, warnings: 2 })).toBe('2 things to look at');
+  });
+});
+
+describe('the name of a copy', () => {
+  it('counts, and never grows', () => {
+    expect(copyName('Bunny', ['Bunny'])).toBe('Bunny copy');
+    expect(copyName('Bunny', ['Bunny', 'Bunny copy'])).toBe('Bunny copy 2');
+    expect(copyName('Bunny copy', ['Bunny', 'Bunny copy'])).toBe('Bunny copy 2');
+    expect(copyName('Bunny copy 2', ['Bunny', 'Bunny copy', 'Bunny copy 2'])).toBe('Bunny copy 3');
+    expect(copyName('Bunny 2', ['Bunny 2'])).toBe('Bunny 2 copy');
   });
 });

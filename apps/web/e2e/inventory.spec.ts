@@ -152,7 +152,11 @@ test('an order is read into the table: what is unsure is marked and off, all can
   await expect(odd.getByTestId('check-unsure')).toBeVisible();
   await expect(odd.getByTestId('check-on')).not.toBeChecked();
   await expect(id(page, 'check-add')).toHaveText('Add 2 filaments');
-  await odd.getByTestId('check-open').click();
+  // The columns say what they are, a color nobody knows is not a value, and the note leads to the fields.
+  await expect(id(page, 'stock-check').locator('.stock-top')).toContainText('Grams left');
+  await expect(odd).not.toContainText('#9E9E9E');
+  await odd.getByTestId('check-write').click();
+  await expect(odd.getByTestId('check-write')).toHaveCount(0);
   await odd.getByTestId('stock-brand').fill('Unicorn');
   await odd.getByTestId('stock-brand').press('Tab');
   await expect(odd.getByTestId('check-on')).toBeChecked();
@@ -217,6 +221,29 @@ for (const theme of ['light', 'dark'] as const) test(`every width, large text an
     }
     await axe(page, name);
   }
+});
+
+test('a click on the name opens a row; what was not found has no columns; Back goes one page back', async ({ page }) => {
+  await start(page);
+  await fromList(page, 'Bambu PLA Matte Plum');
+  const plum = row(page, 'Plum');
+  await plum.locator('.stock-name').click();
+  await expect(plum.getByTestId('stock-open')).toHaveAttribute('aria-expanded', 'true');
+  await expect(plum.getByLabel('Name', { exact: true })).toHaveValue('PLA Matte');
+  await plum.locator('.stock-colour').click();
+  await expect(plum.getByTestId('stock-open')).toHaveAttribute('aria-expanded', 'false');
+  await id(page, 'stock-search').fill('zzz');
+  await expect(id(page, 'stock-row')).toHaveCount(0);
+  await expect(page.locator('.stock-top')).toHaveCount(0);
+  await id(page, 'stock-search').fill('');
+  await id(page, 'stock-add').click();
+  await id(page, 'add-hand').click();
+  await id(page, 'stock-not-listed').click();
+  await expect(page.getByRole('heading', { name: 'Write it yourself' })).toBeVisible();
+  await id(page, 'stock-back').click();
+  await expect(id(page, 'stock-catalogue')).toBeVisible();
+  await id(page, 'stock-back').click();
+  await expect(id(page, 'stock-list')).toBeVisible();
 });
 
 test('with the keyboard alone', async ({ page }) => {

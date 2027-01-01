@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { planCut, side } from './side';
 import { openToy } from './toy';
-import { exportAs, toSplit, toPrint } from './places';
+import { reloadForLibrary, exportAs, toSplit, toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
 test.setTimeout(400_000);
@@ -131,7 +131,7 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   // Another printer has no test: the usual one, and one line about the other.
   await page.evaluate(() => localStorage.setItem('charm-studio:splitter-printer', 'N6'));
   await expect(id(page, 'model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await id(page, 'kept-model').click();
   await side(page, 'join', 'model-pegs');
   await quiet(page);

@@ -81,8 +81,10 @@ function painted(mesh: MeshData, of: string, palette: string[]) {
   const count = new Uint8Array(65536);
   for (let i = 1; i < count.length; i++) count[i] = count[i >> 1]! + (i & 1);
   const { indices } = mesh;
+  const inks = new Uint8Array(indices.length / 3);
   for (let i = 0; i < indices.length; i += 3) {
-    const bit = 1 << parseInt(of[i/3]!,16);
+    const ink = parseInt(of[i/3]!,16), bit = 1 << ink;
+    inks[i / 3] = ink;
     for (let j = i; j < i+3; j++) masks[indices[j]!]! |= bit;
   }
   let size = 0;
@@ -95,16 +97,24 @@ function painted(mesh: MeshData, of: string, palette: string[]) {
     const s = parseInt(hex.slice(k,k+2),16)/255;
     return Math.round(255 * (s <= .04045 ? s/12.92 : ((s+.055)/1.055)**2.4));
   }));
-  for (let i = 0; i < indices.length; i += 3) {
-    const ink = parseInt(of[i/3]!,16), lower = (1 << ink)-1;
-    for (let j = i; j < i+3; j++) {
-      const v = indices[j]!, next = starts[v]! + count[masks[v]! & lower]!;
-      indices[j] = next;
+  // Write each point once per color, in the same order as its mask bits.
+  for (let v = 0; v < masks.length; v++) {
+    let next = starts[v]!;
+    for (let bits = masks[v]!; bits; bits &= bits - 1) {
+      const ink = 31 - Math.clz32(bits & -bits);
       for (let k = 0; k < 3; k++) {
         positions[next*3+k] = mesh.positions[v*3+k]!;
         normals[next*3+k] = mesh.normals[v*3+k]!;
         colours[next*3+k] = linear[ink]![k]!;
       }
+      next++;
+    }
+  }
+  for (let i = 0; i < indices.length; i += 3) {
+    const lower = (1 << inks[i/3]!)-1;
+    for (let j = i; j < i+3; j++) {
+      const v = indices[j]!, next = starts[v]! + count[masks[v]! & lower]!;
+      indices[j] = next;
     }
   }
   return { ...mesh, positions, normals, colours };

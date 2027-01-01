@@ -7,6 +7,7 @@
  * view while a part is chosen or the button is pressed.
  */
 import { useEffect, useRef, useState } from 'react';
+import { usePose } from '../pose/pose';
 import { Layers, Pin, PinOff } from 'lucide-react';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import { useApp } from '../state/app';
@@ -46,11 +47,13 @@ export function CookiePanel() {
   const simple = useSimple(), propsPref = useWorkspace((s) => s.rightOpen), listHeight = useWorkspace((s) => s.listHeight);
   const kept = useWorkspace((s) => s.leftOpen), narrow = useNarrow(), pinned = kept && !narrow, { count } = useListed();
   const chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id])), empty = useApp((s) => !s.project.rootIds.length);
+  // Pose works with nothing chosen, and its panel says what to do next.
+  const posing = usePose((s) => !!s.step);
   const errors = useApp((s) => [...s.results].some(([id, r]) => r.error && s.project.nodes[id]));
   const [peek, setPeek] = useState(false);
   const host = useRef<HTMLElement>(null), tile = useRef<HTMLButtonElement>(null);
-  const props = simple ? !empty : chosen && propsPref, list = simple || pinned || peek, name = 'Parts';
-  const open = pinned || peek || (simple ? chosen : props);
+  const props = simple ? !empty : posing || (chosen && propsPref), list = simple || pinned || peek, name = 'Parts';
+  const open = pinned || peek || (simple ? chosen || posing : props);
   useEffect(() => { if (pinned) setPeek(false); }, [pinned]);
   useEffect(() => {
     if (!peek) return;

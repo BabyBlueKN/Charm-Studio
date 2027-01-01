@@ -124,11 +124,21 @@ export function readBelow(p: Plate, d: Drawn, r: ReadRules): BelowRead {
   let fusedMm2 = 0;
   /** The top of the highest layer that is cut below `z`: layers are cut in their middle. */
   const reach = (z: number): number => { let top = -1; for (const [t, h] of tops) if (t - h / 2 < z && t > top) top = t; return top; };
+  /**
+   * How many layers lie between two heights. They are counted in the slice's own list, as a layer may be thicker or thinner than the usual one: one
+   * empty layer of 0.2 mm in a print of 0.12 is one, not two. Only what that list does not cover, as nothing was printed here at that height, goes by
+   * the usual layer.
+   */
+  const between = (from: number, to: number): number => {
+    let count = 0, covered = 0;
+    for (const [t, h] of tops) if (t > from + 0.01 && t <= to + 0.01) { count++; covered += h; }
+    return count + Math.max(0, Math.round((to - from - covered) / layer));
+  };
   for (let k = 0; k < n; k++) {
     const q = of[k]!;
     if (q < 0 || !(d.top[q]! > 0)) continue;
     if (partFrom[k]! >= 0 && Number.isFinite(d.lowest[q]!)) {
-      const empty = supBefore[k]! < 0 ? -1 : Math.round((partFrom[k]! - supBefore[k]!) / layer), key = empty < 0 ? 'missing' : empty <= 0 ? 'joined' : empty === 1 ? 'one' : empty === 2 ? 'two' : empty === 3 ? 'three' : 'more';
+      const empty = supBefore[k]! < 0 ? -1 : between(supBefore[k]!, partFrom[k]!), key = empty < 0 ? 'missing' : empty <= 0 ? 'joined' : empty === 1 ? 'one' : empty === 2 ? 'two' : empty === 3 ? 'three' : 'more';
       room[key] += c * c;
       if (key === 'joined' && !d.meant?.[q]) { fusedMm2 += c * c; fused[k] = 1; }
     }
@@ -136,7 +146,7 @@ export function readBelow(p: Plate, d: Drawn, r: ReadRules): BelowRead {
     let got = -1;
     const x = k % W, y = Math.floor(k / W);
     for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const a = x + u, b = y + v; if (a >= 0 && b >= 0 && a < W && b < H) got = Math.max(got, supTop[b * W + a]!); }
-    const want = reach(d.top[q]!), by = want < 0 ? 0 : Math.max(0, Math.min(4, Math.round((want - Math.max(0, got)) / layer)));
+    const want = reach(d.top[q]!), by = want < 0 ? 0 : Math.min(4, between(Math.max(0, got), want));
     low[by]! += c * c;
     if (by >= (r.lowLayers ?? 2)) tooLow[k] = 1;
   }

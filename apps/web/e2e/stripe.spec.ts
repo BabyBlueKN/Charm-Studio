@@ -4,7 +4,7 @@ import AxeBuilder from './axe';
 import { right, sleeve, wrongly } from '../../../packages/mesh/test/sleeve';
 import { bare } from './bare';
 import { side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1100, height: 640 } }); // 1024 for the view and the panel, and the column of tiles
 test.setTimeout(150_000);
@@ -79,7 +79,7 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   await page.getByTestId('redo').click();
   await expect.poll(() => row(page, 0.45)).toBe(now[0]);
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });

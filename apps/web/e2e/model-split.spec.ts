@@ -10,7 +10,7 @@ import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
 import { bare } from './bare';
-import { exportAs, toEdit, toSplit } from './places';
+import { startFresh, reloadForLibrary, exportAs, toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -73,6 +73,7 @@ async function look(page: Page, { theme, width, height }: Look) {
 async function start(page: Page, theme: 'light' | 'dark' | 'both' = 'light', small = SMALL) {
   if (theme === 'both') await look(page, small);
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme === 'both' ? 'system' : theme);
+  await startFresh(page);
   await page.goto('/');
   await toSplit(page);
 }
@@ -215,7 +216,7 @@ test.describe('in both looks', () => {
 
     // Another day: it is still there, with its cut and its names.
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await expect(page.getByTestId('kept-model')).toContainText('2 parts');
     await looks(page, 'kept');
@@ -379,7 +380,7 @@ test('a name given while the cuts are made again does not lose the others, and t
   await cutFlat(page, 3);
   await cutFlat(page, 4);
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await slow(page, 'cut', 1500);
   await page.getByTestId('kept-model').click();
@@ -390,7 +391,7 @@ test('a name given while the cuts are made again does not lose the others, and t
   await expect(page.getByRole('button', { name: 'Change the name of Foot' })).toBeFocused();
   await expect(page.getByTestId('model-part')).toHaveCount(4);
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await expect(page.getByTestId('kept-model')).toContainText('4 parts');
   await page.getByTestId('kept-model').click();
@@ -468,7 +469,7 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
     await page.waitForTimeout(1500);
     expect(await height(null, true)).toBe(500);
   }).toPass();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-problem')).toContainText('Cut 1 of 1 could not be made again');
@@ -510,7 +511,7 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
   const parts = page.getByTestId('model-part'), problem = page.getByTestId('model-problem');
   const again = async () => {
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
   };
@@ -720,7 +721,7 @@ test.describe('in both looks', () => {
     expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(65_000);
     // Another day the same cuts give the same files, to the last byte.
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await expect(page.getByTestId('kept-model')).toContainText('4 parts');
     await page.getByTestId('kept-model').click();
@@ -838,7 +839,7 @@ test.describe('in both looks', () => {
     expect(both['Skirt.stl']).toBeCloseTo(alone['Skirt.stl']!, 0);
     expect(both[two]).toBeLessThan(was[two]! - 10);
     await expect(page.getByTestId('model-kept')).toBeVisible();
-    await page.reload();
+    await reloadForLibrary(page);
     await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(part).toHaveCount(2);
@@ -1816,7 +1817,7 @@ test('a kept split that is now too large for the browser is refused in words, an
       setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { id: m.id, type: 'HANDLER', name: 'throw', value: { isError: true, value: { message, name: 'Error', stack: '' } } } })), 50);
     } as never;
   });
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-problem')).toContainText('Cut 2 of 2 was not made again: This model is too large to split by color in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. The cuts before it are here');
@@ -1880,7 +1881,7 @@ test('Simplify: fewer triangles before a cut, its picture kept, the same again w
   expect([red.length, blue.length], JSON.stringify(both)).toEqual([1, 1]);
   // Opened again it is made again exactly so, or it would be refused with a problem.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(done).toHaveText(said, { timeout: 60_000 });
@@ -2450,7 +2451,7 @@ test('a model that Split it for me kept without a cleanup opens with all its par
     };
   }), put);
   await recipe(old);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-part')).toHaveCount(12, { timeout: 300_000 });
@@ -2495,7 +2496,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await expect(page.getByTestId('model-parts').getByText(/Taper/)).toHaveCount(2);
   const parts = await page.getByTestId('model-part').allInnerTexts();
   await expect(page.getByTestId('model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-part')).toHaveCount(3, { timeout: 120_000 });

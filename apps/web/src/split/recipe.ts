@@ -7,7 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import type { CleanSizes } from './freeColours';
 import { eyeDefaults, magnetDefaults, slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { BrushSizes, BrushStroke, EyeAsk, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
-import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
+import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type Peg, type Pocket, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import { LINES_MOST, LINE_POINTS_MOST } from './givenLine';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
@@ -178,6 +178,8 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 export const isEye = (o: JointChoice | null | undefined): o is EyeChoice => o?.mode === 'eye';
 /** A peg, pins, a taper or none. */
 export const isHand = (o: JointChoice | null | undefined): o is HandChoice => !!o && !isMagnet(o) && !isEye(o);
+/** Something was chosen for this joint. Not where only the places of its pegs are kept, as after a cut through one of its parts: that is still the automatic choice. */
+export const chosenHere = (o: JointChoice | null | undefined): boolean => !!o && Object.keys(o).some((k) => k !== 'shared');
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
@@ -224,12 +226,27 @@ export function knownNumbers<T extends HandChoice>(o: T): T {
 }
 /** How many joints a kept design has with such numbers: they are left out when it is read, and that is said. */
 export const leftNumbers = (raw: unknown): number => Object.values((raw as Recipe | null)?.pegs?.joints ?? {}).filter((o) => isHand(o) && knownNumbers(o) !== o).length;
+function sharedPeg(p: Peg): boolean {
+  const vec = (v: Vec3): boolean => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  const unit = (v: Vec3): boolean => vec(v) && Math.abs(Math.hypot(...v) - 1) < 1e-5;
+  const size = (n: number): boolean => Number.isFinite(n) && n > 0 && n <= 2 * TUNE_MOST.betweenMm;
+  return !!p && vec(p.at) && unit(p.way) && unit(p.side) && Math.abs(dot(p.way, p.side)) < 1e-5
+    && size(p.widthMm) && size(p.lengthMm) && (p.shape === undefined || PEG_SHAPES.includes(p.shape))
+    && [p.roomMm, p.openMm, p.growMm].every((v) => v === undefined || v === 0 || size(v))
+    && (p.sized === undefined || p.sized === true) && (p.pivot === undefined || (p.pivot === true && !!p.drill))
+    && (p.drill === undefined || (!!p.drill && size(p.drill.nextMm) && p.drill.nextMm >= p.widthMm && size(p.drill.endMm)))
+    && (p.filament === undefined || (!!p.filament && !p.drill && size(p.filament.holeMm) && p.filament.holeMm >= p.widthMm))
+    && (p.pointed === undefined || p.pointed === true)
+    && (p.apartMm === undefined || (size(p.apartMm) && p.apartMm < p.lengthMm))
+    && (p.roofMm === undefined || (Number.isFinite(p.roofMm) && p.roofMm >= 0 && p.roofMm <= p.lengthMm / 2));
+}
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
   if ((o as JointChoice | null)?.mode === 'eye') return readEye(o);
   const r = o && typeof o === 'object' ? knownNumbers(o as HandChoice) : null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
   if (!r || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.loose === undefined || typeof r.loose === 'boolean') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
-  return { ...(r.mode && { mode: r.mode }), ...(typeof r.loose === 'boolean' && { loose: r.loose }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.pivot && { pivot: true }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
+  if (r.shared !== undefined && (!Array.isArray(r.shared) || !r.shared.every(sharedPeg))) return null;
+  return { ...(r.shared && { shared: r.shared }), ...(r.mode && { mode: r.mode }), ...(typeof r.loose === 'boolean' && { loose: r.loose }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.pivot && { pivot: true }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
 const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper', 'filament', 'dowel'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
 /** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */
@@ -240,9 +257,17 @@ function tuned({ mode, gapMm, turnDeg, count, pivot, at, tiltDeg, towardDeg }: H
 const HOLDS = ['two', 'peg', 'pin', 'one'] as const;
 /** A magnet of a size that can be made (`magnetDefaults.customMm`), and which hold. Nothing is guessed: one that cannot be understood is refused. */
 function readMagnet(o: unknown): MagnetChoice | null {
-  const { magnet, hold } = o as Partial<MagnetChoice>, { diameter, thick } = magnetDefaults.customMm, size = (v: unknown, [least, most]: readonly [number, number]): boolean => typeof v === 'number' && v >= least && v <= most;
+  const { magnet, hold, sharedPairs, shared } = o as Partial<MagnetChoice>, { diameter, thick } = magnetDefaults.customMm, size = (v: unknown, [least, most]: readonly [number, number]): boolean => typeof v === 'number' && v >= least && v <= most;
   if (!magnet || typeof magnet !== 'object' || !size(magnet.diameterMm, diameter) || !size(magnet.thickMm, thick) || !(hold === undefined || HOLDS.includes(hold))) return null;
-  return { mode: 'magnet', magnet: { diameterMm: magnet.diameterMm, thickMm: magnet.thickMm }, ...(hold && { hold }) };
+  if (shared !== undefined && (!Array.isArray(shared) || !shared.every(sharedPeg))) return null;
+  const vector = (v: Vec3): boolean => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  if (sharedPairs !== undefined && (!Array.isArray(sharedPairs) || sharedPairs.length > 2 || !sharedPairs.every((pair) =>
+    pair?.magnet?.diameterMm === magnet.diameterMm && pair.magnet.thickMm === magnet.thickMm && Number.isFinite(pair.gapMm)
+    && Array.isArray(pair.pockets) && pair.pockets.length === 2 && pair.pockets.every((p: Pocket) =>
+      p && vector(p.at) && vector(p.magnetAt) && vector(p.way) && Math.abs(Math.hypot(...p.way) - 1) < 1e-5
+      && size(p.diameterMm, [magnet.diameterMm, 2 * diameter[1]]) && size(p.depthMm, [magnet.thickMm, 2 * thick[1]])
+      && (p.mark === 'seen' || p.mark === 'hidden'))))) return null;
+  return { mode: 'magnet', ...(sharedPairs && { sharedPairs }), ...(shared && { shared }), magnet: { diameterMm: magnet.diameterMm, thickMm: magnet.thickMm }, ...(hold && { hold }) };
 }
 const EYES = ['flat', 'fixed', 'turn'] as const;
 /** An eye of a kind, and of a tightness, that can be made. */

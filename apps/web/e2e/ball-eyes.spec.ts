@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import Module, { type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { exportAs, toSplit } from './places';
+import { reloadForLibrary, exportAs, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -139,7 +139,7 @@ test('a round eye becomes a ball that can be turned, tighter by its number, with
 
   // Another day.
   await expect(id(page, 'model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await id(page, 'kept-model').click();
   await expect(id(page, 'model-part')).toHaveCount(2);

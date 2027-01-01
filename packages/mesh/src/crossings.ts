@@ -63,9 +63,9 @@ function sidesThrough(pos: Float32Array, a: number, b: number, c: number, d: num
 
 /**
  * Crossing pairs, each once. `only` limits the search to pairs with at least one marked triangle.
- * Stops after `limit` pairs.
+ * Stops after `limit` pairs. `fresh`: the tree that comes along was made of these very points, and not of where they were before.
  */
-export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle: number) => boolean, limit = Infinity, known?: TriTree): Crossing[] {
+export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle: number) => boolean, limit = Infinity, known?: TriTree, fresh = !known): Crossing[] {
   const out: Crossing[] = [], n = idx.length / 3, tree = known ?? new TriTree(pos, idx);
   // Looked at once for each of a dozen neighbours: the box round each triangle.
   const box = new Float32Array(6 * n);
@@ -75,8 +75,7 @@ export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle:
     box[6 * t + 3 + k] = Math.max(a, b, c);
   }
   const marks = only && Uint8Array.from({ length: n }, (_, t) => (only(t) ? 1 : 0)), many = marks ? marks.reduce((a, b) => a + b, 0) : n;
-  // A tree that comes along may be of where the points were before.
-  if (!known && many > n / 20) {
+  if (fresh && many > n / 20) {
     const all = together(pos, idx, marks, limit, tree, box);
     if (all) return all;
   }

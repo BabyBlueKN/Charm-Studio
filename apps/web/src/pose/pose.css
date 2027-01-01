@@ -1,0 +1,21 @@
+/* Pose: the panel, and the dots and handles in the view. */
+.viewport.posing .viewport-canvas { cursor: crosshair; }
+.pose-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pose-steps li { flex: 1; padding: 4px 0; border-bottom: 3px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); text-align: center; }
+.pose-steps li.on { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.pose-says { min-height: 2.8em; margin: 0; }
+.pose-adjust { align-self: flex-start; }
+.pose-paint, .pose-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pose-bone { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.pose-bone line { stroke: #fff; stroke-width: 5; stroke-linecap: round; }
+.pose-bone line + line { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 5; }
+.pose-dot { position: absolute; z-index: 2; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px #0006; pointer-events: none; }
+/* Where a limb has grown to something else. */
+.pose-held { position: absolute; z-index: 2; box-sizing: border-box; border: 5px solid #ff8a00; border-radius: 50%; outline: 2px solid #fff; box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px #0006; transform: translate(-50%, -50%); pointer-events: none; }
+.pose-handle {
+  position: absolute; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; margin: -18px 0 0 -18px; padding: 0;
+  border: 3px solid #fff; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 1px #0006, var(--shadow-float); cursor: grab; touch-action: none;
+}
+.pose-handle:active { cursor: grabbing; }
+.pose-handle.round { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-color: var(--accent); background: var(--panel); color: var(--text); }
+.pose-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }

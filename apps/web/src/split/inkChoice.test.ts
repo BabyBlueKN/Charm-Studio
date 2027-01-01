@@ -8,7 +8,7 @@ import { spoolsToPrint } from '../printing/spools';
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
 vi.mock('./model', () => ({ noSlicerNow: (none: boolean) => none, useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksFrom: () => undefined, inksOfModel: () => null, makeProject: () => null, setNecks: () => undefined, chooseHold: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
-const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, contactIn, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
+const { alikeNow, printAlike, undoAlike, joinedNow, losingColors, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, contactIn, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
 const { filamentAt } = await import('../print/filamentAt');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
@@ -213,6 +213,16 @@ it('counts a color that was left out for the filament it takes, in the check, th
   // It never had one: 49 blue are more than 41 green.
   expect(all({ ...dark, open: true }, [30, 10, 19, 41])).toEqual({ missing: [], main: '#0000e0', picture: '#0000e0', file: '#0000e0' });
   useInks.setState({ left: [], found: null, painted: null });
+});
+it('tells which parts lose colors with one filament each, and leaves specks out', () => {
+  const roll = (hex: string) => ({ distance: 0, spool: { productId: hex, vendor: '', product: '', type: 'PLA', finish: 'Standard', colour: hex, code: '', hex } });
+  const plan: InkPlan[] = ['#ffffff', '#00c000', '#e00000'].map((hex) => ({ hex, own: roll(hex), has: true, buy: [] }));
+  const inks = [{ eye: 0.6, sleeve: 0.95, hat: 0 }, { eye: 0.4, sleeve: 0, hat: 0 }, { eye: 0, sleeve: 0.05, hat: 1 }].map((parts, i) => ({ hex: plan[i]!.hex, share: 0.3, parts }));
+  const parts = [{ key: 'eye' }, { key: 'sleeve' }, { key: 'hat' }];
+  expect(losingColors(inks, plan, parts, [])).toEqual(['eye']);
+  // Left out by hand, or printed in the same filament as the rest: nothing more is lost.
+  expect(losingColors(inks, plan, parts, ['#00c000'])).toEqual([]);
+  expect(losingColors(inks, plan.map((p, i) => (i === 1 ? { ...p, own: plan[0]!.own } : p)), parts, [])).toEqual([]);
 });
 it('prints an alike shade in the other filament, and gives each its own back, whatever was chosen since', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((colour) => ({ productId: 'p', colour })) as [{ productId: string; colour: string }, { productId: string; colour: string }, { productId: string; colour: string }];

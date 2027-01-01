@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
-import { useApp } from '../state/app';
+import { toast, useApp } from '../state/app';
 import { useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
@@ -83,6 +83,7 @@ export function Toolbar() {
  * The Cookie Cutter tab's bar: words on the buttons, and one main action, which changes with the
  * design. Where it does not fit, the pictures go first, then New, Open and Save share one button.
  */
+const NOTHING = 'Nothing to save yet. Choose a cookie first.';
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
   const place = useAppTab();
@@ -91,10 +92,11 @@ function SimpleToolbar() {
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
-  const welcome = useWelcome(), drawing = usePage() === 'draw';
-  const shows = place === 'cookie';
+  const welcome = useWelcome(), page = usePage(), drawing = page === 'draw';
+  // A page lies over the design: how the design is shown is of no use there, and the page that saves has the button itself.
+  const shows = place === 'cookie' && !page, saving = page === 'export';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(MORE.views, `${empty} ${welcome} ${drawing} ${shows}`), phone = useOnPhone();
+  const [ref, step] = useFit<HTMLElement>(MORE.views, `${empty} ${welcome} ${drawing} ${shows} ${saving}`), phone = useOnPhone();
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -105,7 +107,7 @@ function SimpleToolbar() {
           <>
             <Btn title={newTitle} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
             <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-            <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
+            <Btn title={empty ? NOTHING : saveTitle} label="Save" onClick={() => (empty ? toast(NOTHING, 'info', 6000) : void A.saveProject())} off={empty} testId="save"><Save /></Btn>
           </>
         ) : step < MORE.some && (
           <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={fileEntries} />
@@ -123,7 +125,7 @@ function SimpleToolbar() {
       {!welcome && !drawing && shows && step < MORE.views && <ViewSwitch />}
       <div className="tb-spacer" />
       <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />
-      {!empty && (
+      {!empty && !saving && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
           <Download aria-hidden /> Save<span className={step < MORE.main ? undefined : 'sr-only'}> for printing</span>
         </button>

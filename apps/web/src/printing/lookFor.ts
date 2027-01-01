@@ -13,10 +13,11 @@ import { brimRound } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
 import { firstLayerOf, ownSupportOf } from './lookDrawn';
+import { otherLayers } from './lookLayers';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
 /** `air`: starts in the air. `perch`: begins as a small piece on support alone. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. Against how it was drawn (`lookDrawn.ts`): `joined`, `stuck-foot`: parts, or a part and our support, are one in the first layer. `loose`: a brim that does not touch a small foot. `low-support`, `fused`: our support ends too low, or is one with its part. */
-export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring' | 'joined' | 'stuck-foot' | 'loose' | 'low-support' | 'fused';
+export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring' | 'joined' | 'stuck-foot' | 'loose' | 'low-support' | 'fused' | 'layers';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -54,6 +55,8 @@ export interface LookPart {
   hidden?: Uint8Array;
   /** It was given a brim this wide, and nothing else holds it. */
   ringMm?: number;
+  /** Its layers, as the list of heights of its object; without: even ones. */
+  layers?: string;
   /** Support of our own that is in the file with it, and its joined foot. */
   own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number] };
 }
@@ -312,6 +315,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));
   out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
+  if (parts.some((q) => q.layers)) out.push(...layersOf(p, parts, who, boxes, isPart, called));
   out.push(...firstLayerOf(p, parts, who, called, lookDrawnDefaults), ...ownSupportOf(p, parts, lookDrawnDefaults));
   return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
 }
@@ -381,6 +385,13 @@ function tipsOf(p: SlicedPlate, called: (k: number) => Fault['part'], isPart: (k
   });
   end();
   return out;
+}
+
+/** Parts that were printed in other layers than they were given. */
+function layersOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part']): Fault[] {
+  const tops = p.parts.map((): number[] => []);
+  p.layers.forEach((l, n) => { for (let i = l.from; i < l.to; i++) if (isPart(p.kind[i]!)) { const t = tops[p.part[i]!]!; if (t.at(-1) !== n) t.push(n); } });
+  return tops.flatMap((t, k) => { const q = parts[who[k]!], b = boxes[k]!, f = q && otherLayers(p, t, q, called(k), [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]); return f ? [f] : []; });
 }
 
 /** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */

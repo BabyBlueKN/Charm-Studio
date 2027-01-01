@@ -5,7 +5,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { look, openToy, spot } from './toy';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -184,7 +184,7 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   // It is kept: opened again, the same parts with their names.
   const names = await id(page, 'model-part').allInnerTexts();
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.locator('.kept-model button').first().click();
   await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
@@ -338,7 +338,7 @@ test('by name after a cut: on the part it is on and on the other one, after Undo
   // Not before it is stored: a page closed earlier opens again as it was before Redo.
   await expect(id(page, 'model-keeping')).toHaveCount(0);
   await expect(id(page, 'model-kept')).toBeVisible();
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.locator('.kept-model button').first().click();
   await expect(id(page, 'model-part')).toHaveCount(count, { timeout: 60_000 });

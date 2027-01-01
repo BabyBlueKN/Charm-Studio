@@ -80,7 +80,7 @@ test('a shape that follows the letters gives each name its own cutter', async ({
   await page.getByTestId('names-shape-auto').click();
   await expect(page.getByTestId('names-cutter-note')).toContainText('each needs its own cutter');
   await expect(page.getByTestId('you-get')).toContainText('2 stamps and 2 cutters');
-  await expect(page.getByTestId('you-get')).toContainText('Make handles many at once');
+  await expect(page.getByTestId('you-get')).toContainText('many at once later with “Handles”');
   // A click before the cookies are ready is kept.
   await page.getByTestId('names-apply').click();
   await expect(page.getByTestId('names-dialog')).toBeHidden({ timeout: 60_000 });

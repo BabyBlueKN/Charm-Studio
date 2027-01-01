@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
 import { checkColours, side } from './side';
-import { toSplit } from './places';
+import { reloadForLibrary, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -114,7 +114,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   await expect(page.getByTestId('touch-start')).toBeFocused();
   // Opened again the same, and still undone one by one.
   await page.waitForTimeout(1500);
-  await page.reload();
+  await reloadForLibrary(page);
   await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
