@@ -25,6 +25,21 @@ describe('the one check before saving', () => {
     const sliced = answersOf(ask({ layers: { seen: [], whole: true } }));
     expect([allWords(sliced), lightOfAll(sliced)]).toEqual(['All 8 checks good', 'good']);
   });
+  it('names a part whose hem hangs out over nothing, though no piece of it starts in the air', () => {
+    // As measured of a real figure that came out with loops below, and that all eight had called good.
+    const hangs = (key: string, mm2: number, leg: Leg | null = null): HeldPart => { const p = part(key, { leg }); return { ...p, stand: { ...p.stand!, hangs: { mm2, atMm: 10.3 } } }; }, shirt = hangs('a', 75.6);
+    const all = ask({ parts: [shirt, part('b')] }), { light, says, rows } = of(all, 'air');
+    expect([light, says, lightOfAll(answersOf(all))]).toEqual(['look', '1 part hangs over nothing', 'look']);
+    expect(rows).toMatchObject([{ parts: ['a'], line: 'The underside of Part a hangs over nothing, 10 mm up. It comes out in loops there.', fix: 'lay' }]);
+    // Laid as well as it goes: our support where it reaches, else a cut.
+    const ways = { ours: (k: string) => k === 'a' }, laid = ask({ parts: [shirt, hangs('b', 20)], laid: () => true, ways, support: 'own' });
+    expect(of(laid, 'air').rows.map((r) => [r.parts, r.fix, r.also])).toEqual([[['a'], 'ours', 'cut'], [['b'], 'cut', undefined]]);
+    expect(of(laid, 'air').rows[0]!.line).toContain('where our support does not reach');
+    // A few lines are no hem; one named for a piece in the air is not named twice; and Bambu Studio's support goes below all of it.
+    expect(of(ask({ parts: [hangs('a', 7)] }), 'air').light).toBe('good');
+    expect(of(ask({ parts: [hangs('a', 75, LEG)] }), 'air').rows).toHaveLength(1);
+    expect(of(ask({ parts: [shirt], support: 'studio' }), 'air').light).toBe('good');
+  });
   it('is red only for a tip as small as those that fell, and for what the print head would hit', () => {
     const p = part('a');
     for (const [risk, light] of [[shaky(p, 'tip', true), 'stop'], [shaky(p, 'tip'), 'look'], [shaky(p, 'neck'), 'look'], [shaky(p, 'top'), 'look']] as const) expect(of(ask({ risky: [risk] }), 'stands').light, risk.risk.why).toBe(light);

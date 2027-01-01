@@ -58,11 +58,21 @@ export function checkPockets(parts: readonly { mesh: TriMesh; down: Vec3 }[], jo
  * Where a joint with magnets keeps less wall than asked: the thinnest place and the part it is in, for each joint; null where every wall is
  * thick enough. Read from the finished parts as in the check, but only from what lies near the pockets, so that it is quick.
  */
-export function thinWalls(parts: readonly TriMesh[], joints: readonly Pick<MagnetJoint, 'pairs'>[], wallMm: number): ({ part: number; mm: number } | null)[] {
-  return joints.map(({ pairs }) => pairs.flatMap((p) => p.pockets).reduce<{ part: number; mm: number } | null>((least, p) => {
-    const mm = thinnest(nearby(parts[p.part]!, p.at, p.depthMm + p.diameterMm / 2 + wallMm + 1.5), p, wallMm);
-    return mm < (least?.mm ?? wallMm - OFF_MM) ? { part: p.part, mm } : least;
-  }, null));
+export function thinWalls(parts: readonly TriMesh[], joints: readonly Pick<MagnetJoint, 'pairs'>[], wallMm: number, beforeHollow?: readonly TriMesh[]): ({ part: number; mm: number; thinBefore?: true } | null)[] {
+  return joints.map(({ pairs }) => {
+    const pockets = pairs.flatMap((p) => p.pockets);
+    const measure = (mesh: TriMesh, p: Pocket) => thinnest(nearby(mesh, p.at, p.depthMm + p.diameterMm / 2 + wallMm + 1.5), p, wallMm);
+    let least: { part: number; mm: number } | null = null;
+    for (const p of pockets) {
+      const mm = measure(parts[p.part]!, p);
+      if (mm < (least?.mm ?? wallMm - OFF_MM)) least = { part: p.part, mm };
+    }
+    if (!least || !beforeHollow) return least;
+    // A thicker shell cannot fix a pocket already too close to the outside.
+    const { part } = least, solid = beforeHollow[part]!;
+    return solid === parts[part] || pockets.some((p) => p.part === part && measure(solid, p) < wallMm - OFF_MM)
+      ? { ...least, thinBefore: true as const } : least;
+  });
 }
 /** The triangles whose box comes within `reach` of a point. */
 function nearby({ positions: p, indices: x }: TriMesh, at: Vec3, reach: number): TriTree {

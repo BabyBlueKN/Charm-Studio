@@ -70,6 +70,31 @@ it('a split that was kept stays when Undo and Redo go through all its steps, and
   expect([shapes(w, project), model(w).now.parts.length]).toEqual([3, 2]);
 });
 
+it('Undo stays in Split when placement finishes on the way out of Edit', async () => {
+  const w = await start(), side = await import('../split/side');
+  await w.model.resizeModel(40, 0);
+  await rest(w);
+  await cut(w, 0.4);
+  await go(w, 'editor');
+  const store = w.app.docStore, project = store.project.id;
+  box(w, 100);
+  const id = box(w, 140);
+  side.goToStep('cut');
+  const stop = w.model.useModel.subscribe((s, was) => {
+    if (s.phase === 'opening' && was.phase !== 'opening') side.firstStep();
+  });
+  const going = go(w, 'splitter', false);
+  // The kernel finished after Split was pressed, before the design was set aside.
+  w.doc.commands.makeRoom(store, [{ id, transform: { ...store.project.nodes[id]!.transform, position: [80, 0, 0] } }], undefined, { label: 'Place on the plate' });
+  await going;
+  await undo(w);
+  stop();
+  expect([side.useSide.getState().step, w.ui.placeNow(), model(w).now.parts.length, shapes(w, project), asked]).toEqual(['cut', 'splitter', 1, 4, 1]);
+  expect(w.tabs.openProjects().find((p) => p.id === project)!.nodes[id]!.transform.position[0]).toBe(80);
+  await redo(w);
+  expect(model(w).now.parts).toHaveLength(2);
+});
+
 it('Undo past a change made in Edit, and Redo all the way: the cuts after it come back one by one', async () => {
   const w = await start(), whole = parts(w);
   await go(w, 'editor');

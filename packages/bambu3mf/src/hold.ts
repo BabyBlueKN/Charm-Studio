@@ -28,8 +28,15 @@ export interface HoldRules {
     clearMm: number;
     /** A place that it would touch along less than this share of its edge, as the part curves up all round it, is joined under that curve as well. */
     joinShare: number;
+    /** A part that is tall on little gets a wider foot, at most `mostMm` out, so that a push of `pushN` at its top does not lift it from a plate that grips with `gripMPa`. */
+    tall: { mostMm: number; pushN: number; gripMPa: number };
   };
 }
+/**
+ * How far out a joined foot has to reach for a part so high on so much: a square foot holds with grip x side³ / 6 against the push at the top. Never less than `outMm`; over `tall.mostMm` no foot is
+ * enough. 70 mm on 40 mm2 need 6.9 mm.
+ */
+export const footOut = ({ heightMm, footMm2 }: { heightMm: number; footMm2: number }, { outMm, tall }: Pick<HoldRules['foot'], 'outMm' | 'tall'>): number => Math.max(outMm, (Math.cbrt((6 * tall.pushN * heightMm) / tall.gripMPa) - Math.sqrt(footMm2)) / 2);
 export type HoldNeed = 'ok' | 'brim' | 'foot';
 export interface Hold {
   /** Of the first layer, without brim or foot. */
@@ -228,9 +235,10 @@ export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has:
 }
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
-/** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. */
-export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>, /** Where it may not lie, but for what stands there already. */ barred?: (x: number, y: number) => boolean): JoinedFoot | null {
-  const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
+/** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. A wider one (`footOut`) is thicker by as much, so that it bends as little. */
+export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, usualMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>, /** Where it may not lie, but for what stands there already. */ barred?: (x: number, y: number) => boolean): JoinedFoot | null {
+  const { lo, hi } = boundsOf([part]), z0 = lo[2]!, mostMm = Math.max(r.foot.outMm, r.foot.tall.mostMm), flat = gridOf(lo, hi, r.cellMm, r.cellMm), stands = sectionAt([part], z0 + r.atMm, flat).reduce((n, v) => n + v, 0) * r.cellMm ** 2;
+  const outMm = stands ? Math.min(mostMm, footOut({ heightMm: hi[2]! - z0, footMm2: stands }, r.foot)) : r.foot.outMm, F = { ...r.foot, outMm }, thickMm = (usualMm * outMm) / r.foot.outMm, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
   if (!count) return null;
   // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
   const over = new Uint8Array(w * h), others = new Uint8Array(w * h);

@@ -1,5 +1,5 @@
 /** What AI assist has to know of a plan, as the model's worker finds it: which part is where in a picture, and how much of each edge runs across plain skin. */
-import { ownersOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { ownersOf, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { treeFor } from './planFixJob';
 import { maskOf, near } from './planShape';
 
@@ -11,6 +11,19 @@ const owners = (mesh: Mesh, objects: readonly string[]): Int32Array => ownersOf(
 export function assistSeen(mesh: Mesh, objects: readonly string[], rays: readonly { from: Vec3; way: Vec3 }[]): ({ triangle: number; part: number } | null)[] {
   const owner = owners(mesh, objects), tree = treeFor(mesh);
   return rays.map(({ from, way }) => { let t = -1, far = Infinity; tree.ray(from, way, (k, d) => { if (d > 0 && d < far) { far = d; t = k; } }); return t < 0 || mesh.source[t] === -1 ? null : { triangle: t, part: owner[t]! }; });
+}
+
+/** The mean of the color that most of the body has. `paint`: the color of each triangle by number, `rgbOf` as it is. */
+export function assistBody(mesh: Mesh, objects: readonly string[], paint: Uint8Array | null, rgbOf: (t: number) => readonly [number, number, number] | null): number[] | null {
+  const owner = owners(mesh, objects), sums = new Map<number, number[]>();
+  for (let t = 0; t < owner.length; t++) {
+    const c = owner[t]! < 0 && paint && paint[t] !== 255 ? rgbOf(t) : null;
+    if (!c) continue;
+    const s = sums.get(paint![t]!) ?? [0, 0, 0, 0], a = triangleArea(mesh.positions, mesh.indices, t);
+    sums.set(paint![t]!, [s[0]! + a * c[0], s[1]! + a * c[1], s[2]! + a * c[2], s[3]! + a]);
+  }
+  const most = [...sums.values()].reduce<number[] | null>((a, b) => (a && a[3]! >= b[3]! ? a : b), null);
+  return most && most[3]! > 0 ? most.slice(0, 3).map((v) => Math.round(v / most[3]!)) : null;
 }
 
 /**

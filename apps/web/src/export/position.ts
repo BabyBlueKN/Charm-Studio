@@ -4,8 +4,8 @@
  * mostly how rough the seen skin gets (`leansOut`, measured on an A1) and how much of it hangs, then what hangs at all, and the height. The support of the slicer is never counted.
  * A thin part, such as a bowl, may stand on its edge although that is tall on little: thin fins of ours beside it then hold it (packages/bambu3mf/src/fin.ts), if they do by the sums.
  */
-import { finsAlone, onEdge, type Risk } from '@charm-studio/bambu3mf';
-import { finDefaults, finHoldDefaults, holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { finsAlone, footOut, onEdge, type Risk } from '@charm-studio/bambu3mf';
+import { finDefaults, finHoldDefaults, holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults } from '@charm-studio/defaults';
 import { airStarts, bandBack, ceilings, coarser, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
 
@@ -38,6 +38,8 @@ export interface Lying {
   hiddenMm2: number;
   /** All but `stands` together, to compare ways that print as well. */
   costMm3: number;
+  /** With `falls`: a joined foot made wider than usual would hold it, by the sums. */
+  wideFoot?: true;
   /** With `fins`: how many hold it, the plastic they take, and how many tines leave a mark that is seen. */
   fins?: { count: number; mm3: number; seen: number };
 }
@@ -50,7 +52,10 @@ const slimBy = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>, times
  * Whether the nozzle would push a part over although it has a joined foot: what it stands on with that sheet round it holds with the grip of PLA (`gripMPa`), against a knock at the top (`knockN`), `knockTimes`
  * as hard to be sure. So 30 mm2 are enough for about 32 mm, 100 mm2 for 69 mm. On a tip no foot is enough for a slim part: so stood all three that failed.
  */
-export const tooTall = (l: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => (l.footMm2 < S.tipMm2 && slimBy(l, P.slimTimes)) || P.knockTimes * standDefaults.sizes.knockN * l.heightMm > (standDefaults.filaments.PLA.gripMPa * (Math.sqrt(l.footMm2) + 2 * holdDefaults.foot.outMm) ** 3) / 6;
+export const tooTall = (l: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => (l.footMm2 < S.tipMm2 && slimBy(l, P.slimTimes)) || footOut(l, holdDefaults.foot) > holdDefaults.foot.outMm;
+/** Of a part that is too tall for the usual foot and has nothing else against it: whether the widest one we make would hold it, by the same sum. Only offered; it makes no side better than another. */
+export const wideFootHolds = (l: Pick<Lying, 'stands' | 'why' | 'heightMm' | 'footMm2' | 'ceilingMm2' | 'outMm'>, air: number): boolean =>
+  l.stands === 'falls' && l.why === 'top' && !air && l.ceilingMm2 <= P.hangMm2 && l.outMm <= P.outMm && footOut(l, holdDefaults.foot) <= holdDefaults.foot.tall.mostMm;
 /** What `safetyOf` leaves alone, and still needs a foot: a low part on a tip, but for a button or an eye that is as wide as it is low, and any part so many times as high as its foot is wide, for which a brim alone is little. */
 const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => {
   const tip = footMm2 < S.tipMm2;
@@ -81,8 +86,8 @@ export function better(a: Lying, b: Lying): boolean {
 }
 /** Lying like `a`, much more of what one sees comes out rough than like `b`. */
 export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 && worth(a) > P.roughTimes * worth(b);
-/** Whether a part is turned at all. One that needs support of ours on its best side too is not turned onto a much rougher one: then it stays, and gets it there. */
-export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
+/** Whether a part is turned at all. One that needs support of ours on its best side too is not turned onto a much rougher one: then it stays, and gets it there. Nor is one that needs it now turned for a side where it is much rougher and still only stands with a foot: a printed part that hung so came out in loops, and the support keeps it clean. */
+export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !((rank(best) >= 2 || (was.stands === 'held' && best.stands !== 'stands')) && rougher(best, was))
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
 /**
@@ -129,7 +134,7 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
     const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm) === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
     if (asked && !fins) failed++;
     if (fins) leastMm3 = leastMm3 ? Math.min(leastMm3, finCost(fins)) : finCost(fins);
-    const said: Lying = fins ? { ...l, air, stands: 'fins', fins } : { ...l, air, stands, ...(few && { spotsMm2: few }) };
+    const said: Lying = fins ? { ...l, air, stands: 'fins', fins } : { ...l, air, stands, ...(few && { spotsMm2: few }), ...(wideFootHolds({ ...l, stands }, air.length) && { wideFoot: true as const }) };
     return than && !better(said, than) ? null : said;
   };
   return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look: (q: Lying, than: Lying | null) => look(hope(q), than), hope };

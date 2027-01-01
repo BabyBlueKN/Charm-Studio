@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aboutGrams, aboutTime, changeNote, costNote, layerTimes, moreNote, moreTime } from './costs';
+import { aboutGrams, aboutTime, changeNote, costNote, layerTimes, littleSaved, moreNote, moreTime } from './costs';
+import type { PrintCost } from '../export/shownPart';
 
 describe('what a way to print takes', () => {
   it('is rounded as far as an estimate goes, and told as one', () => {
@@ -53,4 +54,11 @@ describe('what a way to print takes', () => {
       expect(Number(g?.[1] ?? 0)).toBe(Math.abs(g1! - g0!));
     }
   });
+});
+it('says where Speed is hardly worth it, and nothing while a time is not known', () => {
+  const takes = (minutes: number): PrintCost => ({ seconds: 60 * minutes, grams: 30, binGrams: 0, changes: 0, plates: 1, about: true, uses: [] });
+  expect(littleSaved(takes(95), takes(100))).toBe('Speed saves hardly any time here.');
+  expect(littleSaved(takes(75), takes(100))).toBeNull();
+  expect(littleSaved(undefined, takes(100))).toBeNull();
+  expect(littleSaved({ problem: 'no' }, takes(100))).toBeNull();
 });

@@ -10,21 +10,21 @@ import { knownSize, solidZones, transformToMatrix, triangles, type FilamentSlot,
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
+import { beforeGoing, calledAs, closeModel, deleteParts, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
 import { useSide } from '../split/side';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
-import { readRecipe, stampOf, type Recipe } from '../split/recipe';
+import { deletedOf, readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
 import { openedDesign } from './designs';
 import { handPlaced } from './placement';
-import { changeOf, colourOf, isExact, knownMark, placesOf, rememberOriginals, sentOf, short, untouched, type Change, type Sent } from './sameShape';
+import { changeOf, colourOf, isExact, knownMark, paintedColours, placesOf, rememberOriginals, sentOf, short, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { backTo, sizesNow, stepsAhead, stepTime, type Line } from './stepsAhead';
-import { closeTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
+import { closeTab, docOfTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
 import { placeNow, useUiMode } from './uiMode';
 import { withDetails } from './wording';
 
@@ -446,12 +446,14 @@ const bringToEditor = (seen: CameraView | null, start: string | undefined): Prom
     break;
   }
   if (!still()) return instead();
+  const hasParts = now.parts.length > 1 || deletedOf(now.cuts).length > 0;
   const named = now.parts.map((q) => ({ key: q.key, name: calledAs(s, q) })), keys = named.map((n) => n.key);
   if (link && link.stamp === stamp && link.source === source) {
     // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
     onlyIn('editor');
     // It can stand as before after another height and back: those are steps too.
     if (link.opening === before?.opening) link.sizes = sizesNow();
+    if (hasParts && named.length === 1 && link.sent[0]?.key === named[0]!.key) link.parts = true;
     const p = docStore.project, others = link.parts ? link.sent.flatMap((x) => { const to = named.find((n) => n.key === x.key)?.name; return to && to !== x.name && p.nodes[x.id] ? [{ x, to }] : []; }) : [];
     if (others.length) bringing('Names of the parts', (d) => { for (const { x, to } of others) d.nodes[x.id]!.name = to.slice(0, 200); });
     link.sent = link.sent.map((x) => { const to = others.find((o) => o.x === x)?.to; return to ? { ...x, name: to } : x; });
@@ -500,8 +502,8 @@ const bringToEditor = (seen: CameraView | null, start: string | undefined): Prom
   onlyIn('editor');
   // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
   if (openingNow() === opening) {
-    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent, parts: named.length > 1, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
-    if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) nameFromCut(key, names[i]!); });
+    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent, parts: hasParts, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
+    if (into && hasParts) named.forEach(({ key, name }, i) => { if (names[i] !== name) nameFromCut(key, names[i]!); });
   }
   const view = into ? beside(seen, sent[0], docStore.project) : seen;
   if (!view) void fitWhenReady(unchanged);
@@ -524,7 +526,7 @@ async function given(p: Project, own: ReadonlySet<string>): Promise<Given[]> {
   const seen: Project = { ...p, nodes: { ...p.nodes, ...Object.fromEntries(exact.map((n) => [n.id, { ...n, visible: true }])) } };
   const made = exact.length ? await kernel.exportMeshes(seen, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
   if (none) throw new Error(`“${none.name}” could not be made.`);
-  return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), filamentId: inkOf(n), node: n }]
+  return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), filamentId: inkOf(n), node: n.paint ? { ...n, paint: { ...n.paint, colours: paintedColours(n, p) } } : n }]
     : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), filamentId: inkOf(n), positions: m.positions, indices: m.indices }))));
 }
 
@@ -622,6 +624,7 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
       const { base, change } = atThatTime(link, p), s = useModel.getState(), opening = openingNow(), { steps, waiting } = stepsNow(), stamp = stampOf(steps);
       if (opening !== link.opening) return;
       paint = (base.steps ?? steps).paint ?? null;
+      if (base.sent.length === 1 && s.now.parts.length === 1 && base.sent[0]!.key === s.now.parts[0]!.key && deletedOf(s.now.cuts).length) base.parts = true;
       if (base.parts) base.sent = base.sent.map((x) => {
         const name = p.nodes[x.id]?.name.trim();
         if (!name || name === x.name || !s.now.parts.some((q) => q.key === x.key)) return x;
@@ -640,7 +643,10 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
       const rest = base === link && link.parts && stamp === link.stamp && !waiting && change === 'other' ? link.sent.filter((x) => p.nodes[x.id]) : [];
       if (rest.length && rest.length < link.sent.length && changeOf(p, rest, true) === 'none') {
         handingOver.now = true;
-        try { for (const x of link.sent) if (!p.nodes[x.id]) await deletePart(x.key, x.name); } finally { handingOver.now = false; }
+        try {
+          const removed = link.sent.filter((x) => !p.nodes[x.id]).map((x) => x.key);
+          if (!await deleteParts(removed)) { const parked = docOfTab(tab)?.project; link.left = new WeakRef(parked?.id === p.id ? parked : p); return remember(link); }
+        } finally { handingOver.now = false; }
         if (!mine()) return;
         const keys = useModel.getState().now.parts.map((x) => x.key);
         if (keys.length === rest.length && rest.every((x) => keys.includes(x.key))) { const view = first(rest); synced(opening, rest, true); if (view) lookAgain(view); return; }
@@ -673,7 +679,12 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
         const use = sure || (change === 'none' && stamp === link.stamp && !waiting) || await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, hidden: shownIn(p, own).filter((n) => !n.visible).length, answer } }));
         useShared.setState({ ask: null });
         if (!mine()) return;
-        if (!use) { link.left = new WeakRef(p); return remember(link); }
+        if (!use) {
+          // Placement can finish while we read the link. Undo must recognize the design we actually set aside.
+          const parked = docOfTab(tab)?.project;
+          link.left = new WeakRef(parked?.id === p.id ? parked : p);
+          return remember(link);
+        }
         // The file itself, turned or stretched, or with its steps of then: its picture stays sharp. Not when it has another size here since, nor when it was only changed and not split: those changes would be missing.
         const again = then && change === 'none' ? await asThen(base) : null;
         if (again !== null) return synced(again, base.sent, base.parts, base);

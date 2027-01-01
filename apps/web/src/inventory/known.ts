@@ -150,13 +150,23 @@ export function resolve(rows: readonly { key: string; item: Filament }[], cat: B
 
 /** A color without a name or code, as it is called now and as designs saved until 2026-12-31 call it. Written so that `tools/spelling.mjs` leaves the old one. */
 const UNNAMED: readonly string[] = ['Unnamed color', 'Unnamed colo\u0075r'];
-const sameName = (a: string, b: string): boolean => a === b || (UNNAMED.includes(a) && UNNAMED.includes(b));
+export function namedColor(product: FilamentProduct, name: string): FilamentColour | undefined {
+  return product.colours.find((c) => c.name === name)
+    ?? (product.own && UNNAMED.includes(name) ? product.colours.find((c) => UNNAMED.includes(c.name)) : undefined);
+}
+
+export function slotColor(cat: BambuCatalog, slot: { productId: string | null; name: string; colourName: string }) {
+  const spool = spoolOfSlot(cat, slot);
+  const product = spool && cat.filaments.find((f) => f.id === spool.productId);
+  const color = product && namedColor(product, slot.colourName);
+  return product && color ? { product, color } : null;
+}
 
 /** The filament of a design among those of the catalogue and one's own: a filament of one's own is not named by an id there. */
 export function spoolOfSlot(cat: BambuCatalog | null, slot: { productId: string | null; name: string; vendor?: string; colourName: string } | null | undefined): Known | null {
   if (!slot) return null;
-  const own = cat?.filaments.find((f) => f.own && f.own.like === slot.productId && f.name === slot.name && f.colours.some((c) => sameName(c.name, slot.colourName)));
-  return own ? { productId: own.id, colour: own.colours.find((c) => sameName(c.name, slot.colourName))!.name } : slot.productId ? { productId: slot.productId, colour: slot.colourName } : null;
+  const own = cat?.filaments.find((f) => f.own && f.own.like === slot.productId && f.name === slot.name && namedColor(f, slot.colourName));
+  return own ? { productId: own.id, colour: namedColor(own, slot.colourName)!.name } : slot.productId ? { productId: slot.productId, colour: slot.colourName } : null;
 }
 
 // ---------------------------------------------------------------- the list of before
