@@ -2287,8 +2287,9 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
  * Skin that hangs out over nothing and comes out in loops (packages/bambu3mf/src/hangs.ts), measured before slicing. FROM ONE REAL PRINT (0.2 mm layers, 0.4 mm nozzle): its three parts with 66, 75 and 77 mm2
  * of it came out with sagging hems, sleeves and chin; the four others have none and came out well. `saidMm2`, from which it is said, is a careful guess between, the bar at which our support names what it does
  * not reach. `patchMm2`, `fromMm`: as `lookDefaults` has them for the sliced layers. `nearMm`: support of ours ends one empty layer below the skin, a little more below skin that rises;
- * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: bridges
- * of 5 to 10 mm are said to need no care. NOTHING PRINTED SINCE.
+ * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: a straight
+ * bridge held at both ends, as the check of the model and that of the sliced layers have it. With 10 mm the top of a window 20 mm wide was named, which the slicer lays in straight lines from wall to wall; the
+ * places of two real prints with loops stay as they are. NOTHING PRINTED SINCE.
  * `archLines`, `archLayers`: the top of a round hole that lies also slopes too little, yet it holds. Sliced (2027-01-01, 0.2 and 0.12 mm layers): up to 8 mm wide a layer or two reach out on both sides, then one is
  * laid across; from 12 mm on whole walls lie over nothing. Guides call 6 to 8 mm safe. By the width alone folds under the chin of a real print with loops were let go too, 74 of 94 mm2: those close over many layers.
  * In lines, 5 mm with a 0.4 mm nozzle: with a 0.2 mm nozzle the same hole takes twice as many layers.
@@ -2296,7 +2297,7 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
  * `judged`: finer layers are judged as if they were so thick, in nozzle widths (0.2 mm). By the sums fine layers hold more, and with Balanced one of the three parts with loops would fall below
  * the bar: a part that failed is not called good before a print with such layers says so.
  */
-export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: 10, levelDeg: 5, archLines: 12, archLayers: 2.5, outLines: 2.5, judged: 0.5, saidMm2: 8 } as const;
+export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: printCheckDefaults.bridgeMaxMm, levelDeg: 5, archLines: 12, archLayers: 2.5, outLines: 2.5, judged: 0.5, saidMm2: 8 } as const;
 
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
@@ -2991,6 +2992,10 @@ export const lookDefaults = {
   smallMm: 20,
   /** On a larger one a piece has to stand alone for more than this height, mm: a careful guess, from looking at each place on the plates of six figures. */
   aloneMm: 0.4,
+  /** And for more than this where it begins so low that it comes to rest on the plate, mm: a hem that began 0.2 mm up and was one with the rest 0.6 mm higher was said to start in the air. */
+  lowMm: dangerDefaults.leastMm,
+  /** What touches the plate by itself but is one with the rest below this height does not fall on its own, mm: a part with a foot of 6 cm2 was said to, for a crumb beside it. It stood in a real print. */
+  crumbMm: dangerDefaults.leastMm,
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,
@@ -3005,9 +3010,10 @@ export const lookDefaults = {
    * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
    * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
    * `roughArchLines`: an opening that closes from both sides, such as the top of a round hole, as `hangDefaults.archLines`, and is laid across `roughArchLayers` layers after the one that hangs.
-   * `roughOut`: an edge that stands out further than so many lines is told at any size, as `hangDefaults.outLines` before slicing.
+   * `roughOut`: an edge that stands out further than so many lines is told where it is smaller too, as `hangDefaults.outLines` before slicing, from `roughLeastMm2` on a part: of five sliced figures three parts were
+   * named for 0.2 to 0.9 mm2 in all, a line of 1 or 2 mm. A ledge 1 mm wide that stands out 1.6 mm has 1.4.
    */
-  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5, roughOut: hangDefaults.outLines, roughArchLines: hangDefaults.archLines, roughArchLayers: 2,
+  roughNearMm: 2, roughMm2: 2, roughLeastMm2: 1, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5, roughOut: hangDefaults.outLines, roughArchLines: hangDefaults.archLines, roughArchLayers: 2,
   /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
   skinMm2: 30,
   skinPlaceMm2: 4,

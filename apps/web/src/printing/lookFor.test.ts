@@ -52,6 +52,13 @@ describe('a rough underside', () => {
     expect(body(1.6)[0]!.places[0]!.at[2]).toBeCloseTo(10.2, 1);
     expect(body(0.8)).toEqual([]);
   });
+  it('is not told for a line of 1 mm that is all there is of it on a part, but a small ledge is, and both where there is more', () => {
+    // Bits 0.9 mm wide that stand out 1.2 mm, each 10 mm above the last: 0.5 to 0.9 mm2 each.
+    const bits = (n: number, wide = 0.6): Made => ({ layers: 80, at: (z) => [rect(50, 50, 70, 70), ...Array.from({ length: n }, (_, i) => i).filter(() => z > 10.1 && z < 10.3).map((i) => rect(70, 52 + 5 * i, 71.2, 52 + 5 * i + wide))] }), much = (n: number): number => rough(bits(n)).reduce((m, f) => m + f.much, 0);
+    expect(rough(bits(1))).toEqual([]);
+    expect(rough(bits(3))).toMatchObject([{ part: { name: 'Chin' } }]);
+    expect(much(3)).toBeGreaterThan(1);
+  });
   it('not where a lying round hole closes over a narrow gap, but where a wide one does', () => {
     // A block 20 mm deep with a hole through it, 2 mm of it below.
     const holed = (wide: number): Made => ({ layers: Math.ceil((wide + 6) / 0.2), at: (z) => { const up = z - 0.1 - 2 - wide / 2, half = Math.abs(up) < wide / 2 ? Math.sqrt((wide / 2) ** 2 - up ** 2) : 0; return half ? [rect(50, 50, 70 - half, 70), rect(70 + half, 50, 90, 70)] : [rect(50, 50, 90, 70)]; } });
@@ -150,6 +157,10 @@ describe('what starts in the air', () => {
   it('a speck that is part of a large one again at once is a blemish, on a small one it is not', () => {
     const made = (wide: number, joins: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 50 + wide, 60), ...(z > 4.1 && z < joins ? [rect(46, 53, 47.2, 54.2)] : z >= joins ? [rect(46, 53, 50, 54.2)] : [])] }), pieces = (m: Made) => look(m).filter((q) => q.piece).length;
     expect([pieces(made(12, 4.5)), pieces(made(40, 4.5)), pieces(made(40, 5.1))]).toEqual([1, 0, 1]);
+  });
+  it('not what begins 0.2 mm above the plate and is one with a large part right after, but what stands alone for longer', () => {
+    const made = (joins: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 90, 60), ...(z > 0.3 && z < joins ? [rect(45, 53, 47, 55)] : z >= joins ? [rect(45, 53, 50, 55)] : [])] }), pieces = (m: Made) => look(m).filter((q) => q.kind === 'air' && q.piece).length;
+    expect([pieces(made(1.1)), pieces(made(2.1))]).toEqual([0, 1]);
   });
   it('the size of the part itself counts, not with the support of ours that is one with it in the file', () => {
     const f = look({ layers: 50, at: (z) => [...(z < 5 ? [rect(50, 50, 80, 80)] : []), ...(z > 5 ? [rect(90, 60, 96, 66)] : [])] }, [box('Flower', 6, 6, 5, [90, 60, 5])]);
