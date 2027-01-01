@@ -48,3 +48,4 @@ export { readBelow, type BelowRead, type Drawn, type ReadRules, type Spot } from
 export { piecesOf, steadied, type Columns, type Piece, type StandRules, type Steadied } from './belowStand';
 export { safetyOf, type Risk, type SafeRules } from './safe';
 export { byDanger, inAir, passesOf, type DangerRules, type InAir, type Leg, type Stand } from './danger';
+export { restFlat } from './restFlat';

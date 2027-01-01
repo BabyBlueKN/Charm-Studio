@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { needsFlexibleTool, makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
+import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults, restFlatDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, withoutKeys, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -11,6 +11,7 @@ import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { asksHere, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
+import { restFlat } from './restFlat';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPart, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
@@ -301,6 +302,14 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
   return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
 }
 
+const rested = new WeakMap<object, FigurePart['positions']>();
+/** The part resting on its flat cut face and not on a corner of its seam (`restFlat`). Not one that brings what was made for it as it lay. */
+function resting(p: FigurePart): FigurePart {
+  if (!p.hidden || p.with?.length || p.foot || p.beside || p.sample || p.own?.tilt_foot === '1') return p;
+  const known = rested.get(p.positions) ?? restFlat(p, p.hidden, restFlatDefaults);
+  rested.set(p.positions, known);
+  return known === p.positions ? p : { ...p, positions: known };
+}
 const tiltFeet = new WeakMap<object, Map<number, TiltFoot | null>>();
 /** The foot of our own below a figure that was tilted (`tilt_foot`), worked out once for each shape; null where none was chosen or none can be made. */
 function tiltFootOf(p: FigurePart, { layerMm, material }: Printed): TiltFoot | null {
@@ -566,7 +575,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
 }
 /** `even`: parts whose layers stay even. `alone`: each painted part has a plate. `posted`: with the thin posts. */
 function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, mainNozzle, purgeMm3, shape, noPiece, keepAlone, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, plateTurn, ...way }: FigureInput, even: ReadonlySet<number>, alone: boolean, posted: boolean): FigurePass {
-  const hexes = filaments.map((f) => f.hex), filled = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
+  const hexes = filaments.map((f) => f.hex), filled = asked.map((p) => withHiddenColours(resting(p), hexes, hiddenColourDefaults));
   // On a plate with a prime tower all parts need the same layers: there a height of its own does not count (as `may` below for layers that follow the shape).
   const given = filled.map((p, i): FigurePart => (p.own?.layer_height !== undefined && even.has(i) ? { ...p, own: withoutKeys(p.own, ['layer_height']) } : p)), asAll = given.map((p, i) => p !== filled[i]);
   // A test piece prints as it was made.

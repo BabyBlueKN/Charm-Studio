@@ -52,6 +52,12 @@ describe('whether it prints that way', () => {
     expect(at(round)).toMatchObject({ stands: 'falls', footMm2: expect.closeTo(21, -1) });
     expect(at(M.cylinder(24, 2.6, 2.6, 64)).stands).toBe('foot');
   });
+  it('sees a flat cut face as the file has it: on the plate, though a corner of its seam is a little lower', () => {
+    // 20 x 20 mm of cut face 0.35 mm above the plate, and one corner down on it: it was said to fall over, with a wide ceiling.
+    const part = box(20, 20, 30, [0, 0, 0.35]).add(box(1, 1, 1)), hides = ([, , z]: Vec3, [, , h]: Vec3): boolean => z < -0.9 && h < 0.5, lies = (hid: boolean) => positionOf(shape(part, hid ? hides : () => false), DOWN, [], false).now;
+    expect(lies(true)).toMatchObject({ stands: 'stands', ceilingMm2: 0 });
+    expect(lies(false).stands).not.toBe('stands');
+  });
 });
 
 it('puts printing before what it costs, and a joined foot costs something', () => {
