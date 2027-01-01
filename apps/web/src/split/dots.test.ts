@@ -4,7 +4,7 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, hidePart, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, redoDots, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, goBehind, hidePart, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, redoDots, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +35,7 @@ function newWorker(): void {
     seam: async (_: string, points: Vec3[], closed: boolean) => {
       seams++;
       if (gate) await gate;
-      return { line: Float32Array.from(points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
+      return { line: Float32Array.from(closed && points[0]?.[1] === 1 ? [...points.flat(), 1.5, 1, 0] : points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
     },
     snapped: async (_: string, points: Vec3[], legs: number[], _behind: number[], places: (Vec3 | null)[]) => {
       seams++;
@@ -473,6 +473,38 @@ describe('Draw dots, with a worker that takes its time', () => {
       hidePart('0');
     }
   });
+  it('snaps a loop with its back half hidden', async () => {
+    const was = viewOfModel.view;
+    viewOfModel.view = { seesPlace: (_: string, [x]: Vec3) => x <= 3, setAim: () => undefined, looksBehind: () => false } as never;
+    try {
+      closeDots();
+      await dotsDone();
+      expect(ys()).toEqual([1, 1, 1, 1, 1]);
+    } finally { viewOfModel.view = was; }
+  });
+  it('closes the loop on a hidden part', async () => {
+    hidePart('0');
+    try {
+      closeDots();
+      await dotsDone();
+      expect(useModel.getState().dots?.closed).toBe(true);
+    } finally { hidePart('0'); }
+  });
+  it.each([false, true])('rejects a newly hidden segment even with a jump elsewhere (%s)', async (jump) => {
+    if (jump) {
+      goBehind(3, true);
+      await dotsDone();
+    }
+    const was = viewOfModel.view;
+    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x !== 1.5 || y < 1 } as never;
+    try {
+      closeDots();
+      await dotsDone();
+      await tick();
+      expect(ys()).toEqual([0, 0, 0, 0, 0]);
+      expect(useModel.getState().dots?.seam?.line).not.toContain(1.5);
+    } finally { viewOfModel.view = was; }
+  });
   it('keeps a dot where the hand put it when the edge beside it cannot be seen from there (Codex, curves 6)', async () => {
     const was = viewOfModel.view;
     viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [, y]: Vec3) => y < 1 } as never;
@@ -483,6 +515,7 @@ describe('Draw dots, with a worker that takes its time', () => {
       expect(shown()).toEqual([1, 1, 1, 1, 1, 0]);
       closeDots();
       await dotsDone();
+      expect(ys()).toEqual([0, 0, 0, 0, 0, 0]);
       dragTo(0, 1.4, true);
       await dotsDone();
       expect([xs()![0], ys()![0]]).toEqual([1.4, 0]);
