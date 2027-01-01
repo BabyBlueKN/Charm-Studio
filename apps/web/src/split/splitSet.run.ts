@@ -46,7 +46,7 @@ function fileOf({ mesh: { positions: p, indices: x }, rgb }: ReturnType<typeof m
   return new TextEncoder().encode(lines.join('\n')).slice().buffer as ArrayBuffer;
 }
 async function split(figure: Figure) {
-  LOG = []; NAME = figure.id; (globalThis as any).ZZ_ID = figure.id; (globalThis as any).ZZ_N = 0;
+  LOG = []; NAME = figure.id;
   const made = makeFigure(engine, figure), p = made.mesh.positions, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   p.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3]!, v); hi[i % 3] = Math.max(hi[i % 3]!, v); });
   run.said.length = 0;
@@ -66,6 +66,7 @@ async function split(figure: Figure) {
   await quiet();
   const ways = waysNow(s())?.parts, moved = (q: { positions: Float32Array; indices: Uint32Array }) => ({ positions: q.positions.map((v, i) => v + d[i % 3]!), indices: q.indices });
   const parts = s().now.parts.map((q): GotPart => ({ name: partNamed(s(), q), skin: moved(q.shape), cut: moved(q.shape.cut), supportMm3: ways?.[q.key]?.best.supportMm3 ?? null }));
+  { const nm = (key: string): string => { const q = s().now.parts.find((v) => v.key === key); return q ? partNamed(s(), q) : key; }; note('JOINTS ' + JS(((s().joined as any)?.joints ?? []).map((j: any) => ({ ...j, between: j.between.map(nm), shapes: undefined, shape: undefined })))); }
   const open = cut?.open?.map((o) => `${o.name}: ${o.text ?? o.why}`) ?? [], seconds = Math.round((Date.now() - began) / 1000);
   await closeModel();
   return { id: figure.id, tries: figure.tries, aside: !!figure.aside, triangles: made.truth.length, seconds, faults, planned, open, problem, said: run.said.slice(), ...scoreSplit(figure, made, parts), parts3d: parts };
