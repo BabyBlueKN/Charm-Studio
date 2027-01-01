@@ -7,7 +7,7 @@ const KEY = 'charm-studio:print-part-how', MOST = 300;
 /** "No support, 4 walls". Empty: as for all. */
 export function howWords({ support, walls, smooth, seam, foot, own = {} }: PartHow): string {
   const has = (...keys: OwnKey[]): boolean => keys.some((k) => own[k] !== undefined);
-  const t = [has('follow_layers', 'follow_fine', 'fine_from') && 'its own layers', has('fill_places', 'fill_range', 'sparse_infill_density') && 'its own filling', has('care_places') && 'its own weak places', has('free_edge') && 'its own edges', support && 'no support', walls && `${walls} walls`, smooth && 'smooth top', seam && 'seam on hidden faces', foot && 'brim and joined foot', has('own_cradle') && 'our support', has(...BROUGHT_KEYS) && 'settings of its design'].filter(Boolean).join(', ');
+  const t = [has('follow_layers', 'follow_fine', 'fine_from', 'layer_height') && 'its own layers', has('fill_places', 'fill_range', 'sparse_infill_density') && 'its own filling', has('care_places') && 'its own weak places', has('free_edge') && 'its own edges', support && 'no support', walls && `${walls} walls`, smooth && 'smooth top', seam && 'seam on hidden faces', foot && 'brim and joined foot', has('own_cradle') && 'our support', has(...BROUGHT_KEYS) && 'settings of its design'].filter(Boolean).join(', ');
   return t && t[0]!.toUpperCase() + t.slice(1);
 }
 /** "Solid layers on top: 6. Brim: none." What it brought along and the list has no row for. */

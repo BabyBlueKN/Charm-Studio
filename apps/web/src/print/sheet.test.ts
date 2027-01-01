@@ -31,7 +31,7 @@ describe('the list of parts from several files', () => {
   it('takes along what was chosen on the page of a model, each part with its own before that of all', async () => {
     vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [{ ...part('held 0'), own: { fill_places: 'light' } }, part('held 1')], heightMm: 0, guess: false, ignored: false });
     await addHeld({ key: '1', plain: true, hexes: [] }, 'Toy', [], { sparse_infill_density: '30%', follow_layers: '2', layer_height: '0.12' });
-    expect(now().hows).toEqual({ 'held 0': { own: { follow_layers: '2', fill_places: 'light' } }, 'held 1': { own: { sparse_infill_density: '30%', follow_layers: '2' } } });
+    expect(now().hows).toEqual({ 'held 0': { own: { follow_layers: '2', layer_height: '0.12', fill_places: 'light' } }, 'held 1': { own: { sparse_infill_density: '30%', follow_layers: '2', layer_height: '0.12' } } });
   });
   it('names the file of a part only where two files have one of that name', () => {
     const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));

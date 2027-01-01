@@ -60,9 +60,9 @@ it('hands over where a part is solid round a metal insert, where it stands in th
 it('names what was chosen for its whole file and is one choice for all parts here', async () => {
   const a = commands.addPrimitive(docStore, 'box');
   change(a, { seam: 'back' });
-  changeOwn(designSubject(docStore.project), null, 'layer_height', '0.12');
+  changeOwn(designSubject(docStore.project), null, 'initial_layer_print_height', '0.24');
   changeOwn(designSubject(docStore.project), null, 'wall_loops', '4');
-  expect((await shapesOfDesign(docStore.project)).left).toEqual(['Not brought along, as here it is one choice for all parts: layer height, where each layer starts.']);
+  expect((await shapesOfDesign(docStore.project)).left).toEqual(['Not brought along, as here it is one choice for all parts: first layer, where each layer starts.']);
 });
 it('leaves cookie parts to their own page', async () => {
   const id = commands.addPrimitive(docStore, 'box');

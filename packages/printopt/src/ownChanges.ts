@@ -9,7 +9,7 @@ import { printSetting } from './printSettings';
 import type { OwnLayers, PlanObject, PrintPlan, Settings } from './strategy';
 
 const LIST = {
-  layer_height: {}, fine_layer_height: {}, initial_layer_print_height: {}, initial_layer_speed: {},
+  layer_height: { part: true }, fine_layer_height: {}, initial_layer_print_height: {}, initial_layer_speed: {},
   wall_loops: { part: true }, top_shell_layers: { part: true }, bottom_shell_layers: { part: true },
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
   brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: { part: true },
@@ -50,7 +50,7 @@ export function withChange(was: OwnValues, key: OwnKey, value: string | null): O
   return value === null ? rest : { ...rest, [key]: value };
 }
 /** What can be chosen for one part of a list from several files, beside its walls and its foot (`print/sheet.ts`). */
-export const EACH_KEYS: readonly OwnKey[] = [...HOW_KEYS, 'free_edge', 'sparse_infill_density', 'print_turn'];
+export const EACH_KEYS: readonly OwnKey[] = [...HOW_KEYS, 'layer_height', 'free_edge', 'sparse_infill_density', 'print_turn'];
 /** What a part brings along from its own page. The list shows it, and it can be taken back there, but not set. */
 export const BROUGHT_KEYS: readonly OwnKey[] = ['wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_pattern', 'brim_type', 'brim_width', 'joined_foot', 'ironing_type'];
 export const LIST_KEYS: readonly OwnKey[] = [...EACH_KEYS, ...BROUGHT_KEYS];
@@ -166,7 +166,7 @@ export function withOwnChanges(plan: PrintPlan, changes: OwnChanges, fixed: Read
       const back = Object.fromEntries(Object.keys(globalSettings).filter((k) => partly(k) && !(k in o.settings) && globalSettings[k] !== plan.globalSettings[k]).flatMap((k) => { const v = now(k); return v === undefined ? [] : [[k, v]]; }));
       return { ...o, settings: { ...o.settings, ...back } };
     }
-    const part = own.parts[o.id] ?? {}, gloss = part.even_gloss ? part.even_gloss === '1' : even, mine = written(part, base, HEIGHTS), over = (s: Settings): Settings => ({ ...s, ...Object.fromEntries(Object.entries({ ...all, ...mine }).filter(([k]) => k in s)), ...speeds(s, {}, gloss) });
+    const part = own.parts[o.id] ?? {}, gloss = part.even_gloss ? part.even_gloss === '1' : even, mine = written(part, base, ['fine_layer_height', 'initial_layer_print_height']), { layer_height: _, ...rest } = mine, over = (s: Settings, more: Settings = rest): Settings => ({ ...s, ...Object.fromEntries(Object.entries({ ...all, ...more }).filter(([k]) => k in s)), ...speeds(s, {}, gloss) });
     // A part that is not as the others.
     const wall = now('outer_wall_speed', o), made: Settings = { ...over(o.settings), ...mine, ...(gloss !== even && wall !== undefined && { outer_wall_speed: outside(wall, gloss) }) }, from = (k: string): string | undefined => first(made[k] ?? globalSettings[k] ?? base[k]);
     const settings = solid(made, from('sparse_infill_density'), from('sparse_infill_pattern'));
