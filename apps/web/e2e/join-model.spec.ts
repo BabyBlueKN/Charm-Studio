@@ -107,3 +107,50 @@ test('can be stopped, and changes nothing then', async ({ page }) => {
   expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
   await expect(page.getByTestId('join-model-join')).toBeEnabled();
 });
+
+for (const theme of ['light', 'dark'] as const) test(`makes room in the model for the other part, which stays, and says how it comes out, ${theme}`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: theme });
+  await both(page);
+  await expect(page.getByTestId('make-room-pair')).toContainText(/“Box.*” goes into “two.glb”\./);
+  await expect(page.getByTestId('make-room')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('make-room').click();
+  await expect(page.getByTestId('make-room-said')).toContainText(/“two.glb” has room for “Box.*”: 0\.15 mm at the edge, up to 0\.\d+ mm where it is hidden\. It comes out upward\./, { timeout: 60_000 });
+  expect(await parts(page)).toMatchObject([{ kind: 'mesh', colours: 2 }, { kind: 'primitive' }]);
+  // 20 by 20 mm, 10 mm deep, and a gap of 0.15 to 0.25 mm on its five sides.
+  const taken = 1_000_000 - (await volume(page));
+  expect(taken).toBeGreaterThan(4000 + 0.12 * 1200);
+  expect(taken).toBeLessThan(4000 + 0.27 * 1250);
+  await page.getByTestId('make-room-said').scrollIntoViewIfNeeded();
+  await settle(page);
+  expect((await new AxeBuilder({ page }).include('.join-model').analyze()).violations).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/room-${theme}.png` });
+  await page.getByTestId('undo').click();
+  await expect.poll(() => volume(page)).toBeCloseTo(1_000_000, -1);
+  await expect(page.getByTestId('make-room-said')).toHaveCount(0);
+  expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
+});
+
+test('of two opened models the one picked first goes into the other, or the other way round', async ({ page }) => {
+  await both(page);
+  await page.evaluate(async () => {
+    const cs = window.__charmStudio, [, box] = cs.docStore.project.rootIds as [string, string], store = cs.docStore as unknown as { transact(l: string, f: (d: { nodes: Record<string, object>; rootIds: string[] }) => void): void }, model = cs.docStore.project.nodes[cs.docStore.project.rootIds[0]!]!;
+    // A copy of the model, 60 mm beside it, so that they stand in each other.
+    store.transact('Copy', (d) => { const c = JSON.parse(JSON.stringify(model)) as { id: string; name: string; transform: { rotation: number[]; position: number[] } }; c.id = 'copy'; c.name = 'small'; delete d.nodes[box]; d.nodes.copy = c; d.rootIds = [d.rootIds[0]!, 'copy']; });
+    await cs.kernel.whenIdle();
+  });
+  // Only what is moved after the app put it in free space by itself stays where it was put.
+  await expect.poll(() => page.evaluate(() => { const p = window.__charmStudio.docStore.project; return p.rootIds.map((id) => p.nodes[id]!.transform.position.join()).filter((at, i, all) => all.indexOf(at) === i).length; })).toBe(2);
+  await page.evaluate(async () => {
+    const cs = window.__charmStudio, model = cs.docStore.project.nodes[cs.docStore.project.rootIds[0]!]!;
+    cs.commands.setTransform(cs.docStore, 'copy', { position: [model.transform.position[0]! + 60, model.transform.position[1]! + 3, model.transform.position[2]! + 3], rotation: [0, 0, 0], mirror: [false, false, false] });
+    await cs.kernel.whenIdle();
+    cs.useApp.setState({ selection: ['copy', cs.docStore.project.rootIds[0]!] });
+  });
+  await expect(page.getByTestId('make-room-pair')).toContainText('“small” goes into “two.glb”.');
+  await page.getByTestId('make-room-swap').click();
+  await expect(page.getByTestId('make-room-pair')).toContainText('“two.glb” goes into “small”.');
+  await page.getByTestId('make-room').click();
+  await expect(page.getByTestId('make-room-said')).toContainText('“small” has room for “two.glb”', { timeout: 60_000 });
+  // The first of the two is as it was.
+  expect(await volume(page)).toBeCloseTo(1_000_000, -1);
+});

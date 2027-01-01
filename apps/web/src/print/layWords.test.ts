@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
+import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
-const lying = (l: Partial<Lying> = {}): Lying => ({ down: [0, 0, -1], stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 41.4, heightMm: 9.8, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0, ...l });
+const lying = (l: Partial<Lying> = {}): Lying => ({ down: [0, 0, -1], stands: 'stands', why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 41.4, heightMm: 9.8, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0, ...l });
 const air = (n: number): Lying['air'] => Array.from({ length: n }, () => ({ atMm: 5, aloneMm: 2, point: [0, 0, 5] as [number, number, number] }));
 
 describe('Position for me in words', () => {
+  it('fins count only for a part on its edge: laid another way a joined foot is not hidden by an old choice of fins', () => {
+    const has = (h: Partial<Parameters<typeof helpedBy>[1]>) => ({ ours: false, contact: false, fins: false, asked: false, foot: false, ...h });
+    // `fin_hold` stays "auto" and `joined_foot` is 1.
+    const foot = helpedBy('foot', has({ asked: true, foot: true }));
+    expect(foot).toBe('foot');
+    expect(lightOf({ stands: 'foot', why: 'top', seenMm2: 0 }, foot)).toEqual({ light: 'green', word: 'Good, with a foot' });
+    expect(troubleWords(lying({ stands: 'foot', why: 'top' }), len, null, foot)).toBeNull();
+    expect(helpedBy('foot', has({ asked: true }))).toBeNull();
+    // Fins that were asked for on either side are made also where a foot would do.
+    expect(helpedBy('foot', has({ asked: true, fins: true, foot: true }))).toBe('foot');
+    // On its edge with an old foot it is still told that its fins are missing.
+    expect(helpedBy('fins', has({ asked: true, foot: true }))).toBe('short');
+    expect(helpedBy('fins', has({ asked: true, fins: true, foot: true }))).toBe('fins');
+    expect([helpedBy('fins', has({ ours: true, fins: true })), helpedBy('held', has({ contact: true, asked: true })), helpedBy('fins', has({}))]).toEqual(['ours', 'contact', null]);
+  });
   it('has a word beside each color, and a helped part is never red', () => {
     const say = (stands: Lying['stands'], helped: Parameters<typeof lightOf>[1] = null, why: Lying['why'] = null) => lightOf({ stands, why, seenMm2: 0 }, helped);
     expect((['stands', 'foot', 'held', 'falls'] as const).map((s) => Object.values(say(s)))).toEqual([['green', 'Good'], ['yellow', 'Needs a foot'], ['yellow', 'Needs support'], ['red', 'May fall over']]);
@@ -50,6 +65,7 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
+    expect(troubleWords(lying({ stands: 'held', ceilingMm2: 12, outMm: 10 }), len)).toBe('A piece of it sticks out 10 mm over nothing.');
     expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
     expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len, null, 'short')).toBe('It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.');
     // How it lay before is named as it was: also where it stood on fins, or on a foot.
