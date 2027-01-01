@@ -139,7 +139,8 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     layers: sliced && { seen: [...sliced.plates].flatMap(([key, plate]) => looksOf(plate).map((row) => ({ row, plate, key }))), whole: !!shown?.plates.every((q) => sliced.plates.has(q.key)) },
   });
   const putRight = (fix: CheckFix, ids: readonly string[]): void => { if (fix === 'lay') return void laySheet(ids); for (const id of ids) if (fix === 'ours') ours(id)?.(); else setHow(id, { foot: true }); };
-  const spools = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
+  const spools = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <><Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />
+    {sheet.files.map((f) => f.printerNote && <p key={f.id} className="sheet-problem" role="alert">{f.printerNote}</p>)}</>;
   const whose = (hex: string): string => { const of = [...parts.values()].filter((q) => q.hexes.includes(hex)); return of.length > 1 ? `${nameOf(of[0]!.id)} and ${of.length - 1} more` : of[0] ? nameOf(of[0].id) : 'A part'; };
   if (!sheet.files.length) return (
     <div className="print-nothing sheet-start" data-testid="sheet-start" data-over={over} {...drop}>

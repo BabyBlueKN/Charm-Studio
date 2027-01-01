@@ -1,7 +1,7 @@
 /** What makes a cut faster must not change it: the same numbers as the plain way, and a choice without a way says so at once the second time. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutPull, loadEngine, MeshError, type Engine, type TriMesh, type Vec3 } from '../src';
+import { connect, cutPull, loadEngine, MeshError, PullTries, type Engine, type TriMesh, type Vec3 } from '../src';
 import { Pairs } from '../src/pairs';
 import * as pull from '../src/pull';
 import { edges } from '../src/topology';
@@ -144,4 +144,32 @@ describe('the edges of a mesh', () => {
       expect([...shell]).toEqual(was);
     }
   });
+});
+
+describe('one search for the best way', () => {
+  /** A ball with two short arms, both chosen; no way is straight for both, so each leaves something on the wrong side. */
+  const body = (): { mesh: TriMesh; on: Uint8Array } => {
+    const { Manifold: M } = engine, arm = (s: number) => M.hull([M.sphere(3, 24).translate([s * 8, 0, 2]), M.sphere(3, 24).translate([s * 17, -1, 6])]), q = M.union([M.sphere(11, 48), arm(1), arm(-1)]).refineToLength(1.2).getMesh();
+    const mesh = { positions: Float32Array.from(q.vertProperties), indices: q.triVerts }, n = mesh.indices.length / 3;
+    return { mesh, on: Uint8Array.from({ length: n }, (_, t) => { const m = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0)); return Number(Math.hypot(...m) > 11.02); }) };
+  };
+  it('goes past the ways it knows without cutting them again, and every cut is the same to the last digit', () => {
+    const { mesh, on } = body(), ask = { ...sizes, lumpMm2: 1e-9 }, tries = new PullTries();
+    const row = (known?: PullTries) => {
+      const not: number[] = [], stages: string[] = [], cuts = [0, 1, 2].map(() => { const cut = cutPull(engine, mesh, on, { ...ask, notWays: [...not] }, (stage) => stages.push(stage), false, undefined, () => true, false, known); not.push(cut.at); return cut; });
+      return { not, cuts, many: stages.filter((s) => s === 'cutting').length };
+    };
+    const plain = row(), now = row(tries);
+    expect(tries.lumps.size).toBeGreaterThan(0);
+    tries.free();
+    expect(now.not).toEqual(plain.not);
+    expect(now.cuts).toEqual(plain.cuts);
+    expect(now.many).toBeLessThan(plain.many - 2);
+  }, 120_000);
+  it('knows nothing of another choice', () => {
+    const { mesh, on } = body(), other = Uint8Array.from(on, (yes, t) => Number(yes && mesh.positions[3 * mesh.indices[3 * t]!]! > 0)), tries = new PullTries(), cut = (known?: PullTries) => cutPull(engine, mesh, other, sizes, undefined, false, undefined, undefined, false, known);
+    cutPull(engine, mesh, on, sizes, undefined, false, undefined, undefined, false, tries);
+    expect(cut(tries)).toEqual(cut());
+    tries.free();
+  }, 120_000);
 });

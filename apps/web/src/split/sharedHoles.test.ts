@@ -62,13 +62,14 @@ async function block(layout = 11, choice: unknown = { mode: 'on', count: 3, widt
   const centers = () => [...state().joined!.positions!.values()].flat().map((p) => p.at.join()).sort();
   const original = centers();
 
-  const cut = async (x: number): Promise<void> => {
+  // The cut finishes before the new peg preview and plate layout.
+  const cutOnly = async (x: number): Promise<void> => {
     await cutWith({ part: '0.1', plane: { normal: [1, 0, 0], point: [x, 0, 10] }, at: null }, 1, () => ({ mode: 'off' }));
-    await quiet();
     expect(state().problem).toBeNull();
     expect(state().now.parts).toHaveLength(3);
   };
-  return { state, open, centers, original, cut };
+  const cut = async (x: number) => { await cutOnly(x); await quiet(); };
+  return { state, open, centers, original, cut, cutOnly };
 }
 
 it.each([17, 16, 11])('moves shared pegs with the face at three heights in layout %i', async (layout) => {
@@ -189,6 +190,23 @@ it('names a sliver where no automatic connector fits', async () => {
   expect(run.said.join(' ')).toContain(`Part ${thin.number} has no connector`);
 }, 60000);
 
+it('groups empty faces and lost holes from one cut', async () => {
+  const { cut } = await block(16);
+  const real = run.model.pegs!;
+  const preview = vi.spyOn(run.model, 'pegs').mockImplementation(async (...args) => {
+    const result = await real(...args) as { joints: { pegs: unknown[] }[] } | null;
+    for (const joint of result?.joints ?? []) joint.pegs = [];
+    return result;
+  });
+  try {
+    await cut(5);
+    const warnings = run.said.filter((s) => /has no connector|left out of both/.test(s));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('left out of both');
+    expect(warnings[0]!.match(/has no connector/g)).toHaveLength(2);
+  } finally { preview.mockRestore(); }
+});
+
 it('leaves a removed connector off', async () => {
   const { cut, centers } = await block(16, { mode: 'off' });
   await cut(5);
@@ -208,20 +226,23 @@ function oldPreview(reply: () => Promise<null>) {
 }
 
 it('cuts even when the old peg worker fails', async () => {
-  const { state, cut } = await block(16);
+  const { state, cutOnly } = await block(16);
   useModel.setState({ joined: null });
   const { old, make } = oldPreview(() => Promise.reject(new Error('No room.')));
   try {
-    await cut(5);
-    expect(old).toHaveBeenCalled();
+    await cutOnly(5);
+    expect(old).toHaveBeenCalledTimes(1);
+    expect(state().joined).toBeNull();
     expect(state().now.parts).toHaveLength(3);
     expect(run.said.join(' ')).toContain('old connector positions');
     expect(state().pegs.joints!['0.1.1|0.2']).toMatchObject({ count: 3 });
+    await quiet();
+    expect(state().joined).toBeTruthy();
   } finally { make.mockRestore(); }
 }, 60000);
 
 it('finishes the cut when the old peg preview stalls', async () => {
-  const { state, cut } = await block(16);
+  const { state, cutOnly } = await block(16);
   useModel.setState({ joined: null });
   let release!: () => void;
   let expired = false;
@@ -229,9 +250,12 @@ it('finishes the cut when the old peg preview stalls', async () => {
   const { old, make } = oldPreview(() => stalled);
   const timer = setTimeout(() => { expired = true; release(); }, 4000);
   try {
-    await cut(5);
-    expect(old).toHaveBeenCalled();
+    await cutOnly(5);
+    expect(old).toHaveBeenCalledTimes(1);
+    expect(state().joined).toBeNull();
+    clearTimeout(timer);
     expect(expired).toBe(false);
+    await quiet();
     expect(run.said.join(' ')).toContain('old connector positions');
     expect(state().joined).toBeTruthy();
   } finally { clearTimeout(timer); release(); make.mockRestore(); }

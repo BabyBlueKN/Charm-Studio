@@ -19,6 +19,11 @@ import { sectionOf } from './snugPeg';
 import { edges } from './topology';
 import { MeshError, type Vec3 } from './types';
 
+/** Allow one rail per cut axis in the outer layers. Only an inside piece in a middle layer gets room on both sides. */
+export function railRoomMm(sizes: { spareMm: { side: number } }, from: number, to: number, sides: number): number {
+  return sizes.spareMm.side * Math.min(sides, from > 0 && to < 1 ? 2 : 1);
+}
+
 export interface GridBox { min: Vec3; max: Vec3 }
 /** How many pieces across, deep and up. */
 export type GridCounts = [number, number, number];
@@ -52,7 +57,7 @@ export interface GridSizes {
 }
 /** `mostMm`: what fits the printer, the plate either way round: a piece takes in what is cut off beside it only as long as it does. */
 export interface GridAsk { cuts: GridCuts; gapMm: number; endGapMm: number; mostMm: Vec3 }
-export interface GridPart { mesh: Local; cell: GridCounts }
+export interface GridPart { mesh: Local; cell: GridCounts; railRoots?: { axis: number; at: number; out: number }[] }
 /** `rails`: how many hold these two; 0: the face between them is flat. `level`: one stands on the other. `bare`: only with the end of a rail, or where two touch in passing. */
 export interface GridJoint { parts: [number, number]; rails: number; level: boolean; areaMm2: number; bare?: true }
 export interface GridCut { parts: GridPart[]; joints: GridJoint[]; /** Bits that went with the piece beside them. */ joined: number; /** The first of the two lies in a hollow of the second: they go in together. */ caught: [number, number][] }
@@ -128,6 +133,7 @@ export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, m
     const plain = cells.map((c) => read(c.solid, originalId)), report = checkCut(model, plain, null, false);
     if (!report.passed) throw refusal(model, plain, report, 'Move a cut a little, or choose another number of pieces.');
 
+    const roots = cells.map((): NonNullable<GridPart['railRoots']> => []);
     const joints: GridJoint[] = [], held = cells.map((c) => c.solid);
     for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
       const k = beside(cells[a]!.cell, cells[b]!.cell);
@@ -145,6 +151,7 @@ export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, m
         const made = railsOn(engine, own, [held[rail]!, held[groove]!], { k, at: plane, out, low, high, down }, { gapMm, endGapMm }, sizes);
         if (!made || !slides(made.solids, down)) continue;
         [held[rail], held[groove]] = made.solids;
+        roots[rail]!.push({ axis: k, at: plane, out });
         rails = made.rails;
         break;
       }
@@ -156,7 +163,7 @@ export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, m
       const level = cells[a]!.cell[2] !== cells[b]!.cell[2], areaMm2 = level ? meet(held[a]!, held[b]!, 2) : Math.max(meet(held[a]!, held[b]!, 0), meet(held[a]!, held[b]!, 1));
       if (areaMm2 >= LEAST_FACE) joints.push({ parts: [a, b], rails: 0, level, areaMm2, ...((!level || meet(cells[a]!.solid, cells[b]!.solid, 2) < LEAST_FACE) && { bare: true as const }) });
     }
-    const parts = held.map((solid, i): GridPart => ({ mesh: solid === cells[i]!.solid ? plain[i]! : read(solid, originalId), cell: cells[i]!.cell }));
+    const parts = held.map((solid, i): GridPart => ({ mesh: solid === cells[i]!.solid ? plain[i]! : read(solid, originalId), cell: cells[i]!.cell, ...(roots[i]!.length && { railRoots: roots[i]! }) }));
     for (const { mesh } of parts) { const e = edges(mesh.indices); if (e.shells < 1 || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('cut-failed', 'A piece did not come out closed. Move a cut a little, or choose another number of pieces.'); }
     return { parts, joints, joined: settled.joined, caught: settled.caught.map((pair) => pair.map((c) => cells.indexOf(c)) as [number, number]) };
   });
