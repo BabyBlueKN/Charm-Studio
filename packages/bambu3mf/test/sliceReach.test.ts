@@ -73,8 +73,8 @@ describe('the support that the slicer makes by itself', () => {
     expect(hangPoints(table, 30, () => 2)).toEqual([]);
     expect(hangPoints(table, 30, () => 0, true)).toEqual([]);
   });
-  // Sliced, normal support goes 2.4 to 4.7 mm beyond a part, and a tree 1.2 mm beyond this one, more below something high.
-  it.each(AROUND.flatMap(([p, a]) => [[p, a, 'normal(auto)', 4.7] as const, [p, a, 'tree(auto)', 1.2] as const]))('counts in the room on the %s (%d mm) with %s', (printer, around, type, beyond) => {
+  // Sliced, normal support goes 2.4 to 4.7 mm beyond a part, and a tree up to 9.4 mm in its first layer, more below something high.
+  it.each(AROUND.flatMap(([p, a]) => [[p, a, 'normal(auto)', 4.7] as const, [p, a, 'tree(auto)', 9.4] as const]))('counts in the room on the %s (%d mm) with %s', (printer, around, type, beyond) => {
     const parts = [part('a', 1, table), part('b', 2, table)];
     expect(between(look(printer, parts, on(type)), parts)).toBeGreaterThanOrEqual(around + 2 * beyond - 1e-6);
   });
