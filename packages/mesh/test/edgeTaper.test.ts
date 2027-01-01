@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutTaper, loadEngine, taperShown, volume, type EdgeTaperSizes, type Engine, type TriMesh, type Vec3 } from '../src';
@@ -128,6 +128,20 @@ it('leans the wall in further where the joint would be seen from outside beside 
   const now = cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, SIZES);
   expect(gone(now)).toBeLessThan(0.7);
   expect(now.gates.passed).toBe(true);
+});
+// On a figure of 1.1 million triangles the engine ran out of memory, as every try that failed kept what it had made until the last one (found 2027-01-01).
+it('gives back what a try made as soon as it fails', () => {
+  const C = (h: number, r: number, z: number): Manifold => engine.Manifold.cylinder(h, r, r, 96).translate([0, 0, z]), lock = engine.Manifold.cube([3, 3, 4], true).translate([10, 0, 1.5]);
+  const model = meshOf(C(20, 14, -20).add(C(20, 8, -1)).add(C(20, 14, 3)).add(lock)), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]), made: Manifold[] = [], most: number[] = [];
+  const all = Object.getPrototypeOf(engine.Manifold.cube()) as Manifold, { split } = all, spy = vi.spyOn(all, 'split').mockImplementation(function (this: Manifold, cutter: Manifold) {
+    most.push(made.filter((m) => !m.isDeleted()).length);
+    const halves = split.call(this, cutter);
+    made.push(...halves);
+    return halves;
+  });
+  try { expect(() => cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES)).toThrow(); } finally { spy.mockRestore(); }
+  expect(most.length).toBeGreaterThan(3);
+  expect(Math.max(...most)).toBe(0);
 });
 it('a cut kept before walls were measured is made again as it was', () => {
   const { wallMm: _w, ...before } = SIZES, model = meshOf(engine.Manifold.cylinder(14.16, 10, 10, 64)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 2.16], 64);

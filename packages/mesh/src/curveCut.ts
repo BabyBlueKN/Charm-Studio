@@ -755,38 +755,47 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       return met.length && met[met.length - 1]![1] < 0 ? mm + reach - at : mm;
     };
     const attemptAs = (way: Vec3, even: boolean, floorOff = FLOOR_OFF): Tried | null => {
+      // What a try made is given back as soon as it fails: four in a row kept it all, and the engine ran out of memory on a figure of 1.1 million triangles (2027-01-01).
+      const mine: Manifold[] = [], hold = <S extends Manifold>(solid: S): S => { mine.push(solid); return solid; };
       try {
-        const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way), through }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
-        const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
-        const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
-        if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
-        const thin = new MeshError('cut-failed', 'The part is too thin behind this loop for a flat face: the cut would come out on the other side.');
-        if (plug.length !== 1 || body.length > 1) throw thin;
-        if (!body.length) throw new MeshError('cut-failed', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
-        // The floor and the wall divide; the collar and the lid do not. So where they cut something else off as well, or left crumbs, all
-        // but the plug is put together again: what then hangs on the body is the rest, and what does not, the limb beyond the lid, comes
-        // off with the plug.
-        const apart = [...within.filter((s) => s !== plug[0]), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
-        const rests = again.filter(floored), limb = again.filter((s) => !rests.includes(s));
-        if (rests.length !== 1) throw thin;
-        const rest = rests[0]!, joined = limb.length ? pieces(own(engine.Manifold.union([plug[0]!, ...limb]))).sort((a, b) => b.volume() - a.volume()) : plug;
-        if (joined.some((s, i) => i > 0 && s.volume() > CRUMB_MM3)) throw new MeshError('cut-failed', 'Something else lies so near this loop that it would come off as well. Draw the loop further from it.');
-        const taken = joined[0]!, joint = new MeshError('cut-failed', 'The piece inside this loop does not come free along it: it is joined to the part beside the loop as well. Draw the loop in the groove where the two meet.');
-        // On both the floor is whole, and nothing of the lid is left but where it cut the skin at the loop.
-        for (const s of [taken, rest]) {
-          const l = left(s, tool, points);
-          if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= floorOff * tool.floorMm2)) throw thin;
-          if (l.lidFarMm > sizes.nearMm) throw joint;
-        }
-        // The seam is the loop that was drawn.
-        const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
-        if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
-        return { piece, taken, rest, tool, way, seamOffMm, seamFarShare, even };
+        const tried = tryAs(way, even, floorOff, hold);
+        mine.forEach(own);
+        return tried;
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
+        for (const solid of mine) solid.delete();
         if (!even) why.first ??= e;
         return null;
       }
+    };
+    const tryAs = (way: Vec3, even: boolean, floorOff: number, own: <S extends Manifold>(solid: S) => S): Tried => {
+      const pieces = (m: Manifold): Manifold[] => m.decompose().map(own);
+      const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way), through }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
+      const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
+      const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
+      if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
+      const thin = new MeshError('cut-failed', 'The part is too thin behind this loop for a flat face: the cut would come out on the other side.');
+      if (plug.length !== 1 || body.length > 1) throw thin;
+      if (!body.length) throw new MeshError('cut-failed', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
+      // The floor and the wall divide; the collar and the lid do not. So where they cut something else off as well, or left crumbs, all
+      // but the plug is put together again: what then hangs on the body is the rest, and what does not, the limb beyond the lid, comes
+      // off with the plug.
+      const apart = [...within.filter((s) => s !== plug[0]), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
+      const rests = again.filter(floored), limb = again.filter((s) => !rests.includes(s));
+      if (rests.length !== 1) throw thin;
+      const rest = rests[0]!, joined = limb.length ? pieces(own(engine.Manifold.union([plug[0]!, ...limb]))).sort((a, b) => b.volume() - a.volume()) : plug;
+      if (joined.some((s, i) => i > 0 && s.volume() > CRUMB_MM3)) throw new MeshError('cut-failed', 'Something else lies so near this loop that it would come off as well. Draw the loop further from it.');
+      const taken = joined[0]!, joint = new MeshError('cut-failed', 'The piece inside this loop does not come free along it: it is joined to the part beside the loop as well. Draw the loop in the groove where the two meet.');
+      // On both the floor is whole, and nothing of the lid is left but where it cut the skin at the loop.
+      for (const s of [taken, rest]) {
+        const l = left(s, tool, points);
+        if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= floorOff * tool.floorMm2)) throw thin;
+        if (l.lidFarMm > sizes.nearMm) throw joint;
+      }
+      // The seam is the loop that was drawn.
+      const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
+      if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
+      return { piece, taken, rest, tool, way, seamOffMm, seamFarShare, even };
     };
     // With the wall evened out; and where the piece does not come free like that, because the skin under the loop leans in further than
     // an evened wall, with the wall as steep as each point allows.

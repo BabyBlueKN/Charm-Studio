@@ -7,10 +7,12 @@
 - **Parts clicked at once, such as both arms, each get the taper they get alone**, in one step to undo. Together they came off nearly flat.
 - **A thin top cut along the model's own edges is no longer refused** for a skin without thickness that the rounding of its points left there.
 
+- **A cut on a large figure no longer ends "for want of memory"** where a taper is tried in several ways: what a try made is given back as soon as it fails.
+
 Kept designs are made again as they were. Not tested in print.
 
 ## Test results
 
 ### 2027-01-01: Cuts by hand, made-up figures
 
-Each of these failed before the change: a wall of 1.2 mm behind a taper at six heights over the bottom of a rod, lines of 3, 4 and 5 corners on a box, two arms clicked at once against one arm alone, a top of 2 mm along the edges of the model, and a slanting limb whose joint was seen from outside. Computer sizes only.
+Each of these failed before the change: a wall of 1.2 mm behind a taper at six heights over the bottom of a rod, lines of 3, 4 and 5 corners on a box, two arms clicked at once against one arm alone, a top of 2 mm along the edges of the model, a slanting limb whose joint was seen from outside, and a refused cut whose tries kept what they had made. Computer sizes only.
