@@ -24,7 +24,7 @@ export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
 export { finFor, finsAlone, finsFor, onEdge, type Fin, type FinAt, type FinHold, type FinHoldRules, type FinRules, type FinTine, type TineRules } from './fin';
-export { lineMm2, readTines, type TineAt, type TineReadRules, type TineSpot, type TinesRead } from './finRead';
+export { lineMm2, readTines, type DrawnTines, type TineAt, type TineReadRules, type TineSpot, type TinesRead } from './finRead';
 export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish, type LidBrim } from './cradle';
 export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './solidRound';
 

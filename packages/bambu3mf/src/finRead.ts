@@ -17,6 +17,8 @@ export interface TineAt {
   layers: number;
   wideMm: number;
 }
+/** The tines of a part as Print drew them, where the part itself is given (`FigureResult.tines`): `topMm` above its lowest point. `holds`: by the sums the fins hold the part. */
+export interface DrawnTines { layerMm: number; wideMm: number; holds: boolean; list: Omit<TineAt, 'wideMm'>[] }
 export interface TineReadRules {
   /** Where along the gap it is looked at, as shares of the way from fin to part. */
   stations: readonly number[];
