@@ -13,7 +13,7 @@ import { lockedOf } from './lockParts';
 import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, closeAround, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, nameFromCut, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
-import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
+import { handSizes, loopStep, outlineSizes, planTries, taperShape, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
 import type { SeamData } from './worker';
 
@@ -726,7 +726,7 @@ async function preview(mine = ++asked): Promise<void> {
 function stepNow(): OutlineStep | LoopStep | TaperStep | null {
   const { part, line, way, cut, join, kind } = get();
   if (!part || !line || !cut || !join) return null;
-  if (edged(join)) return { part, taper: { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, on: join.on, shape: join.shape, sizes: taperSizes() } };
+  if (edged(join)) return { part, taper: { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, on: join.on, shape: join.shape, sizes: handSizes() } };
   if (kind === 'straight') return null;
   const plug = ownPlug(cut, join);
   return plug || cut.flat ? { part, outline: { line, ...(way && { way }), shape: null, on: join.on, sizes: outlineSizes() } } : loopStep(part, { loop: line, way: cut.way });
@@ -911,7 +911,7 @@ async function taperEach(s: CutTool, since: number): Promise<Done | null> {
   for (const { line, way } of areas) {
     const cut = await askModel((a) => a.cutLine(part, line!.map(rounded), way) as Promise<CutLine | CutLineFailed>);
     if (!toolOpen() || mine !== asked || !cut.ok) return null;
-    tapers.push({ line: cut.level ?? cut.line ?? line!.map(rounded), way: cut.flat ? cut.plane.normal : cut.way, on: 'part', shape: taperShape(), sizes: taperSizes() });
+    tapers.push({ line: cut.level ?? cut.line ?? line!.map(rounded), way: cut.flat ? cut.plane.normal : cut.way, on: 'part', shape: taperShape(), sizes: handSizes() });
   }
   let body = part, cuts = 0;
   const pieces: string[] = [], undone = (): void => { for (; cuts; cuts--) own(() => stepModel('past')); own(() => useModel.setState({ future })); };

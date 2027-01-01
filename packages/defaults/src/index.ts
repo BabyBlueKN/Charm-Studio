@@ -647,9 +647,9 @@ export const splitterDefaults = {
    * `leanDeg`: the wall from upright, 45 prints without support; `mostIn`: never further in than this share of the way to the middle, so
    * that most of the cut is flat; the room is on the taper and the flat faces lie nearly on each other, as with `jointRoom.flatBack`.
    * `less`: shares of the depth tried where it has no room. `wallMm`: this much of the other part stays behind the flat face at least (owner: 1.2, three lines of the nozzle), as behind
-   * the hole of a plug (`loopPlug.wallMm`); else it is less deep, or on the other side. With `wallMm` the wall also leans in further where the joint would be seen from outside beside the line (edgeTaper.ts). `range`: the ends of its sliders. NOT TESTED in print.
+   * the hole of a plug (`loopPlug.wallMm`); else it is less deep, or on the other side. `openMm2`: no more of the joint than this may be seen from outside beside the line, for cuts by hand; its wall leans in further there (edgeTaper.ts). `range`: the ends of its sliders. NOT TESTED in print.
    */
-  taperCut: { deepMm: 2, leanDeg: 45, gapMm: 0.2, flatGapMm: 0.1, mostIn: 0.35, leastFloorMm2: 2, leastDeepMm: 0.8, wallMm: 1.2, less: [1, 0.75, 0.5] as readonly number[], range: { deepMm: [0.8, 15] as const, leanDeg: [5, 60] as const, gapMm: [0.05, 0.5] as const } },
+  taperCut: { deepMm: 2, leanDeg: 45, gapMm: 0.2, flatGapMm: 0.1, mostIn: 0.35, leastFloorMm2: 2, leastDeepMm: 0.8, wallMm: 1.2, openMm2: 2, less: [1, 0.75, 0.5] as readonly number[], range: { deepMm: [0.8, 15] as const, leanDeg: [5, 60] as const, gapMm: [0.05, 0.5] as const } },
   /**
    * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
    * The plug: `heightMm` out of the face where it is lowest, its wall leaning in by `taperDeg`, over `coverShare` of the cut face; its

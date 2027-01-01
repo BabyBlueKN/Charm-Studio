@@ -123,7 +123,7 @@ it('leans the wall in further where the joint would be seen from outside beside 
     for (let a = 0; a < 2 * Math.PI; a += 0.05) for (let z = 0; z < 3; z += 0.05) if (tree.nearest(8 * Math.cos(a) - lean * z, 8 * Math.sin(a), -z) > 0.05) low = Math.max(low, z);
     return low;
   };
-  const { wallMm: _, ...before } = SIZES;
+  const { openMm2: _, ...before } = SIZES;
   expect(gone(cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, before))).toBeGreaterThan(1.5);
   const now = cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, SIZES);
   expect(gone(now)).toBeLessThan(1);

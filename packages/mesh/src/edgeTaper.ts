@@ -30,10 +30,11 @@ export interface EdgeTaperSizes extends CurveCutSizes {
   leastDeepMm: number;
   /**
    * So much of the hollow side stays behind the flat face at least, mm, measured on the finished part: the room in the joint is taken away after the
-   * division was checked, and went through the outside of a figure that was thin there (2027-01-01). With it the taper itself is looked at too: none of it
-   * may be seen from outside beside the seam, and there its wall leans in further. Missing, in cuts from before: not measured.
+   * division was checked, and went through the outside of a figure that was thin there (2027-01-01). Missing, in cuts from before: not measured.
    */
   wallMm?: number;
+  /** No more of the taper itself than this, mm2, may be seen from outside beside the seam; where it would be, its wall leans in further. Missing, in cuts from before and in those of a planned figure: not looked at. */
+  openMm2?: number;
   /**
    * Where something hangs over the line, a chin or hair over a collar, a cut straight up from the line goes through it, and the part "does not come
    * free" (owner, 2026-12-31: a neck had "no room" for a taper). Then the cut goes outward through the groove the line lies in. Missing, in cuts from
@@ -104,8 +105,8 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
   for (const f of walls) if ((mm2 += f.mm2) >= SPOT_MM2) return f.mm;
   return enough;
 }
-/** So far from the line the thin edge beside the taper may run out, mm, as skin and wall meet there; beyond it no more of the wall than this, mm2, may lie open. The wall then leans by this much instead, degrees. */
-const OPEN_FROM_MM = 1, OPEN_MM2 = 2, OPEN_STEP_MM2 = 0.04, LEAN_MORE_DEG = 60;
+/** So far from the line the thin edge beside the taper may run out, mm, as skin and wall meet there; the wall that lies open beyond it is counted. Where that is too much the wall leans by this much instead, degrees. */
+const OPEN_FROM_MM = 1, OPEN_STEP_MM2 = 0.04, LEAN_MORE_DEG = 60;
 /**
  * How much of the taper of a cut lies open to the outside, mm2, further than `OPEN_FROM_MM` from its line: where the skin leans in nearly as the wall does, what is left of the
  * hollow side between them is thinner than the room beside the wall, and was gone: at the elbow of a figure 7 mm2 of the joint were seen from outside (2027-01-01). On ten
@@ -147,7 +148,7 @@ function cornersOf(line: readonly Vec3[], longMm: number): number[] {
 
 /** Cuts `mesh` along `line`; `way`: the way the part inside the line comes off. The first of `parts` is that part, whichever has the raised side. */
 export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], way: Vec3, on: 'part' | 'body', shape: EdgeTaperShape, sizes: EdgeTaperSizes): TaperCut {
-  const { less, leastDeepMm, around, wallMm, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
+  const { less, leastDeepMm, around, wallMm, openMm2, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
   let first: unknown = null, thin: unknown = null, thinAs: number | null = null;
   // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
@@ -159,13 +160,13 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
     try {
       const made = (leanDeg: number): CurveCut => cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: leanDeg, gapMm: shape.gapMm }, toward, true, groove, null, null, kept && { corners: kept });
       let cut = made(shape.leanDeg);
+      // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there.
+      if (openMm2 !== undefined && openBeside(cut, line, shape.gapMm) > openMm2) {
+        thinAs = as;
+        if (shape.leanDeg < LEAN_MORE_DEG) cut = made(LEAN_MORE_DEG);
+        if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm) > openMm2) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
+      }
       if (wallMm !== undefined) {
-        // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there.
-        if (openBeside(cut, line, shape.gapMm) > OPEN_MM2) {
-          thinAs = as;
-          if (shape.leanDeg < LEAN_MORE_DEG) cut = made(LEAN_MORE_DEG);
-          if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm) > OPEN_MM2) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
-        }
         const left = wallBehind(cut, wallMm);
         if (left < wallMm - 1e-3) {
           thinAs = as;
