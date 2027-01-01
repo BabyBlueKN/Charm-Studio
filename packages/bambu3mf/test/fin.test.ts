@@ -169,6 +169,9 @@ describe('fins that hold a part which is tall on little', () => {
     expect(hollow.at.every((a) => a.out[1] < 0)).toBe(true);
     expect(bulge.at.every((a) => a.out[1] > 0)).toBe(true);
     expect(turned.at.every((a) => a.out[1] > 0)).toBe(true);
+    // On the hidden side no tine leaves a mark that is seen; on the other side, and where nothing is known, each does.
+    expect([hollow.seen, bulge.seen, turned.seen, finsFor(part, null, LAYERS, H)!.seen]).toEqual([0, 0, turned.tines, finsFor(part, null, LAYERS, H)!.tines]);
+    expect(turned.tines).toBeGreaterThan(5);
   });
   it('make their feet wider for a taller part, and say when they would not hold', () => {
     const low = finsFor(board(60, 3, 30), null, LAYERS, H)!, high = finsFor(board(60, 3, 110), null, LAYERS, H)!;
