@@ -121,7 +121,7 @@ for (const { name } of vendor.machine_model_list as { name: string }[]) {
     bed: { area: bed, heightMm: num(ref.printable_height)!, excluded: points(ref.bed_exclude_area).length ? [points(ref.bed_exclude_area)] : [] },
     bedTypes: { default: String(model.default_bed_type ?? ''), unsupported: String(model.not_support_bed_type ?? '').split(';').filter(Boolean) },
     extruders,
-    ...(tools > 1 && { tools: { count: tools, flexibleOnly: kinds.flatMap((k, i) => (/^TPU/.test(k) ? [i + 1] : [])) } }),
+    ...(tools > 1 && { tools: { count: tools, flexibleOnly: kinds.flatMap((k, i) => (/^TPU/.test(k) ? [i + 1] : [])), /* docs/H3C_FACTS.md */ ...(kinds.some((k) => /^TPU/.test(k)) && { flexibleMm: 2.85 }) } }),
     nozzleTempMaxC: Array.isArray(print?.nozzle_temp_range) ? (print!.nozzle_temp_range as number[])[1]! : null,
     bedTempMaxC: Array.isArray(print?.bed_temp_range) ? (print!.bed_temp_range as number[])[1]! : null,
     amsType: info?.use_ams_type === 'f1' ? 'AMS lite' : info?.use_ams_type ? 'AMS' : null,

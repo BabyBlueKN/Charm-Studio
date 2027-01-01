@@ -21,6 +21,13 @@ it('ignores rolls in the wrong H3C tools even when their colors match', () => {
   expect(plan.steps[0]!.rows.map((r) => [r.at, r.there])).toEqual([['Slot 1', false], ['Slot 8', false]]);
 });
 
+it('finds a thin roll of an H3C in an older AMS beside it, and no thick one there', () => {
+  const name = bambuCatalog.filaments.find((p) => p.diameterMm === 2.85)!.name, wanted = [RED, { name, hex: '#000000' }];
+  const loads = loadListsFor([{ filaments: [1, 2], outside: null }], printerById(bambuCatalog, 'N10'), bambuCatalog, wanted), older = (r: ReturnType<typeof roll>) => ({ ...r, ams: 2 });
+  const plan = planLoads(loads, wanted, [roll(1), roll(8), older(roll(1, RED.hex)), older(roll(2, '#000000', name, 'TPU'))]);
+  expect(plan.steps[0]!.rows.map((r) => [r.at, r.there])).toEqual([['AMS 2, slot 1', true], ['AMS 1, slot 8', false]]);
+});
+
 describe('the material', () => {
   it('is never taken for another one', () => {
     expect(['Bambu PLA Matte', 'PLA-CF', 'Bambu PETG HF', 'Generic PETG-CF', 'TPU 95A', 'Support for PLA', 'PLA-S', 'Bambu PLA Silk', 'Fancy'].map(materialOf)).toEqual(['pla', 'pla cf', 'petg', 'petg cf', 'tpu', null, null, 'pla', null]);

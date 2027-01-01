@@ -88,7 +88,7 @@ export function SayLoaded({ printer, filaments, outside, from }: { printer: stri
       <summary>{from ? 'You said what is loaded. Change it' : 'Say what is in the printer'}</summary>
       {[...slots.map((s) => s - 1), ...(outside ? [last] : [])].map((k) => {
         const s: SaidSlot = said?.[k] ?? null, special = model?.tools?.flexibleOnly;
-        const fits = ([, roll]: [string, { name: string }]) => !special?.length || special.includes(k + 1) === needsFlexibleTool(cat, roll);
+        const fits = ([, roll]: [string, { name: string }]) => !special?.length || special.includes(k + 1) === needsFlexibleTool(model, cat, roll);
         return (
           <label key={k}><span>{k < last ? `Slot ${k + 1}` : 'Roll outside'}</span>
             <select value={s === null ? '' : s === 'empty' ? 'empty' : keyOf(s)} data-testid="say-slot" onChange={(e) => sayLoaded(printer, k, e.target.value === 'empty' ? 'empty' : known.get(e.target.value) ?? null)}>

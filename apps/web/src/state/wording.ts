@@ -192,6 +192,8 @@ export const NOT_SLICED = {
 export interface Step {
   title: string;
   body: string;
+  /** The way to the page that makes handles belongs under it. */
+  handles?: true;
 }
 
 /** Why a file can be called X2D or A1 when you have another printer. */
@@ -224,7 +226,7 @@ const compare = (made: string | undefined, files: string): string =>
 /** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
 const FULL = `${charmProcessTargets.common.infillPercent}%`;
 export function nextSteps(file: string, o: { /** Stamps and cutters apart: every saved file, for a print each. */ apart?: readonly string[];  shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[]; /** `madeFor` of a file with settings. */ made?: string }): Step[] {
-  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in with its grip slanted and turn it until it stops. Do not try it without glue first: the first turn can make it fit looser'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}` }] : [];
+  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in with its grip slanted and turn it until it stops. Do not try it without glue first: the first turn can make it fit looser'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}`, ...(!o.handles && { handles: true as const }) }] : [];
   if (o.apart)
     return [
       { title: o.apart.length === 1 ? 'Open the file' : 'Open one file at a time', body: `Find ${list(o.apart)} in your Downloads folder. Double-click ${o.apart.length === 1 ? 'it' : 'the one you want to print first'} and Bambu Studio opens.${o.apart.length === 1 ? '' : ' Each file is a print of its own.'}` },
@@ -258,4 +260,12 @@ export function nextSteps(file: string, o: { /** Stamps and cutters apart: every
     { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested as a full set yet.' },
     ...glue,
   ];
+}
+
+/** The name of a copy: "Bunny copy", then "Bunny copy 2", also for a copy of a copy. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const first = `${name.replace(/ copy(?: \d+)?$/, '')} copy`;
+  let n = 1, made = first;
+  while (taken.includes(made)) made = `${first} ${++n}`;
+  return made;
 }

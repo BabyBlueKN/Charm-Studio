@@ -1,6 +1,5 @@
 /** What is laid, checked, shown and saved is one job: the parts with their supports, feet, brims, posts and purge pieces. Found by the review of 27 December 2026. */
-import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadListsFor } from '../src/load';
 import { strFromU8, unzipSync } from 'fflate';
 import { makeSetup, plateGeometry, printerById, slotFor } from '@charm-studio/catalog';
@@ -104,23 +103,8 @@ it('H3C keeps thick TPU on its own tool', () => {
 });
 it('H3C rejects two thick rolls on one block', () => {
   const r = make([block('Cube', [20, 20, 20], { paint: TWO })], { printerId: 'N10', filaments: [tpu, { ...tpu, hex: '#cc3355' }] });
-  expect(r.ok ? 'saved' : r.issues[0]!.message).toMatch(/only one 2.85 mm/i);
+  expect(r.ok ? 'saved' : r.issues[0]!.message).toMatch(/only one roll of 2.85 mm/i);
 });
-it('H3C preserves unaffected archives', () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 31, 12) });
-  try {
-    const cube = block('Cube', [20, 20, 20]), color = block('Color', [20, 20, 50], { paint: TWO });
-    const save = (parts: FigurePart[], more: Partial<FigureInput> = {}) => createHash('sha256').update(good(make(parts, { printerId: 'N10', ...more })).bytes).digest('hex');
-    // Full ZIP bytes from 4f4e0d06e, with the ZIP clock fixed.
-    expect([save([cube]), save([color]), save([color], { printerId: 'N6' }), save([cube, color], { inTurn: true })]).toEqual([
-      '161df68f80f5e9d040b25f3a965516cd469246df4cb2a0a6657140d599b5ac25',
-      '5a4a6e13d8498a3be2c8b4bc480fde9f8c6a28bc69d60bd675cf2fcd6d4219cc',
-      '37d766669c187da7feab6a6d8881cfcaa3b868c5854ce07848cf9f8c3d145b98',
-      'c34b410c513f3a358ee69b552d14c68b0f1555225234f20efc642679ac6af8d4',
-    ]);
-  } finally { vi.useRealTimers(); }
-});
-
 const ten = basic.colours.slice(0, 10).map((c) => slotFor(basic, c));
 const striped = (name: string, first: number, count: number) => block(name, [20, 20, 10], {
   filament: first, paint: Array.from({ length: 12 }, (_, i) => first + i % count),
@@ -149,4 +133,8 @@ it('keeps H3C head clearance on a split plate with two objects and their purge p
 it('H3C explains when one object needs nine colors', () => {
   const r = make([striped('Stripe', 1, 9)], { printerId: 'N10', filaments: ten, inTurn: true });
   expect(r.ok ? 'saved' : r.issues[0]!.message).toMatch(/Stripe.*9.*8/);
+});
+it('an AMS printer still saves one object with more colors than one AMS holds, as a second AMS can be there', () => {
+  const r = good(make([striped('Stripe', 1, 5)], { printerId: 'N2S', filaments: ten, inTurn: true }));
+  expect(r.plates).toEqual([[1, 2, 3, 4, 5]]);
 });

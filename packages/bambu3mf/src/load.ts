@@ -18,6 +18,7 @@ export const slotsOf = (model: Pick<PrinterModel, 'tools'> | null | undefined): 
 export type Slots = number | readonly number[];
 export const slotList = (slots: Slots): readonly number[] => (typeof slots === 'number' ? Array.from({ length: slots }, (_, k) => k + 1) : slots);
 
+/** Those for thick flexible filament too. */
 export const allSlotsOf = (model: PrinterModel | undefined): number[] =>
   [...slotsOf(model), ...(model?.tools?.flexibleOnly ?? [])].sort((a, b) => a - b);
 
@@ -28,7 +29,8 @@ export interface PlateLoad {
   outside: number | null;
 }
 export interface LoadRow {
-  allowed?: readonly number[];
+  /** Where tools take different filament: the slots that may hold it. `thick`: no other AMS can bring it either. */
+  allowed?: readonly number[]; thick?: true;
   /** Its number in the file: Bambu Studio shows the same. */
   filament: number;
   /** Counted from 1; null: the roll outside. `over`: there is no slot left for it. */
@@ -80,11 +82,11 @@ export function loadLists(plates: readonly PlateLoad[], slots: Slots): LoadList[
 export function loadListsFor(plates: readonly PlateLoad[], model: PrinterModel | undefined, catalog: BambuCatalog | null, rolls: readonly { name: string }[]): LoadList[] {
   const regular = slotsOf(model), special = model?.tools?.flexibleOnly;
   if (!special?.length) return loadLists(plates, regular);
-  const thick = rolls.map((r) => needsFlexibleTool(catalog, r));
+  const thick = rolls.map((r) => needsFlexibleTool(model, catalog, r));
   const subset = (want: boolean) => plates.map((p) => ({ ...p, filaments: p.filaments.filter((f) => !!thick[f - 1] === want) }));
   const thinRows = loadsOf(subset(false), regular), thickRows = loadsOf(subset(true), special);
   const lists = groupLoads(plates, allSlotsOf(model), thinRows.map((rows, i) => [...rows, ...thickRows[i]!].sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity))));
-  for (const list of lists) for (const row of list.rows) row.allowed = thick[row.filament - 1] ? special : regular;
+  for (const list of lists) for (const row of list.rows) Object.assign(row, thick[row.filament - 1] ? { allowed: special, thick: true } : { allowed: regular });
   return lists;
 }
 

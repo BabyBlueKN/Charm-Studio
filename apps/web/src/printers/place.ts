@@ -56,7 +56,7 @@ export const placeRows = (rows: readonly (LoadRow & { on?: number[] })[], wanted
 /** With what is in the printer afterwards. */
 export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: readonly Wanted[], rolls: readonly Roll[], later: readonly Wanted[] = []): { rows: Placed[]; after: Roll[] } {
   const inside = rolls.filter((r) => r.ams !== null), used = new Set<Roll>(), found = new Map<number, Roll>();
-  const eligible = (row: LoadRow) => row.allowed ? inside.filter((r) => r.ams === 1 && row.allowed!.includes(r.slot)) : inside;
+  const eligible = ({ allowed, thick }: LoadRow): Roll[] => (allowed ? inside.filter((r) => (r.ams === 1 ? allowed.includes(r.slot) : !thick)) : inside);
   /** A filament has one place in the AMS, also when it is on the list twice. */
   for (const row of rows) {
     const { filament, slot, over } = row;

@@ -222,8 +222,6 @@ export function slotFor(product: FilamentProduct, colour: FilamentColour | null)
   };
 }
 
-// Stock tools marked TPU in the machine profile. See docs/H3C_FACTS.md.
-export const flexibleDiameterMm = 2.85;
-export function needsFlexibleTool(catalog: BambuCatalog | null, roll: { name: string; productId?: string | null }): boolean {
-  return catalog?.filaments.find((p) => roll.productId ? p.id === roll.productId : p.name === roll.name)?.diameterMm === flexibleDiameterMm;
-}
+/** A roll that only the tools for thick flexible filament take, on a printer that has such tools. */
+export const needsFlexibleTool = (model: Pick<PrinterModel, 'tools'> | null | undefined, catalog: BambuCatalog | null, roll: { name: string; productId?: string | null }): boolean =>
+  !!model?.tools?.flexibleOnly.length && catalog?.filaments.find((p) => (roll.productId ? p.id === roll.productId : p.name === roll.name))?.diameterMm === model.tools.flexibleMm;
