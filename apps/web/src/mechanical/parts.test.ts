@@ -86,6 +86,17 @@ it('restores the requested key after a temporary shallow head and reports the cu
   } finally { useWorkspace.setState({ units: 'mm' }); }
 });
 
+it('stops a thicker wheel without a collar from hitting the other collar', async () => {
+  const part = gearOf('wheel', { teeth: 20, moduleMm: 2, hubMm: 42, hubHighMm: 7 });
+  const id = commands.addMechanical(docStore, { part, transform: at(0) });
+  const second = gearFor(part, 'wheel', 20);
+  const other = await added(() => addBeside(docStore.project.nodes[id] as MechanicalNode, second));
+  const node = () => docStore.project.nodes[other] as MechanicalNode;
+  expect(second.hubHighMm).toBe(0);
+  expect(changePart(node(), { ...second, wideMm: part.wideMm + 2 })).toMatch(/collar would hit/);
+  expect(node().part).toEqual(second);
+});
+
 it('checks a collar added to the second wheel and later widened at working distance', async () => {
   const part = gearOf('wheel', { teeth: 20, moduleMm: 2, hubMm: 42, hubHighMm: 7 });
   const id = commands.addMechanical(docStore, { part, transform: at(0) });

@@ -380,8 +380,12 @@ export function movedApart(was: KeptLink, moved: KeptLink, name: string): void {
 
 /** Another name for a design of My designs, also while it is open: then it is a step of that design, which its own Undo takes back. False when it was not done; that is told here. */
 export async function renameDesign(c: Pick<DesignCard, 'id' | 'about' | 'picture'>, to: string): Promise<boolean> {
-  const name = to.trim().slice(0, 120), key = tabOfDesign(c.id), p = key === null ? undefined : parked.get(key);
+  const name = to.trim().slice(0, 120);
   if (!name) return false;
+  const before = tabOfDesign(c.id), entry = before === null ? undefined : parked.get(before);
+  const d = before === null || (entry && 'designId' in entry) ? await readDesign(c.id) : null;
+  // The tab may have opened or moved to the background while the design was read.
+  const key = tabOfDesign(c.id), p = key === null ? undefined : parked.get(key);
   if (key !== null && key === useTabs.getState().active) { renameProject(name); return keepDesign(); }
   const shown = () => useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, name } : t)) }));
   if (p && !('designId' in p)) {
@@ -393,7 +397,6 @@ export async function renameDesign(c: Pick<DesignCard, 'id' | 'about' | 'picture
     shown();
     return keepState(p.kept, p.doc.project);
   }
-  const d = await readDesign(c.id);
   if (!d) return false;
   // Not on top of a newer one that cannot be read now.
   if (d.older) { tellOlder(c.id, d.older); return false; }
