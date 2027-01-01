@@ -66,6 +66,7 @@ async function split(figure: Figure) {
   await quiet();
   const ways = waysNow(s())?.parts, moved = (q: { positions: Float32Array; indices: Uint32Array }) => ({ positions: q.positions.map((v, i) => v + d[i % 3]!), indices: q.indices });
   const parts = s().now.parts.map((q): GotPart => ({ name: partNamed(s(), q), skin: moved(q.shape), cut: moved(q.shape.cut), supportMm3: ways?.[q.key]?.best.supportMm3 ?? null }));
+  { const nm = (key: string): string => { const q = s().now.parts.find((v) => v.key === key); return q ? partNamed(s(), q) : key; }; note('JOINTS ' + JS(((s().joined as any)?.joints ?? []).map((j: any) => ({ ...j, between: j.between.map(nm), shapes: undefined, shape: undefined })))); }
   const open = cut?.open?.map((o) => `${o.name}: ${o.text ?? o.why}`) ?? [], seconds = Math.round((Date.now() - began) / 1000);
   await closeModel();
   return { id: figure.id, tries: figure.tries, aside: !!figure.aside, triangles: made.truth.length, seconds, faults, planned, open, problem, said: run.said.slice(), ...scoreSplit(figure, made, parts), parts3d: parts };
