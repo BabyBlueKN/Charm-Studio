@@ -109,7 +109,7 @@ function skinOf({ positions: p, indices: t }: Mesh, wish: LidWish, r: LidRules):
     const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep, may = wish.wanted?.(q) ?? true;
     over(q, (k, z) => { if (z < lowest[k]! - 1e-6) { lowest[k] = z; hangs[k] = Number(hang && may && z > r.fromMm); asked[k] = Number(may); } });
   }
-  const tips = tipsOf({ nx, lowest }, r.tipMm, r.lid.leastMm).filter((k) => asked[k]);
+  const tips = tipsOf({ nx, lowest }, r.tipMm, r.lid.leastMm + wish.layerMm).filter((k) => asked[k]);
   for (const k of tips) hangs[k] = 1;
   return { x0, y0, nx, ny, cellMm: c, lowest, hangs, tips, low, over };
 }
