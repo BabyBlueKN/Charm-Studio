@@ -100,3 +100,19 @@ it('cuts with the gap of the fit test when that was chosen for the plan, else wi
   await cut();
   expect([...new Set(gaps)]).toEqual([splitterDefaults.taperCut.gapMm]);
 });
+
+it('makes no more parts than allowed, and says what stayed on', async () => {
+  for (const most of [3, 4]) {
+    vi.mocked(toast).mockClear();
+    start(['Hair', 'Shirt', 'Shoes 1', 'Shoes 2', 'Hands 1', 'Hands 2'], 16);
+    await cut(most);
+    const apart = Object.keys(held()).filter((n) => !/, piece \d/.test(n));
+    expect(apart.length, `${most}: ${Object.keys(held()).join()}`).toBe(most);
+    expect(apart).toContain('Body');
+    expect(told(), String(most)).toMatch(/more parts than/);
+  }
+  // All four and the body: both pieces of each come off, whatever the order.
+  start(['Hands 1', 'Shoes 1', 'Hair', 'Shirt', 'Shoes 2', 'Hands 2'], 16);
+  await cut(5);
+  expect(Object.keys(held()).sort()).toEqual(['Body', 'Hair', 'Hands', 'Hands, piece 2', 'Shirt', 'Shoes', 'Shoes, piece 2']);
+});

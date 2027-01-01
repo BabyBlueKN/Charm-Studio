@@ -40,7 +40,7 @@ import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedCho
 import { toast } from '../state/app';
 import { flushes, outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { taperShape, taperSizes, flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
+import { taperShape, taperSizes, jointSizes, flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf, countsOf, type GridCounts, type NaturalJoint, planesOf } from '@charm-studio/mesh';
@@ -6290,8 +6290,10 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     let whole: JointThings | null = null;
     const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
     const parts = first ? [first] : [], stuck: number[][] = [], tested = testedGap(planGaps(plan) ?? {}, 'taper', false);
+    // Every piece here is a part of the plan or the body, named or not yet; a further place of one is known as such only once it is free. So at the limit the other pieces go first.
+    const many = (): number => counted() + Math.max(0, get().now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !get().names[p.key]).length - 1), waited = new Set<string>(), held: { key: string; here: number[] }[] = [];
     let full = false;
-    while (parts.length && !full && !gone()) {
+    while (parts.length && !gone()) {
       const key = parts.pop()!, { joints, on, things: told } = await ask((a) => a.joints(key, asked, whole)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], things: whole ?? { small: [], mm2: [] } }; }), here = on.filter((i) => !told.small.includes(i));
       if (gone()) return;
       whole ??= told;
@@ -6306,12 +6308,18 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         }
         continue;
       }
+      // A further place of a thing that is off already is no further part.
+      const can = many() < limit ? joints : joints.filter((j) => j.members.length === 1 && !!things[j.members[0]!] && offOf(things[j.members[0]!]!).length > 0);
+      if (joints.length && !can.length) {
+        if (parts.length && !waited.has(key)) parts.unshift(key); else { full = true; held.push({ key, here }); stuck.push(here); }
+        waited.add(key);
+        continue;
+      }
       let apart = false;
-      for (const joint of joints) {
-        if (counted() >= limit) { full = true; break; }
+      for (const joint of can) {
         set({ busy: `Cutting along joint ${get().now.parts.length - s.now.parts.length + 1}…` });
-        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = { ...taperShape(), ...(tested !== undefined && { gapMm: tested }) }, sizes = taperSizes();
-        const { mostOffMm, goodOffMm, littleMm3 } = splitterDefaults.naturalJoints;
+        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = { ...taperShape(), ...(tested !== undefined && { gapMm: tested }) };
+        const { mostOffMm, goodOffMm, littleMm3, close } = splitterDefaults.naturalJoints;
         /** How far its seam leaves the line, mm, and what the two parts need to print as they would be laid, as mm3 of support (`costMm3`); null: refused. */
         interface Tried { off: number; needs: number }
         const undo = (): void => { takeBack(); set({ future: [] }); seamsNow = told; };
@@ -6319,7 +6327,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         const needed = async (keys: string[]): Promise<number> => {
           try { return (await ask((w) => w.ways(keys, false))).reduce((sum, w) => sum + w.best.costMm3, 0); } catch (e) { if (gone() || stops(e)) throw e; return 0; }
         };
-        const tried = async (at: { line: Vec3[]; way: Vec3 }, side: 'part' | 'body'): Promise<Tried | null> => {
+        const tried = async (at: { line: Vec3[]; way: Vec3 }, side: 'part' | 'body', sizes = taperSizes()): Promise<Tried | null> => {
           try {
             if (await cutNow({ part: key, taper: { line: at.line, way: at.way, shape, sizes, on: side } }, 0)) return null;
             const fresh = get().now.parts.filter((p) => !was.has(p.key)), check = fresh.find((p) => p.cutCheck)?.cutCheck;
@@ -6331,17 +6339,28 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         };
         // First the raised side on the upper part, which then stands on its flat face while the hollow below looks up.
         const sides: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
-        /** Along this line, with the raised side where the seam keeps to it clearly better; where that is alike, where the two parts need less support. */
+        /** Along this line, with the raised side where the seam keeps to it clearly better; where that is alike, where the two parts need less support. Then closer to the line, where it is not on it yet. */
         const along = async (at: { line: Vec3[]; way: Vec3 }): Promise<boolean> => {
           const one = await tried(at, sides[0]);
           if (gone()) return false;
-          if (one && one.off <= goodOffMm && one.needs <= littleMm3) return true;
-          if (one) undo();
-          const two = await tried(at, sides[1]);
-          if (gone()) return false;
-          if (!one || (two && (Math.abs(two.off - one.off) > goodOffMm ? two.off < one.off : two.needs < one.needs - littleMm3))) return !!two;
-          if (two) undo();
-          return !!(await tried(at, sides[0]));
+          let [best, side, there] = [one, sides[0], !!one];
+          if (!one || one.off > goodOffMm || one.needs > littleMm3) {
+            if (one) undo();
+            const two = await tried(at, sides[1]);
+            if (gone()) return false;
+            if (two && (!one || (Math.abs(two.off - one.off) > goodOffMm ? two.off < one.off : two.needs < one.needs - littleMm3))) [best, side, there] = [two, sides[1], true];
+            else { if (two) undo(); there = false; }
+          }
+          if (!best) return false;
+          if (best.off > close.offMm) {
+            if (there) undo();
+            const closer = await tried(at, side, jointSizes());
+            if (gone()) return false;
+            if (closer && closer.off <= best.off) return true;
+            if (closer) undo();
+            there = false;
+          }
+          return there || !!(await tried(at, side));
         };
         // Where something hangs over the line, a cuff over a wrist: along where that is seen to end, and what lies under it stays.
         const cutIt = (await along(joint)) || (!!joint.clear && (await along(joint.clear)));
@@ -6356,6 +6375,15 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         break;
       }
       if (!apart) stuck.push(here);
+    }
+    // No more parts are allowed: what is still in one piece is called after the largest thing on it, unless it is the body.
+    for (const { key, here } of held) {
+      const item = here.includes(things.length) ? undefined : things[here.reduce((a, b) => ((whole?.mm2[b] ?? 0) > (whole?.mm2[a] ?? 0) ? b : a))];
+      if (!item) continue;
+      nameNext(item, key);
+      made.push(key);
+      if (!offOf(item).length) queue.splice(queue.indexOf(item), 1);
+      logged({ id: item.id, at: key, pieces: [key], left: [] });
     }
     // Of a thing in several places one came free and another did not: that one goes the usual way, like all that is left.
     for (const i of stuck.flat()) { const item = things[i]; if (item && offOf(item).length) queue.push(item); }

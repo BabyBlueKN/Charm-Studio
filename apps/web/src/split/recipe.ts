@@ -360,6 +360,11 @@ export const taperSizes = (): EdgeTaperSizes => {
   const { deepMm: _, leanDeg: _1, gapMm: _2, range: _3, less, ...own } = splitterDefaults.taperCut;
   return { ...splitterDefaults.curveCut, ...own, less: [...less], madeIsSkin: true, beadMm: splitterDefaults.seamBeadMm, around: { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean } };
 };
+/** For the joints of a planned figure, which nobody draws again: closer along the line, at twice the time. */
+export const jointSizes = (): EdgeTaperSizes => {
+  const sizes = taperSizes(), { stepMm, mostSteps, turnMm, awayMm } = splitterDefaults.naturalJoints.close;
+  return { ...sizes, stepMm, mostSteps, around: { ...sizes.around!, clear: { ...sizes.around!.clear!, turnMm, awayMm } } };
+};
 export const taperShape = (): EdgeTaperShape => { const { deepMm, leanDeg, gapMm } = splitterDefaults.taperCut; return { deepMm, leanDeg, gapMm }; };
 /** More dots than this are no line of ours. */
 const OUTLINE_MOST = 4000;
