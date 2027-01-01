@@ -4,7 +4,8 @@
  * mostly how rough the seen skin gets (`leansOut`, measured on an A1) and how much of it hangs, then what hangs at all, and the height. The support of the slicer is never counted.
  * A thin part, such as a bowl, may stand on its edge although that is tall on little: thin fins of ours beside it then hold it (packages/bambu3mf/src/fin.ts), if they do by the sums.
  */
-import { finsAlone, onEdge, type Risk } from '@charm-studio/bambu3mf';
+import { finsAlone, joinedFoot, onEdge, type Risk } from '@charm-studio/bambu3mf';
+import { boundsOf, farFrom, gridOf, sectionAt } from '@charm-studio/bambu3mf/hold';
 import { finDefaults, finHoldDefaults, holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { airStarts, bandBack, ceilings, coarser, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
@@ -49,19 +50,29 @@ const slimBy = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>, times
 /**
  * Whether the nozzle would push a part over although it has a joined foot: what it stands on with that sheet round it holds with the grip of PLA (`gripMPa`), against a knock at the top (`knockN`), `knockTimes`
  * as hard to be sure. So 30 mm2 are enough for about 32 mm, 100 mm2 for 69 mm. On a tip no foot is enough for a slim part: so stood all three that failed.
+ * `footedMm2`: what it stands on with the foot that can really be made, where that is known.
  */
-export const tooTall = (l: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => (l.footMm2 < S.tipMm2 && slimBy(l, P.slimTimes)) || P.knockTimes * standDefaults.sizes.knockN * l.heightMm > (standDefaults.filaments.PLA.gripMPa * (Math.sqrt(l.footMm2) + 2 * holdDefaults.foot.outMm) ** 3) / 6;
+export const tooTall = (l: Pick<Risk, 'heightMm' | 'footMm2'>, footedMm2 = (Math.sqrt(l.footMm2) + 2 * holdDefaults.foot.outMm) ** 2): boolean => (l.footMm2 < S.tipMm2 && slimBy(l, P.slimTimes)) || P.knockTimes * standDefaults.sizes.knockN * l.heightMm > (standDefaults.filaments.PLA.gripMPa * footedMm2 ** 1.5) / 6;
+/**
+ * What a part stands on with the joined foot that can really be made, as `tooTall` counts it, mm2. The sheet takes hold of what lies on the plate, which under a round bottom is far less than a little higher
+ * up (`footMm2`), and it stays clear of what leans out just above. Under three real parts there were 139 to 226 mm2 where 270 to 330 were counted on (2027-01-01). With nothing in its way it is as before.
+ */
+function footedMm2({ positions, indices }: Pick<Shape, 'positions' | 'indices'>): number {
+  const part = { positions, indices }, { outMm } = holdDefaults.foot, foot = joinedFoot({ ...part, filament: 1 }, holdDefaults)?.part.mesh, { lo, hi } = boundsOf([part]), cell = holdDefaults.cellMm, g = gridOf(lo, hi, outMm + 2 * cell, cell), z = lo[2]! + holdDefaults.atMm;
+  const on = sectionAt([part], z, g), count = (cells: ArrayLike<number>): number => Array.from(cells).reduce((n, v) => n + Number(v > 0), 0) * cell ** 2, open = farFrom((i) => !!on[i], g).reduce((n, mm) => n + Number(mm <= outMm), 0) * cell ** 2;
+  return foot && open ? (Math.sqrt(count(on)) + 2 * outMm) ** 2 * Math.min(1, count(sectionAt([part, foot], z, g)) / open) : count(on);
+}
 /** What `safetyOf` leaves alone, and still needs a foot: a low part on a tip, but for a button or an eye that is as wide as it is low, and any part so many times as high as its foot is wide, for which a brim alone is little. */
 const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => {
   const tip = footMm2 < S.tipMm2;
   return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
-/** `air`: how many pieces begin there. */
-export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0): Stands {
+/** `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). */
+export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number): Stands {
   const under = air > 0 || ceilingMm2 > P.hangMm2 || outMm > P.outMm, risk = said ?? slim(lies);
   if (!risk) return under ? 'held' : 'stands';
   // On a tip, and pieces of it begin elsewhere: a foot does not reach those. So stood two of the hairs that failed.
-  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0)) return 'falls';
+  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0) || (footed && tooTall(risk, footed()))) return 'falls';
   return under ? 'held' : 'foot';
 }
 /**
@@ -124,9 +135,10 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
     if (than && outOf && !q.fins && !better({ ...q, stands: standsAs(null, q, 0, q.ceilingMm2, q.outMm) }, than)) return null;
     const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, flat = { positions: laid(positions, lay), indices }, risk = riskAs(flat), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, { fins: hoped, ...rest } = q, l = { ...rest, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
     // Fins are for one that would fall only for being tall on little: nothing of it begins in the air and no ceiling hangs. Asked last, as it takes longest.
-    const may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm);
+    let withFoot: number | null = null;
+    const footed = (): number => (withFoot ??= footedMm2(flat)), may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm, footed);
     if (than && !better(may && first === 'falls' ? { ...l, stands: 'fins', fins: hoped } : { ...l, stands: first }, than)) return null;
-    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm) === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
+    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = first === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm, footed), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
     if (asked && !fins) failed++;
     if (fins) leastMm3 = leastMm3 ? Math.min(leastMm3, finCost(fins)) : finCost(fins);
     const said: Lying = fins ? { ...l, air, stands: 'fins', fins } : { ...l, air, stands, ...(few && { spotsMm2: few }) };

@@ -46,6 +46,12 @@ describe('whether it prints that way', () => {
     for (const [heightMm, footMm2] of [[97, 35], [62, 53], [36, 18], [25, 7]] as const) expect(tooTall({ heightMm, footMm2 }), `${heightMm} mm on ${footMm2} mm2`).toBe(true);
     expect(as(97, 35, 0, 0, 'top', true)).toBe('falls');
   });
+  it('measures the joined foot that can be made, not the one that is hoped for', () => {
+    // Posts 24 mm high. The round bottom has 4 mm² on the plate and 21 mm² half a millimeter up, as real arms had that were called good with a foot (2027-01-01).
+    const { Manifold: M } = engine, at = (m: Manifold) => positionOf(shape(m), DOWN, [], false).now, round = M.sphere(6, 64).translate([0, 0, 6]).add(M.cylinder(18, 6, 6, 64).translate([0, 0, 6]));
+    expect(at(round)).toMatchObject({ stands: 'falls', footMm2: expect.closeTo(21, -1) });
+    expect(at(M.cylinder(24, 2.6, 2.6, 64)).stands).toBe('foot');
+  });
 });
 
 it('puts printing before what it costs, and a joined foot costs something', () => {
