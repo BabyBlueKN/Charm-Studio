@@ -61,7 +61,7 @@ export function assistBridge(pairing: string, local: (req: IncomingMessage) => b
         if (!codex) throw new Say('Codex is not installed on this computer.');
         await Promise.all([writeFile(join(dir, 'schema.json'), JSON.stringify(assistSchema)), ...images.map((name, i) => writeFile(join(dir, name), pictures[i]!))]);
         if (job.stopped) return;
-        const r = await askCodex(codex, { dir, images, schema: 'schema.json', prompt, timeoutMs, running: (child) => { job.child = child; } });
+        const r = await askCodex(codex, { dir, images, schema: 'schema.json', prompt, timeoutMs, running: (child) => { job.child = child; if (job.stopped) child?.kill(); } });
         if (r.code !== 0) throw new Say(trouble(r.err));
         got = r;
       }
@@ -101,7 +101,7 @@ export function assistBridge(pairing: string, local: (req: IncomingMessage) => b
         if (data['action'] === 'cancel' && !job.finished) { job.stopped = true; job.child?.kill(); }
         return end(200, !job.finished ? { state: 'running' } : job.error ? { state: 'error', reason: job.error } : job.done ? { state: 'done', ...job.done } : { state: 'running' });
       }
-      const { agent, facts, pictures } = data;
+      const { agent, facts, pictures } = data, after = data['after'] === true;
       if (data['action'] !== 'start' || (agent !== 'Claude' && agent !== 'Codex') || typeof facts !== 'string' || !facts || facts.length > ASSIST_LIMITS.facts || !Array.isArray(pictures) || !pictures.length || pictures.length > ASSIST_LIMITS.pictures
         || !pictures.every((p): p is string => typeof p === 'string' && p.length <= ASSIST_LIMITS.pictureChars)) return end(400, { reason: 'The question is not complete.' });
       const images = pictures.map((p) => Buffer.from(p, 'base64'));
@@ -110,7 +110,7 @@ export function assistBridge(pairing: string, local: (req: IncomingMessage) => b
       const job: Job = { id: randomUUID(), child: null, stopped: false, finished: 0 };
       active = job;
       jobs.set(job.id, job);
-      void work(job, agent, images, assistPrompt(facts, assistDefaults));
+      void work(job, agent, images, assistPrompt(facts, { ...assistDefaults, after }));
       end(200, { job: job.id });
     } catch { end(400, { reason: 'The question could not be read.' }); }
   };

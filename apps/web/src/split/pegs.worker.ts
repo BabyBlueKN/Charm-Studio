@@ -69,7 +69,7 @@ const api = {
     });
     const finished = holed.map((p, i) => made[i]!.room?.mesh ?? p);
     return {
-      holed, joints, parts: finished, walls: thinWalls(finished, magnets, magnetDefaults.wallMm), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
+      holed, joints, parts: finished, walls: thinWalls(finished, magnets, magnetDefaults.wallMm, holed), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
       shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
       built: pegs ? joints.flatMap((j, joint) => builtMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [],
       holes: pegs ? joints.flatMap((j, joint) => holeMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [], made: pegs ? joints.map((j) => ({ ...joinMade(j, pegs), ...(slantHangs(j, options.down, splitterDefaults.wayUp.overhangDeg) && { props: true as const }) })) : [],

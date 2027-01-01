@@ -8,7 +8,7 @@ import { Problem } from '../ui/Problem';
 import { ShowPart } from './HoldCheck';
 import type { LaidPart } from './layAll';
 import type { LayState } from './layRun';
-import { doneWords, lieWords, lightOf, wantsOurs, troubleWords, type Helped } from './layWords';
+import { doneWords, lieWords, lightOf, wantsFoot, wantsOurs, troubleWords, type Helped } from './layWords';
 
 /** 'fins' never comes here: these pages give a part no fins, so no side is chosen that needs them (layRun.ts). */
 const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
@@ -26,7 +26,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
   const list = said ? said.filter((p) => parts.some((q) => q.key === p.key)).sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], helpOf = (p: LaidPart): Helped => helped(p.key, p.lies.stands), isGood = (p: LaidPart): boolean => lightOf(p.lies, helpOf(p)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p));
   const lay = (keys: readonly string[]): void => { show?.(null); ways.lay(keys); };
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helpOf(p)), { stands } = p.lies, name = nameOf(p.key), /** Only the smooth one is made here, and that holds no part that would tip over. */ ours = wantsOurs(p.lies) && stands !== 'falls' ? ways.ours?.(p.key) ?? null : null, foot = stands === 'foot' && helpOf(p) !== 'foot' ? ways.foot : undefined;
+    const { light, word } = lightOf(p.lies, helpOf(p)), { stands } = p.lies, name = nameOf(p.key), /** Only the smooth one is made here, and that holds no part that would tip over. */ ours = wantsOurs(p.lies) && stands !== 'falls' ? ways.ours?.(p.key) ?? null : null, foot = wantsFoot(p.lies) && helpOf(p) !== 'foot' ? ways.foot : undefined;
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>

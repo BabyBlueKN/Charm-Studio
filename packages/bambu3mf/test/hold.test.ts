@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { holdDefaults as R, smallBrimDefaults } from '@charm-studio/defaults';
-import { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
+import { brimRound, footOut, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
 import { smallBrim, smallFoot } from '../src/smallBrim';
 
 type M = { positions: number[]; indices: number[]; filament: number };
@@ -110,6 +110,19 @@ describe('the joined foot', () => {
     const both = holdOf([part, foot.part.mesh], { brimMm: 6, foot: true }, R);
     expect(both.places).toBe(1);
     expect(both.need).toBe('ok');
+  });
+  it('reaches further out, and is thicker, under a part that is tall on little, up to a limit', () => {
+    // Drawn in squares of 0.3 mm, so a little less far than asked.
+    const out = (high: number, wide = 6.3): [number, number] => { const foot = joinedFoot(boxes([[0, 0, 0], [wide, wide, high]]), R)!, p = Array.from(foot.part.mesh.positions); closed(foot.part.mesh); return [-foot.x0, Math.max(...p.filter((_, i) => i % 3 === 2))]; };
+    const [usual, thin] = out(30), [far, thick] = out(70), [most] = out(200);
+    expect([usual, thin]).toEqual([expect.closeTo(5, 0), R.foot.thickMm]);
+    expect(far - usual).toBeGreaterThan(1.5);
+    expect(thick / thin).toBeCloseTo(6.9 / 5, 1);
+    expect(most).toBeGreaterThanOrEqual(far);
+    expect(most).toBeLessThanOrEqual(R.foot.tall.mostMm);
+    // Broad enough by itself.
+    expect(out(70, 20)).toEqual([usual, thin]);
+    expect([footOut({ heightMm: 30, footMm2: 40 }, R.foot), footOut({ heightMm: 70, footMm2: 40 }, R.foot)]).toEqual([5, expect.closeTo(6.9, 1)]);
   });
   it('stays clear of what leans out just above it', () => {
     // A foot 10 mm wide with a plate over it that begins 0.5 mm up on one side.

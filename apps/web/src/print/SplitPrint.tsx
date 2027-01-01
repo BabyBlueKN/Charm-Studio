@@ -81,7 +81,7 @@ import { helpedBy } from './layWords';
 import { PositionForMe } from './PositionForMe';
 import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
-import { useBase, valueOf, type SettingsHost } from './SettingRows';
+import { useBase, valueOf, withThin, type SettingsHost } from './SettingRows';
 import { isHandInk } from '../split/handPaint';
 import { printTimes } from '../split/splitsKept';
 import { useSplitPlates, wayOf } from './useSplitPlates';
@@ -200,7 +200,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const laid = laidNow(plates, sharing, printer);
   const paint = useSplitPaint({ catalog, plan, subject, parts: now.parts.flatMap((p) => (aside.done.includes(p.key) ? [] : [{ key: p.key, name: partNamed(s, p) }])), plates, disabled: !!busy || saving || phase !== 'open' });
   const opening = phase !== 'open' || !health, /** While support is painted, nothing may turn, change or take away the part. */ fixed = saving || opening || paint.painting;
-  const host: SettingsHost = { ...known, own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
+  const host: SettingsHost = { ...known, base: withThin(known.base, plates.shown?.plates.flatMap((p) => p.parts) ?? [], (id) => plates.held[Number(id)]), own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
   const toPrint = now.parts.filter((p) => !aside.done.includes(p.key));
   const how = useHow({ h: host, single: toPrint.length === 1 ? toPrint[0]!.key : null, apart: sharing.on, shown: sharing.on ? null : plates.shown, keyOf: (id) => plates.held[Number(id)] });
   // What variable layers take before they are switched on, for what is chosen there, and the place of their slider that takes least: last, once everything else is worked out. Automatic has no slider, and nothing is said there.

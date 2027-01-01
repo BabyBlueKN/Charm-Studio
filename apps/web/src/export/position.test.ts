@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
 import { petalBowl } from '../../../../packages/bambu3mf/test/petalBowl';
-import { better, finsOn, positionOf, spotsOf, standsAs, tooTall, worthTurning, type Lying } from './position';
+import { better, finsOn, positionOf, spotsOf, standsAs, tooTall, wideFootHolds, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
 let engine: Engine;
@@ -52,6 +52,16 @@ describe('whether it prints that way', () => {
     expect(at(round)).toMatchObject({ stands: 'falls', footMm2: expect.closeTo(21, -1) });
     expect(at(M.cylinder(24, 2.6, 2.6, 64)).stands).toBe('foot');
   });
+  it('counts on a joined foot, usual or wide, only for the share there is room for', () => {
+    // A post of 6 x 6 mm, free all round, and with a ledge 0.5 mm above the plate on one side, which the sheet stays clear of.
+    const post = (high: number, ledge = false) => positionOf(shape(ledge ? box(6, 6, high).add(box(5.6, 10, 2, [5.9, -2, 0.5])) : box(6, 6, high)), DOWN, [], false).now;
+    expect(post(28).stands).not.toBe('falls');
+    expect(post(28, true).stands).toBe('falls');
+    // Too tall for the usual foot: made 6 mm wide it holds, by the sums, where nothing is in its way.
+    expect(post(50)).toMatchObject({ stands: 'falls', wideFoot: true });
+    expect(post(50, true).stands).toBe('falls');
+    expect(post(50, true).wideFoot).toBeUndefined();
+  }, 60_000);
   it('sees a flat cut face as the file has it: on the plate, though a corner of its seam is a little lower', () => {
     // 20 x 20 mm of cut face 0.35 mm above the plate, and one corner down on it: it was said to fall over, with a wide ceiling.
     const part = box(20, 20, 30, [0, 0, 0.35]).add(box(1, 1, 1)), hides = ([, , z]: Vec3, [, , h]: Vec3): boolean => z < -0.9 && h < 0.5, lies = (hid: boolean) => positionOf(shape(part, hid ? hides : () => false), DOWN, [], false).now;
@@ -84,6 +94,11 @@ it('does not turn a part that needs support of ours anyway onto a much rougher s
   expect(worthTurning(on({ costMm3: 16000 }), was), 'not much rougher, and held').toBe(true);
   expect(worthTurning(on({ stands: 'foot', why: 'top' }), was), 'it prints by itself there').toBe(true);
   expect(worthTurning(on({ stands: 'falls', why: 'top', costMm3: 100 }), lying({ stands: 'held', costMm3: 9000 })), 'nor from held to falling').toBe(false);
+  // Measured of a shirt whose hem and sleeves hang: tilted on a small foot more of it would hang, and nothing would hold that.
+  const shirt = lying({ stands: 'held', seenMm2: 102, costMm3: 4342 });
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 172, costMm3: 8878 }), shirt), 'much rougher, and only with a foot').toBe(false);
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 110, costMm3: 5000 }), shirt), 'about as rough, without support').toBe(true);
+  expect(worthTurning(lying({ stands: 'stands', seenMm2: 172, costMm3: 8878 }), shirt), 'it stands by itself there').toBe(true);
 });
 
 describe('the way that is found', () => {
@@ -142,6 +157,15 @@ describe('the way that is found', () => {
     for (const long of [31, 41]) expect(positionOf(column(long)).best.down[2], `${long} mm`).toBeCloseTo(-1, 2);
     // Too tall for its foot: on its side it has to be held, and says so.
     for (const long of [51, 61]) expect(positionOf(column(long)).best, `${long} mm`).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
+  }, 120_000);
+  it('offers a wider foot to one that is too tall for the usual one, and no side wins by that', () => {
+    const upright = (long: number) => positionOf(column(long), DOWN).now;
+    expect(upright(61)).toMatchObject({ stands: 'falls', why: 'top', wideFoot: true });
+    expect(upright(31).wideFoot).toBeUndefined();
+    const tall = { stands: 'falls', why: 'top', heightMm: 70, footMm2: 40, ceilingMm2: 0, outMm: 0 } as const;
+    // Too tall even for that, on a tip, a piece of it in the air, a ceiling over nothing.
+    expect([wideFootHolds(tall, 0), wideFootHolds({ ...tall, heightMm: 80 }, 0), wideFootHolds({ ...tall, why: 'tip' }, 0), wideFootHolds(tall, 1), wideFootHolds({ ...tall, ceilingMm2: 61 }, 0)]).toEqual([true, false, false, false, false]);
+    expect(better(lying({ stands: 'held', low: true }), lying({ stands: 'falls', wideFoot: true, low: true }))).toBe(true);
   }, 120_000);
   it('sees the same on a part of very many triangles, which is searched on a coarser copy', () => {
     const plain = shape(engine.Manifold.cylinder(20, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 19])).refineToLength(0.15)), { now, best } = positionOf(plain, [0, 1, 0]);

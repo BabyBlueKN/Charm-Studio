@@ -36,16 +36,18 @@ function cutShape(s: Shape, { positions, indices, source }: { positions: Float32
   }
   return out;
 }
-/** `open`: names of parts whose hole cannot be cut, as they or the shape of the hole are not closed. Those stay whole. */
+/** Report each open helper once, even when several parts share it. */
 export function withCuts(engine: Engine, shapes: readonly Shape[]): { shapes: Shape[]; open: string[] } {
-  const by = new Map<number, Shape[]>(), open: string[] = [];
+  const by = new Map<number, Shape[]>(), open = new Set<Shape>();
   for (const s of shapes) if (cuts(s)) by.set(s.from!.item, [...(by.get(s.from!.item) ?? []), s]);
-  return {
-    open,
-    shapes: shapes.map((s) => {
-      const tools = s.from && !isHelper(s) && s.from.printable !== false && s.indices.length ? by.get(s.from.item) : undefined, r = tools && cutOut(engine, s, tools);
-      if (!r || 'not' in r) { if (r?.not === 'open') open.push(s.name); return s; }
-      return cutShape(s, r.mesh);
-    }),
-  };
+  const result = shapes.map((s) => {
+    const tools = s.from && !isHelper(s) && s.from.printable !== false && s.indices.length ? by.get(s.from.item) : undefined;
+    if (!tools) return s;
+    const r = cutOut(engine, s, tools);
+    for (const i of r.skipped) open.add(tools[i]!);
+    if ('mesh' in r) return cutShape(s, r.mesh);
+    if (r.not === 'open') open.add(s);
+    return s;
+  });
+  return { shapes: result, open: [...open].map((s) => s.name) };
 }

@@ -1,3 +1,4 @@
+import { wholeOf } from '../src/order';
 import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { makeSetup, plateGeometry, printerById, slotFor } from '@charm-studio/catalog';
@@ -162,4 +163,11 @@ describe('a purge piece for layers that are not all the same', () => {
     expect(list.topMm).toBeCloseTo(one.topMm);
     expect(list.x1 - list.x0).toBeCloseTo(one.x1 - one.x0);
   });
+});
+
+it('keeps paint and base colors on both joined shapes', () => {
+  const all = wholeOf({ ...block(0, 4, 5, true), filament: 1, with: [
+    { name: '', settings: {}, mesh: block(6, 4, 5, true), filament: 2 },
+  ] });
+  expect(Array.from(all.paint!)).toEqual([1, 3, 2, 3].flatMap((f) => Array<number>(12).fill(f)));
 });

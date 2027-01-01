@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact, wantsOurs } from './layWords';
+import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact, wantsFoot, wantsOurs } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -98,6 +98,14 @@ describe('Position for me in words', () => {
     // Our support under one that would need a foot or fins, or whose fins are too short, counts first.
     expect([lightOf(lying({ stands: 'foot', why: 'top' }), 'ours'), lightOf(lying({ stands: 'fins' }), 'ours')].map((l) => l.word)).toEqual(['On our support', 'On our support']);
     expect([wantsContact(two), wantsOurs(two), wantsOurs(lying()), wantsOurs(lying({ stands: 'held' }))]).toEqual([true, true, false, true]);
+  });
+  it('offers a wide foot to a tall part that nothing else would hold, and never calls it good', () => {
+    const tall = lying({ stands: 'falls', why: 'top', heightMm: 71, wideFoot: true });
+    expect([lightOf(tall, null), lightOf(tall, 'foot')]).toEqual([{ light: 'yellow', word: 'Needs a wide foot' }, { light: 'yellow', word: 'On a wide foot' }]);
+    expect(troubleWords(tall, len)).toBe('71 mm is tall for what it stands on. A wide joined foot holds it by the sums; not proven by a print.');
+    expect(troubleWords(tall, len, null, 'foot')).toBe('It is tall on little, so its foot is made wider and thicker. Not proven by a print.');
+    expect([wantsFoot(tall), wantsFoot(lying({ stands: 'foot' })), wantsFoot(lying({ stands: 'falls' }))]).toEqual([true, true, false]);
+    expect(lightOf(lying({ stands: 'falls', why: 'top' }), 'foot').word).toBe('May fall over');
   });
   it('says what a tilt gives and what it stands on, and calls it not proven', () => {
     const say = (face: [number, number], all: [number, number], way: 'back' | 'forward' = 'back') => tiltWords({ deg: 25, way, now: { face: face[0], all: all[0] }, then: { face: face[1], all: all[1] } });

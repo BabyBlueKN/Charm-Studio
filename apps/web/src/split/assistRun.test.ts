@@ -14,13 +14,13 @@ vi.mock('./model', async () => {
   const put = (items: PlanItem[]): void => useModel.setState((s) => ({ plan: { ...s.plan!, items, back: [...(s.plan!.back ?? []), s.plan!.items] } }));
   const worker = {
     planLook: () => { fake.measured(); if (fake.broken) throw new Error('made up'); return { parts: useModel.getState().plan!.items.map(() => null), strays: fake.strays }; },
-    planHard: () => [], assistSeams: () => [], assistSeen: (_p: string, _o: string[], rays: object[]) => rays.map(() => null),
+    planHard: () => [], assistSeams: () => [], assistBody: () => null, assistSeen: (_p: string, _o: string[], rays: object[]) => rays.map(() => null),
   };
   return {
-    useModel, askModel: async (job: (a: object) => unknown) => Promise.resolve(worker).then(job), quiet: () => Promise.resolve(), shownObjects: () => [], planJoin: () => 'peg', flatCut: () => false, tickPlan: put,
+    useModel, askModel: async (job: (a: object) => unknown) => Promise.resolve(worker).then(job), quiet: () => Promise.resolve(), shownObjects: () => [], planJoin: () => 'peg', flatCut: () => false, tickPlan: put, stopStep: () => undefined, stopSplitting: () => undefined,
     setPlanItem: (k: number, change: Partial<PlanItem>) => put(useModel.getState().plan!.items.map((i, n) => (n === k ? { ...i, ...change } : i))),
     fixPlan: () => { put([...useModel.getState().plan!.items]); return Promise.resolve(null); },
-    viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, placeIn: () => null, setSingleColours: () => undefined } },
+    viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, pointsIn: () => [], placeIn: () => null, setSingleColours: () => undefined } },
   };
 });
 const { assistPlan, canTakeBack, stopAssist, useAssist } = await import('./assist'), { useModel } = await import('./model');

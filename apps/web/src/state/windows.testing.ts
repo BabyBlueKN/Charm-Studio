@@ -7,35 +7,33 @@ import { IDBFactory } from 'fake-indexeddb';
 import { vi } from 'vitest';
 import type { Project } from '@charm-studio/document';
 
+type WorkerKind = 'model' | 'pegs' | 'shared' | 'ready';
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-interface Inside { jobs: Record<'model' | 'pegs' | 'shared', Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null; /** Jobs that a test does not need, with what comes back at once. */ instead?: Record<string, unknown> }
+interface Inside { jobs: Record<WorkerKind, Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null; /** Jobs that a test does not need, with what comes back at once. */ instead?: Record<string, unknown> }
 /** What stands between the page and its workers, for one window: each has workers of its own. */
 function comlinkOf(own: Inside): object {
-  const kindOf = (jobs: Jobs): 'model' | 'pegs' | 'shared' => (jobs['make'] ? 'pegs' : jobs['nodes'] ? 'shared' : 'model');
-  // Two models can be open at a time, such as one that waits at another size: each has a worker of its own, which is free again when it was ended.
-  const rooms: { user: { ended?: boolean } | null; jobs: Promise<Jobs> | null }[] = [{ user: null, jobs: null }];
-  let copying: ((jobs: Jobs) => void) | null = null, turn: Promise<unknown> = Promise.resolve();
-  const copy = (n: number): Promise<Jobs> => (turn = turn.then(async () => {
-    let made: Jobs = {};
-    copying = (jobs) => { made = jobs; };
-    try { await import(/* @vite-ignore */ `../split/worker.ts?room=${n}`); } finally { copying = null; }
-    return made;
-  })) as Promise<Jobs>;
-  const jobsOf = (worker: { of: 'model' | 'pegs' | 'shared'; ended?: boolean }): Jobs | Promise<Jobs> => {
+  const kindOf = (jobs: Jobs): WorkerKind => (jobs['look'] && jobs['make'] ? 'ready' : jobs['make'] ? 'pegs' : jobs['nodes'] ? 'shared' : 'model');
+  // Each live model worker keeps its room until it ends.
+  const rooms: { user?: { ended?: boolean }; jobs: Jobs }[] = [];
+  const jobsOf = (worker: { of: WorkerKind; ended?: boolean }): Jobs => {
     if (worker.of !== 'model') return own.jobs[worker.of];
-    let room = rooms.find((r) => r.user === worker) ?? rooms.find((r) => !r.user || r.user.ended);
-    if (!room) rooms.push((room = { user: worker, jobs: copy(rooms.length) }));
+    const room = rooms.find((r) => r.user === worker) ?? rooms.find((r) => !r.user || r.user.ended);
+    if (!room) throw new Error('No free model worker in this window.');
     room.user = worker;
-    return room.jobs ?? own.jobs.model;
+    return room.jobs;
   };
   return {
-    expose: (jobs: Jobs) => { if (copying) copying(jobs); else own.jobs[kindOf(jobs)] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
-    wrap: (worker: { of: 'model' | 'pegs' | 'shared'; ended?: boolean }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
+    expose: (jobs: Jobs) => {
+      const kind = kindOf(jobs);
+      if (kind !== 'model' || !rooms.length) own.jobs[kind] = jobs;
+      if (kind === 'model') rooms.push({ jobs });
+    }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+    wrap: (worker: { of: WorkerKind; ended?: boolean }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
       // Nothing comes back from a worker that was ended.
       if (worker.ended) return new Promise(() => undefined);
       if (own.instead && job in own.instead) return structuredClone(own.instead[job]);
       // Copied, as between a page and a worker.
-      const out = structuredClone(await (await jobsOf(worker))[job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
+      const out = structuredClone(await jobsOf(worker)[job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
       await own.late?.(job);
       return out;
     }) }),
@@ -89,12 +87,16 @@ export type Win = Awaited<ReturnType<typeof load>> & { inside: Inside; session: 
 /** Opens a window of the app. `session`: of the window that is reloaded. */
 export async function openWindow(session: Storage = new Kept()): Promise<Win> {
   vi.resetModules();
-  const inside: Inside = { jobs: { model: {}, pegs: {}, shared: {} }, late: null };
+  const inside: Inside = { jobs: { model: {}, pegs: {}, shared: {}, ready: {} }, late: null };
   vi.doMock('comlink', () => comlinkOf(inside));
   vi.doMock('@charm-studio/kernel/browser', kernelHere);
   vi.doMock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
   vi.stubGlobal('sessionStorage', session);
   await import('../split/worker');
+  // Undo can reopen the original file while the current model and the cuts for Redo still have workers.
+  // Load all three while this window owns the Comlink mock. A later import would register in the newest window.
+  for (const room of [1, 2]) await import(/* @vite-ignore */ `../split/worker.ts?room=${room}`);
+  await import('../split/ready.worker');
   await import('../split/pegs.worker');
   await import('./shared.worker');
   return { ...(await load()), inside, session };
@@ -109,5 +111,5 @@ export function browserHere(): void {
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
   vi.stubGlobal('cancelAnimationFrame', (n: number) => clearTimeout(n));
   vi.stubGlobal('confirm', () => true);
-  vi.stubGlobal('Worker', class { of: string; ended = false; constructor(url: URL) { const u = String(url); this.of = u.includes('pegs.worker') ? 'pegs' : u.includes('shared.worker') ? 'shared' : 'model'; } terminate(): void { this.ended = true; } postMessage(): void { /* nothing listens */ } });
+  vi.stubGlobal('Worker', class { of: string; ended = false; constructor(url: URL) { const u = String(url); this.of = u.includes('ready.worker') ? 'ready' : u.includes('pegs.worker') ? 'pegs' : u.includes('shared.worker') ? 'shared' : 'model'; } terminate(): void { this.ended = true; } postMessage(): void { /* nothing listens */ } });
 }

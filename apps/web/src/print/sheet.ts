@@ -15,7 +15,7 @@ import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../
 import { unitsTogether } from '../split/recipe';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Its size was taken from the files it was added with. */ beside?: true; /** Something in it is not taken over. */ ignored: boolean; /** It has print settings of its own, which are not used here. */ settings?: true; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Its size was taken from the files it was added with. */ beside?: true; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -35,6 +35,7 @@ export interface Sheet {
   /** The filament that was chosen for a colour. */
   chosen: Readonly<Record<string, Spool>>;
   /** From the slicer, only where somebody asked for it (owner, 2026-12-29). */ support: boolean;
+  /** An opened file asked for it, not a person: the parts of other files that are kept free of it. */ fileSupport: readonly string[] | null;
   /** The printer and the nozzle that somebody chose or kept here (`nozzleKey`): one that is only left from an earlier print is said first. */ nozzle: string | null;
   arrange: ArrangeBy;
   /** Another printer takes some of the parts: its id. */ other: string | null;
@@ -43,7 +44,7 @@ export interface Sheet {
   /** What is being read. */ reading: string | null;
   problems: readonly string[];
 }
-export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, nozzle: null, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
+export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, fileSupport: null, nozzle: null, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
 export const useSheet = create<Sheet>(() => NO_SHEET);
 const set = useSheet.setState, get = useSheet.getState;
 const MODEL = /\.(3mf|stl|obj|glb|wcad|json)$/i, DESIGN = /\.(wcad|json)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
@@ -83,7 +84,7 @@ let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
 type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
-const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.settings && { settings: true as const }), ...(a.left && { left: a.left }), parts: a.parts }] }));
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken } }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 interface Plain { id: string; heightMm: number; box: NonNullable<SheetAdded['box']> }
 /** Files that do not say their unit and came together have one: those too small to be judged alone get the size they have beside the others. Not one whose height was set meanwhile. */
@@ -112,6 +113,7 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
         if (n + a.parts.length > sheetDefaults.mostParts) { sheetDropInWorker(a.parts.map((p) => p.id)); throw new Error(`A list holds up to ${sheetDefaults.mostParts} parts.`); }
         take(id, name, a);
         if (a.box) plain.push({ id, heightMm: a.heightMm, box: a.box });
+        if (a.notTaken !== undefined) asMade(id, true);
         if (a.leftOut) problem(`${name}: ${a.leftOut.join(' ')}`);
         if (a.ringsLost) problem(`${name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`);
       } catch (e) {
@@ -165,6 +167,35 @@ const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: Shee
   const how = howFrom(all, ownOf(p, i));
   return Object.keys(how).length ? [[p.id, how]] : [];
 }));
+const supports = (f: SheetFile): boolean => !!f.maker?.on && f.parts.some((p) => p.file?.support);
+const none = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => ({ ...hows, ...Object.fromEntries(ids.map((k) => [k, { ...hows[k], support: 'none' as const }])) });
+/** Those of the list that were only kept free of the support of a file get what counts for all again. */
+const freed = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => Object.fromEntries(Object.entries(hows).flatMap(([k, how]) => { const { support, ...rest } = how; return !ids.includes(k) || support !== 'none' ? [[k, how]] : Object.keys(rest).length ? [[k, rest]] : []; }));
+/** What a person chose for a part that printed as its file says: all that is not word for word of the file. */
+function chosenFor(how: PartHow = {}, p: SheetPartSaid): PartHow {
+  const { own: said = {}, ...rest } = howFrom({}, p.file?.own), { own: mine = {}, ...others } = how, whole: Record<string, unknown> = { ...rest, ...(!p.file?.support && { support: 'none' }) };
+  const own = Object.fromEntries(Object.entries(mine).filter(([k, v]) => said[k as OwnKey] !== v)), left = Object.fromEntries(Object.entries(others).filter(([k, v]) => whole[k] !== v));
+  return { ...left, ...(Object.keys(own).length > 0 && { own }) };
+}
+/** The parts of this file print as its maker set them, support included, or as all others. Support that only a file asked for comes to no part of another one; what a person chose for a part stays. */
+export function asMade(id: string, on: boolean): void {
+  const f = get().files.find((q) => q.id === id);
+  if (!f?.maker || f.maker.on === on) return;
+  set((s) => {
+    const its = new Set(f.parts.map((p) => p.id)), rest = Object.fromEntries(Object.entries(s.hows).filter(([k]) => !its.has(k))), files = s.files.map((q) => (q.id === id ? { ...q, maker: { ...f.maker!, on } } : q)), kept = s.fileSupport ?? [];
+    if (!on) {
+      const hows = { ...rest, ...Object.fromEntries(f.parts.flatMap((p) => { const how = chosenFor(s.hows[p.id], p); return Object.keys(how).length ? [[p.id, how]] : []; })) };
+      if (!s.fileSupport) return { ...later(s), files, hows };
+      // The support goes with the last file that asked for it, and with it what kept the other parts free of it.
+      if (!files.some(supports)) return { ...later(s), files, support: false, fileSupport: null, hows: freed(hows, kept) };
+      const free = f.parts.map((p) => p.id).filter((k) => !hows[k]?.support);
+      return { ...later(s), files, fileSupport: [...kept, ...free], hows: none(hows, free) };
+    }
+    const asks = f.parts.some((p) => p.file?.support), first = asks && !s.support, others = first ? s.files.flatMap((q) => q.parts.map((p) => p.id)).filter((k) => !its.has(k) && !rest[k]?.support) : [], mine = freed(s.hows, kept);
+    const made = Object.fromEntries(f.parts.flatMap((p) => { const said = howFrom({}, p.file?.own), own = { ...said.own, ...mine[p.id]?.own }, how: PartHow = { ...said, ...(!p.file?.support && { support: 'none' as const }), ...mine[p.id], ...(Object.keys(own).length > 0 && { own }) }; return Object.keys(how).length ? [[p.id, how]] : []; }));
+    return { ...later(s), files, ...(s.fileSupport && { fileSupport: kept.filter((k) => !its.has(k)) }), ...(first && { support: true, fileSupport: others }), hows: none({ ...rest, ...made }, others) };
+  });
+}
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
 export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {
   const id = `file${++made}`, a = await sheetHeldInWorker({ ...ask, id });
@@ -178,6 +209,7 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
 export const SHEET = 'several files';
 export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
+  asMade(id, false);
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));
   sheetDropInWorker([...gone]);
   const files = get().files.filter((q) => q.id !== id);
@@ -207,7 +239,7 @@ export const painted = (p: SheetPartSaid): void => set((s) => ({ files: s.files.
 /** How this part prints. `undefined` takes a choice back. */
 export const setHow = (id: string, change: { [K in keyof PartHow]?: PartHow[K] | undefined }): void => set((s) => {
   const { [id]: was, ...others } = s.hows, next = Object.fromEntries(Object.entries({ ...was, ...change }).filter(([, v]) => v !== undefined)) as PartHow;
-  return { ...later(s), hows: Object.keys(next).length ? { ...others, [id]: next } : others };
+  return { ...later(s), ...('support' in change && s.fileSupport && { fileSupport: s.fileSupport.filter((k) => k !== id) }), hows: Object.keys(next).length ? { ...others, [id]: next } : others };
 });
 /** How all and how single parts print, as `HowParts` shows and changes it. */
 export const ownsOf = ({ all, hows }: Pick<Sheet, 'all' | 'hows'>): OwnChanges => ({ all, parts: Object.fromEntries(Object.entries(hows).flatMap(([id, h]) => (h.own ? [[id, h.own]] : []))) });
@@ -232,7 +264,8 @@ const nozzleKey = (printer: string | null, nozzleMm: number): string => `${print
 export const keepNozzle = (printer: string | null, nozzleMm: number): void => set({ nozzle: nozzleKey(printer, nozzleMm) });
 /** Whether the nozzle is another than the usual one, and nobody chose it here for this printer. */
 export const leftNozzle = (chosenHere: string | null, printer: string | null, nozzleMm: number): boolean => !!printer && nozzleMm !== USUAL_NOZZLE && chosenHere !== nozzleKey(printer, nozzleMm);
-export const setSupport = (support: boolean): void => set({ support });
+/** Chosen by a person it counts for all parts, also for those that were only kept free of a file's. */
+export const setSupport = (support: boolean): void => set((s) => ({ support, fileSupport: null, ...(s.fileSupport && { hows: freed(s.hows, s.fileSupport) }) }));
 /** Each of these stays there; null: it may go anywhere again. */
 export const stay = (list: Readonly<Record<string, SheetStay | null>>): void => set((s) => ({ before: null, stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
 /** Holds these, or lets them go, also for what Undo brings back: then their plate takes other parts again. `plate`: with all of their plate. */
