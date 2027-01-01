@@ -4,7 +4,7 @@
 
 - After a cut, a part that has a second color as well, such as hair with a gem on it, kept every painted shadow of its main color: brown lines in yellow folds, dark smears on a red flower. Each was printed in another filament. Such shade now takes the main color: lines too thin to be printed, and light and shade that runs softly into it.
 - Only where the main color is strong and there are at least 100 mm² of it. On skin, white and other pale colors, and on something as small as a mouth, nothing changes. Gems, belts, and dots that are a pattern stay.
-- Nothing to choose: it is part of "Clean colors", and one click there still shows the colors as painted.
+- It is part of “Clean up colors after cutting”; with that off, the colors are as painted.
 
 ## Test results
 
