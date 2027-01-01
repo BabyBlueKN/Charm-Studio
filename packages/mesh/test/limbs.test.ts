@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, findLimbs, loadEngine, sideOf, type Engine, type Limb, type TriMesh, type Vec3 } from '../src/index';
+import { FIGURES, makeFigure } from './figures';
 import { sphere } from './shapes';
 
 /** Distance fields, more than 0 inside. */
@@ -147,6 +148,12 @@ describe('limbs of a figure, by its shape alone', () => {
     for (const l of limbs) expect(l.within).toBe(l.kind === 'ear' ? head : -1);
     // An ear is all on its head.
     for (const ear of limbs.filter((l) => l.kind === 'ear')) expect(ear.triangles.every((yes, t) => !yes || limbs[head]!.triangles[t] === 1)).toBe(true);
+  });
+
+  it('never takes both legs with the lower body, cut through the waist, for a leg', () => {
+    const { mesh } = makeFigure(engine, FIGURES.find((f) => f.id === 'astronaut')!), kinds = (sizes = {}): string[] => findLimbs(mesh, { front: [0, -1, 0], ...sizes }).map((l) => l.kind).sort();
+    expect(kinds()).toEqual(['arm', 'arm', 'head', 'tail']);
+    expect(kinds({ bothLegs: { side: 1, around: 0.5 } })).toEqual(['arm', 'arm', 'head', 'leg', 'tail']);
   });
 
   it('finds none on a ball, an egg or two balls run together', () => {
