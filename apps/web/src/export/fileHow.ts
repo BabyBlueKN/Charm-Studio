@@ -4,8 +4,8 @@ import { autoBrimDefaults, ownPrintDefaults } from '@charm-studio/defaults';
 import type { SlicerSettings, SlicerValues } from '@charm-studio/io';
 import { readChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 
-/** `support`: whether the slicer puts support under it. */
-export interface FileHow { own: OwnValues; support: boolean }
+/** `support`: whether the slicer puts support under it. `drawn`: its maker painted where support comes or may not come. */
+export interface FileHow { own: OwnValues; support: boolean; drawn?: true }
 
 const PLAIN: readonly OwnKey[] = ['layer_height', 'wall_loops', 'sparse_infill_density', 'sparse_infill_pattern', 'brim_type', 'brim_width', 'seam_position'];
 const SUPPORT: readonly OwnKey[] = ['support_type', 'support_style', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers'];
@@ -45,6 +45,6 @@ export function madeOn({ project }: Pick<SlicerSettings, 'project'>): { printer:
 }
 /** What else its maker set and the list has no place for, in one sentence; null: nothing. */
 export function notFromFile({ ranges, events, layers, ears }: Pick<SlicerSettings, 'ranges' | 'events' | 'layers' | 'ears'>, painted: boolean): string | null {
-  const what = [painted && 'painted support', layers.size > 0 && 'layer heights that follow the shape', ranges.size > 0 && 'settings for some heights only', ears.size > 0 && 'brim ears placed by hand', events.length > 0 && 'pauses and other steps at a height'].filter((t): t is string => !!t);
+  const what = [painted && 'a painted seam', layers.size > 0 && 'layer heights that follow the shape', ranges.size > 0 && 'settings for some heights only', ears.size > 0 && 'brim ears placed by hand', events.length > 0 && 'pauses and other steps at a height'].filter((t): t is string => !!t);
   return what.length ? `Not taken from it: ${what.join(', ')}. To print with them, open this file by itself with Open.` : null;
 }

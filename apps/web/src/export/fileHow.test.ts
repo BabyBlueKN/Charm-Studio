@@ -36,7 +36,7 @@ describe('how a part prints by the word of its file', () => {
   it('names what the list has no place for', () => {
     const none = { ranges: new Map(), events: [], layers: new Map(), ears: new Map() };
     expect(notFromFile(none, false)).toBeNull();
-    expect(notFromFile({ ...none, layers: new Map([[1, [0, 0.2]]]) }, true)).toBe('Not taken from it: painted support, layer heights that follow the shape. To print with them, open this file by itself with Open.');
+    expect(notFromFile({ ...none, layers: new Map([[1, [0, 0.2]]]) }, true)).toBe('Not taken from it: a painted seam, layer heights that follow the shape. To print with them, open this file by itself with Open.');
   });
 });
 

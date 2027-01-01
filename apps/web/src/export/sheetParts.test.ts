@@ -56,6 +56,17 @@ describe('the parts of a file', () => {
     expect([...some.marks!.get('paint_supports')!.values()]).toEqual(['4', ...Array.from({ length: 11 }, () => '8')]);
     expect(howOf(part, undefined, none, false).marks!.get('paint_supports')).toEqual(none);
   });
+  it('brings the support that a designer painted, on the right triangles, where the file has support on', () => {
+    // Two that touch are one part: the marks of the second come after the triangles of the first.
+    const shapes = [box('body', [0, 0, 10], [20, 20, 20], undefined, { marks: { support: new Map([[0, '4']]) } }), box('arm', [20, 0, 20], [10, 10, 5], undefined, { part: '2', marks: { support: new Map([[1, '8']]) } })];
+    const slicer = (on: string) => ({ project: new Map<string, string | string[]>([['enable_support', on], ['layer_height', '0.2']]), objects: new Map(), plates: [] }) as unknown as Parameters<typeof partsOfShapes>[3];
+    const [p] = partsOfShapes(shapes, 1, true, slicer('1')), { positions: q, indices: v } = p!.part, low = (t: number): number[] => [0, 1, 2].map((k) => q[3 * v[3 * t + k]! + 2]!);
+    expect(p!.file).toMatchObject({ support: true, drawn: true });
+    expect([...p!.drawn!.values()].sort()).toEqual(['4', '8']);
+    // Both marks were on an underside: the body stands at 0 here, the arm 10 above it.
+    for (const [t, m] of p!.drawn!) expect(low(t)).toEqual(Array(3).fill(m === '4' ? 0 : 10));
+    expect(partsOfShapes(shapes, 1, true, slicer('0'))[0]!.drawn).toBeUndefined();
+  });
   it('keeps our own support of a part, also with no support from the slicer for all or for that part', () => {
     // On a thin leg at one side, with a hidden underside 12 mm up.
     const leg = box('leg', [-6, 0, 0], [6, 6, 21.6]), slab = box('slab', [0, 0, 12], [20, 20, 10]), hidden = Uint8Array.from({ length: 24 }, (_, t) => (t < 2 || t === 12 || t === 13 ? 1 : 0));

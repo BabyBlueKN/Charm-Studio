@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { arrangeDefaults, sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { Project } from '@charm-studio/document';
 import { withChange, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
-import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetShapesInWorker, sheetTurnInWorker } from '../export/client';
+import { sheetAddInWorker, sheetAwayInWorker, sheetDrawnInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetShapesInWorker, sheetTurnInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import type { PrintCost } from '../export/shownPart';
 import type { SheetAdded, SheetItem, SheetJob } from '../export/worker';
@@ -179,6 +179,8 @@ export function asMade(id: string, on: boolean): void {
     const made = Object.fromEntries(f.parts.flatMap((p) => { const said = howFrom({}, p.file?.own), own = { ...said.own, ...mine[p.id]?.own }, how: PartHow = { ...said, ...(!p.file?.support && { support: 'none' as const }), ...mine[p.id], ...(Object.keys(own).length > 0 && { own }) }; return Object.keys(how).length ? [[p.id, how]] : []; }));
     return { ...later(s), files, ...(s.fileSupport && { fileSupport: kept.filter((k) => !its.has(k)) }), ...(first && { support: true, fileSupport: others }), hows: none({ ...rest, ...made }, others) };
   });
+  const drawn = f.parts.filter((p) => p.file?.drawn).map((p) => p.id);
+  if (drawn.length) void sheetDrawnInWorker(drawn, on).then((list) => list.forEach(painted), () => undefined);
 }
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
 export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {

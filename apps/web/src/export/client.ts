@@ -60,6 +60,7 @@ export const sheetPaintInWorker = (id: string) => exportWorker().sheetPaint(id);
 export const paintStrokeInWorker = (...ask: Parameters<ExportWorkerApi['paintStroke']>) => exportWorker().paintStroke(...ask);
 export const paintAreaInWorker = (...ask: Parameters<ExportWorkerApi['paintArea']>) => exportWorker().paintArea(...ask);
 export const paintStepInWorker = (what: Parameters<ExportWorkerApi['paintStep']>[0]) => exportWorker().paintStep(what);
+export const sheetDrawnInWorker = (...ask: Parameters<ExportWorkerApi['sheetDrawn']>) => exportWorker().sheetDrawn(...ask);
 export const sheetAsWasInWorker = (...ask: Parameters<ExportWorkerApi['sheetAsWas']>) => exportWorker().sheetAsWas(...ask);
 export const sheetPaintCostInWorker = (job: Parameters<ExportWorkerApi['sheetPaintCost']>[0]) => exportWorker().sheetPaintCost(job);
 export const sheetPaintEndInWorker = (keep: boolean) => exportWorker().sheetPaintEnd(keep);

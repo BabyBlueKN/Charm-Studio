@@ -13,7 +13,7 @@ import { howInFile, type FileHow } from './fileHow';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `part`: its filaments are the places in `hexes`, from 1. */
-export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true }; /** Its points before it was turned so that it stands (saferWay.ts), with those of what is printed with it. */ was?: { positions: ArrayLike<number>; with: readonly ArrayLike<number>[] }; /** How it prints by the word of its file. */ file?: FileHow }
+export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Support painted by the maker of its file, where that file has support on. It counts once it is in `support`. */ drawn?: Marks; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true }; /** Its points before it was turned so that it stands (saferWay.ts), with those of what is printed with it. */ was?: { positions: ArrayLike<number>; with: readonly ArrayLike<number>[] }; /** How it prints by the word of its file. */ file?: FileHow }
 export interface SheetPartSaid { id: string; name: string; /** Its top is rounded and shows from this height up, mm (`roundTop`). */ roundTop?: number; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** What was chosen for it on the page it comes from (`EACH_KEYS`). */ own?: OwnValues; /** It was turned so that it stands. */ away?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number }; /** How it prints by the word of its file. */ file?: FileHow }
 /** How one part prints, where that is not as for all. */
 export interface PartHow { /** No support from the slicer, but where it was painted. */ support?: 'none'; walls?: number; /** Every flat top is ironed. */ smooth?: true; /** Its layers start on a hidden face. */ seam?: true; /** A brim and a joined foot. */ foot?: true; /** Its layers, its filling and its turn (`EACH_KEYS`). */ own?: OwnValues }
@@ -91,11 +91,12 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
     for (let i = 0; i < list.length; i++) for (let k = i + 1; k < list.length; k++) if ([0, 1, 2].every((a) => boxes[i]!.lo[a]! <= boxes[k]!.hi[a]! + sheetDefaults.touchMm && boxes[k]!.lo[a]! <= boxes[i]!.hi[a]! + sheetDefaults.touchMm)) group[top(k)] = top(i);
     for (const root of new Set(list.map((_, i) => top(i)))) {
       const of = list.filter((_, i) => top(i) === root), first = of.reduce((a, b) => (b.indices.length > a.indices.length ? b : a)), points = of.reduce((n, s) => n + s.positions.length, 0), corners = of.reduce((n, s) => n + s.indices.length, 0);
-      const positions = new Float32Array(points), indices = new Uint32Array(corners), rgb = new Uint8Array(corners);
+      const positions = new Float32Array(points), indices = new Uint32Array(corners), rgb = new Uint8Array(corners), drawn = new Map<number, string>();
       let p = 0, x = 0;
       for (const s of of) {
         for (let i = 0; i < s.positions.length; i++) positions[p + i] = s.positions[i]! * unit;
         for (let i = 0; i < s.indices.length; i++) indices[x + i] = s.indices[i]! + p / 3;
+        for (const [t, m] of s.from?.marks?.support ?? []) drawn.set(x / 3 + t, m);
         if (s.rgb) rgb.set(s.rgb, x); else { const c = parseInt(spool(s.from?.slot).slice(1), 16); for (let i = 0; i < s.indices.length; i += 3) { rgb[x + i] = c >> 16; rgb[x + i + 1] = (c >> 8) & 255; rgb[x + i + 2] = c & 255; } }
         p += s.positions.length; x += s.indices.length;
       }
@@ -110,7 +111,8 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
       const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
       const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
       const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies }), file = from && slicer && howInFile(slicer, from.object, from.part, { positions: lies, indices: corner });
-      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file }), ...(many && { many: true as const }) });
+      const marks = file?.support && drawn.size ? new Map(Array.from(mesh.source, (t, k) => [k, drawn.get(t)] as const).filter((m): m is [number, string] => m[1] !== undefined)) : null;
+      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file: { ...file, ...(marks?.size && { drawn: true as const }) } }), ...(marks?.size && { drawn: marks }), ...(many && { many: true as const }) });
     }
   }
   return out;

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOW_KEYS, withoutKeys } from '@charm-studio/printopt';
 import type { SheetJob } from '../export/worker';
 
-vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
-const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
+vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDrawnInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
+const { sheetAddInWorker, sheetDrawnInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
 const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setDesigned, setHeight, setHow, setOwns, setSize, setSupport, setThinTops, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
@@ -113,6 +113,17 @@ describe('the list of parts from several files', () => {
       expect(sizes()).toEqual([[2, 0.5], [2, expect.closeTo(120 / 144 / 0.5, 9)]]);
       expect(now().files[0]!.maker!.size).toBeCloseTo(0.8333, 3);
       vi.mocked(sheetScaleInWorker).mockReset();
+    });
+    it('puts on the support that its designer painted, and takes it off again', async () => {
+      vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [{ ...part(`${id} 0`), file: { ...thin, drawn: true } }, { ...part(`${id} 1`), file: bare }], heightMm: 20, guess: false, ignored: true, notTaken: '' }));
+      const support = { here: true, turned: false, times: 1 };
+      vi.mocked(sheetDrawnInWorker).mockImplementation((ids, on) => Promise.resolve(ids.map((id) => ({ ...part(id), file: { ...thin, drawn: true as const }, ...(on && { support }) }))));
+      await addFiles([file('one.3mf')]);
+      const { id } = now().files[0]!, said = () => now().files[0]!.parts.map((p) => p.support);
+      await vi.waitFor(() => expect(said()).toEqual([support, undefined]));
+      asMade(id, false);
+      await vi.waitFor(() => expect(said()).toEqual([undefined, undefined]));
+      expect(vi.mocked(sheetDrawnInWorker).mock.calls).toEqual([[[`${id} 0`], true], [[`${id} 0`], false]]);
     });
     it('keeps what a person chose for a part of it', async () => {
       made();
