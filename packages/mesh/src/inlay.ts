@@ -359,8 +359,9 @@ function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: M
  * `chosen`: 1 for each triangle of `mesh` that the plug is to have. `along`: the way it comes out, for a thing that stands out as a
  * claw does; without it, the way its skin faces, and it has to lie in the surface. With an outline as well, it is cut along that, as it
  * is seen along the way out, and not along its own edge (`cutInlayAlong`). With `shapes` it is cut as one of these (`cutStanding`).
+ * `whole`: along all that is seen of it along that way (`InlaySizes.whole`).
  */
-export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; outline?: Vec3[]; shapes?: (tools: Shaping) => Iterable<Shape> } | null = null): InlayCut {
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; whole?: boolean; outline?: Vec3[]; shapes?: (tools: Shaping) => Iterable<Shape> } | null = null): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = remapSelection(model.source, chosen), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
@@ -386,7 +387,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     [low, top] = [Math.min(low, h), Math.max(top, h)];
   }
   // The outline seen along the way out: across, across, and how high the skin lies there. Evenly spaced, its teeth smoothed away.
-  const entire = sizes.whole && !along ? silhouette(engine, [...mine.keys()].filter((t) => mine[t]).map((t) => {
+  const entire = sizes.whole && (!along || along.whole) ? silhouette(engine, [...mine.keys()].filter((t) => mine[t]).map((t) => {
     const c = [0, 1, 2].map((k): Vec3 => { const i = 3 * x[3 * t + k]!; return [p[i]!, p[i + 1]!, p[i + 2]!]; }), l = c.map((q): [number, number] => [dot(q, u), dot(q, v)]);
     return (l[1]![0] - l[0]![0]) * (l[2]![1] - l[0]![1]) < (l[2]![0] - l[0]![0]) * (l[1]![1] - l[0]![1]) ? l.reverse() : l;
   }), sizes.whole) : null, stepMm = entire ? sizes.whole!.stepMm : sizes.stepMm;

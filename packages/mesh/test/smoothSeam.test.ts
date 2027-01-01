@@ -214,6 +214,22 @@ describe('the color beside a seam', () => {
     expect(recolouredMm2).toBe(0);
   });
 
+  it('never changes a band of color along a straight cut in pieces', () => {
+    // A cream block cut straight, a little above where its lower half turns red: of the cream that stays on that half, one end is wide and the other a sliver.
+    const M = engine.Manifold, block = M.cube([20, 20, 20], true), at = (wide: number) => (c: Vec3): Vec3 => (c[2] > -0.4 - wide * ((c[0] + 10) / 20) ? CREAM : RED);
+    const colored = (wide: number, through: boolean): [number, number] => {
+      const colours: Vec3[] = [], paint = at(wide), [upper, lower] = block.splitByPlane([0, 0, 1], 0).map((m) => { const g = m.refineToLength(0.4).getMesh(), out = connect({ positions: g.vertProperties, indices: g.triVerts }); return { ...out, source: Int32Array.from(out.source, (_, t) => { const c = middle(out, t); if (Math.abs(c[2]) < 1e-4) return -1; colours.push(paint(c)); return colours.length - 1; }) }; }) as [Local, Local], rgb = (t: number): Vec3 => colours[t]!;
+      const { sources } = ownColours([upper, lower], rgb, null, { ...D.seamColour, ...(through && { through }) });
+      return [shown(lower, lower.source, rgb, CREAM), shown(lower, sources[1]!, rgb, CREAM)];
+    };
+    const [was, pieces] = colored(3, false), [, whole] = colored(3, true), [thin, gone] = colored(0.3, true);
+    expect(pieces).toBeLessThan(0.95 * was);
+    expect(whole).toBeCloseTo(was, 5);
+    // A sliver all along is none of its colors, and goes as ever.
+    expect(thin).toBeGreaterThan(20);
+    expect(gone).toBeLessThan(0.05 * thin);
+  });
+
   it('lends a sliver the color right beside it: the thin white edge of an eye, not the black further in', () => {
     const WHITE: Vec3 = [235, 235, 235], { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.6 ? BLACK : turnOf(c) < 0.635 ? WHITE : RED)), { sources } = ownColours([piece, body], rgb, null, D.seamColour);
     const red = shown(piece, piece.source, rgb, RED), black = shown(piece, piece.source, rgb, BLACK), white = shown(piece, piece.source, rgb, WHITE);

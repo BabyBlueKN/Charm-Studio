@@ -40,7 +40,7 @@ import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedCho
 import { toast } from '../state/app';
 import { flushes, outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
+import { flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, BARE, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf, countsOf, planesOf, type GridCounts } from '@charm-studio/mesh';
@@ -3121,16 +3121,20 @@ let smoothMovedMm = 0;
 /** Said after a step that is meant to change the shape: by how much at most. Nothing under a hundredth of a mm. */
 export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surface moved by up to ${mm.toFixed(2)} mm there` : '');
 /** Parts of a plan that were left on, and why. */
-export interface Stayed { name: string; why: 'tiny' | 'round' | 'thin' }
+export interface Stayed { name: string; why: 'tiny' | 'round' | 'thin' | 'bare' }
 /** The same in words, each reason once. */
 export function stayedWords(stayed: readonly Stayed[]): string {
   const say = (why: Stayed['why'], one: string, more: string): string => { const its = stayed.filter((s) => s.why === why).map((s) => s.name); return its.length ? ` Left on, as ${its.length === 1 ? one : more}: ${its.join(', ')}.` : ''; };
-  return say('tiny', 'it cannot come off cleanly', 'they cannot come off cleanly') + say('round', 'it could not be put back on', 'they could not be put back on') + say('thin', 'a wall beside it would be too thin to print', 'a wall beside them would be too thin to print');
+  return say('tiny', 'it cannot come off cleanly', 'they cannot come off cleanly') + say('round', 'it could not be put back on', 'they could not be put back on') + say('thin', 'a wall beside it would be too thin to print', 'a wall beside them would be too thin to print') + say('bare', 'cutting it off would leave a bare or torn place on the figure', 'cutting them off would leave bare or torn places on the figure');
 }
 /** While a plan is cut and there is more to cut after this one: a part on which something else still hangs is not cut yet (`WAITS`). */
 let mayWait: MayWait = false;
 /** And that part is one only for its colour: left on where it would be no good part (`colourCut.ts`). */
 let forColour = false;
+/** A part of a plan that is cut as the app thinks best: left on where its cut would lose skin that shows, or tear (`BARE`). Not one cut off by hand, nor one with a connector chosen by hand: that is cut as asked. */
+let planned = false;
+/** The pieces that the last cut of an object was asked for, by key: more than one where its area lies in several places. */
+let askedFor: readonly string[] = [];
 /** A place that was touched up and kept its colour, and why. */
 /** Which protection the touches of a step were made with: its list of triangles, and the number the worker gave it. */
 const touchKept = new WeakMap<Spared, number>();
@@ -3261,7 +3265,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
     const asked = step, cutIt = (how: typeof clean) => cutAsk((a) => ('divide' in asked
       ? a.divide(asked.part, asked.divide.line, asked.divide.along, asked.divide.connector.kind, asked.divide.connector.gapMm, asked.divide.sizes, fix)
-      : a.cutOut(asked.part, asked.object, asked.deeper ?? null, limit, how, asked.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(forColour ? [mayWait, true] as const : mayWait ? [mayWait] as const : []))));
+      : a.cutOut(asked.part, asked.object, asked.deeper ?? null, limit, how, asked.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(planned ? [mayWait || undefined, forColour, true] as const : mayWait ? [mayWait] as const : []))));
     let r = await cutIt(clean), apart = false;
     // What came loose with it was left on it. Where it then hooks behind a part that is off already, that is a part of its own after all.
     if ('joined' in r && r.joined && clean && remaking !== me && me === session) {
@@ -3276,6 +3280,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     ({ seams, seats } = r);
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
+    askedFor = parts.filter((p) => p.chosen).map((p) => p.key);
     safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
     stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : apart ? { ...step, apart } as CutStep : step;
@@ -6180,10 +6185,12 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // The planned part and what comes of it, and not what is already cut off from it.
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
+  /** Pieces of a planned part that lies in several places, past its first: one part of the plan, however many pieces it comes off in. */
+  const morePieces = new Set<string>();
   /** How many parts there are, by what the plan counts: small pieces that came loose beside a cut keep no planned part from being cut. */
   const counted = (): number => {
-    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length;
-    return n.now.parts.length - Math.max(0, loose - 1); // one of them is the body
+    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length, more = [...morePieces].filter((k) => n.now.parts.some((p) => p.key === k || p.key.startsWith(`${k}.`))).length;
+    return n.now.parts.length - Math.max(0, loose - 1) - more; // one of the loose ones is the body
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
@@ -6475,9 +6482,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           const home = await ask((a) => a.home(item.object, among));
           if (gone()) return null;
           if (!home || home === at) {
-            if (item.name) nameFromCut(at, item.name);
-            made.push(at);
-            logged({ id: item.id, at, pieces: [at], left: [] });
+            // A piece that is all of an earlier part too keeps the name of that: the head stays one when the rest of its color is asked for. Where one cut took two parts off in one piece, the last of them names it.
+            const first = log.find((q) => q.pieces.includes(at)), own = first && first.id !== item.id ? items.find((i) => i.id === first.id) : undefined;
+            const had = !!own && !!get().names[at] && (await ask((a) => a.isAll(own.object, at, false)));
+            if (gone()) return null;
+            if (item.name && !had) nameFromCut(at, item.name);
+            if (!had) made.push(at);
+            logged({ id: item.id, at, pieces: had ? [] : [at], left: [] });
             continue;
           }
           at = home;
@@ -6497,7 +6508,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
             mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             forColour = !!item.area && item.connector === 'auto';
-            await cutNow(step, 0).finally(() => { mayWait = forColour = false; });
+            planned = item.connector === 'auto';
+            await cutNow(step, 0).finally(() => { mayWait = forColour = planned = false; });
             if (gone()) return null;
             done(at, true);
             cut = true;
@@ -6512,7 +6524,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
               break;
             }
             // Made with another connector or none it may be a good part after all.
-            const poor = e instanceof Error ? (e.message.includes(ROUND) ? 'round' : e.message.includes(THIN) ? 'thin' : null) : null;
+            const poor = e instanceof Error ? (e.message.includes(ROUND) ? 'round' : e.message.includes(THIN) ? 'thin' : e.message.includes(BARE) ? 'bare' : null) : null;
             if (poor) stays = poor;
             if (e instanceof Error && (e.message.includes(WAITS) || e.message.includes(HELD))) {
               waits = true;
@@ -6544,6 +6556,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         // A part cut off before, such as a tail whose underside comes off now, keeps its name.
         const named = get().names[at];
         if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+        // A part whose area lies in several places comes off in as many pieces: all of them were planned, and each says what it belongs to.
+        if (item.name) askedFor.filter((k) => k !== `${at}.1` && k !== rest?.key && fresh.some((p) => p.key === k)).forEach((k, i) => { nameFromCut(k, `${item.name}, piece ${i + 2}`); morePieces.add(k); });
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);

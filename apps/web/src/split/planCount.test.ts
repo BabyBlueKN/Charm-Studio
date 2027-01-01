@@ -16,13 +16,14 @@ const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0],
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!, names = () => plan().items.map((i) => i.name), row = (name: string): number => names().indexOf(name);
 const found = (name: string) => ({ name, kind: 'colour' as const, chosen: true as const, why: 'natural' as const, object: name, rgb: [1, 2, 3] as [number, number, number], suggested: 'peg' as const, supportSavedMm3: 0 as const, changesSaved: 0 as const, gainMm3: 0 as const });
 /** What the worker was asked, when it answers, and what it cut. */
-let asked: { count: number; had: HadPart[] }[] = [], cut: string[] = [], alsoLoose: Record<string, number> = {}, gate: Promise<void> | null = null, worker: Record<string, unknown> = {};
+let asked: { count: number; had: HadPart[] }[] = [], cut: string[] = [], alsoLoose: Record<string, number> = {}, alsoAsked: Record<string, number> = {}, gate: Promise<void> | null = null, worker: Record<string, unknown> = {};
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.useFakeTimers();
   [asked, cut, gate] = [[], [], null];
   alsoLoose = {};
+  alsoAsked = {};
   vi.mocked(toast).mockClear();
   worker = {
     planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
@@ -35,7 +36,7 @@ beforeEach(() => {
       return { items: [...kept, ...rest.slice(0, Math.max(0, count - 1 - kept.length + had.filter((h) => h.off).length))], levels: { at: count, least: 2, most: 30 }, shown: {} };
     },
     planFurther: async (_: string, had: HadPart[], index: number) => [`${had[index]!.object} a`, `${had[index]!.object} b`].map(found),
-    cutOut: async (key: string, object: string) => { cut.push(object); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null }, ...(alsoLoose[object] ? [{ ...data(`${key}.3`), volumeMm3: alsoLoose[object], chosen: false, out: null }] : [])], blocked: false }; },
+    cutOut: async (key: string, object: string) => { cut.push(object); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null }, ...(alsoLoose[object] ? [{ ...data(`${key}.3`), volumeMm3: alsoLoose[object], chosen: false, out: null }] : []), ...(alsoAsked[object] ? [{ ...data(`${key}.4`), volumeMm3: alsoAsked[object], chosen: true, out: null }] : [])], blocked: false }; },
   };
   workerForTest(worker as never);
   const part = (key: string, number: number): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number });
@@ -126,6 +127,20 @@ it('a large piece that came loose and was not planned has a name and is told', a
   await cutPlan();
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 2']);
   expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.stringContaining('A large piece that was not planned came loose: it is named “Loose piece”.'), 'warning', 10000]);
+});
+it('each piece of a planned part that lies in several places is named after it, and none is told as loose', async () => {
+  alsoAsked = { 'Part 1': 1400 };
+  await cutPlan();
+  expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Part 0', 'Part 1', 'Part 1, piece 2', 'Part 2']);
+  expect(vi.mocked(toast).mock.calls.at(-1)?.[0] ?? '').not.toContain('came loose');
+});
+it('pieces of one planned part keep no other part from being cut, however few parts are allowed', async () => {
+  useModel.setState({ plan: { ...plan(), most: 4 } });
+  alsoAsked = { 'Part 0': 1400, 'Part 1': 1300 };
+  await cutPlan();
+  expect(cut).toEqual(['Part 0', 'Part 1', 'Part 2']);
+  expect(s().now.parts).toHaveLength(6);
+  expect(vi.mocked(toast).mock.calls.at(-1)?.[0] ?? '').not.toContain('Not cut');
 });
 it('the last part on a piece that came loose takes all of it, and no scrap is left over', async () => {
   // The first cut lets a piece come loose with the other two parts on it; the last of them is most of what is left of it.

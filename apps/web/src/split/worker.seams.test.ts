@@ -3,20 +3,22 @@
  * drawn with dots, a line worked out for a limb, a divide, a part taken off with the brush or by clicks, and a split by colour. A step
  * kept from before has no `seams`, and is made again with its seams as they were cut.
  */
-import { beforeAll, expect, it, vi } from 'vitest';
+import { onTestFinished, beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, cutObject, evenSeam, loadEngine, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
+import { readTagged, solidOf } from '../../../../packages/mesh/src/cleanSplit';
+import { withSolids } from '../../../../packages/mesh/src/engine';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { CLEANUP, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
+import { BARE, CLEANUP, HELD, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep, type MayWait } from './recipe';
 import { ROOM_CLEANUP } from '@charm-studio/mesh';
 import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck), evenSeam: vi.fn(real.evenSeam) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), cutObject: vi.fn(real.cutObject), evenSeam: vi.fn(real.evenSeam), wholeMark: vi.fn(real.wholeMark) };
 });
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -24,7 +26,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 
 const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLUE: Vec3 = [20, 60, 200];
-let bytes: ArrayBuffer, top: string;
+let bytes: ArrayBuffer, top: string, belt: string, dot: string;
 /** Up the post: red above, cream below, parted triangle by triangle at half height; and a blue stripe up one side. */
 const paint = (c: Vec3): Vec3 => (c[1] > 9 && Math.abs(c[0]) < 3 ? BLUE : c[2] > 30 ? RED : CREAM);
 /** How high a point is above a slanted line round the post, along which a part is chosen: no row of triangles follows it. */
@@ -43,6 +45,9 @@ beforeAll(async () => {
   }
   const mesh: TriMesh = { positions: Float32Array.from(positions), indices: Uint32Array.from({ length: x.length }, (_, i) => i) };
   top = packChoice({ ...mesh, source: Int32Array.from(on.keys()) }, on);
+  const small = (yes: (v: Vec3) => boolean): string => packChoice({ ...mesh, source: Int32Array.from(on.keys()) }, on.map((_, t) => Number(yes([0, 1, 2].map((e) => [0, 1, 2].reduce((sum, k) => sum + positions[9 * t + 3 * k + e]! / 3, 0)) as Vec3))));
+  belt = small((v) => Math.abs(v[2] - 30) < 0.9 && Math.hypot(v[0], v[1]) > 11);
+  dot = small((v) => v[1] < 0 && Math.hypot(v[0], v[2] - 30) < 3);
   bytes = new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer;
 }, 120_000);
 
@@ -127,6 +132,70 @@ it('measures an outline and a touch-up once each, without counting new paint as 
   expect(changed.cutCheck?.missingMm2).toBeLessThan(0.1);
 }, 120_000);
 
+it('only what lies in the skin is taken for an eye with lashes, not what goes round a limb; in a split kept before both were', async () => {
+  const asked = async (what: string, cleanup: number): Promise<boolean> => {
+    await fresh();
+    vi.mocked(wholeMark).mockClear();
+    // Asked for right after: the cut itself says nothing here.
+    vi.mocked(evenSeam).mockImplementationOnce(() => { throw new Error('far enough'); });
+    await api.cutOut('0', what, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup }, true, undefined, cleanup).catch(() => null);
+    return vi.mocked(wholeMark).mock.calls.length > 0;
+  };
+  expect(await asked(dot, CLEANUP)).toBe(true);
+  expect(await asked(belt, CLEANUP)).toBe(false);
+  expect(await asked(belt, 34)).toBe(true);
+}, 240_000);
+
+it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {
+  const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean, wrongMm2 = 0, slice = false): Promise<string[]> => {
+    await fresh();
+    let key = '0';
+    if (slice) for (const z of [20, 40]) key = two((await api.cut(key, { normal: [0, 0, 1], point: [0, 0, z] }, null, CLEANUP)).parts!)[z === 20 ? 0 : 1].key;
+    vi.mocked(cutCheck).mockImplementationOnce((...a) => ({ ...real(...a), missingMm2, patches: [0.5, 0.5].map((v) => ({ from: 0, to: 1, mm2: v * wrongMm2, widthMm: 1 }) as CutCheck['patches'][number]) }));
+    return (await api.cutOut(key, top, null, undefined, null, false, undefined, CLEANUP, mayWait, false, plan)).parts.map((p) => p.key);
+  };
+  const { bareShare, wrongShare } = splitterDefaults.plannedCut, shares = (bare: number, wrong: number): unknown => Object.assign(splitterDefaults.plannedCut, { bareShare: bare, wrongShare: wrong });
+  onTestFinished(() => void shares(bareShare, wrongShare));
+  shares(0, 0);
+  // The post is 60 mm tall: what may be missing goes with the square of that.
+  const most = splitterDefaults.plannedCut.bareMm2 * (60 / splitterDefaults.height.usualMm) ** 2;
+  expect(await cut(0.9 * most, false, true)).toEqual(['0.1', '0.2']);
+  expect(await cut(0.9 * most, true, true)).toEqual(['0.1', '0.2']);
+  await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
+  for (const mayWait of [false, 'last'] as const) await expect(cut(1.1 * most, mayWait, true)).rejects.toThrow(BARE);
+  // Off a small part, as a cuff off a sleeve, no less may be missing: the figure is as tall as it was.
+  expect(await cut(0.9 * most, false, true, 0, true)).toHaveLength(2);
+  // Skin on the wrong part counts as well, all patches of it together.
+  const torn = (most * splitterDefaults.plannedCut.wrongMm2) / splitterDefaults.plannedCut.bareMm2;
+  expect(await cut(0, false, true, 0.9 * torn)).toEqual(['0.1', '0.2']);
+  await expect(cut(0, false, true, 1.1 * torn)).rejects.toThrow(BARE);
+  // While it can still wait, less of that.
+  const { whileWaiting } = splitterDefaults.plannedCut;
+  expect(await cut(0, true, true, 0.9 * whileWaiting * torn)).toEqual(['0.1', '0.2']);
+  await expect(cut(0, true, true, 1.1 * whileWaiting * torn)).rejects.toThrow(HELD);
+  // On a large part more is as little of it, once it can wait no longer.
+  shares(0.5, 0.5);
+  await expect(cut(1.1 * most, true, true)).rejects.toThrow(HELD);
+  expect(await cut(1.1 * most, false, true, 1.1 * torn)).toEqual(['0.1', '0.2']);
+  // The part it was to come off is whole and can be cut another way.
+  expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
+  expect(await cut(100 * most, false, false)).toEqual(['0.1', '0.2']);
+}, 120_000);
+
+it('a lump that came loose inside goes back to its part where one is cut with no filling and no connector, as the last try of a plan is', async () => {
+  const { cutObject: real } = await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh'), engine = await loadEngine();
+  // What stays falls in two: a block of 14 by 14 by 20 mm out of its inside, with no skin on it.
+  vi.mocked(cutObject).mockImplementation((...a) => {
+    const made = real(...a), rest = made.parts.find((p) => !p.chosen)!, two = withSolids((own) => { const tags: Parameters<typeof solidOf>[3] = [], whole = solidOf(engine, own, rest.mesh, tags), block = own(own(engine.Manifold.cube([14, 14, 20], true)).translate([0, 0, 15])); return [own(whole.subtract(block)), own(whole.intersect(block))].map((p) => ({ ...rest, mesh: readTagged(p, tags), volumeMm3: p.volume() })); });
+    return { ...made, parts: [...made.parts.filter((p) => p.chosen), ...two] };
+  });
+  onTestFinished(() => void vi.mocked(cutObject).mockImplementation(real));
+  const volumes = async (cleanup: number): Promise<number[]> => { await fresh(); return (await api.cutOut('0', top, null, undefined, null, true, undefined, cleanup)).parts.map((p) => p.volumeMm3); };
+  const [before, now] = [await volumes(34), await volumes(35)];
+  expect([before.length, now.length]).toEqual([3, 2]);
+  expect(now[1]! - before[1]!).toBeCloseTo(3920, -1);
+}, 300_000);
+
 it('the ring of a band comes off against the way its middle looks', async () => {
   // A dome on a disc: what of the disc lies beyond the dome is the ring, and it goes on from below.
   const M = (await loadEngine()).Manifold, { vertProperties: p, triVerts: x } = M.union([M.cylinder(6, 20, 20, 96), M.sphere(15, 96).translate([0, 0, 6]).trimByPlane([0, 0, 1], 0)]).refineToLength(1.5).getMesh(), text = [...Array.from({ length: p.length / 3 }, (_, v) => `v ${p[3 * v]} ${p[3 * v + 1]} ${p[3 * v + 2]}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`)].join('\n');
@@ -139,6 +208,13 @@ it('the ring of a band comes off against the way its middle looks', async () => 
   expect(seats).toHaveLength(1);
   expect(of(seat.goes).max[2]).toBeLessThan(of(seat.stays).max[2] - 10);
   for (const way of [seat.way!, seat.out!]) expect(way[2]).toBeCloseTo(-1, 6);
+});
+it('leaves a band of color whole where a straight cut runs through that color, from cleanup 38 on', async () => {
+  // Leaned a little: of the cream that stays on the red half the band is a sliver on one side and wide on the other.
+  const cut = async (fix: number): Promise<number> => { await fresh(); return skin(two((await api.cut('0', { normal: [-0.08, 0, 1], point: [0, 0, 28.2] }, null, fix)).parts!)[0], CREAM); }, was = await cut(0);
+  expect(was).toBeGreaterThan(60);
+  expect(await cut(37)).toBeLessThan(0.95 * was);
+  expect(await cut(38)).toBeCloseTo(was, 1);
 });
 // As a cut kept from before the number was kept has it, and as a new one.
 it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the color right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {

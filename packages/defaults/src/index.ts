@@ -465,6 +465,22 @@ export const splitterDefaults = {
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
+  /**
+   * From cleanup 35 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
+   * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. So is a lump of any size with no more
+   * skin than `skinShare` of its surface, where a part is cut along its own edge (`lumpsBack`): one of 1038 mm3 with 4 % came loose as a part. And so is
+   * a leftover of up to `leftMm3`, whatever skin it has: chips of 6.6 and 11.5 mm3 became parts, and the smallest part that was asked for had 19.6.
+   * `closeMm`: the lump of 1038 mm3 shared 747 mm2 of face with the hair, and together they were closed only with points so near made one; volume and skin stayed as they were. NOT TESTED in print.
+   */
+  crumbsBack: { seenMm2: 0.3, heldShare: 0.3, skinShare: 0.15, leftMm3: 15, closeMm: 0.01 },
+  /**
+   * A part of a plan stays on when its finished cut leaves more skin that shows on neither part than `bareMm2`, or puts more on the wrong one than
+   * `wrongMm2` (all patches of `cutCheck`): on a figure of the usual height, as the square of the height on others, or as `bareShare` and `wrongShare`
+   * of the skin of the part, whichever is more, once it can wait for no other part. On four figures of 94 to 110 mm the good cuts lost up to 3.4 mm2 and had up to 16 mm2 on the wrong part;
+   * torn hair lost 30 (0.7 %) and had 165 there (3.5 %), and a whole head of hair with two small bare spots lost 8 (0.1 %).
+   * While it can still wait, only `whileWaiting` as much may be on the wrong one: a skirt with 24 there had 15 once another part was gone.
+   */
+  plannedCut: { bareMm2: 12, wrongMm2: 55, bareShare: 0.002, wrongShare: 0.01, whileWaiting: 0.5, /** Of what hangs on such a part and would catch, no more may be left out than shows so much, mm2 (`pull.dropsSeenMm2` is for a part cut off by hand): with 20 the slice of an ear was gone. */ dropsSeenMm2: 4 },
   /** From cleanup 28, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
   /**
@@ -516,7 +532,7 @@ export const splitterDefaults = {
    */
   shapeParts: {
     on: true,
-    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, bandBetween: { share: 0.3, onHair: 0.75 }, stain: { most: 0.5, off: 30, between: 0.15 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5, thread: 0.02 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
     goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
     face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
@@ -563,8 +579,10 @@ export const splitterDefaults = {
    * before that skin when that costs at most `rootSpare` of the root's own skin; at most `rootPlanes` such planes. (On that turtle
    * one plane, before the yellow of the belly; a plane before the white rim over the root would cost 27 % of the root, and the
    * foot would no longer come off: the tail still takes 86 mm2 of the rim with it at 150 mm.) NOT TESTED in print.
+   * A foot fitted plane by plane, skin of the root counted `rootDear` times, takes the place of that one when it leaves no more of the root and takes no more of others, and both together are at most `rootBetter` of it:
+   * on that turtle 7.5 mm2 of the root stay on the body where it was 82, a stub under the belly to be seen from the front, and 31 of others come along where it was 57. NOT TESTED in print.
    */
-  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6 },
+  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6, rootBetter: 0.6, rootDear: 2 },
   /**
    * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
    * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying
@@ -839,6 +857,12 @@ export const splitterDefaults = {
    * is: the rim alone, narrower than half a printed line, is counted down to the plate as up to 8 mm3 on a flower of 10 mm. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.
    */
   flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], seatFrom: 0.25, leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, fillShare: 0.16, slopes: [1, 0.5, 0] as readonly number[], slopeShare: 0.5, slopeTo: 0.08, ownPlane: { thin: 0.35, mostDeg: 15 }, leastMm2: 5, leastShare: 0.35 },
+  /**
+   * From cleanup 35 the back of a small part lies where half of what it covers has come down (`FlatBackSizes.raise` in packages/mesh/src/flatBack.ts),
+   * with the rest as a pad under it, `inMm` inside its edge. Tried on five flowers of two real figures: 0.2 to 2.6 mm3 of filling behind the petals
+   * where there were 1.7 to 18.7, first layers of 34 to 62 mm2; on four of them there were 21 to 35 before, and next to no support. It has no seat to line up in. NOT TESTED in print.
+   */
+  flatRaise: { to: 0.5, inMm: 0.6 },
   flatEnough: { enough: 0.6, littleMm3: 8, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3, /** It is laid on its flat back while that is still this share of the box round it there: after a later cut through the back it is laid like any other part. */ standsOn: 0.12 },
   /**
    * The hidden face behind the seam of a part that comes straight off (cleanup 24; owner, 2026-12-28: "taper in a little and then cut flat",
@@ -890,6 +914,12 @@ export const splitterDefaults = {
    * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
+  /**
+   * From cleanup 35 only what lies in the skin is taken for an eye or a mouth and gets its lashes and rim (packages/mesh/src/liesIn.ts): as flat as
+   * `flat` or more, or standing out by no more than `out`. On six figures and a turtle the eyes and mouths had 0.75 or more, or -0.04 or less; arms,
+   * legs, flowers, sleeves and collars had 0.50 or less and 0.03 or more. An arm taken for an eye took a wedge of 36 mm2 of the bodice along.
+   */
+  markLies: { flat: 0.62, out: 0 },
   /** From cleanup 28 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
@@ -1086,6 +1116,13 @@ export const splitterDefaults = {
    * a hole through the body. NOT TESTED in print.
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
+  /**
+   * An inlay cut the way it faces takes skin along that runs nearly that way, as the underside of an upper lip over a mouth (cleanup 38): with more than
+   * `mostMm2` of skin that was not chosen, further than `rimMm` from what was and within `withinDeg` of that way, it is leaned by `stepsDeg` in turn to where
+   * that skin faces. The first that takes no more than `enough` of it is made, or else the one that takes the least, where that is no more than `share` of it and
+   * it comes out. Each step makes the joint shallower. Measured on the mouth of one figure: 7.9 mm2 of the lip, leaned by 10 degrees 0.4. NOT TESTED in print.
+   */
+  inlayLean: { rimMm: 0.2, withinDeg: 30, mostMm2: 2, enough: 0.1, share: 0.5, stepsDeg: [10, 20, 30] as readonly number[] },
   /**
    * And from cleanup 29 for what cannot come out so either: the inside of a wide open mouth, a pocket whose walls face each other. Its way
    * out is that of its opening, or leaned from it by no more than `mostTiltDeg`, and what lies behind the lips stays on the body, where it is not
