@@ -9,10 +9,14 @@ const TALL = holdDefaults.lever.brimFrom;
  * chosen or made by itself: that one holds nothing, so a part that hangs and would tip over still needs the other.
  */
 export const hollowOffered = (said: CradleSaid | undefined): boolean => !!said?.cradle && (!said.asked || !!said.lid) && !said.only;
+/** What the smooth support that stands under a part does not reach, mm²: this much hangs over the part itself. Null: there is none under it, or it is only offered. */
+export const lidLeft = (said: CradleSaid | undefined): number | null => (said?.lid && !said.lid.not && !said.lid.offered ? (said.lid.leftMm2 >= LEFT ? said.lid.leftMm2 : 0) : null);
+/** Which support of ours one press gives a part, as `own_cradle` has it. The smooth one first, which lifts off: it came off well in a print, where the hollow one did not. `tips`: the part would tip over, and only the hollow one holds such a part. */
+export const offeredFor = (said: CradleSaid | undefined, tips: boolean): '1' | '5' | null => (!tips && said?.can && !said.asked && !said.only && lidLeft(said) === null && !said.lid?.not ? '1' : hollowOffered(said) ? '5' : null);
 /** Which brim part and support got, and why, in one short sentence: the app decides it by how the part stands by itself. */
 export function brimWords(brim: LidBrim | undefined): string {
   if (!brim) return '';
-  if (brim.how === 'one') return brim.wider ? 'One brim round part and support: apart they would stand less wide.' : brim.bare ? 'A brim round the support, clear of the face that shows: hardly any of it touches the part.' : brim.clear ? 'One brim round part and support, clear of the face that shows: the part does not stand by itself.' : 'One brim round part and support: the part does not stand by itself.';
+  if (brim.how === 'one') return brim.wider ? 'One brim round part and support: apart they would stand less wide.' : brim.bare ? 'A brim round the support, clear of the face that shows: hardly any of it touches the part.' : brim.clear ? 'One brim round part and support, clear of the face that shows: the part alone could come off the plate.' : 'One brim round part and support: the part alone could come off the plate.';
   return `The part stands by itself: ${brim.own && brim.pieces ? 'part and support each have their own brim' : brim.own ? 'its brim keeps clear of the support' : brim.pieces ? 'only the support has a brim' : 'no brim'}.`;
 }
 /** The smooth support that lifts off: one line, and only what a person has to know more. */

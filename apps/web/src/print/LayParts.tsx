@@ -18,20 +18,20 @@ export interface LayWays {
   /** A joined foot for it. */ foot?: (key: string) => void;
   /** Our own support for it. Null: it has it, or it cannot have any. */ ours?: (key: string) => (() => void) | null;
 }
-export function LayParts({ parts, picked = null, idOf, state: { busy, said, problem }, ways, helped, stays, disabled }: {
+export function LayParts({ parts, picked = null, idOf, state: { busy, said, problem }, ways, helped, left, stays, disabled }: {
   parts: readonly { key: string; name: string }[]; /** The one that was clicked. */ picked?: string | null; /** Its id on the plates, to show it there. */ idOf: (key: string) => string;
-  state: LayState; ways: LayWays; helped: (key: string) => Helped; /** What is left as it is, for "?". */ stays: string; disabled: boolean;
+  state: LayState; ways: LayWays; helped: (key: string, stands: LaidPart['lies']['stands']) => Helped; /** What its smooth support does not reach, mm². */ left?: (key: string) => number; /** What is left as it is, for "?". */ stays: string; disabled: boolean;
 }) {
   const L = useLengths(), show = useContext(ShowPart), [open, setOpen] = useState(false), nameOf = (key: string): string => parts.find((p) => p.key === key)?.name ?? 'A part', one = parts.length > 1 ? parts.find((p) => p.key === picked) : undefined;
-  const list = said ? said.filter((p) => parts.some((q) => q.key === p.key)).sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p));
+  const list = said ? said.filter((p) => parts.some((q) => q.key === p.key)).sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], helpOf = (p: LaidPart): Helped => helped(p.key, p.lies.stands), isGood = (p: LaidPart): boolean => lightOf(p.lies, helpOf(p)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p));
   const lay = (keys: readonly string[]): void => { show?.(null); ways.lay(keys); };
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helped(p.key)), { stands } = p.lies, name = nameOf(p.key), ours = wantsOurs(p.lies) ? ways.ours?.(p.key) ?? null : null, foot = wantsFoot(p.lies) && helped(p.key) !== 'foot' ? ways.foot : undefined;
+    const { light, word } = lightOf(p.lies, helpOf(p)), { stands } = p.lies, name = nameOf(p.key), /** Only the smooth one is made here, and that holds no part that would tip over. */ ours = wantsOurs(p.lies) && stands !== 'falls' ? ways.ours?.(p.key) ?? null : null, foot = wantsFoot(p.lies) && helpOf(p) !== 'foot' ? ways.foot : undefined;
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
         {light !== 'green' && (
-          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helped(p.key))}{' '}
+          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helpOf(p), left?.(p.key))}{' '}
             {foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => foot(p.key)}>Add a joined foot</button>}{foot && ' '}
             {p.cleaner && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-back" onClick={() => ways.back(p.key)}>Lay it back</button>}{p.cleaner && ' '}
             {ours && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-ours" onClick={ours}>Our support</button>}
@@ -58,7 +58,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
       {problem && <Problem severity="warning" message={problem} testId="pose-problem" />}
       {!busy && list.length > 0 && (
         <>
-          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(list)}{list.some((p) => p.turned) && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={ways.undo}>Undo</button></>}</p>
+          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(list, look.length)}{list.some((p) => p.turned) && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={ways.undo}>Undo</button></>}</p>
           {look.length > 0 && <ul className="pose-list" data-testid="pose-look">{look.map(row)}</ul>}
           {good.length > 0 && (list.length === 1 ? <ul className="pose-list">{good.map(row)}</ul> : <details className="pose-more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}><summary data-testid="pose-good">{good.length === list.length ? 'Show how each lies' : `${good.length} good ${good.length === 1 ? 'part' : 'parts'}`}</summary>{open && <ul className="pose-list">{good.map(row)}</ul>}</details>)}
         </>

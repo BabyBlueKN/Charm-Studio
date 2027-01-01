@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { needsFlexibleTool, makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, sliceReachDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
+import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, sliceReachDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults, restFlatDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, withoutKeys, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -11,6 +11,7 @@ import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { asksHere, markSays, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
+import { restFlat } from './restFlat';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPart, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
@@ -237,6 +238,11 @@ function lidded(p: FigurePart, cut: PaintedCut | null, how: Printed, asked: fals
     said: { ...said, lid: { ...about, ...(!asked && { self: true as const }) } },
   };
 }
+/**
+ * What it really adds to its plate, once the file is made (`addedBy`), in place of what its size alone told (`lidCost`). The other kind is not in the file: it waits for the same layers, so
+ * it is off by the same share.
+ */
+const costing = (lid: NonNullable<CradleSaid['lid']>, { seconds, grams }: { seconds: number; grams: number }): NonNullable<CradleSaid['lid']> => ({ ...lid, grams, minutes: seconds / 60, ...(lid.other && lid.grams > 0 && lid.minutes > 0 && { other: { grams: (lid.other.grams * grams) / lid.grams, minutes: (lid.other.minutes * seconds) / 60 / lid.minutes } }) });
 const rooms: Known<Map<string, OwnBrim | null>> = new WeakMap();
 /** The first lines of the brim round the foot, with the distance the brim keeps from the support: what the smooth support gives way to. */
 function roomForBrim(p: FigurePart, wish: BrimWish, firstMm: number): OwnBrim | null {
@@ -315,6 +321,14 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
   return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
 }
 
+const rested = new WeakMap<object, FigurePart['positions']>();
+/** The part resting on its flat cut face and not on a corner of its seam (`restFlat`). Not one that brings what was made for it as it lay. */
+function resting(p: FigurePart): FigurePart {
+  if (!p.hidden || p.with?.length || p.foot || p.beside || p.sample || p.own?.tilt_foot === '1') return p;
+  const known = rested.get(p.positions) ?? restFlat(p, p.hidden, restFlatDefaults);
+  rested.set(p.positions, known);
+  return known === p.positions ? p : { ...p, positions: known };
+}
 const tiltFeet = new WeakMap<object, Map<number, TiltFoot | null>>();
 /** The foot of our own below a figure that was tilted (`tilt_foot`), worked out once for each shape; null where none was chosen or none can be made. */
 function tiltFootOf(p: FigurePart, { layerMm, material }: Printed): TiltFoot | null {
@@ -589,7 +603,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
 /** `even`: parts whose layers stay even. `alone`: each painted part has a plate. `posted`: with the thin posts. */
 function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, mainNozzle, purgeMm3, shape, noPiece, keepAlone, away, measured, layoutOnly, estimate, needPost, turnsWhereFree, plateTurn, ...asGiven }: FigureInput, even: ReadonlySet<number>, alone: boolean, posted: boolean): FigurePass {
   const shaped0 = withProfile(asGiven), way = { ...asGiven, ...(shaped0 && { own: shaped0 }) };
-  const hexes = filaments.map((f) => f.hex), filled = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
+  const hexes = filaments.map((f) => f.hex), filled = asked.map((p) => withHiddenColours(resting(p), hexes, hiddenColourDefaults));
   // On a plate with a prime tower all parts need the same layers: there a height of its own does not count (as `may` below for layers that follow the shape).
   const given = filled.map((p, i): FigurePart => (p.own?.layer_height !== undefined && even.has(i) ? { ...p, own: withoutKeys(p.own, ['layer_height']) } : p)), asAll = given.map((p, i) => p !== filled[i]);
   // A test piece prints as it was made.
@@ -696,7 +710,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
    * Printed by color the object's list is the finest of its parts' and is not known here either: there the first one stays.
    */
   const exact = new Map<number, CradleSaid>();
-  const fitted = footed.map((p, i): FigurePart => {
+  /** Our support, and the brim that only it has, say for which part they are. */
+  const helping = footed.map((p, i): FigurePart => { const lid = p.with?.find((w) => w.loose); return lid ? { ...p, with: p.with!.map((w) => (w.loose || (w.brim && w.name === `${lid.name}${BRIM}`) ? { ...w, helps: i } : w)) } : p; });
+  const fitted = helping.map((p, i): FigurePart => {
     const k = p.with?.findIndex((w) => w.loose) ?? -1, o = own[i]!;
     if (k < 0 || byColour) return p;
     const usual = layersOfPart(presets, plan, boxes[i]!), list = shapedOf(i), asThought = !list && Math.abs(usual[0]! - o.how.firstMm) < 1e-6 && (usual.length < 2 || Math.abs(usual[1]! - usual[0]! - o.how.layerMm) < 1e-6);
@@ -954,7 +970,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     // Each cause by its part, as they were given.
     const partOf = (object: number): number => at.get((ids[object] ?? '').replace(/-support$/, '')) ?? -1;
     if (laid.towerFallback) result.issues.push(towerNotice());
-    return { ...result, thin, ...(result.estimate && { estimate: result.estimate.map((e) => ({ ...e, causes: e.causes.map((c) => ({ ...c, object: partOf(c.object) })) })) }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(usual.size && { usualOrder: [...usual] }), ...(over.length && { over }), ...(cared.some(Boolean) && { cares: cared }), ...(freed.some(Boolean) && { fits: freed.map((f) => f && { mm: f.mm, leftMm: f.leftMm }) }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds, ...(fitted.some((p) => p.ownBrimMm) && { ownBrims: fitted.map((p) => !!p.ownBrimMm) }), ...((measured || risks) && { stands: holds.map((h, i) => (!measured && h.need === 'ok' && !risks?.[i] ? null : { ...airNow(fitted[i]!), hangs: hangsNow(fitted[i]!, lineWide, layersOf(i), setup.nozzles[0]!.diameterMm), lever: h.lever, passes: passes[i]! })) }), ...(laid.parted && { parted: true as const }), ...(places && { places, ...(turned.some((p) => p.tines) && { tines: turned.map((p) => p.tines ?? null) }), risks: risks!, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => exact.get(i) ?? o.said).map((said, i) => (said.lid && fitted[i]!.lidBrim ? { ...said, lid: { ...said.lid, brim: fitted[i]!.lidBrim! } } : said)).map((said, i) => (given[i]!.noSlicer ? { ...said, alone: true as const } : said)), tiny: given.map(tinyOf), ...((asAll.includes(true) || parts.some((p) => ownHeights(p, way.own))) && { even: parts.flatMap((p, i) => ((ownHeights(p, way.own) && !shapedOf(i)) || asAll[i] ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) };
+    return { ...result, thin, ...(result.estimate && { estimate: result.estimate.map((e) => ({ ...e, causes: e.causes.map((c) => ({ ...c, object: partOf(c.object) })) })) }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(usual.size && { usualOrder: [...usual] }), ...(over.length && { over }), ...(cared.some(Boolean) && { cares: cared }), ...(freed.some(Boolean) && { fits: freed.map((f) => f && { mm: f.mm, leftMm: f.leftMm }) }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds, ...(fitted.some((p) => p.ownBrimMm) && { ownBrims: fitted.map((p) => !!p.ownBrimMm) }), ...((measured || risks) && { stands: holds.map((h, i) => (!measured && h.need === 'ok' && !risks?.[i] ? null : { ...airNow(fitted[i]!), hangs: hangsNow(fitted[i]!, lineWide, layersOf(i), setup.nozzles[0]!.diameterMm), lever: h.lever, passes: passes[i]! })) }), ...(laid.parted && { parted: true as const }), ...(places && { places, ...(turned.some((p) => p.tines) && { tines: turned.map((p) => p.tines ?? null) }), risks: risks!, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => { const said = exact.get(i) ?? o.said, adds = result.added?.get(i); return adds && said.lid ? { ...said, lid: costing(said.lid, adds) } : said; }).map((said, i) => (said.lid && fitted[i]!.lidBrim ? { ...said, lid: { ...said.lid, brim: fitted[i]!.lidBrim! } } : said)).map((said, i) => (given[i]!.noSlicer ? { ...said, alone: true as const } : said)), tiny: given.map(tinyOf), ...((asAll.includes(true) || parts.some((p) => ownHeights(p, way.own))) && { even: parts.flatMap((p, i) => ((ownHeights(p, way.own) && !shapedOf(i)) || asAll[i] ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) };
   };
   const r = build(alone, posted);
   if ('crowded' in r || 'next' in r || r.ok) return r;

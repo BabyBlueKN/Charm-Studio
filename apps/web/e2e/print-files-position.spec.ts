@@ -118,7 +118,10 @@ test('several files: the nozzle of an earlier print is said first, and petals in
   const row = id(page, 'own-support-row').filter({ hasText: 'Bowl' });
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
   await expect(row.getByTestId('own-support-on')).toBeChecked();
-  await expect(part(page, 'Bowl')).toContainText('On our support');
+  // With that it is good: nothing is left to look at, and it is found with the others that are good.
+  await expect(id(page, 'pose-look')).toHaveCount(0, { timeout: 90_000 });
+  await id(page, 'pose-good').click();
+  await expect(part(page, 'Bowl')).toContainText('Good, on smooth support');
   await ready(page);
   await expect(page.locator('[data-check="air"]')).toHaveAttribute('data-light', 'good');
   await row.scrollIntoViewIfNeeded();

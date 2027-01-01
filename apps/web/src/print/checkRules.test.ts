@@ -37,6 +37,9 @@ describe('the one check before saving', () => {
     expect(of(laid, 'air').rows[0]!.line).toContain('where our support does not reach');
     // A few lines are no hem; one named for a piece in the air is not named twice; and Bambu Studio's support goes below all of it.
     expect(of(ask({ parts: [hangs('a', 7)] }), 'air').light).toBe('good');
+    // A ledge that stands out too far is said at any size, with its own height.
+    const ledge = { ...shirt, stand: { ...shirt.stand!, hangs: { mm2: 0, atMm: 10.3, ledgeMm: 21 } } };
+    expect(of(ask({ parts: [ledge] }), 'air')).toMatchObject({ light: 'look', rows: [{ line: 'The underside of Part a hangs over nothing, 21 mm up. It comes out in loops there.' }] });
     expect(of(ask({ parts: [hangs('a', 75, LEG)] }), 'air').rows).toHaveLength(1);
     expect(of(ask({ parts: [shirt], support: 'studio' }), 'air').light).toBe('good');
   });
