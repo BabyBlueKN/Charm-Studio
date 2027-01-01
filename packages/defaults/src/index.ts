@@ -2318,6 +2318,12 @@ export const holdDefaults = {
 } as const;
 
 /**
+ * A part rests on its flat cut face and not on a corner of the seam that is a little lower (packages/bambu3mf/src/restFlat.ts). `mostMm`: two layers of 0.2 mm; two real parts of one figure had 0.15 and 0.32.
+ * `withinMm`, `share`: there 86 and 92 % of what looks down lay within 0.1 mm, of a ball it is a quarter. SLICED IN BAMBU STUDIO, NOT PROVEN BY A PRINT.
+ */
+export const restFlatDefaults = { mostMm: 0.4, levelDeg: 15, withinMm: 0.12, leastMm2: 30, share: 0.7, hiddenShare: 0.8, drawnMm: 0.08, keeps: 0.01 } as const;
+
+/**
  * A brim by itself for a part with a small foot (packages/bambu3mf/src/smallBrim.ts), after small parts came off a real plate because the brim did not touch them (2026-12-27).
  * `gripMPa`, `knockN`: those of `standDefaults` for PLA. `slide`: a flat part goes without from 102 mm² on, about the 100 mm² that were the limit before. `tip`: twice what is asked
  * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. `hangDeg`: skin nearer to flat than this
