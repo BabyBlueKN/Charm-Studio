@@ -7,6 +7,7 @@ import type { OwnedFilament } from '../printing/ownedList';
 import { spoolOfSlot } from '../inventory/known';
 import { slotOf } from '../printing/printing';
 import { changeOwn, designSubject, fixedIds, setOwn } from '../printing/ownPrint';
+import { BALANCED } from '../split/plates';
 import { docStore } from '../state/app';
 import type { ColourLine } from './parts';
 import { EDITOR_NAME } from '../state/uiMode';
@@ -22,6 +23,8 @@ export const DESIGN_QUALITIES: readonly { id: StrategyKind; name: string; text: 
   { id: 'max-detail', name: 'Fine', text: 'Takes much longer' },
   { id: 'intelligent', name: 'Fine only where it matters', text: 'Fine for raised detail', wide: true },
 ];
+/** Those of the parts of a figure. */
+export const FIGURE_QUALITIES: typeof DESIGN_QUALITIES = [{ id: 'quick', name: 'Fast', text: 'Thick layers, light inside' }, { id: BALANCED, name: 'Balanced', text: 'Good for most things' }, { id: 'max-detail', name: 'Fine', text: 'Takes much longer' }];
 export const OWN_QUALITY = { id: 'custom' as const, name: 'Your own layer heights', text: `As set in ${EDITOR_NAME}`, wide: true };
 
 // ---------------------------------------------------------------- support

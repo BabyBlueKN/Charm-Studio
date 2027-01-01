@@ -134,11 +134,11 @@ describe('settings changed on the Print page', () => {
   });
 });
 
-it('a figure goes around walls from the start, unless one says otherwise; a design as its profile does', () => {
-  expect([made().config.reduce_crossing_wall, made({ own: { reduce_crossing_wall: '0' } }).config.reduce_crossing_wall]).toEqual(['1', '0']);
+it('a figure goes around walls only when one says so, like a design: it costs time', () => {
+  expect([made().config.reduce_crossing_wall ?? '0', made({ own: { reduce_crossing_wall: '1' } }).config.reduce_crossing_wall]).toEqual(['0', '1']);
   const { process } = profile('N2S', 0.4), r = planFigure(cat, 'N2S', {});
   expect(process.settings.reduce_crossing_wall).toBeUndefined();
-  expect(r.ok && settingsNow(r.plan, {}).all.reduce_crossing_wall).toBe('1');
+  expect(r.ok && settingsNow(r.plan, {}).all.reduce_crossing_wall).toBe('0');
 });
 
 describe('even gloss', () => {

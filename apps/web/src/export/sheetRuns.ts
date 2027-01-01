@@ -84,9 +84,9 @@ export interface Runs { runs: (RunPlan & { result: FigureResult; cost: PrintCost
 /** What was worked out before for the same parts, so that nothing is laid out twice. */
 export type Kept = Map<string, unknown>;
 const once = <T,>(keep: Kept, key: string, make: () => T): T => { if (!keep.has(key)) keep.set(key, make()); return keep.get(key) as T; };
-function layWay(parts: readonly Part[], ask: RunsAsk, printerId: string, build: Build, keep: Kept, way: Arrange): Runs {
+function layWay(parts: readonly Part[], ask: RunsAsk, printerId: string, build: Build, keep: Kept, way: Arrange, whole: Build = build): Runs {
   const shared = ask.other && way !== 'small' ? once(keep, 'share', () => shareItems(parts, ask, build)) : null;
-  const runs = runsFor(parts, ask, way, shared).map((r) => { const result = build(r); return { ...r, result, cost: figuresOf(result) }; }), cost = runsCost(runs, printerId);
+  const runs = runsFor(parts, ask, way, shared).map((r) => { const result = whole(r); return { ...r, result, cost: figuresOf(result) }; }), cost = runsCost(runs, printerId);
   keep.set(way, cost);
   return { runs, cost, way };
 }
@@ -99,5 +99,5 @@ export function costOf(parts: readonly Part[], ask: RunsAsk, printerId: string, 
   const way = FAST.filter((w) => w !== 'figure' || new Set(parts.map((p) => p.from)).size > 1).reduce((a, b) => (time(b) < time(a) - 60 ? b : a));
   return { way, cost: of(way) };
 }
-/** Lays them out. */
-export const layRuns = (parts: readonly Part[], ask: RunsAsk, printerId: string, build: Build, keep: Kept = new Map()): Runs => layWay(parts, ask, printerId, build, keep, ask.arrange === 'fast' ? costOf(parts, ask, printerId, build, keep).way : ask.arrange);
+/** Lays them out. `whole`: what makes the files themselves, where that is more than `build` does, which is for what has to be known before. */
+export const layRuns = (parts: readonly Part[], ask: RunsAsk, printerId: string, build: Build, keep: Kept = new Map(), whole: Build = build): Runs => layWay(parts, ask, printerId, build, keep, ask.arrange === 'fast' ? costOf(parts, ask, printerId, build, keep).way : ask.arrange, whole);

@@ -10,7 +10,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { nearness, spoolFor } from '../printing/spools';
 import { riskHere, tipLimitFor } from './ruleTest';
 import { saveMade, type Made } from '../printing/madeFiles';
-import { SPLIT_PROFILES, choosePrinter, chooseSplitWay, useSplitPrinter } from '../split/plates';
+import { choosePrinter, chooseSplitWay, useSplitPrinter } from '../split/plates';
 import { fileFacts } from '../split/fileFacts';
 import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
@@ -18,7 +18,7 @@ import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { useNeeds } from '../inventory/NeedLine';
 import { toast } from '../state/app';
 import { aboutTime, costGrams } from './costs';
-import { DESIGN_QUALITIES } from './designChoices';
+import { FIGURE_QUALITIES } from './designChoices';
 import { ArrangeWays, ShareWith } from './ArrangeWays';
 import { FewestButton } from './FewestButton';
 import { CareRow, EdgeRow, HowCost, HowParts, HowRows, ShowOn } from './HowParts';
@@ -169,7 +169,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
             <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={second && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
           </ArrangeWays>
         ) : cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
-        <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
+        <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={FIGURE_QUALITIES} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
         {printing.length > 0 && <HowParts list h={h} how={how} parts={called} layers={each.layers} before={each.before} after={each.after} even={each.even.map(nameOf)} whyEven={null} over={ready ? each.over : []} together={!ready || printing.some((q) => q.painted) ? null : { words: items.length > 1 ? 'one color on each plate' : 'only one part' }} colorOf={(hex) => p.to.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
         <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">{p.plan.map((ink) => {
