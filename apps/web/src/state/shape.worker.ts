@@ -88,19 +88,23 @@ async function inspect() {
   const engine = await loadEngine(wasmUrl);
   let broken = 0, repairs = 0;
   const mended = new Set<string>();
-  repaired = original.map(shape => {
+  repaired = original.map((shape, i) => {
+    let flat = false;
     try {
       const mesh = connect(shape);
       const issues = checkMesh(engine, mesh).issues;
       if (!issues.length && mesh.indices.length === shape.indices.length) return shape;
+      // Only triangles without any area: they go, and nothing was wrong with the part.
+      flat = !issues.length;
       const fixed = repair(engine, mesh, issues.some(i => i.kind === 'duplicates'), shape);
       if (fixed.indices.length && !checkMesh(engine, fixed).issues.length) {
+        if (flat) return (original[i] = fixed);
         repairs++;
         mended.add(shape.name);
         return fixed;
       }
     } catch { /* Keep the file's triangles if Manifold cannot make a solid. */ }
-    broken++;
+    if (!flat) broken++;
     return shape;
   });
   return { broken, repairs, mended: [...mended] };
