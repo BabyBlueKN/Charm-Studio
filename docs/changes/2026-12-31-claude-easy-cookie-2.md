@@ -10,4 +10,6 @@
 
 ### 2026-12-31 Cookie Cutter: the look of the stamp on top, and one name for the cookie
 
-TESTS
+- Heights at 1440 x 900 with the goat of the fixtures: the everyday settings of a stamp 646 px (limit 672), of a cutter 410 px, words 750 px. With nothing chosen 390 px, which was 350: the kind and size of the hole have a box of their own there. It needs no scrolling.
+- Browser tests: `panel-heights`, `cookie`, `handles`, `words-backwards`, `jumpsuit` and `together` 32 of 32 green; `simple-properties`, `my-filaments`, `cookie-way` and `dough` 41 of 41 green, those before batch 41 was finished. `simple-properties.spec.ts` keeps its meaning, every setting by scrolling and without a button to press, and now asks the same for the kind and size of the hole.
+- Unit tests of `ui`: 134 of 134 green. Types clean. Looked at in the light and the dark theme.
