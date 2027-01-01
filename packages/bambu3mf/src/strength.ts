@@ -22,6 +22,7 @@ export function strongEnough(s: Readonly<Values>): Record<string, string> {
   least('top_shell_layers', D.topLayers);
   least('top_shell_thickness', D.topMm);
   least('bottom_shell_layers', D.bottomLayers);
+  least('bottom_shell_thickness', D.bottomMm);
   if (!(D.patterns as readonly string[]).includes(first(s.sparse_infill_pattern))) out.sparse_infill_pattern = D.pattern;
   // A profile that says nothing of it has it on.
   const upright = first(s.ensure_vertical_shell_thickness);
