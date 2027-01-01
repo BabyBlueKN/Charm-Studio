@@ -734,7 +734,9 @@ describe('a model painted with filaments', () => {
     // Another filament chosen in the 3D Editor, and then the model painted anew: both stay.
     const mine = { ...doc(w).printing.filaments[0]!, id: 'mine', colourName: 'Mine' };
     w.app.docStore.transact('Filament', (d) => { d.printing.filaments.push(mine); const n = d.nodes[d.rootIds[0]!] as Mesh; n.filamentId = 'mine'; if (n.paint) n.paint.colours[0]!.filamentId = 'mine'; });
-    await go(w, 'splitter');
+    const before = asked;
+    await go(w, 'splitter', false);
+    expect(asked).toBe(before + 1);
     await put(w, [keys[0]!], BLUE);
     await go(w, 'editor');
     expect([doc(w).id === id, names(w)[0]]).toEqual([false, ['GFA00 Blue']]);

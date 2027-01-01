@@ -1,6 +1,6 @@
 /** What changed on parts that both the 3D Editor and the 3D Splitter show: nothing, all of it turned or resized, or something else. */
 import { quatFromEulerDeg, type Vec3 } from '@charm-studio/core';
-import { fromBase64, meshSize, packed, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
+import { fromBase64, meshSize, packed, type MeshNode, type PaintedColour, type Project, type SceneNode } from '@charm-studio/document';
 import { times, type Pose } from '../split/pose';
 
 // Share immutable mesh data in memory. Symbol keys stay out of JSON and structured clones.
@@ -56,8 +56,20 @@ function beforeResize(n: MeshNode, was: Sent): Original | null {
 const snapshot = (n: MeshNode): Original => ({ positions: n.positions, indices: n.indices, paint: n.paint, mark: trianglesMark(n) });
 /** The colour a part without painted triangles shows. */
 export const colourOf = (n: SceneNode, p: Project): string => p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color;
+/** As in Edit, an automatic match keeps the original color until the filament changes. */
+export function paintedColours(n: MeshNode, p: Project): PaintedColour[] {
+  return (n.paint?.colours ?? []).map((c) => {
+    const hex = p.printing.filaments.find((f) => f.id === c.filamentId)?.hex;
+    return hex && hex !== c.near ? { ...c, hex } : c;
+  });
+}
 function markOf(n: SceneNode, p: Project): string {
-  if (n.kind === 'mesh') return n.paint ? trianglesMark(n) : `${trianglesMark(n)}${colourOf(n, p)}`;
+  if (n.kind === 'mesh') {
+    const mark = trianglesMark(n), colours = paintedColours(n, p);
+    if (!n.paint) return mark + colourOf(n, p);
+    // Keep the saved mark when the original palette still applies. Only the small palette depends on the project.
+    return colours.some((c, i) => c.hex !== n.paint!.colours[i]!.hex) ? mark + '.' + short(colours.map((c) => c.hex).join()) : mark;
+  }
   // An exact shape, such as a text on the model: everything of it and of what is in it, but where it stands.
   const parts: unknown[] = [], add = (id: string): void => { for (const c of Object.values(p.nodes)) if (c.parentId === id) { parts.push({ ...c, name: '' }); add(c.id); } };
   parts.push({ ...n, name: '', transform: { ...n.transform, position: 0 } }, colourOf(n, p));
@@ -134,6 +146,8 @@ export function changeOf(project: Project, sent: readonly Sent[], apart: boolean
     if (!n || n.parentId !== null || n.role === 'hole' || mirrorOf(n) !== was.mirror) return 'other';
     if (n.kind === 'mesh') {
       if (!old) return 'other';
+      // Assigning or clearing a filament can leave the color unchanged. Older designs can have unresolved IDs.
+      if (n.paint && ownOf(n) !== was.own && n.paint.colours.some((c) => c.filamentId === null || project.printing.filaments.some((f) => f.id === c.filamentId))) return 'other';
       if (old.indices === n.indices && old.paint === n.paint && old.positions.length === n.positions.length) knownMark(n, old.mark);
     }
     if (markOf(n, project) !== was.mark) return 'other';

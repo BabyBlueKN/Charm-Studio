@@ -15,6 +15,29 @@ function design(...nodes: MeshNode[]): { p: Project; sent: Sent[] } {
 const put = (p: Project, id: string, change: Partial<MeshNode>): Project => ({ ...p, nodes: { ...p.nodes, [id]: { ...(p.nodes[id] as MeshNode), ...change } } });
 
 describe('what the 3D Editor changed', () => {
+  it('detects a new filament color on painted triangles even after reopening', () => {
+    const { p, sent } = design(mesh('a', 0));
+    p.printing.filaments = [{ id: 'a', hex: '#0000ff' } as Project['printing']['filaments'][number]];
+    expect(changeOf(p, sent, true)).toBe('other');
+    expect(changeOf(p, structuredClone(sent), true)).toBe('other');
+  });
+  it('counts a different assigned filament even if both colors match', () => {
+    const n = mesh('a', 0), { p, sent } = design(n);
+    p.printing.filaments = ['a', 'c'].map((id) => ({ id, hex: '#ff0000' } as Project['printing']['filaments'][number]));
+    expect(changeOf(p, sent, true)).toBe('none');
+    const paint = structuredClone(n.paint!);
+    paint.colours[0]!.filamentId = 'c';
+    expect(changeOf(put(p, 'a', { paint }), structuredClone(sent), true)).toBe('other');
+  });
+  it('counts clearing the last assigned filament even when the color stays the same', () => {
+    const n = mesh('a', 0);
+    n.paint!.colours[1]!.filamentId = null;
+    const { p, sent } = design(n);
+    p.printing.filaments = [{ id: 'a', hex: '#ff0000' } as Project['printing']['filaments'][number]];
+    const paint = structuredClone(n.paint!);
+    paint.colours[0]!.filamentId = null;
+    expect(changeOf(put(p, 'a', { paint }), structuredClone(sent), true)).toBe('other');
+  });
   it('moving a model, or renaming it, changes nothing', () => {
     const { p, sent } = design(mesh('a', 0));
     expect(changeOf(p, sent, false)).toBe('none');

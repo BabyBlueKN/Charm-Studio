@@ -1,6 +1,6 @@
 /** What a part of the 3D Editor has of its own, and what becomes of it when the part is replaced by what the 3D Splitter made of it. */
 import type { MeshNode, Project, SceneNode } from '@charm-studio/document';
-import type { Sent } from './sameShape';
+import { paintedColours, type Sent } from './sameShape';
 
 /**
  * Every field a mesh part has, each with what was decided about it. A field that is not here does not compile, `ownSettings.test.ts` names
@@ -28,7 +28,7 @@ const stays = (n: SceneNode): boolean => Object.entries(n).some(([k, v]) => v !=
 
 /** The colours a part shows, each with its filament. */
 const coloursOf = (n: SceneNode, p: Project): { hex: string; filamentId: string | null }[] =>
-  (n.kind === 'mesh' && n.paint ? n.paint.colours : [{ hex: p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color, filamentId: n.filamentId ?? null }]).map((c) => ({ hex: c.hex.toLowerCase(), filamentId: c.filamentId }));
+  (n.kind === 'mesh' && n.paint ? paintedColours(n, p) : [{ hex: p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color, filamentId: n.filamentId ?? null }]).map((c) => ({ hex: c.hex.toLowerCase(), filamentId: c.filamentId }));
 
 /** What a new part takes over. `cut`: it is a piece of the part of then, or several of then in one. */
 export interface Takes { from: SceneNode; cut: boolean; filaments: Map<string, string | null>; /** `near` of the colours whose filament nobody chose (`PaintedColour`). */ nears: Map<string, string> }
