@@ -1,6 +1,6 @@
 /** Exact solids of mechanical parts (W-86, docs/design/MECHANICAL.md). Threads are the cross-section of the profile, turned once for each pitch upward. */
 import { draw, drawCircle, drawPolysides, drawRectangle, makeSolid, type Drawing, type Face, type Shape3D } from 'replicad';
-import { boltMeasures, gripHollows, isFitting, isThreaded, lyingAt, threadShape, validateMechanical, type BoltPart, type MechanicalPart, type NutPart, type ThreadShape } from '@charm-studio/document';
+import { fitMechanical, boltMeasures, gripHollows, isFitting, isThreaded, lyingAt, threadShape, validateMechanical, type BoltPart, type MechanicalPart, type NutPart, type ThreadShape } from '@charm-studio/document';
 import { Bench, type P2 } from './bench';
 import { buildFitting } from './fittings';
 import { buildGear } from './gears';
@@ -131,7 +131,8 @@ export function buildMechanical(p: MechanicalPart, mirrored = false): Shape3D {
   const s = asMade(p);
   return mirrored && isThreaded(p) ? otherWay(s) : s;
 }
-function asMade(p: MechanicalPart): Shape3D {
+function asMade(raw: MechanicalPart): Shape3D {
+  const p = fitMechanical(raw).part;
   const wrong = validateMechanical(p);
   if (wrong) throw new Error(wrong);
   const b = new Bench();

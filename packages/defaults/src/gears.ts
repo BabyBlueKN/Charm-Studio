@@ -36,7 +36,7 @@ const flatShare = 0.1;
  * - `topLines`: the top of a tooth is at least so many nozzle widths, or the slicer leaves it out.
  * - `ringBottom`: so wide is the bottom between two teeth of a ring at least, in modules.
  */
-const print = { roomMm: 0.05, holeRoomMm: 0.2, fineLines: 3.75, topLines: 0.9, ringBottom: 0.1 } as const;
+const print = { collarGapMm: 0.1, roomMm: 0.05, holeRoomMm: 0.2, fineLines: 3.75, topLines: 0.9, ringBottom: 0.1 } as const;
 
 export const gearDefaults = {
   module: 2,
@@ -46,6 +46,7 @@ export const gearDefaults = {
   slantDeg: { slanted: 20, arrow: 25 },
   rimMm: 5,
   shaft: 5 as Shaft,
+  lockingScrew: 'M3',
   rack,
   keys,
   flatShare,

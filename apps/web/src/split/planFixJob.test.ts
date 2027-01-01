@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { connect, packChoice, type TriMesh } from '@charm-studio/mesh';
+import { connect, madeLike, packChoice, type TriMesh } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { maskOf } from './planShape';
 import { planChanged, planFix, planLook, planMerge } from './planFixJob';
@@ -46,4 +46,16 @@ it('tells where each part is looked at from, and that a strip is thin', () => {
   expect(parts[0]!.way[2]).toBeGreaterThan(0.9);
   expect(parts[1]).toMatchObject({ thin: true });
   expect(parts[2]).toBeNull();
+});
+it('tells of a loose bit only when it can go over, and says so when it cannot', () => {
+  const sizes = { leastMm2: 3, mostShare: 0.2, besideShare: 0.3, thinMm: 1 }, on = (o: string): Uint8Array => maskOf(ball, o), bit = about([0, 0, -R], 4), t = on(bit).indexOf(1);
+  // A bit of the top one lies far away from it, in the right one.
+  const both = packChoice(ball, Uint8Array.from(on(top), (v, k) => v || on(bit)[k]!)), low = about([0, 0, -R], 10), parts = [both, low];
+  const { strays } = planLook(ball, parts, null, sizes);
+  expect(strays).toMatchObject([{ from: 0, to: 1, loose: true }]);
+  expect(planFix(ball, parts, { kind: 'bit', from: 0, to: 1, triangle: t, loose: true }, null, none).objects[0]).toBe(top);
+  // The same model with all of the top one, and the bit, painted anew: one number for all of them, and the larger share decides.
+  const same = { ...ball, source: ball.source.map((s, k) => (on(both)[k] ? madeLike(0) : s)) }, as = (o: string): string => packChoice(same, on(o)), painted = [as(both), as(low)];
+  expect(planLook(same, painted, null, sizes).strays).toEqual([]);
+  expect(() => planFix(same, painted, { kind: 'bit', from: 0, to: 1, triangle: t, loose: true }, null, none)).toThrow(/cannot be moved by itself/);
 });
