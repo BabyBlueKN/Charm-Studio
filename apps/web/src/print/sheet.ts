@@ -153,19 +153,31 @@ const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: Shee
 }));
 const supports = (f: SheetFile): boolean => !!f.maker?.on && f.parts.some((p) => p.file?.support);
 const none = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => ({ ...hows, ...Object.fromEntries(ids.map((k) => [k, { ...hows[k], support: 'none' as const }])) });
-/** The parts of this file print as its maker set them, support included, or as all others. Support that only a file asked for comes to no part of another one. */
+/** Those of the list that were only kept free of the support of a file get what counts for all again. */
+const freed = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => Object.fromEntries(Object.entries(hows).flatMap(([k, how]) => { const { support, ...rest } = how; return !ids.includes(k) || support !== 'none' ? [[k, how]] : Object.keys(rest).length ? [[k, rest]] : []; }));
+/** What a person chose for a part that printed as its file says: all that is not word for word of the file. */
+function chosenFor(how: PartHow = {}, p: SheetPartSaid): PartHow {
+  const { own: said = {}, ...rest } = howFrom({}, p.file?.own), { own: mine = {}, ...others } = how, whole: Record<string, unknown> = { ...rest, ...(!p.file?.support && { support: 'none' }) };
+  const own = Object.fromEntries(Object.entries(mine).filter(([k, v]) => said[k as OwnKey] !== v)), left = Object.fromEntries(Object.entries(others).filter(([k, v]) => whole[k] !== v));
+  return { ...left, ...(Object.keys(own).length > 0 && { own }) };
+}
+/** The parts of this file print as its maker set them, support included, or as all others. Support that only a file asked for comes to no part of another one; what a person chose for a part stays. */
 export function asMade(id: string, on: boolean): void {
   const f = get().files.find((q) => q.id === id);
   if (!f?.maker || f.maker.on === on) return;
   set((s) => {
-    const its = new Set(f.parts.map((p) => p.id)), rest = Object.fromEntries(Object.entries(s.hows).filter(([k]) => !its.has(k))), files = s.files.map((q) => (q.id === id ? { ...q, maker: { ...f.maker!, on } } : q));
+    const its = new Set(f.parts.map((p) => p.id)), rest = Object.fromEntries(Object.entries(s.hows).filter(([k]) => !its.has(k))), files = s.files.map((q) => (q.id === id ? { ...q, maker: { ...f.maker!, on } } : q)), kept = s.fileSupport ?? [];
     if (!on) {
-      if (!s.fileSupport || files.some(supports)) return { ...later(s), files, hows: rest };
-      // The support goes with the file that asked for it, and with it what kept the other parts free of it.
-      return { ...later(s), files, support: false, fileSupport: null, hows: Object.fromEntries(Object.entries(rest).flatMap(([k, { support, ...how }]) => (support && !s.fileSupport!.includes(k) ? [[k, { ...how, support }]] : Object.keys(how).length ? [[k, how]] : []))) };
+      const hows = { ...rest, ...Object.fromEntries(f.parts.flatMap((p) => { const how = chosenFor(s.hows[p.id], p); return Object.keys(how).length ? [[p.id, how]] : []; })) };
+      if (!s.fileSupport) return { ...later(s), files, hows };
+      // The support goes with the last file that asked for it, and with it what kept the other parts free of it.
+      if (!files.some(supports)) return { ...later(s), files, support: false, fileSupport: null, hows: freed(hows, kept) };
+      const free = f.parts.map((p) => p.id).filter((k) => !hows[k]?.support);
+      return { ...later(s), files, fileSupport: [...kept, ...free], hows: none(hows, free) };
     }
-    const asks = f.parts.some((p) => p.file?.support), first = asks && !s.support, others = first ? s.files.flatMap((q) => q.parts.map((p) => p.id)).filter((k) => !its.has(k) && !rest[k]?.support) : [];
-    return { ...later(s), files, ...(first && { support: true, fileSupport: others }), hows: none({ ...rest, ...howsOf(f.parts, {}, (p) => p.file?.own) }, [...others, ...f.parts.filter((p) => !p.file?.support).map((p) => p.id)]) };
+    const asks = f.parts.some((p) => p.file?.support), first = asks && !s.support, others = first ? s.files.flatMap((q) => q.parts.map((p) => p.id)).filter((k) => !its.has(k) && !rest[k]?.support) : [], mine = freed(s.hows, kept);
+    const made = Object.fromEntries(f.parts.flatMap((p) => { const said = howFrom({}, p.file?.own), own = { ...said.own, ...mine[p.id]?.own }, how: PartHow = { ...said, ...(!p.file?.support && { support: 'none' as const }), ...mine[p.id], ...(Object.keys(own).length > 0 && { own }) }; return Object.keys(how).length ? [[p.id, how]] : []; }));
+    return { ...later(s), files, ...(s.fileSupport && { fileSupport: kept.filter((k) => !its.has(k)) }), ...(first && { support: true, fileSupport: others }), hows: none({ ...rest, ...made }, others) };
   });
 }
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
@@ -211,7 +223,7 @@ export const painted = (p: SheetPartSaid): void => set((s) => ({ files: s.files.
 /** How this part prints. `undefined` takes a choice back. */
 export const setHow = (id: string, change: { [K in keyof PartHow]?: PartHow[K] | undefined }): void => set((s) => {
   const { [id]: was, ...others } = s.hows, next = Object.fromEntries(Object.entries({ ...was, ...change }).filter(([, v]) => v !== undefined)) as PartHow;
-  return { ...later(s), hows: Object.keys(next).length ? { ...others, [id]: next } : others };
+  return { ...later(s), ...('support' in change && s.fileSupport && { fileSupport: s.fileSupport.filter((k) => k !== id) }), hows: Object.keys(next).length ? { ...others, [id]: next } : others };
 });
 /** How all and how single parts print, as `HowParts` shows and changes it. */
 export const ownsOf = ({ all, hows }: Pick<Sheet, 'all' | 'hows'>): OwnChanges => ({ all, parts: Object.fromEntries(Object.entries(hows).flatMap(([id, h]) => (h.own ? [[id, h.own]] : []))) });
@@ -236,7 +248,8 @@ const nozzleKey = (printer: string | null, nozzleMm: number): string => `${print
 export const keepNozzle = (printer: string | null, nozzleMm: number): void => set({ nozzle: nozzleKey(printer, nozzleMm) });
 /** Whether the nozzle is another than the usual one, and nobody chose it here for this printer. */
 export const leftNozzle = (chosenHere: string | null, printer: string | null, nozzleMm: number): boolean => !!printer && nozzleMm !== USUAL_NOZZLE && chosenHere !== nozzleKey(printer, nozzleMm);
-export const setSupport = (support: boolean): void => set({ support, fileSupport: null });
+/** Chosen by a person it counts for all parts, also for those that were only kept free of a file's. */
+export const setSupport = (support: boolean): void => set((s) => ({ support, fileSupport: null, ...(s.fileSupport && { hows: freed(s.hows, s.fileSupport) }) }));
 /** Each of these stays there; null: it may go anywhere again. */
 export const stay = (list: Readonly<Record<string, SheetStay | null>>): void => set((s) => ({ before: null, stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
 /** Holds these, or lets them go, also for what Undo brings back: then their plate takes other parts again. `plate`: with all of their plate. */
