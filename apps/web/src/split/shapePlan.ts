@@ -52,7 +52,8 @@ export interface ShapePlanSizes {
   shape: ShapeSizes;
 }
 /** One step to fewer parts: `from` goes into `to`. */
-interface Join { from: number; to: number }
+/** `goesWith`: it is given up together with the one before it, as the second leg with the first. */
+interface Join { from: number; to: number; goesWith?: true }
 export interface Piece extends PartFacts {
   mm2: number; by: Map<number, number>; beside: Map<number, number>; name: string; openings: number; small: boolean; worth: number; from: number;
   /** It lies behind something else. */
@@ -290,7 +291,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length, twins = twinsOf(pieces, left, centre, sizes.shape, mm);
-  const joins = inPairs(joined(pieces), live.length - natural, twins);
+  const joins = inPairs(joined(pieces), live.length - natural, twins, (i, a, b) => pieces[i]!.beside.has(a) && pieces[i]!.beside.has(b));
   return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, twins, ...(figure && { cut: figure }) };
 }
 
@@ -319,23 +320,24 @@ export function joined(pieces: readonly Piece[], goal?: (i: number, sides: Reado
 function twinsOf(pieces: readonly Piece[], left: Vec3, centre: Vec3, { twinMm, twinTimes }: ShapePlanSizes['shape'], mm: number): Map<number, number> {
   const out = new Map<number, number>(), across = (q: Piece): number => left.reduce((s, l, k) => s + l * (q.mid[k]! - centre[k]!), 0), colour = (q: Piece): number => [...q.by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
   pieces.forEach((a, i) => pieces.forEach((b, j) => {
-    if (j <= i || !i || !a.mm2 || !b.mm2 || a.from !== b.from || colour(a) !== colour(b) || out.has(i) || out.has(j)) return;
+    if (j <= i || !a.mm2 || !b.mm2 || (i && a.from !== b.from) || (!i && b.from > 0) || colour(a) !== colour(b) || out.has(i) || out.has(j)) return;
     const xa = across(a), xb = across(b);
     if (xa * xb < 0 && Math.max(a.mm2, b.mm2) < twinTimes * Math.min(a.mm2, b.mm2) && Math.hypot(...left.map((l, k) => a.mid[k]! - b.mid[k]! - (xa - xb) * l), xa + xb) < twinMm * mm) { out.set(i, j); out.set(j, i); }
   }));
   return out;
 }
-/** From the `first` join on, where natural parts are given up as there are too many, the second of a pair goes right after the first. */
-export function inPairs(joins: readonly Join[], first: number, twins: ReadonlyMap<number, number>): Join[] {
+/**
+ * From the `first` join on, where natural parts are given up as there are too many, the second of a pair goes right after the first. So does the other leg after
+ * the hips, when these go to the leg that is the body. `between`: whether a piece lies against both of these.
+ */
+export function inPairs(joins: readonly Join[], first: number, twins: ReadonlyMap<number, number>, between: (i: number, a: number, b: number) => boolean): Join[] {
   const out = joins.slice(0, first), left = joins.slice(first);
-  while (left.length) { const j = left.shift()!, k = left.findIndex((o) => o.from === twins.get(j.from)); out.push(j); if (k >= 0) out.push(left.splice(k, 1)[0]!); }
+  while (left.length) { const j = left.shift()!, other = twins.get(0), mate = twins.get(j.from) ?? (j.to === 0 && other !== undefined && between(j.from, 0, other) ? other : undefined), k = left.findIndex((o) => o.from === mate); out.push(j); if (k >= 0) out.push({ ...left.splice(k, 1)[0]!, goesWith: true }); }
   return out;
 }
 /** How many parts a plan has by itself, at most `most`: all natural ones, or as many as fit, and one fewer where a pair would be parted. One leg off and the other left on is no plan. */
-export function countFor(f: Pick<ShapeFigure, 'joins' | 'most' | 'natural' | 'twins'>, most: number): number {
-  if (f.natural <= most) return f.natural;
-  const last = f.joins[f.most - most - 1], next = f.joins[f.most - most];
-  return last && next && f.twins?.get(last.from) === next.from ? most - 1 : most;
+export function countFor(f: Pick<ShapeFigure, 'joins' | 'most' | 'natural'>, most: number): number {
+  return f.natural <= most ? f.natural : f.joins[f.most - most]?.goesWith ? most - 1 : most;
 }
 
 /** Which part each piece is in when there are `count` parts. */
