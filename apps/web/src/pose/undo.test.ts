@@ -302,6 +302,14 @@ it('a loose piece that stands beside the head stays and is named; one press take
   docStore.undo();
   await vi.waitFor(() => expect(state().painted).toBe(false));
   expect(at()).toEqual(was);
+  // Painted as staying it is left alone: the line is gone, and nothing takes it along.
+  await stroke([0, 27, 60]);
+  expect(state().left).toBeNull();
+  takeAlong();
+  await idle();
+  expect(at()).toEqual(was);
+  docStore.undo();
+  await vi.waitFor(() => expect(state().left).toEqual({ count: 1, hex: null }));
   // A stroke somewhere else does not hide that it stays.
   expect(state().left).toEqual({ count: 1, hex: null });
   await stroke([0, -4, 95]);

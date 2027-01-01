@@ -104,10 +104,10 @@ const api = {
     const out = followShown();
     return Comlink.transfer(out, [out.buffer]);
   },
-  /** The loose pieces that stayed go along, as if they were painted. */
+  /** The loose pieces that stayed go along, as if they were painted; not those somebody painted. */
   take(): Float32Array {
     const { pose } = open!, x = pose.mesh.indices;
-    for (const list of pose.left) pose.paint(list.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]), 1);
+    for (const list of pose.leftNow()) pose.paint(list.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]), 1);
     pose.settlePaint(0);
     const out = followShown();
     return Comlink.transfer(out, [out.buffer]);
