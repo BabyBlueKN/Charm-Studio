@@ -15,3 +15,5 @@
 
 - New tests: `editor-tab.spec.ts` (nothing over the start card with six designs in three windows), `designs.spec.ts` (a new name for a design in no tab, on screen and in another tab, and after a reload), `inventory.spec.ts` (five cards, Undo of the last thing, the list does not move, the catalog fits).
 - Where the way in changed, tests use `toAdd` of `inventoryUse.ts`: a card while there are no filaments, else the menu.
+- On one busy computer: the 55 tests of designs, inventory and the start page, 68 of the other pages and 1 of the filaments of a model were green; of 49 more, 46. The keyboard walk was red because its server was changed meanwhile, and is green in both themes since. `tabs.spec.ts` (every tab fits) left the page before its box was there, which the app then does not add, as it says; it now waits for the box: 4 of 4.
+- `clips.spec.ts:88`, now and then red before: 6 of 6 under load with the mend, and all clip tests green.
