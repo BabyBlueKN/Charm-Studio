@@ -477,9 +477,10 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     for (const side of two ? ([0, 1] as const) : ([0] as const)) {
       const flow = flowOf(filaments[main - 1], side), of = (key: string, or: number): number => layers[k]!.of(key, or, side === 1), accel = Math.min(machineAccel, of('default_acceleration', 6000));
       let lost = 0;
-      const lay = (mm2: number, w: number, speed: number, a: number, loses: (v: number, a: number) => number): number => {
+      /** `at`: so many layers of it are printed as one, every so many layers. */
+      const lay = (mm2: number, w: number, speed: number, a: number, loses: (v: number, a: number) => number, at = 1): number => {
         if (mm2 <= 0) return 0;
-        const v = Math.min(start ? of(w === 0 ? 'initial_layer_infill_speed' : 'initial_layer_speed', 50) : speed, flow / (filled(w, h) * h)), mm = mm2 / filled(w, h);
+        const high = h * at, v = Math.min(start ? of(w === 0 ? 'initial_layer_infill_speed' : 'initial_layer_speed', 50) : speed, flow / (filled(w, high) * high)), mm = mm2 / filled(w, high) / at;
         if (!side) laid += mm;
         lost += mm * loses(v, start ? of('initial_layer_acceleration', 500) : a);
         return mm / v;
@@ -487,6 +488,8 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       const share = P ? Math.max(0, 1 - late / P) : 1, hung = start || !late ? 0 : hangs.reduce((sum, s, i) => (s[k] ? sum + s[k]! / wallSpeed(of, hangsBy(i)) : sum), 0);
       const wall = lay(outer * share, wo, of('outer_wall_speed', 200), of('outer_wall_acceleration', accel) || accel, outline) + hung;
       const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
+      // As many layers as the nozzle is wide are joined; no filling that branches, and none that is solid.
+      const joint = !start && !light && full < 1 && layers[k]!.of.text('infill_combination') === '1' ? Math.max(1, Math.floor(of('nozzle_diameter', 0.4) / h + 1e-3)) : 1;
       const pattern = layers[k]!.of.text('sparse_infill_pattern'), links = rest > 0 ? (E.fillIntoWalls * P * wi) / rest : 0;
       // The lines of a gyroid bend all the way; all others are taken as straight from wall to wall, and from one to the next they follow the wall with all its bends.
       // What is filled whole and leaves less than two lines of room between its walls gets a line or two along them, not across.
@@ -504,7 +507,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       const solids = lay(air, iw, of('bridge_speed', 50), accel, rows(chord, iw)) + lay(thin, iw, v * shareOf(layers[k]!, 'vertical_shell_speed', side === 1), accel, short) + lay(firm - thin, iw, v, accel, rows(chord, iw));
       // The top is gone over once more, in lines close beside each other.
       const ironed = irons ? (filledShare * smoothed[k]!) / of('ironing_spacing', 0.15) / of('ironing_speed', 30) : 0;
-      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(topLines ? top / filled(iwTop, h) / topLines : chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
+      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(topLines ? top / filled(iwTop, h) / topLines : chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse, joint) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
       starts[side][k] = lost;
     }
     between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths + E.steps.lineSeconds * topLines + (irons ? E.steps.smoothSeconds * filledShare * inSteps[k]! : 0);

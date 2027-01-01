@@ -33,6 +33,9 @@ describe('the four profiles of a figure', () => {
     FOUR.slice(0, 3).forEach((s, k) => { const l = layers(s); expect(Math.max(...l.slice(2)), s).toBeCloseTo(most[k]!, 2); expect(Math.min(...l), s).toBeLessThan(0.1); });
     expect(layers('figure-ultra')).toEqual([0.08]);
   });
+  it('print the filling every few layers, all four alike, so that none is weaker', () => {
+    for (const s of FOUR) { const p = planOf(s); expect({ ...p.process.settings, ...p.globalSettings }.infill_combination, s).toBe('1'); }
+  });
   it('give way to a height that a person chose, for all or for the part', () => {
     expect(layers('figure-speed', { layer_height: '0.24' })).toEqual([0.24]);
     expect(layers('figure-balanced', {}, { layer_height: '0.2' })).toEqual([0.2]);

@@ -1998,6 +1998,8 @@ export const quickPrintDefaults = {
   cool: { seconds: 4, products: ['Bambu PLA Basic', 'Bambu PLA Matte'] as readonly string[] },
 } as const;
 
+/** In all four profiles the filling is printed every few layers, as thick as the nozzle is wide. Sliced on seven parts of a figure that took 9 to 43 minutes off, and not one step of the skin changed. NOT PROVEN by a print. */
+export const figureFill = { infill_combination: '1' } as const;
 /**
  * The four profiles of a figure's parts (owner, 2027-01-01: "I don't want to trade quality for time"): they differ in how fine the skin is, never in how strong a part is
  * (`figureStrengthDefaults`) or in what holds it. First values, from sliced files, NOT PROVEN by a print.

@@ -122,6 +122,18 @@ describe('what each filament gives', () => {
     };
     expect(at(2)).toBeGreaterThan(at(1) + 100);
   });
+  it('knows that a filling printed every few layers takes less time, the more the finer the layers, and that a solid one does not', () => {
+    const b = box(0, 0, 0, 40, 40, 20), mesh = { positions: b.positions, indices: b.indices };
+    const saved = (layer: string, density = '15%'): number => {
+      const time = (joined: string): number => estimatePlates({ objects: [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh }], plates: [{ objects: [0] } as unknown as PlateInput], settings: { layer_height: layer, sparse_infill_density: density, infill_combination: joined, enable_prime_tower: '0', filament_diameter: ['1.75'] }, filaments: [{ hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0 }] } as unknown as Parameters<typeof estimatePlates>[0])[0]!.seconds;
+      return time('0') - time('1');
+    };
+    expect(saved('0.2')).toBeGreaterThan(30);
+    expect(saved('0.08')).toBeGreaterThan(2 * saved('0.2'));
+    // Two such layers are thicker than the nozzle is wide.
+    expect(saved('0.28')).toBe(0);
+    expect(saved('0.2', '100%')).toBe(0);
+  });
   it('counts a purge piece once, for the filaments it is made of', () => {
     for (const printerId of ['N2S', 'N6']) {
       const of = (noPiece: boolean) => {
