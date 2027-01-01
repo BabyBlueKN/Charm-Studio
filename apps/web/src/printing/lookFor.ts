@@ -10,6 +10,7 @@
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
+import { filledAt, narrowAt } from '@charm-studio/bambu3mf/across';
 import { readTines, type DrawnTines, type TineSpot } from '@charm-studio/bambu3mf/fin-read';
 import { finDefaults, holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
@@ -128,6 +129,7 @@ function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, s
 const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1) / 2, (s.box.y0 + s.box.y1) / 2, s.z], mm: Math.max(1, Math.hypot(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0) / 2) });
 
 /** A stretch of samples of this layer with nothing below. */
+interface Hanging { part: number; layer: number; z: number; wide: number; /** The height of the layer that tells. */ until: number; at: { x: number; y: number; arch: ReturnType<typeof narrowAt>; /** Further out than a ledge may. */ far: boolean }[] }
 interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
 
 /** `labels`: the names of the objects in the file. With them a part is known by its lines, never by its place: that only tells two of the same name apart. */
@@ -183,6 +185,8 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= S.roughOut * line - reach) wider.push(b * wide + a);
   /** Those right under it: there a part leaves no room for support. */
   const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
+  /** An opening so many squares wide on the map, whose lines are stamped `reach` wide and not half a line, is closed by a layer or two. */
+  const narrow = Math.floor((S.roughArchMm - 2 * (reach - line / 2)) / cell + 1e-6);
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
 
   /* ---------------------------------------------------------- layer by layer */
@@ -204,6 +208,18 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   const along = (i: number, each: (x: number, y: number) => void, end = false): void => {
     const x0 = xy[4 * i]!, y0 = xy[4 * i + 1]!, dx = xy[4 * i + 2]! - x0, dy = xy[4 * i + 3]! - y0, m = Math.max(1, Math.ceil(Math.hypot(dx, dy) / cell));
     for (let j = 0; j < m + (end ? 1 : 0); j++) each(x0 + (dx * j) / m, y0 + (dy * j) / m);
+  };
+
+  /** Skin that hangs, until it is known whether its opening closes: as the top of a round hole does, where a layer or two reach out from both sides and the next is laid across. */
+  const waiting: Hanging[] = [], settle = (z: number): void => {
+    while (waiting.length && waiting[0]!.until <= z) {
+      const { at, part: of, layer, z: from, wide: w } = waiting.shift()!, free = at.filter(({ x, y, arch }) => { const c = cellAt(x, y); return !arch || !filledAt((i, j) => i >= 0 && j >= 0 && i < wide && j < deep && top[j * wide + i]! >= from - S.slackLayers * set.layerMm, c % wide, Math.floor(c / wide), arch); });
+      if (free.length * cell < S.roughLines * line) continue;
+      const box = none();
+      for (const { x, y } of free) grow(box, x, y);
+      // A ring that lies over nothing all the way round begins there by itself: that is a piece, and told as one.
+      gather(rough, { part: of, layer, last: layer, box, z: from, much: free.length * cell * w, ...(free.filter((q) => q.far).length * cell >= S.roughLines * line && { out: true as const }) }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
+    }
   };
 
   layers.forEach((l, k) => {
@@ -242,11 +258,10 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (kind[r.line] !== OUTER && kind[r.line] !== OVERHANG) continue;
       const long = (r.to - r.from + 1) * cell, ends = r.from > r.first && r.to < r.last, a = ends ? r.from - 1 : r.from, b = ends ? r.to + 1 : r.to, m = (r.from + r.to) >> 1;
       if (long < S.roughLines * line || (ends && long >= S.roughBridge * line && long <= S.roughStraight * Math.hypot(sx[a]! - sx[b]!, sy[a]! - sy[b]!)) || cutBelow(part[r.line]!, sx[m]!, sy[m]!, l.z - l.heightMm)) continue;
-      const box = none(), floor = l.z - l.heightMm - S.slackLayers * set.layerMm;
-      // A ring that lies over nothing all the way round begins there by itself: that is a piece, and told as one.
-      let out = 0;
-      for (let i = r.from; i <= r.to; i++) { grow(box, sx[i]!, sy[i]!); if (out < S.roughLines * line && (r.from > r.first || r.to < r.last)) { const c = cellAt(sx[i]!, sy[i]!); if (!wider.some((q) => top[c + q]! >= floor)) out += cell; } }
-      gather(rough, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: (long * width[r.line]!) / 1000, ...(out >= S.roughLines * line && { out: true as const }) }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
+      const floor = l.z - l.heightMm - S.slackLayers * set.layerMm, on = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < wide && j < deep && top[j * wide + i]! >= floor;
+      const all: Hanging['at'] = [], some = r.from > r.first || r.to < r.last;
+      for (let i = r.from; i <= r.to; i++) { const c = cellAt(sx[i]!, sy[i]!), arch = narrowAt(on, c % wide, Math.floor(c / wide), narrow); all.push({ x: sx[i]!, y: sy[i]!, arch, far: some && !wider.some((q) => top[c + q]! >= floor) }); }
+      waiting.push({ part: part[r.line]!, layer: k, z: l.z, wide: width[r.line]! / 1000, until: l.z + (S.roughArchLayers - S.slackLayers) * set.layerMm, at: all });
     }
 
     // Support under it: what it lies on.
@@ -301,7 +316,9 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (what === SUPPORT || what === SUPPORT_TOP) along(i, (x, y) => stamp(soft, x, y, l.z), true);
       else along(i, (x, y) => { stamp(top, x, y, l.z); stamp(under, x, y, l.z, directly); }, true);
     }
+    settle(l.z);
   });
+  settle(Infinity);
 
   /* ---------------------------------------------------------- what it comes to */
   // Its own size where the page has it: in the file it may be one with support of ours, which is wider.

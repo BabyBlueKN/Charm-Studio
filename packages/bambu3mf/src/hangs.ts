@@ -3,6 +3,7 @@
  * `inAir` does not see it; but where a layer reaches further out than one line is wide, that line lies on nothing and sags in loops. So came out a real figure that every check had called good.
  * Support of ours counts where it really is below the skin, not where it only touches it at a point. Measured on the shape, before anything is sliced; `lookFor.ts` finds the same in the sliced layers.
  */
+import { farAt, filledAt, narrowAt, WAYS } from './across';
 import { boundsOf, gridOf, sectionAt, type Grid } from './hold';
 import type { Mesh } from './writer';
 
@@ -19,6 +20,8 @@ export interface HangRules {
   patchMm2: number;
   /** A level ceiling is laid straight across a gap up to this wide, where both sides hold it. Level: no further from it than `levelDeg`. */
   bridgeMm: number; levelDeg: number;
+  /** A ceiling that slopes, as the top of a round hole does, holds where its opening is up to this wide and closed so many layers further up: a layer or two reach out, then one is laid across. In a fold under a chin they go on. */
+  archMm: number; archLayers: number;
   /** A ledge that stands out further than so many lines hangs, however small it is. */
   outLines: number;
 }
@@ -38,12 +41,9 @@ function cellsOf(p: ArrayLike<number>, [a, b, d]: readonly [number, number, numb
   if (!some) each(at(ay + (uy + vy) / 3, g.y0) * g.w + at(ax + (ux + vx) / 3, g.x0), az + (uz + vz) / 3);
 }
 
-/** Every 5 degrees, half the way round: each is looked along to both sides. With 15 a corner at the end of a narrow bridge was missed, 2.6 mm2 of one 6 mm deep. */
-const WAYS = Array.from({ length: 36 }, (_, i) => [Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)] as const);
-
 /** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees; `judgedMm`: finer layers are judged as if they were so thick. */
 export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules, judgedMm = 0): Hangs | null {
-  const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180), outMm = r.outLines * lineMm;
+  const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), steep = -Math.cos((r.levelDeg * Math.PI) / 180), outMm = r.outLines * lineMm;
   const corners = (i: ArrayLike<number>, q: number): [number, number, number] => [3 * i[q]!, 3 * i[q + 1]!, 3 * i[q + 2]!];
   const look = (m: Shape, q: number): { nz: number; mm2: number; z: number; of: [number, number, number] } => {
     const P = m.positions, of = corners(m.indices, q), [a, b, d] = of, ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[d]! - P[a]!, vy = P[d + 1]! - P[a + 1]!, vz = P[d + 2]! - P[a + 2]!, n = ux * vy - uy * vx, l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n);
@@ -60,7 +60,7 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
     const v = root(of[0]);
     for (const o of [of[1], of[2]]) up.set(root(o), v);
     // So level that one layer alone may stand out further than a ledge may.
-    faces.push({ mm2, z, flat: nz <= level, far: Math.max(judgedMm, layerAt(z)) * -nz > outMm * Math.sqrt(Math.max(0, 1 - nz * nz)), of, v });
+    faces.push({ mm2, z, flat: nz <= steep, far: Math.max(judgedMm, layerAt(z)) * -nz > outMm * Math.sqrt(Math.max(0, 1 - nz * nz)), of, v });
   }
   // Small patches first, as the rest takes time: an edge or a curl of a few lines is no hem. Only a ledge that stands out far counts at any size.
   const size = new Map<number, number>();
@@ -72,7 +72,12 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
   for (const m of ours) for (let q = 0; q < m.indices.length; q += 3) { const { nz, of } = look(m, q); if (nz > 0) cellsOf(m.positions, of, g, (k, z) => { const l = tops.get(k); if (l) l.push(z); else tops.set(k, [z]); }); }
   // Just below each level ceiling: where the part is there. The triangles are sorted to the heights once, as a part may have very many.
   const keyOf = (z: number): number => Math.floor(z / layerAt(z)), heightOf = new Map<number, number>();
-  for (const f of worth) if (f.flat || f.far) heightOf.set(keyOf(f.z), (keyOf(f.z) - 0.5) * layerAt(f.z));
+  const slopes = new Set<number>();
+  for (const f of worth) {
+    if (f.flat || f.far) heightOf.set(keyOf(f.z), (keyOf(f.z) - 0.5) * layerAt(f.z));
+    // A slope is asked about at each height it goes through.
+    if (!f.flat) { const zs = f.of.map((v) => p[v + 2]! - low), top = Math.max(...zs); for (let z = Math.min(...zs); ; z += layerAt(z)) { const at = Math.min(z, top); slopes.add(keyOf(at)); heightOf.set(keyOf(at), (keyOf(at) - 0.5) * layerAt(at)); if (z >= top) break; } }
+  }
   /** Where the part is at each of these heights. */
   const cutsAt = (at: ReadonlyMap<number, number>): Map<number, Uint8Array> => {
     const levels = [...at].sort((m, n) => m[1] - n[1]), cutBy: number[][] = levels.map(() => []);
@@ -84,34 +89,41 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
     }
     return new Map(levels.map(([key, z], i) => [key, sectionAt([{ positions: p, indices: cutBy[i]! }], low + z, g)]));
   };
-  const slices = cutsAt(heightOf), most = Math.ceil(r.bridgeMm / g.cell);
+  const slices = cutsAt(heightOf);
+  const isOn = (cut: Uint8Array) => (i: number, j: number): boolean => i >= 0 && j >= 0 && i < g.w && j < g.h && cut[j * g.w + i]! > 0;
+  /** As each of these slices, where the part is when so many more layers are laid. */
+  const closes = new Map<Uint8Array, Uint8Array>();
+  { const later = cutsAt(new Map([...slopes].map((key) => { const z = heightOf.get(key)!, one = layerAt(z); return [key, z + one + r.archLayers * Math.max(judgedMm, one)]; }))); for (const [key, cut] of later) closes.set(slices.get(key)!, cut); }
+  const narrow = (k: number, cut: Uint8Array, most: number): boolean => { const x = k % g.w, y = Math.floor(k / g.w), a = narrowAt(isOn(cut), x, y, most), then = closes.get(cut); return !!a && !!then && filledAt(isOn(then), x, y, a); };
   /** Both ends of a straight line through this cell, in any direction, lie on the part just below the ceiling: a part may lie turned on the plate. */
-  const crosses = (k: number, cut: Uint8Array): boolean => {
-    const x = k % g.w, y = Math.floor(k / g.w);
-    /** How many cells on, that way, the part is there. */
-    const far = (dx: number, dy: number, upTo: number): number => { for (let n = 1; n <= upTo; n++) { const i = Math.round(x + n * dx), j = Math.round(y + n * dy); if (i < 0 || j < 0 || i >= g.w || j >= g.h) break; if (cut[j * g.w + i]) return n; } return Infinity; };
+  const crosses = (k: number, cut: Uint8Array, most: number): boolean => {
+    const on = isOn(cut), far = (dx: number, dy: number, upTo: number): number => farAt(on, k % g.w, Math.floor(k / g.w), dx, dy, upTo);
     // The nearer end lies within half of it: so most ways of a wide ceiling are done with soon.
     const half = most >> 1;
     return WAYS.some(([dx, dy]) => { const one = far(dx, dy, half), other = far(-dx, -dy, one <= half ? most - one : half); return other < Infinity && (one <= half || far(dx, dy, most - other) < Infinity); });
   };
   /** Asked once for each cell, as a ceiling may be made of very many small triangles. */
-  const asked = new Map<Uint8Array, Uint8Array>(), bridged = (k: number, cut: Uint8Array): boolean => {
-    const known = asked.get(cut) ?? new Uint8Array(cut.length);
-    asked.set(cut, known);
-    return (known[k] ||= crosses(k, cut) ? 2 : 1) === 2;
-  };
+  const bridges = (wideMm: number, by: typeof crosses) => {
+    const asked = new Map<Uint8Array, Uint8Array>(), most = Math.ceil(wideMm / g.cell);
+    return { asked, over: (k: number, cut: Uint8Array): boolean => {
+      const known = asked.get(cut) ?? new Uint8Array(cut.length);
+      asked.set(cut, known);
+      return (known[k] ||= by(k, cut, most) ? 2 : 1) === 2;
+    } };
+  }, level = bridges(r.bridgeMm, crosses), arch = bridges(r.archMm, narrow);
   const aside = Math.ceil(r.asideMm / g.cell - 1e-9), onOurs = (k: number, z: number): boolean => {
     for (let b = -aside; b <= aside; b++) for (let a = -aside; a <= aside; a++) if (Math.hypot(a, b) * g.cell <= r.asideMm + 1e-9 && tops.get(k + b * g.w + a)?.some((h) => z - h <= r.nearMm && z - h > -g.cell)) return true;
     return false;
   };
   const patches = new Map<number, Hangs>(), reach = Math.ceil(outMm / g.cell), /** Cells of each height that stand out too far. */ out = new Map<number, Map<number, number>>();
   const nearPart = (k: number, cut: Uint8Array): boolean => { for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) if (Math.hypot(a, b) * g.cell <= outMm && cut[k + b * g.w + a]) return true; return false; };
+  const arched = (k: number, z: number): boolean => { const cut = slices.get(keyOf(z - low)); return !!cut && arch.over(k, cut); };
   for (const f of worth) {
     const key = keyOf(f.z), cut = f.flat || f.far ? slices.get(key) : undefined;
     let all = 0, held = 0;
     cellsOf(p, f.of, g, (k, z) => {
       all++;
-      if ((tops.size && onOurs(k, z)) || (cut && f.flat && bridged(k, cut))) held++;
+      if ((tops.size && onOurs(k, z)) || (f.flat ? cut && level.over(k, cut) : arched(k, z))) held++;
       else if (cut && f.far && !nearPart(k, cut)) out.set(key, (out.get(key) ?? new Map<number, number>()).set(k, z));
     });
     const mm2 = f.mm2 * (1 - held / all), id = root(f.v), was = patches.get(id);
@@ -121,10 +133,10 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
   const above = cutsAt(new Map([...out.keys()].map((key) => [key, heightOf.get(key)! + 1.55 * layerAt(heightOf.get(key)!)]))), ways = [1, -1, g.w, -g.w];
   let ledgeMm = Infinity;
   for (const [key, cells] of out) {
-    const here = above.get(key)!, below = slices.get(key)!, crossed = asked.get(below), seen = new Uint8Array(here.length);
+    const here = above.get(key)!, below = slices.get(key)!, crossed = [level.asked.get(below), arch.asked.get(below)], seen = new Uint8Array(here.length);
     for (const [from, z] of cells) {
-      // The last square in the corner of a bridge is one with it.
-      if (seen[from] || z >= ledgeMm || (crossed && [0, g.w, -g.w].some((b) => [-1, 0, 1].some((a) => crossed[from + b + a] === 2)))) continue;
+      // The last squares in the corner of a bridge are one with it.
+      if (seen[from] || z >= ledgeMm || crossed.some((known) => known && [-2, -1, 0, 1, 2].some((b) => [-2, -1, 0, 1, 2].some((a) => known[from + b * g.w + a] === 2)))) continue;
       const todo = [from];
       let joined = false;
       seen[from] = 1;
