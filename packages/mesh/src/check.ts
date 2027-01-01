@@ -1,7 +1,7 @@
 /** What is wrong with a model, before anything is cut. Reports only: never changes the mesh. */
 import type { Manifold } from 'manifold-3d';
-import { findBodies, pick, roundingOf, type Bodies } from './bodies';
-import { crossings } from './crossings';
+import { eachShell, findBodies, roundingOf, type Bodies } from './bodies';
+import { crossings, type Crossing } from './crossings';
 import { withSolids, type Engine } from './engine';
 import { connect, distance, edges, volumes, type Edges } from './topology';
 import { TriTree } from './tree';
@@ -11,8 +11,10 @@ const SHOWN = 200;
 /** Enough to say "this passes through itself"; the count is a lower bound beyond it. */
 const MOST_CROSSINGS = 10000;
 
-/** `only`: look for surfaces that cross only where one of the two is such a triangle; everything else is still checked whole. */
-export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number) => boolean): MeshHealth {
+/** What is known of a mesh whose points are joined already (`connect`): a tree of it. `cross` is told back: every pair that passes through each other, by more than the rounding of numbers; missing when there were too many to look for them all. */
+export interface Joined { mesh: TriMesh & { source: Int32Array }; tree: TriTree; cross?: Crossing[] }
+/** `only`: look for surfaces that cross only where one of the two is such a triangle; everything else is still checked whole. `joined`: of this very mesh. */
+export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number) => boolean, joined?: Joined): MeshHealth {
   const issues: MeshIssue[] = [];
   const add = (kind: MeshIssueKind, count: number, at: Vec3[] = []): void => {
     if (count) issues.push({ kind, count, at: at.slice(0, SHOWN) });
@@ -28,7 +30,7 @@ export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number
     return done(false, 0, 0);
   }
 
-  const m = connect(input), { positions: p, indices: x } = m;
+  const m = joined?.mesh ?? connect(input), { positions: p, indices: x } = m;
   const corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const start = (h: number): Vec3 => corner(x[h]!);
 
@@ -47,14 +49,15 @@ export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number
   add('flipped', e.flipped.length, e.flipped.slice(0, SHOWN).map(start));
 
   const total = volumes(m)[0]!, rounding = roundingOf(p);
-  const cross = crossings(p, x, only && ((t) => only(m.source[t]!)), MOST_CROSSINGS).filter((c) => c.depthMm > 4 * rounding);
+  const met = crossings(p, x, only && ((t) => only(m.source[t]!)), MOST_CROSSINGS, joined?.tree, true), cross = met.filter((c) => c.depthMm > 4 * rounding);
+  if (joined && !only && met.length < MOST_CROSSINGS) joined.cross = cross;
   if (!e.open.length && !e.nonManifold.length && !e.flipped.length) {
-    const b = findBodies(m, e);
+    const b = findBodies(m, e, joined?.tree);
     const shellStart = (s: number): Vec3 => start(3 * e.shell.indexOf(s));
     add('flat', b.flat.length, b.flat.slice(0, SHOWN).map(shellStart));
     add('inside-out', b.insideOut.length, b.insideOut.slice(0, SHOWN).map(shellStart));
     if (e.shells > 1 && !b.flat.length && !b.insideOut.length) {
-      const s = sharedSpace(engine, m, e, b, rounding);
+      const s = sharedSpace(engine, m, e, b, rounding, joined?.tree);
       const between = cross.filter((c) => e.shell[c.a] !== e.shell[c.b]);
       add('overlapping-shells', s.length, between.length ? between.slice(0, SHOWN).map((c) => start(3 * c.a)) : s);
     }
@@ -74,8 +77,8 @@ export function soundAs(engine: Engine, made: TriMesh, before: TriMesh): boolean
  * One point for every place where bodies share space, or a hollow breaks out of its body or into another hollow.
  * Faces that only touch can overlap by a film as thin as number rounding; anything thicker counts, however small.
  */
-function sharedSpace(engine: Engine, m: TriMesh, e: Edges, { bodies }: Bodies, rounding: number): Vec3[] {
-  let tree: TriTree | undefined;
+function sharedSpace(engine: Engine, m: TriMesh, e: Edges, { bodies }: Bodies, rounding: number, known?: TriTree): Vec3[] {
+  let tree = known;
   const reach = 4 * rounding;
   const touches = (q: ArrayLike<number>, shells: readonly number[]): boolean => {
     let yes = false;
@@ -103,21 +106,25 @@ function sharedSpace(engine: Engine, m: TriMesh, e: Edges, { bodies }: Bodies, r
         at.push([0, 1, 2].map((k) => (min[k]! + max[k]!) / 2) as Vec3);
       }
     };
-    const pairs = (list: readonly Manifold[], shells: readonly (readonly number[])[]): void => {
-      const boxes = list.map((s) => s.boundingBox());
+    /** Null for one that nothing comes near. */
+    const pairs = (list: readonly (Manifold | null)[], shells: readonly (readonly number[])[]): void => {
+      const boxes = list.map((s) => s?.boundingBox());
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
-          if ([0, 1, 2].some((k) => boxes[i]!.min[k]! > boxes[j]!.max[k]! || boxes[j]!.min[k]! > boxes[i]!.max[k]!)) continue;
-          thick(list[i]!.intersect(list[j]!), shells[i]!, shells[j]!);
+          const [a, b, one, two] = [list[i], list[j], boxes[i], boxes[j]];
+          if (!a || !b || !one || !two || [0, 1, 2].some((k) => one.min[k]! > two.max[k]! || two.min[k]! > one.max[k]!)) continue;
+          thick(a.intersect(b), shells[i]!, shells[j]!);
         }
       }
     };
+    const part = eachShell(m, e), alone = aloneIn(m, e, bodies.map(([outer]) => outer!));
     const solid = (shell: number, flip = false): Manifold => {
-      const s = pick(m, e.shell, [shell], flip);
+      const s = part(shell, flip);
       return own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: Float64Array.from(s.positions), triVerts: s.indices })));
     };
     pairs(
-      bodies.map(([outer, ...inner]) => {
+      bodies.map(([outer, ...inner], i) => {
+        if (!inner.length && alone[i]) return null;
         const skin = solid(outer!);
         if (!inner.length) return skin;
         const hollows = inner.map((s) => solid(s, true));
@@ -129,4 +136,16 @@ function sharedSpace(engine: Engine, m: TriMesh, e: Edges, { bodies }: Bodies, r
     );
     return at;
   });
+}
+
+/** For each of these shells whether the box round it meets none of the others'. */
+function aloneIn({ positions: p, indices: x }: TriMesh, { shell, shells }: Edges, some: readonly number[]): boolean[] {
+  const box = new Float32Array(6 * shells);
+  for (let s = 0; s < shells; s++) for (let k = 0; k < 3; k++) { box[6 * s + k] = Infinity; box[6 * s + 3 + k] = -Infinity; }
+  for (let i = 0; i < x.length; i++) {
+    const s = 6 * shell[(i / 3) | 0]!, v = 3 * x[i]!;
+    for (let k = 0; k < 3; k++) { const c = p[v + k]!; if (c < box[s + k]!) box[s + k] = c; if (c > box[s + 3 + k]!) box[s + 3 + k] = c; }
+  }
+  const meets = (a: number, b: number): boolean => [0, 1, 2].every((k) => box[6 * a + k]! <= box[6 * b + 3 + k]! && box[6 * b + k]! <= box[6 * a + 3 + k]!);
+  return some.map((a) => !some.some((b) => b !== a && meets(a, b)));
 }

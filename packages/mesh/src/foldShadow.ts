@@ -65,12 +65,15 @@ const FAINT = 20;
 
 /** Every thin patch with the hue of the one colour round most of it, and darker. `own`: the colour of each triangle, `deep`: how deep each point lies in a fold, mm. */
 export function streaksIn({ positions: p, indices: x }: Local, paint: Uint8Array, near: Int32Array, own: Uint8Array, deep: Float32Array, colours: Colours, none: number, z: Pick<ShadowSizes, 'mostMm' | 'hueDeg' | 'darker' | 'deepMm' | 'strong' | 'aroundMm2'>): Streak[] {
-  const lab = labOf(Uint8Array.from(colours.flat())), its = labOf(own), out: Streak[] = [], around = new Float64Array(paint.length);
+  const lab = labOf(Uint8Array.from(colours.flat())), its = labOf(own), out: Streak[] = [], around = new Float64Array(paint.length), hues = new Float64Array(paint.length).fill(NaN);
+  /** Each triangle's own hue is asked for by every color: worked out once, Infinity for one too faint to have any. */
+  const hueOf = (t: number): number => { const h = hues[t]!; return h === h ? h : (hues[t] = Math.hypot(its[3 * t + 1]!, its[3 * t + 2]!) < FAINT ? Infinity : Math.atan2(its[3 * t + 2]!, its[3 * t + 1]!)); };
   for (const list of groupsOf(paint, near, (c) => c !== none)) { const mm2 = list.reduce((s, t) => s + triangleArea(p, x, t), 0); for (const t of list) around[t] = mm2; }
   colours.forEach((_, to) => {
     const c = lab.subarray(3 * to, 3 * to + 3);
     if (Math.hypot(c[1]!, c[2]!) < z.strong) return;
-    const mask = Uint8Array.from(paint, (is, t) => (is !== none && c[0]! - its[3 * t]! >= z.darker && turnOf(its, 3 * t, c) <= z.hueDeg ? 1 : 0));
+    const hue = Math.atan2(c[2]!, c[1]!), like = (t: number): boolean => turnBy(hueOf(t), hue) <= z.hueDeg;
+    const mask = paint.map((is, t) => (is !== none && c[0]! - its[3 * t]! >= z.darker && like(t) ? 1 : 0));
     for (const list of groupsOf(mask, near, (v) => v === 1)) {
       let mm2 = 0, long = 0, by = 0, low = 0, large = 0;
       for (const t of list) {
@@ -83,7 +86,7 @@ export function streaksIn({ positions: p, indices: x }: Local, paint: Uint8Array
           const u = 3 * x[3 * t + k]!, v = 3 * x[3 * t + ((k + 1) % 3)]!, l = Math.hypot(p[u]! - p[v]!, p[u + 1]! - p[v + 1]!, p[u + 2]! - p[v + 2]!);
           long += l;
           // The soft edge can count as the darker filament already.
-          if (o >= 0 && (paint[o] === to || (paint[o] !== none && turnOf(its, 3 * o, c) <= z.hueDeg))) { by += l; large = Math.max(large, around[o]!); }
+          if (o >= 0 && (paint[o] === to || (paint[o] !== none && like(o)))) { by += l; large = Math.max(large, around[o]!); }
         }
       }
       const wide = (2 * mm2) / (long || 1);
@@ -95,8 +98,11 @@ export function streaksIn({ positions: p, indices: x }: Local, paint: Uint8Array
 /** How far a colour is turned from the hue of another, degrees; 180 for one too faint to have a hue. */
 function turnOf(lab: ArrayLike<number>, i: number, c: ArrayLike<number>): number {
   const a = lab[i + 1]!, b = lab[i + 2]!;
-  if (Math.hypot(a, b) < FAINT) return 180;
-  const turn = Math.abs(Math.atan2(b, a) - Math.atan2(c[2]!, c[1]!));
+  return turnBy(Math.hypot(a, b) < FAINT ? Infinity : Math.atan2(b, a), Math.atan2(c[2]!, c[1]!));
+}
+function turnBy(hue: number, other: number): number {
+  if (hue === Infinity) return 180;
+  const turn = Math.abs(hue - other);
   return (Math.min(turn, 2 * Math.PI - turn) * 180) / Math.PI;
 }
 
@@ -105,36 +111,70 @@ export const maybeShadow = (s: Streak, z: ShadowSizes): boolean => s.wide <= z.m
 /** Whether it can be nothing else. */
 export const isShadow = (s: Streak, shape: StreakShape, z: ShadowSizes): boolean => maybeShadow(s, z) && shape.times >= z.times && shape.along >= z.along && shape.fadeMm >= z.fadeMm;
 
-/** How long a streak is for its width, how much of its length lies in a fold, and how softly it ends beside. */
-export function shapeOf({ positions: p, indices: x }: Local, { triangles, to, mm2 }: Streak, paint: Uint8Array, near: Int32Array, own: Uint8Array, deep: Float32Array, z: Pick<ShadowSizes, 'deepMm' | 'edgeMm'>): StreakShape {
-  const on = new Set(triangles), middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, area = (l: readonly number[]): number => l.reduce((s, t) => s + triangleArea(p, x, t), 0);
-  /** How far each triangle is from these, over those it may go on, up to `most`. */
-  const from = (start: readonly number[], may: (t: number) => boolean, most: number): Map<number, number> => {
-    const off = new Map(start.map((t) => [t, 0]));
-    for (let ring = [...start]; ring.length;) {
-      const next = new Set<number>();
-      for (const t of ring) for (let k = 0; k < 3; k++) {
-        const o = near[3 * t + k]!;
-        if (o < 0 || !may(o)) continue;
-        const d = off.get(t)! + Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
-        if (d <= most && d < (off.get(o) ?? Infinity) - 1e-9) { off.set(o, d); next.add(o); }
+/** From each triangle to those beside it, for many walks over the same skin. */
+interface Walk {
+  /** How far each triangle is from these, over those it may go on, up to `most`: the ones that were come to, in that order. `off` is right until the next walk. */
+  from: (start: readonly number[], most: number, may?: (t: number) => boolean) => number[];
+  off: Float64Array;
+}
+/** `step`: how far it is over each side to the triangle there, NaN for one that is not known: then `far` tells it. */
+function walkOver(near: Int32Array, step: Float64Array, far?: (t: number, o: number) => number): Walk {
+  const n = near.length / 3, off = new Float64Array(n).fill(Infinity), asked = new Int32Array(n);
+  let been: number[] = [], round = 0;
+  return { off, from(start, most, may) {
+    for (const t of been) off[t] = Infinity;
+    been = [...start];
+    for (const t of been) off[t] = 0;
+    for (let ring = been.slice(), next: number[] = []; ring.length; [ring, next] = [next, ring]) {
+      round++;
+      next.length = 0;
+      for (const t of ring) for (let i = 3 * t; i < 3 * t + 3; i++) {
+        const o = near[i]!;
+        if (o < 0 || (may && !may(o))) continue;
+        let l = step[i]!;
+        if (l !== l && far) l = step[i] = far(t, o);
+        const d = off[t]! + l, was = off[o]!;
+        if (!(d <= most && d < was - 1e-9)) continue;
+        if (was === Infinity) been.push(o);
+        off[o] = d;
+        if (asked[o] !== round) { asked[o] = round; next.push(o); }
       }
-      ring = [...next];
     }
-    return off;
-  };
-  const farthest = (t: number): [number, number] => [...from([t], (o) => on.has(o), Infinity)].reduce((a, b) => (b[1] > a[1] ? b : a)), long = farthest(farthest(triangles[0]!)[0])[1], wide = mm2 / (long || 1);
+    return been;
+  } };
+}
+
+/** Of each streak how long it is for its width, how much of its length lies in a fold, and how softly it ends beside. */
+export function shapesOf(mesh: Local, streaks: readonly Streak[], paint: Uint8Array, near: Int32Array, own: Uint8Array, deep: Float32Array, z: Pick<ShadowSizes, 'deepMm' | 'edgeMm'>): StreakShape[] {
+  if (!streaks.length) return [];
+  const { positions: p, indices: x } = mesh, middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  const far = (t: number, o: number): number => Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
+  const walk = walkOver(near, new Float64Array(near.length).fill(NaN), far), its = labOf(own), on = new Int32Array(paint.length).fill(-1);
+  return streaks.map((s) => {
+    s.triangles.forEach((t, i) => { on[t] = i; });
+    // Its own triangles by their place in it: a large one is gone over many times, and so lies close together.
+    const beside = new Int32Array(3 * s.triangles.length), step = new Float64Array(beside.length);
+    s.triangles.forEach((t, i) => { for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, there = o < 0 ? -1 : on[o]!; beside[3 * i + k] = there; if (there >= 0) step[3 * i + k] = far(t, o); } });
+    const shape = shapeOf(mesh, s, walk, walkOver(beside, step), on, paint, its, deep, z);
+    for (const t of s.triangles) on[t] = -1;
+    return shape;
+  });
+}
+/** `inside`: over its own triangles, by their place in it. `on`: that place for each triangle, -1 for all others. `its`: the colour of each triangle, as CIE Lab. */
+function shapeOf({ positions: p, indices: x }: Local, { triangles, to, mm2 }: Streak, { from, off }: Walk, inside: Walk, on: Int32Array, paint: Uint8Array, its: Float32Array, deep: Float32Array, z: Pick<ShadowSizes, 'deepMm' | 'edgeMm'>): StreakShape {
+  const area = (l: readonly number[]): number => l.reduce((s, t) => s + triangleArea(p, x, t), 0);
+  const farthest = (i: number): number => inside.from([i], Infinity).reduce((a, b) => (inside.off[b]! > inside.off[a]! ? b : a)), long = inside.off[farthest(farthest(0))]!, wide = mm2 / (long || 1);
   // Across it, all that lies beside a point in the fold counts as in it.
-  const along = area([...from(triangles.filter((t) => [0, 1, 2].some((k) => deep[x[3 * t + k]!]! >= z.deepMm)), (o) => on.has(o), Math.max(z.edgeMm / 2, wide)).keys()]) / mm2;
+  const along = area(inside.from(triangles.flatMap((t, i) => ([0, 1, 2].some((k) => deep[x[3 * t + k]!]! >= z.deepMm) ? [i] : [])), Math.max(z.edgeMm / 2, wide)).map((i) => triangles[i]!)) / mm2;
   // The colour round it is read beyond its soft edge, not from the whole model: light and shade lie on that too.
-  const round = from(triangles, (o) => paint[o] === to || on.has(o), 2 * z.edgeMm), beyond = [...round].filter(([, d]) => d > z.edgeMm).map(([t]) => t), rim = [...round].filter(([, d]) => d <= z.edgeMm).map(([t]) => t);
+  const round = from(triangles, 2 * z.edgeMm, (o) => paint[o] === to || on[o]! >= 0), beyond = round.filter((t) => off[t]! > z.edgeMm), rim = round.filter((t) => off[t]! <= z.edgeMm);
   if (!beyond.length) return { times: (long * long) / mm2, along, fadeMm: 0 };
-  const its = new Map([...round.keys()].map((t) => [t, labOf(own.subarray(3 * t, 3 * t + 3))])), mean = (l: readonly number[]): number[] => { const all = area(l); return [0, 1, 2].map((k) => l.reduce((s, t) => s + its.get(t)![k]! * triangleArea(p, x, t), 0) / all); };
-  const base = mean(beyond), off = (t: number): number => Math.hypot(...base.map((v, k) => its.get(t)![k]! - v)), sorted = [...triangles].sort((a, b) => off(b) - off(a)), core: number[] = [];
+  const mean = (l: readonly number[]): number[] => { const all = area(l); return [0, 1, 2].map((k) => l.reduce((s, t) => s + its[3 * t + k]! * triangleArea(p, x, t), 0) / all); };
+  const base = mean(beyond), apart = new Map(triangles.map((t) => [t, Math.hypot(...base.map((v, k) => its[3 * t + k]! - v))])), sorted = [...triangles].sort((a, b) => apart.get(b)! - apart.get(a)!), core: number[] = [];
   for (let sum = 0, i = 0; sum < CORE * mm2 && i < sorted.length; i++) { core.push(sorted[i]!); sum += triangleArea(p, x, sorted[i]!); }
-  const way = mean(core).map((v, k) => v - base[k]!), l = way.reduce((s, v) => s + v * v, 0) || 1, part = (t: number): number => way.reduce((s, v, k) => s + v * (its.get(t)![k]! - base[k]!), 0) / l;
+  const way = mean(core).map((v, k) => v - base[k]!), l = way.reduce((s, v) => s + v * v, 0) || 1, part = (t: number): number => way.reduce((s, v, k) => s + v * (its[3 * t + k]! - base[k]!), 0) / l;
   // How long its outline is, by the skin beside it: along the triangles it would be all teeth.
-  const edge = area(rim.filter((t) => !on.has(t))) / z.edgeMm;
+  const edge = area(rim.filter((t) => on[t]! < 0)) / z.edgeMm;
   return { times: (long * long) / mm2, along, fadeMm: area(rim.filter((t) => { const q = part(t); return q > 0.25 && q < 0.75; })) / (edge || 1) };
 }
 

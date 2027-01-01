@@ -210,9 +210,14 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
    * The edges of a patch across from this place, on a stripe narrow enough that the move would show: how wide it is there, and whether that edge lies in a
    * groove, or comes to lie in one. Seen from the old line, over the skin of the patch.
    */
-  const goes = new Int32Array(n).fill(-1), inward = (i: number): Vec => {
-    const t = Math.floor(i / 3), [a, b] = side(i), e = [0, 1, 2].map((k) => p[3 * b + k]! - p[3 * a + k]!), l = Math.hypot(...e) || 1, m = [0, 1, 2].map((k) => middle[3 * t + k]! - p[3 * a + k]!), s = m.reduce((v, q, k) => v + (q * e[k]!) / l, 0), w = m.map((q, k) => q - (s * e[k]!) / l), h = Math.hypot(...w) || 1;
-    return [w[0]! / h, w[1]! / h, w[2]! / h];
+  const goes = new Int32Array(n).fill(-1), inwards = new Map<number, Vec>(), inward = (i: number): Vec => {
+    // Each side is asked for by every side near it on its line, and again for the place across from it.
+    const before = inwards.get(i);
+    if (before) return before;
+    const t = 3 * Math.floor(i / 3), a = 3 * x[i]!, b = 3 * x[i % 3 === 2 ? i - 2 : i + 1]!, ex = p[b]! - p[a]!, ey = p[b + 1]! - p[a + 1]!, ez = p[b + 2]! - p[a + 2]!, l = Math.hypot(ex, ey, ez) || 1;
+    const mx = middle[t]! - p[a]!, my = middle[t + 1]! - p[a + 1]!, mz = middle[t + 2]! - p[a + 2]!, s = (mx * ex) / l + (my * ey) / l + (mz * ez) / l, u = mx - (s * ex) / l, v = my - (s * ey) / l, w = mz - (s * ez) / l, h = Math.hypot(u, v, w) || 1, way: Vec = [u / h, v / h, w / h];
+    inwards.set(i, way);
+    return way;
   }, mid = (i: number): Vec => { const [a, b] = side(i); return [0, 1, 2].map((k) => (p[3 * a + k]! + p[3 * b + k]!) / 2) as unknown as Vec; };
   /** The way into the patch at each of these sides, and the way the line goes there, without its steps. */
   const evenly = (sides: readonly number[]): Map<number, { to: Vec; on: Vec }> => {
@@ -225,8 +230,12 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
     }
     return out;
   };
-  let moves: { g: number[]; mm: number; mine: number[]; theirs: number[] }[] = [];
-  const narrows = (from: readonly number[], mm: number, less: boolean): boolean => {
+  /** What lies across from some places along a line: how wide the stripe is there, and the side of its other edge, -1 for none within reach. */
+  interface Across { wide: number; end: number }
+  interface Move { g: number[]; mm: number; mine: number[]; theirs: number[]; /** Looked for once: it goes by where the lines were, and not by which places move. */ beyond: [Across[] | null, Across[] | null] }
+  let moves: Move[] = [];
+  const asked = new Map<number[], Move>();
+  const acrossFrom = (from: readonly number[], mm: number): Across[] => {
     const most = mm / sizes.stripeShare, start = from.map((i) => Math.floor(i / 3)), way = new Map<number, number>(start.map((t) => [t, 0])), list = [...way.keys()], found: number[] = [];
     for (const t of list) for (let k = 0; k < 3; k++) {
       const o = near[3 * t + k]!;
@@ -235,26 +244,35 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
       const d = way.get(t)! + across(t, o);
       if (d <= 1.5 * most && d < (way.get(o) ?? Infinity) - 1e-9) { way.set(o, d); list.push(o); }
     }
-    const to = evenly(found), ways = evenly(from), ends = found.map((i) => { const t = Math.floor(i / 3); return { at: mid(i), to: to.get(i)!.to, held: low(i) >= sizes.leastMm, less: goes[t]!, more: goes[near[i]!]! }; });
+    const to = evenly(found), ways = evenly(from), ends = [...new Set(found)].map((i) => ({ i, at: mid(i), to: to.get(i)!.to })), out: Across[] = [];
     // Some places along the line are enough.
-    let all = 0, narrow = 0, held = 0;
     for (let i = 0; i < from.length; i += Math.max(1, Math.floor(from.length / 24))) {
       const a = mid(from[i]!), { to: u, on: along } = ways.get(from[i]!)!;
-      let wide = most, is: boolean | null = null;
+      let wide = most, end = -1;
       for (const e of ends) {
         if (e.to[0] * u[0] + e.to[1] * u[1] + e.to[2] * u[2] > ACROSS) continue;
         const v = [e.at[0] - a[0], e.at[1] - a[1], e.at[2] - a[2]] as const, aside = v[0] * along[0] + v[1] * along[1] + v[2] * along[2], on = Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - aside ** 2));
         // Across: the skin between may go down into the groove and up again.
         if (on > 0 && on < wide && Math.abs(aside) <= ASIDE * on && v[0] * u[0] + v[1] * u[1] + v[2] * u[2] > 0) {
           wide = on;
-          // When that edge comes in as well, both may go to the same groove, and the stripe with them.
-          is = e.less >= 0 ? (less ? mm : 0) + moves[e.less]!.mm <= sizes.mostLost * on : e.held || e.more >= 0;
+          end = e.i;
         }
       }
-      all++;
-      if (is !== null) { narrow++; if (is) held++; }
+      out.push({ wide, end });
     }
-    return narrow > 0.5 * all && held < sizes.inGroove * narrow;
+    return out;
+  };
+  const narrows = (m: Move, less: boolean): boolean => {
+    const beyond = (m.beyond[less ? 0 : 1] ??= acrossFrom(less ? m.mine : m.theirs, m.mm));
+    let narrow = 0, held = 0;
+    for (const { wide, end } of beyond) {
+      if (end < 0) continue;
+      narrow++;
+      // When that edge comes in as well, both may go to the same groove, and the stripe with them.
+      const by = goes[Math.floor(end / 3)]!;
+      if (by >= 0 ? (less ? m.mm : 0) + moves[by]!.mm <= sizes.mostLost * wide : low(end) >= sizes.leastMm || goes[near[end]!]! >= 0) held++;
+    }
+    return narrow > 0.5 * beyond.length && held < sizes.inGroove * narrow;
   };
   /** Those of these places that may move. */
   const settled = (some: readonly number[][]): number[][] => {
@@ -262,17 +280,22 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
     lost.fill(0);
     // The old line of each place, seen from both of its sides, and how far it goes.
     moves = some.map((g, at) => {
+      for (const t of g) { goes[t] = at; lost[patch[t]!]! += triangleArea(p, x, t); }
+      const before = asked.get(g);
+      if (before) return before;
       const mine = new Set(g), sides: number[] = [];
-      for (const t of g) { goes[t] = at; lost[patch[t]!]! += triangleArea(p, x, t); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !mine.has(o) && was[o] !== was[t]) sides.push(3 * t + k); } }
+      for (const t of g) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !mine.has(o) && was[o] !== was[t]) sides.push(3 * t + k); }
       const ways = evenly(sides), area = g.reduce((s, t) => s + triangleArea(p, x, t), 0), line = sides.reduce((s, i) => { const u = inward(i), w = ways.get(i)!.to; return s + long(i) * Math.max(0, u[0] * w[0] + u[1] * w[1] + u[2] * w[2]); }, 0);
-      return { g, mm: line ? area / line : 0, mine: sides, theirs: sides.map((i) => { const o = near[i]!; return 3 * o + [0, 1, 2].findIndex((k) => near[3 * o + k] === Math.floor(i / 3)); }) };
+      const move: Move = { g, mm: line ? area / line : 0, mine: sides, theirs: sides.map((i) => { const o = near[i]!; return 3 * o + [0, 1, 2].findIndex((k) => near[3 * o + k] === Math.floor(i / 3)); }), beyond: [null, null] };
+      asked.set(g, move);
+      return move;
     });
     // One that stays can keep the one across from it as well.
     let left = moves;
     for (let size = Infinity; left.length < size;) {
       size = left.length;
       left = left.filter((m) => {
-        if (!narrows(m.mine, m.mm, true) && !narrows(m.theirs, m.mm, false)) return true;
+        if (!narrows(m, true) && !narrows(m, false)) return true;
         for (const t of m.g) { goes[t] = -1; lost[patch[t]!]! -= triangleArea(p, x, t); }
         return false;
       });
