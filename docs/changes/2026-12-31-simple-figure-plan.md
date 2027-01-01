@@ -6,7 +6,7 @@
 - The trousers stay as the body, not a shoe. Trousers and shoes of one color are still told apart.
 
 ### Changed
-- The list says Shirt, Shoes, Hands, Left hand and Right hand for clothes that are no dress, where it said Collar, Lower skirt and Arms. An ear that comes out of the hair is called an ear.
+- The list says Shirt, Shoes, Hands, Left hand and Right hand for clothes that are no dress, where it said Collar, Lower skirt and Arms. Arms below a puffed sleeve or beside a bodice keep their names. An ear that comes out of the hair is called an ear.
 
 ## Test results
 

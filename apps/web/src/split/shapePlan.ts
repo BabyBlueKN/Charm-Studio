@@ -336,12 +336,14 @@ function standsOnFeet({ positions: p, indices: x }: TriMesh, { of, cuts }: { of:
  */
 export function clothesNames(names: readonly string[], parts: readonly { facts: PartFacts; beside: ReadonlyMap<number, number> }[]): string[] {
   const { hands, shoes, shirt } = splitterDefaults.partNames.clothes, low = Math.min(...parts.map((q) => q.facts.low)), tall = Math.max(...parts.map((q) => q.facts.top)) - low;
+  const high = (i: number): number => (parts[i]!.facts.top - parts[i]!.facts.low) / tall, near = (i: number): boolean => [...parts[i]!.beside.keys()].some((k) => /^(Face|Neck)/.test(names[k]!));
+  const wears = names.map((name, i) => ((name === 'Collar' && parts[i]!.beside.has(0)) || (name === 'Upper skirt' && near(i))) && high(i) > shirt && !names.includes('Bodice'));
+  // Short arms that come out of a shirt are hands; below a puffed sleeve or a glove they are still arms.
+  const short = (wears.includes(true) || parts[0]!.facts.top > low + 0.4 * tall) && !names.some((n, i) => /sleeve|glove|Bodice|^Neck and arms$/i.test(n) || (/(^Arms| arm)$/.test(n) && high(i) >= hands));
   return names.map((name, i) => {
-    const { top, low: from } = parts[i]!.facts, high = (top - from) / tall;
-    if (/^(Left arm|Right arm|Arms)$/.test(name) && high < hands && !names.some((n, k) => / sleeve/.test(n) || (/(^Arms| arm)$/.test(n) && (parts[k]!.facts.top - parts[k]!.facts.low) / tall >= hands))) return name === 'Arms' ? 'Hands' : name.replace('arm', 'hand');
-    if (name === 'Lower skirt' && top < low + shoes * tall && from < low + 0.02 * tall) return 'Shoes';
-    const neck = [...parts[i]!.beside.keys()].some((k) => /^(Face|Neck)/.test(names[k]!));
-    return ((name === 'Collar' && parts[i]!.beside.has(0)) || (name === 'Upper skirt' && neck)) && high > shirt && !names.includes('Bodice') ? 'Shirt' : name;
+    if (short && /^(Left arm|Right arm|Arms)$/.test(name)) return name === 'Arms' ? 'Hands' : name.replace('arm', 'hand');
+    if (name === 'Lower skirt' && parts[i]!.facts.top < low + shoes * tall && parts[i]!.facts.low < low + 0.02 * tall) return 'Shoes';
+    return wears[i] ? 'Shirt' : name;
   });
 }
 
