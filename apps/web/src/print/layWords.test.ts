@@ -3,7 +3,7 @@ import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wants
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
-const lying = (l: Partial<Lying> = {}): Lying => ({ down: [0, 0, -1], stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 41.4, heightMm: 9.8, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0, ...l });
+const lying = (l: Partial<Lying> = {}): Lying => ({ down: [0, 0, -1], stands: 'stands', why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 41.4, heightMm: 9.8, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0, ...l });
 const air = (n: number): Lying['air'] => Array.from({ length: n }, () => ({ atMm: 5, aloneMm: 2, point: [0, 0, 5] as [number, number, number] }));
 
 describe('Position for me in words', () => {
@@ -40,6 +40,7 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
+    expect(troubleWords(lying({ stands: 'held', ceilingMm2: 12, outMm: 10 }), len)).toBe('A piece of it sticks out 10 mm over nothing.');
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
   });

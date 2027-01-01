@@ -9,7 +9,7 @@ vi.mock('./layRun', async (real) => ({ ...await real<typeof import('./layRun')>(
 const { sheetShapeInWorker, sheetLayInWorker, sheetLaidBackInWorker } = await import('../export/client');
 const { NO_SHEET, painted, stay, useSheet } = await import('./sheet');
 const { laySheet, laySheetBack, NO_LAY, sheetLaid, useSheetLay } = await import('./sheetLay');
-const lying = (down: [number, number, number], stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 1 });
+const lying = (down: [number, number, number], stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 1 });
 const at = (turned: boolean, stands: Lying['stands'] = 'stands'): Position => ({ now: lying([0, 0, -1], turned ? 'falls' : stands), best: lying(turned ? [1, 0, 0] : [0, 0, -1], stands), turned, cleaner: false, looked: 3 });
 const part = (id: string): SheetPartSaid => ({ id, name: id, hexes: ['#FF0000'], painted: false, sizeMm: [10, 10, 10], flat: true });
 const start = (...ids: string[]): void => useSheet.setState({ ...NO_SHEET, files: [{ id: 'f', name: 'f.stl', heightMm: 10, guess: false, ignored: false, parts: ids.map(part) }] }, true);

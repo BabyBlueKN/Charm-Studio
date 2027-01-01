@@ -369,11 +369,15 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity): 
   };
 }
 
+/** `mm2`: the largest ceiling over nothing. `outMm`: how far one sticks out past the last place that holds it, with nothing on its other side: a shelf, or a peg that lies level. */
+export interface Ceiling { mm2: number; outMm: number }
+/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`, as a larger one needs something under it anyway. */
+export interface OutSizes { leastMm2: number; mostMm2: number }
 /**
- * The largest piece of skin, mm2, that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from
- * side to side, a large one sags without something under it. What lies on the plate does not count.
+ * Skin that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from side to side, a large one
+ * sags without something under it, and one that is held on one side only hangs down at its free end however small it is. What lies on the plate does not count.
  */
-export function hangsOver(mesh: TriMesh, deg: number): (down: Vec3) => number {
+export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null): (down: Vec3) => Ceiling {
   const { positions: p, indices: x } = connect(mesh), points = p.length / 3, n = x.length / 3, faces = new Float64Array(5 * n), flat = Math.sin((deg * Math.PI) / 180);
   for (let t = 0; t < n; t++) {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!] as const, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
@@ -381,24 +385,65 @@ export function hangsOver(mesh: TriMesh, deg: number): (down: Vec3) => number {
     if (l) for (let k = 0; k < 3; k++) faces[5 * t + k] = N[k]! / l;
     faces[5 * t + 3] = l / 2;
   }
-  return ([X, Y, Z]) => {
-    const root = new Int32Array(points).fill(-1), area = new Float64Array(points), of = (v: number): number => { while (root[v] !== v) v = root[v] = root[root[v]!]!; return v; };
-    let low = -Infinity, most = 0;
-    for (const v of x) low = Math.max(low, p[3 * v]! * X + p[3 * v + 1]! * Y + p[3 * v + 2]! * Z);
+  return (down) => {
+    const [X, Y, Z] = down, root = new Int32Array(points).fill(-1), area = new Float64Array(points), of = (v: number): number => { while (root[v] !== v) v = root[v] = root[root[v]!]!; return v; }, on = out ? new Uint8Array(n) : null;
+    const deepOf = (v: number): number => p[3 * v]! * X + p[3 * v + 1]! * Y + p[3 * v + 2]! * Z;
+    let low = -Infinity, mm2 = 0;
+    for (const v of x) low = Math.max(low, deepOf(v));
     for (let t = 0; t < n; t++) {
       if (faces[5 * t]! * X + faces[5 * t + 1]! * Y + faces[5 * t + 2]! * Z <= flat) continue;
-      let deep = 0;
-      for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; deep += (p[v]! * X + p[v + 1]! * Y + p[v + 2]! * Z) / 3; }
-      if (low - deep < LOW_MM) continue;
+      if (low - (deepOf(x[3 * t]!) + deepOf(x[3 * t + 1]!) + deepOf(x[3 * t + 2]!)) / 3 < LOW_MM) continue;
       for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; if (root[v]! < 0) root[v] = v; }
       const a = of(x[3 * t]!);
       for (let k = 1; k < 3; k++) { const o = of(x[3 * t + k]!); if (o !== a) { root[o] = a; area[a] = area[a]! + area[o]!; } }
       area[a] = area[a]! + faces[5 * t + 3]!;
-      most = Math.max(most, area[a]!);
+      mm2 = Math.max(mm2, area[a]!);
+      if (on) on[t] = 1;
     }
-    return most;
+    return { mm2, outMm: out && on && mm2 >= out.leastMm2 ? longestOut(down) : 0 };
+    function longestOut(way: Vec3): number {
+      const [u, v] = across(way), flatOf = (i: number): [number, number] => [0, 1].map((k) => { const d = k ? v : u; return p[3 * i]! * d[0]! + p[3 * i + 1]! * d[1]! + p[3 * i + 2]! * d[2]!; }) as [number, number];
+      const asked = (i: number): number => { if (root[i]! < 0) return -1; const a = of(i); return area[a]! >= out!.leastMm2 && area[a]! <= out!.mostMm2 ? a : -1; };
+      // A corner from which the skin goes on down, and not only to the rest of a ceiling that is a little round.
+      const holds = new Uint8Array(points);
+      for (let t = 0; t < n; t++) if (!on![t]) for (let k = 0; k < 3; k++) {
+        const i = x[3 * t + k]!, a = asked(i);
+        if (a >= 0 && !holds[i]) for (const o of [x[3 * t + ((k + 1) % 3)]!, x[3 * t + ((k + 2) % 3)]!]) if ((root[o]! < 0 || of(o) !== a) && deepOf(o) > deepOf(i) + 1e-5) holds[i] = 1;
+      }
+      const inner = new Set<number>();
+      for (let t = 0; t < n; t++) if (on![t] && asked(x[3 * t]!) >= 0) for (let k = 0; k < 3; k++) inner.add(x[3 * t + k]! * points + x[3 * t + ((k + 1) % 3)]!);
+      /** Of each ceiling its corners, and the edges of its rim and the corners it is held at. */
+      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>();
+      for (let t = 0; t < n; t++) {
+        const key = on![t] ? asked(x[3 * t]!) : -1;
+        if (key < 0) continue;
+        const at = all.get(key) ?? { corners: new Set<number>(), held: [] as [number, number, number, number][] };
+        for (let k = 0; k < 3; k++) {
+          const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
+          if (holds[a]) at.held.push([...flatOf(a), ...flatOf(holds[b] && !inner.has(b * points + a) ? b : a)]);
+          at.corners.add(a);
+        }
+        all.set(key, at);
+      }
+      let most = 0;
+      // Held nowhere, it begins in the air: that is looked for elsewhere.
+      for (const { corners, held } of all.values()) if (held.length) for (const c of corners) {
+        const [U, V] = flatOf(c);
+        let near = Infinity, hu = 0, hv = 0;
+        for (const [a, b, e, f] of held) {
+          const du = e - a, dv = f - b, s = Math.max(0, Math.min(1, ((U - a) * du + (V - b) * dv) / (du * du + dv * dv || 1))), x = U - a - s * du, y = V - b - s * dv, d = x * x + y * y;
+          if (d < near) { near = d; hu = x; hv = y; }
+        }
+        if (near <= most * most) continue;
+        // Further on the same way, within 60 degrees, something holds it again: then it is a bridge.
+        if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.sqrt(near);
+      }
+      return most;
+    }
   };
 }
+/** The largest ceiling alone, mm2. */
+export function hangsOver(mesh: TriMesh, deg: number): (down: Vec3) => number { const of = ceilings(mesh, deg); return (down) => of(down).mm2; }
 /** Which rule a split was laid by: 1 until 2026-12-29, when a flat side was taken whatever it needed; 2 since then. A saved split keeps its own. */
 export type FlatRule = 1 | 2;
 /**

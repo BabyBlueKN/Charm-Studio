@@ -5,11 +5,11 @@
  */
 import type { Risk } from '@charm-studio/bambu3mf';
 import { holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { airStarts, bandBack, coarser, hangsOver, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
+import { airStarts, bandBack, ceilings, coarser, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
 
 /**
- * How a part prints that way. `stands`: by itself. `foot`: with a brim and a joined foot. `held`: pieces of it begin in the air, or a wide ceiling hangs over nothing: those need something under them.
+ * How a part prints that way. `stands`: by itself. `foot`: with a brim and a joined foot. `held`: pieces of it begin in the air, or a ceiling hangs over nothing that is wide or sticks out far: those need something under them.
  * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it.
  */
 export type Stands = 'stands' | 'foot' | 'held' | 'falls';
@@ -24,6 +24,8 @@ export interface Lying {
   air: readonly Pick<AirStart, 'atMm' | 'aloneMm' | 'point'>[];
   /** The largest ceiling over nothing, mm2. */
   ceilingMm2: number;
+  /** How far a ceiling sticks out that is held on one side only, mm: a shelf, or a peg that lies level. */
+  outMm: number;
   footMm2: number;
   heightMm: number;
   /** No higher than it is wide. */
@@ -50,8 +52,8 @@ const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk |
   return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
 /** `air`: how many pieces begin there. */
-export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number): Stands {
-  const under = air > 0 || ceilingMm2 > P.hangMm2, risk = said ?? slim(lies);
+export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0): Stands {
+  const under = air > 0 || ceilingMm2 > P.hangMm2 || outMm > P.outMm, risk = said ?? slim(lies);
   if (!risk) return under ? 'held' : 'stands';
   // On a tip, and pieces of it begin elsewhere: a foot does not reach those. So stood two of the hairs that failed.
   if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0)) return 'falls';
@@ -71,17 +73,17 @@ export const worthTurning = (best: Lying, was: Lying): boolean => best !== was &
 
 /** Looks at one part from any side. */
 function looks(shape: Shape) {
-  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = hangsOver(mesh, P.hangDeg);
+  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = ceilings(mesh, P.hangDeg, { leastMm2: P.outMm2, mostMm2: P.hangMm2 });
   /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. */
   const quick = (way: WayUp): Lying => {
-    const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
-    return { down, stands: standsAs(null, lies, 0, ceilingMm2), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
+    const down = [...way.down] as Vec3, { mm2: ceilingMm2, outMm } = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
+    return { down, stands: standsAs(null, lies, 0, ceilingMm2, outMm), why: slim(lies)?.why ?? null, air: [], ceilingMm2, outMm, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
   };
   /** Null: it is not better than `than`, which is known half way for many. */
   const look = (q: Lying, than: Lying | null): Lying | null => {
     const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, risk = riskAs({ positions: laid(positions, lay), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
-    if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2) }, than)) return null;
-    const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2) };
+    if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2, q.outMm) }, than)) return null;
+    const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm) };
     return than && !better(said, than) ? null : said;
   };
   return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look };

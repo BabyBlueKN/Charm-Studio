@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { airStarts, bestWayUp, hangsOver, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { airStarts, bestWayUp, ceilings, hangsOver, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import { petalBowl } from '../../bambu3mf/test/petalBowl';
 
 let engine: Engine;
@@ -180,5 +180,21 @@ describe('what begins in the air, and wide ceilings', () => {
     const cone = (leans: number): TriMesh => meshOf(engine.Manifold.cylinder(6, 5, 5 + 6 * Math.tan((leans * Math.PI) / 180), 64));
     expect(hangsOver(cone(60), 70)(DOWN)).toBe(0);
     expect(hangsOver(cone(75), 70)(DOWN)).toBeGreaterThan(400);
+  });
+  it('measures how far a ceiling sticks out that is held on one side only', () => {
+    const block = box(20, 20, 20, [0, 0, 0]), of = (m: Manifold) => ceilings(meshOf(m), 70, { leastMm2: 2, mostMm2: 60 })(DOWN);
+    // A shelf, and a round peg that lies level.
+    expect(of(block.add(box(11, 4, 4, [19, 8, 10])))).toMatchObject({ mm2: expect.closeTo(40, 0), outMm: expect.closeTo(10, 1) });
+    const peg = of(block.add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).rotate([0, 90, 0]).translate([19, 10, 10])));
+    expect(peg.mm2).toBeLessThan(15);
+    expect(peg.outMm).toBeCloseTo(10, 0);
+    // In the corner of two walls it still sticks out.
+    const corner = box(20, 20, 20, [0, 0, 0]).subtract(box(6, 6, 30, [14, 14, -5])).add(box(6, 6, 4, [14, 14, 10]));
+    expect(of(corner).outMm).toBeCloseTo(6, 1);
+  });
+  it('takes a bridge for held, however long, and asks neither the smallest nor the largest how far they stick out', () => {
+    const posts = box(6, 6, 20, [0, 0, 0]).add(box(6, 6, 20, [18, 0, 0])), bridge = meshOf(posts.add(box(24, 4, 4, [0, 1, 16]))), shelf = meshOf(box(20, 20, 20, [0, 0, 0]).add(box(11, 4, 4, [19, 8, 10])));
+    expect(ceilings(bridge, 70, { leastMm2: 2, mostMm2: 60 })(DOWN)).toMatchObject({ mm2: expect.closeTo(48, 0), outMm: 0 });
+    for (const out of [{ leastMm2: 50, mostMm2: 60 }, { leastMm2: 2, mostMm2: 30 }, null]) expect(ceilings(shelf, 70, out)(DOWN)).toMatchObject({ mm2: expect.closeTo(40, 0), outMm: 0 });
   });
 });

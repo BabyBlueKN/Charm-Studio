@@ -19,7 +19,7 @@ function shape(m: Manifold, hides: (n: Vec3, at: Vec3) => boolean = () => false)
   }
   return { positions: p, indices: x, hidden };
 }
-const lying = (l: Partial<Lying>): Lying => ({ down: DOWN, stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 100, ...l });
+const lying = (l: Partial<Lying>): Lying => ({ down: DOWN, stands: 'stands', why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 100, ...l });
 
 describe('whether it prints that way', () => {
   const as = (heightMm: number, footMm2: number, air = 0, ceiling = 0, why?: 'tip' | 'neck' | 'top', footHelps = false) => standsAs(why ? { why, heightMm, footMm2, ...(footHelps && { footHelps: true as const }) } : null, { heightMm, footMm2 }, air, ceiling);
@@ -37,6 +37,8 @@ describe('whether it prints that way', () => {
     expect(as(20, 100, 1)).toBe('held');
     expect(as(20, 100, 0, 61)).toBe('held');
     expect(as(20, 100, 0, 59)).toBe('stands');
+    // Small, but held on one side only.
+    expect([2.9, 3.1].map((out) => standsAs(null, { heightMm: 20, footMm2: 100 }, 0, 12, out))).toEqual(['stands', 'held']);
     expect(as(30, 700, 0, 0, 'neck')).toBe('falls');
   });
   it('takes no foot for enough under a tall part', () => {
@@ -77,7 +79,7 @@ describe('the way that is found', () => {
     const { now, best, turned } = positionOf(shape(box(20, 20, 12)));
     expect(turned).toBe(false);
     expect(best).toBe(now);
-    expect(now).toMatchObject({ stands: 'stands', air: [], ceilingMm2: 0, seenMm2: 0 });
+    expect(now).toMatchObject({ stands: 'stands', air: [], ceilingMm2: 0, outMm: 0, seenMm2: 0 });
   });
   it('turns a tail off its tip, and tells how it stood', () => {
     const { Manifold: M } = engine, tail = shape(M.hull([M.cylinder(1, 1, 1, 24), M.cylinder(1, 5, 5, 24).translate([0, 0, 25])]).add(M.cylinder(20, 5, 12, 48).translate([0, 0, 25])));
@@ -91,11 +93,15 @@ describe('the way that is found', () => {
     expect(best.footMm2).toBeGreaterThan(300);
   }, 60_000);
   it('does not leave the end of a lock to begin in the air where another side does without', () => {
-    const { now, best, turned } = positionOf(shape(box(20, 20, 30).add(box(20, 6, 4, [18, 7, 20])).add(box(4, 6, 10, [34, 7, 12]))));
-    expect(now).toMatchObject({ stands: 'held', air: [{ atMm: expect.closeTo(12, 1), aloneMm: expect.closeTo(8, 1) }] });
-    expect(turned).toBe(true);
-    expect(best.stands).toBe('stands');
-    expect(best.air).toEqual([]);
+    /** A block with an arm, and at its end a hook that hangs down so far. */
+    const lock = (hook: number) => positionOf(shape(box(20, 20, 30).add(box(20, 6, 4, [18, 7, 20])).add(box(4, 6, hook + 2, [34, 7, 20 - hook])))), short = lock(2.5), long = lock(8);
+    expect(short.now).toMatchObject({ stands: 'held', air: [{ atMm: expect.closeTo(17.5, 1), aloneMm: expect.closeTo(2.5, 1) }] });
+    expect(short.turned).toBe(true);
+    expect(short.best.stands).toBe('stands');
+    expect(short.best.air).toEqual([]);
+    // On the side where the arm points up a long hook sticks out level, held on one side only.
+    expect(long.now).toMatchObject({ stands: 'held', air: [{ atMm: expect.closeTo(12, 1), aloneMm: expect.closeTo(8, 1) }] });
+    expect(long.best).toMatchObject({ stands: 'held', air: [], outMm: expect.closeTo(8, 1) });
   }, 60_000);
   it('turns a cup over, whose ceiling would hang, though its rim is hidden and its bottom is seen', () => {
     const cup = shape(box(30, 30, 20).subtract(box(20, 20, 10, [5, 5, 0])), ([, , z], [, , h]) => z < -0.9 && h < 11);
@@ -113,6 +119,16 @@ describe('the way that is found', () => {
     expect(under.now.hiddenMm2).toBeGreaterThan(10);
     expect(under.now.costMm3).toBeLessThan(seen.now.costMm3);
   }, 60_000);
+  /** A column with a wide foot and head of six sides, and a peg on top for the next part. */
+  const column = (long: number): Shape => { const { Manifold: M } = engine; return shape(M.cylinder(3, 5, 5, 6).add(M.cylinder(long - 13, 3.7, 3.7, 48).translate([0, 0, 2])).add(M.cylinder(3, 5, 5, 6).translate([0, 0, long - 13])).add(M.cylinder(11, 1.5, 1.5, 32).translate([0, 0, long - 11]))); };
+  it('sees the peg of a lying column hang in the air', () => {
+    const lies = positionOf(column(31), [0, 1, 0]).now;
+    expect(lies).toMatchObject({ stands: 'held', air: [], outMm: expect.closeTo(10, 0) });
+    expect(lies.ceilingMm2).toBeLessThan(60);
+  }, 60_000);
+  it('leaves columns that only differ in length all upright, and lays none on its side with its peg in the air', () => {
+    for (const long of [31, 41, 51, 61, 71]) expect(positionOf(column(long)).best.down[2], `${long} mm`).toBeCloseTo(-1, 2);
+  }, 120_000);
   it('says so when no side will do, and never lays it down as if it did', () => {
     // A barbell: two balls on a thin rod, lying it touches with two points and the rod hangs.
     const { Manifold: M } = engine, ball = M.sphere(9, 48), dumb = shape(ball.add(ball.translate([0, 0, 60])).add(M.cylinder(60, 1.5, 1.5, 24)));
