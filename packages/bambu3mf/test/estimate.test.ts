@@ -29,8 +29,8 @@ describe('what each filament gives', () => {
   it.each([['N2S', 2919], ['N6', 2215]] as const)('times the base and post on shared layers on %s', (printerId, sliced) => {
     // Bambu Studio 02.09.02.65, PLA Basic. Only the first 15 of 275 layers contain the base.
     const parts = [[80, 70, 3], [5, 5, 55]].map(([w, d, h], i) => ({
-      ...box(0, 0, 0, w!, d!, h!), name: String(i), filament: 1, support: false,
-      ...(i && { own: { brim_type: 'no_brim' } }),
+      ...box(0, 0, 0, w!, d!, h!), name: String(i), filament: 1, support: false as const,
+      ...(i ? { own: { brim_type: 'no_brim' } } : {}),
     }));
     const r = buildFigureProject({ title: 'Base and post', catalog: cat, presets: bambuPresets, printerId, filaments, parts, byColour: true, mainNozzle: true, nozzleMm: 0.4, layoutOnly: true, estimate: true });
     if (!r.ok) throw new Error(r.issues[0]!.message);
