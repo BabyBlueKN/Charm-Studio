@@ -1504,7 +1504,8 @@
     "count": 9,
     "flexibleOnly": [
      8
-    ]
+    ],
+    "flexibleMm": 2.85
    },
    "nozzleTempMaxC": 350,
    "bedTempMaxC": 120,
