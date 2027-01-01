@@ -132,7 +132,7 @@ describe('the way that is found', () => {
     for (const long of [51, 61]) expect(positionOf(column(long)).best, `${long} mm`).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
   }, 120_000);
   it('sees the same on a part of very many triangles, which is searched on a coarser copy', () => {
-    const plain = shape(engine.Manifold.cylinder(28, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 27])).refineToLength(0.17)), { now, best } = positionOf(plain, [0, 1, 0]);
+    const plain = shape(engine.Manifold.cylinder(20, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 19])).refineToLength(0.15)), { now, best } = positionOf(plain, [0, 1, 0]);
     expect(plain.indices.length / 3).toBeGreaterThan(60_000);
     expect(now).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
     expect(best.down[2]).toBeCloseTo(-1, 2);

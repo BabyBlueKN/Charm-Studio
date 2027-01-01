@@ -1,7 +1,7 @@
 ## Changelog
 
 ### Fixed
-- Position for me no longer lays a part on a side where a piece of it, such as the peg of a column, sticks out more than 6 mm over nothing. It says "A piece of it sticks out 10 mm over nothing" where no side does without.
+- Position for me no longer calls a side fine where a piece of the part, such as the peg of a column, sticks out more than 6 mm over nothing. It looks for a better side, and where there is none it says "A piece of it sticks out 10 mm over nothing."
 
 ## Test results
 
