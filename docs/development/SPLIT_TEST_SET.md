@@ -2,11 +2,11 @@
 
 Made-up figures and objects, each with the parts a person would want, and a script that runs "Split it for me" on all of them and counts what came of it. It is a measurement: a bad score fails nothing, only a run that breaks does.
 
-    node tools/split-set.mjs run                 # all of them; long
+    node tools/split-set.mjs run                 # all of them: about three minutes each
     node tools/split-set.mjs run 2/6             # a share
     node tools/split-set.mjs run cat,cape        # these
     node tools/split-set.mjs table               # the table of what is there
-    gh workflow run split-set.yml --ref <branch> # on GitHub, on six machines; the table is in the summary of the run
+    gh workflow run split-set.yml --ref <branch> # on GitHub, on eight machines; the table is in the summary of the run
 
 On GitHub it runs by itself when a pull request changes what decides the parts, or the set (the list is in `.github/workflows/split-set.yml`).
 

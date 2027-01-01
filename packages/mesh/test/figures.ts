@@ -144,11 +144,11 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'cat', tries: 'an animal on four legs, a tail, one thing round its neck',
     bits: [
-      ...beast(ORANGE), bit('body', ORANGE, any(along([[0, 29, 46], [4, 42, 54], [8, 46, 70], [4, 44, 82]], [5, 4.4, 4, 3.4]), ...[1, -1].map((s) => rod([s * 8, -36, 75], [s * 11, -36, 86], 5, 1.4)))),
+      ...beast(ORANGE), bit('tail', ORANGE, along([[0, 29, 46], [4, 42, 54], [8, 46, 70], [4, 44, 82]], [5, 4.4, 4, 3.4])), bit('body', ORANGE, any(...[1, -1].map((s) => rod([s * 8, -36, 75], [s * 11, -36, 86], 5, 1.4)))),
       bit('collar', BLUE, spun(ring([0, -26, 54], 9.6, 2.6), 0, 42, [0, -26, 54])), bit('nose', PINK, ball([0, -58.5, 64], [2.8, 2, 2.2])),
     ],
     parts: [...EYES, one('Collar', 'collar', 'along both edges of the collar'), one('Nose', 'nose', 'round the nose', true)],
-    either: [one('Tail', 'body', 'at the root of the tail; it stays on a body of one color')],
+    either: [one('Tail', 'tail', 'at the root of the tail; it may stay on a body of one color')],
   },
   {
     id: 'cow', tries: 'four legs, horns, and large patches that are a pattern',

@@ -1,7 +1,7 @@
 ## Changelog
 
 ### Added
-- For developers: a test set of 38 made-up figures and objects for "Split it for me", each with the parts a person would want, and a script that splits them as the app does and prints a table of what is right, missing and too many, how far the seams lie off, how the parts were cut, and whether they are closed and have a flat side. It runs on GitHub on six machines. Nothing in the app changes. See docs/development/SPLIT_TEST_SET.md.
+- For developers: a test set of 38 made-up figures and objects for "Split it for me", each with the parts a person would want, and a script that splits them as the app does and prints a table of what is right, missing and too many, how far the seams lie off, how the parts were cut, and whether they are closed and have a flat side. It runs on GitHub on eight machines. Nothing in the app changes. See docs/development/SPLIT_TEST_SET.md.
 
 ## Test results
 
