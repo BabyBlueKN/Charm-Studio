@@ -146,17 +146,21 @@ it('something small on the face is not worth more than an arm, when no ear shows
 }, 120_000);
 
 it('gives up both of a pair when there are too many parts, never one leg alone', async () => {
-  const join = (from: number) => ({ from, to: 0 }), twins = new Map([[2, 5], [5, 2], [3, 6], [6, 3]]), joins = inPairs([1, 2, 3, 4, 5, 6].map(join), 1, twins), f = { joins, most: 8, natural: 7, twins };
+  const join = (from: number) => ({ from, to: 0 }), twins = new Map([[2, 5], [5, 2], [3, 6], [6, 3]]), never = () => false, joins = inPairs([1, 2, 3, 4, 5, 6].map(join), 1, twins, never), f = { joins, most: 8, natural: 7 };
   expect(joins.map((j) => j.from)).toEqual([1, 2, 5, 3, 6, 4]);
   // What is no natural part anyway is given up in its own turn.
-  expect(inPairs([1, 2, 3, 4, 5, 6].map(join), 3, twins).map((j) => j.from)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(inPairs([1, 2, 3, 4, 5, 6].map(join), 3, twins, never).map((j) => j.from)).toEqual([1, 2, 3, 4, 5, 6]);
   expect([9, 7, 6, 5, 4, 3, 2].map((most) => countFor(f, most))).toEqual([7, 7, 5, 5, 3, 3, 2]);
+  // Hips (1) between two legs, one of them the body (0): with the hips on it the other (4) goes on too. A badge (2) on that leg alone takes nothing along.
+  const legs = inPairs([2, 1, 3, 4].map(join), 0, new Map([[0, 4], [4, 0]]), (i) => i === 1);
+  expect(legs.map((j) => j.from)).toEqual([2, 1, 4, 3]);
+  expect([6, 5, 4, 3].map((most) => countFor({ joins: legs, most: 6, natural: 6 }, most))).toEqual([6, 5, 3, 3]);
   // Shoes, hands, eyes, ears and sleeves: whatever the limit, both of a pair are parts or none is. With two parts in all there is no room for a pair.
   const child = makeFigure(await loadEngine(), FIGURES.find((q) => q.id === 'small-mouth')!) as unknown as Doll;
   for (const [look, figure, pairs] of [['round', made.round.plan.figure, 2], ['tall', made.tall.plan.figure, 1], ['child', planOf(child).figure, 5]] as const) {
-    const low = figure.most - figure.joins.length;
-    expect(figure.twins!.size).toBe(2 * pairs);
-    for (let most = low + 1; most <= figure.natural; most++) { const roots = rootsAt(figure, countFor(figure, most)); for (const [a, b] of figure.twins!) expect(roots[a] === a, `${look} ${most}: ${a} and ${b}`).toBe(roots[b] === b); }
+    const low = figure.most - figure.joins.length, twins = [...figure.twins!].filter(([a, b]) => a && b);
+    expect(twins).toHaveLength(2 * pairs);
+    for (let most = low + 1; most <= figure.natural; most++) { const roots = rootsAt(figure, countFor(figure, most)); for (const [a, b] of twins) expect(roots[a] === a, `${look} ${most}: ${a} and ${b}`).toBe(roots[b] === b); }
   }
 }, 120_000);
 
