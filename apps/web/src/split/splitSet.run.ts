@@ -60,7 +60,7 @@ async function split(figure: Figure) {
   const { mostParts } = splitterDefaults.autoSplit, began = Date.now();
   await planParts(mostParts, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
   { const pl = s().plan as any, { unpackChoice } = await import('@charm-studio/mesh') as any, sh = s().now.parts[0]!; note('PLAN ' + JS(short(pl?.items.map((i: any) => ({ name: i.name, on: i.on, kind: i.kind, mm2: i.areaMm2, conn: i.connector }))).slice?.(0) ?? null)); for (const i of pl?.items ?? []) if (i.on) note('ITEM ' + JS(short(i)).slice(0, 900));
-    W0(`${TO}/${NAME}.plan.txt`, JSON.stringify({ positions: Array.from(sh.shape.positions).map((v: any, j) => v + d[j % 3]!), indices: Array.from(sh.shape.indices), items: (pl?.items ?? []).filter((i: any) => i.on && i.object).map((i: any) => ({ name: i.name, on: (() => { try { return Array.from(unpackChoice({ indices: sh.shape.indices }, i.object)); } catch (e: any) { return String(e.message); } })() })) })); }
+    W0(`${TO}/${NAME}.plan.txt`, JSON.stringify({ positions: Array.from(sh.shape.positions).map((v: any, j) => v + d[j % 3]!), indices: Array.from(sh.shape.indices), items: (pl?.items ?? []).filter((i: any) => i.on && i.object).map((i: any) => ({ name: i.name, on: (() => { try { return Array.from(unpackChoice({ indices: sh.shape.indices, positions: sh.shape.positions, source: sh.shape.source ?? Int32Array.from({ length: sh.shape.indices.length / 3 }, (_, k) => k) }, i.object)); } catch (e: any) { return String(e.message); } })() })) })); }
   const planned = s().plan?.items.filter((i) => i.on).map((i) => i.name) ?? [], cut = s().plan ? await cutPlan() : null, problem = s().problem;
   setLay(true);
   await quiet();
