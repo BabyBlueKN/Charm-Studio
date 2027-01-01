@@ -1,6 +1,7 @@
 /** Get your model ready (CX-62) in the app: its words, its step in the recipe, and the same result however soon it is asked for. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadyDone } from '@charm-studio/mesh';
+import { packBits } from '../../../../packages/mesh/src/choice';
 import type { PartData } from './worker';
 import type { Found, Repaired } from './readyJob';
 import type { CutStep } from './recipe';
@@ -348,4 +349,21 @@ it('shows the whole length where two surfaces nearly touch, however finely they 
   for (const { positions: p } of shown) for (let i = 0; i < p.length; i += 3) all.add(Math.floor(((Math.atan2(p[i + 1]!, p[i]!) / Math.PI + 1) * 18) % 36));
   expect(shown).toHaveLength(1);
   expect(all.size).toBe(36);
+}, 120_000);
+
+it('counts the skin that a repair made, when it asks whether a part is all there is of a piece', async () => {
+  // A box without its floor, which is a quarter of its skin. The repair puts one in.
+  const { positions: p, indices: x } = box(80, 80, 40), low = (t: number): boolean => [0, 1, 2].every((k) => p[3 * x[3 * t + k]! + 2] === p.reduce((a, v, i) => (i % 3 === 2 ? Math.min(a, v) : a), Infinity));
+  const faces = Array.from({ length: x.length / 3 }, (_, t) => t).filter((t) => !low(t));
+  expect(faces).toHaveLength(10);
+  await open(false, [...Array.from({ length: p.length / 3 }, (_, i) => `v ${p[3 * i]} ${p[3 * i + 1]} ${p[3 * i + 2]} 0.5 0.3 0.1`), ...faces.map((t) => `f ${[0, 1, 2].map((k) => x[3 * t + k]! + 1).join(' ')}`)].join('\n'));
+  await readyAll();
+  expect(useModel.getState().now.cuts[0]).toMatchObject({ ready: { done: { repair: { holes: 1 } } } });
+  // All of the file without the floor, and all with it.
+  const all = packBits(10, () => true), desk = made.api as Asked, { key } = useModel.getState().now.parts[0]!;
+  for (const last of [false, true]) {
+    expect(desk.isAll!(`${all}~`, key, last)).toBe(false);
+    expect(desk.isAll!(`${all}~${all}`, key, last)).toBe(true);
+  }
+  expect(desk.home!(`~${all}`, [key])).toBe(key);
 }, 120_000);

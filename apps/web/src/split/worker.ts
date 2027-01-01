@@ -45,7 +45,7 @@ import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece,
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
-import { byPlace, type NaturalJoint, naturalJoints, withoutCrumbs } from '@charm-studio/mesh';
+import { byPlace, chosenSkin, type NaturalJoint, naturalJoints, withoutCrumbs } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, rimInGroove, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes, type EdgeLoop } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, cutFlatBack, flatsIn, leansIn, growth, widest, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin, lostSkinMost, trueSeams, seamsIn, rimsIn } from '@charm-studio/mesh';
@@ -3397,10 +3397,8 @@ const api = {
   },
   /** Whether a part is all there is of what `object` chose: it came loose by a cut beside it, as arms do from between two sleeves. `last`: nothing else of the plan is on it, so most of its skin is enough. */
   isAll(object: string, key: string, last = false): boolean {
-    const mesh = part(key), on = unpackChoice(mesh, object);
-    let mine = 0, all = 0;
-    for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
-    return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
+    const mesh = part(key), { chosen, all } = chosenSkin(mesh, unpackChoice(mesh, object));
+    return chosen >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
   },
   /** The joints this part comes apart at, the flattest first, by the things of the plan that are on it (`naturalJoints`); `members` and `on`: places in `objects`. What none of them has is the body. */
   joints(key: string, objects: readonly string[], whole: JointThings | null = null): { joints: NaturalJoint[]; on: number[]; things: JointThings } {
@@ -3419,9 +3417,7 @@ const api = {
   home(object: string, keys: string[]): string | null {
     let best: string | null = null, most = 0;
     for (const key of keys) {
-      const mesh = part(key), on = unpackChoice(mesh, object);
-      let area = 0;
-      for (let t = 0; t < on.length; t++) if (on[t] && mesh.source[t]! >= 0) area += triangleArea(mesh.positions, mesh.indices, t);
+      const mesh = part(key), { chosen: area } = chosenSkin(mesh, unpackChoice(mesh, object));
       if (area > most) [best, most] = [key, area];
     }
     return best;
