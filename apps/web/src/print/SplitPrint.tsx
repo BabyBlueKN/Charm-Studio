@@ -18,7 +18,7 @@ import { jointWays } from '../split/jointWays';
 import { HARD_TO_CLEAN, ownWay, tooSmallForOurs } from '../split/holdWords';
 import { SmallKept, StillOurs } from '../split/StillOurs';
 import { chooseHold, costNow, holdsNow, layFlat, layForPrint, noSlicerNow, oursChosen, oursFor, partNamed, selectPart, setPartsDown, setPartsWay, useModel } from '../split/model';
-import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, chooseTowerUse, useSecondNozzle, useSplitPrinter, useSplitWay, useTowerUse } from '../split/plates';
+import { chooseOrder, choosePrinter, chooseSplitWay, FIGURE_QUALITIES, profileName, splitProfile, splitWayFor, useOrder, usePieceShape, chooseTowerUse, useSecondNozzle, useSplitPrinter, useSplitWay, useTowerUse } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
@@ -37,7 +37,6 @@ import { keepFigure, loseFigure, othersOf, useFigureSet } from './figureSet';
 import { PartsToPrint } from './PartsToPrint';
 import { addHeld } from './sheet';
 import { costNote, layerTimes, moreTime, postNote, useCosts } from './costs';
-import { DESIGN_QUALITIES } from './designChoices';
 import { isTurns, ORDER_NAMES, PrintOrders, PurgeChoice, turnsFrom, turnsId, wholeId, type OrderId } from './PrintOrders';
 import { TowerUse } from './TowerUse';
 import { SHAPE_WORDS, USEFUL_WORDS } from './pieceShapes';
@@ -130,7 +129,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // A whole figure on a printer that changes tools: what stands in place of its prime tower.
   const offersUse = !!plan && neededOf(plan, left).length > 1 && canUseTower(catalog, printer, { painted, parts: many, others: others.length, contact: false, tower: changes.all.enable_prime_tower !== '0' }), keep = offersUse && something ? keepNow(catalog, plan) : null;
   // One after another with the purge piece that was chosen last.
-  const plainId = (o: OrderId): string => (o === 'normal' ? turnsId(inTurn ? order : o, shape) : o), wayId = (o: OrderId, strategy: StrategyKind): string => `${wholeId(plainId(o), o === 'plain' ? null : keep)} ${strategy}`, towerId = (u: UsefulShape | null): string => `${wholeId(plainId(row), u)} ${way.strategy}`, shapeId = (s: PieceShape): string => `${turnsId(order, s)} ${way.strategy} shape`, ways = [...new Set([wayId(row, way.strategy), ...orders.map((o) => wayId(o, way.strategy)), ...SPLIT_PROFILES.map((p) => wayId(row, p)), ...(several && inTurn && order !== 'bare' ? SHAPE_WORDS.map((w) => shapeId(w.id)) : []), ...(offersUse ? [null, ...USEFUL_WORDS.map((w) => w.id)].map(towerId) : []), ...(glossCounts(known.process) ? GLOSS.map((g) => `${wayId(row, way.strategy)} ${g}`) : [])])];
+  const plainId = (o: OrderId): string => (o === 'normal' ? turnsId(inTurn ? order : o, shape) : o), wayId = (o: OrderId, strategy: StrategyKind): string => `${wholeId(plainId(o), o === 'plain' ? null : keep)} ${strategy}`, towerId = (u: UsefulShape | null): string => `${wholeId(plainId(row), u)} ${way.strategy}`, shapeId = (s: PieceShape): string => `${turnsId(order, s)} ${way.strategy} shape`, ways = [...new Set([wayId(row, way.strategy), ...orders.map((o) => wayId(o, way.strategy)), ...FIGURE_QUALITIES.map((q) => wayId(row, q.id)), ...(several && inTurn && order !== 'bare' ? SHAPE_WORDS.map((w) => shapeId(w.id)) : []), ...(offersUse ? [null, ...USEFUL_WORDS.map((w) => w.id)].map(towerId) : []), ...(glossCounts(known.process) ? GLOSS.map((g) => `${wayId(row, way.strategy)} ${g}`) : [])])];
   // A thin post beside each tip that may stay soft in the layers of these choices, and none: both worked out here.
   const kept = useLayers((l) => l.kept), looking = useLayers((l) => l.open) && !!kept, fresh = !!kept && sameOf(of, kept.of), tips = useMemo(() => (fresh ? [...new Set([...kept.plates.values()].flatMap((p) => looksOf(p).flatMap((r) => (r.kind === 'hot' && r.fault?.part?.id ? [r.fault.part.id] : []))))].filter((id) => changes.parts[plates.held[Number(id)] ?? '']?.thin_post !== '1') : []), [fresh, kept, changes, plates.held]);
   // Without what is chosen for how each part prints, and with it: both worked out here, and soon.
@@ -378,11 +377,11 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
       {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} finsIn={finsIn} helped={(key, stands) => helpedBy(stands, { ours: oursNow(key), contact: !!letting && !!contactNo, fins: holding.some((h) => h.key === key && !!h.hold.has.fins), asked: (changes.parts[key]?.fin_hold ?? '0') !== '0' && laid.sure && !plates.working, foot: changes.parts[key]?.joined_foot === '1' })} disabled={off} />}
       <Group title="How should it print?">
-        <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
+        <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <FileLine model />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />
-        {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: way.strategy }} onProfile={(id) => { const strategy = SPLIT_PROFILES.find((p) => p === id); if (strategy) chooseSplitWay({ strategy }); }} />}
+        {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: profileName(way.strategy) }} onProfile={(id) => { const strategy = splitProfile(id); if (strategy) chooseSplitWay({ strategy }); }} />}
       </Group>
       {printer && <HowParts h={host} how={how} careBetter={cared.includes(true) && !cared.includes(false)} over={plates.working ? [] : laid.over} shared={sharing.on && laid.sure && Object.values(changes.parts).some((p) => p.print_turn) ? sharedOrderWords(laid, sharing.label) : null} parts={toPrint.map((p) => ({ id: p.key, name: partNamed(s, p) }))} before={costs[`${wayId(row, way.strategy)} how -`]} after={costs[`${wayId(row, way.strategy)} how +`]} layers={layers} together={!plates.shown || plates.working ? null : row === 'layers' ? { words: 'all together', ...(orders.includes('normal') && { inTurn: () => chooseRow('normal') }) } : row === 'plates' ? { words: 'one part on each plate' } : { words: toPrint.length > 1 ? 'one color on each plate' : 'only one part' }} even={plates.even.map(nameOf)} whyEven={howChanged(own) ? evenOn : null} colorOf={(hex) => to?.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
       {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} mainNozzle={!partsToo.includes(printer)} parted={plates.parted} disabled={fixed} onUseNear={useNear}>{plates.outside && <SecondNozzle printerId={printer} disabled={fixed} />}</GoesWhere>}

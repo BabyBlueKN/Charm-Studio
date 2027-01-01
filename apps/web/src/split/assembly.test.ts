@@ -1,3 +1,6 @@
+import { readModel, writeBinaryStl } from '@charm-studio/io';
+import { connect, loadEngine, pegsToPrint, withSpares, type Peg, type TriMesh } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@charm-studio/core';
 import { assemble, partedBy, pegList, places, slantedWays, type AssemblyPart, type LoosePeg, type Meeting, type PartThen } from './assembly';
@@ -147,4 +150,22 @@ it('what a deleted part held is not put together: only a cut without one says ho
   expect(gone.steps.flat().map((j) => [j.sure, j.apart])).toEqual([[false, true]]);
   // Where two still touch nothing changes.
   expect(make(meetings, parts.filter((p) => p.key !== eyeL), [...cuts, { part: eyeL, drop: true }]).steps.flat().some((j) => j.apart)).toBe(false);
+});
+
+it('counts one spare for equal manual and standard pegs in either order', async () => {
+  const engine = await loadEngine();
+  const manual: LoosePeg = { shape: 'square', widthMm: 5, lengthMm: 10 };
+  const standard: LoosePeg = { ...manual, sized: true };
+  for (const pair of [[manual, standard], [standard, manual]]) {
+    const rows = pegList(pair.map((p) => [{ ...make().steps[0]![0]!, also: [], holds: [{ kind: 'pegs', pegs: [p] }] }]));
+    const pegs = pair.map((p): Peg => ({ at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.sized && { sized: true }) }));
+    const bytes = writeBinaryStl([pegsToPrint(engine, withSpares(pegs), splitterDefaults.pegs)]);
+    const mesh = connect(readModel('pegs.stl', bytes) as TriMesh);
+    const printed = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.indices }));
+    const pieces = printed.decompose();
+    expect(pieces).toHaveLength(3);
+    expect(rows.reduce((n, p) => n + p.count + Number(!!p.sized), 0)).toBe(pieces.length);
+    pieces.forEach((p) => p.delete());
+    printed.delete();
+  }
 });
