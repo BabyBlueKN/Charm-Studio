@@ -59,10 +59,11 @@ describe('the one check before saving', () => {
   });
   it('offers another side first for what begins in the air, then our own support or a cut, and never the slicer’s support', () => {
     const parts = [part('a', { leg: LEG }), part('b')], air = (more: Partial<Asked>) => { const { light, says, rows } = of(ask({ parts, ...more }), 'air'); return [light, says, ...rows.map((r) => [r.line, r.fix, r.parts])]; };
-    expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);
-    expect(air({ parts: [part('a', { leg: { ...LEG, of: 6 } })] })).toEqual(['look', '1 part does', ['6 pieces of Part a begin in the air, 12 mm up.', 'lay', ['a']]]);
+    expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up. It grows 10 mm by itself.', 'lay', ['a']]]);
+    expect(air({ parts: [part('a', { leg: { ...LEG, aloneMm: 1.4 } })] })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);
+    expect(air({ parts: [part('a', { leg: { ...LEG, of: 6 } })] })).toEqual(['look', '1 part does', ['6 pieces of Part a begin in the air, 12 mm up. One grows 10 mm by itself.', 'lay', ['a']]]);
     // Where neither can be done.
-    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', undefined, ['a']]]);
+    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up. It grows 10 mm by itself.', undefined, ['a']]]);
     const ways = (ours: boolean) => ({ laid: () => true, ways: { ours: () => ours } });
     expect(of(ask({ parts, ...ways(true) }), 'air').rows).toMatchObject([{ fix: 'ours', also: 'cut', parts: ['a'] }]);
     expect(of(ask({ parts, ...ways(false) }), 'air').rows).toMatchObject([{ fix: 'cut', parts: ['a'] }]);
@@ -71,7 +72,7 @@ describe('the one check before saving', () => {
     expect([here(true), here(false)]).toEqual([[['ours', undefined]], [[undefined, undefined]]]);
     // One line for each, as what helps one does not help the other.
     expect(of(ask({ parts: [parts[0]!, part('c', { leg: LEG })], laid: () => true, ways: { ours: (key) => key === 'c' } }), 'air').rows.map((r) => [r.parts, r.fix])).toEqual([[['a'], 'cut'], [['c'], 'ours']]);
-    expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach.', undefined, ['a']]]);
+    expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach. It grows 10 mm by itself.', undefined, ['a']]]);
     // Chosen by a person: it is said, and never called good.
     expect(air({ support: 'studio' })).toEqual(['look', '1 part begins on support', ['Only Bambu Studio’s support holds Part a.', 'lay', ['a']]]);
     expect(air({ support: 'studio', ...ways(false) })).toEqual(['look', '1 part begins on support', ['Only Bambu Studio’s support holds Part a.', 'cut', ['a']]]);

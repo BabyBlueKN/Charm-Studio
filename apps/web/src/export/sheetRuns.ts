@@ -11,6 +11,7 @@ export type ArrangeBy = Arrange | 'fast';
 export type SheetPlace = FigureWay & { printerId: string };
 /** Which file: for the printer and nozzle that are chosen (0), for the second printer (1), for the finer nozzle (2). */
 export type FileOf = 0 | 1 | 2;
+export const turnKey = ({ id, copy }: { id: string; copy: number }, file: FileOf, plate: number): string => `${id}/${copy}/${file}/${plate}`;
 /** Where a part stays: its plate is counted in its file. Without `file` that is the first one. */
 export type SheetStay = Stay & { file?: 1 | 2 };
 export interface RunsAsk {
