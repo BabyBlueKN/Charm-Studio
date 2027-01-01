@@ -329,7 +329,7 @@ function finsOf(p: FigurePart, { layerMm, firstMm }: Printed): FinHold | null {
   if ((side !== '1' && side !== '2' && side !== 'auto') || p.beside) return null;
   const key = [side, layerMm, firstMm, p.hidden ? 1 : 0].join(), known = finHolds.get(p.positions) ?? new Map<string, FinHold | null>();
   finHolds.set(p.positions, known);
-  // By itself only for a thin part on its edge that they hold, also above a thin neck of it.
+  // By itself only for a thin part on its edge or a column that they hold, also above a thin neck of it.
   const made = (): FinHold | null => (side === 'auto' ? finsAlone(p, p.hidden ?? null, { firstMm, layerMm }, finHoldDefaults, riskNow(p, { brimMm: 0, foot: false })?.neck?.atMm) : finsFor(p, p.hidden ?? null, { firstMm, layerMm }, finHoldDefaults, side === '2' ? -1 : 1));
   if (!known.has(key)) known.set(key, made());
   return known.get(key) ?? null;
@@ -337,7 +337,7 @@ function finsOf(p: FigurePart, { layerMm, firstMm }: Printed): FinHold | null {
 const FIN = ', fin';
 /**
  * It stands with thin fins beside it, joined to it by their tines (`fin_hold`): one piece with the part in the file. Not where other support of ours is made already. `onFins`: by the sums they hold it.
- * With `auto` only a thin part on its edge that does not stand by itself gets them, and only when they hold it by the sums: laid flat again it has none.
+ * With `auto` only a thin part on its edge or a column that does not stand by itself gets them, and only when they hold it by the sums: laid flat again it has none.
  */
 function finned(p: FigurePart, how: Printed): FigurePart {
   if (p.with?.some((w) => !w.loose)) return p;

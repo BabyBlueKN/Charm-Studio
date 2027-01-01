@@ -4,7 +4,7 @@
  * mostly how rough the seen skin gets (`leansOut`, measured on an A1) and how much of it hangs, then what hangs at all, and the height. The support of the slicer is never counted.
  * A thin part, such as a bowl, may stand on its edge although that is tall on little: thin fins of ours beside it then hold it (packages/bambu3mf/src/fin.ts), if they do by the sums.
  */
-import { finsAlone, type Risk } from '@charm-studio/bambu3mf';
+import { finsAlone, onEdge, type Risk } from '@charm-studio/bambu3mf';
 import { finDefaults, finHoldDefaults, holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { airStarts, bandBack, ceilings, coarser, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
@@ -76,11 +76,11 @@ export const worthTurning = (best: Lying, was: Lying): boolean => best !== was &
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
 /**
- * The fins that would hold a part as it lies, if it is a thin part on its edge and they hold it by the sums (`finsFor`). `layers`: those of the print; without, the usual ones.
+ * The fins that would hold a part as it lies, if it is a thin part on its edge and they hold it by the sums (`finsFor`). Not for a column: fins are offered there once it stands, but no side is chosen for them. `layers`: those of the print; without, the usual ones.
  * `neckMm`: how high a thin neck of it is. On its edge a thin part is one all the way up; the fins hold what is above a neck only when their tines reach above it.
  */
 export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, hidden: ArrayLike<number> | null, neckMm = 0, layers: FinLayers = finDefaults.hold.layers): Lying['fins'] | null {
-  const hold = finsAlone(flat, hidden, layers, finHoldDefaults, neckMm);
+  const hold = onEdge(flat, finHoldDefaults) ? finsAlone(flat, hidden, layers, finHoldDefaults, neckMm) : null;
   return hold && { count: hold.fins.length, mm3: hold.mm3, seen: hold.seen };
 }
 /** The first layer and the others, mm, as the part is printed. */
