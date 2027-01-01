@@ -50,6 +50,24 @@ it('shows each plate, its purge pieces and its posts in the colors of the file, 
   const piece = plate!.pieces![0]!, seen = piece.shape.colours!, of = (h: string): string => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)).join(), all = new Set(Array.from({ length: seen.length / 3 }, (_, i) => [...seen.slice(3 * i, 3 * i + 3)].join()));
   expect([...all].sort()).toEqual(theirs.map((h) => of(h!)).sort());
 });
+it('hands the joined foot of a part to the check of its layers as what holds it, and the smooth support below it as what does not', () => {
+  const basic = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(basic, basic.colours[0]!)], hexes = filaments.map((f) => f.hex), faces = [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+  // A post 4 mm wide and 40 mm high with a plate 20 mm wide on top of it.
+  const box = (a: number, b: number, lo: number, hi: number) => [a, a, lo, b, a, lo, b, b, lo, a, b, lo, a, a, hi, b, a, hi, b, b, hi, a, b, hi], part: FigurePart = { name: 'A', filament: 1, positions: [...box(8, 12, 0, 40), ...box(0, 20, 39, 44)], indices: [...faces, ...faces.map((v) => v + 8)], noSlicer: true };
+  const own = (joined_foot: '0' | '1') => {
+    const r = buildFigureProject({ title: '', catalog: bambuCatalog, presets: bambuPresets, printerId: 'N2S', filaments, parts: [{ ...part, own: { joined_foot } }], layoutOnly: true });
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join());
+    const { plates, places, given, blocks = [], posts = [], feet = [] } = r, look = { ok: true, issues: [], plates, given, blocks, posts, feet, parts: [{ name: 'A', ...places![0]!, ...shownPart(part, hexes) }], holds: [], cradles: [] } as unknown as FigureLook & { ok: true };
+    return lookParts(platesOf(look, { keys: ['a'], hexes, places: {}, widthMm: 256, depthMm: 256 }).plates[0]!, { widthMm: 256, depthMm: 256 })[0]!.own!;
+  }, highest = ({ positions, indices }: ReturnType<typeof own>, from: number): number => Math.max(...Array.from(indices.slice(from), (i) => positions[3 * i + 2]!));
+  const without = own('0'), withIt = own('1');
+  expect(without.holds ?? 0).toBe(0);
+  expect(highest(without, 0)).toBeGreaterThan(30);
+  // Only the foot, which is low and comes last.
+  expect(withIt.holds).toBeGreaterThan(0);
+  expect(withIt.holds).toBeLessThan(withIt.indices.length);
+  expect(highest(withIt, withIt.indices.length - withIt.holds!)).toBeLessThan(2);
+});
 it('says why a part may come off, in plain words', () => {
   const hold = { areaMm2: 36, heightMm: 60, places: 1, lever: 10, need: 'foot', has: { brimMm: 0, foot: false }, fine: false } as const;
   expect(whyWords({ name: 'Post', hold })).toBe('Post: 60 mm tall, on about 6 mm of width under its weight.');
