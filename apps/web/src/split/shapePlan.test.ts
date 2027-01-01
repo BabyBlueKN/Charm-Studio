@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleArea, unpackChoice, withoutSpecks } from '@charm-studio/mesh';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
+import { FIGURES, makeFigure } from '../../../../packages/mesh/test/figures';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
@@ -41,6 +42,16 @@ it('a small open mouth is a part with all its color, and nothing else of the pla
   expect(skin(doll, before.figure.of.map((v) => Number(v === before.id)), red) / skin(doll, all)).toBeLessThan(0.9);
   expect(at(makeDoll(engine, 'tall', { edgeMm: 0.9, mouthMm: 0.5 })).apart).toBe(false);
 }, 240_000);
+
+it('an ear that shows through the hair is a part, and is not taken along with the hair; the small mouth stays one', async () => {
+  const made = makeFigure(await loadEngine(), FIGURES.find((f) => f.id === 'small-mouth')!), doll = made as unknown as Doll, plan = planOf(doll), { items } = planAt(plan, Math.min(plan.figure.natural, D.autoSplit.mostParts));
+  const of = (name: string): Uint8Array => unpackChoice(doll.mesh, items.find((i) => i.name === name)!.object), is = (t: number, what: string): boolean => made.names[made.truth[t]!] === what;
+  // The ears come off before the hair. Without them it has none of the 72 mm2 of their skin; along its seam it may have a little.
+  const ears = ['Left ear', 'Right ear'].map(of);
+  expect(skin(doll, of('Hair'), (t) => is(t, 'face') && ears.every((on) => !on[t]))).toBeLessThan(15);
+  for (const side of ['Left', 'Right']) { const on = of(`${side} ear`); expect(skin(doll, on, (t) => is(t, 'face'))).toBeGreaterThan(30); expect(skin(doll, on, (t) => !is(t, 'face'))).toBeLessThan(3); }
+  expect(items.some((i) => skin(doll, unpackChoice(doll.mesh, i.object), (t) => is(t, 'mouth')) > 0.9 * skin(doll, made.truth.map(() => 1), (t) => is(t, 'mouth')) && i.name !== 'Face')).toBe(true);
+}, 120_000);
 
 it('neck and shoulders stay on the face, with no seam under the chin, and are a part when more are asked for', async () => {
   // The neck of this doll is worth 0.23: with a part from 0.2 on it would be one, if the rule were not there.

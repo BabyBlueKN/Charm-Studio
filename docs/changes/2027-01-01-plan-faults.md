@@ -3,3 +3,4 @@
 ### Fixed
 
 - **Split it for me: both legs with the lower body are no longer taken for one leg.** On a made-up astronaut in one color the plan cut through the waist and called everything below it "Left leg", pack and boots with it. Now the pack comes off where it lies on the back and the boots at their tops. `limbs.bothLegs` in `packages/defaults`. Not tested on a print.
+- **Split it for me: the hair no longer takes the ears along.** An ear that shows through the hair is a part of its own, called an ear. Before, it was taken for paint on the hair, and the hair held 85 mm² of skin on most of the made-up children. When there are too many parts, an ear and a small mouth stay before a fold in something of one color. Not tested on a print.

@@ -188,13 +188,16 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   // What is painted flat on something, and what sits on something hardly larger, is no thing of its own.
   // But a gem in its setting is one, as flat as it is: it is round, and a groove goes all round it. It is put back once the shapes are told apart, so
   // that so small a thing changes nothing in how the rest is divided.
-  const sunk = new Float64Array(names.length), sides = new Float64Array(names.length), gems = new Map<number, number[]>();
+  const sunk = new Float64Array(names.length), sides = new Float64Array(names.length), gems = new Map<number, number[]>(), ears = new Set<number>();
   for (let t = 0; t < n; t++) if (of[t]! >= 0) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o] !== of[t]) { sunk[of[t]!]! += Math.max(groove[3 * t]!, groove[3 * t + 1]!, groove[3 * t + 2]!); sides[of[t]!]!++; } }
   for (let i = 0, now = measure(mesh, near, of, paint, names.length, front); i < names.length; i++) {
     const q = now[i]!, [on, l] = longest(q), all = round(q);
     if (fine.parts[i]!.kind !== 'small' || eyes.includes(i) || on < 0 || !q.mm2 || on === face) continue;
-    const flat = closes(q) < sizes.painted.closes, compact = (4 * Math.PI * q.mm2) / all ** 2, strip = compact < sizes.painted.strip;
-    if (flat && q.mm2 >= many.leastMm2 * mm * mm && compact >= sizes.painted.gem[0] && sunk[i]! >= sizes.painted.gem[1] * sides[i]!) { const its: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) its.push(t); gems.set(i, its); }
+    // Skin that shows through the hair is an ear, and never paint on the hair: it stays a part, like a gem.
+    const ear = face >= 0 && /^Hair/.test(names[on]!) && l > sizes.painted.border * all && q.mm2 >= many.leastMm2 * mm * mm && longest({ beside: q.by })[0] === longest({ beside: now[face]!.by })[0];
+    if (ear) ears.add(i);
+    const flat = ear || closes(q) < sizes.painted.closes, compact = (4 * Math.PI * q.mm2) / all ** 2, strip = compact < sizes.painted.strip;
+    if (ear || (flat && q.mm2 >= many.leastMm2 * mm * mm && compact >= sizes.painted.gem[0] && sunk[i]! >= sizes.painted.gem[1] * sides[i]!)) { const its: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) its.push(t); gems.set(i, its); }
     if ((flat && (strip || l > sizes.painted.border * all)) || (l > sizes.painted.border * all && !/^Hair/.test(names[on]!) && now[on]!.mm2 < sizes.onSmall * q.mm2)) { into(i, on); now = measure(mesh, near, of, paint, names.length, front); }
   }
   goesOn(mesh, near, groove, of, paint, new Set(names.flatMap((v, i) => (eyes.includes(i) || /^Face|^Hair( \d+)?$|^Mouth$|arms?$/i.test(v) ? [i] : []))), sizes.goesOn, sizes.shape.seamFold, mm);
@@ -265,6 +268,9 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     q.worth = cut ? (ear ? 0.5 : 1.1) * cut.apart : / eye$|^Mouth$/.test(q.name) ? 1 : / eyebrow$/.test(q.name) ? 0.01 : mm2 < many.leastMm2 ? 0.02 : first + (1 - first) * Math.min(1, mm2 / full);
     if (q.name === 'Mouth' && mm2 < many.leastMm2 && i !== openMouth?.id) q.worth = 0.02;
     if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
+    // What has a color of its own in the face, and an ear in the hair, goes before a fold in something of one color when there are too many parts.
+    const [on, l] = longest(q);
+    if (ears.has(i) || (!cut && q.small && q.worth >= sizes.natural && on === face && l > sizes.painted.border * round(q))) q.worth = 1;
   });
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);
