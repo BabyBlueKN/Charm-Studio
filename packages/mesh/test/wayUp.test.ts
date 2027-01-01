@@ -195,7 +195,7 @@ describe('what begins in the air, and wide ceilings', () => {
     expect(of(shelf.add(box(1, 2, 1, [28, 9, 9.9]))).outMm).toBeCloseTo(12, 0);
     expect(of(shelf.add(box(1, 4, 11, [31, 8, 0]))).outMm).toBe(0);
     // Nor where the underside leans to one side, and one comes further down along it from the bead.
-    const leans = ceilings(meshOf(shelf.add(box(1.4, 3, 1, [28, 8.5, 9.9]))), 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5 })([0, Math.sin(0.27), -Math.cos(0.27)]);
+    const leans = ceilings(meshOf(shelf.add(box(1.4, 3, 1, [28, 8.5, 9.9]))), 70, { leastMm2: 2, mostMm2: 500, dropMm: 0.5 })([0, Math.sin(0.27), -Math.cos(0.27)]);
     expect(leans.outMm).toBeGreaterThan(11);
     // In the corner of two walls it still sticks out.
     const corner = box(20, 20, 20, [0, 0, 0]).subtract(box(6, 6, 30, [14, 14, -5])).add(box(6, 6, 4, [14, 14, 10]));

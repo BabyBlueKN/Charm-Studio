@@ -371,7 +371,7 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity): 
 
 /** `mm2`: the largest ceiling over nothing. `outMm`: how far one sticks out past the last place that holds it, with nothing on its other side: a shelf, or a peg that lies level. */
 export interface Ceiling { mm2: number; outMm: number }
-/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`, as a larger one needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. */
+/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. */
 export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number }
 /**
  * Skin that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from side to side, a large one
@@ -411,22 +411,14 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
       mm2 = Math.max(mm2, area[a]!);
       if (on) on[t] = 1;
     }
-    return { mm2, outMm: out && on && mm2 >= out.leastMm2 ? longestOut(down) : 0 };
+    return { mm2, outMm: out && on && mm2 >= out.leastMm2 && mm2 <= out.mostMm2 ? longestOut(down) : 0 };
     function longestOut(way: Vec3): number {
       const [u, v] = across(way), flatOf = (i: number): [number, number] => [0, 1].map((k) => { const d = k ? v : u; return p[3 * i]! * d[0]! + p[3 * i + 1]! * d[1]! + p[3 * i + 2]! * d[2]!; }) as [number, number];
       const asked = (i: number): number => { if (root[i]! < 0) return -1; const a = of(i); return area[a]! >= out!.leastMm2 && area[a]! <= out!.mostMm2 ? a : -1; };
-      /** Of each ceiling its corners, and the edges it is held at. */
-      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>(), edges = new Map<number, number>(), rim = new Uint8Array(points);
-      for (let t = 0; t < n; t++) {
-        const key = on![t] ? asked(x[3 * t]!) : -1;
-        if (key < 0) continue;
-        const at = all.get(key) ?? { corners: new Set<number>(), held: [] };
-        for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!; at.corners.add(a); rim[a] = 1; edges.set(a * points + x[3 * t + ((k + 1) % 3)]!, key); }
-        all.set(key, at);
-      }
+      const { from, faces } = facesRound();
       /** Whether one comes to the plate from there, or `dropMm` further down than a ceiling may lean over that way, always going down along the skin and not over that ceiling itself; the steepest way first. */
       const goesDown = (start: number, deep: number, own: number): boolean => {
-        const { from, faces } = facesRound(), [su, sv] = flatOf(start), seen = new Set([start]), open = [start];
+        const [su, sv] = flatOf(start), seen = new Set([start]), open = [start];
         for (let at = open.pop(); at !== undefined; at = open.pop()) {
           const here = deepOf(at);
           if (low - here < LOW_MM) return true;
@@ -437,14 +429,25 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         }
         return false;
       };
-      // Held where the next face goes on down, away from the edge they share. A wall beside an underside that rises has lower corners too, further back, and goes up from it.
-      for (let t = 0; t < n; t++) if (!on![t]) for (let k = 0; k < 3; k++) {
-        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
-        if (!rim[a] || !rim[b]) continue;
-        const key = edges.get(b * points + a);
-        if (key === undefined) continue;
-        const f = x[3 * t + ((k + 2) % 3)]!, e = [0, 1, 2].map((i) => p[3 * b + i]! - p[3 * a + i]!), g = [0, 1, 2].map((i) => p[3 * f + i]! - p[3 * a + i]!), along = (e[0]! * g[0]! + e[1]! * g[1]! + e[2]! * g[2]!) / (e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2 || 1);
-        if ((g[0]! - along * e[0]!) * X + (g[1]! - along * e[1]!) * Y + (g[2]! - along * e[2]!) * Z > 1e-5 && (root[f]! < 0 || of(f) !== key) && goesDown(f, Math.max(deepOf(a), deepOf(b)), key)) all.get(key)!.held.push([...flatOf(a), ...flatOf(b)]);
+      /** Of each ceiling the corners of its rim, and the edges it is held at. */
+      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>();
+      for (let t = 0; t < n; t++) {
+        const key = on![t] ? asked(x[3 * t]!) : -1;
+        if (key < 0) continue;
+        const at = all.get(key) ?? { corners: new Set<number>(), held: [] };
+        all.set(key, at);
+        for (let k = 0; k < 3; k++) {
+          const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
+          // The face on the other side of that edge, and its third corner.
+          let next = -1, f = -1;
+          for (let i = from[b]!; i < from[b + 1]! && next < 0; i++) for (let q = 0; q < 3; q++) if (x[3 * faces[i]! + q] === b && x[3 * faces[i]! + ((q + 1) % 3)] === a) { next = faces[i]!; f = x[3 * next + ((q + 2) % 3)]!; }
+          if (next >= 0 && on![next]) continue;
+          at.corners.add(a).add(b);
+          if (next < 0) continue;
+          // Held where that face goes on down, away from the edge. A wall beside an underside that rises has lower corners too, further back, and goes up from it.
+          const e = [0, 1, 2].map((i) => p[3 * b + i]! - p[3 * a + i]!), g = [0, 1, 2].map((i) => p[3 * f + i]! - p[3 * a + i]!), along = (e[0]! * g[0]! + e[1]! * g[1]! + e[2]! * g[2]!) / (e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2 || 1);
+          if ((g[0]! - along * e[0]!) * X + (g[1]! - along * e[1]!) * Y + (g[2]! - along * e[2]!) * Z > 1e-5 && (root[f]! < 0 || of(f) !== key) && goesDown(f, Math.max(deepOf(a), deepOf(b)), key)) at.held.push([...flatOf(a), ...flatOf(b)]);
+        }
       }
       let most = 0;
       // Held nowhere, it begins in the air: that is looked for elsewhere.
@@ -453,7 +456,7 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         let near = Infinity, hu = 0, hv = 0;
         for (const [a, b, e, f] of held) {
           const du = e - a, dv = f - b, s = Math.max(0, Math.min(1, ((U - a) * du + (V - b) * dv) / (du * du + dv * dv || 1))), x = U - a - s * du, y = V - b - s * dv, d = x * x + y * y;
-          if (d < near) { near = d; hu = x; hv = y; }
+          if (d < near) { near = d; hu = x; hv = y; if (near <= most * most) break; }
         }
         if (near <= most * most) continue;
         // Further on the same way, within 60 degrees, something holds it again: then it is a bridge.

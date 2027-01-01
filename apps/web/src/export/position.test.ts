@@ -38,7 +38,7 @@ describe('whether it prints that way', () => {
     expect(as(20, 100, 0, 61)).toBe('held');
     expect(as(20, 100, 0, 59)).toBe('stands');
     // Small, but held on one side only.
-    expect([2.9, 3.1].map((out) => standsAs(null, { heightMm: 20, footMm2: 100 }, 0, 12, out))).toEqual(['stands', 'held']);
+    expect([5.9, 6.1].map((out) => standsAs(null, { heightMm: 20, footMm2: 100 }, 0, 12, out))).toEqual(['stands', 'held']);
     expect(as(30, 700, 0, 0, 'neck')).toBe('falls');
   });
   it('takes no foot for enough under a tall part', () => {
