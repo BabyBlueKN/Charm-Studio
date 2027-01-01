@@ -10,18 +10,19 @@ import { FIGURES, makeFigure, type Figure } from '../../../../packages/mesh/test
 import { scoreSplit, type GotPart } from '../../../../packages/mesh/test/splitScore';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, said: [] as string[] }));
+const run = vi.hoisted(() => ({ jobs: {} as Record<string, Jobs>, loading: '', said: [] as string[] }));
 vi.mock('comlink', () => ({
-  expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
-  wrap: (worker: { of: 'pegs' | 'model' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
+  expose: (jobs: Jobs) => { run.jobs[run.loading] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+  wrap: (worker: { of: string }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run.jobs[worker.of]![job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
 }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('../state/app', () => ({ toast: (text: string) => run.said.push(text) }));
 vi.stubGlobal('window', globalThis);
-vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
-await import('./worker');
-await import('./pegs.worker');
+vi.stubGlobal('Worker', class { of: string; constructor(url: URL) { this.of = /(\w+(\.worker)?)\.ts/.exec(String(url))![1]!; } terminate(): void { /* it does not run apart */ } });
+// Each of the app's workers, by the name of its file.
+for (const [name, load] of Object.entries({ 'worker': () => import('./worker'), 'pegs.worker': () => import('./pegs.worker'), 'pick.worker': () => import('./pick.worker'), 'ready.worker': () => import('./ready.worker'), 'lighten.worker': () => import('./lighten.worker'), 'free.worker': () => import('./free.worker') })) { run.loading = name; await load(); }
 const { closeModel, cutPlan, modelLibrary, openKeptModel, partNamed, planParts, quiet, setLay, useModel, waysNow } = await import('./model');
+const { readyAll } = await import('./ready');
 
 const ids = (process.env['SPLIT_SET_IDS'] ?? '').split(',').filter(Boolean), out = process.env['SPLIT_SET_OUT'] ?? 'split-set', s = useModel.getState;
 let engine: Engine;
@@ -41,6 +42,9 @@ async function split(figure: Figure) {
   await openKeptModel(figure.id);
   await quiet();
   const first = s().now.parts.slice(), low = [0, 1, 2].map((k) => Math.min(...first.map((q) => q.min[k]!))), d = lo.map((v, k) => v - low[k]!);
+  // A file that cannot be cut as it is: what the app says to do then.
+  const faults = s().health?.ready ? [] : s().health?.issues.map((i) => i.kind) ?? ['not looked at'];
+  if (faults.length) { await readyAll(); await quiet(); }
   const { mostParts } = splitterDefaults.autoSplit, began = Date.now();
   await planParts(mostParts, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
   const planned = s().plan?.items.filter((i) => i.on).map((i) => i.name) ?? [], cut = s().plan ? await cutPlan() : null, problem = s().problem;
@@ -50,7 +54,7 @@ async function split(figure: Figure) {
   const parts = s().now.parts.map((q): GotPart => ({ name: partNamed(s(), q), skin: moved(q.shape), cut: moved(q.shape.cut), supportMm3: ways?.[q.key]?.best.supportMm3 ?? null }));
   const open = cut?.open?.map((o) => `${o.name}: ${o.text ?? o.why}`) ?? [], seconds = Math.round((Date.now() - began) / 1000);
   await closeModel();
-  return { id: figure.id, tries: figure.tries, aside: !!figure.aside, triangles: made.truth.length, seconds, planned, open, problem, said: run.said.slice(), ...scoreSplit(figure, made, parts), parts3d: parts };
+  return { id: figure.id, tries: figure.tries, aside: !!figure.aside, triangles: made.truth.length, seconds, faults, planned, open, problem, said: run.said.slice(), ...scoreSplit(figure, made, parts), parts3d: parts };
 }
 
 it.each(ids)('%s', async (id) => {

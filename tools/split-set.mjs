@@ -44,7 +44,7 @@ export function tableOf(results, gone = []) {
   part('For working on the split', list.filter((r) => !r.aside));
   part('Kept aside: never used to choose a rule or a number', list.filter((r) => r.aside));
   if (gone.length) out.push(`**Without a result:** ${gone.join(', ')}. The run of these broke.`, '');
-  const notes = list.flatMap((r) => [...(r.counts.flatCut.length ? [`- ${r.id}: cut flat through the seam: ${r.counts.flatCut.join(', ')}`] : []), ...(r.open.length ? [`- ${r.id}: planned, but not cut: ${r.open.join('; ')}`] : []), ...(r.problem ? [`- ${r.id}: ${r.problem}`] : []), ...(r.lost > 0.02 ? [`- ${r.id}: ${Math.round(100 * r.lost)} % of the skin is on no part`] : [])]);
+  const notes = list.flatMap((r) => [...(r.faults?.length ? [`- ${r.id}: could not be cut as it came (${r.faults.join(', ')}), so "Do it all for me" came first`] : []), ...(r.planned?.length === 0 ? [`- ${r.id}: no plan was made${r.said?.length ? `: ${r.said.at(-1)}` : ''}`] : []), ...(r.counts.flatCut.length ? [`- ${r.id}: cut flat through the seam: ${r.counts.flatCut.join(', ')}`] : []), ...(r.open.length ? [`- ${r.id}: planned, but not cut: ${r.open.join('; ')}`] : []), ...(r.problem ? [`- ${r.id}: ${r.problem}`] : []), ...(r.lost > 0.02 ? [`- ${r.id}: ${Math.round(100 * r.lost)} % of the skin is on no part`] : [])]);
   if (notes.length) out.push('### Notes', '', ...notes, '');
   const how = new Map();
   for (const p of list.flatMap((r) => r.parts)) if (p.want && p.cut) how.set(p.cut, (how.get(p.cut) ?? 0) + 1);
