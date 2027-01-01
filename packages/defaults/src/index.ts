@@ -2959,5 +2959,23 @@ export const photoDefaults = {
   sendSide: 2576, sendBytes: 3_750_000,
 } as const;
 
+/**
+ * A thin fin on the plate beside a part, tied to it by small level tines (packages/bambu3mf/src/fin.ts): the owner's idea of 2026-12-31 after a video.
+ * FIRST VALUES, ALL GUESSES, NOTHING HERE HAS BEEN PRINTED. "Support test 4" is the plate that rates them.
+ * - `thickMm`: two lines of a 0.4 mm nozzle. `gapMm`: level room between fin and part, which a tine bridges. `upTo`: the tines reach so much of the part's height.
+ * - `tine`: 0.6 mm wide and two layers of 0.2 mm high, the first at 2 mm and then every 4 mm (teeth in videos: first at 2 mm, then every 4 mm). It goes 0.6 mm into the part:
+ *   sliced with Bambu Studio 2.9.2 (walls one line wide), at 0.2 mm the fin and the part stayed two closed outlines that only press against each other, at a corner and on a flat
+ *   face; at 0.6 mm one wall runs round part, tine and fin. The sums: more than 0.42 mm on a face and 0.51 mm at a square corner, for lines of 0.42 mm.
+ * - `thinTine`: one layer high, to compare. It is not narrower in print: the slicer draws every tine out and back, also one that is 0.45 mm wide.
+ * - `touchTine`: it ends 0.1 mm past the drawn face, so that its line just meets the wall of the part, which stays closed.
+ * - `base`: the fin's own foot, an ellipse two layers thick that keeps 0.8 mm clear of the part, as the brims that stand apart do.
+ */
+const finTine = { wideMm: 0.6, highMm: 0.4, firstMm: 2, everyMm: 4, intoMm: 0.6, rootMm: 0.3, spanMm: 2.5 } as const;
+export const finDefaults = {
+  thickMm: 0.86, gapMm: 0.7, upTo: 0.8, overMm: 1, topMm: 2, spread: 0.35, stepMm: 0.2,
+  tine: finTine, thinTine: { ...finTine, wideMm: 0.45, highMm: 0.2 }, touchTine: { ...finTine, intoMm: 0.1 },
+  base: { overMm: 2, wideMm: 8, highMm: 0.4, clearMm: 0.8, sides: 48 },
+} as const;
+
 /** Size and resolution of the synthetic ball for plan replay tests. */
 export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;

@@ -23,6 +23,7 @@ export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, 
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
+export { finFor, type Fin, type FinAt, type FinRules, type FinTine, type TineRules } from './fin';
 export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './solidRound';
 
