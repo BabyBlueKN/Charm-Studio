@@ -95,6 +95,8 @@ export interface Ordered {
   parted?: true;
   /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
   even?: number[];
+  /** Whether each part is so thin that it gets more walls than the rest (`figureStrengthDefaults.thin`), where no number was chosen. */
+  thin?: boolean[];
   /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
   layering?: (string | null)[];
   /** With `layering`: how each part that follows its shape slopes, so that other places between finer and faster can be shown at once (`layersFor`). */

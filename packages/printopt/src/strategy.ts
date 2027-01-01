@@ -164,7 +164,7 @@ const firstOf = (v: string | string[] | undefined): number => Number.parseFloat(
 const lineTime = (p: ProcessPreset): number => Object.entries(quickPrintDefaults.lines).reduce((s, [k, share]) => s + share / (firstOf(p.settings[k]) || firstOf(p.settings.outer_wall_speed) || 1), 0) / p.layerHeightMm;
 /** The profile whose lines are done first. Not always the thickest one: some of those print slower. */
 export const quickestOf = (procs: readonly ProcessPreset[]): ProcessPreset => procs.reduce((a, b) => (lineTime(b) < lineTime(a) - EPS ? b : a));
-/** What Fast changes in that profile, for figures. */
+/** What Speed changes in that profile, for figures. */
 function quickSettings(p: ProcessPreset, mp: MachinePreset): Settings {
   const Q = quickPrintDefaults, most = Math.min(mp.maxAccelMmS2.x, mp.maxAccelMmS2.y, mp.maxAccelMmS2.extruding), now = p.settings.default_acceleration, quicker = (v: string): string => (Number(v) > 0 ? String(Math.max(Number(v), Math.min(Q.accelMmS2, most))) : v);
   return { ...Q.settings, ...(now !== undefined && { default_acceleration: Array.isArray(now) ? now.map(quicker) : quicker(now) }) };

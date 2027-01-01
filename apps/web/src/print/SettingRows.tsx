@@ -5,12 +5,13 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { create } from 'zustand';
-import { fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
+import { figureStrengthDefaults, fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
 import { fillLevel, ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
 import { profileInWorker } from '../export/client';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Pick as Choose, Segments } from './parts';
+import type { PlatePart } from './plates';
 import './settings.css';
 
 /** What the rows show and change. */
@@ -102,6 +103,12 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 /* ------------------------------------------------------------------ rows */
 
 /** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
+/** What a figure's parts print with by themselves, once the plates are known: a thin one has more walls than the rest. */
+export function withThin(base: SettingsNow | null, parts: readonly Pick<PlatePart, 'id' | 'thin'>[], keyOf: (id: string) => string | undefined): SettingsNow | null {
+  const all = base?.all.wall_loops;
+  if (!base || !all) return base;
+  return { ...base, parts: { ...base.parts, ...Object.fromEntries(parts.flatMap(({ id, thin }) => { const key = keyOf(id); return key === undefined || thin === undefined ? [] : [[key, { ...base.parts[key], wall_loops: String(Number(all) + (thin ? figureStrengthDefaults.thin.more : 0)) }]]; })) } };
+}
 export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
   if (part === null) return base?.all[key] ?? null;
   const level = fillLevel(own.all);
@@ -150,7 +157,7 @@ export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string
   return (
     <Row h={h} k={k} part={part} start={start}>
       <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
-        onCommit={(v) => { const to = written(k, v), preset = k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even'; h.change(part, k, !preset && same(to, start) ? null : to); }} />
+        onCommit={(v) => { const to = written(k, v), preset = (k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even') || /* Not known yet whether it is a thin one. */ (k === 'wall_loops' && part !== null && !h.base?.parts[part]); h.change(part, k, !preset && same(to, start) ? null : to); }} />
     </Row>
   );
 }

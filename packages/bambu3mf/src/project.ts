@@ -225,7 +225,7 @@ function filamentsOf(objects: readonly ObjectInput[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
-/** What Fast changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
+/** What Speed changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
 function quickFilament(cat: BambuCatalog, presets: PresetData, { strategy, machinePreset }: PrintPlan, slot: FilamentSlot, { preset, overrides }: FilamentInput): Config {
   if (strategy !== 'figure-speed') return {};
   const Q = quickPrintDefaults, of = (k: string): number => Number.parseFloat(String([overrides[k] ?? preset[k] ?? ''].flat()[0])), product = cat.filaments.find((f) => f.id === slot.productId)?.name ?? '';

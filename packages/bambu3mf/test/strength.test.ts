@@ -41,6 +41,10 @@ describe('how strong a figure is at least', () => {
   });
   it('gives a leg one wall more than the body it is printed with', () => {
     for (const strategy of ['figure-speed', 'figure-balanced', 'figure-ultra'] as const) expect([...config({ strategy }).matchAll(/key="wall_loops" value="(\d)"/g)].map((m) => m[1]), strategy).toEqual(['4']);
+    expect([...config({ strategy: 'figure-balanced', parts: [parts[0]!, { ...parts[1]!, own: { wall_loops: '3' } }] }).matchAll(/key="wall_loops" value="(\d)"/g)].map((m) => m[1])).toEqual(['3']);
+    // The page shows that number at the leg, and is told which parts are thin.
+    const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [pla], parts, byColour: true, layoutOnly: true });
+    expect(r.ok && r.thin).toEqual([false, true]);
     expect([box(8, 8, 30), box(30, 4, 30), box(30, 30, 30), box(14, 14, 60)].map(isThin)).toEqual([true, true, false, false]);
   });
   it('does not touch designs: cutters keep the profile as it is', () => {

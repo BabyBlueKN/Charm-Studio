@@ -73,12 +73,14 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   await id(page, 'sheet-input').setInputFiles(FILES);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   const plain = await saved(page);
-  expect(plain.layers).toBe('');
+  // The profile lets the layers follow the shape by itself.
+  expect(plain.layers).not.toBe('');
 
-  // Two clicks: the part, and Variable. The plate shows its layers, and the row what that takes.
+  // Two clicks: the part, and Even. The plate shows its layers, and the row what that takes.
   await row(page, 'Robot', 'body').getByTestId('sheet-name').click();
-  await id(page, 'sheet-prints').getByRole('radio', { name: 'Variable' }).first().click();
-  await expect(id(page, 'how-legend')).toHaveText('Same everywhere, 0.2 mm');
+  await id(page, 'sheet-prints').getByRole('radio', { name: 'Even' }).first().click();
+  await id(page, 'how-view').getByRole('radio', { name: /Layers/ }).click();
+  await expect(id(page, 'how-legend')).toHaveText('Same everywhere, 0.16 mm');
   await expect(row(page, 'Robot', 'body')).toContainText('own settings');
   await expect(id(page, 'how-cost')).toHaveAttribute('data-known', 'true', { timeout: 60_000 });
   await ready(page);
@@ -92,7 +94,7 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   await clean(page);
   await shot(page, 'filling');
   const one = await saved(page);
-  expect(one.layers).not.toBe('');
+  expect(one.layers).not.toBe(plain.layers);
   expect(one.settings).toContain('value="50%"');
   // Clicked on the plate it is the same part; for all parts the rows are under the quality.
   await id(page, 'how-in-list').getByRole('button').click();

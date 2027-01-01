@@ -55,16 +55,20 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
-  // Nothing changed: nothing to compare, and even layers in the file.
+  // Nothing changed: nothing to compare. The profile lets the layers follow the shape, and even ones are a choice.
   await expect(id(page, 'how-cost')).toHaveCount(0);
+  await expect(id(page, 'how-layers-1')).toHaveAttribute('aria-checked', 'true');
+  expect((await saved(page))['layer_heights_profile.txt']).not.toBe('');
+  await id(page, 'how-layers-0').click();
+  await laid(page);
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
   // What variable layers would take is said before they are switched on.
   await expect(id(page, 'how-layer-time')).toContainText(/^Variable: (≈ .* more|hardly any more time)/, { timeout: 90_000 });
   await shots(page, 'layers-before');
   await clean(page);
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less)|About the same time and filament/, { timeout: 90_000 });
   await id(page, 'how-layers-1').click();
   await expect(id(page, 'how-legend')).toBeVisible();
-  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less)|About the same time and filament/, { timeout: 90_000 });
   const words = id(page, 'how-fine-words'), middle = await words.textContent();
   // The words follow the slider at once.
   // So do the colors on the parts, before the slider is let go and anything is laid out again. The graphics card draws them.
@@ -108,7 +112,7 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await laid(page);
   const box = (await view.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await id(page, 'how-layers-1').click();
+  await id(page, 'how-layers-0').click();
   await expect(one).toHaveCount(0);
   await expect(id(page, 'set-changed')).toContainText('Save as my settings');
   await laid(page);

@@ -81,7 +81,7 @@ import { helpedBy } from './layWords';
 import { PositionForMe } from './PositionForMe';
 import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
-import { useBase, valueOf, type SettingsHost } from './SettingRows';
+import { useBase, valueOf, withThin, type SettingsHost } from './SettingRows';
 import { isHandInk } from '../split/handPaint';
 import { printTimes } from '../split/splitsKept';
 import { useSplitPlates, wayOf } from './useSplitPlates';
@@ -200,7 +200,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const laid = laidNow(plates, sharing, printer);
   const paint = useSplitPaint({ catalog, plan, subject, parts: now.parts.flatMap((p) => (aside.done.includes(p.key) ? [] : [{ key: p.key, name: partNamed(s, p) }])), plates, disabled: !!busy || saving || phase !== 'open' });
   const opening = phase !== 'open' || !health, /** While support is painted, nothing may turn, change or take away the part. */ fixed = saving || opening || paint.painting;
-  const host: SettingsHost = { ...known, own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
+  const host: SettingsHost = { ...known, base: withThin(known.base, plates.shown?.plates.flatMap((p) => p.parts) ?? [], (id) => plates.held[Number(id)]), own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
   const toPrint = now.parts.filter((p) => !aside.done.includes(p.key));
   const how = useHow({ h: host, single: toPrint.length === 1 ? toPrint[0]!.key : null, apart: sharing.on, shown: sharing.on ? null : plates.shown, keyOf: (id) => plates.held[Number(id)] });
   // What variable layers take before they are switched on, for what is chosen there, and the place of their slider that takes least: last, once everything else is worked out. Automatic has no slider, and nothing is said there.
@@ -320,7 +320,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const ownOne = toPrint.length === 1 ? own.parts[toPrint[0]!.key] : undefined, fineOne = ownOne?.fine_from !== undefined;
   // A figure that is not cut may be tilted, on a foot of our own: so much of it hangs in the layers it gets.
   const fineAt = fineFrom(ownOne?.fine_from), printPlan = host.plan, tilting: TiltLayers | null = now.parts.length === 1 && toPrint.length === 1 && printPlan ? { usualMm: printPlan.structuralLayerMm, nozzleMm: printPlan.machinePreset.nozzleMm, gapMm: fanGap(printPlan.structuralLayerMm, 'PLA', fanDefaults), ...(fineAt !== null && { fine: { fromMm: fineAt, mm: fineMm(printPlan.machinePreset.nozzleMm, printPlan.machinePreset.layerHeightMm.min) } }) } : null;
-  const evenOn = contactNo && withContact.length && fineOne ? ((ownOne.follow_layers ?? own.all.follow_layers ?? '0') !== '0' ? 'With contact layers the layers do not follow the shape.' : null) : contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
+  const evenOn = contactNo && withContact.length && fineOne ? ((valueOf(host, 'follow_layers', toPrint[0]!.key) ?? '0') !== '0' ? 'With contact layers the layers do not follow the shape.' : null) : contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
   /** Under the figures of a sliced plate, whether the parts are in one file or two. */
   const contactSaid = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
     const at = (sharing.on ? sharing.shown : plates.shown)?.plates[all.indexOf(plate)], file = at?.key.startsWith('1 ') ? 1 : 0, given = sharing.on ? sharing.now?.[file]?.given : plates.given, roll = sharing.on ? sharing.contacts[file]?.roll : contact, here = !old && roll && to && given ? contactOn(at, given, to.spools.length + 1) : null;
