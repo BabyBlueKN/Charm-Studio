@@ -1,13 +1,16 @@
 /** What changed on parts that both the 3D Editor and the 3D Splitter show: nothing, all of it turned or resized, or something else. */
 import { quatFromEulerDeg, type Vec3 } from '@charm-studio/core';
-import { meshSize, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
+import { fromBase64, meshSize, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
 import { times, type Pose } from '../split/pose';
 
+// Share immutable mesh data in memory. Symbol keys stay out of JSON and structured clones.
+const original = Symbol('original');
+type Original = Pick<MeshNode, 'positions' | 'indices' | 'paint'> & { mark: string };
 /**
- * A part as it was when both had the same. `key`: its name in the 3D Splitter. `mark`: its shape and colours, which both sides have; `own`:
- * what only the 3D Editor knows of it. A few letters each, never the triangles.
+ * A shared part. The saved link keeps its Split key, connectivity and paint (mark), points (geometry)
+ * and Edit settings (own) as short strings. Older links have no geometry fingerprint.
  */
-export interface Sent { key: string; id: string; name: string; mark: string; own: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3; mirror: string }
+export interface Sent { key: string; id: string; name: string; mark: string; own: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3; mirror: string; geometry?: string; [original]?: Original }
 
 const marks = new WeakMap<object, string>();
 function sum(text: string, h = 0x811c9dc5): number {
@@ -15,7 +18,7 @@ function sum(text: string, h = 0x811c9dc5): number {
   return h;
 }
 export const short = (text: string): string => (sum(text) >>> 0).toString(36);
-/** The triangles of a mesh with the colours painted on them. Not its size: that is in `meshSize`. */
+/** Connectivity and paint. Point positions are checked separately. */
 export function trianglesMark(n: MeshNode): string {
   let m = marks.get(n);
   if (!m) marks.set(n, (m = [n.positions.length, n.indices.length, short(n.indices), n.paint ? short(n.paint.of + n.paint.colours.map((c) => c.hex).join()) : ''].join('.')));
@@ -23,6 +26,7 @@ export function trianglesMark(n: MeshNode): string {
 }
 /** For a part made in a worker, which has read it already. */
 export const knownMark = (n: MeshNode, mark: string): void => void marks.set(n, mark);
+const snapshot = (n: MeshNode): Original => ({ positions: n.positions, indices: n.indices, paint: n.paint, mark: trianglesMark(n) });
 /** The colour a part without painted triangles shows. */
 export const colourOf = (n: SceneNode, p: Project): string => p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color;
 function markOf(n: SceneNode, p: Project): string {
@@ -38,6 +42,7 @@ const mirrorOf = (n: SceneNode): string => n.transform.mirror.map((v) => (v ? 1 
 /** A shape, a text or a group made in the 3D Editor: in the 3D Splitter it is triangles, so it can never come back as what it was. */
 export const isExact = (s: Sent): boolean => s.mark.startsWith('exact.');
 export const sentOf = (key: string, n: SceneNode, p: Project): Sent => ({
+  ...(n.kind === 'mesh' && { geometry: short(n.positions), [original]: snapshot(n) }),
   key, id: n.id, name: n.name, mark: markOf(n, p), own: ownOf(n), mirror: mirrorOf(n), size: n.kind === 'mesh' ? ([...meshSize(n)] as Vec3) : [1, 1, 1], at: [...n.transform.position] as Vec3, turn: [...n.transform.rotation] as Vec3,
 });
 
@@ -48,26 +53,71 @@ const rowsOf = (deg: Vec3): Pose => {
 /** From how it stood then to how it stands now: back out of the turn it had, stretched, and into the one it has. */
 function turnOf(n: SceneNode, was: Sent): Pose {
   if (n.kind !== 'mesh') return SAME; // turned, it has another mark
-  const now = meshSize(n), by = now.map((v, k) => (was.size[k]! > 0 ? v / was.size[k]! : 1)), r = rowsOf(n.transform.rotation as Vec3), old = rowsOf(was.turn);
+  const now = n.positions === was[original]?.positions ? was.size : meshSize(n);
+  const by = now.map((v, k) => (was.size[k]! > 0 ? v / was.size[k]! : 1)), r = rowsOf(n.transform.rotation as Vec3), old = rowsOf(was.turn);
   return times(r.map((v, i) => v * by[i % 3]!), old.map((_, i) => old[3 * (i % 3) + Math.floor(i / 3)]!));
 }
-const SAME: Pose = [1, 0, 0, 0, 1, 0, 0, 0, 1], near = (a: Pose, b: Pose): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 2e-5);
+const SAME: Pose = [1, 0, 0, 0, 1, 0, 0, 0, 1], near = (a: Pose, b: Pose): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 1e-12);
+const limitMm = 0.01;
+
+/** Check the proposed whole change in local coordinates, including any error in the part's placement. */
+function follows(n: MeshNode, was: Sent, pose: Pose, offset: Vec3): boolean {
+  const old = was[original]?.positions;
+  if (!old) return false;
+  const r = rowsOf(n.transform.rotation as Vec3), inv = r.map((_, i) => r[3 * (i % 3) + Math.floor(i / 3)]!);
+  const local = times(times(inv, pose), rowsOf(was.turn));
+  const sign = n.transform.mirror.map((m) => m ? -1 : 1);
+  const by = local.map((v, i) => v * sign[i % 3]! * sign[Math.floor(i / 3)]!);
+  const shift = sign.map((s, i) => s * (inv[i * 3]! * offset[0] + inv[i * 3 + 1]! * offset[1] + inv[i * 3 + 2]! * offset[2]));
+  if (old === n.positions && near(by, SAME)) return Math.hypot(...shift) <= limitMm;
+  const a = new Float32Array(fromBase64(old).buffer), b = new Float32Array(fromBase64(n.positions).buffer);
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!;
+    const dx = by[0]! * x + by[1]! * y + by[2]! * z + shift[0]! - b[i]!;
+    const dy = by[3]! * x + by[4]! * y + by[5]! * z + shift[1]! - b[i + 1]!;
+    const dz = by[6]! * x + by[7]! * y + by[8]! * z + shift[2]! - b[i + 2]!;
+    if (!(dx * dx + dy * dy + dz * dz <= limitMm * limitMm)) return false;
+  }
+  return true;
+}
 
 export type Change = 'none' | 'other' | { pose: Pose };
+/** A link from before the points were kept: it goes by the size one last time, as it did then, so that no design asks without a reason. */
+const sameSize = (n: MeshNode, was: Sent): boolean => meshSize(n).every((v, k) => Math.abs(v - was.size[k]!) <= 1e-6 * Math.max(1, was.size[k]!));
+/** Recover the reference before the first edit after reload. A different fingerprint cannot prove a resize. */
+export function rememberOriginals(project: Project, sent: readonly Sent[]): void {
+  for (const was of sent) {
+    const n = project.nodes[was.id];
+    if (was[original] || n?.kind !== 'mesh') continue;
+    const geometry = short(n.positions);
+    if (was.geometry ? was.geometry === geometry : sameSize(n, was)) { was.geometry = geometry; was[original] = snapshot(n); }
+  }
+}
 /** `apart`: the parts of a split may lie anywhere in the 3D Editor. Holes, and hidden parts that were not there before, do not count: they never go along. */
 export function changeOf(project: Project, sent: readonly Sent[], apart: boolean): Change {
   const known = new Set(sent.map((s) => s.id));
   if (project.rootIds.some((id) => !known.has(id) && project.nodes[id]!.visible && project.nodes[id]!.role !== 'hole')) return 'other';
   const nodes = sent.map((s) => project.nodes[s.id]);
-  if (nodes.some((n, i) => !n || n.parentId !== null || n.role === 'hole' || mirrorOf(n) !== sent[i]!.mirror || markOf(n, project) !== sent[i]!.mark)) return 'other';
-  const list = nodes as SceneNode[], turns = list.map((n, i) => turnOf(n, sent[i]!)), pose = turns[0]!;
-  if (!turns.every((t) => near(t, pose))) return 'other';
+  if (!nodes.length) return 'other';
+  rememberOriginals(project, sent);
+  for (const [i, n] of nodes.entries()) {
+    const was = sent[i]!, old = was[original];
+    if (!n || n.parentId !== null || n.role === 'hole' || mirrorOf(n) !== was.mirror) return 'other';
+    if (n.kind === 'mesh') {
+      if (!old) return 'other';
+      if (old.indices === n.indices && old.paint === n.paint && old.positions.length === n.positions.length) knownMark(n, old.mark);
+    }
+    if (markOf(n, project) !== was.mark) return 'other';
+  }
+  const list = nodes as SceneNode[];
+  const pose = turnOf(list[0]!, sent[0]!);
   const same = near(pose, SAME);
-  if (!(apart && same)) {
-    // Together as before: each as far from the first as the change takes it.
-    const [a, b] = [sent[0]!.at, list[0]!.transform.position];
-    const off = list.some((n, i) => { const d = sent[i]!.at.map((v, k) => v - a[k]!); return [0, 1, 2].some((k) => Math.abs(pose[3 * k]! * d[0]! + pose[3 * k + 1]! * d[1]! + pose[3 * k + 2]! * d[2]! - (n.transform.position[k]! - b[k]!)) > 0.01); });
-    if (off) return 'other';
+  const [a, b] = [sent[0]!.at, list[0]!.transform.position];
+  for (const [i, n] of list.entries()) {
+    const was = sent[i]!, d = was.at.map((v, k) => v - a[k]!);
+    const offset = [0, 1, 2].map((k) => apart && same ? 0 : pose[3 * k]! * d[0]! + pose[3 * k + 1]! * d[1]! + pose[3 * k + 2]! * d[2]! - (n.transform.position[k]! - b[k]!)) as Vec3;
+    if (n.kind === 'mesh' ? !follows(n, was, pose, offset) : !same || Math.hypot(...offset) > limitMm) return 'other';
   }
   return same ? 'none' : { pose };
 }

@@ -82,4 +82,42 @@ describe('what the 3D Editor changed', () => {
     expect(placesOf(at(p, 'b', 90), sent, ['0.b', '0.a'])).toEqual([[60, 0, 0], [0, 0, 0]]);
     expect(placesOf(at(p, 'b', 90), sent, ['0.a', '0.b.1'])).toBeNull();
   });
+  it.each([12.36, 24.803])('a point moved to %s mm is a new shape after reopening', (x) => {
+    const { p, sent } = design(mesh('a', 0, 100));
+    const changed = put(p, 'a', { positions: packed(Float32Array.from([0, 0, 0, 20, 0, 0, x, 30, 0, 0, 0, 100])) });
+    const reopened = JSON.parse(JSON.stringify(changed)) as Project;
+    expect(changeOf(reopened, sent, false)).toBe('other');
+    expect(untouched(reopened, sent, true)).toBe(false);
+  });
+  it('checks the last point even on a large resize', () => {
+    const { p, sent } = design(mesh('a', 0, 5000));
+    const positions = packed(Float32Array.from([0, 0, 0, 40, 0, 0, 0, 60, 0, 0.02, 0, 10000]));
+    expect(changeOf(put(p, 'a', { positions }), sent, true)).toBe('other');
+  });
+  it('keeps a large resize and turn but rejects a slight extra turn on just one part', () => {
+    const { p, sent } = design(mesh('a', 0, 7000), mesh('b', 0, 7000));
+    const turn = (q: Project, id: string, degrees: number) => put(q, id, {
+      positions: scaledPositions(p.nodes[id] as MeshNode, [1.3, 0.8, 1.23456]),
+      transform: { ...identityTransform(), rotation: [degrees, 17, 36] },
+    });
+    const both = turn(turn(p, 'a', 21), 'b', 21);
+    expect(changeOf(both, sent, true)).toHaveProperty('pose');
+    expect(changeOf(turn(both, 'b', 21.001), sent, true)).toBe('other');
+  });
+  it('keeps the saved link small and checks the points after reload', () => {
+    const { p, sent } = design(mesh('a', 0));
+    const stored = structuredClone(sent);
+    expect(JSON.stringify(stored)).not.toContain((p.nodes.a as MeshNode).positions);
+    const bent = put(p, 'a', { positions: packed(Float32Array.from([0, 0, 0, 20, 0, 0, 5, 30, 0, 0, 0, 40])) });
+    expect(changeOf(bent, stored, true)).toBe('other');
+    expect(changeOf(p, stored, true)).toBe('none');
+    expect(changeOf(put(p, 'a', { positions: scaledPositions(p.nodes.a as MeshNode, [2, 1, 1]) }), stored, true)).toHaveProperty('pose');
+  });
+  it('a link from before goes by the size once, and by every point from then on', () => {
+    const { p, sent } = design(mesh('a', 0)), old = [{ ...structuredClone(sent[0]!), geometry: undefined }];
+    const at = (x: number): Project => put(p, 'a', { positions: packed(Float32Array.from([0, 0, 0, 20, 0, 0, x, 30, 0, 0, 0, 40])) });
+    expect(changeOf(at(50), structuredClone(old), true)).toBe('other');
+    expect(changeOf(p, old, true)).toBe('none');
+    expect(changeOf(at(5), old, true)).toBe('other');
+  });
 });
