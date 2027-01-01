@@ -743,7 +743,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   };
   const grid = ({ grid: g }: GridStep): boolean => !!g && typeof g === 'object' && Array.isArray(g.counts) && g.counts.length === 3 && !!g.sizes && Number.isInteger(g.sizes.most) && num(g.sizes.most, 2, 20)
     && g.counts.every((n) => Number.isInteger(n) && num(n, 1, g.sizes.most)) && g.counts.some((n) => n > 1) && num(g.gapMm, 0, 2) && num(g.endGapMm, 0, 5) && Array.isArray(g.mostMm) && g.mostMm.length === 3 && g.mostMm.every((v) => num(v, 1, 10000))
-    && (['edgeMm', 'wallMm', 'leastLongMm', 'mostLongMm', 'apartMm', 'mouthMm', 'leastMm3', 'leastThickMm', 'asideShare'] as const).every((k) => num(g.sizes[k], 0, 10000))
+    && (['edgeMm', 'wallMm', 'leastLongMm', 'mostLongMm', 'apartMm', 'mouthMm', 'leastMm3', 'leastThickMm', 'asideShare', 'holdShare'] as const).every((k) => num(g.sizes[k], 0, 10000))
     && Array.isArray(g.sizes.rails) && g.sizes.rails.length <= 8 && g.sizes.rails.every((q) => !!q && num(q.rootMm, 0.5, 100) && num(q.headMm, q.rootMm, 200) && num(q.deepMm, 0.5, 100));
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
   const key = (k: unknown): boolean => typeof k === 'string' && /^\d+(\.\d+)*$/.test(k);

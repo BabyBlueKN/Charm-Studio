@@ -105,8 +105,8 @@ export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
-/** `joints`: which pieces meet, and how many rails hold them; `level`: one stands on the other. `joined`: small bits that went with the piece beside them. */
-export interface GridCutData extends CutData { parts: (PartData & { side: 0; cell: GridCounts })[]; joints: { parts: [string, string]; rails: number; level: boolean; foot?: true }[]; joined: number }
+/** `joints`: which pieces meet, and how many rails hold them; `level`: one stands on the other. `joined`: small bits that went with the piece beside them. `caught`: the first lies in a hollow of the second. */
+export interface GridCutData extends CutData { parts: (PartData & { side: 0; cell: GridCounts })[]; joints: { parts: [string, string]; rails: number; level: boolean; bare?: true }[]; joined: number; caught: [string, string][] }
 export interface CutData {
   cutCheck?: CutReport;
   /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
@@ -2465,7 +2465,7 @@ const api = {
       parts.set(name, p.mesh);
       return { ...dataOf(name), side: 0 as const, cell: p.cell };
     });
-    return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));
+    return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, caught: r.caught.map((pair) => pair.map((i) => made[i]!.key) as [string, string]), joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */

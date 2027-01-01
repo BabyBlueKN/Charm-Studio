@@ -6,7 +6,7 @@ import { boxOf, countsFor, gridCut, planesFor, type GridCounts, type GridCut, ty
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
-const SIZES: GridSizes = { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1 };
+const SIZES: GridSizes = { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25 };
 const GAPS = { gapMm: 0.15, endGapMm: 0.4 }, PLATE = { widthMm: 256, depthMm: 200, heightMm: 250 };
 type Local = TriMesh & { source: Int32Array };
 const meshOf = (s: Manifold): Local => { const q = s.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
@@ -31,7 +31,7 @@ describe('the cut', () => {
     const m = meshOf(block(120, 100, 80)), { parts, joints, joined } = cut(m, [2, 2, 2]);
     expect([parts.length, joined]).toEqual([8, 0]);
     const side = joints.filter((j) => !j.level);
-    expect([side.length, joints.filter((j) => j.level && !j.foot).length]).toEqual([8, 4]);
+    expect([side.length, joints.filter((j) => j.level && !j.bare).length]).toEqual([8, 4]);
     expect(side.every((j) => j.rails >= 1)).toBe(true);
     // In place nothing lies in anything else; each comes down from above past those before it in its layer.
     for (let i = 0; i < 8; i++) for (let j = 0; j < i; j++) for (const up of parts[i]!.cell[2] === parts[j]!.cell[2] ? [0, 1, 5, 20, 41] : [0]) expect(shared(parts[j]!.mesh, parts[i]!.mesh, [0, 0, up])).toBeLessThan(0.05);
@@ -79,13 +79,23 @@ describe('the cut', () => {
     const body = meshOf(block(120, 60, 40).add(block(40, 60, 40, [20, 0, 40])).add(block(40, 40, 40, [60, 20, 40])).add(block(30, 15, 15, [50, 0, 50]))), { parts, joined } = cut(body, [2, 1, 2]);
     expect([parts.length, joined]).toEqual([4, 1]);
     expect(boxOf(parts.find((p) => p.cell.join() === '0,0,1')!.mesh).max[0]).toBeCloseTo(80, 3);
+    // Held by a thread it would break off.
+    const thread = meshOf(block(120, 60, 40).add(block(40, 60, 40, [20, 0, 40])).add(block(40, 40, 40, [60, 20, 40])).add(block(20, 15, 15, [61, 0, 50])).add(block(3, 3, 3, [59, 5, 55])));
+    expect(cut(thread, [2, 1, 2]).parts).toHaveLength(5);
     // On a smaller printer the two together have no room: it stays one of its own. The plate counts either way round.
     expect(cut(body, [2, 1, 2], [60, 60, 60]).parts).toHaveLength(4);
     const tight = cut(body, [2, 1, 2], [59, 59, 60]);
     expect([tight.parts.length, tight.joined]).toEqual([5, 0]);
   });
+  it('names a piece that lies in a hollow of another, since neither comes down past the other', () => {
+    // A finger reaches past the plane between a floor and a roof.
+    const jaw = block(60, 40, 10, [60, 0, 0]).add(block(60, 40, 10, [60, 0, 50])).add(block(30, 40, 60, [90, 0, 0])), { parts, joined, caught } = cut(meshOf(block(60, 40, 60).add(jaw).add(block(30, 10, 10, [50, 15, 25]))), [2, 1, 1]);
+    expect([parts.length, joined, caught.length]).toEqual([3, 0, 1]);
+    const [finger, round] = caught[0]!.map((i) => boxOf(parts[i]!.mesh)) as [ReturnType<typeof boxOf>, ReturnType<typeof boxOf>];
+    expect([finger.max[0], round.max[0]].map(Math.round)).toEqual([80, 120]);
+  });
   it('knows where only the end of a rail stands on a piece', () => {
-    const { joints, parts } = cut(meshOf(block(120, 60, 80)), [2, 1, 2]), foot = joints.filter((j) => j.foot);
+    const { joints, parts } = cut(meshOf(block(120, 60, 80)), [2, 1, 2]), foot = joints.filter((j) => j.level && j.bare);
     expect(foot.length).toBeGreaterThan(0);
     for (const { parts: [a, b], level, rails, areaMm2 } of foot) { expect([level, rails, areaMm2 < 200]).toEqual([true, 0, true]); expect(parts[a]!.cell.filter((v, k) => v !== parts[b]!.cell[k])).toHaveLength(2); }
   });

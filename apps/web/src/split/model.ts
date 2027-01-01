@@ -2554,7 +2554,7 @@ export async function cutGrid(plate: PlateSize): Promise<void> {
     if (me !== session) return;
     done(s.selected);
     // A rail holds its two pieces, which go together from above: a peg out of the side would be in the way of that, and one in its end would weaken it.
-    const railed = new Set(gridJoints.filter((j) => j.rails).flatMap((j) => j.parts)), off = gridJoints.filter((j) => j.foot || (!j.level && j.parts.some((k) => railed.has(k))));
+    const railed = new Set(gridJoints.filter((j) => j.rails).flatMap((j) => j.parts)), off = gridJoints.filter((j) => j.bare || (!j.level && j.parts.some((k) => railed.has(k))));
     if (off.length) holdJoints(Object.fromEntries(off.map((j) => [jointKey(...j.parts), { mode: 'off' as const }])));
     if (off.length < gridJoints.length && !get().pegs.on) pegsSince(s.now);
     keep();
@@ -3300,9 +3300,11 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // Each goes out of the middle of the grid by its place in it.
     made = r.parts.map((d) => partOf(d, old.way.map((w, k) => w + go * (d.cell[k]! - (counts[k]! - 1) / 2)) as Vec3, ++next));
     gridJoints = r.joints;
-    const flat = r.joints.filter((j) => !j.level && !j.rails).length, slid = r.joints.filter((j) => j.rails).length;
-    said = `${made.length} pieces. ${slid ? 'Put them together in the order of their numbers, each down from above.' : 'No piece had room for a rail.'}${flat && slid ? ` ${flat} ${flat === 1 ? 'joint has' : 'joints have'} no room for a rail and ${flat === 1 ? 'stays' : 'stay'} flat, for glue.` : ''}`;
-    warn = flat > 0;
+    const flat = r.joints.filter((j) => !j.level && !j.rails && !j.bare).length, slid = r.joints.filter((j) => j.rails).length;
+    // One in a hollow of another does not come down past it.
+    const numberOf = (key: string): number => made.find((p) => p.key === key)!.number, inside = r.caught.map(([a, b]) => `Part ${numberOf(a)} inside Part ${numberOf(b)}`);
+    said = `${made.length} pieces. ${slid ? 'Put them together in the order of their numbers, each down from above.' : 'No piece had room for a rail.'}${flat && slid ? ` ${flat} ${flat === 1 ? 'joint has' : 'joints have'} no room for a rail and ${flat === 1 ? 'stays' : 'stay'} flat, for glue.` : ''}${inside.length ? ` ${inside.slice(0, 3).join(', ')}${inside.length > 3 ? ` and ${inside.length - 3} more` : ''}: put in both together.` : ''}`;
+    warn = flat > 0 || inside.length > 0;
   } else if ('loop' in step) {
     const r = await cutAsk((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix, !!step.loop.shell)), n = r.plane.normal;
     if (me !== session) return null;

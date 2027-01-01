@@ -43,13 +43,15 @@ export interface GridSizes {
   leastThickMm: number;
   /** One smaller than this share of the main piece at its place in the grid, and cut off from it, as well, where the two still fit the printer. */
   asideShare: number;
+  /** Such a one is held by a face of at least this share of its size (its volume to the power 2/3), or it would break off. */
+  holdShare: number;
 }
 /** `mostMm`: what fits the printer, the plate either way round: a piece takes in what is cut off beside it only as long as it does. */
 export interface GridAsk { counts: GridCounts; gapMm: number; endGapMm: number; mostMm: Vec3 }
 export interface GridPart { mesh: Local; cell: GridCounts }
-/** `rails`: how many hold these two; 0: the face between them is flat. `level`: one stands on the other. `foot`: only with the end of a rail. */
-export interface GridJoint { parts: [number, number]; rails: number; level: boolean; areaMm2: number; foot?: true }
-export interface GridCut { parts: GridPart[]; joints: GridJoint[]; /** Bits that went with the piece beside them. */ joined: number }
+/** `rails`: how many hold these two; 0: the face between them is flat. `level`: one stands on the other. `bare`: only with the end of a rail, or where two touch in passing. */
+export interface GridJoint { parts: [number, number]; rails: number; level: boolean; areaMm2: number; bare?: true }
+export interface GridCut { parts: GridPart[]; joints: GridJoint[]; /** Bits that went with the piece beside them. */ joined: number; /** The first of the two lies in a hollow of the second: they go in together. */ caught: [number, number][] }
 
 /** The rail goes this far into its own piece, so that the two are one, mm. */
 const INTO = 0.5;
@@ -127,15 +129,15 @@ export function gridCut(engine: Engine, model: Local, { counts, gapMm, endGapMm,
       }
       joints.push({ parts: [a, b], rails, level: false, areaMm2 });
     }
-    // The end of a rail stands on a piece of the next layer that its own piece has nothing else to do with: no place for a peg.
-    for (const { parts: [a, b], rails } of joints.slice()) if (rails) for (const [one, two] of [[a, b], [b, a]] as const) cells.forEach(({ cell }, n) => {
-      if (beside(cell, cells[two]!.cell) !== 2 || joints.some((j) => j.parts.includes(one) && j.parts.includes(n))) return;
-      const areaMm2 = common(held[one]!, held[n]!, 2);
-      if (areaMm2 >= LEAST_FACE) joints.push({ parts: [Math.min(one, n), Math.max(one, n)], rails: 0, level: true, areaMm2, foot: true });
-    });
+    // What was given to another piece has faces in common with more than the pieces beside that one, and the end of a rail stands on the next layer: no place for a peg.
+    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
+      if (!near(held[a]!, held[b]!) || joints.some((j) => j.parts[0] === a && j.parts[1] === b)) continue;
+      const level = cells[a]!.cell[2] !== cells[b]!.cell[2], areaMm2 = level ? meet(held[a]!, held[b]!, 2) : Math.max(meet(held[a]!, held[b]!, 0), meet(held[a]!, held[b]!, 1));
+      if (areaMm2 >= LEAST_FACE) joints.push({ parts: [a, b], rails: 0, level, areaMm2, ...((!level || meet(cells[a]!.solid, cells[b]!.solid, 2) < LEAST_FACE) && { bare: true as const }) });
+    }
     const parts = held.map((solid, i): GridPart => ({ mesh: solid === cells[i]!.solid ? plain[i]! : read(solid, originalId), cell: cells[i]!.cell }));
     for (const { mesh } of parts) { const e = edges(mesh.indices); if (e.shells < 1 || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('cut-failed', 'A piece did not come out closed. Choose another number of pieces.'); }
-    return { parts, joints, joined: settled.joined };
+    return { parts, joints, joined: settled.joined, caught: settled.caught.map((pair) => pair.map((c) => cells.indexOf(c)) as [number, number]) };
   });
 }
 
@@ -150,6 +152,9 @@ function common(a: Manifold, b: Manifold, k: number): number {
   const [low, high] = a.boundingBox().min[k]! < b.boundingBox().min[k]! ? [a, b] : [b, a];
   return withSolids((now) => now(now(low.translate(along(k, TOUCH))).intersect(high)).volume()) / TOUCH;
 }
+/** The same where either can have a face on either side of the other. */
+const meet = (a: Manifold, b: Manifold, k: number): number => Math.max(...[TOUCH, -TOUCH].map((by) => withSolids((now) => now(now(a.translate(along(k, by))).intersect(b)).volume()))) / TOUCH;
+const near = (a: Manifold, b: Manifold): boolean => { const p = a.boundingBox(), q = b.boundingBox(); return p.min.every((v, k) => v <= q.max[k]! + TOUCH && q.min[k]! <= p.max[k]! + TOUCH); };
 
 /** The first of the two is put in place before the second. */
 type Before = [Cell, Cell];
@@ -177,20 +182,21 @@ function passes(engine: Engine, up: Manifold, stays: Manifold): boolean {
 }
 
 /** Gives every sliver, and what is cut off from the main piece of its place, to the piece it has most in common with, as long as all of them still go together from above, and puts them in the order for that. */
-function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare }: GridSizes): { cells: Cell[]; joined: number } {
+function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare, holdShare }: GridSizes): { cells: Cell[]; joined: number; caught: [Cell, Cell][] } {
   let cells = given.slice(), before: Before[] = [], joined = 0;
+  const caught: [Cell, Cell][] = [];
   /** What `moved`, as a bit of `a`, asks of the order of `a` and `b`: false when neither comes down past the other. */
   const order = (a: Cell, moved: Manifold, b: Cell): Before[] | false => {
     const later = passes(engine, b.solid, moved), sooner = passes(engine, moved, b.solid);
     return later ? (sooner ? [] : [[a, b]]) : sooner && [[b, a]];
   };
-  // One cut that leaves two bits in the same place of the grid can leave one under the other.
-  cells.forEach((a, i) => { for (const b of cells.slice(i + 1)) if (a.cell.every((v, k) => v === b.cell[k])) { const more = order(a, a.solid, b); if (more && inOrder(cells, [...before, ...more])) before.push(...more); } });
+  // One cut that leaves two bits in the same place of the grid can leave one under the other, or in a hollow of it. The larger is the first.
+  cells.forEach((a, i) => { for (const b of cells.slice(i + 1)) if (a.cell.every((v, k) => v === b.cell[k])) { const more = order(a, a.solid, b); if (more && inOrder(cells, [...before, ...more])) before.push(...more); else caught.push([b, a]); } });
   const small = ({ solid }: Cell): boolean => { const b = solid.boundingBox(); return solid.volume() < leastMm3 || Math.min(...b.max.map((v, k) => v - b.min[k]!)) < leastThickMm; };
   // Half an apple in a hand: too large for a sliver, but cut off from the main piece of its place in the grid.
   const aside = (c: Cell): boolean => cells.some((o) => o !== c && o.cell.every((v, k) => v === c.cell[k]) && c.solid.volume() < asideShare * o.solid.volume());
-  const settleOne = (bit: Cell): boolean => {
-    const best = cells.filter((q) => q !== bit && beside(q.cell, bit.cell) >= 0).map((q) => ({ q, mm2: common(q.solid, bit.solid, beside(q.cell, bit.cell)) })).filter(({ mm2 }) => mm2 >= LEAST_FACE).sort((a, b) => b.mm2 - a.mm2);
+  const settleOne = (bit: Cell, least: number): boolean => {
+    const best = cells.filter((q) => q !== bit && beside(q.cell, bit.cell) >= 0).map((q) => ({ q, mm2: common(q.solid, bit.solid, beside(q.cell, bit.cell)) })).filter(({ mm2 }) => mm2 >= least).sort((a, b) => b.mm2 - a.mm2);
     for (const { q } of best) {
       // With it the piece still has to fit the printer.
       const a = q.solid.boundingBox(), b = bit.solid.boundingBox(), [x, y, z] = a.max.map((v, k) => Math.max(v, b.max[k]!) - Math.min(a.min[k]!, b.min[k]!)) as Vec3;
@@ -212,9 +218,9 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
   // The smallest first. Where one goes, there can be a way for one that had none.
   for (let more = true; more;) {
     more = false;
-    for (const c of cells.slice().sort((a, b) => a.solid.volume() - b.solid.volume())) if (cells.includes(c) && (small(c) || aside(c)) && settleOne(c)) more = true;
+    for (const c of cells.slice().sort((a, b) => a.solid.volume() - b.solid.volume())) if (cells.includes(c) && ((small(c) && settleOne(c, LEAST_FACE)) || (aside(c) && settleOne(c, Math.max(LEAST_FACE, holdShare * c.solid.volume() ** (2 / 3)))))) more = true;
   }
-  return { cells: inOrder(cells, before)!, joined };
+  return { cells: inOrder(cells, before)!, joined, caught: caught.filter((pair) => pair.every((c) => cells.includes(c))) };
 }
 
 /** The face between two pieces: it lies across `k` at `at`, and `out` leads from the piece with the rail into the other. `down`: the groove opens below. */

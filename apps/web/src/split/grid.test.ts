@@ -14,14 +14,14 @@ import type { GridCutData, PartData } from './worker';
 const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [300, 200, 100], picture: {} as PartData['picture'] });
 const now = () => useModel.getState(), PLATE = { name: 'a plate', widthMm: 256, depthMm: 256, heightMm: 250 };
 /** A worker that cuts a grid of 2 x 2 x 1 in four pieces: two of the joints have a rail. */
-function open(joints: GridCutData['joints'], fails = false): unknown[] {
+function open(joints: GridCutData['joints'], fails = false, caught: GridCutData['caught'] = []): unknown[] {
   const asked: unknown[] = [], cells: GridCounts[] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
   workerForTest({
     gridPlaces: (_: string, counts: GridCounts) => { asked.push(counts); return [{ id: 0 }]; },
     gridCut: async (key: string, grid: unknown, fix: number) => {
       asked.push([key, grid, fix]);
       if (fails) throw new Error('Choose another number of pieces, so that the cuts lie elsewhere.');
-      return { parts: cells.map((cell, i) => ({ ...data(`${key}.${i + 1}`), side: 0, cell })), places: [], at: null, movedMm: 0, joints, joined: 0 };
+      return { parts: cells.map((cell, i) => ({ ...data(`${key}.${i + 1}`), side: 0, cell })), places: [], at: null, movedMm: 0, joints, joined: 0, caught };
     },
     forget: async () => undefined, noPegs: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined,
   } as never);
@@ -59,10 +59,16 @@ describe('cutting a part into a grid', () => {
     expect([now().now.parts.map((p) => p.key), now().pegs.on]).toEqual([['0'], false]);
   });
   it('holds layers, and two pieces without any rail, with pegs', async () => {
-    open([J('0.1', '0.2', 0), J('0.3', '0.4', 1), J('0.1', '0.3', 0, true), { ...J('0.2', '0.3', 0, true), foot: true }]);
+    open([J('0.1', '0.2', 0), J('0.3', '0.4', 1), J('0.1', '0.3', 0, true), { ...J('0.2', '0.3', 0, true), bare: true }]);
     setGrid([2, 1, 2], true);
     await cutGrid(PLATE);
     expect([now().pegs.on, Object.keys(now().pegs.joints ?? {})]).toEqual([true, [jointKey('0.3', '0.4'), jointKey('0.2', '0.3')]]);
+  });
+  it('says which piece goes in together with the one around it', async () => {
+    open([J('0.1', '0.2', 1)], false, [['0.4', '0.2']]);
+    setGrid([2, 2, 1], true);
+    await cutGrid(PLATE);
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Part \d+ inside Part \d+: put in both together\.$/), 'warning', undefined);
   });
   it('says why when it cannot, and leaves the part whole', async () => {
     open([], true);

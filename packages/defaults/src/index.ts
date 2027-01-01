@@ -702,9 +702,9 @@ export const splitterDefaults = {
    * A part larger than the plate cut into a grid whose pieces slide into each other (packages/mesh/src/gridCut.ts): at most `most` pieces
    * each way, `edgeMm` clear of the sides of the plate. The rails, the largest first that has `wallMm` of solid round it; `gapMm` of room
    * beside a rail and `endGapMm` at its end. The groove is `mouthMm` wider where it begins, for a first layer that spreads. A piece
-   * under `leastMm3` or `leastThickMm` goes with the one beside it, and so does one under `asideShare` of the main piece it is cut off from. First values: the gap of a rail this long is not print-tested yet.
+   * under `leastMm3` or `leastThickMm` goes with the one beside it, and so does one under `asideShare` of the main piece it is cut off from, where a face of `holdShare` of its size holds it. First values: the gap of a rail this long is not print-tested yet.
    */
-  gridCut: { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, gapMm: 0.15, endGapMm: 0.4 },
+  gridCut: { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4 },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
