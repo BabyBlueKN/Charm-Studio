@@ -257,8 +257,17 @@ class Joined {
 }
 
 /** The ring round the foot that keeps a part on the plate, mm², where one was asked for: once where the rings of two feet meet, and not in a hole the foot closes all round, unless that was asked for too. Not the kind the slicer decides on by itself. */
-function brimOf(of: Of, solids: readonly Mesh[]): number {
+function brimOf(of: Of, solids: readonly Mesh[], points: ObjectInput['ears'] = []): number {
   const w = of('brim_width', 0), type = of.text('brim_type');
+  if (type === 'brim_ears' && points.length) {
+    // Round each point as far as it reaches, outside of what stands there.
+    const { lo, hi } = boundsOf(solids), far = Math.max(...points.map((p) => p[3])), g = gridOf(lo, hi, far + 1, Math.max(E.brim.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / E.brim.mostCells)), on = sectionAt(solids, lo[2]! + E.brim.atMm, g), open = outsideOf(on, g), lies = new Uint8Array(on.length);
+    for (const r of new Set(points.map((p) => p[3]))) {
+      const at = new Set(points.filter((p) => p[3] === r).map((p) => Math.floor((p[1] - g.y0) / g.cell) * g.w + Math.floor((p[0] - g.x0) / g.cell)));
+      farFrom((k) => at.has(k), g).forEach((mm, k) => { if (mm <= r && !on[k] && open[k]) lies[k] = 1; });
+    }
+    return lies.reduce((n, v) => n + v, 0) * g.cell ** 2;
+  }
   if (!(w > 0) || !/outer/.test(type)) return 0;
   const { lo, hi } = boundsOf(solids), g = gridOf(lo, hi, w + 1, Math.max(E.brim.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / E.brim.mostCells)), on = sectionAt(solids, lo[2]! + E.brim.atMm, g);
   const open = /inner/.test(type) ? null : outsideOf(on, g);
@@ -627,7 +636,7 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
         });
       }
     }
-    part.brimMm2 = brimOf(reader(o.settings, settings), [o, ...volumes].map(({ mesh }) => mesh));
+    part.brimMm2 = brimOf(reader(o.settings, settings), [o, ...volumes].map(({ mesh }) => mesh), o.ears);
     // Purge pieces are many small blocks; together they are one more part of the object.
     const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
     if (!extra.length) return { part, piece: null, uses: part.uses, high: partHigh };

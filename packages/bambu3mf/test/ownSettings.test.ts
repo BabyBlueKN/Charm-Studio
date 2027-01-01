@@ -92,7 +92,9 @@ describe('settings changed on the Print page', () => {
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
     expect(config).toMatchObject({ wall_loops: '3', sparse_infill_density: '15%' });
     expect(objects.get('Arm')).toMatchObject({ ...own, top_shell_thickness: '0', bottom_shell_thickness: '0' });
-    expect(Object.keys(own).filter((k) => k in objects.get('Body')!)).toEqual([]);
+    // Nothing of it but that it gets no brim, as it stands wide.
+    expect(Object.keys(own).filter((k) => k in objects.get('Body')!)).toEqual(['brim_type']);
+    expect(objects.get('Body')!.brim_type).toBe('no_brim');
     const wide = (more: Partial<FigurePart>) => buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Wide', 252, more)] }).ok;
     expect([wide({}), wide({ own: { brim_type: 'outer_only' } }), wide({ own: { brim_type: 'no_brim' } })]).toEqual([true, false, true]);
   });

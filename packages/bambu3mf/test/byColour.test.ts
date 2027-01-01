@@ -57,7 +57,7 @@ describe('plates printed one color after another', () => {
   });
   it('gives what stands on little a brim that touches it and no drawn-in first layer, and leaves what was chosen by hand', () => {
     const parts = [block('Glove', [5, 5, 20], 1), block('Skirt', [40, 40, 20], 2)], [glove, skirt] = objectsOf(make(parts));
-    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', String(smallBrimDefaults.mostMm)], ['brim_object_gap', '0'], ['elefant_foot_compensation', '0']]) { expect(glove!.get(k!)).toBe(v); expect(skirt!.get(k!)).toBeUndefined(); }
+    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', String(smallBrimDefaults.mostMm)], ['brim_object_gap', '0'], ['elefant_foot_compensation', '0']]) { expect(glove!.get(k!)).toBe(v); expect(skirt!.get(k!)).toBe(k === 'brim_type' ? 'no_brim' : undefined); }
     expect(objectsOf(make([{ ...parts[0]!, own: { brim_type: 'no_brim' } }, parts[1]!]))[0]!.get('brim_type')).toBe('no_brim');
   });
   it('keeps support away from a part that needs none, inside an object that has some', () => {
@@ -71,7 +71,10 @@ describe('plates printed one color after another', () => {
     const body = block('Body', [30, 30, 20], 1), walls = objectsOf(make([block('Arm', [20, 20, 20], 1, { own: { wall_loops: '5' } }), body]));
     expect(walls).toHaveLength(1);
     expect(walls[0]!.volumes.map((v) => v.get('wall_loops'))).toEqual(['5', undefined]);
-    expect(objectsOf(make([block('Arm', [20, 20, 20], 1, { own: { brim_type: 'no_brim' } }), body])).map((o) => o.volumes.length)).toEqual([1, 1]);
+    // One object for a color, also where one part is to have no brim; only where "where needed" was chosen for the other does Bambu Studio decide, and for a whole object.
+    const none = { own: { brim_type: 'no_brim' } }, tall = (own?: FigurePart['own']) => block('Body', [30, 30, 50], 1, own && { own });
+    expect(objectsOf(make([block('Arm', [20, 20, 20], 1, none), tall()])).map((o) => [o.volumes.length, o.get('brim_type')])).toEqual([[2, 'no_brim']]);
+    expect(objectsOf(make([block('Arm', [20, 20, 20], 1, none), tall({ brim_type: 'auto_brim' })])).map((o) => o.volumes.length)).toEqual([1, 1]);
   });
   it('uses support in the filament of the part, and refuses one of another material', () => {
     const settings = JSON.parse(strFromU8(unzipSync(make([block('Body', [30, 30, 20], 1)]).bytes)['Metadata/project_settings.config']!)) as Record<string, unknown>;
