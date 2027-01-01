@@ -72,7 +72,7 @@ export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline,
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
-export { boxOf, countsFor, countsOf, evenCuts, gridCut, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
+export { boxOf, countsFor, countsOf, evenCuts, gridCut, railRoomMm, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
 export { chooseCuts, faceBetween, lookFor, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';

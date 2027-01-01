@@ -63,6 +63,11 @@ describe('the cut', () => {
     for (const up of [0, 1, 10, 41]) expect(shared(a, b, [0, 0, up])).toBeLessThan(0.05);
     expect(shared(a, b, [1, 0, 0])).toBeGreaterThan(1);
   });
+  it('reserves rail space before taking in a sliver', () => {
+    const m = meshOf(block(488, 20, 40).add(block(30, 12, 40, [0, 19, 0])).add(block(245.5, 20, 40, [0, 30, 0])));
+    expect(cut(m, [2, 1, 1], [249, 100, 100]).joined).toBe(0);
+    expect(cut(m, [2, 1, 1], [100, 250, 100]).joined).toBe(1);
+  });
   it('gives a sliver to the piece it hangs on', () => {
     // A second bar beside the first ends 1.5 mm past the plane, joined to it only on the near side.
     const m = meshOf(block(100, 20, 40).add(block(30, 12, 40, [0, 19, 0])).add(block(51.5, 20, 40, [0, 30, 0]))), { parts, joints, joined } = cut(m, [2, 1, 1]);
@@ -87,8 +92,10 @@ describe('the cut', () => {
     const thread = meshOf(block(120, 60, 40).add(block(40, 60, 40, [20, 0, 40])).add(block(40, 40, 40, [60, 20, 40])).add(block(20, 15, 15, [61, 0, 50])).add(block(3, 3, 3, [59, 5, 55])));
     expect(cut(thread, [2, 1, 2]).parts).toHaveLength(5);
     // On a smaller printer the two together have no room: it stays one of its own. The plate counts either way round.
-    expect(cut(body, [2, 1, 2], [60, 60, 60]).parts).toHaveLength(4);
-    const tight = cut(body, [2, 1, 2], [59, 59, 60]);
+    expect(cut(body, [2, 1, 2], [60, 60, 60]).parts).toHaveLength(5);
+    const shorter = meshOf(block(120, 60, 40).add(block(35, 60, 40, [25, 0, 40])).add(block(40, 40, 40, [60, 20, 40])).add(block(30, 15, 15, [50, 0, 50])));
+    expect(cut(shorter, [2, 1, 2], [60, 60, 60]).parts).toHaveLength(4);
+    const tight = cut(shorter, [2, 1, 2], [59, 59, 60]);
     expect([tight.parts.length, tight.joined]).toEqual([5, 0]);
   });
   it('names a piece that lies in a hollow of another, since neither comes down past the other', () => {
