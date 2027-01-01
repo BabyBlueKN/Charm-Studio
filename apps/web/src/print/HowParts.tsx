@@ -122,7 +122,7 @@ export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choic
     /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
   const orders = (plates ?? []).flatMap((p): PlateOrder[] => {
     const room = p.size?.room ?? shown?.room;
-    if (!room || (p.objects?.length ?? 0) < 2) return [];
+    if (!room || (p.objects?.length ?? 0) < 2 || p.objects!.some((o) => o.together)) return [];
     const now = move?.plate === p.key ? move.order : p.objects!.map((_, i) => i), list = now.map((i) => p.objects![i]!), of = list.map((o) => o.ids.flatMap((id) => p.parts.find((q) => q.id === id) ?? []));
     return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => orderKey(id, p) ?? []) })), chosen: p.parts.some((q) => h.own.parts[orderKey(q.id, p) ?? '']?.print_turn !== undefined) }];
   });
@@ -135,7 +135,7 @@ export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choic
   const one = all.find((p) => p.id === id);
   /** Whether anything of these parts goes into another, and what became of their edges there. */
   const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), cared = all.filter((p) => p.care && (id === null || p.id === id)), under = all.filter((p) => p.under && (id === null || p.id === id)), unders = under.length ? under.map((p) => ({ name: p.name, ...p.under! })) : null, cares = cared.length ? cared.map((p) => ({ name: p.name, ...p.care! })) : null, fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
-  return { joints, fits, cares, unders, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning };
+  return { joints, fits, cares, unders, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, together: !!plates?.some((p) => p.objects?.some((o) => o.together)), move, setMove, turning, setTurning };
 }
 
 /** A slider that shows its value while it is dragged, and is chosen when it is let go. */
@@ -191,9 +191,9 @@ function FineFrom({ h, part, piece, high, drag, onDrag }: { h: SettingsHost; par
 const mm = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
 /** What is printed first on each plate: dragged by its handle, or moved with the arrow keys. */
 function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printed after another: why, and how to change that. */ together: { words: string; inTurn?: () => void } | null; h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
-  const { orders, move, setMove, setTurning } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
-  if (!orders.length) return together && (
-    <div className="print-row how-together" data-testid="how-together"><span>Print order</span><span>{together.words}{together.inTurn && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-in-turn" onClick={together.inTurn}>One after another</button></>}</span></div>
+  const { orders, move, setMove, setTurning } = how, said = how.together ? { words: 'all together, so that they stay on fewer plates', inTurn: undefined } : together, rows = useRef(new Map<string, HTMLLIElement | null>());
+  if (!orders.length) return said && (
+    <div className="print-row how-together" data-testid="how-together"><span>Print order</span><span>{said.words}{said.inTurn && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-in-turn" onClick={said.inTurn}>One after another</button></>}</span></div>
   );
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
   const without = (plates: readonly PlateOrder[]): Record<string, OwnValues> => {

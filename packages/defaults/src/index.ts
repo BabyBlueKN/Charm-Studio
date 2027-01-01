@@ -15,6 +15,7 @@ export * from './inventory.ts';
 
 /** Making a 3D model from pictures (W-74). */
 export * from './generate.ts';
+export * from './assist.ts';
 
 /** Metal hardware and the holes for it (W-86). */
 export * from './mechanical.ts';
@@ -1977,7 +1978,6 @@ export const printingDefaults = {
   maxJoinedDesigns: 24,
 } as const;
 
-/** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */
 /**
  * "Fast" for the parts of a figure (`planPrint`, 'quick'): of the printer's own profiles the one whose lines are done first, with settings that save time
  * where it does not show. Each was measured alone on a sliced plate of seven parts on the A1, 2026-12-31 (97 min before): a filling that only holds
@@ -2003,6 +2003,7 @@ export const quickPrintDefaults = {
   lines: { outer_wall_speed: 0.36, inner_wall_speed: 0.34, internal_solid_infill_speed: 0.21, sparse_infill_speed: 0.06, top_surface_speed: 0.03 } as Readonly<Record<string, number>>,
 } as const;
 
+/** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */
 export const printOptDefaults = {
   /** Strategy of new projects. */
   strategy: 'intelligent',
@@ -2533,6 +2534,8 @@ export const letGoDefaults = {
  * - `shortestMm`, `tooth`: Bambu Studio left out a single line shorter than about 0.8 mm; teeth one line wide and 1.4 mm long were printed below a flat
  *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were (sliced layers).
  * - `lid`: no source for its sizes. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
+ * - `topMm`: the least thickness of its closed top, mm, which the slicer takes where it is more than the three layers of `print`. Null: that of the print itself, mostly 1 mm (9 layers of
+ *   0.12 mm), written out at the support, so that it is decided here. 0 would be the three layers alone. Waits for the ratings of "Support test 5", which prints both.
  * - `cost`: what a lid takes, to say it before the file is sliced. Fitted to ten sliced lids (three hair parts, five whole figures, one lid at three
  *   layer heights; X2D and H3C profiles, PLA): a line 0.48 mm wide round it, 0.7 mm closed below its top, a tenth of it filled: within 5 % of the
  *   sliced grams. A minute for each metre of that line and 0.3 minutes for each cm² it stands on: within about a third of the sliced minutes.
@@ -2555,7 +2558,7 @@ export const letGoDefaults = {
 export const belowDefaults = {
   kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
   cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
-  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
+  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, topMm: null as number | null, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
   legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
   offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
   brim: { besideMm: 2 as number, cellMm: 0.25, clearMm: 0.8, lineMm: 0.5, leastMm2: 2, pieceMm: 5, seenMm2: 1, sameShare: 0.03, print: { wall_loops: '1', sparse_infill_density: '100%', top_shell_layers: '0', bottom_shell_layers: '1', bottom_surface_pattern: 'concentric' } },
@@ -3131,7 +3134,8 @@ export const finDefaults = {
    *   round it, each as much as 20 mm3 of support. Twelve of them count about as much as cutting off a joined foot (`positionDefaults.footMm3`).
    * - `walls`: written for an object that carries fins: its walls are drawn one line wide. A tine 0.6 mm wide is then two lines side by side (0.30 mm2 of plastic across the gap).
    *   Where the line width follows the shape (arachne), Bambu Studio 2.9.2 drew such tines as one thin line that nearly ended in the gap (2026-12-31, two thin bowls made by hand).
-   *   No profile the app uses draws walls that way, and it cannot be chosen in Print; this keeps it so when the setting is changed for the whole plate in Bambu Studio.
+   *   Fast for figures draws walls that way (`quickPrintDefaults`), and so would the whole plate when the setting is changed in Bambu Studio. In Fast the thin ribs of ours and the lid on
+   *   thin walls get it too: sliced with changing width, the ribs had 247 mm3 in place of 369, and the walls of the lid one line in place of two (2027-01-01).
    *   With layers of other heights than the tines were cut for (sliced 2027-01-01, a made-up bowl on two fins, 32 tines): every tine crosses the gap. Even layers 0.30 mm2 in the
    *   weakest; fine ones from a height up 0.30; along the shape 0.27; finest 0.22; up to 0.28 mm high 0.17, as only one layer then falls into some tines.
    */

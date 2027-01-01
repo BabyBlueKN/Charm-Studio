@@ -62,7 +62,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   wall_loops: { label: 'Walls', help: 'How many lines go around each layer. More make a part stronger.', slicer: 'Wall loops', unit: 'count' },
   top_shell_layers: { label: 'Solid on top', help: 'How many layers under a flat top are filled without gaps. With too few the filling shows through.', slicer: 'Top shell layers', unit: 'count' },
   bottom_shell_layers: { label: 'Solid below', help: 'How many layers at the bottom are filled without gaps.', slicer: 'Bottom shell layers', unit: 'count' },
-  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures; more takes longer.', slicer: 'Sparse infill density', unit: '%' },
+  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures; Fast takes 10 % in a light pattern. More takes longer.', slicer: 'Sparse infill density', unit: '%' },
   sparse_infill_pattern: { label: 'Pattern', help: 'How the inside is drawn. Waves and cubes hold in every direction. A filling of 100 % takes only straight lines or rings.', slicer: 'Sparse infill pattern', names: PATTERNS },
   brim_type: { label: 'Brim', help: 'One thin layer around the foot of a part that helps it stay on the plate. Pull it off after printing. Each part of a color gets its own brim or none. Only one with "Where needed" or ears beside others with a ring is printed apart from them.', slicer: 'Brim type', names: { auto_brim: 'Where needed', no_brim: 'None', outer_only: 'A ring around it', brim_ears: 'Ears placed by hand' } },
   brim_width: { label: 'Width of the ring', help: 'A wider ring holds better.', slicer: 'Brim width', unit: 'mm' },
