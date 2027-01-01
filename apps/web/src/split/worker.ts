@@ -1446,8 +1446,10 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
   const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
   // What comes loose inside is no part, and a crumb that shows leaves no bare place: both go back to what they lie on.
-  if (clean && piecesIn(clean.cleanup) && !Array.isArray(object) && r.parts.length > 2) {
-    const back = lumpsBack(engine, r.parts, shownOn(mesh, shownFrom(mesh, splitterDefaults.pull.sight)), splitterDefaults.crumbsBack, { ...crumbSizes(clean.cleanup), ...splitterDefaults.hiddenCrumb });
+  // So it is where a part is cut as it is, with no filling, as the last try of a plan is: that goes by the number its seams are kept with.
+  const number = clean ? clean.cleanup : fix;
+  if (piecesIn(number) && !Array.isArray(object) && r.parts.length > 2) {
+    const back = lumpsBack(engine, r.parts, shownOn(mesh, shownFrom(mesh, splitterDefaults.pull.sight)), splitterDefaults.crumbsBack, { ...crumbSizes(number), ...splitterDefaults.hiddenCrumb });
     if (back) r.parts = cut.parts = back;
   }
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;

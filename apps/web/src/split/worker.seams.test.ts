@@ -5,8 +5,10 @@
  */
 import { onTestFinished, beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { cutCheck, evenSeam, loadEngine, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, cutObject, evenSeam, loadEngine, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
+import { readTagged, solidOf } from '../../../../packages/mesh/src/cleanSplit';
+import { withSolids } from '../../../../packages/mesh/src/engine';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
 import { BARE, CLEANUP, HELD, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep, type MayWait } from './recipe';
@@ -16,7 +18,7 @@ import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck), evenSeam: vi.fn(real.evenSeam), wholeMark: vi.fn(real.wholeMark) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), cutObject: vi.fn(real.cutObject), evenSeam: vi.fn(real.evenSeam), wholeMark: vi.fn(real.wholeMark) };
 });
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -179,6 +181,20 @@ it('a part of a plan that would leave a bare place is not cut off: it waits, the
   expect((await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP)).parts).toHaveLength(2);
   expect(await cut(100 * most, false, false)).toEqual(['0.1', '0.2']);
 }, 120_000);
+
+it('a lump that came loose inside goes back to its part where one is cut with no filling and no connector, as the last try of a plan is', async () => {
+  const { cutObject: real } = await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh'), engine = await loadEngine();
+  // What stays falls in two: a block of 14 by 14 by 20 mm out of its inside, with no skin on it.
+  vi.mocked(cutObject).mockImplementation((...a) => {
+    const made = real(...a), rest = made.parts.find((p) => !p.chosen)!, two = withSolids((own) => { const tags: Parameters<typeof solidOf>[3] = [], whole = solidOf(engine, own, rest.mesh, tags), block = own(own(engine.Manifold.cube([14, 14, 20], true)).translate([0, 0, 15])); return [own(whole.subtract(block)), own(whole.intersect(block))].map((p) => ({ ...rest, mesh: readTagged(p, tags), volumeMm3: p.volume() })); });
+    return { ...made, parts: [...made.parts.filter((p) => p.chosen), ...two] };
+  });
+  onTestFinished(() => void vi.mocked(cutObject).mockImplementation(real));
+  const volumes = async (cleanup: number): Promise<number[]> => { await fresh(); return (await api.cutOut('0', top, null, undefined, null, true, undefined, cleanup)).parts.map((p) => p.volumeMm3); };
+  const [before, now] = [await volumes(34), await volumes(35)];
+  expect([before.length, now.length]).toEqual([3, 2]);
+  expect(now[1]! - before[1]!).toBeCloseTo(3920, -1);
+}, 300_000);
 
 it('the ring of a band comes off against the way its middle looks', async () => {
   // A dome on a disc: what of the disc lies beyond the dome is the ring, and it goes on from below.
