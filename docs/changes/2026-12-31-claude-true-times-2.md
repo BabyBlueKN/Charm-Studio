@@ -11,3 +11,9 @@
 
 ## Test results
 
+### Grams and time before slicing
+- 2026-12-31, claude/true-times-2, against plates sliced with Bambu Studio. "Before" is the state with the closer print time. 55 plates known from that work: grams within 10 % on 31 (before 26), average off by 12.2 % (before 15.2 %); time within 10 % on 33 (before 33), average 10.0 % (before 11.4 %).
+- 49 plates not used for that work; the prime tower's figures were mended after a first look at them: grams within 10 % on 32 (before 26), average 10.4 % (before 13.3 %); time 39 (before 38), average 6.9 % (before 7.5 %).
+- 19 more, seen only once all was settled: grams within 10 % on 11 (before 9), average 10.6 % (before 12.7 %); time 9 (before 9), average 9.2 % (before 9.6 %), and the farthest off went from 18 % to 25 %.
+- Still wrong: layers where a support filament touches the part are between 0.6 and 2.3 times the real number on nine plates with tree support, and a sixth of it on one with a grid. On the H3C a striped cup and a castle are 11 % and 21 % too short in time.
+- All of it is measured against the slicer, not against a print.
