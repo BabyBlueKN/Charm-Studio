@@ -37,7 +37,7 @@ export { seamRough, type SeamRough, type SeamRoughSizes } from './seamRough';
 export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from './evenOut';
-export { furthestMoved } from './moved';
+export { furthestMoved, surfaceMovement } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { makeRoomIn, type MakeRoomSizes, type RoomIn } from './makeRoom';

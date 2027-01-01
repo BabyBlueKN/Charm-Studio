@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
+import { surfaceMovement, checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
 import { triangleArea } from '../src/topology';
 import { TriTree } from '../src/tree';
 
@@ -194,4 +194,24 @@ describe('making a spot smooth', () => {
     expect(() => smoothSpots(engine, part, { spots: [{ triangle: part.source.indexOf(-1), radiusMm: 0.1 }], keepColours: false })).toThrow('made by a cut');
     expect(() => smoothSpots(engine, part, { spots: [{ triangle: 1e9, radiusMm: 1 }], keepColours: false })).toThrow('no longer there');
   });
+});
+
+it('bounds movement across a face when its corners stay connected', () => {
+  const before = { positions: Float32Array.of(0,0,0, 1,0,0, 0,1,0), indices: Uint32Array.of(0,1,2) };
+  const after = { positions: Float32Array.of(0,0,0, 1,0,0.25, 0,1,0), indices: before.indices.slice() };
+  expect(surfaceMovement(before, after)).toBe(0.25);
+});
+
+it('bounds the distance at an edge midpoint after smoothing a spot', () => {
+  const before = connect({
+    positions: Float32Array.of(-10,10,0, 10,10,0, 10,10,20, -10,10,20, -10,-10,0, 10,-10,0, 10,-10,20, -10,-10,20),
+    indices: Uint32Array.of(0,3,2, 0,2,1, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7),
+  });
+  const { mesh } = smoothSpots(engine, before, { spots: [{ triangle: 0, radiusMm: 10 }], keepColours: false });
+  const distance = new TriTree(mesh.positions, mesh.indices).nearest(-10, 10, 10);
+  expect(distance).toBeCloseTo(1.355983, 5);
+  const bound = surfaceMovement(before, mesh);
+  expect(bound).toBeGreaterThanOrEqual(distance);
+  expect(bound).toBeLessThan(1.61);
+  expect(surfaceMovement(before, before)).toBe(0);
 });

@@ -251,7 +251,7 @@ it('prints an alike shade in the other filament, and gives each its own back, wh
   expect(alikeNow(useInks.getState())).toEqual([]);
   setInks({ chosen: {}, alike: [] });
 });
-it('prints one color after another when each part has one, with other figures if there are any, and never when it is painted', () => {
+it('keeps other figures when switching from one color per part to painted', () => {
   const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
   const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
   useSplitPrinter.setState({ id: 'N2S' });
@@ -263,7 +263,9 @@ it('prints one color after another when each part has one, with other figures if
   expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: ['a'], pegs: false }, set: { not: 'model m', which: 'all' } });
   expect(splitJob(bambuCatalog, plan, { set: null })).not.toHaveProperty('set');
   const painted = splitJob(bambuCatalog, plan, { painted: true })!;
-  expect([painted.byColour, painted.set]).toEqual([undefined, undefined]);
+  expect(painted.byColour).toBeUndefined();
+  expect(painted.set).toEqual({ not: 'model m', which: 'all' });
+  expect(splitJob(bambuCatalog, plan, { painted: true, set: null })).not.toHaveProperty('set');
   leaveOut('model m', { done: [], pegs: false }, 'model null');
   useFigureSet.setState({ list: [] });
 });

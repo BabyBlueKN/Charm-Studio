@@ -50,7 +50,7 @@ export function addMeshNodes(project: Project, shapes: readonly Shape[], origina
     const data = mesh.indices.length === shape.indices.length ? mesh : raw;
     const paint = paints.get(shape);
     const node: MeshNode = { id, kind: 'mesh', name: shortened(shape.name || fileName, 200), parentId: null, transform,
-      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: !isHelper(shape), locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
+      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: shape.from?.printable !== false && !isHelper(shape), locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
     project.nodes[id] = node;
     project.rootIds.push(id);
     made.push({ shape, source: original[i]!, node, middle: local });
