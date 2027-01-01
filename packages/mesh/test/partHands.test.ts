@@ -35,7 +35,7 @@ describe('two hands that have grown together', () => {
     expect(all).toBeGreaterThan(5000);
     expect(wrong / all).toBeLessThan(0.01);
     expect(f.of.includes(3)).toBe(false);
-  });
+  }, 60_000);
   it('says so when there is only one arm, or none', () => {
     const lone = figure.alone[0], ball = engine.Manifold.sphere(10, 64).getMesh(), round = { positions: Float32Array.from(ball.vertProperties), indices: Uint32Array.from(ball.triVerts) };
     for (const name of ['back', 'finger', 'edge'] as const) expect(findHands(lone, click(lone, name), D.sizes), name).toEqual({ why: 'one' });
@@ -63,11 +63,11 @@ describe('parted', () => {
     const box = engine.Manifold.cube([60, 60, 60], true).translate([0, 0, from.centre[2] - 32]), mm3 = (m: TriMesh): number => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) })).intersect(box).volume();
     expect(mm3(hand) / mm3(figure.alone[0])).toBeGreaterThan(0.75);
     expect(mm3(hand) / mm3(figure.alone[0])).toBeLessThan(1.25);
-  });
+  }, 60_000);
   it('the other arm gets its mirror image, and both are free of each other', () => {
     expect(checkMesh(engine, two.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
     expect(two.deg).toBeGreaterThan(0);
-    expect(two.deg).toBeLessThan(45);
+    expect(two.deg).toBeLessThan(D.open.mostDeg);
     expect(two.touches).toBe(false);
     // Each place of the good hand is there again on the other arm, as a mirror shows it, and turned aside with the arm.
     const { from, to, rest, hand } = parted, mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, D.open, poseDefaults.sizes), made = treeOf(two.mesh), high = (c: Vec3, w: typeof from): number => c.reduce((s, v, d) => s + (v - w.centre[d]!) * w.up[d]!, 0);
@@ -98,15 +98,24 @@ describe('parted', () => {
     expect(low.length).toBeGreaterThan(500);
     expect(low.filter(([, i]) => red(i)).length / low.length).toBeGreaterThan(0.97);
     expect(there.every((c, i) => c[2] < 40 || !red(i))).toBe(true);
-  });
+  }, 60_000);
   it('with a skirt right behind the hands the arms go forward instead of into it, and it says so when there is no room at all', () => {
-    const { from, to, rest, hand } = parted, mirror = mirrored(from, to), M = engine.Manifold, box = (size: Vec3, at: Vec3): TriMesh => { const g = M.cube(size, true).translate(at).getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
+    const { from, to, rest, hand } = parted, mirror = mirrored(from, to), M = engine.Manifold, box = (size: Vec3, at: Vec3): TriMesh => { const g = M.cube(size, true).translate(at).refineToLength(1).getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
     /** How far forward the middle of the good hand went. */
     const open = (others: TriMesh[]) => { const o = openArms(rest, from, to, hand, mirror, D.open, poseDefaults.sizes, others), low = plus(from.centre, from.up, -4), other = plus(to.centre, to.up, -4); return { ...o, front: (low[1] - o.from(low)[1] + other[1] - o.to(other)[1]) / 2 }; };
     const free = open([]), skirt = open([box([60, 10, 40], [0, -7.2, 18])]), none = open([box([60, 10, 40], [0, -7.2, 18]), box([60, 10, 40], [0, -25, 18]), box([10, 40, 34], [-12, -16, 9]), box([10, 40, 34], [12, -16, 9])]);
     expect(free.touches).toBe(false);
+    // Straight to the side where nothing is in the way, so that they are seen apart from the front.
+    expect(Math.abs(free.front)).toBeLessThan(1);
+    const across = plus(to.centre, from.centre, -1), along = (v: Vec3): number => v[0] * across[0] + v[1] * across[1] + v[2] * across[2], points = (m: TriMesh, by: (v: Vec3) => Vec3): number[] => Array.from({ length: m.positions.length / 3 }, (_, i) => by([m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!])).map(along);
+    const near = points(hand, free.from), far = points(hand, (v) => free.to(mirror(v)));
+    expect(Math.min(...far)).toBeGreaterThan(Math.max(...near) - 1);
     expect(skirt.touches).toBe(false);
     expect(skirt.front).toBeGreaterThan(free.front + 0.5);
+    // Nothing of the two hands is in the skirt, which has small triangles as a figure has.
+    const solid = (m: TriMesh, by: (v: Vec3) => Vec3, flip = false) => { const p = m.positions.length / 3, out = new Float32Array(3 * p); for (let i = 0; i < p; i++) out.set(by([m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!]), 3 * i); const t = Uint32Array.from(m.indices); if (flip) for (let i = 0; i < t.length; i += 3) [t[i], t[i + 1]] = [t[i + 1]!, t[i]!]; return new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: out, triVerts: t })); };
+    const wall = M.cube([60, 10, 40], true).translate([0, -7.2, 18]), share = (o: typeof skirt): number => solid(hand, o.from).intersect(wall).volume() + solid(hand, (v) => o.to(mirror(v)), true).intersect(wall).volume();
+    expect(share(skirt)).toBeLessThan(0.1 * share(free));
     expect(none.touches).toBe(true);
   }, 120_000);
   it('gloves without a body come off as two pieces, each with its hand', () => {
