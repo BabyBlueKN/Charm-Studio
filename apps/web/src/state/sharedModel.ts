@@ -645,7 +645,7 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
         handingOver.now = true;
         try {
           const removed = link.sent.filter((x) => !p.nodes[x.id]).map((x) => x.key);
-          if (!await deleteParts(removed)) { link.left = new WeakRef(p); return remember(link); }
+          if (!await deleteParts(removed)) { const parked = docOfTab(tab)?.project; link.left = new WeakRef(parked?.id === p.id ? parked : p); return remember(link); }
         } finally { handingOver.now = false; }
         if (!mine()) return;
         const keys = useModel.getState().now.parts.map((x) => x.key);

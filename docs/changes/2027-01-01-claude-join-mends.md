@@ -16,4 +16,5 @@
 - All 181 tests in 11 focused files passed. They cover both routes to Print, changing and clearing filament assignments, Hide and Show, and reopening a group deletion and undoing it in one step.
 - The wider state and Split run started during editing. It had 1,992 passes, four skips, and seven failures. Five of those seven passed on the final code with one worker. Two support tests in `holds.test.ts` still exceeded 400 seconds.
 - The root typecheck, ESLint on the changed files, and the change file check passed. The spelling check found four issues in an unrelated, ignored mesh test. The same spelling rules found none in the changed files.
+- A filament color written in capital letters counted as a change of a split kept before. Found in review; the new test failed before the fix.
 - No browser, slicer, or physical print checks.

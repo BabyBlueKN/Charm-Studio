@@ -21,6 +21,17 @@ describe('what the 3D Editor changed', () => {
     expect(changeOf(p, sent, true)).toBe('other');
     expect(changeOf(p, structuredClone(sent), true)).toBe('other');
   });
+  it('a chosen filament written in capital letters is no change, also against a link saved before', () => {
+    const { p, sent } = design(mesh('a', 0));
+    // Without filaments the mark is the one of the triangles and their colors alone, as links were saved before.
+    p.printing.filaments = [{ id: 'a', hex: '#FF0000' }, { id: 'b', hex: '#00FF00' }] as Project['printing']['filaments'];
+    expect(changeOf(p, structuredClone(sent), true)).toBe('none');
+  });
+  it('an automatic match is no change, however its color is written', () => {
+    const { p, sent } = design({ ...mesh('a', 0), paint: { of: '0101', colours: [{ hex: '#ff0000', filamentId: 'a', near: '#FE0000' }, { hex: '#00ff00', filamentId: null }] } });
+    p.printing.filaments = [{ id: 'a', hex: '#fe0000' } as Project['printing']['filaments'][number]];
+    expect(changeOf(p, structuredClone(sent), true)).toBe('none');
+  });
   it('counts a different assigned filament even if both colors match', () => {
     const n = mesh('a', 0), { p, sent } = design(n);
     p.printing.filaments = ['a', 'c'].map((id) => ({ id, hex: '#ff0000' } as Project['printing']['filaments'][number]));

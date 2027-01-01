@@ -27,7 +27,7 @@ vi.mock('../split/inkChoice', () => ({ filamentsNow: async () => null }));
 vi.mock('../split/side', () => ({ useSide: create(() => ({ step: 'save' })), goToStep: vi.fn() }));
 
 vi.mock('./tabs', () => ({
-  useTabs: create(() => ({ active: 1, tabs: [] })), stepsOfTab: () => docStore.steps(), showTab: async () => {}, tabOfProject: async (id: string) => id === docStore.project.id ? 1 : null,
+  useTabs: create(() => ({ active: 1, tabs: [] })), docOfTab: () => docStore, stepsOfTab: () => docStore.steps(), showTab: async () => {}, tabOfProject: async (id: string) => id === docStore.project.id ? 1 : null,
   openProjects: () => [docStore.project], roomForDesign: vi.fn(), onlyIn: vi.fn(), ownTab: vi.fn(), ownWorkspace: vi.fn(),
   goToPlace: (tab: 'editor' | 'splitter' | 'print') => useUiMode.setState({ tab }),
 }));

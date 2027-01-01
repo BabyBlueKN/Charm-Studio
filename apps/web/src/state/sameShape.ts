@@ -56,11 +56,13 @@ function beforeResize(n: MeshNode, was: Sent): Original | null {
 const snapshot = (n: MeshNode): Original => ({ positions: n.positions, indices: n.indices, paint: n.paint, mark: trianglesMark(n) });
 /** The colour a part without painted triangles shows. */
 export const colourOf = (n: SceneNode, p: Project): string => p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color;
+/** The catalog writes colors in capital letters, a painted part keeps them in small ones. */
+const alike = (a: string, b: string | undefined): boolean => a.toLowerCase() === b?.toLowerCase();
 /** As in Edit, an automatic match keeps the original color until the filament changes. */
 export function paintedColours(n: MeshNode, p: Project): PaintedColour[] {
   return (n.paint?.colours ?? []).map((c) => {
     const hex = p.printing.filaments.find((f) => f.id === c.filamentId)?.hex;
-    return hex && hex !== c.near ? { ...c, hex } : c;
+    return hex && !alike(hex, c.near) && !alike(hex, c.hex) ? { ...c, hex } : c;
   });
 }
 function markOf(n: SceneNode, p: Project): string {
