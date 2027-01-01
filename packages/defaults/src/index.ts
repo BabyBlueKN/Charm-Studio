@@ -177,6 +177,8 @@ export const splitterDefaults = {
    */
   partsCheck: {
     stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5,
+    // Clear of its joint, a part is followed until it is past the others: straight on, or from `lifts` places on the way off to a side, `ring` of them square to the way first.
+    leaves: { lifts: 4, ring: 16 },
     // Scale the line check with the whole figure. The area and neck of a loose piece stay in print units.
     // A tooth turns by `turnDeg` within `turnMm` of its tip, twice on each side of the seam: round locks and lace of 3 mm and longer turn more slowly.
     // A 0.4 nozzle lays no dot smaller than 0.126 mm², and an eye does not see one of a third of a millimeter in the other part's color: `leftoverLeastMm2`.

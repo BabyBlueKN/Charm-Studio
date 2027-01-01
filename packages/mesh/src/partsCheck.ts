@@ -19,6 +19,8 @@
  *   put together in the opposite order. The parts left when nothing comes off any more are the ones that cannot be pushed into place.
  *   A part with a peg has only the way of the peg; one without may come out any way there is. Asked for (`aside`), ways a few
  *   degrees round the planned one are tried last: a braid whose end lies beside the body is led past it so by hand.
+ *   Clear of its joint a part is not out yet: another place of the figure may hang over it. Asked for (`leaves`), it is followed until nothing of
+ *   the two is beside each other any more, straight on or, from a few places on the way, off to any other side. Only what gets out nowhere is stuck.
  */
 import { AGAINST, type Peg } from './pegs';
 import { checkSeams, type SeamSizes } from './seamCheck';
@@ -44,6 +46,8 @@ export interface PartsCheckSizes {
   snagLeastMm2: number;
   /** Ways round the planned one, tried last. Only for parts with nothing built in, as that would lead them straight: rings this many degrees from it, the nearest first, and how far apart on a ring, degrees. The limits are the same. Of those that are free, the one that rubs least, where that is by more than `lessMm2`; else the nearest. Missing: none. */
   aside?: { deg: readonly number[]; apartDeg: number; lessMm2: number };
+  /** Once clear of its joint a part must also get away from the others: straight on, or from so many places along the way (`lifts`) off to another side, first square to the way (`ring`: so many ways), then any. Missing: it counts as out when its joint is clear, as the cuts ask that were made so. */
+  leaves?: { lifts: number; ring: number };
   /** Faces of a cut this near to each other meet, mm: more than the widest room a cut leaves between two parts. */
   nearMm: number;
   /** A part counts as out when what meets is this far clear of each other, mm. */
@@ -68,6 +72,8 @@ export interface PartsFinding {
   flake?: true;
   /** Stuck, and nothing is in the way: its pegs do not all point one way. The place is then where the two meet. */
   pegs?: true;
+  /** Stuck only after its joint is clear: it comes out of its place and then does not get past the others. */
+  away?: true;
   /** Ragged: a flat cut made this edge, so a smoother line is no help. */
   flat?: true;
   /** Stuck: the way in that was planned, or the best one there is. */
@@ -388,15 +394,17 @@ function facing(a: Part, b: Part, nearMm: number): number[] {
   return out;
 }
 
-/** What of `a` that looks ahead runs into `b` when it goes `far` along `way`: its points and how deep each gets. Stops when `enough` surface was met. */
-function runsInto(a: Part, b: Part, way: Vec3, far: number, snagMm: number, enough: number, exact = false): { area: number; points: [number, number][] } {
+/** Not moved. */
+const HERE: Vec3 = [0, 0, 0];
+/** What of `a` that looks ahead runs into `b` when it goes `far` along `way`, from where it is or moved by `by`: its points and how deep each gets. Stops when `enough` surface was met. */
+function runsInto(a: Part, b: Part, way: Vec3, far: number, snagMm: number, enough: number, exact = false, by: Vec3 = HERE): { area: number; points: [number, number][] } {
   const { few: q } = a, points: [number, number][] = [], box = b.box, lo = [0, 1, 2].map((k) => box[k]! - Math.max(0, far * way[k]!)), hi = [0, 1, 2].map((k) => box[k + 3]! - Math.min(0, far * way[k]!)), swept = [...lo, ...hi];
   let area = 0;
-  if (!meet(a.box, swept, 0)) return { area, points };
+  if (!meet(by === HERE ? a.box : a.box.map((v, k) => v + by[k % 3]!), swept, 0)) return { area, points };
   for (let i = 0; i < q.n; i++) {
     const ahead = q.face[3 * i]! * way[0] + q.face[3 * i + 1]! * way[1] + q.face[3 * i + 2]! * way[2];
     if (ahead < AHEAD) continue;
-    const at = pointAt(q, i);
+    const at: Vec3 = [q.at[3 * i]! + by[0], q.at[3 * i + 1]! + by[1], q.at[3 * i + 2]! + by[2]];
     if (!within(at, swept, 0)) continue;
     // From a little behind, so that what it lies against already is met too.
     const from: Vec3 = [at[0] - snagMm * way[0], at[1] - snagMm * way[1], at[2] - snagMm * way[2]];
@@ -500,6 +508,32 @@ class Assembly {
     this.known.set(key, r);
     return r;
   }
+  /** How far `a`, moved by `by`, goes along `way` until nothing of it is beside `b` any more, told by their boxes. */
+  private apart(a: number, b: number, way: Vec3, by: Vec3 = HERE): number {
+    const p = this.parts[a]!.box, q = this.parts[b]!.box;
+    // On each side what it has still to go to have left the other behind: what lies ahead of it is not past yet.
+    return Math.min(...[0, 1, 2].map((k) => (way[k]! > 0 ? Math.max(0, (q[k + 3]! - p[k]! - by[k]!) / way[k]!) : way[k]! < 0 ? Math.max(0, (q[k]! - p[k + 3]! - by[k]!) / way[k]!) : p[k]! + by[k]! > q[k + 3]! || p[k + 3]! + by[k]! < q[k]! ? 0 : Infinity)));
+  }
+  /** How far `a` has to go along `way` to be past all of `rest`. */
+  past(a: number, rest: readonly number[], way: Vec3): number { return rest.reduce((s, b) => Math.max(s, this.apart(a, b, way)), 0); }
+  /** Whether `group`, clear of its joints with `rest` after `far` along `way`, also gets away from them (`leaves` of the sizes). */
+  leaves(group: readonly number[], rest: readonly number[], way: Vec3, far: number): boolean {
+    const { leaves, snagMm, snagLeastMm2 } = this.sizes;
+    if (!leaves || group.every((a) => rest.every((b) => !this.holds(a, b, way, Math.max(far, this.apart(a, b, way)))))) return true;
+    const u = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]))!, v = cross(way, u), all = Math.max(...group.map((a) => this.past(a, rest, way)));
+    const ring = Array.from({ length: leaves.ring }, (_, i): Vec3 => { const t = (2 * Math.PI * i) / leaves.ring; return [0, 1, 2].map((k) => Math.cos(t) * u[k]! + Math.sin(t) * v[k]!) as Vec3; });
+    for (let i = 0; i < leaves.lifts; i++) {
+      const lift = far + (i / leaves.lifts) * Math.max(0, all - far), by = way.map((w) => lift * w) as Vec3, other = back(by);
+      // Not further than it gets.
+      if (i && group.some((a) => rest.some((b) => this.holds(a, b, way, lift)))) break;
+      const free = (w: Vec3): boolean => group.every((a) => rest.every((b) => {
+        const goes = this.apart(a, b, w, by), p = this.parts[a]!, q = this.parts[b]!;
+        return !goes || (runsInto(p, q, w, goes, snagMm, snagLeastMm2, false, by).area < snagLeastMm2 && runsInto(q, p, back(w), goes, snagMm, snagLeastMm2, false, other).area < snagLeastMm2);
+      }));
+      if (ring.some(free) || ALL_ROUND.some((w) => dot(w, way) > -0.5 && free(w))) return true;
+    }
+    return false;
+  }
   /** The way a cut was planned with for taking `a` out of `rest`, its own or that of the part it meets most; null without one, and where a peg gives the way. */
   planned(a: number, rest: readonly number[]): Vec3 | null {
     const near = rest.map((b) => ({ b, area: this.matesOf(a, b)?.area ?? 0 })).filter((r) => r.area > 0).sort((x, y) => y.area - x.area);
@@ -558,7 +592,7 @@ function* asideOf(A: Assembly, left: number[], sizes: PartsCheckSizes['aside'], 
     if (planned) for (const { way } of roundWay(planned, sizes)) {
       yield tell();
       const far = A.far(a, rest, way);
-      if (rest.some((b) => A.holds(a, b, way, far))) continue;
+      if (rest.some((b) => A.holds(a, b, way, far)) || !A.leaves([a], rest, way, far)) continue;
       A.gone.set(a, { way, rest });
       return left.splice(left.indexOf(a), 1)[0]!;
     }
@@ -595,7 +629,7 @@ function* stuckIn(A: Assembly, set: readonly number[], tell: () => PartsCheckSta
       for (const way of A.waysFor(a, rest).concat(rest.some((b) => A.matesOf(a, b)) ? [] : [[0, 0, 1]])) {
         yield tell();
         const far = A.far(a, rest, way);
-        if ((free = !rest.some((b) => A.holds(a, b, way, far)))) {
+        if ((free = !rest.some((b) => A.holds(a, b, way, far)) && A.leaves([a], rest, way, far))) {
           A.gone.set(a, { way, rest });
           break;
         }
@@ -619,7 +653,9 @@ function* stuckIn(A: Assembly, set: readonly number[], tell: () => PartsCheckSta
       const group = new Set([start]);
       for (const a of group) for (const b of takes[left.indexOf(a)]!) group.add(b);
       if (group.size === left.length) continue;
-      return [...(yield* stuckIn(A, [...group], tell)), ...(yield* stuckIn(A, left.filter((a) => !group.has(a)), tell))];
+      const rest = left.filter((a) => !group.has(a));
+      if (!A.leaves([...group], rest, way, Math.max(...[...group].map((a) => A.far(a, rest, way))))) continue;
+      return [...(yield* stuckIn(A, [...group], tell)), ...(yield* stuckIn(A, rest, tell))];
     }
   }
   return [left];
@@ -757,7 +793,8 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
         yield tell();
         const rest = list.filter((b) => b !== a), mates = rest.map((b) => ({ b, area: A.matesOf(a, b)?.area ?? 0 })).sort((x, y) => y.area - x.area), into = mates[0]!.b, way = A.waysFor(a, rest)[0];
         if (!way) continue;
-        const far = A.far(a, rest, way);
+        // Where its joint opens, what is in the way comes later.
+        const clear = A.far(a, rest, way), away = !!sizes.leaves && !rest.some((b) => A.holds(a, b, way, clear)), far = away ? Math.max(clear, A.past(a, rest, way)) : clear;
         let most = { b: -1, area: 0, on: a, list: [] as [number, number][] };
         for (const b of rest) {
           const p = parts[a]!, q = parts[b]!, one = runsInto(p, q, way, far, sizes.snagMm, Infinity, true), two = runsInto(q, p, back(way), far, sizes.snagMm, Infinity, true), area = Math.max(one.area, two.area);
@@ -766,7 +803,7 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
         const pegs = most.area < sizes.snagLeastMm2;
         if (pegs) most = { b: into, area: mates[0]!.area, on: a, list: A.matesOf(a, into)?.mine[0].map((i): [number, number] => [i, 0]) ?? [] };
         const on = parts[most.on]!;
-        stuck.push({ kind: 'stuck', part: a, on: most.on, other: into, ...(most.b !== into && { blocker: most.b }), ...(pegs && { pegs }), way: back(way), look: way, mm: deepOf(on, most.list), areaMm2: most.area, ...placeOf(on.mesh, stepMm, on.points, wholePlace(on, on.few, CELL_MM, most.list.map(([i]) => i))) });
+        stuck.push({ kind: 'stuck', part: a, on: most.on, other: into, ...(most.b !== into && { blocker: most.b }), ...(pegs ? { pegs } : away && { away }), way: back(way), look: way, mm: deepOf(on, most.list), areaMm2: most.area, ...placeOf(on.mesh, stepMm, on.points, wholePlace(on, on.few, CELL_MM, most.list.map(([i]) => i))) });
       }
     }
   }
