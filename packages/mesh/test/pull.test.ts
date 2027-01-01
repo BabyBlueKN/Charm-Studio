@@ -75,10 +75,12 @@ describe('a part that comes straight off', () => {
     });
 
     it('a larger one goes with the part as well when nearly all that went with it is the hidden face of a cut', () => {
-      const spot = (from: number): boolean => from < 1.5, { m, from, all, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (share: number, mostMm2: number): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.01, strayHidden: { share, mostMm2 } }));
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (share: number, mostMm2: number, known = true): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.01, strayHidden: { share, mostMm2, others: 0.1 }, ...(known && { behind: new Set(Array.from(all.keys()).filter((t) => top[t] && spot(from(t)))) }) }));
       expect(cut(0.2, 15)).toBeLessThan(12);
       expect(cut(0.001, 15)).toBeGreaterThan(14);
       expect(cut(0.2, 0.1)).toBeGreaterThan(14);
+      // No earlier cut had chosen it: it is something of its own, still to come.
+      expect(cut(0.2, 15, false)).toBeGreaterThan(14);
     });
 
     it('one close to the skin of its own side stays there', () => {

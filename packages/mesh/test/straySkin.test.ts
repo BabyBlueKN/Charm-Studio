@@ -13,11 +13,11 @@ function sheet(): { positions: Float32Array; indices: Uint32Array } {
   return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
 }
 /** Which of these triangles of the rest are of the part afterwards. */
-function goes(rest: readonly number[], nearMm?: number, hidden: readonly number[] = [], most = { share: 0.05, mostMm2: 15 }): boolean[] {
+function goes(rest: readonly number[], nearMm?: number, hidden: readonly number[] = [], most = { share: 0.05, mostMm2: 15, others: 0.1 }, behind: readonly number[] = rest): boolean[] {
   const mesh = sheet(), count = mesh.indices.length / 3, mine = Uint8Array.from({ length: count }, (_, t) => Number(Math.floor(t / 2) % WIDE >= 10)), seen = new Uint8Array(count).fill(1);
   for (const t of rest) mine[t] = 0;
   for (const t of hidden) seen[t] = 0;
-  withoutStraySkin(mesh, mine, seen, LIMIT, most, nearMm);
+  withoutStraySkin(mesh, mine, seen, LIMIT, most, nearMm, Uint8Array.from(mine, (_, t) => Number(behind.includes(t))));
   return rest.map((t) => mine[t] === 1);
 }
 const block = (x: number, y: number, size: number): number[] => Array.from({ length: size * size }, (_, i) => at(x + (i % size), y + Math.floor(i / size))).flatMap((t) => [t, t + 1]);
@@ -34,6 +34,30 @@ describe('slivers of skin on the wrong side of a cut', () => {
     expect(goes(face, undefined, face.slice(4)).every(Boolean)).toBe(true);
     expect(goes(face, undefined, face.slice(40)).some(Boolean)).toBe(false);
   });
+
+  it('stay above the smallest size when no earlier cut had chosen them: the tip of a shoe, a button or a claw that is still to come', () => {
+    // 11 of 400 mm2 are in sight, far from its own side, with the numbers of the app.
+    const { strayHidden, strayNearMm } = splitterDefaults.straySkin, face = Array.from({ length: 400 }, (_, i) => at(25 + (i % 30), 3 + Math.floor(i / 30))).flatMap((t) => [t, t + 1]), skin = face.slice(0, 22);
+    expect(goes(face, strayNearMm, face.slice(22), strayHidden, skin).every(Boolean)).toBe(true);
+    expect(goes(face, strayNearMm, face.slice(22), strayHidden, []).some(Boolean)).toBe(false);
+    // Nor when a piece of it is of something else.
+    expect(goes(face, strayNearMm, face.slice(22), strayHidden, skin.slice(4)).some(Boolean)).toBe(false);
+    // A sliver goes as before.
+    expect(goes([at(40, 10)], strayNearMm, [], strayHidden, [])).toEqual([true]);
+  });
+
+  it('are found at once, however many there are', () => {
+    // The skin of each side was gone through again for every one of them: 2,000 on this sheet took minutes.
+    const wide = 400, high = 400, point = (x: number, y: number): number => (wide + 1) * y + x, positions: number[] = [], indices: number[] = [];
+    for (let y = 0; y <= high; y++) for (let x = 0; x <= wide; x++) positions.push(x, y, 0);
+    for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) indices.push(point(x, y), point(x + 1, y), point(x + 1, y + 1), point(x, y), point(x + 1, y + 1), point(x, y + 1));
+    const mesh = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, mine = Uint8Array.from({ length: indices.length / 3 }, (_, t) => Number(Math.floor(t / 2) % wide >= 10)), few = Array.from({ length: 2000 }, (_, i) => 2 * (wide * (4 + 7 * Math.floor(i / 50)) + 30 + 7 * (i % 50)));
+    for (const t of few) mine[t] = 0;
+    const began = performance.now();
+    withoutStraySkin(mesh, mine, new Uint8Array(mine.length).fill(1), LIMIT, splitterDefaults.straySkin.strayHidden, splitterDefaults.straySkin.strayNearMm);
+    expect(few.every((t) => mine[t] === 1)).toBe(true);
+    expect(performance.now() - began).toBeLessThan(15_000);
+  }, 60_000);
 
   it('stay where they are close to the skin of their own side', () => {
     expect(goes([at(12, 10), at(40, 10)], 4)).toEqual([false, true]);

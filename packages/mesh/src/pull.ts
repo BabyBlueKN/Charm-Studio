@@ -28,8 +28,10 @@ export interface PullSizes {
   unseenLess?: true;
   /** From cleanup 39: a spot of the other side with at most this much skin, mm2, goes with what lies round it, and so does the hidden face that went with it. Missing: it stays as it was chosen. */
   straySkinMm2?: number;
-  /** And one with up to so much skin, mm2, when that is at most this share of it: the rest of it is the hidden face of a cut. */
-  strayHidden?: { share: number; mostMm2: number };
+  /** And one with up to so much skin, mm2, when that is at most this share of it, the rest of it being the hidden face of a cut, and when no more than the share `others` of its skin is not `behind`. */
+  strayHidden?: { share: number; mostMm2: number; others: number };
+  /** The skin that earlier cuts had chosen and left on this piece, by the triangles of the original (`source`, or `likeOf` it). Anything else above `straySkinMm2` stays: it may be a claw or a button that comes off later. */
+  behind?: ReadonlySet<number>;
   /** But none this close to the other skin of its own side, mm: no needle is longer than that. */
   strayNearMm?: number;
   /** The line between the two sides in a hidden face is made short, in so many rounds, each over about so many mm. Missing: where the skin of both is as near. */
