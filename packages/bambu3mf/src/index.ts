@@ -33,6 +33,7 @@ export { densePlaces, prismIn, type DensePlace, type DenseRules } from './denseP
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { fitEdge, type FitEdge, type FitRules } from './firstLayer';
 export { soleOf, tiltFootFor, type Sole, type TiltFoot, type TiltRules } from './tiltFoot';
+export { autoBrimMm } from './autoBrim';
 export { evenProfile, finestOf, layersFor, leansFrom, rulesAt, shapeLayers, slopesOf, thickAt, thinAbove, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';

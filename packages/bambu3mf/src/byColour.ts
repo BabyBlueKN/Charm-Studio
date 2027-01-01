@@ -131,11 +131,14 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   const gap = room.aroundMm;
   // The same few colours come again in many of the sets that are tried. What they take beside each other depends on them alone, in their order.
   const numbers = new Map<string, number>(), beside = new Map<string, Outline[]>(), numberOf = (c: Colour): number => { const key = `${c.object}\n${c.parts.join()}`; let n = numbers.get(key); if (n === undefined) numbers.set(key, (n = numbers.size)); return n; };
+  /** The least room a colour takes with half of the gap all round it. Together they cannot take less than the sum, however they are put. */
+  const roomOf = (c: Colour): number => Math.min(...outlinesOf(c).map((o) => (o.w + gap) * (o.d + gap)));
   /** The outlines of several colours on one plate. Empty: they cannot share one. */
   const together = (list: readonly Colour[]): Outline[] => {
     if (new Set(list.map((c) => c.object)).size < list.length || !loads(list.flatMap((c) => c.parts))) return [];
     // The lowest is printed first, so only what is printed last may reach the lid.
     if (list.filter((c) => c.high > room.underLidMm + E).length > 1) return [];
+    if (list.length > 1 && list.reduce((n, c) => n + roomOf(c), 0) > (W + gap) * (D + gap) + 1) return [];
     const n = list.length, ids = list.map(numberOf), of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
     for (let m = 1; m < 1 << n; m++) {
       const k = Math.log2(m);

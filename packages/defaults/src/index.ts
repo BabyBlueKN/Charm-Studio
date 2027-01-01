@@ -2144,6 +2144,9 @@ export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10,
  * offered ones that Bambu Studio takes for a filling of 100 %. `glossMmS`: the one speed of the outside walls for even gloss, that of all
  * "High Quality" profiles of Bambu Studio for 0.2 and 0.4 mm. No value away from a profile was tested in print.
  */
+/** Bambu Studio's rule for a brim that is set to automatic (`Brim.cpp`, version 2, read 2027-01-01). `fastest`: where a file says no speed, mm/s. */
+export const autoBrimDefaults = { easy: 1920, leastMm: 5, mostMm: 18, ofLength: 1.5, fastest: 250, /** How much wider by the material; 1 for all others. */ sticks: { PETG: 2, PCTG: 2, TPU: 0.5, 'TPU-AMS': 0.5 } as Readonly<Record<string, number>> } as const;
+
 export const ownPrintDefaults = {
   /** An automatic brim comes where a part is long and tall enough to curl up, or tall for what it stands on. Below both of these there is surely none: longest line across its foot times height (at most `tallMm` counts), mm², and height over the short side. Well below where Bambu Studio begins. */
   noAutoBrim: { curlMm2: 900, tallMm: 30, highShare: 0.5 },

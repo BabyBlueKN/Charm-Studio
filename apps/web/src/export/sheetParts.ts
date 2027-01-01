@@ -107,9 +107,9 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
         areas[t] = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
         for (let k = 0; k < 3; k++) colours[3 * t + k] = rgb[3 * mesh.source[t]! + k]!;
       }
-      const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`), file = from && slicer && howInFile(slicer, from.object, from.part);
+      const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
       const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
-      const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies });
+      const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies }), file = from && slicer && howInFile(slicer, from.object, from.part, { positions: lies, indices: corner });
       out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file }), ...(many && { many: true as const }) });
     }
   }
