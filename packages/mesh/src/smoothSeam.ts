@@ -77,6 +77,8 @@ export interface SeamColourSizes {
   offLine: number;
   /** What looks like a sliver belongs to a patch that stays when more than this share of its border on the skin lies against it. */
   hangs: number;
+  /** The cut goes straight through the colors and follows no edge of them: a band of one color along it keeps that where some of it stays, never in pieces. */
+  through?: boolean;
   /**
    * Blur beside the seam goes too (cleanup 13): the picture of a model is soft where two colours meet, and in a crease dark as well. Such skin
    * is a mix of the colours of both sides, down to `dark` as bright (and up to `bright`: a picture made sharper has a light rim there), and lies on neither side of `share` and `offLine`. What is within `off`
@@ -1154,11 +1156,11 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
       }
       if (beside > sizes.hangs * border) for (const t of piece) wrong.delete(t);
     }
-    // A detail that goes on beyond the sliver keeps its colour, up to where it meets the seam. A faint tint there is none.
+    // A detail that goes on beyond the sliver keeps its color, up to where it meets the seam, and where the cut goes straight through a color (`through`) all along it. A faint tint there is none.
     const middle = (t: number): Vec3 => middleOf(side.mesh, t), kept = new Map<number, number>();
     let todo: number[] = [];
     for (const [t, w] of wrong) for (let k = 0; k < 3; k++) {
-      const o = near[3 * t + k]!, c = o >= 0 && source[o] !== -1 && (off.get(o) ?? Infinity) > sizes.sliverMm ? rgb(model(source[o]!)) : null;
+      const o = near[3 * t + k]!, c = o >= 0 && source[o] !== -1 && ((off.get(o) ?? Infinity) > sizes.sliverMm || (sizes.through && !wrong.has(o))) ? rgb(model(source[o]!)) : null;
       if (c && far(c, w.is) < far(c, w.own) && (!sizes.blur || far(c, w.own) >= sizes.leastDiffers) && !kept.has(t)) { kept.set(t, 0); todo.push(t); }
     }
     while (todo.length) {
@@ -1167,7 +1169,7 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
         const o = near[3 * t + k]!;
         if (o < 0 || !wrong.has(o)) continue;
         const d = kept.get(t)! + far(middle(t), middle(o));
-        if (d <= 1.5 * sizes.sliverMm && d < (kept.get(o) ?? Infinity) - 1e-9) { kept.set(o, d); next.push(o); }
+        if ((sizes.through || d <= 1.5 * sizes.sliverMm) && d < (kept.get(o) ?? Infinity) - 1e-9) { kept.set(o, d); next.push(o); }
       }
       todo = next;
     }

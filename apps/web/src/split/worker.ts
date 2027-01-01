@@ -38,7 +38,7 @@ import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
-import { liesIn, seamRough, wentWhole, wrongSkin, piecesIn } from '@charm-studio/mesh';
+import { liesIn, seamRough, wentWhole, wrongSkin, piecesIn, bandsIn } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
@@ -1372,11 +1372,11 @@ function isBare(figure: Mesh, its: readonly Mesh[], check: CutReport | undefined
 
 /** What was done to the seams of a cut by itself: `even`, laid along one even line; `fixedMm2`, how much skin beside them took the colour of its own side. */
 export interface Seams { even: boolean; fixedMm2: number }
-/** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). `choice`: what was chosen, for a cut that follows a choice. */
-async function ownSides(list: readonly Mesh[], number: number, choice: CutChoice | null = null): Promise<{ list: Mesh[]; fixedMm2: number }> {
+/** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). `choice`: what was chosen, for a cut that follows a choice. `through`: a straight cut, which follows no edge of color: a band of a color stays whole. */
+async function ownSides(list: readonly Mesh[], number: number, choice: CutChoice | null = null, through = false): Promise<{ list: Mesh[]; fixedMm2: number }> {
   const rgb = await (triangleColours ??= coloursByTriangle()), mixed = mixedTriangles, stray = strayColours;
   if (!rgb) return { list: [...list], fixedMm2: 0 };
-  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), { ...splitterDefaults.seamColour, ...(tidyIn(number) && { blur: splitterDefaults.seamBlur }) }, choice, stray && ((s) => [stray[3 * s]!, stray[3 * s + 1]!, stray[3 * s + 2]!]));
+  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), { ...splitterDefaults.seamColour, ...(tidyIn(number) && { blur: splitterDefaults.seamBlur }), ...(through && bandsIn(number) && { through }) }, choice, stray && ((s) => [stray[3 * s]!, stray[3 * s + 1]!, stray[3 * s + 2]!]));
   return { list: list.map((mesh, i) => ({ ...mesh, source: sources[i]! })), fixedMm2: recolouredMm2 };
 }
 /** The claws of a foot as one piece, in one colour: what of the sole came along in the strip under it shows that of the claws. */
@@ -1391,10 +1391,10 @@ const grooveCut = (): { wallDeg: number; foldMm: number } => ({ wallDeg: splitte
 /** The sizes of a cut along a line, as a step with this cleanup number makes it: from 13 without hairs of skin beside the line. */
 const loopSizes = (fix: number): CurveCutSizes => ({ ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix > 0, ...(tidyIn(fix) && { beadMm: splitterDefaults.seamBeadMm }) });
 /** The parts of a straight cut or a cut along a line, largest first or as they come. `fix`: with the colour beside the seam put right; the line stays where it is. */
-async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promise<{ list: P[]; physical: P[]; seams?: Seams }> {
+async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number, straight = false): Promise<{ list: P[]; physical: P[]; seams?: Seams }> {
   if (!fix) return { list, physical: list };
   const physical = tidyIn(fix) ? list.map((p) => ({ ...p, mesh: asSaved(p.mesh) })) : list;
-  const own = await ownSides(physical.map((p) => p.mesh), fix);
+  const own = await ownSides(physical.map((p) => p.mesh), fix, null, straight);
   return { physical, list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
 }
 /** The sizes of the even line of a cut. From the cleanup that evens the seams of parts a small ring, an eye or a dot, gets a softer line of its own (`evenRing`): before, one too short stayed in teeth, and one a little longer was drawn in. */
@@ -1721,7 +1721,7 @@ const api = {
     if ((choice || bend) && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
     const r = tool.cut(plane, chosen ?? undefined, bend), upper = roomsIn(fix) ? upperGoes(r.parts as { mesh: Mesh; side: number }[], plane.normal) : 1;
     dropCutter();
-    const { list, physical, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+    const { list, physical, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix, true), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh);
       return { ...dataOf(name), side: p.side };

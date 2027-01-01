@@ -209,6 +209,13 @@ it('the ring of a band comes off against the way its middle looks', async () => 
   expect(of(seat.goes).max[2]).toBeLessThan(of(seat.stays).max[2] - 10);
   for (const way of [seat.way!, seat.out!]) expect(way[2]).toBeCloseTo(-1, 6);
 });
+it('leaves a band of color whole where a straight cut runs through that color, from cleanup 38 on', async () => {
+  // Leaned a little: of the cream that stays on the red half the band is a sliver on one side and wide on the other.
+  const cut = async (fix: number): Promise<number> => { await fresh(); return skin(two((await api.cut('0', { normal: [-0.08, 0, 1], point: [0, 0, 28.2] }, null, fix)).parts!)[0], CREAM); }, was = await cut(0);
+  expect(was).toBeGreaterThan(60);
+  expect(await cut(37)).toBeLessThan(0.95 * was);
+  expect(await cut(38)).toBeCloseTo(was, 1);
+});
 // As a cut kept from before the number was kept has it, and as a new one.
 it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the color right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
   await fresh();
