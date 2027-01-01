@@ -1,6 +1,7 @@
 import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
+import { noteOpened } from '../printing/savedName';
 import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openShapes } from '../state/actions';
 import { openFiles, pictureFile, takeWaiting } from './openFiles';
@@ -15,6 +16,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
 import { geometryFor, usePrinting } from '../printing/printing';
 import { fitsHow } from '../split/plates';
+import { listed } from '../split/goals';
 import { useLengths, type Lengths } from '../state/units';
 import { NumberField } from './NumberField';
 import { EDITOR_NAME, isJoined } from '../state/uiMode';
@@ -57,6 +59,7 @@ export function OpenShapes() {
       const file = models[0];
       if (!file || models.length > 1) return toast('Choose one model. For OBJ, select its MTL file with it.', 'warning');
       const companions = files.filter(f => COMPANION_FILE.test(f.name));
+      noteOpened(file.name);
       stop();
       if (isStepFile(file.name)) {
         const job = openStep(file);
@@ -172,7 +175,7 @@ export function OpenShapes() {
       </div>}
       <TooLarge size={size} plate={plate} L={L} keep={ask}>{ask ? undefined : ' You can make it smaller after opening, under Dimensions.'}</TooLarge>
       {preview.pending && <p>We’ll check the mesh while you work.</p>}
-      {!!preview.repairs && <p>We repaired {preview.repairs} {preview.repairs === 1 ? 'part' : 'parts'}. You can keep the original instead.</p>}
+      {!!preview.repairs && <p>We repaired {preview.repairs} {preview.repairs === 1 ? 'part' : 'parts'}{preview.count > 1 && `: ${listed(preview.mended)}`}. You can keep the original instead.</p>}
       {!!preview.broken && <p>We couldn’t repair {preview.broken} {preview.broken === 1 ? 'part' : 'parts'}. The shape may not print well.</p>}
       {preview.settings && <FileSettings view={preview.settings} use={use} code={code}
         onCode={(id, on) => setCode((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; })} />}
