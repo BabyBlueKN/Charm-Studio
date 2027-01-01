@@ -15,8 +15,9 @@
 
 ### 2026-12-31: Cutting into a grid
 
-- `packages/mesh/test/gridCut.test.ts` (12 tests): how many pieces fit, closed pieces, rails and grooves that slide and hold, no groove in the skin where there are layers, the underside where a waist leaves no room, slivers and cut-off bits, the order of assembly, a piece in a hollow of another.
-- `apps/web/src/split/grid.test.ts` (8 tests): one step to undo, pegs only where they are not in the way, what is said, a saved step read back or refused.
-- `recipe`, `newSize` and `keptResults` tests, `npm run typecheck` and ESLint on the touched folders: passed. One browser test, "Cut into a grid", passed in Chrome.
-- Three colored figures of about 700,000 triangles, enlarged to 400, 450 and 600 mm: 4, 9 and 24 pieces, each closed and in one body (on the largest, three small ones lie in a hollow of another and are named). In place the pieces fill the figure but for the room in the joints. Every face over 1000 mm2 between two pieces of one layer has a rail. Places the check calls thin or ragged lie where a cut runs out of the skin at a shallow angle.
+- `packages/mesh/test/gridCut.test.ts`: how many pieces fit, closed pieces, rails and grooves that slide and hold, no groove in the skin where there are layers, the underside where a waist leaves no room, slivers and cut-off bits, the order of assembly, a piece in a hollow of another.
+- `packages/mesh/test/gridPlaces.test.ts` (9 tests): every piece fits with room for its rail, cuts at a waist and along a line, a head that stays whole, eyes and face found, the neck is no face, equal pieces where no place is better.
+- `apps/web/src/split/grid.test.ts`: one step to undo, a cut moved by hand and the sizes beside it, pegs only where they are not in the way, what is said, a saved step read back or refused.
+- These with the `recipe`, `newSize` and `keptResults` tests: 151 passed. `npm run typecheck` and ESLint on the touched folders: passed. Two browser tests passed in Chrome, "Divide in two" and "Cut into a grid", where a cut is dragged in the picture.
+- Seven colored figures of 390,000 to 1,110,000 triangles, enlarged to between 400 and 600 mm: 3 to 9 pieces, each closed, in one body and no larger than the printer takes, none left loose. No cut goes through a face; all heads stay whole but for hair at the side and front of the largest. In place the pieces fill the figure but for the room in the joints. Where a piece runs out below a slope or over a hollow underside there is no room for a rail: seven faces on four figures stay flat, for glue or a peg. Places the check calls thin lie where a cut runs out of the skin at a shallow angle.
 - Not printed: nothing here proves the fit of a rail.
