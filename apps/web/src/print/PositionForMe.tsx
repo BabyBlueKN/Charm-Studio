@@ -10,7 +10,7 @@ import { listed, ShowPart } from './HoldCheck';
 import type { FinLayers } from '../export/position';
 import type { TiltLayers } from '../export/tilted';
 import { finsWanted, layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll, type LaidPart } from './layAll';
-import { doneWords, lieWords, lightOf, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
+import { doneWords, lieWords, lightOf, wantsOurs, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
 import type { WaysOut } from './StandCheck';
 
 const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
@@ -27,7 +27,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilt
   const helpOf = (p: LaidPart): Helped => helped(p.key, p.lies.stands);
   const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helpOf(p)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helpOf(p)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helpOf(p) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, (mm) => L.len(mm, 0), p.cleaner ? p.was : null, helpOf(p)), { stands } = p.lies, stuck = stands === 'held' || (stands === 'falls' && helpOf(p) !== 'fins') || (stands === 'fins' && helpOf(p) === 'short'), ours = stuck ? ways.ours(p.key) : null, fins = stands === 'fins' && helpOf(p) !== 'fins' ? ways.fins?.(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => tiltIt(p.key, on);
+    const { light, word } = lightOf(p.lies, helpOf(p)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helpOf(p) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, (mm) => L.len(mm, 0), p.cleaner ? p.was : null, helpOf(p)), { stands } = p.lies, stuck = (wantsOurs(p.lies) && !(stands === 'falls' && helpOf(p) === 'fins')) || (stands === 'fins' && helpOf(p) === 'short'), ours = stuck ? ways.ours(p.key) : null, fins = stands === 'fins' && helpOf(p) !== 'fins' ? ways.fins?.(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => tiltIt(p.key, on);
     if (tilt?.on) return (
       <li key={p.key} data-testid="pose-part" data-light="yellow" data-stands="tilted">
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>Tilted</em><span>{tiltWords(tilt).now}</span></button>
@@ -57,7 +57,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilt
         {!busy && one && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-one" onClick={() => lay([one], false)}>Only {nameOf(one)}</button>}
         {busy ? <span role="status" data-testid="pose-busy">{busy.done} of {busy.all} parts</span> : !one && !said && <span className="pose-hint">Lays every part for the best print</span>}
         <HelpMark name="How does it choose?" testId="pose-help">{helpLines(
-          'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air, and no wide ceiling hangs over nothing.',
+          'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air but small spots under a broad part, and no wide ceiling hangs over nothing.',
           'Then: what you see should come out smooth, so nothing of it hangs where another side does without.',
           'Then: little hangs at all, and the part is low.',
           contact ? 'The support of Bambu Studio is not counted, and never switched on by itself. Where no side helps, support with top layers that are made to come off is offered.' : 'The support of Bambu Studio is not counted and not switched on.',

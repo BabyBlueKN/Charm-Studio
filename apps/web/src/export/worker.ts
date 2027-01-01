@@ -24,7 +24,8 @@ import { asPainted, bareOf, greenSeen, shapeIdOf, type OnBare, type PartMarks } 
 import { asksSupport, hangs, type Marks, type PaintedShape } from './supportPaint';
 import { turnKey, costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
 import { readShapes } from '../state/readShapes';
-import { defaultRecipe, sizeSource } from '../split/recipe';
+import { bounds } from '../state/meshNodes';
+import { defaultRecipe, sizeSource, type FileBox } from '../split/recipe';
 import { figuresOf, shownPart, type FigureLook, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
@@ -70,12 +71,14 @@ export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for th
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
-export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It was saved by a slicer, with print settings of its own. */ settings?: true; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
+export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** Of a file that does not say its unit: where it lies in its own numbers, to be judged with those added with it. */ box?: FileBox; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It was saved by a slicer, with print settings of its own. */ settings?: true; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const usedHexes = (p: SheetPart): string[] => {
   const used = new Set(filamentsIn(p.part));
   return p.hexes.filter((_, i) => used.has(i + 1));
 };
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: usedHexes(p), painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
+/** Round all shapes of a file, in its own numbers. */
+const boxAll = (shapes: Parameters<typeof bounds>[0]): FileBox => { const { size: [w, d, h], origin } = bounds(shapes), [x, y, z] = origin as [number, number, number]; return { low: [x - w / 2, y - d / 2, z], high: [x + w / 2, y + d / 2, z + h] }; };
 function ontoSheet(id: string, name: string, parts: readonly SheetPart[]): SheetPartSaid[] {
   if (!parts.length) throw new Error(`There is no part to print in ${name}.`);
   if (parts.length > sheetDefaults.mostParts) throw new Error(`${name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
@@ -250,7 +253,7 @@ const api = {
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
-    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(slicer && { settings: true as const }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ...(said?.unitMm === 1 && high > 0 && { box: boxAll(shapes) }), ignored: ignored || !!slicer, ...(slicer && { settings: true as const }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
   },
   /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
   sheetShapes({ id, name, shapes, solid, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; /** Where it prints solid round a thread or an insert, as in a GLB file. */ solid: Parameters<typeof partsOfShapes>[4]; triangles: number }): SheetAdded {
