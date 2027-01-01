@@ -264,11 +264,12 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'turtle', tries: 'four legs under a shell, a light belly',
     bits: [
-      bit('body', GREEN, any(ball([0, -40, 30], [13, 14, 13]), rod([0, -24, 20], [0, -36, 26], 8, 7.5), ...[1, -1].flatMap((s) => [rod([s * 16, -18, 14], [s * 27, -26, 6], 8, 6.5), rod([s * 16, 18, 14], [s * 25, 25, 6], 8, 6.5)]), rod([0, 27, 12], [0, 39, 8], 5, 1.6), ball([0, 0, 15], [26, 29, 10]))),
+      bit('body', GREEN, any(ball([0, -40, 30], [13, 14, 13]), rod([0, -24, 20], [0, -36, 26], 8, 7.5), rod([0, 27, 12], [0, 39, 8], 5, 1.6), ball([0, 0, 15], [26, 29, 10]))),
+      bit('legs', GREEN, any(...[1, -1].flatMap((s) => [rod([s * 16, -18, 14], [s * 27, -26, 6], 8, 6.5), rod([s * 16, 18, 14], [s * 25, 25, 6], 8, 6.5)]))),
       bit('shell', BROWN, where(ball([0, 0, 17], [32, 35, 31]), (p) => p[2] - 16), [{ rgb: [150, 100, 60], on: (p) => Math.hypot(p[0], p[1]) < 11 }]), bit('belly', YELLOW, where(ball([0, 0, 14], [23, 26, 12]), (p) => 9 - p[2])), ...eyes([6, -50.5, 35], [3, 2.2, 3.5]),
     ],
     parts: [...EYES, one('Shell', 'shell', 'along the lower rim of the shell', true)],
-    either: [one('Belly', 'belly', 'round the belly', true)],
+    either: [one('Belly', 'belly', 'round the belly', true), one('Legs', 'legs', 'where each leg comes out of the shell')],
   },
   {
     id: 'octopus', tries: 'eight arms in the color of the body, and a hat',
