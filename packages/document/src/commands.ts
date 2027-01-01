@@ -87,6 +87,16 @@ const fixVec = (v: Vec3): Vec3 => [cleanNumber(v[0]), cleanNumber(v[1]), cleanNu
 /** A straight cut leaves at least this much on each side. A guard against empty pieces, not a printing limit. */
 const MIN_PIECE_MM = 0.1;
 
+/** An opened model with other triangles. What was marked on single ones does not fit the new ones: marks from a file, and anything else that is not known here. */
+function withSkin(n: MeshNode, made: Pick<MeshNode, 'positions' | 'indices' | 'paint'> & { colour?: { hex: string; filamentId: string | null } }, solid: NonNullable<MeshNode['solid']>): MeshNode {
+  const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown; holes?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
+  delete rest.texts;
+  delete rest.holes;
+  // Holes that went into the new skin print solid all round as before.
+  if (solid.length) rest.solid = solid; else delete rest.solid;
+  if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
+  return { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as MeshNode;
+}
 function assertEditable(p: Project, ids: readonly NodeId[]): void {
   for (const id of ids) {
     if (p.nodes[id] && isEffectivelyLocked(p, id)) {
@@ -1428,17 +1438,21 @@ export const commands = {
     const count = trianglesIn(made), solid = zonesIn([id, ...gone].flatMap((o) => solidZones(p, o, () => ({ ...triangles(made), stands: transformToMatrix(n.transform) }))), n);
     if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colors do not fit the new shape.');
     store.transact(label, (d) => {
-      // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
-      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown; holes?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
-      delete rest.texts;
-      delete rest.holes;
-      // Holes that went into the new skin print solid all round as before.
-      if (solid.length) rest.solid = solid; else delete rest.solid;
-      if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
-      d.nodes[id] = { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as Draft<MeshNode>;
+      d.nodes[id] = withSkin(n, made, solid) as Draft<MeshNode>;
       for (const o of all) delete d.nodes[o];
       d.rootIds = d.rootIds.filter((r) => !gone.includes(r));
     });
+  },
+
+  /** An opened 3D model gets another skin, as room was made in it for another part. Its name and place stay, and so does the other part. */
+  reshapeModel(store: DocumentStore, id: NodeId, made: Pick<MeshNode, 'positions' | 'indices' | 'paint'>, label: string): void {
+    const p = store.project, n = p.nodes[id];
+    if (n?.kind !== 'mesh') throw new Error('Choose an opened 3D model.');
+    assertEditable(p, [id]);
+    assertOutsidePieces(p, [id]);
+    if (made.paint && (made.paint.of.length !== trianglesIn(made) || made.paint.colours.length > 16)) throw new Error('The colors do not fit the new shape.');
+    const solid = zonesIn(solidZones(p, id, () => ({ ...triangles(made), stands: transformToMatrix(n.transform) })), n);
+    store.transact(label, (d) => { d.nodes[id] = withSkin(n, made, solid) as Draft<MeshNode>; });
   },
 
   /**

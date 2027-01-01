@@ -1,3 +1,4 @@
+import { checkSizes } from './checkSizes';
 import { posed, posedSize, type Pose } from './pose';
 import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelColours';
 /**
@@ -37,6 +38,7 @@ import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
+import { boxOf, chooseCuts, evenCuts, faceBetween, gridCut, lookFor, planesOf, spanOf, throughFace, type GridCounts, type GridCuts, type GridLook, type GridPlaceSizes, type GridSpan } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
@@ -59,18 +61,18 @@ import { faultyEdges, nearestTo, carryCoats, coatsOn, packCoats, plateAt, stroke
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { groovePaint, type GrooveAsk, type GroovePaint } from './groovePaint';
 import { areaAt, coloursWorn, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
-import type { TouchSizes } from './recipe';
+import type { GridStep, TouchSizes } from './recipe';
 import { fitOf, redOn, type MarksFit, type OnBare, type PartMarks } from '../export/partMarks';
 import { marksOnto } from '../export/marksOnto';
 import type { Marks } from '../export/supportPaint';
 import { followedLine } from './seamMove';
-import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
+import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
-import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
+import { fittedTo, knifeLine, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planHard } from './planHardJob';
@@ -106,6 +108,8 @@ export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
+/** `joints`: which pieces meet, and how many rails hold them; `level`: one stands on the other. `joined`: small bits that went with the piece beside them. `caught`: the first lies in a hollow of the second. */
+export interface GridCutData extends CutData { parts: (PartData & { side: 0; cell: GridCounts })[]; joints: { parts: [string, string]; rails: number; level: boolean; bare?: true }[]; joined: number; caught: [string, string][] }
 export interface CutData {
   cutCheck?: CutReport;
   /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
@@ -357,11 +361,6 @@ const byName = new Map<string, Map<string, Mesh>>();
 /** What is being told of a split just now. */
 let telling: object | null = null;
 const thinOf = new WeakMap<TriMesh, number>(), PLAIN_COLOURS = splitterDefaults.filaments.most;
-/** The check before printing in mm, for the nozzle the projects are made for. */
-function checkSizes(): PartsCheckSizes {
-  const { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
-  return { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm, flakeMm: flakeNozzles * nozzleMm, flakeReachMm: flakeReachNozzles * nozzleMm };
-}
 /** The skin of a part for drawing seams on, with and without grooves drawing the path. */
 const seamSkins = new WeakMap<Mesh, Map<boolean, SeamSkin>>();
 function seamSkinOf(key: string, groove: boolean): SeamSkin {
@@ -665,6 +664,13 @@ function touchTree(mesh: Mesh): TriTree {
   let tree = touchTrees.get(from);
   if (!tree) touchTrees.set(from, (tree = new TriTree(from.positions, from.indices)));
   return tree;
+}
+/** What a cut costs on each part's skin, for the places of a grid: worked out once. */
+const gridLooks = new WeakMap<Mesh, GridLook>();
+async function gridLook(mesh: Mesh, sizes: GridPlaceSizes): Promise<GridLook> {
+  const had = gridLooks.get(mesh), look = had ?? lookFor(mesh, await paintToTouch(touchSizes()), sizes);
+  if (!had) gridLooks.set(mesh, look);
+  return look;
 }
 /** The grooves of the model, and the areas between them for each depth that was asked for: worked out once, on the shape as it was before any colour was changed. */
 const grooves = new WeakMap<Mesh, Map<number, { all: Grooves; by: Map<number, Plates>; raised: Map<number, Plates> }>>();
@@ -2373,6 +2379,13 @@ const api = {
     const was = places[dots.length - 1], put = was ? [was, there ? at : null] : [...dots.map((_, i) => places[i]), there ? at : null], led = wayOn(skin, own.marks), [a, b] = putDots(skin, own.marks, was ? [last, at] : [...dots, at], splitterDefaults.snap, led, (i) => put[i]).slice(-2);
     return Float32Array.from(lineBetween(skin, own.marks, a!, b!, splitterDefaults.snap, led).points.flat());
   },
+  /** One stroke across a limb (`knife.ts`): dots on the whole closed line round it, and how many other places the stroke crossed. `snap`: along the groove or the border of colours beside it. */
+  async knife(key: string, eye: Vec3, ways: Vec3[], snap: boolean): Promise<{ dots: Vec3[]; others: number }> {
+    const { skin, marks } = snap ? await edgesOf(key) : { skin: seamSkinOf(key, false), marks: null }, D = splitterDefaults, sizes = { ...SEAM_SIZES, ...D.seam };
+    const { points, onEdge, others } = knifeLine(part(key), skin, eye, ways, D.knife, marks && ((q) => liesOnEdge(skin, marks, q, D.snap))), { dots } = placeDots(skin, points, D.snap.dots, sizes);
+    // Near an edge all the way it is led along that as any line drawn by hand; with none there it stays as straight as it was drawn.
+    return { dots: onEdge >= D.knife.leastShare ? (await api.tidyLoop(key, dots)).dots : dots, others };
+  },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = [], places: (Vec3 | null)[] = []): Promise<TidyLoop> {
     const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), on = dots.map((q) => places[drawn.indexOf(q)] ?? q), s = snapLine(skin, marks, on, true, D.snap, legsOf(skin, marks, on), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!), drawn: legsOf(skin, marks, dots, 'drawn') });
@@ -2457,6 +2470,35 @@ const api = {
     // `way` is how the middle looks: the ring comes off the other way.
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.way.map((q) => -q) as Vec3 });
     return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: points }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: { normal: r.way, point: points[0]! }, down: r.way.map((q) => -q) as Vec3, floorMm2: 0, depthMm: 0, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+  },
+  /** Where the cuts of a grid show least (`chooseCuts` in packages/mesh), and how the part reaches at each height. `want`: null for as few pieces as the printer needs. */
+  async gridChoose(key: string, want: GridCounts | null, room: Vec3, most: number, sizes: GridPlaceSizes): Promise<{ cuts: GridCuts; span: GridSpan }> {
+    const mesh = part(key), look = await gridLook(mesh, sizes), box = boxOf(mesh), many = want ?? (box.max.map((v, k) => Math.min(most, Math.max(1, Math.ceil((v - box.min[k]!) / room[k]! - 1e-6)))) as GridCounts);
+    return { cuts: chooseCuts(mesh, look, want, room, most, sizes) ?? chooseCuts(mesh, look, many, room, most, sizes) ?? evenCuts(many), span: spanOf(mesh) };
+  },
+  /** Where those cuts pass through the part, to look at: each is one place with its number in `planesOf`. `face`: those through the face. */
+  async gridPlaces(key: string, cuts: GridCuts, sizes: GridPlaceSizes): Promise<{ places: PlaceData[]; face: number[] }> {
+    const mesh = part(key), look = await gridLook(mesh, sizes), { min, max } = boxOf(mesh), at = (k: number, share: number): number => min[k]! + share * (max[k]! - min[k]!), graze = (sizes.grazeMm * (max[2] - min[2])) / 100, places: PlaceData[] = [], face: number[] = [];
+    planesOf(cuts).forEach(({ k, layer, share }, id) => {
+      const ends = k === 2 ? [-Infinity, Infinity] as const : [at(2, cuts.up[layer - 1] ?? 0), at(2, cuts.up[layer] ?? 1)] as const, p = faceBetween(mesh, k, at(k, share), ends);
+      if (p) places.push(placeOf({ ...p, id }));
+      if (throughFace(mesh, look, k, at(k, share), ends).some((mm) => mm > graze)) face.push(id);
+    });
+    return Comlink.transfer({ places, face }, places.flatMap((p) => [p.positions.buffer, p.indices.buffer]));
+  },
+  /**
+   * Cuts a part larger than the plate into a grid of pieces that slide into each other (`gridCut` in packages/mesh). The new parts are named
+   * as after any cut, in the order in which they are put together: from the bottom up, each down onto the ones before it.
+   */
+  async gridCut(key: string, { sizes, ...asks }: GridStep['grid'], fix = 0): Promise<GridCutData> {
+    const engine = await ready(), r = gridCut(engine, part(key), asks, sizes);
+    dropCutter();
+    const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh);
+      return { ...dataOf(name), side: 0 as const, cell: p.cell };
+    });
+    return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, caught: r.caught.map((pair) => pair.map((i) => made[i]!.key) as [string, string]), joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
