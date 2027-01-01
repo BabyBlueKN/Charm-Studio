@@ -2148,6 +2148,8 @@ export const ownPrintDefaults = {
   /** An automatic brim comes where a part is long and tall enough to curl up, or tall for what it stands on. Below both of these there is surely none: longest line across its foot times height (at most `tallMm` counts), mm², and height over the short side. Well below where Bambu Studio begins. */
   noAutoBrim: { curlMm2: 900, tallMm: 30, highShare: 0.5 },
   walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
+  /** Kinds of support that a file may ask for. */
+  supportTypes: ['normal(auto)', 'tree(auto)', 'normal(manual)', 'tree(manual)'], supportStyles: ['default', 'grid', 'snug', 'tree_slim', 'tree_strong', 'tree_hybrid', 'tree_organic'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
   /** The most designs whose changes are remembered, and the most settings of one's own. */

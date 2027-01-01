@@ -9,11 +9,12 @@ import type { OwnValues } from '@charm-studio/printopt';
 import { withPainted } from './painting';
 import { saferWay, type Vec3 } from './saferWay';
 import type { Marks } from './supportPaint';
+import { howInFile, type FileHow } from './fileHow';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `part`: its filaments are the places in `hexes`, from 1. */
-export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true }; /** Its points before it was turned so that it stands (saferWay.ts), with those of what is printed with it. */ was?: { positions: ArrayLike<number>; with: readonly ArrayLike<number>[] } }
-export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** What was chosen for it on the page it comes from (`EACH_KEYS`). */ own?: OwnValues; /** It was turned so that it stands. */ away?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number } }
+export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true }; /** Its points before it was turned so that it stands (saferWay.ts), with those of what is printed with it. */ was?: { positions: ArrayLike<number>; with: readonly ArrayLike<number>[] }; /** How it prints by the word of its file. */ file?: FileHow }
+export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** What was chosen for it on the page it comes from (`EACH_KEYS`). */ own?: OwnValues; /** It was turned so that it stands. */ away?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number }; /** How it prints by the word of its file. */ file?: FileHow }
 /** How one part prints, where that is not as for all. */
 export interface PartHow { /** No support from the slicer, but where it was painted. */ support?: 'none'; walls?: number; /** Every flat top is ironed. */ smooth?: true; /** Its layers start on a hidden face. */ seam?: true; /** A brim and a joined foot. */ foot?: true; /** Its layers, its filling and its turn (`EACH_KEYS`). */ own?: OwnValues }
 const seams = new WeakMap<Uint8Array, Map<number, string>>();
@@ -106,10 +107,10 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
         areas[t] = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
         for (let k = 0; k < 3; k++) colours[3 * t + k] = rgb[3 * mesh.source[t]! + k]!;
       }
-      const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
+      const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`), file = from && slicer && howInFile(slicer, from.object, from.part);
       const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
       const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies });
-      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
+      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file }), ...(many && { many: true as const }) });
     }
   }
   return out;

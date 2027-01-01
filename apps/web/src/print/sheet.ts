@@ -14,7 +14,7 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** It has print settings of its own, which are not used here. */ settings?: true; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -34,6 +34,7 @@ export interface Sheet {
   /** The filament that was chosen for a colour. */
   chosen: Readonly<Record<string, Spool>>;
   /** From the slicer, only where somebody asked for it (owner, 2026-12-29). */ support: boolean;
+  /** An opened file asked for it, not a person: the parts of other files that are kept free of it. */ fileSupport: readonly string[] | null;
   /** The printer and the nozzle that somebody chose or kept here (`nozzleKey`): one that is only left from an earlier print is said first. */ nozzle: string | null;
   arrange: ArrangeBy;
   /** Another printer takes some of the parts: its id. */ other: string | null;
@@ -42,7 +43,7 @@ export interface Sheet {
   /** What is being read. */ reading: string | null;
   problems: readonly string[];
 }
-export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, nozzle: null, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
+export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, hows: {}, all: {}, stays: {}, held: new Set(), full: new Set(), chosen: {}, support: false, fileSupport: null, nozzle: null, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
 export const useSheet = create<Sheet>(() => NO_SHEET);
 const set = useSheet.setState, get = useSheet.getState;
 const MODEL = /\.(3mf|stl|obj|glb|wcad|json)$/i, DESIGN = /\.(wcad|json)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
@@ -82,7 +83,7 @@ let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
 type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
-const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.settings && { settings: true as const }), ...(a.left && { left: a.left }), parts: a.parts }] }));
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken } }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 interface Reading { name: string; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
@@ -98,6 +99,7 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
         const n = get().files.reduce((m, f) => m + f.parts.length, 0);
         if (n + a.parts.length > sheetDefaults.mostParts) { sheetDropInWorker(a.parts.map((p) => p.id)); throw new Error(`A list holds up to ${sheetDefaults.mostParts} parts.`); }
         take(id, name, a);
+        if (a.notTaken !== undefined) asMade(id, true);
         if (a.leftOut) problem(`${name}: ${a.leftOut.join(' ')}`);
         if (a.ringsLost) problem(`${name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`);
       } catch (e) {
@@ -149,6 +151,23 @@ const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: Shee
   const how = howFrom(all, ownOf(p, i));
   return Object.keys(how).length ? [[p.id, how]] : [];
 }));
+const supports = (f: SheetFile): boolean => !!f.maker?.on && f.parts.some((p) => p.file?.support);
+const none = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => ({ ...hows, ...Object.fromEntries(ids.map((k) => [k, { ...hows[k], support: 'none' as const }])) });
+/** The parts of this file print as its maker set them, support included, or as all others. Support that only a file asked for comes to no part of another one. */
+export function asMade(id: string, on: boolean): void {
+  const f = get().files.find((q) => q.id === id);
+  if (!f?.maker || f.maker.on === on) return;
+  set((s) => {
+    const its = new Set(f.parts.map((p) => p.id)), rest = Object.fromEntries(Object.entries(s.hows).filter(([k]) => !its.has(k))), files = s.files.map((q) => (q.id === id ? { ...q, maker: { ...f.maker!, on } } : q));
+    if (!on) {
+      if (!s.fileSupport || files.some(supports)) return { ...later(s), files, hows: rest };
+      // The support goes with the file that asked for it, and with it what kept the other parts free of it.
+      return { ...later(s), files, support: false, fileSupport: null, hows: Object.fromEntries(Object.entries(rest).flatMap(([k, { support, ...how }]) => (support && !s.fileSupport!.includes(k) ? [[k, { ...how, support }]] : Object.keys(how).length ? [[k, how]] : []))) };
+    }
+    const asks = f.parts.some((p) => p.file?.support), first = asks && !s.support, others = first ? s.files.flatMap((q) => q.parts.map((p) => p.id)).filter((k) => !its.has(k) && !rest[k]?.support) : [];
+    return { ...later(s), files, ...(first && { support: true, fileSupport: others }), hows: none({ ...rest, ...howsOf(f.parts, {}, (p) => p.file?.own) }, [...others, ...f.parts.filter((p) => !p.file?.support).map((p) => p.id)]) };
+  });
+}
 /** The parts of the model in view, as they lie on its own page, with their filaments. `own`: what was chosen there for all of its parts. */
 export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0], 'id'>, name: string, spools: readonly Spool[], own: OwnValues = {}): Promise<boolean> {
   const id = `file${++made}`, a = await sheetHeldInWorker({ ...ask, id });
@@ -162,6 +181,7 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
 export const SHEET = 'several files';
 export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
+  asMade(id, false);
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));
   sheetDropInWorker([...gone]);
   const files = get().files.filter((q) => q.id !== id);
@@ -216,7 +236,7 @@ const nozzleKey = (printer: string | null, nozzleMm: number): string => `${print
 export const keepNozzle = (printer: string | null, nozzleMm: number): void => set({ nozzle: nozzleKey(printer, nozzleMm) });
 /** Whether the nozzle is another than the usual one, and nobody chose it here for this printer. */
 export const leftNozzle = (chosenHere: string | null, printer: string | null, nozzleMm: number): boolean => !!printer && nozzleMm !== USUAL_NOZZLE && chosenHere !== nozzleKey(printer, nozzleMm);
-export const setSupport = (support: boolean): void => set({ support });
+export const setSupport = (support: boolean): void => set({ support, fileSupport: null });
 /** Each of these stays there; null: it may go anywhere again. */
 export const stay = (list: Readonly<Record<string, SheetStay | null>>): void => set((s) => ({ before: null, stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
 /** Holds these, or lets them go, also for what Undo brings back: then their plate takes other parts again. `plate`: with all of their plate. */
