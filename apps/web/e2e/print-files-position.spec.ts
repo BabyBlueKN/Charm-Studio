@@ -100,9 +100,16 @@ test('several files: the nozzle of an earlier print is said first, and petals in
   await expect(part(page, 'Bowl')).toContainText('6 pieces begin in the air.');
   await lookSmall(page, 'files-pose');
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  // Asked for twice: one Undo still goes back to how they lay first.
+  await id(page, 'pose-all').click();
+  await expect(id(page, 'pose-busy')).toHaveCount(0, { timeout: 90_000 });
+  await expect(id(page, 'pose-said')).toHaveText(/^1 of 2 parts turned. 1 needs a look. Undo$/, { timeout: 90_000 });
   await id(page, 'pose-undo').click();
   await expect(id(page, 'pose-said')).toHaveCount(0);
   await ready(page);
+  await id(page, 'sheet-name').filter({ hasText: 'Board' }).click();
+  await expect(page.locator('.sheet-file').filter({ hasText: 'Board.stl' })).toContainText('20 × 4 × 60 mm');
+  await id(page, 'sheet-name').filter({ hasText: 'Board' }).click();
   await id(page, 'pose-all').click();
   await expect(id(page, 'pose-said')).toBeVisible({ timeout: 90_000 });
   await ready(page);
@@ -148,17 +155,35 @@ test('a design open in Edit: its parts are laid in one step, and our support is 
   await expect(id(page, 'pose-part')).toContainText('4 mm high');
   await lookSmall(page, 'design-pose');
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'pose-all').click();
+  await expect(id(page, 'pose-busy')).toHaveCount(0, { timeout: 90_000 });
+  await expect(id(page, 'pose-said')).toHaveText('Turned. Undo', { timeout: 90_000 });
   await id(page, 'pose-undo').click();
   await expect.poll(steps).toEqual(before);
   await expect(id(page, 'pose-said')).toHaveCount(0);
 
-  // Our support is made on the page for several files, which takes the design as it is, and only once.
-  for (const round of [1, 2]) {
+  // Our support is made on the page for several files, which takes the design as it is, and only once: what was chosen for it there stays.
+  const there = async (said: number): Promise<void> => {
     await id(page, 'design-ours').click();
     await expect(id(page, 'sheet-page')).toBeVisible();
-    await expect(id(page, 'sheet-file'), `press ${round}`).toHaveCount(1, { timeout: 60_000 });
+    await expect(id(page, 'sheet-file')).toHaveCount(1, { timeout: 60_000 });
+    await expect(id(page, 'sheet-problem')).toHaveCount(said);
     await ready(page);
-    await page.locator('.print-back, [data-testid="print-back"]').first().click();
-    await expect(id(page, 'design-ours')).toBeVisible();
-  }
+  };
+  const back = async (): Promise<void> => { await id(page, 'print-back').click(); await expect(id(page, 'design-ours')).toBeVisible(); };
+  await there(0);
+  await id(page, 'sheet-name').first().click();
+  await id(page, 'sheet-copies').fill('2');
+  await id(page, 'sheet-copies').press('Enter');
+  await ready(page);
+  await expect(page.locator('.plate-list')).toContainText('2 parts');
+  await back();
+  await there(0);
+  await expect(page.locator('.plate-list')).toContainText('2 parts');
+  await back();
+  // Changed in Edit since: taken again, and said.
+  await id(page, 'pose-all').click();
+  await expect(id(page, 'pose-said')).toHaveText('Turned. Undo', { timeout: 90_000 });
+  await there(1);
+  await expect(id(page, 'sheet-problem')).toContainText('was changed in Edit, so it was taken again');
 });

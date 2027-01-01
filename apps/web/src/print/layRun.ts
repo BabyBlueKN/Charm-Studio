@@ -43,8 +43,10 @@ export function layRunner(): { stop: () => void; look: (keys: readonly string[],
     },
   };
 }
-/** What is said of each part that was looked at, after those that were asked for before and still lie so. */
-export const laidParts = (keys: readonly string[], found: ReadonlyMap<string, Position>, before: readonly LaidPart[]): LaidPart[] =>
-  [...before.filter((p) => !found.has(p.key)), ...keys.flatMap((key) => { const p = found.get(key); return p ? [{ key, turned: p.turned, cleaner: p.cleaner, was: p.now, lies: p.best }] : []; })];
+/** What is said of each part that was looked at, after those that were asked for before and still lie so. One that was turned before and still lies so stays turned, and keeps how it lay first: Undo goes back there, however often it was asked for. */
+export const laidParts = (keys: readonly string[], found: ReadonlyMap<string, Position>, before: readonly LaidPart[]): LaidPart[] => {
+  const first = new Map(before.flatMap((p) => (p.turned ? [[p.key, p] as const] : [])));
+  return [...before.filter((p) => !found.has(p.key)), ...keys.flatMap((key) => { const p = found.get(key), was = first.get(key); return p ? [{ key, turned: p.turned || !!was, cleaner: p.turned ? p.cleaner : was?.cleaner ?? p.cleaner, was: was?.was ?? p.now, lies: p.best }] : []; })];
+};
 /** One of them as it lay before. */
 export const putBack = (list: readonly LaidPart[], key: string): LaidPart[] => list.map((p) => (p.key === key ? { ...p, turned: false, cleaner: false, lies: p.was } : p));

@@ -23,7 +23,7 @@ export function laidTransform(t: Transform, down: Vec3, world: Float32Array): Tr
 /** The parts it may turn. */
 export const layable = (p: Project): SceneNode[] => designParts(p).nodes.filter((n) => !n.locked);
 
-/** `of`: how each part stood, and its shape, when it was looked at. `from`: how those stood that were turned. */
+/** `of`: how each part stood, and its shape, when it was looked at. `from`: how those stood that were turned, before the first time. */
 interface Laid { busy: LayState['busy']; problem: string | null; parts: readonly LaidPart[]; of: Readonly<Record<string, { transform: Transform; mesh: string | null | undefined }>>; from: Readonly<Record<string, Transform>> }
 export const useDesignLay = create<Laid>(() => ({ busy: null, problem: null, parts: [], of: {}, from: {} }));
 const set = useDesignLay.setState, runner = layRunner(), now = (): { project: Project; results: ReadonlyMap<NodeId, NodeResult> } => useApp.getState();
@@ -33,9 +33,9 @@ export const designLaid = ({ parts, of }: Pick<Laid, 'parts' | 'of'>, project: P
 export function stopDesignLay(): void { runner.stop(); set({ busy: null }); }
 const say = (parts: readonly LaidPart[], from: Laid['from'], mesh: (key: string) => string | null | undefined): void => { const { nodes } = now().project; set({ busy: null, parts, from, of: Object.fromEntries(parts.flatMap((p) => { const n = nodes[p.key]; return n ? [[p.key, { transform: n.transform, mesh: mesh(p.key) }]] : []; })) }); };
 
-export async function layDesign(keys: readonly string[], whole: boolean): Promise<void> {
-  const { project, results } = now(), state = useDesignLay.getState(), before = whole ? [] : designLaid(state, project, results);
-  set({ busy: { done: 0, all: keys.length }, problem: null, parts: before });
+export async function layDesign(keys: readonly string[]): Promise<void> {
+  const { project, results } = now(), state = useDesignLay.getState(), before = designLaid(state, project, results), first = new Set(before.flatMap((p) => (p.turned ? [p.key] : [])));
+  set({ busy: { done: 0, all: keys.length }, problem: null });
   try {
     if (!(await kernel.whenIdle()) || !resultsAreCurrent()) throw new Error('The parts are not ready yet. Try again in a moment.');
     const world = new Map<string, Float32Array>(), meshOf = new Map(keys.map((k) => [k, now().results.get(k)?.meshKey]));
@@ -49,9 +49,9 @@ export async function layDesign(keys: readonly string[], whole: boolean): Promis
     if (!found) return;
     // What was changed meanwhile is another shape than the one that was looked at.
     if (now().project !== project) { set({ busy: null, problem: 'The design was changed while its parts were looked at. Press it once more.' }); return; }
-    const turned = [...found].filter(([, p]) => p.turned), from = Object.fromEntries(turned.map(([id]) => [id, project.nodes[id]!.transform]));
+    const turned = [...found].filter(([, p]) => p.turned), from = Object.fromEntries(turned.map(([id]) => [id, (first.has(id) && state.from[id]) || project.nodes[id]!.transform]));
     if (turned.length && !(await runPrinting('Position for me', () => commands.setTransforms(docStore, turned.map(([id, p]) => ({ id, transform: laidTransform(project.nodes[id]!.transform, p.best.down, world.get(id)!) })), 'Position for me')))) { set({ busy: null }); return; }
-    say(laidParts(keys, found, before), { ...(whole ? {} : state.from), ...from }, (k) => meshOf.get(k) ?? state.of[k]?.mesh);
+    say(laidParts(keys, found, before), { ...state.from, ...from }, (k) => meshOf.get(k) ?? state.of[k]?.mesh);
   } catch (e) {
     set({ busy: null, problem: e instanceof Error ? e.message : String(e) });
   }

@@ -12,7 +12,7 @@ import { doneWords, lieWords, lightOf, troubleWords, type Helped } from './layWo
 
 const WORST = ['falls', 'held', 'foot', 'stands'] as const;
 export interface LayWays {
-  lay: (keys: readonly string[], whole: boolean) => void; stop: () => void; undo: () => void;
+  lay: (keys: readonly string[]) => void; stop: () => void; undo: () => void;
   /** One part as it lay before. */ back: (key: string) => void;
   /** A joined foot for it. */ foot?: (key: string) => void;
   /** Our own support for it. Null: it has it, or it cannot have any. */ ours?: (key: string) => (() => void) | null;
@@ -23,7 +23,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
 }) {
   const L = useLengths(), show = useContext(ShowPart), [open, setOpen] = useState(false), nameOf = (key: string): string => parts.find((p) => p.key === key)?.name ?? 'A part', one = parts.length > 1 ? parts.find((p) => p.key === picked) : undefined;
   const list = said ? said.filter((p) => parts.some((q) => q.key === p.key)).sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p));
-  const lay = (keys: readonly string[], whole: boolean): void => { show?.(null); ways.lay(keys, whole); };
+  const lay = (keys: readonly string[]): void => { show?.(null); ways.lay(keys); };
   const row = (p: LaidPart) => {
     const { light, word } = lightOf(p.lies, helped(p.key)), { stands } = p.lies, name = nameOf(p.key), ours = stands === 'held' || stands === 'falls' ? ways.ours?.(p.key) ?? null : null, foot = stands === 'foot' && helped(p.key) !== 'foot' ? ways.foot : undefined;
     return (
@@ -42,8 +42,8 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
   return (
     <section className="print-group pose" aria-label="Position for me" data-testid="pose">
       <div className="pose-top">
-        {busy ? <button type="button" className="btn" data-testid="pose-stop" onClick={ways.stop}>Stop</button> : <button type="button" className="btn" disabled={disabled || !parts.length} data-testid="pose-all" onClick={() => lay(parts.map((p) => p.key), true)}><WandSparkles aria-hidden /> Position for me</button>}
-        {!busy && one && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-one" onClick={() => lay([one.key], false)}>Only {one.name}</button>}
+        {busy ? <button type="button" className="btn" data-testid="pose-stop" onClick={ways.stop}>Stop</button> : <button type="button" className="btn" disabled={disabled || !parts.length} data-testid="pose-all" onClick={() => lay(parts.map((p) => p.key))}><WandSparkles aria-hidden /> Position for me</button>}
+        {!busy && one && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-one" onClick={() => lay([one.key])}>Only {one.name}</button>}
         {busy ? <span role="status" data-testid="pose-busy">{busy.done} of {busy.all} parts</span> : !one && !said && <span className="pose-hint">Lays every part for the best print</span>}
         <HelpMark name="How does it choose?" testId="pose-help">{helpLines(
           'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air, and no wide ceiling hangs over nothing.',
@@ -55,7 +55,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
       </div>
       {busy && <progress aria-label="Looking at the parts" value={busy.done} max={busy.all} />}
       {problem && <Problem severity="warning" message={problem} testId="pose-problem" />}
-      {list.length > 0 && (
+      {!busy && list.length > 0 && (
         <>
           <p className="print-cost" role="status" data-testid="pose-said">{doneWords(list)}{list.some((p) => p.turned) && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={ways.undo}>Undo</button></>}</p>
           {look.length > 0 && <ul className="pose-list" data-testid="pose-look">{look.map(row)}</ul>}

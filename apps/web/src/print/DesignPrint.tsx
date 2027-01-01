@@ -103,7 +103,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       )}
       {ask && <Group title="Which printer do you have?"><DesignPrinter catalog={catalog} only /></Group>}
       {turnable.length > 0 && <LayParts parts={turnable.map((n) => ({ key: n.id, name: n.name }))} idOf={(id) => id} state={{ busy: lay.busy, problem: lay.problem, said: laid.length ? laid : null }} helped={() => null} stays="Parts that are locked stay as they are. In Edit, Undo takes it back too."
-        ways={{ lay: (keys, whole) => void layDesign(keys, whole), stop: stopDesignLay, undo: () => void layDesignBack(), back: (id) => void layDesignBack([id]), ours: (id) => () => void addOpenDesign(designName(project), project, [id]) }} disabled={exporting} />}
+        ways={{ lay: (keys) => void layDesign(keys), stop: stopDesignLay, undo: () => void layDesignBack(), back: (id) => void layDesignBack([id]), ours: (id) => () => void addOpenDesign(designName(project), project, [id]) }} disabled={exporting} />}
       <Group title="How should it print?">
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>

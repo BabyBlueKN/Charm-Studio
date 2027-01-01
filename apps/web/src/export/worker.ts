@@ -59,7 +59,7 @@ let held: { key: string; parts: readonly LookPart[]; /** As they came, without w
 let waiting: WaitingFigure<LookPart>[] = [];
 /** The list of parts from several files, each by its id. */
 const sheet = new Map<string, SheetPart>();
-/** How parts lay before "Position for me", and as they lie since. */
+/** How parts lay before "Position for me" was pressed first, and as they lie since. */
 const laidFrom = new Map<string, { was: SheetPart; now: SheetPart }>();
 /** One print of a part of the list. `stay`: where somebody put it. */
 export interface SheetItem { id: string; /** Its number, when there are several of it. */ copy: number; stay?: SheetStay }
@@ -300,8 +300,8 @@ const api = {
     return Object.entries(downs).flatMap(([id, down]) => {
       const p = sheet.get(id), turned = p && turnedAway(p, down);
       if (!turned) return [];
-      const next = withPlaces(p, turned);
-      sheet.set(id, next); laidFrom.set(id, { was: p, now: next });
+      const next = withPlaces(p, turned), before = laidFrom.get(id);
+      sheet.set(id, next); laidFrom.set(id, { was: before?.now === p ? before.was : p, now: next });
       return [saidOf(id, next)];
     });
   },

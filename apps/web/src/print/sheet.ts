@@ -99,11 +99,11 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
   }));
 }
 const triangles = sheetDefaults.mostTriangles;
-/** The shapes of a saved design. It is not opened. `ours`: the parts, by their ids in it, that get our own smooth support. */
-async function shapesIn(id: string, name: string, design: Project, ours: ReadonlySet<string> = new Set()): Promise<Read> {
+/** The shapes of a saved design. It is not opened. `onNodes`: told which part is of which object of it. */
+async function shapesIn(id: string, name: string, design: Project, onNodes?: (partOf: ReadonlyMap<string, string>) => void): Promise<Read> {
   const { shapes, solid, left, own, nodes, spools } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, solid, triangles });
   const hows = howsOf(a.parts, own.all, (_, i) => own.parts[nodes[i]!]);
-  a.parts.forEach((p, i) => { if (ours.has(nodes[i]!)) hows[p.id] = { ...hows[p.id], own: { ...hows[p.id]?.own, own_cradle: '1' } }; });
+  onNodes?.(new Map(a.parts.map((p, i) => [nodes[i]!, p.id])));
   return { ...a, hows, spools, ...(left.length && { left: left.join(' ') }) };
 }
 export function addFiles(list: readonly File[]): Promise<void> {
@@ -113,11 +113,16 @@ export function addFiles(list: readonly File[]): Promise<void> {
 }
 /** Saved designs, each read when its turn comes. */
 export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
-let opened: string | null = null;
-/** The design that is open, as it is now, with our own support for these of its parts: that is made on this page. Taken once: when it comes again, it takes the place of the one before. */
+let opened: { id: string; design: Project; partOf: ReadonlyMap<string, string> } | null = null;
+/** The design that is open, as it is now, with our own support for these of its parts: that is made on this page. It is here once: unchanged, all that was chosen for it here stays; changed since, it takes the place of the one before, and that is said. */
 export async function addOpenDesign(name: string, design: Project, ours: readonly string[]): Promise<void> {
-  if (opened && get().files.some((f) => f.id === opened)) loseFile(opened);
-  await addAll([{ name, read: (id) => { opened = id; return shapesIn(id, name, design, new Set(ours)); } }], []);
+  const was = opened && get().files.some((f) => f.id === opened!.id) ? opened : null;
+  if (was?.design === design) openSheet(true);
+  else {
+    if (was) loseFile(was.id);
+    await addAll([{ name, read: (id) => shapesIn(id, name, design, (partOf) => { opened = { id, design, partOf }; }) }], was ? [`${name} was changed in Edit, so it was taken again. What you chose for it here starts over.`] : []);
+  }
+  if (opened?.design === design) for (const node of ours) { const part = opened.partOf.get(node); if (part) changeOwns(part, 'own_cradle', '1'); }
 }
 /** Here other files are beside it: what counted for all of its parts is now of each of them, but for what it had of its own. Its print order was of other plates. */
 const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: SheetPartSaid, i: number) => OwnValues | undefined): Record<string, PartHow> => Object.fromEntries(parts.flatMap((p, i) => {
