@@ -470,6 +470,8 @@ export class Pose extends PoseJoint {
 
   /** Paints what goes along (1), stays (-1) or is as it was found (0). */
   paint(points: Iterable<number>, what: 1 | 0 | -1): void { for (const v of points) this.painted[v] = what; }
+  /** Those of `left` on which nothing is painted. */
+  leftNow(): (readonly number[])[] { const x = this.mesh.indices; return this.left.filter((list) => !list.some((t) => [0, 1, 2].some((k) => this.painted[x[3 * t + k]!] !== 0))); }
   /** What is painted now, to keep it, and to put it back later; `settlePaint` comes after that. */
   marks(): Int8Array { return this.painted.slice(); }
   setMarks(marks: Int8Array): void { this.painted.set(marks); }

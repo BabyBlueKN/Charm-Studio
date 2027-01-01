@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { poseDefaults as D } from '@charm-studio/defaults';
-import { hasFixedPrintPart, isEffectivelyLocked, NotNow, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { hasFixedPrintPart, isEffectivelyLocked, NotNow, rootOf, worldMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
 import { PoseJoint, skinTurns } from '@charm-studio/mesh';
 import { followPosed, setPosed, turnPosed, wearPosed, type PickHit, type PosedSkin } from '@charm-studio/render';
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
@@ -15,12 +15,14 @@ import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { arrive } from '../state/arriving';
 import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
+import { closeHands, handsPick } from './hands';
+import { standAgain, upIn } from './place';
 import type { HeldBy, LeftPieces, PoseApi, PoseFound } from './pose.worker';
 
 export type PoseBrush = 1 | -1;
 export interface PoseState {
-  /** What is asked for next; null while the tool is closed. */
-  step: 'start' | 'end' | 'move' | null;
+  /** What is asked for next; null while the tool is closed. `hands`: two hands are parted (`hands.ts`). */
+  step: 'start' | 'end' | 'move' | 'hands' | null;
   nodeId: NodeId | null;
   /** The first click, in the part's own coordinates. */
   start: Vec3 | null;
@@ -42,7 +44,7 @@ export interface PoseState {
   brush: PoseBrush | null;
   brushMm: number;
   painted: boolean;
-  /** Loose pieces beside the limb that stay although they may belong to it. */
+  /** Loose pieces beside the limb that stay although they may belong to it, and that no stroke of the brush has touched. */
   left: LeftPieces | null;
 }
 const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false, left: null };
@@ -83,8 +85,8 @@ let worn: number | null = null, wearing = false;
 let origin: { by: 'turn' | 'soft'; turn: Vec3 } | null = null;
 const since = (by: 'turn' | 'soft'): Vec3 => (origin?.by === by ? origin : (origin = { by, turn: get().turn })).turn;
 
-const matrixOf = (id: NodeId): number[] => transformToMatrix(docStore.project.nodes[id]!.transform);
-const inPart = (id: NodeId, p: Vec3): Vec3 => mat4.transformPoint(mat4.invertRigid(matrixOf(id)), p);
+export const matrixOf = (id: NodeId): number[] => worldMatrix(docStore.project, id);
+export const inPart = (id: NodeId, p: Vec3): Vec3 => mat4.transformPoint(mat4.invertRigid(matrixOf(id)), p);
 export const inWorld = (p: Vec3): Vec3 => mat4.transformPoint(matrixOf(get().nodeId!), p);
 
 /** Whether a design has a model that can be posed. */
@@ -103,7 +105,7 @@ export function whyNoPose(p: Project, id: NodeId): string | null {
 }
 
 /** The part on the screen is the one in the design: a click lands where it is seen. */
-const shownNow = (): Promise<void> => new Promise((ok) => {
+export const shownNow = (): Promise<void> => new Promise((ok) => {
   const now = (): boolean => { const s = useApp.getState(); return s.resultsProject === s.project || s.kernelStatus === 'error'; };
   if (now()) return ok();
   const off = useApp.subscribe(() => { if (now()) { off(); requestAnimationFrame(() => ok()); } });
@@ -121,6 +123,7 @@ export function startPose(): void {
 /** Done. What is still being made goes into the design first. */
 export function closePose(): void {
   if (!get().step) return;
+  closeHands();
   const { nodeId } = get(), wait = leave({}), mine = opened;
   void wait.then(shownNow).then(() => {
     if (mine !== opened) return;
@@ -151,14 +154,22 @@ function letGoOfJoint(): void {
 export function nextPose(): void { fromTheStart(); }
 /** Asks for the first click. The joint before is let go once its last shape is in the design, also when Pose is opened again right after Done. */
 function fromTheStart(all = true): void {
+  closeHands();
   const wait = leave({ step: 'start' }, all), mine = opened;
   void wait.then(shownNow).then(() => { if (mine === opened) letGoOfJoint(); });
+}
+
+/** Two hands that have grown together are parted first; Pose goes on after that. */
+export function startHands(): void {
+  fromTheStart();
+  set({ step: 'hands' });
 }
 
 /** A click on the view. True when it was for this tool. */
 export function posePick(hit: PickHit | null, ev: { clientX: number; clientY: number }): boolean {
   const { step, finding } = get();
   if (!step) return false;
+  if (step === 'hands') return handsPick(ev);
   if (step === 'move' || finding) return true;
   const mine = opened;
   void settled().then(shownNow).then(() => {
@@ -176,8 +187,8 @@ async function find(end: Vec3): Promise<void> {
   const { nodeId, start } = get(), mine = opened, p = docStore.project, node = p.nodes[nodeId!] as MeshNode, slots = slotsOf(p, node.id);
   set({ finding: true, why: null, held: null });
   let found: PoseFound | { why: 'grown' | 'apart' | 'near' | 'failed'; held: HeldBy | null };
-  const m = matrixOf(node.id);
-  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end, [m[2]!, m[6]!, m[10]!]); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
+  const up = upIn(matrixOf(node.id));
+  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end, up); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
   if (mine !== opened || docStore.project.nodes[node.id] !== node) { if (mine === opened) nextPose(); return; }
   if ('why' in found) return set({ finding: false, why: found.why, held: found.held, step: 'start', start: null });
   joint = new PoseJoint(D.sizes, found.joint);
@@ -268,7 +279,7 @@ export function letGo(as: PoseState = get()): void {
     await painting.catch(() => undefined);
     if (mine !== job) return;
     const from = wasNow()?.turn ?? [0, 0, 0];
-    const m = matrixOf(base.id), up: Vec3 = [m[2]!, m[6]!, m[10]!], before = await working().low(up);
+    const up = upIn(matrixOf(base.id)), before = await working().low(up);
     const out = turn.every((v) => v === 0) ? { positions: base.positions, turn, stopped: false, held: false } : await working().make(turn, soft, from);
     if (turn.every((v) => v === 0)) await working().shown(turn, soft, null);
     const after = await working().low(up), now = docStore.project.nodes[base.id];
@@ -279,9 +290,7 @@ export function letGo(as: PoseState = get()): void {
     else arrive(() => putting(() => docStore.transact('Pose', (d) => {
       const n = d.nodes[base.id] as MeshNode;
       n.positions = out.positions;
-      // A figure that stood on the plate stands on it again, and none reaches below it.
-      const high = after + transformToMatrix(n.transform)[14]!;
-      if (high < 0 || Math.abs(before + transformToMatrix(n.transform)[14]!) < 0.1) n.transform.position[2] -= high;
+      standAgain(d, base.id, before, after);
       // The letters on it are part of the figure from now on: they were bent with it.
       if (out.positions === base.positions && base.texts) n.texts = base.texts; else delete n.texts;
     })));
@@ -313,7 +322,7 @@ function goBack(was: Was): void {
     if (!r.follow) return;
     behind = false;
     followPosed(viewportRef.current, r.follow);
-    set({ painted: r.some });
+    set({ painted: r.some, left: r.left });
   });
 }
 export function paintAt(ev: { clientX: number; clientY: number }): void {
@@ -342,7 +351,7 @@ export function paintDone(clear = false): void {
     paint = r.paint; stroked = false;
     followPosed(viewportRef.current, r.follow);
     takeSkin(r, soft);
-    if (mine === opened) set({ painted: r.some });
+    if (mine === opened) set({ painted: r.some, left: r.left });
     if (as.turn.some((v) => v !== 0)) return letGo(as);
     const was = wasNow();
     if (was) keep({ ...was, paint });
@@ -363,7 +372,7 @@ docStore.subscribe((p, kind) => {
   }
   if (!step || !nodeId) { if (step && kind === 'load') closePose(); return; }
   const n = p.nodes[nodeId];
-  if (kind === 'load' || n?.kind !== 'mesh') { opened++; letGoOfJoint(); set({ ...CLOSED, brushMm: get().brushMm }); return; }
+  if (kind === 'load' || n?.kind !== 'mesh') { closeHands(); opened++; letGoOfJoint(); set({ ...CLOSED, brushMm: get().brushMm }); return; }
   if (step !== 'move' || !part) return;
   const was = wasNow();
   if (!was || n.indices !== part.indices || n.paint !== part.paint || n.color !== part.color || n.filamentId !== part.filamentId) return fromTheStart(false);

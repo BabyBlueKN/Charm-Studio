@@ -14,4 +14,5 @@ it('names a loose piece that stays by its color, and counts more of them', () =>
   expect(leftWords({ count: 1, hex: '#d03040' })).toBe('A loose red piece beside it stays where it is.');
   expect(leftWords({ count: 1, hex: null })).toBe('A loose piece beside it stays where it is.');
   expect(leftWords({ count: 3, hex: '#d03040' })).toBe('3 loose pieces beside it stay where they are.');
+  expect(leftWords({ count: 2063, hex: '#d03040' })).toBe('Some loose pieces beside it stay where they are.');
 });

@@ -17,7 +17,7 @@ export interface HeldBy { at: Vec3; halfMm: number; limb: boolean; hex: string |
 
 let model: { node: Pick<MeshNode, 'positions' | 'indices'>; mesh: TriMesh; near: Int32Array } | null = null;
 /** `paints`: what was painted after each stroke and how soft its edge is, the first one nothing. `of`: the point of the model behind each point that is shown. `now`: the shape as it was made last, and what is needed to brush on it. */
-let open: { pose: Pose; of: Uint32Array; now: TriMesh; tree: TriTree | null; paints: { marks: Int8Array; softMm: number }[] } | null = null;
+let open: { pose: Pose; of: Uint32Array; now: TriMesh; tree: TriTree | null; paints: { marks: Int8Array; softMm: number }[]; /** The color most of these triangles have. */ mostOf: (list: readonly number[]) => string | undefined } | null = null;
 
 function read(node: MeshNode): NonNullable<typeof model> {
   if (model && model.node.positions === node.positions && model.node.indices === node.indices) return model;
@@ -42,6 +42,8 @@ function skinShown(soft: number | null): PosedSkin | undefined {
 interface Skinned { skin: PosedSkin | undefined; stops: number[] }
 const skinned = (soft: number | null): Skinned => ({ skin: skinShown(soft), stops: [...open!.pose.settle(soft)] });
 const sent = <T extends { follow?: Float32Array | null; skin?: PosedSkin | undefined }>(r: T): T => Comlink.transfer(r, [r.follow, r.skin?.spots, r.skin?.parts].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : [])));
+/** What stays beside the limb although it may belong to it, and has nothing painted on it. */
+function leftNow(): LeftPieces | null { const { pose, mostOf } = open!, list = pose.leftNow(); return list.length ? { count: list.length, hex: mostOf(list.flat()) ?? null } : null; }
 
 const api = {
   /** Reads the model, so that the two clicks are answered sooner. */
@@ -56,10 +58,9 @@ const api = {
     }
     const { mesh: shown } = importedDisplay(node, undefined, palette), of = new Uint32Array(shown.positions.length / 3);
     shown.indices.forEach((q, i) => { of[q] = mesh.indices[i]!; });
-    open = { pose: found.pose, of, now: mesh, tree: null, paints: [{ marks: found.pose.marks(), softMm: 0 }] };
+    open = { pose: found.pose, of, now: mesh, tree: null, paints: [{ marks: found.pose.marks(), softMm: 0 }], mostOf };
     const shape = { positions: shown.positions, normals: shown.normals, indices: shown.indices, ...(shown.colours && { colours: shown.colours }), follow: followShown(), centre: found.pose.centre, middleWay: found.pose.middleWay, skin: skinShown(null) };
-    const { left } = found.pose;
-    return Comlink.transfer({ joint: found.pose.facts(), shape, left: left.length ? { count: left.length, hex: mostOf(left.flat()) ?? null } : null }, [...new Set([shape.positions, shape.normals, shape.indices, shape.follow, ...(shape.colours ? [shape.colours] : []), ...(shape.skin ? [shape.skin.spots, shape.skin.parts] : [])].map((a) => a.buffer as ArrayBuffer))]);
+    return Comlink.transfer({ joint: found.pose.facts(), shape, left: leftNow() }, [...new Set([shape.positions, shape.normals, shape.indices, shape.follow, ...(shape.colours ? [shape.colours] : []), ...(shape.skin ? [shape.skin.spots, shape.skin.parts] : [])].map((a) => a.buffer as ArrayBuffer))]);
   },
   /** The skin of a shoulder that is made softer or stiffer. */
   skin(soft: number | null): Skinned { return sent(skinned(soft)); },
@@ -72,13 +73,13 @@ const api = {
     return { ...made, held: asked.held, positions: packed(positions) };
   },
   /** The model as it was before it was posed, or as it was made another time: what is brushed on. `paint`: with what was painted then, which is given back for the screen; null when that is the same. The skin of a shoulder always comes with it. */
-  shown(turn: Vec3, soft: number | null, paint: number | null): Skinned & { follow: Float32Array | null; some: boolean } {
+  shown(turn: Vec3, soft: number | null, paint: number | null): Skinned & { follow: Float32Array | null; some: boolean; left: LeftPieces | null } {
     const { pose, paints } = open!, was = paint === null ? null : paints[paint]!;
     if (was) pose.setMarks(was.marks);
     const some = was ? pose.settlePaint(was.softMm) : false;
     open!.now = { positions: pose.bent(turn, pose.reach(turn, soft)), indices: pose.mesh.indices };
     open!.tree = null;
-    return sent({ follow: was && followShown(), some, ...skinned(soft) });
+    return sent({ follow: was && followShown(), some, left: leftNow(), ...skinned(soft) });
   },
   /** How low the shape reaches that was made last, along a direction of the part. */
   low([x, y, z]: Vec3): number {
@@ -106,11 +107,11 @@ const api = {
     return Comlink.transfer(out, [out.buffer]);
   },
   /** The stroke is done: its edge gets soft. `clear`: nothing is painted any more. `paint`: by which `shown` finds it again. */
-  painted(softMm: number, clear: boolean, soft: number | null): Skinned & { follow: Float32Array; some: boolean; paint: number } {
+  painted(softMm: number, clear: boolean, soft: number | null): Skinned & { follow: Float32Array; some: boolean; left: LeftPieces | null; paint: number } {
     const { pose, paints } = open!;
     if (clear) pose.paint(Array.from({ length: pose.mesh.positions.length / 3 }, (_, v) => v), 0);
     const paint = paints.push({ marks: pose.marks(), softMm }) - 1, some = pose.settlePaint(softMm);
-    return sent({ follow: followShown(), some, paint, ...skinned(soft) });
+    return sent({ follow: followShown(), some, left: leftNow(), paint, ...skinned(soft) });
   },
 };
 export type PoseApi = typeof api;
