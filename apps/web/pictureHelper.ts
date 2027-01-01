@@ -11,7 +11,15 @@ import type { Program } from './codexCommand.ts';
  * surroundings. It cannot save a picture itself then. Codex keeps each one it draws in a folder of its own, by the number of the run, and
  * from there it is taken here.
  */
-export interface PictureRun { code: number | null; /** Its last words of trouble, never shown. */ err: string; /** What it answered. */ said: string; /** It drew this. */ picture: Buffer | null }
+/** How much of the allowance a run took, in tokens: `read` with what was read from a cache. */
+export interface Used { read: number; written: number }
+export function usedBy(usage: unknown): Used | null {
+  if (!usage || typeof usage !== 'object') return null;
+  const of = (k: string): number => { const v = (usage as Record<string, unknown>)[k]; return typeof v === 'number' && v >= 0 ? v : 0; };
+  // Claude tells what came from a cache beside the rest; Codex counts it in.
+  return { read: of('input_tokens') + of('cache_creation_input_tokens') + of('cache_read_input_tokens'), written: of('output_tokens') };
+}
+export interface PictureRun { used: Used | null;  code: number | null; /** Its last words of trouble, never shown. */ err: string; /** What it answered. */ said: string; /** It drew this. */ picture: Buffer | null }
 /** What was asked: `images` and `schema` are files in `dir`. */
 export interface PictureAsk { dir: string; images: readonly string[]; schema?: string; prompt: string; timeoutMs: number; /** The program while it runs, then null. */ running: (child: ChildProcess | null) => void }
 
@@ -42,30 +50,30 @@ async function takePicture(run: string | null): Promise<Buffer | null> {
 export async function askCodex(codex: Program, { dir, images, schema, prompt, timeoutMs, running }: PictureAsk): Promise<PictureRun> {
   const { args: all, env } = chatCommand('Codex'), locked = all.slice(all.indexOf('exec'), -1);
   await rm(join(dir, ANSWER), { force: true });
-  const ended = await new Promise<{ code: number | null; err: string; run: string | null }>((done) => {
+  const ended = await new Promise<{ code: number | null; err: string; run: string | null; used: Used | null }>((done) => {
     const child = spawn(codex.command, [...codex.args, ...locked, '--json', '-C', dir, '-o', ANSWER, ...(schema ? ['--output-schema', schema] : []), ...images.flatMap((f) => ['-i', f]), '-'], { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let err = '', first = '', over = false;
+    let err = '', first = '', over = false, used: Used | null = null;
     running(child);
     child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
     // Trouble with the allowance comes as an event too.
     child.stdout.setEncoding('utf8').on('data', (d: string) => {
       if (!over) { first += d; over = first.includes('\n') || first.length > 4000; }
-      for (const line of d.split('\n')) if (/"type":"(error|turn\.failed)"/.test(line)) err = (err + line).slice(-2000);
+      for (const line of d.split('\n')) if (/"type":"turn\.completed"/.test(line)) { try { used = usedBy((JSON.parse(line) as { usage?: unknown }).usage); } catch { /* cut in two: not told */ } } else if (/"type":"(error|turn\.failed)"/.test(line)) err = (err + line).slice(-2000);
     });
-    const timer = setTimeout(() => child.kill(), timeoutMs), end = (code: number | null) => { clearTimeout(timer); running(null); done({ code, err, run: runOf(first.split('\n')[0]!) }); };
+    const timer = setTimeout(() => child.kill(), timeoutMs), end = (code: number | null) => { clearTimeout(timer); running(null); done({ code, err, run: runOf(first.split('\n')[0]!), used }); };
     child.on('close', end);
     child.on('error', () => end(-1));
     child.stdin.on('error', () => undefined);
     child.stdin.end(prompt);
   });
   const picture = await takePicture(ended.run);
-  return { code: ended.code, err: ended.err, picture, said: await readFile(join(dir, ANSWER), 'utf8').catch(() => '') };
+  return { code: ended.code, err: ended.err, used: ended.used, picture, said: await readFile(join(dir, ANSWER), 'utf8').catch(() => '') };
 }
 
 /** Folders for the pictures of one job, by the number of this program: what a crash leaves is known by it at the next start. */
-export const workFolder = (kind: 'redraw' | 'generate', base = tmpdir()): Promise<string> => mkdtemp(join(base, `charm-${kind}-${process.pid}-`));
+export const workFolder = (kind: 'redraw' | 'generate' | 'assist', base = tmpdir()): Promise<string> => mkdtemp(join(base, `charm-${kind}-${process.pid}-`));
 export const dropFolder = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
-const LEFT = /^charm-(?:redraw|generate)-(?:(\d+)-)?[A-Za-z0-9]{6}$/;
+const LEFT = /^charm-(?:redraw|generate|assist)-(?:(\d+)-)?[A-Za-z0-9]{6}$/;
 const DAY = 86_400_000;
 const ended = (pid: number): boolean => { try { process.kill(pid, 0); return false; } catch (e) { return (e as NodeJS.ErrnoException).code === 'ESRCH'; } };
 /** Deletes what earlier programs left: at once when the program has ended, else after a day. The folders of one that runs stay. */

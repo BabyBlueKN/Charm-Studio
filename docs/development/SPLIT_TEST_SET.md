@@ -12,6 +12,8 @@ On GitHub it runs by itself when a pull request changes what decides the parts, 
 
 The results of a run on GitHub are kept for 14 days (`gh run download <run>`): for each figure its numbers, and in `<figure>.parts.json` the finished parts where the figure stands, `skin` and `cut` faces apart, to draw them from all sides. Here that takes `SPLIT_SET_MESHES=1`.
 
+To measure another branch before it goes in: make `claude/split-set-try-<name>` from this set, merge that branch into it and push. The run starts by itself, no pull request is needed.
+
 ## What is in it
 
 `packages/mesh/test/figures.ts`, built from the simple solids of `solids.ts`. Every figure says what it is there for (`tries`). Colors run a little over their borders and have some shade, as in files made by a computer. No model of anybody, no known character.

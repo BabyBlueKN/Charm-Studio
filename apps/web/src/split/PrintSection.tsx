@@ -16,6 +16,8 @@ import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
+import { AssistPanel } from './AssistBox';
+import { useAssist } from './assist';
 import { alikeOf, type Alike } from './alike';
 import { openInPlan } from './cutTool';
 import { hardIn, leftOn, useHardParts } from './hardParts';
@@ -65,7 +67,7 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   // The line of a finished joint that is moved has its own place: `SeamPanel.tsx`.
-  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), assisting = useAssist((a) => !!a.running), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
@@ -78,7 +80,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
           <DotsPanel />
         </>
       ) : plan ? (
-        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding} onCut={async () => void (await cutPlan())} />
+        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding || assisting} onCut={async () => void (await cutPlan())} />
       ) : (
         <>
           <ReadyFirst />
@@ -195,6 +197,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   return (
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
+      <AssistPanel plan={plan} blocked={blocked} />
       <PlanParts plan={plan} blocked={blocked} />
       <HardNote plan={plan} blocked={blocked} />
       <PlanGroup plan={plan} blocked={blocked} />

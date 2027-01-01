@@ -7,11 +7,11 @@ export type Light = 'green' | 'yellow' | 'red';
 /** What was added to a part since: a joined foot, thin fins of ours beside it (`short`: they were asked for, but with the layers of this print they would not hold it, so none are made), support of ours, or support of Bambu Studio whose top layers are made to come off. */
 export type Helped = 'foot' | 'fins' | 'short' | 'ours' | 'contact' | null;
 /**
- * Which of them counts for a part that lies so. Fins are for one that stands on its edge: laid another way it may have a joined foot, and what was once chosen about fins says nothing
- * then. `fins`: they are made; `asked`: they were asked for, and the plates are drawn.
+ * Which of them counts for a part that lies so. Fins are for one that stands on its edge, or that would fall: laid another way it may have a joined foot, and what was once chosen about
+ * fins says nothing then. `fins`: they are made; `asked`: they were asked for, and the plates are drawn.
  */
 export const helpedBy = (stands: Lying['stands'], has: { ours: boolean; contact: boolean; fins: boolean; asked: boolean; foot: boolean }): Helped =>
-  has.ours ? 'ours' : has.contact ? 'contact' : stands === 'fins' && has.fins ? 'fins' : stands === 'fins' && has.asked ? 'short' : has.foot ? 'foot' : null;
+  has.ours ? 'ours' : has.contact ? 'contact' : (stands === 'fins' || stands === 'falls') && has.fins ? 'fins' : stands === 'fins' && has.asked ? 'short' : has.foot ? 'foot' : null;
 /** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
 export const wantsContact = ({ stands, seenMm2 }: Pick<Lying, 'stands' | 'seenMm2'>): boolean => stands === 'held' || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
 /** Never by color alone: each has its word. */
@@ -22,7 +22,7 @@ export function lightOf({ stands, why, seenMm2 }: Pick<Lying, 'stands' | 'why' |
   if (helped === 'ours') return { light: 'yellow', word: 'On our support' };
   // They hold by the sums only: no print has shown it. Where the sums say no, it is as if it stood alone.
   if (stands === 'fins' && helped === 'short') return { light: 'red', word: 'May fall over' };
-  if (stands === 'fins') return { light: 'yellow', word: helped === 'fins' ? 'On fins' : 'Needs fins' };
+  if (stands === 'fins' || helped === 'fins') return { light: 'yellow', word: helped === 'fins' ? 'On fins' : 'Needs fins' };
   // A foot under a tip helps, but what it holds is still little.
   if (stands === 'foot') return helped !== 'foot' ? { light: 'yellow', word: 'Needs a foot' } : why === 'tip' ? { light: 'yellow', word: 'On little, with a foot' } : rough ?? { light: 'green', word: 'Good, with a foot' };
   return stands === 'held' ? { light: 'yellow', word: 'Needs support' } : { light: 'red', word: 'May fall over' };
@@ -44,6 +44,7 @@ export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, se
   if (stands === 'foot') return [helped !== 'foot' && (why === 'tip' ? 'It stands on little.' : 'It is top-heavy.'), rough].filter(Boolean).join(' ') || null;
   if (stands === 'fins' && helped === 'short') return ['It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.', rough].filter(Boolean).join(' ');
   if (stands === 'fins') return ['It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.', rough].filter(Boolean).join(' ');
+  if (helped === 'fins') return 'It is tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.';
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : ceilingMm2 <= positionDefaults.hangMm2 && outMm > positionDefaults.outMm ? `A piece of it sticks out ${len(outMm)} over nothing.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }

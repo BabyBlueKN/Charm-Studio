@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { chatBridge, devChatEnabled, localDevRequest } from './chatServer.ts';
 import { mcpBridge } from './mcpBridge.ts';
 import { splitterBridge } from './splitterBridge.ts';
 import { redrawProviders, redrawBridge } from './redrawServer.ts';
 import { generateBridge } from './generateServer.ts';
+import { assistBridge } from './assistServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 import { designInstructions, designSchema, designToolName, looksLikeDesignEdit } from './src/ai/designContract.ts';
@@ -59,12 +61,12 @@ export function assistantServer(): Plugin {
     configureServer(server) {
       const listener = server.httpServer;
       if (!listener) return;
-      const own = randomBytes(32).toString('base64url'), bridge = chatBridge(own, undefined, localDevRequest), generate = generateBridge(own, localDevRequest);
+      const own = randomBytes(32).toString('base64url'), bridge = chatBridge(own, undefined, localDevRequest), generate = generateBridge(own, localDevRequest), assist = assistBridge(own, localDevRequest);
       server.middlewares.use((req, res, next) => {
-        if (!['/__charm_status', '/__charm_pair', '/__charm_chat', '/__charm_generate'].includes(req.url ?? '')) return next();
+        if (!['/__charm_status', '/__charm_pair', '/__charm_chat', '/__charm_generate', '/__charm_assist'].includes(req.url ?? '')) return next();
         const bound = listener.address();
         if (!bound || typeof bound === 'string' || !devChatEnabled(server.config.server.host, bound.address, process.env.CHARM_CHAT)) return next();
-        if (req.url !== '/__charm_status') return bridge(req, res, () => void generate(req, res, next));
+        if (req.url !== '/__charm_status') return bridge(req, res, () => void (req.url === '/__charm_assist' ? assist : generate)(req, res, next));
         res.setHeader('Cache-Control', 'no-store');
         if (req.method !== 'GET' || !localDevRequest(req)) {
           res.statusCode = 403;
@@ -92,8 +94,9 @@ export function assistantServer(): Plugin {
         server.middlewares.use('/__charm_inventory', splitterBridge(secret, client, { known: isStockTool }));
       }
       server.middlewares.use('/__charm_redraw', redrawBridge(secret, '127.0.0.1:4173'));
-      const host = '127.0.0.1:4173';
-      server.middlewares.use('/__charm_generate', generateBridge(secret, (req) => req.socket.remoteAddress === '127.0.0.1' && req.headers.host === host && req.headers.origin === 'http://' + host));
+      const host = '127.0.0.1:4173', here = (req: IncomingMessage) => req.socket.remoteAddress === '127.0.0.1' && req.headers.host === host && req.headers.origin === 'http://' + host;
+      server.middlewares.use('/__charm_generate', generateBridge(secret, here));
+      if (chat) server.middlewares.use('/__charm_assist', assistBridge(secret, here));
       console.info('Open http://' + host + '/.');
       server.middlewares.use('/__charm_status', (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
