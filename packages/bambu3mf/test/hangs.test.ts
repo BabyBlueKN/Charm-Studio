@@ -98,10 +98,10 @@ describe('skin that hangs out over nothing', () => {
     for (const wide of [12, 20, 30]) expect(hangsOut(holed(wide, 25), [], LINE, LAYER, null, H)!.mm2, `${wide} mm wide`).toBeGreaterThan(H.saidMm2);
   });
   it('leaves out a level ceiling that is laid straight across from side to side, but not a wide one, nor a shelf', () => {
-    const gate = (wide: number, rise = 0): M => {
-      // One mesh: an outline in x and z, 6 mm deep.
+    const gate = (wide: number, rise = 0, deep = 6): M => {
+      // One mesh: an outline in x and z, 6 mm deep, or as said.
       const o = [[0, 0], [4, 0], [4, 8 + rise], [4 + wide, 8], [4 + wide, 0], [8 + wide, 0], [8 + wide, 12], [0, 12]] as const, n = o.length, faces = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]] as const;
-      return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, 6, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
+      return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, deep, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
     };
     // However it lies on the plate.
     for (const deg of [0, 7, 20, 45, 70, 90, 135]) {
@@ -111,5 +111,7 @@ describe('skin that hangs out over nothing', () => {
     expect(of(turned([[8, 0], [8, 5], [11, 5], [11, 15]]))!.mm2).toBeGreaterThan(170);
     // As narrow as the top of a small hole, but it comes over from one side, 0.6 mm in each of six layers: so does a chin over a chest, and it came out in loops.
     for (const deg of [0, 20, 45]) expect(of(turn(gate(3.5, 1.2), deg))!.mm2, `a fold, turned by ${deg}`).toBeGreaterThan(H.saidMm2);
+    // One lock of a fringe is small, 3 mm2. What is left of it counts, though that is less than a patch must have: together they came out torn in a real print.
+    expect(of(gate(3.5, 1.2, 0.8))!.mm2, 'a small fold').toBeGreaterThan(1);
   });
 });

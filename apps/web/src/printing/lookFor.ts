@@ -186,7 +186,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   /** Those right under it: there a part leaves no room for support. */
   const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
   /** An opening so many squares wide on the map, whose lines are stamped `reach` wide and not half a line, is closed by a layer or two. */
-  const narrow = Math.floor((S.roughArchMm - 2 * (reach - line / 2)) / cell + 1e-6);
+  const narrow = Math.floor((S.roughArchLines * line - 2 * (reach - line / 2)) / cell + 1e-6);
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
 
   /* ---------------------------------------------------------- layer by layer */
