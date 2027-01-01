@@ -86,8 +86,8 @@ export function better(a: Lying, b: Lying): boolean {
 }
 /** Lying like `a`, much more of what one sees comes out rough than like `b`. */
 export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 && worth(a) > P.roughTimes * worth(b);
-/** Whether a part is turned at all. One that needs support of ours on its best side too is not turned onto a much rougher one: then it stays, and gets it there. */
-export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
+/** Whether a part is turned at all. One that needs support of ours on its best side too is not turned onto a much rougher one: then it stays, and gets it there. Nor is one that needs it now turned for a side where it is much rougher and still only stands with a foot: a printed part that hung so came out in loops, and the support keeps it clean. */
+export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !((rank(best) >= 2 || (was.stands === 'held' && best.stands !== 'stands')) && rougher(best, was))
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
 /**

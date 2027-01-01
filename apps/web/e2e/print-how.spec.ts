@@ -205,7 +205,7 @@ test('weak places with care: more walls in a thin neck and slower above it, said
   await expect(id(page, 'how-care-words')).toHaveCount(0);
   expect((await saved(page))['model_settings.config']).not.toContain('modifier_part');
   await id(page, 'how-care-1').click();
-  await expect(id(page, 'how-care-words')).toHaveText(/^4 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
+  await expect(id(page, 'how-care-words')).toHaveText(/^5 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
   // So small a layer waits to cool anyway, so it may take no longer.
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*more|About the same time and filament/, { timeout: 90_000 });
   await laid(page);

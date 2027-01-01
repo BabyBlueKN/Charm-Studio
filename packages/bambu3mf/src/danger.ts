@@ -3,6 +3,7 @@
  * Two things pull at a part: it sways as a whole, the more the taller it is for what it stands on (`Hold.lever`); or a piece of it starts in the air and grows by itself on nothing but support, until it
  * joins the rest: a leg. A leg is measured as the whole part is, by its height against its width.
  */
+import type { Hangs } from './hangs';
 import type { Mesh } from './writer';
 import { boundsOf, gridOf, sectionAt } from './hold';
 
@@ -74,6 +75,8 @@ export function inAir(all: readonly Shape[], r: DangerRules): InAir {
 
 /** What is measured of a part for how it stands while it prints: for the order of danger, and kept with a saved file, so that prints can show later what counts. No limit comes from it. */
 export interface Stand extends InAir {
+  /** Its skin that hangs out over nothing, support of ours counted; null: none. */
+  hangs?: Hangs | null;
   /** As in `Hold`. */
   lever: number;
   /** How often the nozzle comes back from another part while it stands: its layers, once for each other part that is printed layer by layer with it. */
