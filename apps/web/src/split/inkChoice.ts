@@ -9,6 +9,7 @@ import { colourByCode, filamentById, findSpool, printerById, slotFor, type Bambu
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
+import { namedColor, slotColor } from '../inventory/known';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
@@ -231,15 +232,13 @@ export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: 
     return [key, inks.map((_, i) => i).filter((i) => to[i] === most && !left.includes(plan[i]!.hex)).sort((a, b) => share(b) - share(a))[0] ?? 0];
   }));
 }
-/** So much of a part in other filaments is something one misses: the green of an eye, the stripes of a sleeve; less is a speck. */
-const MISSED = 0.15;
 /** With one filament for each part: those that have more colors than they print in. */
 export function losingColors(inks: readonly Ink[], plan: readonly InkPlan[], parts: readonly { key: string }[], left: readonly string[]): string[] {
   const { all: to } = spoolsToPrint(plan, left), main = mainInks(inks, plan, parts, left);
   return parts.map((p) => p.key).filter((key) => {
     let own = 0, all = 0;
     inks.forEach((ink, i) => { const share = to[i] ? ink.parts[key] ?? 0 : 0; all += share; if (to[i] === to[main.get(key)!]) own += share; });
-    return all > 0 && all - own >= MISSED * all;
+    return all > 0 && all - own >= splitterDefaults.filaments.missedShare * all;
   });
 }
 /** Where a filament still has to be chosen before the model can be printed (places in the plan). With one filament for each part, only the colour that the part gets counts. */
@@ -280,11 +279,11 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
   const { spools, to } = spoolsToPrint(plan, left), painted = other.painted ?? paintedNow(chosen, many), several = painted && many > 1, turns = several && order !== 'layers' && order !== 'plates' ? turnsOf(order, other.shape) : null;
   const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
     const product = filamentById(catalog, s.productId)!;
-    return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
+    return slotFor(product, (s.code && colourByCode(product, s.code)) || namedColor(product, s.colour) || null);
   });
   // Only where Bambu Studio makes support, layer by layer, and only one that comes off all these filaments again.
   const roll = !turns && !noSlicerNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog, id) : null;
-  if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
+  if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, namedColor(product, roll.colour) ?? null)); }
   const aside = leftOutOf(subject), set = other.set === null || painted ? {} : askSet(useFigureSet.getState().list, subject, other.set), byColour = many > 1 && !painted && !roll, shared = !!other.printerId && other.file === undefined, stays = byColour && !shared && !othersOf(useFigureSet.getState().list, subject).length ? staysIn(platesOfHand(subject), other.file ?? 0) : undefined;
   const wish = other.shape ?? useTowerUse.getState().use ?? undefined, keep = isUseful(wish) && canUseTower(catalog, id, { painted, parts: many, others: othersOf(useFigureSet.getState().list, subject).length, contact: !!roll, tower: own.all.enable_prime_tower !== '0' }) ? wish : null;
   return { catalog, printerId: id, filaments, ...(keep && { keep }), ...(byColour && { byColour: true }), ...(stays && { stays }), ...(many > 1 && { leave: { keys: aside.done, pegs: !aside.pegs } }), ...set, ...(roll && { contact: filaments.length }), ...((other.mainNozzle || !useSecondNozzle.getState().partsToo.includes(id)) && { mainNozzle: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', ...(several && order === 'layers' && awayOf(subject) && { away: awayNumber(awayOf(subject), spools) }), way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }), ...(other.nozzleMm && { nozzleMm: other.nozzleMm }) }), own: own.all, parts: own.parts }, ...(Object.keys(paints).length > 0 && { paints }), ...(noSlicerNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
@@ -306,7 +305,7 @@ async function filamentsOf(s: ReturnType<typeof useModel.getState>): Promise<{ p
   if (!spools.length && !bare.length) return null;
   return {
     print: { most, to: all, colours: plan.map((p) => p.hex), painted: paintedNow(paint.painted ?? null, now.parts.length), hand, hexes: [...spools.map((x) => x.hex), ...bare.map((i) => plan[i]!.hex.slice(0, 7))] },
-    slots: [...spools.map((x) => { const product = filamentById(catalog, x.productId)!; return slotFor(product, (x.code && colourByCode(product, x.code)) || product.colours.find((c) => c.name === x.colour) || null); }), ...bare.map(() => null)],
+    slots: [...spools.map((x) => { const product = filamentById(catalog, x.productId)!; return slotFor(product, (x.code && colourByCode(product, x.code)) || namedColor(product, x.colour) || null); }), ...bare.map(() => null)],
   };
 }
 
@@ -317,8 +316,8 @@ inksFrom(async (s) => (await filamentsOf(s))?.print ?? null);
 export async function paintFile(of: Uint16Array, inks: readonly { hex: string }[], slots: readonly (FilamentSlot | undefined)[], was: Paint): Promise<boolean> {
   const catalog = (await loadVendorCatalog()) ?? (await loadCatalog()), own = inks.map(({ hex }, i) => slots[i]?.hex.toLowerCase() === hex);
   const coats = slots.map((s, i) => {
-    const p = s && own[i] ? catalog?.filaments.find((f) => (s.custom ? !!f.own && f.name === s.name : f.id === s.productId)) : null;
-    return p?.colours.some((c) => c.name === s!.colourName) ? { productId: p.id, colour: s!.colourName, hex: inks[i]!.hex } : null;
+    const match = s && own[i] && catalog && slotColor(catalog, s);
+    return match ? { productId: match.product.id, colour: match.color.name, hex: inks[i]!.hex } : null;
   });
   if (coats.length > MOST_COATS) return false;
   const hand = await askModel((a) => a.coatFile(of, inks.map((i) => i.hex), coats));

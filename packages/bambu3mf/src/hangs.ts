@@ -1,0 +1,110 @@
+/**
+ * Skin that hangs out over nothing while it is printed: a hem, the underside of a sleeve, a chin, the edge of hair. Nothing of it starts in the air, as each layer touches the one before, so
+ * `inAir` does not see it; but where a layer reaches further out than one line is wide, that line lies on nothing and sags in loops. So came out a real figure that every check had called good.
+ * Support of ours counts where it really is below the skin, not where it only touches it at a point. Measured on the shape, before anything is sliced; `lookFor.ts` finds the same in the sliced layers.
+ */
+import { boundsOf, gridOf, sectionAt, type Grid } from './hold';
+import type { Mesh } from './writer';
+
+type Shape = Pick<Mesh, 'positions' | 'indices'>;
+export interface HangRules {
+  cellMm: number; mostCells: number;
+  /** Lower than this nothing is counted: the plate is near. */
+  fromMm: number;
+  /** Support with its top so near below holds the skin. */
+  nearMm: number;
+  /** And sideways: our support keeps free of the part beside it, and over so narrow a gap a line is held by its neighbors on both sides. */
+  asideMm: number;
+  /** Smaller patches are not counted. */
+  patchMm2: number;
+  /** A level ceiling is laid straight across a gap up to this wide, where both sides hold it. Level: no further from it than `levelDeg`. */
+  bridgeMm: number; levelDeg: number;
+}
+/** `mm2`: all of it. `atMm`: how high its largest patch begins. */
+export interface Hangs { mm2: number; atMm: number }
+
+/** The cells a triangle covers, seen from above, with its height there; where it covers no middle of one, the cell of its own middle. */
+function cellsOf(p: ArrayLike<number>, [a, b, d]: readonly [number, number, number], g: Grid, each: (k: number, z: number) => void): void {
+  const ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[d]! - ax, vy = p[d + 1]! - ay, vz = p[d + 2]! - az, n = ux * vy - uy * vx, at = (v: number, from: number): number => Math.floor((v - from) / g.cell);
+  let some = false;
+  if (Math.abs(n) > 1e-12) for (let j = at(Math.min(ay, ay + uy, ay + vy), g.y0); j <= at(Math.max(ay, ay + uy, ay + vy), g.y0); j++) for (let i = at(Math.min(ax, ax + ux, ax + vx), g.x0); i <= at(Math.max(ax, ax + ux, ax + vx), g.x0); i++) {
+    const x = g.x0 + (i + 0.5) * g.cell - ax, y = g.y0 + (j + 0.5) * g.cell - ay, u = (x * vy - y * vx) / n, v = (ux * y - uy * x) / n;
+    if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+    some = true;
+    each(j * g.w + i, az + u * uz + v * vz);
+  }
+  if (!some) each(at(ay + (uy + vy) / 3, g.y0) * g.w + at(ax + (ux + vx) / 3, g.x0), az + (uz + vz) / 3);
+}
+
+/** Every 5 degrees, half the way round: each is looked along to both sides. With 15 a corner at the end of a narrow bridge was missed, 2.6 mm2 of one 6 mm deep. */
+const WAYS = Array.from({ length: 36 }, (_, i) => [Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)] as const);
+
+/** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees; `judgedMm`: finer layers are judged as if they were so thick. */
+export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules, judgedMm = 0): Hangs | null {
+  const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180);
+  const corners = (i: ArrayLike<number>, q: number): [number, number, number] => [3 * i[q]!, 3 * i[q + 1]!, 3 * i[q + 2]!];
+  const look = (m: Shape, q: number): { nz: number; mm2: number; z: number; of: [number, number, number] } => {
+    const P = m.positions, of = corners(m.indices, q), [a, b, d] = of, ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[d]! - P[a]!, vy = P[d + 1]! - P[a + 1]!, vz = P[d + 2]! - P[a + 2]!, n = ux * vy - uy * vx, l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n);
+    return { nz: l ? n / l : 0, mm2: l / 2, z: (P[a + 2]! + P[b + 2]! + P[d + 2]!) / 3 - low, of };
+  };
+  const layerAt = (z: number): number => { if (typeof layers === 'number') return layers; const k = layers.findIndex((top) => top >= z - 1e-6), i = k < 0 ? layers.length - 1 : k; return layers[i]! - (i ? layers[i - 1]! : 0); };
+  /** The faces that hang, each with its patch: those that share a corner. */
+  const faces: { mm2: number; z: number; flat: boolean; of: [number, number, number]; v: number }[] = [], up = new Map<number, number>(), root = (v: number): number => { let i = v; while (up.get(i) !== i) i = up.get(i)!; up.set(v, i); return i; };
+  for (let q = 0; q < t.length; q += 3) {
+    if (hidden?.[q / 3]) continue;
+    const { nz, mm2, z, of } = look(part, q);
+    if (nz >= 0 || z < r.fromMm || Math.max(judgedMm, layerAt(z)) * -nz <= lineMm * Math.sqrt(Math.max(0, 1 - nz * nz))) continue;
+    for (const v of of) if (!up.has(v)) up.set(v, v);
+    const v = root(of[0]);
+    for (const o of [of[1], of[2]]) up.set(root(o), v);
+    faces.push({ mm2, z, flat: nz <= level, of, v });
+  }
+  // Small patches first, as the rest takes time: an edge or a curl of a few lines is no hem.
+  const size = new Map<number, number>();
+  for (const f of faces) { const id = root(f.v); size.set(id, (size.get(id) ?? 0) + f.mm2); }
+  const worth = faces.filter((f) => size.get(root(f.v))! >= r.patchMm2);
+  if (!worth.length) return null;
+  // The tops of our support, as heights in each cell.
+  const tops = new Map<number, number[]>();
+  for (const m of ours) for (let q = 0; q < m.indices.length; q += 3) { const { nz, of } = look(m, q); if (nz > 0) cellsOf(m.positions, of, g, (k, z) => { const l = tops.get(k); if (l) l.push(z); else tops.set(k, [z]); }); }
+  // Just below each level ceiling: where the part is there. The triangles are sorted to the heights once, as a part may have very many.
+  const keyOf = (z: number): number => Math.floor(z / layerAt(z)), heightOf = new Map<number, number>();
+  for (const f of worth) if (f.flat) heightOf.set(keyOf(f.z), (keyOf(f.z) - 0.5) * layerAt(f.z));
+  const levels = [...heightOf].sort((m, n) => m[1] - n[1]), cutBy: number[][] = levels.map(() => []), slices = new Map<number, Uint8Array>(), most = Math.ceil(r.bridgeMm / g.cell);
+  if (levels.length) for (let q = 0; q < t.length; q += 3) {
+    const [a, b, d] = corners(t, q), za = p[a + 2]! - low, zb = p[b + 2]! - low, zd = p[d + 2]! - low, top = Math.max(za, zb, zd), least = Math.min(za, zb, zd);
+    let i = 0, n = levels.length;
+    while (i < n) { const m = (i + n) >> 1; if (levels[m]![1] < least) i = m + 1; else n = m; }
+    for (; i < levels.length && levels[i]![1] <= top; i++) cutBy[i]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
+  }
+  levels.forEach(([key, z], i) => slices.set(key, sectionAt([{ positions: p, indices: cutBy[i]! }], low + z, g)));
+  /** Both ends of a straight line through this cell, in any direction, lie on the part just below the ceiling: a part may lie turned on the plate. */
+  const crosses = (k: number, cut: Uint8Array): boolean => {
+    const x = k % g.w, y = Math.floor(k / g.w);
+    /** How many cells on, that way, the part is there. */
+    const far = (dx: number, dy: number, upTo: number): number => { for (let n = 1; n <= upTo; n++) { const i = Math.round(x + n * dx), j = Math.round(y + n * dy); if (i < 0 || j < 0 || i >= g.w || j >= g.h) break; if (cut[j * g.w + i]) return n; } return Infinity; };
+    // The nearer end lies within half of it: so most ways of a wide ceiling are done with soon.
+    const half = most >> 1;
+    return WAYS.some(([dx, dy]) => { const one = far(dx, dy, half), other = far(-dx, -dy, one <= half ? most - one : half); return other < Infinity && (one <= half || far(dx, dy, most - other) < Infinity); });
+  };
+  /** Asked once for each cell, as a ceiling may be made of very many small triangles. */
+  const asked = new Map<Uint8Array, Uint8Array>(), bridged = (k: number, cut: Uint8Array): boolean => {
+    const known = asked.get(cut) ?? new Uint8Array(cut.length);
+    asked.set(cut, known);
+    return (known[k] ||= crosses(k, cut) ? 2 : 1) === 2;
+  };
+  const aside = Math.ceil(r.asideMm / g.cell - 1e-9), onOurs = (k: number, z: number): boolean => {
+    for (let b = -aside; b <= aside; b++) for (let a = -aside; a <= aside; a++) if (Math.hypot(a, b) * g.cell <= r.asideMm + 1e-9 && tops.get(k + b * g.w + a)?.some((h) => z - h <= r.nearMm && z - h > -g.cell)) return true;
+    return false;
+  };
+  const patches = new Map<number, Hangs>();
+  for (const f of worth) {
+    const cut = f.flat ? slices.get(keyOf(f.z)) : undefined;
+    let all = 0, held = 0;
+    cellsOf(p, f.of, g, (k, z) => { all++; if ((tops.size && onOurs(k, z)) || (cut && bridged(k, cut))) held++; });
+    const mm2 = f.mm2 * (1 - held / all), id = root(f.v), was = patches.get(id);
+    if (mm2 > 0) patches.set(id, { mm2: mm2 + (was?.mm2 ?? 0), atMm: Math.min(f.z, was?.atMm ?? Infinity) });
+  }
+  const large = [...patches.values()].filter((h) => h.mm2 >= r.patchMm2);
+  return large.length ? { mm2: large.reduce((n, h) => n + h.mm2, 0), atMm: large.reduce((a, h) => (h.mm2 > a.mm2 ? h : a)).atMm } : null;
+}

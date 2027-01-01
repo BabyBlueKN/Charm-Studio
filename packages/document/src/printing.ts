@@ -59,7 +59,8 @@ export interface Plate {
 }
 
 /** Print optimisation strategy (spec §15, §16.2). */
-export type StrategyKind = 'max-speed' | 'balanced' | 'max-detail' | 'intelligent' | 'custom';
+/** Those that begin with `figure` are the four of a figure's parts, by `figureProfiles`. A design never has them. */
+export type StrategyKind = 'max-speed' | 'balanced' | 'max-detail' | 'intelligent' | 'custom' | 'figure-speed' | 'figure-balanced' | 'figure-quality' | 'figure-ultra';
 export const STRATEGY_KINDS: readonly StrategyKind[] = ['intelligent', 'balanced', 'max-speed', 'max-detail', 'custom'];
 
 export interface CustomStrategy {

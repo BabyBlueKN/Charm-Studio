@@ -16,7 +16,8 @@ const stl = (name: string, size: number[]) => ({ name, mimeType: 'application/oc
 const TABLE = { name: 'Red table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from([[[-6, -6, 0], [12, 12, 20]], [[-25, -25, 19], [50, 50, 5]]].map(([at, size], k) => [...CORNERS.map((i) => corner(i, size!).map((v, a) => v + at![a]!)).map(([x, y, z]) => `v ${x} ${z} ${-y!} 0.9 0.1 0.1`), ...FACES.map((f) => `f ${f.map((v) => v + 8 * k).join(' ')}`)].join('\n')).join('\n')) };
 const FILES = [obj('Red box.obj', [30, 30, 12], '0.9 0.1 0.1'), obj('Blue box.obj', [20, 40, 8], '0.1 0.2 0.9'), stl('Plain block.stl', [25, 25, 20])];
 const ready = (page: Page) => expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-const row = (page: Page, name: string) => id(page, 'sheet-part').filter({ hasText: name });
+/** By its name alone: an open row also names the parts that print as one object with it. */
+const row = (page: Page, name: string) => id(page, 'sheet-part').filter({ has: id(page, 'sheet-name').filter({ hasText: name }) });
 const plates = (page: Page) => page.locator('.plate-list button');
 async function saved(page: Page): Promise<Record<string, Uint8Array>> {
   await ready(page);

@@ -38,7 +38,7 @@ describe('how a part prints', () => {
     // A turn alone is nothing to be known again.
     keepHows([p], { 'a 0': { own: { print_turn: '1' } } });
     expect([lastHow(p, undefined), howWords({ own: { print_turn: '1' } })]).toEqual([null, '']);
-    store.set('charm-studio:print-part-how', '{"wheel 10x20x30":{"own":{"follow_layers":"9","fill_range":"no","fill_places":"strong","seam_position":"back"}}}');
+    store.set('charm-studio:print-part-how', '{"wheel 10x20x30":{"own":{"follow_layers":"9","fill_range":"no","fill_places":"strong","enable_prime_tower":"0"}}}');
     expect(lastHow(p, undefined)).toEqual({ own: { fill_places: 'strong' } });
   });
   it('does not trust what the browser kept', () => {

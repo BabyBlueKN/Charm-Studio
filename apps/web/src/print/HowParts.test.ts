@@ -24,7 +24,7 @@ vi.mock('react/jsx-dev-runtime', async (load) => {
   } };
 });
 
-function page(loose = false, over: readonly Over[] = [], shared: string | null = null, layers: ReturnType<typeof layerTimes> = null) {
+function page(loose = false, over: readonly Over[] = [], shared: string | null = null, layers: ReturnType<typeof layerTimes> = null, together = false) {
   reset = least = undefined;
   const ids = ['a', 'b', 'c', 'd'], parts = ids.map((id) => ({ id, name: id }));
   const own: OwnChanges = { all: { fill_places: 'strong' }, parts: {
@@ -36,7 +36,7 @@ function page(loose = false, over: readonly Over[] = [], shared: string | null =
   const shown = { room: { underRodMm: 25, underLidMm: 100, aroundMm: 60 },
     plates: ['first', 'second'].map((key, i) => ({
       key, name: key, parts: parts.slice(i * 2, i * 2 + 2), objects: ids.slice(i * 2, i * 2 + 2).map((id, j) => ({
-        ids: [id], high: j ? 10 : 120, x0: j * 90, x1: j * 90 + 10, y0: 0, y1: 10,
+        ids: [id], high: j ? 10 : 120, x0: j * 90, x1: j * 90 + 10, y0: 0, y1: 10, ...(together && { together: true }),
       })),
     })),
   } as unknown as PlatesShown;
@@ -62,6 +62,11 @@ it('clears both conflicting plates in one write and keeps other settings', () =>
   reset!();
   expect(setAll).toHaveBeenCalledTimes(1);
   expect(setAll.mock.calls[0]![0].parts).toEqual({ a: { sparse_infill_density: '20%', fill_range: '5-10:60%' } });
+});
+it('says that parts of one filament go up together, without an order or a warning about the print head', () => {
+  const { html } = page(false, [], null, null, true);
+  expect(html).toContain('all together, so that they stay on fewer plates');
+  expect(html).not.toContain('data-testid="how-order"');
 });
 it('keeps warnings but offers no moves on plates with loose objects', () => {
   const { html } = page(true);

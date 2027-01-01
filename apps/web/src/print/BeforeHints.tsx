@@ -82,12 +82,12 @@ export function heldSaidOf(parts: readonly HeldPart[], shaky: readonly ShakyPart
 }
 
 /** All that is said of how the parts stand, by the button that saves. What cannot stand is named there only, with what became of parts like it. One like a part that moved higher up is still warned of when it may come off the plate; only the hint about earlier prints that came off, which offers a brim or foot too, leaves it out. */
-export function HoldSays({ about, parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { /** `stands`: only what may fall over; `held`: only what may come off the plate. Without, both. */ about?: 'stands' | 'held'; parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: HereOf; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+export function HoldSays({ about, parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove, fins }: { /** `stands`: only what may fall over; `held`: only what may come off the plate. Without, both. */ about?: 'stands' | 'held'; parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: HereOf; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove' | 'fins'>) {
   const own = parts.filter((p) => !shaky.some((q) => q.key === p.key)), plate = [...worstFirst(weakOf(own)), ...own.filter((p) => p.hold.fine)];
   if (about === 'stands') return <InOrder shaky={shaky} ways={ways} disabled={disabled} />;
   return <>
     {moved && <MovedBeforeWarning hint={moved} lower={lower} disabled={disabled} onLower={onLower} />}
     <CameOffBefore parts={own.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
-    <InOrder shaky={about ? [] : shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />}</InOrder>
+    <InOrder shaky={about ? [] : shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} {...(fins && { fins })} />}</InOrder>
   </>;
 }

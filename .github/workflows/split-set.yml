@@ -4,6 +4,9 @@ name: Split test set
 
 on:
   workflow_dispatch:
+  # To measure another branch: merge it with the set into a branch of this name and push that.
+  push:
+    branches: ['claude/split-set-try-*']
   pull_request:
     paths:
       - 'packages/mesh/src/autoSplit.ts'

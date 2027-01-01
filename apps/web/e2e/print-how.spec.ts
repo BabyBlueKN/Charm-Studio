@@ -55,21 +55,27 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
-  // Nothing changed: nothing to compare, and even layers in the file.
+  // Nothing changed: nothing to compare. The profile lets the layers follow the shape, and even ones are a choice.
   await expect(id(page, 'how-cost')).toHaveCount(0);
+  await expect(id(page, 'how-layers-1')).toHaveAttribute('aria-checked', 'true');
+  expect((await saved(page))['layer_heights_profile.txt']).not.toBe('');
+  await id(page, 'how-layers-0').click();
+  await laid(page);
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
   // What variable layers would take is said before they are switched on.
   await expect(id(page, 'how-layer-time')).toContainText(/^Variable: (≈ .* more|hardly any more time)/, { timeout: 90_000 });
   await shots(page, 'layers-before');
   await clean(page);
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less)|About the same time and filament/, { timeout: 90_000 });
   await id(page, 'how-layers-1').click();
   await expect(id(page, 'how-legend')).toBeVisible();
-  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less)|About the same time and filament/, { timeout: 90_000 });
   const words = id(page, 'how-fine-words'), middle = await words.textContent();
   // The words follow the slider at once.
   // So do the colors on the parts, before the slider is let go and anything is laid out again. The graphics card draws them.
   await laid(page);
-  const view = id(page, 'print-view'), slider = (await id(page, 'how-fine').boundingBox())!, before = await view.screenshot();
+  const view = id(page, 'print-view'), before = await view.screenshot();
+  // Its place is taken right before the press: what stands above it may still change while the picture is made.
+  const slider = (await id(page, 'how-fine').boundingBox())!;
   await page.mouse.move(slider.x + slider.width / 2, slider.y + slider.height / 2);
   await page.mouse.down();
   await page.mouse.move(slider.x + 2, slider.y + slider.height / 2, { steps: 4 });
@@ -108,7 +114,7 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await laid(page);
   const box = (await view.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await id(page, 'how-layers-1').click();
+  await id(page, 'how-layers-0').click();
   await expect(one).toHaveCount(0);
   await expect(id(page, 'set-changed')).toContainText('Save as my settings');
   await laid(page);
@@ -131,6 +137,9 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
+  // As the profile has it: layers along the shape.
+  const usual = (await saved(page))['layer_heights_profile.txt'];
+  expect(usual).not.toBe('');
   await expect(id(page, 'how-edges-words')).toHaveCount(0);
   await id(page, 'how-layers-2').click();
   await expect(id(page, 'how-legend')).toBeVisible();
@@ -147,7 +156,7 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   await id(page, 'set-back-all').click();
   await expect(id(page, 'how-edges-words')).toHaveCount(0);
   await laid(page);
-  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  expect((await saved(page))['layer_heights_profile.txt']).toBe(usual);
 });
 
 test('fine layers from a height up, in the part that was chosen', async ({ page }) => {
@@ -158,6 +167,7 @@ test('fine layers from a height up, in the part that was chosen', async ({ page 
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
+  const usual = (await saved(page))['layer_heights_profile.txt'];
   const above = id(page, 'how-above'), from = id(page, 'how-above-from'), cost = page.locator('[data-testid=how-cost][data-known=true]');
   const lists = (text: string) => text.split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number)), thick = (list: readonly number[], up: boolean, at: number) => list.filter((_, i) => i % 2 === 1 && (up ? list[i - 1]! > at + 0.01 : list[i - 1]! <= at));
   await above.locator('summary').click();
@@ -176,12 +186,12 @@ test('fine layers from a height up, in the part that was chosen', async ({ page 
   await clean(page);
   const at = Number(await from.inputValue()), one = lists((await saved(page))['layer_heights_profile.txt']!);
   expect(one).toHaveLength(1);
-  expect(new Set(thick(one[0]!, false, at))).toEqual(new Set([0.2]));
+  expect(Math.max(...thick(one[0]!, false, at))).toBeGreaterThan(0.12);
   expect(new Set(thick(one[0]!, true, at))).toEqual(new Set([0.08]));
   await id(page, 'how-above-remove').click();
   await expect(id(page, 'how-cost')).toHaveCount(0);
   await laid(page);
-  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  expect((await saved(page))['layer_heights_profile.txt']).toBe(usual);
 });
 
 /** Turned about the vertical, y up: a foot, a neck 7 mm thick and a head, 70 mm high. */
@@ -205,7 +215,7 @@ test('weak places with care: more walls in a thin neck and slower above it, said
   await expect(id(page, 'how-care-words')).toHaveCount(0);
   expect((await saved(page))['model_settings.config']).not.toContain('modifier_part');
   await id(page, 'how-care-1').click();
-  await expect(id(page, 'how-care-words')).toHaveText(/^4 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
+  await expect(id(page, 'how-care-words')).toHaveText(/^5 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
   // So small a layer waits to cool anyway, so it may take no longer.
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*more|About the same time and filament/, { timeout: 90_000 });
   await laid(page);

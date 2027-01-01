@@ -21,7 +21,7 @@ export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFa
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
 export { drillAt, halfPin, inchBit, nextDrill, type RoundPinSizes } from './roundPin';
-export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegKinds, withSpares, type PegPlace, PEG_SHAPES, NEW_PEG_SHAPES, type NoPeg, type Prints, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
+export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegKinds, samePegKind, withSpares, type PegPlace, PEG_SHAPES, NEW_PEG_SHAPES, type NoPeg, type Prints, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
 export { roundPinTest, type PinTestMore } from './pinTest';
 export { hurtJoints, keepJoints, keptNow, type Hurt, type KeptJoints, type KeptNow } from './keptJoints';
 export { pegTestPiece, type JointTest } from './jointTest';
@@ -93,6 +93,7 @@ export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from 
 export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
 export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type WholeFigure, type WholeSizes } from './wholeFigure';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
+export { byPlace, naturalJoints, withoutCrumbs, type NaturalJoint, type NaturalJointSizes } from './naturalJoints';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { rimInGroove, type RimInGroove, type RimInGrooveSizes } from './rimInGroove';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
@@ -169,5 +170,6 @@ export { clearBelow, type ClearSizes } from './clearBelow';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
 export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from './goesBehind';
 export { plainSeams, type PlainSizes } from './plainSeams';
+export { cutOut, type CutOut } from './cutOut';
 export { cutHoles, withHoles, type HoleProblem, type HolesCut, type HoleTool } from './holes';
 export { wallsRound, type HoleWalls, type WallAsk } from './holeWalls';

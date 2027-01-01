@@ -6,7 +6,7 @@
  * a layer boundary.
  */
 import type { FileHelper } from '@charm-studio/document';
-import { printOptDefaults } from '@charm-studio/defaults';
+import { figureProfiles, printOptDefaults, quickPrintDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@charm-studio/catalog';
 import { checkSetup } from '@charm-studio/catalog';
 import type { CustomStrategy, PrinterSetup, Project, StrategyKind } from '@charm-studio/document';
@@ -74,6 +74,8 @@ export interface PrintPlan {
   objects: PlanObject[];
   nozzle: NozzlePlan | null;
   notes: string[];
+  /** What a figure's profile does by itself, by the names of this app, for the page to show. */
+  usual?: Readonly<Record<string, string>>;
   /** The most plastic a filament may push out in a second, mm³, by slot id. A lower limit of the filament itself stays. */
   maxFlow?: Readonly<Record<string, number>>;
   /** Set when the settings come from an opened file (fromFile.ts). */
@@ -157,6 +159,14 @@ export function processesFor(cat: BambuCatalog, machinePreset: string): ProcessP
   return cat.processes.filter((p) => p.printerPresets.includes(machinePreset)).sort((a, b) => a.layerHeightMm - b.layerHeightMm || Number(isHq(b)) - Number(isHq(a)));
 }
 
+/** What Speed changes in that profile, for figures. */
+function quickSettings(p: ProcessPreset, mp: MachinePreset): Settings {
+  const Q = quickPrintDefaults, most = Math.min(mp.maxAccelMmS2.x, mp.maxAccelMmS2.y, mp.maxAccelMmS2.extruding), now = p.settings.default_acceleration, quicker = (v: string): string => (Number(v) > 0 ? String(Math.max(Number(v), Math.min(Q.accelMmS2, most))) : v);
+  return { ...Q.settings, ...(now !== undefined && { default_acceleration: Array.isArray(now) ? now.map(quicker) : quicker(now) }) };
+}
+
+const nearest = (list: readonly ProcessPreset[], h: number): ProcessPreset => [...list].sort((a, b) => Math.abs(a.layerHeightMm - h) - Math.abs(b.layerHeightMm - h))[0]!;
+
 function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePreset, nozzle: number, custom: CustomStrategy | null) {
   const hq = procs.filter(isHq);
   const fast = procs.filter((p) => !isHq(p));
@@ -169,15 +179,18 @@ function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePres
   switch (kind) {
     case 'max-speed':
       return { structural: coarsest, precision: coarsest };
-    case 'balanced':
+    case 'balanced': case 'figure-speed': case 'figure-balanced':
       return { structural: standard, precision: standard };
-    case 'max-detail':
+    case 'figure-quality': {
+      const near = nearest(hq.length ? hq : procs, figureProfiles['figure-quality'].layer * nozzle);
+      return { structural: near, precision: near };
+    }
+    case 'max-detail': case 'figure-ultra':
       return { structural: finestHq, precision: finestHq };
     case 'intelligent':
       return { structural: intelligentStructural, precision: intelligentPrecision };
     case 'custom': {
-      const near = (list: ProcessPreset[], h: number) => [...list].sort((a, b) => Math.abs(a.layerHeightMm - h) - Math.abs(b.layerHeightMm - h))[0]!;
-      return { structural: near(fast.length ? fast : procs, custom!.structuralLayerMm), precision: near(hq.length ? hq : procs, custom!.precisionLayerMm) };
+      return { structural: nearest(fast.length ? fast : procs, custom!.structuralLayerMm), precision: nearest(hq.length ? hq : procs, custom!.precisionLayerMm) };
     }
   }
 }
@@ -319,7 +332,8 @@ export function planPrint(
   const first = own.firstMm ?? firstLayer(process);
   const zoned = kind === 'intelligent' || kind === 'custom';
   const globalSettings: Settings = {};
-  if (kind === 'max-detail') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
+  if (kind === 'max-detail' || kind === 'figure-ultra') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
+  if (kind === 'figure-speed') Object.assign(globalSettings, quickSettings(process, mp));
   if (own.layerMm !== undefined) globalSettings.layer_height = String(own.layerMm);
   if (own.firstMm !== undefined) globalSettings.initial_layer_print_height = String(own.firstMm);
 
@@ -358,7 +372,7 @@ export function planPrint(
   const plans: PlanObject[] = objects.map((o) => {
     const hasDetail = o.regions.some((r) => r.cls === 'precision');
     const objSettings: Settings = {};
-    if (hasDetail && kind !== 'max-speed') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
+    if (hasDetail && kind !== 'max-speed' && kind !== 'figure-speed') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
     const allPrecision = o.regions.every((r) => r.cls === 'precision');
     const sh = sharedRanges.get(o.id);
     if (sh) {
@@ -389,7 +403,7 @@ export function planPrint(
     if (zoned && g.ids.filter((id) => sharedRanges.has(id)).length > 1)
       notes.push(`${g.label} uses more than one filament, so Bambu Studio adds a prime tower and needs every part on it to share the same layer heights: its parts use one set of height ranges that keeps every part's critical heights.`);
   }
-  if (kind === 'max-detail') notes.push(`G-code resolution ${printOptDefaults.maxDetailResolutionMm} mm (Bambu Studio default ${String(base.resolution ?? '0.012')} mm).`);
+  if (kind === 'max-detail' || kind === 'figure-ultra') notes.push(`G-code resolution ${printOptDefaults.maxDetailResolutionMm} mm (Bambu Studio default ${String(base.resolution ?? '0.012')} mm).`);
   if (plans.some((p) => p.settings.slice_closing_radius)) notes.push(`Objects with fine detail use a slice gap closing radius of ${printOptDefaults.detailSliceClosingRadiusMm} mm (Bambu Studio default 0.049 mm), so narrow gaps in the artwork are kept.`);
 
   return {

@@ -10,6 +10,8 @@ import { EDITOR_NAME } from '../state/uiMode';
 export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean; /** Only the stricter limit names it, which prints that came loose have made. */ stricter?: boolean; /** Measured for the order of danger. */ stand?: Stand | null | undefined; /** Like one that moved or came loose in a print of this person. */ said?: boolean | undefined }
 /** Prints on this printer came loose, so the warning comes earlier. `back`: goes back to the usual one, offered once enough others held. */
 export interface Stricter { loose: number; back: (() => void) | null }
+/** Thin fins of ours that would hold these parts by the sums, in the place of a brim and a foot. */
+export interface FinsFor { keys: ReadonlySet<string>; add: (keys: readonly string[]) => void }
 /** Shows a part on its plate, by its id there; null: none any more. Without it there is no picture to show it in. */
 export const ShowPart = createContext<((part: string | null) => void) | null>(null);
 export const weakOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => !p.hold.fine);
@@ -33,9 +35,15 @@ export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'na
 export const smallOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => p.hold.has.small && !p.hold.has.foot && p.hold.fine);
 export const smallWords = (small: readonly Pick<HeldPart, 'name'>[]): string => `${listed(small.map((p) => p.name))} ${small.length > 1 ? 'stand on little: each gets a brim that touches it' : 'stands on little: it gets a brim that touches it'}.`;
 
-export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; /** The only ones that are named. */ named?: ReadonlySet<string> | undefined; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
+/** What holds them now: fins of ours count as a foot in the sums, but are not one to see. */
+export const heldWords = (parts: readonly Pick<HeldPart, 'name' | 'hold'>[]): string => {
+  const others = parts.filter((p) => !p.hold.has.fins), by = [...(others.length < parts.length ? ['thin fins'] : []), ...(others.length ? [others.some((p) => p.hold.has.foot) ? 'a joined foot' : 'a brim'] : [])];
+  return `${listed(parts.map((p) => p.name))} ${parts.length > 1 ? 'are' : 'is'} held by ${by.join(' or ')}.`;
+};
+
+export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter, fins }: { fins?: FinsFor; /** Said where it names a part. */ stricter?: Stricter | null; /** The only ones that are named. */ named?: ReadonlySet<string> | undefined; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim, foot and fins of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
   const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
-  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, small = smallOf(parts), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok' && !small.includes(p));
+  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, small = smallOf(parts), finned = weak.filter((p) => fins?.keys.has(p.key)), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok' && !small.includes(p));
   const ringed = small.length > 0 && <p data-testid="small-brim">{smallWords(small)} <button type="button" className="link-btn" disabled={disabled} data-testid="small-brim-off" onClick={() => onRemove(small.map((p) => p.key), true)}>Leave {small.length > 1 ? 'them' : 'it'} out</button>{' '}<HelpMark name="Why a brim?">{helpLines(
     'A small foot can come off the plate. The brim is one thin layer that touches the part all the way round, except where support stands close to it. Peel it off after printing.',
     ...(small.length > 1 ? ['For one part only: choose the part under “For one part only” and set Brim to None.'] : []),
@@ -46,7 +54,8 @@ export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter }:
   )}</HelpMark></p>;
   if (weak.length) return (<>{ringed}
     <Problem severity="warning" testId="hold-warning" message={weakWords(weak, named)}>
-      {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
+      {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : !finned.length && 'Lay it on a wider side.'}{' '}
+      {finned.length > 0 && <button type="button" className="btn" disabled={disabled} data-testid="hold-fins" onClick={() => { show?.(null); fins!.add(finned.map((p) => p.key)); }}>{finned.length < weak.length ? `Add fins to ${listed(finned.map((p) => p.name))}` : 'Add fins'}</button>}{' '}
       {/* With several, each press goes to the next one. */}
       {show && <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>}{' '}
       {early?.back && <button type="button" className="link-btn" disabled={disabled} data-testid="hold-usual" onClick={early.back}>Back to the usual warning</button>}{' '}
@@ -54,13 +63,14 @@ export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter }:
         ...weak.filter((p) => !named?.size || named.has(p.key)).map(whyWords),
         weak.some((p) => p.hold.has.small) && 'A brim that touches it is there by itself, as its foot is small too. Here that is not enough.',
         early && `This warning comes earlier than usual: ${early.loose} prints came loose on this printer.${early.back ? ' Others like it held since, so you can go back to the usual one.' : ''}`,
-        'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
+        'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of a few thin layers round all places where it stands. Peel or cut both off after printing.',
+        finned.length > 0 && 'Fins: thin fins beside a tall part, joined to it by small tines, in the place of a brim and a foot. Bend them off after printing. Not proven by a print.',
         'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',
       )}</HelpMark>
     </Problem></>
   );
   if (!helped.length) return ringed || null;
-  return <>{ringed}<p data-testid="hold-fine">{listed(helped.map((p) => p.name))} {helped.length > 1 ? 'are' : 'is'} held by a {helped.some((p) => p.hold.has.foot) ? 'joined foot' : 'brim'}. <button type="button" className="link-btn" disabled={disabled} data-testid="hold-remove" onClick={() => onRemove(helped.map((p) => p.key))}>Remove</button></p></>;
+  return <>{ringed}<p data-testid="hold-fine">{heldWords(helped)} <button type="button" className="link-btn" disabled={disabled} data-testid="hold-remove" onClick={() => onRemove(helped.map((p) => p.key))}>Remove</button></p></>;
 }
 
 /** Colours of a part in many tiny loops: better as pieces of their own. */
