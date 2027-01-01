@@ -28,6 +28,8 @@ export interface ManyColourSizes {
   mostHair: number;
   /** This much of the height from the top counts as the head, and as much from the ground as the lower part. */
   headShare: number;
+  /** Hair and trousers of one color are no body: then there is a face, one place of another color with at least this share of the skin of the hair, at its height. */
+  faceShare: number;
   /** Two colours are one in light and shade when their hues are within this, degrees, and their lightness is within `shadeLight` of each other... */
   shadeDeg: number;
   shadeLight: number;
@@ -49,6 +51,8 @@ export interface ManyColourSizes {
   grooveShare: number;
   /** The body is the largest part that reaches down into this share of the height, with at least this share of the skin of the largest of all. */
   bodyLow: number;
+  /** What ends below this share of the height is no body, mostly shoes. */
+  bodyEnds: number;
   bodyShare: number;
   /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one (see `grooveShare`). */
   secondShare: number;
@@ -116,8 +120,11 @@ export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonl
   return Uint8Array.from(paint, (c) => (c === 255 ? 255 : to[c]!));
 }
 
-/** Whether a figure has several large colours, a dress, hair and skin, and not one body colour that its head and its lower part both have. `paint`: without shades. */
-export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'mostHair' | 'headShare'>): boolean {
+/**
+ * Whether a figure has several large colours, a dress, hair and skin, and not one body colour that its head and its lower part both have.
+ * Hair and trousers of one colour are no body: that colour lies in two places that do not touch, and beside the hair there is a face of another color. A body that lies on its shell is no hair: it has most of the skin. `paint`: without shades.
+ */
+export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'mostHair' | 'headShare' | 'faceShare'>, near = neighboursOf(x, p.length / 3)): boolean {
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
   const third = sizes.headShare * (hi - lo), sum = new Map<number, number>(), up = new Map<number, number>(), down = new Map<number, number>();
@@ -132,7 +139,29 @@ export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uin
     if (z < lo + third) { down.set(c, (down.get(c) ?? 0) + a); low += a; }
   }
   const [main, ...rest] = [...sum].sort((a, b) => b[1] - a[1]);
-  return !!main && rest.filter(([, a]) => a >= sizes.largeShare * all).length >= sizes.leastLarge && ((up.get(main[0]) ?? 0) < sizes.mostOnHead * top || (main[1] < sizes.mostHair * all && (down.get(main[0]) ?? 0) < sizes.mostBelow * low));
+  if (!main || rest.filter(([, a]) => a >= sizes.largeShare * all).length < sizes.leastLarge) return false;
+  if ((up.get(main[0]) ?? 0) < sizes.mostOnHead * top || (main[1] < sizes.mostHair * all && (down.get(main[0]) ?? 0) < sizes.mostBelow * low)) return true;
+  // Each place of one color: its skin, and how much of it lies in the head's part and in the lower part.
+  const seen = new Uint8Array(x.length / 3), places: { colour: number; list: number[]; mm2: number; up: number; down: number }[] = [];
+  const high = (t: number): number => (p[3 * x[3 * t]! + 2]! + p[3 * x[3 * t + 1]! + 2]! + p[3 * x[3 * t + 2]! + 2]!) / 3;
+  for (let s = 0; s < seen.length; s++) {
+    if (seen[s] || paint[s] === 255) continue;
+    const place = { colour: paint[s]!, list: [s], mm2: 0, up: 0, down: 0 };
+    seen[s] = 1;
+    for (let i = 0; i < place.list.length; i++) {
+      const t = place.list[i]!, a = triangleArea(p, x, t), z = high(t);
+      place.mm2 += a;
+      if (z > hi - third) place.up += a;
+      if (z < lo + third) place.down += a;
+      for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !seen[o] && paint[o] === place.colour) { seen[o] = 1; place.list.push(o); } }
+    }
+    places.push(place);
+  }
+  const head = places.filter((q) => q.colour === main[0]).sort((a, b) => b.up - a.up)[0]!;
+  if (head.down >= sizes.mostBelow * low || head.mm2 >= sizes.mostHair * all) return false;
+  // The face: one place of another color, large beside the hair, and most of it at the height of the hair.
+  const from = head.list.reduce((m, t) => Math.min(m, high(t)), Infinity);
+  return places.some((q) => q.colour !== main[0] && q.mm2 >= sizes.faceShare * head.mm2 && q.list.reduce((sum, t) => (high(t) > from ? sum + triangleArea(p, x, t) : sum), 0) >= q.mm2 / 2);
 }
 
 /** How much of a groove each side of each triangle lies in, 0 to 1: how fast the evened skin bends inward across it. */
@@ -441,15 +470,20 @@ function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Arr
   todo.forEach((t, i) => { label[t] = take[i]!; });
 }
 
-/** The parts with the one all others come off first: a large one with the most skin near the ground, a skirt or a coat; long hair can be larger than that. */
-export function bodyFirst(mesh: TriMesh, parts: readonly ColourPart[], { bodyShare, bodyLow }: Pick<ManyColourSizes, 'bodyShare' | 'bodyLow'>): ColourPart[] {
+/**
+ * The parts with the one all others come off first: a large one with the most skin near the ground, a skirt or a coat; long hair can be larger than that.
+ * Shoes and a plate to stand on are none, though they lie on the ground: then it is what stands in or on them.
+ */
+export function bodyFirst(mesh: TriMesh, parts: readonly ColourPart[], { bodyShare, bodyLow, bodyEnds }: Pick<ManyColourSizes, 'bodyShare' | 'bodyLow' | 'bodyEnds'>): ColourPart[] {
   const { positions: p, indices: x } = mesh;
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
+  const ends = parts.map((q) => { let from = Infinity, to = -Infinity; q.triangles.forEach((v, t) => { if (v) { const z = p[3 * x[3 * t]! + 2]!; from = Math.min(from, z); to = Math.max(to, z); } }); return { from, to }; });
+  const large = parts.map((q) => q.areaMm2 >= bodyShare * parts[0]!.areaMm2), stands = ends.map(({ to }, i) => large[i]! && to >= lo + bodyEnds * (hi - lo)), some = stands.includes(true) ? stands : large, ground = Math.min(...ends.map(({ from }, i) => (some[i] ? from : Infinity)));
   // The most skin near the ground tells a skirt from the end of a long braid.
-  const low = parts.map((q) => {
+  const low = parts.map((q, i) => {
     let a = 0;
-    if (q.areaMm2 >= bodyShare * parts[0]!.areaMm2) q.triangles.forEach((v, t) => { if (v && p[3 * x[3 * t]! + 2]! < lo + bodyLow * (hi - lo)) a += triangleArea(p, x, t); });
+    if (some[i]) q.triangles.forEach((v, t) => { if (v && p[3 * x[3 * t]! + 2]! < ground + bodyLow * (hi - lo)) a += triangleArea(p, x, t); });
     return a;
   });
   const most = Math.max(...low), at = most > 0 ? low.indexOf(most) : 0;
@@ -527,7 +561,7 @@ export function heldOrder(near: Int32Array, area: ArrayLike<number>, body: Uint8
  */
 export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), cleanup?: number): { parts: ColourPart[]; paint: Uint8Array } | null {
   const paint = withoutShades(mesh, palette, colours, sizes, own, near);
-  if (!severalColours(mesh, paint, sizes)) return null;
+  if (!severalColours(mesh, paint, sizes, near)) return null;
   const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours, own, cleanup), sizes);
   for (const q of parts) for (const t of q.fringe) paint[t] = q.colour;
   return { parts, paint };

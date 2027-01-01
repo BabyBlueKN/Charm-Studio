@@ -44,6 +44,14 @@ describe('a rough underside', () => {
     expect(f!.much).toBeGreaterThan(20);
     expect(f!.places[0]!.at[2]).toBeCloseTo(4.2, 0);
   });
+  it('is told of a small ledge that stands out further than two lines hold, but not of a shorter one', () => {
+    // A ledge 1 mm wide, 10 mm up: less than the area that is told, so nothing was said of it.
+    const ledge = (out: number, from = 10.1): Made => ({ layers: 80, at: (z) => [rect(50, 50, 70, 70), ...(z > from && z < from + 3 ? [rect(70, 59.5, 70 + out, 60.5)] : [])] });
+    const body = (out: number, from?: number) => rough(ledge(out, from));
+    expect(body(1.6)).toMatchObject([{ part: { name: 'Chin' }, places: [{}] }]);
+    expect(body(1.6)[0]!.places[0]!.at[2]).toBeCloseTo(10.2, 1);
+    expect(body(0.8)).toEqual([]);
+  });
   it('not at 45 degrees, nor right above the plate', () => {
     expect(rough(wider(0.2))).toEqual([]);
     expect(rough({ layers: 50, at: (z) => [z < 0.9 ? rect(52, 52, 68, 68) : rect(50, 50, 70, 70)] })).toEqual([]);
