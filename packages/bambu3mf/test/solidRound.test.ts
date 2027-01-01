@@ -68,6 +68,23 @@ describe('solid plastic round a hole', () => {
 const PLA = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filament = slotFor(PLA, PLA.colours[0]!);
 const figure = (parts: FigurePart[], more: Partial<FigureInput> = {}) => buildFigureProject({ title: 'test', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [filament], parts, estimate: true, ...more });
 describe('in the file', () => {
+  it('keeps the available wall of an M12 nut only 14 mm across the flats at 15% fill', () => {
+    // Hex exterior and a through bore at the major diameter. Even the corners stop before radius 8.4.
+    const nut = block(6, 20);
+    for (let i = 0; i < nut.positions.length; i += 3) {
+      const x = nut.positions[i]!, y = nut.positions[i + 1]!;
+      if (Math.hypot(x, y) < 10) continue;
+      const scale = 7 / Math.max(Math.abs(y), (Math.abs(y) + Math.sqrt(3) * Math.abs(x)) / 2);
+      nut.positions[i] = x * scale;
+      nut.positions[i + 1] = y * scale;
+    }
+    const r = figure([{ name: 'M12', filament: 1, ...nut, solid: [{ ...zone(6, null), wideMm: 36 }] }], { own: { sparse_infill_density: '15%' } });
+    if (!r.ok) throw new Error('not made');
+    const config = strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!);
+    expect(config).toContain(SOLID_NAME);
+    expect(config).toContain('key="sparse_infill_density" value="100%"');
+    expect(r.summary.solid).toBe(1);
+  });
   const part = (solid?: SolidZone[]): FigurePart => ({ name: 'Block', filament: 1, ...block(2, 6), ...(solid && { solid }) });
   it('is a helper shape without a filament, counted in what the print takes', () => {
     const plain = figure([part()]), solid = figure([part([zone(2, 6)])]);
