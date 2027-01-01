@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { plateGeometry, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import type { Vec3 } from '@charm-studio/core';
 import type { StrategyKind } from '@charm-studio/document';
-import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { modelingDefaults, quickPrintDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { isUseful, type PieceShape, type UsefulShape } from '@charm-studio/bambu3mf';
 
 export interface PlateSize { name: string; widthMm: number; depthMm: number; heightMm: number }
@@ -121,12 +121,20 @@ export function chooseSecondNozzle(id: string, parts: boolean): void {
 const WAY = 'charm-studio:splitter-profile';
 /** The profile and the nozzle a split model is printed with. Choices of this browser, like the printer. */
 export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefined: the usual one of the printer. */ bedType?: string | undefined }
-export const SPLIT_PROFILES: readonly StrategyKind[] = ['max-speed', 'balanced', 'max-detail'];
-const usualWay: SplitWay = { strategy: splitterDefaults.project.strategy as StrategyKind, nozzleMm: splitterDefaults.project.nozzleMm };
+/** What Balanced is for a figure. */
+export const BALANCED: StrategyKind = quickPrintDefaults.balancedToo ? 'light' : 'balanced';
+export const SPLIT_PROFILES: readonly StrategyKind[] = ['quick', BALANCED, 'max-detail'];
+/** They in the words of the page. */
+export const FIGURE_QUALITIES: readonly { id: StrategyKind; name: string; text: string }[] = [{ id: 'quick', name: 'Fast', text: 'Thick layers, light inside' }, { id: BALANCED, name: 'Balanced', text: 'Good for most things' }, { id: 'max-detail', name: 'Fine', text: 'Takes much longer' }];
+/** The profile that was kept under this name. Until 2026-12-31 Fast was that of designs. */
+export const splitProfile = (id: unknown): StrategyKind | undefined => SPLIT_PROFILES.find((p) => p === (id === 'max-speed' ? 'quick' : id === 'balanced' ? BALANCED : id));
+/** The name that settings of one's own are kept under with it: the same as before. */
+export const profileName = (s: StrategyKind): string => (s === 'quick' ? 'max-speed' : s === BALANCED ? 'balanced' : s);
+const usualWay: SplitWay = { strategy: splitProfile(splitterDefaults.project.strategy)!, nozzleMm: splitterDefaults.project.nozzleMm };
 export const useSplitWay = create<SplitWay>(() => {
   try {
     const v = JSON.parse(kept(WAY) ?? '{}') as Partial<SplitWay> | null;
-    return { strategy: SPLIT_PROFILES.find((s) => s === v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm, ...(typeof v?.bedType === 'string' && { bedType: v.bedType }) };
+    return { strategy: splitProfile(v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm, ...(typeof v?.bedType === 'string' && { bedType: v.bedType }) };
   } catch {
     return usualWay;
   }

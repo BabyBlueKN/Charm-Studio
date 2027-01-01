@@ -169,6 +169,9 @@ describe('fins that hold a part which is tall on little', () => {
     expect(hollow.at.every((a) => a.out[1] < 0)).toBe(true);
     expect(bulge.at.every((a) => a.out[1] > 0)).toBe(true);
     expect(turned.at.every((a) => a.out[1] > 0)).toBe(true);
+    // On the hidden side no tine leaves a mark that is seen; on the other side, and where nothing is known, each does.
+    expect([hollow.seen, bulge.seen, turned.seen, finsFor(part, null, LAYERS, H)!.seen]).toEqual([0, 0, turned.tines, finsFor(part, null, LAYERS, H)!.tines]);
+    expect(turned.tines).toBeGreaterThan(5);
   });
   it('make their feet wider for a taller part, and say when they would not hold', () => {
     const low = finsFor(board(60, 3, 30), null, LAYERS, H)!, high = finsFor(board(60, 3, 110), null, LAYERS, H)!;
@@ -223,6 +226,13 @@ describe('fins in the print file', () => {
     expect(r.holds![0]!.has.fins).toBe(true);
     expect(r.risks![0]).toBeNull();
     expect(bare.holds![0]!.has.fins).toBeUndefined();
+    // And its tines are handed out, to be found again in the layers: as they were drawn, their height from the plate.
+    const [t] = r.tines!, { inside, ...mesh } = bowl(), drawn = finsFor(mesh, null, { firstMm: 0.2, layerMm: t!.layerMm }, H)!.fins.flatMap((f) => f.tines);
+    void inside;
+    expect(t).toMatchObject({ holds: true, wideMm: H.fin.tine.wideMm });
+    expect(t!.list.map((q) => q.at)).toEqual(drawn.map((q) => [q.at[0], q.at[1]]));
+    expect(Math.min(...t!.list.map((q) => q.topMm))).toBeGreaterThan(0);
+    expect(bare.tines).toBeUndefined();
     // Of the bowl without fins the builder says that they would help; not of one that has them, not of one that lies, not of a post.
     expect(bare.risks![0]!.finsHelp).toBe(true);
     expect(made(undefined, true, { positions: lying(bowl()).positions }).risks![0]?.finsHelp).toBeUndefined();

@@ -15,6 +15,7 @@ export * from './inventory.ts';
 
 /** Making a 3D model from pictures (W-74). */
 export * from './generate.ts';
+export * from './assist.ts';
 
 /** Metal hardware and the holes for it (W-86). */
 export * from './mechanical.ts';
@@ -1119,9 +1120,9 @@ export const splitterDefaults = {
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
-   * `reduce_crossing_wall`: half as many moves over outside walls within an island for at most 1 % more time, on two sliced figures (tools/bambu/even-check.ts).
+   * Going round the walls (`reduce_crossing_wall`) is off since 2026-12-31: it took 55 s of 97 min on a sliced plate of seven parts. Before, it was on for half as many moves over outside walls within an island.
    */
-  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_spacing: '0.5', reduce_crossing_wall: '1' } as Record<string, string> },
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_spacing: '0.5' } as Record<string, string> },
   /**
    * The purge piece of a part that changes filament and is printed alone on its turn (CX-52). The
    * prime towers of Bambu Studio measured in G-code took 10 mm³ of each filament after a change in three colours, 39 mm³ in two. `foot`: a wider start, so that it stands.
@@ -1977,6 +1978,31 @@ export const printingDefaults = {
   maxJoinedDesigns: 24,
 } as const;
 
+/**
+ * "Fast" for the parts of a figure (`planPrint`, 'quick'): of the printer's own profiles the one whose lines are done first, with settings that save time
+ * where it does not show. Each was measured alone on a sliced plate of seven parts on the A1, 2026-12-31 (97 min before): a filling that only holds
+ * up the tops 9 min, solid layers only where the top needs them 8 min, 4 solid layers on top and 2 below 5 min, quicker starts 5 min, walls of changing width
+ * 4 min, a lower lift 1 min. No holes in the skin were found in the layers. SLICED, NOT TESTED in print. Not for cookie cutters: those have their standard.
+ */
+export const quickPrintDefaults = {
+  settings: {
+    ensure_vertical_shell_thickness: 'partial', top_shell_layers: '4', top_shell_thickness: '0.8', bottom_shell_layers: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '10%', wall_generator: 'arachne',
+  } as Readonly<Record<string, string>>,
+  /** The least for `default_acceleration`, mm/s2: profiles that start quicker keep theirs, and no printer gets more than it takes. Outside walls keep their own. */
+  accelMmS2: 10_000,
+  /** The most the nozzle lifts for a move, mm. */
+  liftMm: 0.2,
+  /** Kinds of PLA that print a small layer in so many seconds: Bambu Lab's own settings say so for most of its printers, and 6 for the A1. All others keep the time of their profile. */
+  cool: { seconds: 4, products: ['Bambu PLA Basic', 'Bambu PLA Matte'] as readonly string[] },
+  /**
+   * Whether Balanced takes the same settings for figures, on the usual profile of the printer and with the cooling time of each filament: 1 h 11 min and 17 g instead of 1 h 37 min and 33 g
+   * on that plate. Off until a plate with them is printed and looked at: then only this changes.
+   */
+  balancedToo: false as boolean,
+  /** How much of the way of the nozzle each kind of line is, for choosing a profile: measured in the G-code of that plate with these settings. */
+  lines: { outer_wall_speed: 0.36, inner_wall_speed: 0.34, internal_solid_infill_speed: 0.21, sparse_infill_speed: 0.06, top_surface_speed: 0.03 } as Readonly<Record<string, number>>,
+} as const;
+
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */
 export const printOptDefaults = {
   /** Strategy of new projects. */
@@ -2046,8 +2072,8 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 and 7 only on that day. */
-  version: 8,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 to 8 only on that day. */
+  version: 9,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -2057,7 +2083,7 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, lightning: { share: 0.15, mm: 4 }, partly: { slopes: 0.5 }, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   steps: { wideMm: 0.8, edgeMm: 0.42, smoothMm: 0.16, beside: 0.2, lineSeconds: 0.021, smoothSeconds: 0.042 },
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
   support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
@@ -2904,6 +2930,8 @@ export const lookDefaults = {
    * From ONE real print (0.2 mm nozzle, layers of 0.06 mm): a piece 5 mm tall on a post came off and was measured at 7; its twin on a broad foot stood, at 1.2. The limit between is a careful guess; from `stemBad` on it may spoil the print.
    */
   stemHeavy: 2, stemMm: 1, stemSlim: 4, stemBad: 6,
+  /** Of the tines of its fins, this share ends in the gap: then the fins count for nothing, and the part stands by itself. A careful guess, NOTHING PRINTED. Below it the loose ones are only told. */
+  tineBad: 0.5,
   /**
    * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
    * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
@@ -3100,11 +3128,16 @@ export const finDefaults = {
    * - `layers`: what is counted with where the layers are not known yet, in "Position for me". `leanBy`: a way up is looked at as standing on edge when it leans from that by no more
    *   than this (the sine of the angle, about 12 degrees); whether it really does is then asked of the part as it lies. `tries`: after so many ways on which fins did not do, no more are
    *   looked at for that part, so that the search for its best side is not used up on them.
+   * - `markMm3`: what the mark of one tine on skin that is seen counts when sides are compared, as `splitterDefaults.layWay` counts marks: 2 mm2, for a tine of 0.6 x 0.4 mm and the edge
+   *   round it, each as much as 20 mm3 of support. Twelve of them count about as much as cutting off a joined foot (`positionDefaults.footMm3`).
    * - `walls`: written for an object that carries fins: its walls are drawn one line wide. A tine 0.6 mm wide is then two lines side by side (0.30 mm2 of plastic across the gap).
    *   Where the line width follows the shape (arachne), Bambu Studio 2.9.2 drew such tines as one thin line that nearly ended in the gap (2026-12-31, two thin bowls made by hand).
-   *   No profile the app uses draws walls that way, and it cannot be chosen in Print; this keeps it so when the setting is changed for the whole plate in Bambu Studio.
+   *   Fast for figures draws walls that way (`quickPrintDefaults`), and so would the whole plate when the setting is changed in Bambu Studio. In Fast the thin ribs of ours and the lid on
+   *   thin walls get it too: sliced with changing width, the ribs had 247 mm3 in place of 369, and the walls of the lid one line in place of two (2027-01-01).
+   *   With layers of other heights than the tines were cut for (sliced 2027-01-01, a made-up bowl on two fins, 32 tines): every tine crosses the gap. Even layers 0.30 mm2 in the
+   *   weakest; fine ones from a height up 0.30; along the shape 0.27; finest 0.22; up to 0.28 mm high 0.17, as only one layer then falls into some tines.
    */
-  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, walls: 'classic' },
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, markMm3: 40, walls: 'classic' },
 } as const;
 /** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
 export const finHoldDefaults = {

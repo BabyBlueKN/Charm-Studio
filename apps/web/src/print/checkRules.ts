@@ -34,7 +34,7 @@ export const NAMES: Readonly<Record<CheckId, string>> = {
 };
 export const CHECKS = Object.keys(NAMES) as readonly CheckId[];
 /** Which question a finding in the sliced layers belongs to. What only marks the skin or wastes filament is no question of whether it prints. */
-const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', stem: 'air', rough: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', 'low-support': 'air', fused: 'air', falls: 'held', wobbles: 'held', bare: 'first', joined: 'first', 'stuck-foot': 'first', ring: 'brim', loose: 'brim', 'empty-layer': 'thin', hot: 'cool' };
+const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', stem: 'air', rough: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', 'low-support': 'air', fused: 'air', falls: 'held', wobbles: 'held', tine: 'held', bare: 'first', joined: 'first', 'stuck-foot': 'first', ring: 'brim', loose: 'brim', 'empty-layer': 'thin', hot: 'cool' };
 
 export interface Asked {
   parts: readonly HeldPart[];

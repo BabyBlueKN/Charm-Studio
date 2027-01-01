@@ -90,6 +90,17 @@ describe('the list of parts from several files', () => {
     expect(now().files[2]).toMatchObject({ heightMm: 60, guess: true });
     expect(sheetScaleInWorker).toHaveBeenCalledOnce();
   });
+  it('says so when sizes beside each other cannot be given, and still takes further files', async () => {
+    const add = (high: number, heightMm: number, guess: boolean) => vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [part(`${id} 0`)], heightMm, guess, ignored: false, box: { low: [0, 0, 0], high: [8, 2, high] } }));
+    add(3.2, 60, true); add(40, 40, false);
+    vi.mocked(sheetScaleInWorker).mockRejectedValueOnce(new Error('gone'));
+    await addFiles([file('mouth.stl'), file('head.stl')]);
+    expect(now()).toMatchObject({ reading: null, problems: ['These files could not be given their sizes beside each other. Check the height of each.'], files: [{ heightMm: 60, guess: true }, { heightMm: 40 }] });
+    expect(now().files[0]!.beside).toBeUndefined();
+    await addFiles([file('one.stl')]);
+    expect(now().files.map((f) => f.name)).toEqual(['mouth.stl', 'head.stl', 'one.stl']);
+    expect(now().problems).toEqual([]);
+  });
   it('gives a file another height, and its parts then find a new place', async () => {
     await addFiles([file('one.stl')]);
     const f = now().files[0]!;

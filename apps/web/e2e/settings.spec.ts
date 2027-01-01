@@ -131,7 +131,7 @@ for (const theme of ['light', 'dark'] as const) {
     for (const s of ['look', 'mouse', 'toolbar', 'snapping', 'printer', 'saving', 'learned']) {
       await page.getByTestId(`settings-${s}`).click();
       await expect(page.getByTestId(`settings-${s}`)).toHaveAttribute('aria-current', 'true');
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
       bad.push(...(await page.getByTestId('settings').evaluate((d) => [...d.querySelectorAll<HTMLElement>('.set-main, .set-side, .set-row, .set-control, button')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `wide: ${e.className} ${e.textContent}`))));
       const r = await new AxeBuilder({ page }).include('[data-testid="settings"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       bad.push(...r.violations.map((v) => `${s}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`));

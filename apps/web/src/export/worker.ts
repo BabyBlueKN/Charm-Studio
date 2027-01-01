@@ -112,8 +112,8 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
     plateTurn: (i, plate) => Number(hows?.[turnKey(items[r.items[i]!]!, r.file, plate)]?.own?.print_turn) || undefined,
     arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true, measured: true }) });
   if (want === 'cost') return { runs: [], ...costOf(parts, ask, job.printerId, build, before), parts };
-  const plan = layRuns(parts, ask, job.printerId, build, before);
-  return { ...plan, ...(want === 'file' && { runs: plan.runs.map((r) => ({ ...r, result: build(r, false) })) }), parts };
+  // For a file each of them is made once, with all that goes into it: laying them out first took as long again.
+  return { ...layRuns(parts, ask, job.printerId, build, before, want === 'file' ? (r) => build(r, false) : undefined), parts };
 }
 /** Turned the way `turnedPoints` does it, with the solid places round its threads. */
 function turnedPart(p: LookPart, turn: Turn): Pick<LookPart, 'positions' | 'solid'> {
@@ -146,7 +146,7 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], ...(r.ownBrims && { ownBrims: r.ownBrims }), risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.fits && { fits: r.fits }), ...(r.cares && { cares: r.cares }), ...(r.clashes && { clashes: r.clashes }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], ...(r.ownBrims && { ownBrims: r.ownBrims }), risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.fits && { fits: r.fits }), ...(r.cares && { cares: r.cares }), ...(r.tines && { tines: r.tines }), ...(r.clashes && { clashes: r.clashes }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'stays' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {

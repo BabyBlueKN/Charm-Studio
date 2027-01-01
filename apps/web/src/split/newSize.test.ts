@@ -277,7 +277,7 @@ async function straight(data = ballObj(1, 12)): Promise<void> {
   expect(keys()).toHaveLength(2);
 }
 
-it.each([['had pegs of an older layout', true, 8], ['had no pegs', false, undefined]] as const)('one more cut in a split that %s leaves its other joints as they are', async (_, on, layout) => {
+it.each([['had layout 16 pegs', true, 16], ['had pegs of an older layout', true, 8], ['had no pegs', false, undefined]] as const)('one more cut in a split that %s leaves its other joints as they are', async (_, on, layout) => {
   await straight(ballObj(1, 30));
   const pegs: PegChoice = { on, gapMm: 0.15, ...(layout && { layout }) };
   useModel.setState({ pegs });

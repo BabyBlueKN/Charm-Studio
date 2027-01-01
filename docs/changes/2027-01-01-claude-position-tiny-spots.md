@@ -17,3 +17,4 @@
 
 ### Files added together
 - New tests: a small file beside a larger one in any order, two small ones apart as in their figure, a figure 1.5 units high in two files, one file alone (as before), one much too large, a flat one. The list scales the small file once and says so.
+- When the sizes beside each other cannot be given, the list says so and still takes further files; without this nothing more could be added until the page was loaded again (the new test shows both).

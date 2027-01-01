@@ -118,7 +118,8 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
         problem(`${name}: ${said(e)}`);
       }
     }
-    await sizeTogether(plain);
+    // Each keeps the size it was read with. Without this nothing more could be added after it.
+    try { await sizeTogether(plain); } catch { problem('These files could not be given their sizes beside each other. Check the height of each.'); }
     set({ reading: null });
   }));
 }
