@@ -596,6 +596,11 @@ export const splitterDefaults = {
    */
   snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
   /**
+   * One stroke across a limb, in Draw around it: the closed line round it, moved to the groove or color border beside the stroke
+   * (packages/mesh/src/knife.ts, where each number is explained). Chosen on made-up limbs, NOT TESTED in print.
+   */
+  knife: { shortShare: 0.15, asideMm: 6, asideShare: 0.4, turnDeg: 20, tiltDeg: 30, steps: 2, rounds: 4, sameLength: 0.6, leastShare: 0.35, moreShare: 0.15, awayCost: 0.1, places: 48 },
+  /**
    * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
    * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
    */

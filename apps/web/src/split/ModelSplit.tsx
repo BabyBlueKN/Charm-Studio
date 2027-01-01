@@ -42,7 +42,7 @@ import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
-import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
+import { knifeMissed, removePoint, toolHover, toolKnife, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { useEven } from './even';
 import { useEvenView } from './EvenPanel';
@@ -145,7 +145,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), aside = useRef<string[]>([]), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit, picksParts = choosesParts(plan);
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose' && !s.brush), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => t.shape), shiftShape = useShift((t) => (t.was ? null : t.shape)), shifting = useShift((t) => t.open && !t.moving), brushed = brush ?? evenShape ?? shiftShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
+  const tool = useCutTool((s) => s.kind), drawsKnife = useCutTool((s) => s.kind === 'draw' && s.step === 'choose' && s.knife), knife = useModel((m) => !m.dots?.points.length && !m.busy) && drawsKnife, picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose' && !s.brush), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => t.shape), shiftShape = useShift((t) => (t.was ? null : t.shape)), shifting = useShift((t) => t.open && !t.moving), brushed = brush ?? evenShape ?? shiftShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
   // The height goes up to a point: a line round the part that is there.
   const heightPick = useHeightPoint(), heightOn = useModel((s) => heightPick.on && !s.plan && !otherTool(s, 'size')), heightAt = useModel((s) => { const p = pointNow(s, heightPick); return p ? lineAt(s, p.share) : null; });
   const lineZ = heightOn ? heightAt : null, linePart = lineZ === null ? null : (now.parts.find((p) => p.key === selected && p.min[2] < lineZ && p.max[2] > lineZ) ?? now.parts.find((p) => p.min[2] < lineZ && p.max[2] > lineZ))?.key ?? null;
@@ -179,8 +179,8 @@ function View() {
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
         onSpotMissed: (more) => { if (!more && choosesParts(useModel.getState().plan)) choosePlanItem(null); },
-        onStroke: (id, eye, ways) => { if (!planLine(eye, ways)) void divideAlong(id, eye, ways); },
-        onStrokeMissed: strokeMissed,
+        onStroke: (id, eye, ways) => { if (!toolKnife(eye, ways) && !planLine(eye, ways)) void divideAlong(id, eye, ways); },
+        onStrokeMissed: () => { if (!knifeMissed()) strokeMissed(); },
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -282,7 +282,7 @@ function View() {
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   // Choosing parts of a plan does not take the keyboard away from the list.
   useEffect(() => view.current?.setChoosing(clicking || picksParts || heightOn, clicking || heightOn), [clicking, picksParts, heightOn]);
-  useEffect(() => view.current?.setLooping(!!around || !!dividing || !!plan?.line, !!dividing || !!plan?.line, LINE_MOST, !!plan?.line), [around, dividing, plan?.line]);
+  useEffect(() => view.current?.setLooping(!!around || !!dividing || !!plan?.line || knife, !!dividing || !!plan?.line || knife, LINE_MOST, !!plan?.line || knife), [around, dividing, plan?.line, knife]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
   // The line of a planned cut may lie on the far side.
   useEffect(() => {

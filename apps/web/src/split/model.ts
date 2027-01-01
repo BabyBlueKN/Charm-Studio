@@ -2231,7 +2231,8 @@ export function putDots(part: string, points: Vec3[]): void {
   clearWork({ selected: part, dots: { part, points: points.map((p) => [...p] as Vec3), closed: true, groove: false, seam: null } });
   redrawSeam();
 }
-/** The loop is open again, as one edit. */
+/** A closed line found by one stroke takes the place of the dots there are, as one edit. */
+export const closeAround = (part: string, points: Vec3[]): void => void editDots(() => { const d = get().dots; if (d && !d.closed) changeDots({ ...loopOf(d), part, points: points.map((p) => [...p] as Vec3), closed: true }, null); });
 /** The loop is open again, to go on drawing: with the dots as they were drawn, when nothing was changed since it was made tidy. */
 export const openDots = (): void => void editDots(() => { const d = get().dots; if (d?.closed) changeDots({ ...loopOf(d), points: asDrawn.get(d.points) ?? d.points, closed: false }, null); });
 /** One step back or forth among the steps of the model, whatever tool is open. */
