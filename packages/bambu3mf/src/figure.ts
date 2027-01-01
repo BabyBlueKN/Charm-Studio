@@ -3,14 +3,14 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { needsFlexibleTool, makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
+import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, sliceReachDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, withoutKeys, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
-import { asksHere, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
+import { asksHere, markSays, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPart, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
@@ -25,7 +25,8 @@ import { leanRibFor, type LeanRib } from './leanRib';
 import { tiltFootFor, type TiltFoot } from './tiltFoot';
 import { finsAlone, finsFor, type FinHold } from './fin';
 import type { DrawnTines } from './finRead';
-import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
+import { endAt, finalBox, highestTop, isPrinted, lastTop, printedWith } from './finalJob';
+import { autoBrim, marginsAt, outerOf, type Margins, type SliceWay } from './sliceReach';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
 import { safetyOf, type Risk } from './safe';
 import { inAir, passesOf, type InAir } from './danger';
@@ -33,6 +34,7 @@ import { hangsOut, type Hangs } from './hangs';
 import { towerNotice, clearArea, filamentsIn, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
+import type { PurgePiece } from './purge';
 import { carePlaces, type CarePlaces } from './carePlaces';
 import { densePlaces, prismIn } from './densePlaces';
 import { fillingOf, movedZones, solidParts } from './solidRound';
@@ -168,6 +170,8 @@ const PLAIN = {}, once = <T,>(all: Known<T>, p: FigurePart, make: () => T): T =>
   return known.is;
 };
 const cradles: Known<Cradled | null> = new WeakMap();
+/** What the slicer puts round a part by itself (`sliceReach.ts`), for the last ways it was asked for. */
+const outers = new WeakMap<object, { key: string; marks: SupportMarks | undefined; of: ArrayLike<number>[]; is: number[] | undefined }[]>();
 const fans: Known<Map<string, Fan | null>> = new WeakMap();
 const cuts: Known<PaintedCut | null> = new WeakMap();
 /** The part as it is painted for our own support, which holds nothing that is red. Null: nothing is painted. */
@@ -748,8 +752,29 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const high = Math.max(...group.map(highOf)), own = group.map((i) => { const s = shapedOf(i); return s && endAt(s.profile, highOf(i)); });
     if (!own.some(Boolean)) return { list: null, high: Math.max(high, lastTop(layersOfPart(presets, plan, boxes[group[0]!]!, high), high)) };
     const list = own.length === 1 ? own[0]! : finestOf(own.map((l, k) => { const tops = layersOfPart(presets, plan, boxes[group[k]!]!); return l ?? evenProfile(tops[0]!, tops.length > 1 ? tops[1]! - tops[0]! : tops[0]!, highOf(group[k]!)); }));
-    return { list, high: Math.max(high, lastTop(topsOfProfile(list, Number(list.split(';')[1]), high), high)) };
+    return { list, high: highestTop(topsOfProfile(list, Number(list.split(';')[1]), high), high) };
   };
+  /** How the slicer prints part `i` with what it adds by itself, as far as that is not known from our settings: a brim on "automatic", and its own support. */
+  const sliceWay = (p: FigurePart, i: number): SliceWay => {
+    const o = plan.objects.find((q) => q.id === boxes[i]!.id)!.settings, now = (k: string): string => oneOf(o[k] ?? allOver[k]), speeds = ['outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed'].map((k) => Number.parseFloat(now(k))).filter((v) => v > 0);
+    const type = now('support_type'), marks = paintingOf(p), deg = Math.max(smallBrimDefaults.hangDeg, Number(now('support_threshold_angle')) || 0);
+    return {
+      ...((now('brim_type') || 'auto_brim') === 'auto_brim' && !wide.has(boxes[i]!.id) && { brim: { fastest: speeds.length ? Math.max(...speeds) : sliceReachDefaults.brim.fastest, sticks: sliceReachDefaults.brim.sticks[filaments[p.filament - 1]?.type ?? ''] ?? 1 } }),
+      ...(now('enable_support') === '1' && p.support !== false && { support: { tree: /^tree/.test(type), deg, only: /manual/.test(type), asks: (t: number) => { const m = marks?.get(t); return m ? markSays(m) : 0; } } }),
+    };
+  };
+  /** The outer edge of that, from above, as the part lies. */
+  const outerEdge = (p: FigurePart, i: number): number[] | undefined => {
+    const solids = printedWith(p).map((m, k) => (k && (m as PartInput['mesh']).marks ? { ...m, bare: true } : m)), way = sliceWay(p, i), marks = paintingOf(p), key = JSON.stringify([way, solids.map((m) => 'bare' in m)]);
+    const had = outers.get(p.positions) ?? [], known = had.find((e) => e.key === key && e.marks === marks && e.of.length === solids.length && e.of.every((q, k) => q === solids[k]!.positions));
+    if (known) return known.is;
+    const is = outerOf(solids, way);
+    outers.set(p.positions, [{ key, marks, of: solids.map((m) => m.positions), is }, ...had].slice(0, 4));
+    return is;
+  };
+  const flat = (p: FigurePart): number[] => hullOf(printedWith(p).flatMap((m) => { const xy: number[] = []; for (let k = 0; k < m.positions.length; k += 3) xy.push(m.positions[k]!, m.positions[k + 1]!); return hullOf(xy).flat(); })).flat();
+  /** How far that goes beyond the part and its brim on each side, once it is turned. */
+  const beyondBrim = (p: FigurePart, i: number, spin = 0): Margins => { const m = marginsAt(flat(p), outerEdge(p, i), spin), brim = brimOf(p), out = (v: number): number => Math.max(0, v - brim); return { left: out(m.left), front: out(m.front), right: out(m.right), back: out(m.back) }; };
   /** The plates of the parts of one filament, one colour after another. An object has one height of its layers and one kind of support: what was changed by hand for one part alone keeps that part an object by itself. */
   const colours = (list: readonly FigurePart[]): { plates: ColourPlate[]; clashes?: Clash[]; /** The objects of parts that share a plate layer by layer. */ objects?: string[] } | { plates: null; large: number[] } => {
     const one = list.flatMap((_, i) => (usedBy[i]!.length === 1 ? [i] : [])), everywhere: Values = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.process.settings, ...plan.globalSettings }, first = (v: string | string[] | undefined): string => String([v ?? ''].flat()[0]);
@@ -762,10 +787,10 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const left = (i: number): boolean => brimOn(i) === 'auto_brim' && (planned(i).settings.brim_type !== undefined || way.own?.brim_type !== undefined);
     const A = ownPrintDefaults.noAutoBrim, noneAnyhow = (i: number): boolean => { const { min, max } = boxes[i]!, [w, d, h] = [0, 1, 2].map((k) => max[k]! - min[k]!) as [number, number, number]; return Math.hypot(w, d) * Math.min(h, A.tallMm) <= A.curlMm2 && h <= A.highShare * Math.min(w, d); };
     const brimmed = new Set(one.flatMap((i) => (left(i) && !noneAnyhow(i) ? [objectOf(i)] : [])));
-    const { area, heightMm } = clearArea(geometry, boxes[0]!.extruders), space = { wideMm: area.x1 - area.x0, deepMm: area.y1 - area.y0, highMm: heightMm }, loaded = (of: readonly number[]): boolean => loads(of.map((k) => one[k]!)), items = one.map((i) => {
+    const { area, heightMm } = clearArea(geometry, boxes[0]!.extruders), space = { wideMm: area.x1 - area.x0, deepMm: area.y1 - area.y0, highMm: heightMm }, loaded = (of: readonly number[]): boolean => loads(of.map((k) => one[k]!)), several = new Set(one.map(objectOf)).size > 1, items = one.map((i) => {
       const p = list[i]!, filament = usedBy[i]![0]!;
       const of = objectOf(i);
-      return { object: brimOn(i) === 'no_brim' && brimmed.has(of) ? `${of} no brim` : of, filament, outline: hullOf(printedWith(p).flatMap((m) => { const xy: number[] = []; for (let k = 0; k < m.positions.length; k += 3) xy.push(m.positions[k]!, m.positions[k + 1]!); return hullOf(xy).flat(); })).flat(), heightMm: boxes[i]!.max[2] - boxes[i]!.min[2], brimMm: brimOf(p) };
+      return { object: brimOn(i) === 'no_brim' && brimmed.has(of) ? `${of} no brim` : of, filament, outline: flat(p), ...(several && { outer: outerEdge(p, i) ?? [] }), heightMm: boxes[i]!.max[2] - boxes[i]!.min[2], brimMm: brimOf(p) };
     });
     // Of a material that curls up one ring goes round a whole object, so one that would have it in its holes gets it outside too beside another.
     const outer = new Set(items.flatMap((t) => (t.brimMm ? [t.object] : [])));
@@ -786,7 +811,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const stood = posted ? withPosts : fitted, planned = byColour ? colours(stood) : null;
     if (planned && !planned.plates) return tooLarge(planned.large.map((i) => parts[i]!.name));
     const spins = new Map(planned?.plates?.flat(2).map((m) => [m.part, m.spin]) ?? []), turned = stood.map((p, i) => spun(p, spins.get(i) ?? 0));
-    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(arrange === 'figure' && { files: turned.map((p) => p.from ?? '') }), ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(keepAlone && { keepAlone }), ...(away && { away }), loads });
+    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(arrange === 'figure' && { files: turned.map((p) => p.from ?? '') }), ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), ...(keepAlone && { keepAlone }), ...(away && { away }), ...(inTurn && { beyond: (i: number, piece: PurgePiece | undefined) => { const way = piece && sliceWay(turned[i]!, i).brim; return { part: beyondBrim(stood[i]!, i, spins.get(i)), pieceMm: Math.max(piece ? brimOf(turned[i]!) : 0, ...(way ? piece.parts.filter(isPrinted).map((e) => autoBrim(e.mesh, way.fastest, way.sticks).mm) : [])) }; } }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(unknownClearance(model.name));
@@ -869,7 +894,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       const id = g[0]!, own = g.map((k) => at.get(k)!);
       const { lo, hi } = boundsOf(g.flatMap((k) => [meshes.get(k)!, ...(extra.get(k) ?? []).filter(isPrinted).map((e) => e.mesh)]));
       const brim = Math.max(...own.map((i) => brimOf(turned[i]!)));
-      return { plate: plateOf.get(id)!, parts: own, x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: layered(own, (i) => highOf(boxes[i]!.id)).high, ...(apiece && { together: true as const }) };
+            // With what the slicer puts round each of them by itself.
+      const reach = own.map((i) => { const p = turned[i]!, to = meshes.get(boxes[i]!.id)!.positions, by = [0, 1].map((k) => to[k]! - p.positions[k]!), m = beyondBrim(stood[i]!, i, spins.get(i)), b = boundsOf(printedWith(p)), ring = brimOf(p); return [b.lo[0]! + by[0]! - ring - m.left, b.lo[1]! + by[1]! - ring - m.front, b.hi[0]! + by[0]! + ring + m.right, b.hi[1]! + by[1]! + ring + m.back]; });
+      return { plate: plateOf.get(id)!, parts: own, x0: Math.min(lo[0]! - brim, ...reach.map((r) => r[0]!)), y0: Math.min(lo[1]! - brim, ...reach.map((r) => r[1]!)), x1: Math.max(hi[0]! + brim, ...reach.map((r) => r[2]!)), y1: Math.max(hi[1]! + brim, ...reach.map((r) => r[3]!)), high: layered(own, (i) => highOf(boxes[i]!.id)).high, ...(apiece && { together: true as const }) };
     };
     const placed = new Map(groups.map((g) => [g, stand(g)]));
     const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
