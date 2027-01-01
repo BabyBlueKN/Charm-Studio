@@ -10,10 +10,10 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
-import { aboutNow, closePose, firstAgain, letGo, movedMm, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, turnAbout, usePose, usualNow } from './pose';
+import { aboutNow, closePose, firstAgain, letGo, movedMm, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, takeAlong, turnAbout, usePose, usualNow } from './pose';
 import { SEAM, seamOff, useSeam } from './seam';
 import { HandsPanel } from './HandsPanel';
-import { heldWords } from './held';
+import { heldWords, leftWords } from './held';
 import './pose.css';
 
 const WHY = {
@@ -63,6 +63,12 @@ function Posing() {
         </div>
       )}
       {step === 'start' && !(s.why === 'grown' && s.held?.limb) && <button type="button" className="btn" data-testid="pose-hands" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
+      {step === 'move' && s.left && !s.painted && (
+        <div className="notice" role="status" data-testid="pose-left">
+          <p>{leftWords(s.left)}</p>
+          <button type="button" className="btn btn-small" data-testid="pose-take" onClick={takeAlong}><Plus aria-hidden /> {s.left.count === 1 ? 'Take it along' : 'Take them along'}</button>
+        </div>
+      )}
       {step === 'end' && !s.finding && <button type="button" className="btn" data-testid="pose-first" onClick={firstAgain}><ChevronLeft aria-hidden /> Another start</button>}
       {step === 'move' && (
         <>

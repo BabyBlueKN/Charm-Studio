@@ -22,9 +22,12 @@ test('a figure for the H3C: its slots without the one for thick TPU, and a file 
   const where = at(page, 'goes-where');
   await expect(where).toContainText('H3C');
   await expect(where.locator('th')).toHaveText(['Slot 1', 'Slot 2', 'Slot 3']);
-  // What a person says is loaded: eight places, and slot 8 is not among them.
+  // What a person says is loaded: every place of the printer. Slot 8 takes thick TPU only, so no filament of this print is offered there.
   await at(page, 'say-loaded').locator('summary').click();
-  await expect(at(page, 'say-loaded').locator('label > span')).toHaveText([1, 2, 3, 4, 5, 6, 7, 9].map((n) => `Slot ${n}`));
+  await expect(at(page, 'say-loaded').locator('label > span')).toHaveText([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Slot ${n}`));
+  const offered = at(page, 'say-loaded').locator('label');
+  await expect(offered.nth(7).locator('option')).toHaveText(['Not known', 'Empty']);
+  expect(await offered.nth(6).locator('option').count()).toBeGreaterThan(2);
   await settle(page);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);

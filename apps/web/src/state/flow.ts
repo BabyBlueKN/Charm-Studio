@@ -6,7 +6,8 @@
 import { isGluedMount } from '@charm-studio/defaults';
 import { setPartsOf, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel/browser';
-import { stampsBackwards, WORDS_BACKWARDS } from './backwards';
+import { joinPieceNotes } from './pieceNotes';
+import { CUTTER_MISMATCH, mismatchedCutters, stampsBackwards, wordCheck } from './backwards';
 import { thinLinesNote } from './wording';
 import { activeStamp } from './workspace';
 
@@ -65,11 +66,12 @@ export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeRe
     const r = results.get(id);
     if (!n || !r) continue;
     if (r.error) out.push({ nodeId: id, name: n.name, severity: 'error', message: r.error });
-    for (const i of r.issues ?? []) {
+    for (const i of joinPieceNotes(r.issues ?? [])) {
       if (i.severity === 'info') continue;
       out.push({ nodeId: id, name: n.name, severity: i.severity, message: i.message });
     }
-    if (n.kind === 'stamp' && stampsBackwards(project, [id]).length) out.push({ nodeId: id, name: n.name, severity: 'warning', message: WORDS_BACKWARDS });
+    if (n.kind === 'stamp' && mismatchedCutters(project, id).length) out.push({ nodeId: id, name: n.name, severity: 'warning', message: CUTTER_MISMATCH });
+    if (n.kind === 'stamp' && stampsBackwards(project, [id]).length) out.push({ nodeId: id, name: n.name, severity: 'warning', message: wordCheck(project, n).message });
     const pieces = n.kind === 'stamp' && !r.error ? thin(n) : 0;
     if (pieces) out.push({ nodeId: id, name: n.name, severity: 'warning', message: thinLinesNote(pieces) });
   }
