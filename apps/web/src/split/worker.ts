@@ -43,6 +43,7 @@ import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece,
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
+import { type NaturalJoint, naturalJoints, withoutCrumbs } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, rimInGroove, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes, type EdgeLoop } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, cutFlatBack, flatsIn, leansIn, growth, widest, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin, lostSkinMost, trueSeams, seamsIn, rimsIn } from '@charm-studio/mesh';
@@ -3347,6 +3348,13 @@ const api = {
     let mine = 0, all = 0;
     for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
     return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
+  },
+  /** The joints this part comes apart at, the flattest first, by the things of the plan that are on it (`naturalJoints`); `members` and `on`: places in `objects`. What none of them has is the body. */
+  joints(key: string, objects: readonly { object: string; small: boolean }[]): { joints: NaturalJoint[]; on: number[] } {
+    const mesh = part(key), sizes = splitterDefaults.naturalJoints, body = objects.length, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), of = Int32Array.from(mesh.source, (s) => (s === -1 ? -1 : body));
+    for (let i = body - 1; i >= 0; i--) unpackChoice(mesh, objects[i]!.object).forEach((v, t) => { if (v && of[t]! >= 0) of[t] = i; });
+    withoutCrumbs(mesh, near, of, sizes.crumbMm2);
+    return { joints: naturalJoints(mesh, near, of, [...objects.map((o) => o.small), false], sizes), on: [...new Set(of)].filter((i) => i >= 0).sort((a, b) => a - b) };
   },
   /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
   home(object: string, keys: string[]): string | null {

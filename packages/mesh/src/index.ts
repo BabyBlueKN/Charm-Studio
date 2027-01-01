@@ -88,6 +88,7 @@ export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from 
 export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
 export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type WholeFigure, type WholeSizes } from './wholeFigure';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
+export { naturalJoints, withoutCrumbs, type NaturalJoint, type NaturalJointSizes } from './naturalJoints';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { rimInGroove, type RimInGroove, type RimInGrooveSizes } from './rimInGroove';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
