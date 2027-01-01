@@ -4,7 +4,7 @@
  * turn, are copied and go away with their hole. A hole a screw only goes through has none: its head or nut presses on the closed layers there.
  */
 import { mat4, vec3, type Mat4, type Vec3 } from '@charm-studio/core';
-import { mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
+import { gearDefaults, threadMm, mechanicalDefaults as D } from '@charm-studio/defaults';
 import { isFitting } from './fittings';
 import { insertOf, type HoleChoice, type HoleNumbers } from './mechanical';
 import { onFace, type Skin } from './solidFace';
@@ -25,7 +25,7 @@ export interface SolidZone {
 /** Null for a hole that holds no thread. */
 export function solidRound(h: HoleChoice & HoleNumbers): Pick<SolidZone, 'holeMm' | 'wideMm' | 'depthMm'> | null {
   const S = D.solid, screw = Number(h.size.slice(1));
-  if (h.type === 'insert') return { holeMm: h.holeMm, wideMm: Math.max(S.insertWide * insertOf(h.size as HardwareSize).outer, h.holeMm + 2 * insertOf(h.size as HardwareSize).wall), depthMm: h.depthMm };
+  if (h.type === 'insert') return { holeMm: h.holeMm, wideMm: Math.max(S.insertWide * insertOf(h.size, h.insertMm).outer, h.holeMm + 2 * insertOf(h.size, h.insertMm).wall), depthMm: h.depthMm };
   if (h.type === 'tapped') return { holeMm: h.holeMm, wideMm: h.holeMm + 2 * S.screwWall * screw, depthMm: h.depthMm };
   // Here the width of the hole is that of the bolt.
   return h.type === 'threaded' ? { holeMm: h.holeMm, wideMm: h.holeMm * (1 + 2 * S.screwWall), depthMm: h.depthMm } : null;
@@ -37,6 +37,12 @@ const placed = (hole: HoleChoice & HoleNumbers, at: Vec3, n: Vec3): Placed[] => 
 /** What a node has itself, in its own coordinates. */
 function ownPlaces(n: SceneNode): Placed[] {
   const out: Placed[] = [];
+  if (n.kind === 'mechanical' && n.part.type === 'gear' && n.part.form === 'wheel' && n.part.screwMm > 0) {
+    const p = n.part, r = p.holeMm / 2;
+    const end = p.hole === 'flat' ? p.flatMm - r : p.hole === 'key' ? r + p.keyDeepMm : r;
+    out.push({ zone: { at: [p.hubMm / 2, 0, p.wideMm + p.hubHighMm / 2], n: [1, 0, 0],
+      holeMm: p.screwMm, wideMm: p.screwMm + 2 * D.solid.screwWall * threadMm(gearDefaults.lockingScrew), depthMm: p.hubMm / 2 - end } });
+  }
   // A printed nut is a threaded hole with little round it.
   if (n.kind === 'mechanical' && n.part.type === 'nut') out.push({ zone: { at: [0, 0, n.part.highMm], n: [0, 0, 1], holeMm: n.part.wideMm, wideMm: n.part.wideMm * (1 + 2 * D.solid.screwWall), depthMm: null } });
   if (n.kind === 'mesh') out.push(...(n.solid ?? []).map((zone) => ({ zone })));

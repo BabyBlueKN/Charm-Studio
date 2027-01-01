@@ -65,6 +65,10 @@ export async function readyOne(id: ReadyButton): Promise<void> {
 export async function readyNear(shells: NearShells): Promise<void> {
   await readyModel(['repair', 'through'], false, shells);
 }
+/** Only the repair, for faulty edges: nothing is smoothed. */
+export async function readyMend(): Promise<void> {
+  await readyModel(['repair', 'through'], false);
+}
 /** Shows in red where a job would work, or hides it again. */
 export function showWhere(id: ReadyButton): void {
   const places = lookNow(useModel.getState(), useReady.getState())?.places, jobs: readonly ReadyJob[] = READY_BUTTONS.find((b) => b.id === id)!.jobs;
