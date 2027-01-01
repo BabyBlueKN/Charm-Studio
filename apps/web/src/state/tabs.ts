@@ -8,15 +8,15 @@
  */
 import { create } from 'zustand';
 import { newId } from '@charm-studio/core';
-import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
-import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
+import { commands, DocumentStore, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import { after, tick, type DesignCard, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
-import { fitWhenReady, setRenderMode } from './actions';
+import { fitWhenReady, renameProject, setRenderMode } from './actions';
 import { textOf } from './longTexts';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, tellOlder, type KeptState } from './designs';
+import { allKept, designName, designs, inTurn, keepBeforeLeaving, keepDesign, keepState, keptState, openDesignId, openedDesign, outside, readDesign, resumeKept, tellOlder, type KeptState } from './designs';
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
@@ -376,6 +376,31 @@ export function movedApart(was: KeptLink, moved: KeptLink, name: string): void {
     useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, name } : t)) }));
   }
   saveTabs();
+}
+
+/** Another name for a design of My designs, also while it is open: then it is a step of that design, which its own Undo takes back. False when it was not done; that is told here. */
+export async function renameDesign(c: Pick<DesignCard, 'id' | 'about' | 'picture'>, to: string): Promise<boolean> {
+  const name = to.trim().slice(0, 120), key = tabOfDesign(c.id), p = key === null ? undefined : parked.get(key);
+  if (!name) return false;
+  if (key !== null && key === useTabs.getState().active) { renameProject(name); return keepDesign(); }
+  const shown = () => useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, name } : t)) }));
+  if (p && !('designId' in p)) {
+    const aside = new DocumentStore(p.doc.project);
+    aside.resume(p.doc);
+    commands.setProjectName(aside, name);
+    p.doc = aside.park();
+    p.dirty = true;
+    shown();
+    return keepState(p.kept, p.doc.project);
+  }
+  const d = await readDesign(c.id);
+  if (!d) return false;
+  // Not on top of a newer one that cannot be read now.
+  if (d.older) { tellOlder(c.id, d.older); return false; }
+  await inTurn(() => designs.keep({ ...d.project, name }, { name, about: c.about, picture: c.picture }, d.link));
+  outside.kept();
+  if (key !== null) shown();
+  return true;
 }
 
 /** Show the open tab of a design of My designs, in this workspace. False when no tab has it. */

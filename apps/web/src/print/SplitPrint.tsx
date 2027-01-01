@@ -213,7 +213,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const nameOf = (key: string): string => { const p = now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : key === PEGS ? 'The loose pegs' : 'a part'; };
   const moving = useHandPlates({ subject, files, held: plates.held, shown, disabled: laying || fixed || !!busy, nameOf, fileName: sharing.label, picked: sharing.on ? marked : how.look.picked, choose: sharing.on ? setMarked : how.look.onPart }), clear = byHand && canPut && !laying && !moving.wrong && !how.orders.some((o) => o.clashes.length);
   if (health && !health.ready) return <Nothing title="This model needs repair first" go={EDITOR_NAME} onGo={back}>It has faults that would spoil the print. Repair it in {EDITOR_NAME}, under Prepare.</Nothing>;
-  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colors" go={EDITOR_NAME} onGo={back}>A file for Bambu Studio is made from its colors, so there is none for this model yet. You can save its parts in {EDITOR_NAME}.</Nothing>;
+  if (found?.of === now && found.inks === null) return <Nothing title="The colors of this model are missing" go={EDITOR_NAME} onGo={back}>The picture they are on was not opened with the model, or it cannot be read. Open the model again together with its picture files.</Nothing>;
 
   const alone = noSlicerNow(noSupport, lay), support: Support = oursChosen(lay) ? 'own' : noSupport ? 'none' : 'studio';
   const setSupport = (to: Support): void => {
