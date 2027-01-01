@@ -194,9 +194,13 @@ let checking: object | null = null;
 /** So long it goes on before it says how far it is, and hears that it is to stop, ms. */
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
+function olderByIndex(keys: string[], group: OlderJoints): NonNullable<ByHand['older']> {
+  const pairs = keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number][] => isOlder(group, a, b) ? [[i, i + 1 + k]] : []));
+  return { pairs, ...(group.layout !== undefined && { layout: group.layout }), ...(group.older && { older: olderByIndex(keys, group.older) }) };
+}
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout, older, roomMm, all, places, ways, loose, locks, seats }: ChosenJoints): ByHand => ({
-  ...(older && { older: { ...(older.layout !== undefined && { layout: older.layout }), pairs: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number][] => (isOlder(older, a, b) ? [[i, i + 1 + k]] : []))) } }),
+  ...(older && { older: olderByIndex(keys, older) }),
   ...(places && { places }),
   ...(ways && { apart: apartBy(keys, ways), keys }),
   ...(loose?.length && { loose: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, Vec3 | null, number?, Vec3?][] => { const cut = loose.find(([at]) => at === partedAt(a, b)); return cut ? [[i, i + 1 + k, cut[1], cut[2] ?? 24, cut[3]]] : []; })) }),
