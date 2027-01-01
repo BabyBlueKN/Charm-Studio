@@ -18,7 +18,7 @@ export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'pe
   /** How hard its magnets pull together, about, in newton: worked out, not measured. */
   pull: number;
   /** The thinnest wall round a pocket, and the part it is in, where it is too thin to print well. */
-  thin?: { key: string; mm: number };
+  thin?: { key: string; mm: number; thinBefore?: true };
   /** One of the two sits in the other by its own taper, and keeps it. */
   seat: boolean;
 }
@@ -45,7 +45,7 @@ export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): st
 }
 /** One line where too little wall is left round a magnet. `hollow`: that part is hollow, and its wall can be made thicker. Null: thick enough. */
 export function wallWords({ thin }: Pick<JointMagnets, 'thin'>, name: (key: string) => string, hollow: (key: string) => boolean): string | null {
-  return thin ? `${thin.mm < 0.05 ? 'No wall is' : `Only ${thin.mm.toFixed(1)} mm of wall is`} left at one place round the magnet in ${name(thin.key)}; it needs ${magnetDefaults.wallMm} mm to print well. Try ${hollow(thin.key) ? 'a thicker wall under Hollow' : 'a smaller magnet'}.` : null;
+  return thin ? `${thin.mm < 0.05 ? 'No wall is' : `Only ${thin.mm.toFixed(1)} mm of wall is`} left at one place round the magnet in ${name(thin.key)}; it needs ${magnetDefaults.wallMm} mm to print well. Try ${hollow(thin.key) && !thin.thinBefore ? 'a thicker wall under Hollow' : 'a smaller magnet'}.` : null;
 }
 /** What holds the two parts, for the panel of the joint. */
 export function magnetHolds(m: JointMagnets): string {
