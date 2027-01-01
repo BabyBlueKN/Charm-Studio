@@ -17,7 +17,7 @@ import { create } from 'zustand';
 import { cutWays } from './cutWays';
 import { newId, type Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { needsFlexibleTool, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { slotsOf } from '@charm-studio/bambu3mf/load';
 import type { FilamentSlot } from '@charm-studio/document';
 import type { FigureWay, PieceShape, Stay, UsefulShape } from '@charm-studio/bambu3mf';
@@ -35,7 +35,7 @@ import type { SplitMarks } from '../printing/splitMarks';
 import { fitOf, type MarksFit } from '../export/partMarks';
 import { forgetParts } from '../printing/forgetParts';
 import { PEGS } from '../printing/handPlaces';
-import { splitSubject } from '../printing/ownPrint';
+import { changeOwn, ownOf, splitSubject, useOwnPrint } from '../printing/ownPrint';
 import { bringChoices, choicesNow, choicesOf, dropChoices, keepChoices, mixedChoices, onChoices, type PrintChoices } from '../printing/splitPrint';
 import { toast } from '../state/app';
 import { flushes, outstanding } from '../state/outstanding';
@@ -144,7 +144,7 @@ type PartChoice = { named: string; name: string } | Pick<ModelState, 'hollow'> |
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { partChoice?: PartChoice; protection?: Spared | null; shelf?: Shelf; /** A step to another size, a turn or a stretch before the first cut: how the model stood on its other side. */ sized?: Sized; /** A step to another split of the model, and the name its parts are put by under in the worker. */ split?: Waiting; /** Of a step that only locked or unlocked parts: the locks on its other side. */ locks?: Locks; /** A step to a size that is no longer kept, and how tall that was: Undo says so once, and goes back through the cuts after that. */ gone?: number; parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
+interface Shown { partChoice?: PartChoice; protection?: Spared | null; shelf?: Shelf; /** A step to another size, a turn or a stretch before the first cut: how the model stood on its other side. */ sized?: Sized; /** A step to another split of the model, and the name its parts are put by under in the worker. */ split?: Waiting; /** Of a step that only locked or unlocked parts: the locks on its other side. */ locks?: Locks; /** A step to a size that is no longer kept, and how tall that was: Undo says so once, and goes back through the cuts after that. */ gone?: number; parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; footChange?: FootChange; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
 type LayHold = Partial<LayChoice>;
 /**
  * How the model stood before a step that changed its size. `was`: what was in view then; without it the model is measured anew. `brought`: the step
@@ -617,6 +617,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const recipe = typeof known === 'function' ? known(info) : known, r = recipe ?? defaultRecipe(info);
     if (r.pose) info.size = await ask((a) => a.sizeWith(r.pose!));
     if (!mine()) return;
+    for (const key of r.tiltFeet ?? []) changeOwn(splitSubject(id), key, 'tilt_foot', '1');
     set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, paint: r.paint ?? NO_PAINT, locks: r.locks ?? {}, splits: r.splits ?? [], leftAlone: r.left ?? [], planAside: r.planAside ?? null, tidyColours: r.clean ?? (r.cuts.length ? { on: false, one: [] } : usualTidy()), ...(r.lay && { lay: r.lay, cameWithOurs: r.lay.props === true || (r.lay.props !== 'steady' && r.lay.props !== 'large' && Object.values(r.lay.tilt ?? {}).some(Boolean)) }), spared: r.kept ?? null });
     // A model kept with cuts, or with a height other than the first guess, has the height somebody wanted.
     const heightSure = heightLikely(info) || (!!recipe && (r.cuts.length > 0 || r.tallMm !== defaultRecipe(info).tallMm));
@@ -4205,7 +4206,7 @@ function place(): Promise<void> {
         inner: r.built.map((b, i) => ({ id: `built ${i}`, between: between[b.joint]!, on: keys[b.on]!, shape: loose(b.shape) })),
         holes: r.holes.map((h) => ({ between: between[h.joint]!, into: keys[h.into]!, shape: loose(h.shape) })),
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
-        magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
+        magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, ...(r.walls[i] && { thin: { key: keys[r.walls[i].part]!, mm: r.walls[i].mm } }), seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
         joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), ...(j.roomy && { roomy: j.roomy }), ...(j.size && { size: { ...j.size, key: keys[j.size.part]! } }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm, sized, filament, drill, pivot, roomMm }) => ({ shape, widthMm, lengthMm, ...(drill && { drill: true as const, ...(roomMm !== undefined && { roomMm }) }), ...(pivot && { pivot: true as const, into: smallerOf(now.parts, between[i]!) }), ...(sized && { sized }), ...(filament && { filament: true as const }), ...(j.turns && { turns: true as const }) })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! }, ...eyeOf(r.eyes, j.parts) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
@@ -4388,11 +4389,18 @@ export const tiltNow = (s: ModelState, key: string): (Tilted & { kind: 'brace' |
   const kind = domeOf(s, key), t = kind ? holdsNow(s)[key]?.[kind] : undefined;
   return kind && t?.worth && t.lay && t.down ? { ...t, kind, lay: t.lay, down: t.down } : null;
 };
+/** Left exactly as it is while another part was positioned: nothing turns or holds it until something is chosen for it. Only `setPartsDown` says both of these of one part. */
+const keptUpright = (lay: LayChoice, key: string): boolean => lay.stay.includes(key) && lay.down?.[key]?.[2] === -1;
 /** Whether a part stands as it lies, or would without what holds it; null for a tilted one, and until it is worked out. */
 export const standsNow = (s: ModelState, key: string): (Steady & { problem?: string }) | null => {
-  if (tiltNow(s, key)) return null;
+  if (tiltNow(s, key) || keptUpright(s.lay, key)) return null;
   const how = holdOfPart(s, key);
   return (how === 'stays' || how === 'turned' ? holdsNow(s)[key]?.[how] : laidNow(s, key)) ?? null;
+};
+/** What the page says of a part as long as `standsNow` has no answer: it was left as it is, so nobody asks, or it is still worked out. Null: there is an answer, or nothing to say. */
+export const noStandYet = (s: ModelState, key: string): 'left' | 'checking' | null => {
+  if (tiltNow(s, key) || standsNow(s, key)) return null;
+  return keptUpright(s.lay, key) ? 'left' : s.now.cuts.length > 0 && !s.lay.tilt?.[key] ? 'checking' : null;
 };
 /** Only support of ours would hold it. */
 export const needsOurs = (h: Pick<Steady, 'what'>): boolean => h.what === 'prop' || h.what === 'own';
@@ -4555,11 +4563,22 @@ async function holdsReady(keys: readonly string[], gone = (): boolean => false):
   if (unsure) throw new Error(`Whether ${partNamed(s, unsure)} stands while it prints could not be worked out. Under “On the plate”, switch off “Keep parts from falling over” to save without that.`);
   return true;
 }
-/** What is chosen to hold the parts while they print: one step to undo. */
-function holdStep(change: LayHold): void {
+interface FootChange { key: string; value: string | null }
+/** A foot that changes as one step with the side of its part: the step itself is kept. */
+let swapping = false;
+/** Apply only this part's foot choice and return the inverse for the same history step. */
+function swapFoot(change?: FootChange): { footChange?: FootChange } {
+  if (!change) return {};
+  const subject = splitSubject(get().id), { key, value } = change;
+  const previous = ownOf(subject).parts[key]?.tilt_foot ?? null;
+  swapping = true;
+  try { changeOwn(subject, key, 'tilt_foot', value); } finally { swapping = false; }
+  return { footChange: { key, value: previous } };
+}
+function holdStep(change: LayHold, foot?: FootChange): void {
   const s = get();
   dropFuture();
-  set({ lay: { ...s.lay, ...change }, past: [...s.past, { ...s.now, lay: holdOf(s.lay, change) }], future: [] });
+  set({ lay: { ...s.lay, ...change }, past: [...s.past, { ...s.now, lay: holdOf(s.lay, change), ...swapFoot(foot) }], future: [] });
   keep();
 }
 /** `and`: a step that also changed these gives them back too. */
@@ -4572,8 +4591,10 @@ export const setProps = (on: Props): void => chooseHold({ props: on });
  */
 export function chooseHold({ on, props, tilt, slicer }: { on?: true; props?: Props; tilt?: Record<string, DomeWay>; /** Bambu Studio makes support, or it does not. */ slicer?: boolean }): void {
   const { lay } = get(), own = lay.goal || lay.hand, domes = Object.entries(tilt ?? {}).filter(([k, way]) => (lay.tilt?.[k] ?? false) !== way || (own && goalOf(get(), k)));
+  // Chosen for all parts, it holds those too that were left alone until now: support of ours also when it was chosen before they were. And a part that is to be tilted lies no longer as it was left or as Position for me laid it.
+  const kept = props && ((lay.props ?? false) !== props || withOurs(props)) ? Object.keys(lay.down ?? {}).filter((k) => keptUpright(lay, k)) : [], freed = [...kept, ...domes.flatMap(([k, way]) => (way && lay.down?.[k] && (keptUpright(lay, k) || lay.posed?.includes(k)) ? [k] : []))];
   const change: { [K in keyof LayHold]: LayHold[K] | undefined } = {
-    ...(on && !lay.on && { on }), ...(props !== undefined && (lay.props ?? false) !== props && { props }), ...(slicer !== undefined && !!lay.slicer !== slicer && { slicer: slicer || undefined }),
+    ...(on && !lay.on && { on }), ...(props !== undefined && (lay.props ?? false) !== props && { props }), ...(freed.length && { down: withoutDown(lay, freed) }), ...(slicer !== undefined && !!lay.slicer !== slicer && { slicer: slicer || undefined }),
     ...(domes.length && { tilt: { ...lay.tilt, ...Object.fromEntries(domes) }, ...(own && { hand: { ...lay.hand, ...Object.fromEntries(domes.map(([k]) => [k, 'own'] as const)) } }) }),
   };
   if (Object.keys(change).length) holdStep(change as LayHold);
@@ -4589,14 +4610,15 @@ export const noSlicerNow = (noSupport: boolean, lay: LayChoice): boolean => noSu
 /** Prints a dome tilted with its own support (true), standing with a brace, the better of the two, or the usual way. */
 export const setTilt = (key: string, on: DomeWay): void => chooseHold({ tilt: { [key]: on } });
 /**
- * Lays all parts for one purpose (W-65), but those that were chosen by hand: one step to undo. Parts that were left as they stand before anyone could choose
+ * Lays all parts for one purpose (W-65), but those that were chosen by hand: one step to undo. What Position for me laid or left alone is not by hand, and follows. Parts that were left as they stand before anyone could choose
  * a purpose were chosen by hand too.
  */
 export function setGoal(goal: Goal): void {
   const { lay } = get();
-  if (lay.on && lay.goal === goal) return;
-  const hand = lay.goal || lay.hand ? lay.hand : lay.on && lay.stay.length ? Object.fromEntries(lay.stay.map((k) => [k, 'own'] as const)) : undefined;
-  holdStep({ goal, props: lay.props ?? 'steady', ...(!lay.on && { on: true }), ...(hand && { hand }) });
+  const free = Object.keys(lay.down ?? {}).filter((k) => lay.hand?.[k] === 'own' && !laidByHand(lay, k));
+  if (lay.on && lay.goal === goal && !free.length) return;
+  const hand = free.length ? Object.fromEntries(Object.entries(lay.hand!).filter(([k]) => !free.includes(k))) : lay.goal || lay.hand ? lay.hand : lay.on && lay.stay.length ? Object.fromEntries(lay.stay.map((k) => [k, 'own'] as const)) : undefined;
+  holdStep({ goal, props: lay.props ?? 'steady', ...(!lay.on && { on: true }), ...(hand && { hand }), ...(free.length && { down: withoutDown(lay, free), posed: lay.posed!.some((k) => !free.includes(k)) ? lay.posed!.filter((k) => !free.includes(k)) : undefined, stay: lay.stay.filter((k) => !free.includes(k)) }) } as LayHold);
 }
 /** Lays one part otherwise than all, by hand; null gives it back. */
 export const setPartWay = (key: string, way: ByHandWay | null): void => setPartsWay([key], way);
@@ -4611,9 +4633,14 @@ const withoutDown = ({ down = {} }: LayChoice, keys: readonly string[]): LayChoi
  * Lays parts with these sides down, whatever they would lie like: one step to undo. They lie by hand from then on, but where the app found the side (`found`), so that Position for me may lay
  * them anew.
  */
-export function setPartsDown(down: Readonly<Record<string, Vec3>>, found = false): void {
-  const { lay } = get(), others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]), posed = [...(lay.posed ?? []).filter((k) => !down[k]), ...(found ? Object.keys(down) : [])];
-  holdStep({ hand: { ...lay.hand, ...Object.fromEntries(Object.keys(down).map((k) => [k, 'own' as const])) }, down: { ...lay.down, ...down }, ...((posed.length > 0 || lay.posed) && { posed: posed.length ? posed : undefined }), stay: lay.stay.filter((k) => !down[k]), ...(lay.tilt && { tilt: others.length ? Object.fromEntries(others) : undefined }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' } as LayHold);
+export function setPartsDown(down: Readonly<Record<string, Vec3>>, found = false, foot?: FootChange): void {
+  const { lay, now } = get();
+  // Enabling positioning would otherwise turn every untouched part to its suggested side.
+  const kept = !lay.on && (found || foot) ? now.parts.filter(({ key }) => !down[key]).map(({ key }) => key) : [];
+  const requested = Object.keys(down);
+  if (kept.length) down = { ...Object.fromEntries(kept.map((key) => [key, [0, 0, -1] as Vec3])), ...down };
+  const others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]), posed = [...(lay.posed ?? []).filter((k) => !down[k]), ...(found ? requested : []), ...kept.filter((key) => !laidByHand(lay, key))];
+  holdStep({ hand: { ...lay.hand, ...Object.fromEntries(Object.keys(down).map((k) => [k, 'own' as const])) }, down: { ...lay.down, ...down }, ...((posed.length > 0 || lay.posed) && { posed: posed.length ? posed : undefined }), stay: [...lay.stay.filter((k) => !down[k]), ...kept], ...(lay.tilt && { tilt: others.length ? Object.fromEntries(others) : undefined }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' } as LayHold, foot);
 }
 /** A person said how this part lies. What Position for me found is no such thing. */
 export const laidByHand = ({ stay, tilt, hand, down, posed }: LayChoice, key: string): boolean => !(down?.[key] && posed?.includes(key)) && (stay.includes(key) || !!tilt?.[key] || !!hand?.[key]);
@@ -4745,7 +4772,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   if (back.lay) {
     // What holds the parts while they print: the parts, and what else was chosen for them, stay as they are.
     const { tilt: _, props: __, goal: _goal, hand: _hand, down: _down, posed: _posed, necks: _necks, slicer: _slicer, ...rest } = s.lay;
-    (from === 'past' ? future : past).push({ ...s.now, lay: holdOf(s.lay, back.lay) });
+    (from === 'past' ? future : past).push({ ...s.now, lay: holdOf(s.lay, back.lay), ...swapFoot(back.footChange) });
     set({ lay: { ...rest, ...back.lay }, past, future });
     // A choice from before the better way of a dome was known: it may be known by now, with nothing left to work out.
     settleDomes();
@@ -4816,7 +4843,8 @@ const recipeNow = (s = get(), of = session): Recipe => {
   });
   const spared = s.staged ? s.stagedSpared : s.spared, lay = layKept(s.lay);
   const planned = (waiting || s.staged ? undefined : planToSave(s.plan ?? s.dots?.plan?.state ?? overModel.plan?.(), cuts.length)) ?? (s.staged ? undefined : keptPlan(cuts.length + s.rest.length));
-  return { version: recipeVersion(s.pegs, s.pose, s.locks), ...(planned ? { plan: planned } : s.planAside && { planAside: s.planAside }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.all || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
+  const tiltFeet = feetIn(ownOf(splitSubject(s.id)), lay);
+  return { version: tiltFeet.length ? 5 : recipeVersion(s.pegs, s.pose, s.locks), ...(tiltFeet.length && { tiltFeet }), ...(planned ? { plan: planned } : s.planAside && { planAside: s.planAside }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.all || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
 };
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
@@ -4838,6 +4866,12 @@ const goodNow = (): Good => ({ session, id: get().id, recipe: recipeNow(), about
 /** The last change of each opening that was to be kept. Older ones of the same model still waiting are part of it: on a slow computer their pictures kept the last one waiting, and a page closed then lost it. */
 const lastKeep = new WeakMap<Seen & { id: string }, { about: { about?: string } }>();
 let saving = Promise.resolve();
+const feetIn = (own: ReturnType<typeof ownOf>, lay: LayChoice | null | undefined): string[] => Object.keys(lay?.down ?? {}).filter((key) => own.parts[key]?.tilt_foot === '1');
+/** The foot of a tilted part is a setting, and kept with the split as well: switched under Settings it is kept anew, or the next opening would bring it back. */
+useOwnPrint.subscribe(({ of }, { of: was }) => {
+  const { id, lay } = get(), subject = splitSubject(id), feet = (m: typeof of): string => { const own = m.get(subject); return own ? feetIn(own, lay).join(' ') : ''; };
+  if (id && !swapping && of.get(subject) !== was.get(subject) && feet(of) !== feet(was)) keep();
+});
 export function keep(): void {
   const { id, now, rest } = get(), me = session;
   // While the plan of cut parts is gone over, and until all of it is cut again, what is stored stays the cut parts.
@@ -4904,7 +4938,8 @@ const placingNow = async (): Promise<void> => {
 
 /** A part as it is laid now, with what holds it. */
 function laidNowAs(s: ModelState, key: string): Pick<ToSave, 'lay' | 'held' | 'support' | 'brimMm'> {
-  if (!s.lay.on) return {};
+  // An unchanged upright part needs no centering or rotation in its saved mesh.
+  if (!s.lay.on || keptUpright(s.lay, key)) return {};
   const tilt = tiltNow(s, key), steady = steadyNow(s, key);
   return { lay: layOf(s, key)!, ...(tilt && { held: tilt.kind, ...(!tilt.slicerToo && { support: false }) }), ...(steady?.support && { held: holdOfPart(s, key), ...(steady.what === 'own' && { support: false as const }) }), ...(steady?.brimMm && { brimMm: steady.brimMm }) };
 }
@@ -4923,6 +4958,7 @@ async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob, apa
   if (get().lay.on && !(await holdsReady(keys, gone).catch((e: unknown) => { if (fatal(e)) throw e; return true; }))) return null;
   if (me !== session || get().now !== now) return null;
   const s = get(), list = keys.map((key): ToRoom => {
+    if (keptUpright(s.lay, key)) return { key, turned: false };
     const { held, lay } = laidNowAs(s, key), support = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
     return { key, turned: s.lay.on, ...downOf(s, key), ...(held && lay && { held, lay }), ...(support && { support }), ...(held && job && (apart.has(key) || looseNow(s, job, key)) && { loose: true }) };
   });
@@ -5081,7 +5117,7 @@ export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise
 }
 /** What a file says about the thing that stands in place of the prime tower. */
 const USEFUL_NAMES: Readonly<Record<UsefulShape, string>> = { cup: 'pencil cup', castle: 'castle', planter: 'plant pot' };
-export const keptWords = (keep: UsefulShape, turns: { pieces: number; purgeMm3: number }): string => (turns.pieces ? `A ${USEFUL_NAMES[keep]} of about ${Math.max(1, Math.round((turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g takes the first plastic after every change, in place of the usual tower. Not tried in print yet.` : `The ${USEFUL_NAMES[keep]} has no room here, or the last change of color is too low for it: the usual tower stays.`);
+export const keptWords = (keep: UsefulShape, turns: { pieces: number; shaped?: number; purgeMm3: number }): string => (turns.pieces ? `A ${turns.shaped ? USEFUL_NAMES[keep] : 'purge block'} of about ${Math.max(1, Math.round((turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g takes the first plastic after every change, in place of the usual tower. Not tried in print yet.` : `The ${USEFUL_NAMES[keep]} does not fit here. The usual tower stays.`);
 /** How a job lays the parts on plates and prints them. */
 export const orderOf = (job: PrintJob): { touch?: number; byColour?: true; set?: SetAsk; mainNozzle?: true; inTurn?: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true; keepAlone?: true; alone?: true; away?: number; turnsWhereFree?: true } & FigureWay => ({ /* As in the picture of the two files. */ ...(job.only && { turnsWhereFree: true }), ...(job.away && { away: job.away }), ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3, ...(job.shape && { shape: job.shape }) }), ...(job.noPiece && { inTurn: true, noPiece: true }), ...(job.keep && { inTurn: true, shape: job.keep, keepAlone: true }), ...(job.alone && { alone: true }), ...(job.byColour && { byColour: true }), ...(job.set && { set: job.set }), ...(job.contact && { touch: job.contact }), ...(job.mainNozzle && { mainNozzle: true }) });
 
@@ -5122,7 +5158,7 @@ async function makeProjectNow(job: PrintJob): Promise<(Made & { text: string }) 
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
     const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), lids: r.parts.map((_, i) => { const l = f.cradles?.[i]?.lid; return !!l && !l.not && !l.offered; }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
-    const name = notTheOriginal(safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf')), slots = slotsOf(printerById(catalog, printerId)).length, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
+    const name = notTheOriginal(safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf')), model = printerById(catalog, printerId), slots = slotsOf(model).length, many = f.plates.flatMap((l, k) => (l.filter((n) => !needsFlexibleTool(model, catalog, filaments[f.given[n - 1]! - 1]!)).length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,

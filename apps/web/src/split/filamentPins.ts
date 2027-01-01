@@ -1,6 +1,6 @@
 /** Thin joints are held by cut pieces of filament (peg layout 13): what to cut, in one line. And round pins, with the drill bit for their holes. */
-import { splitterDefaults } from '@charm-studio/defaults';
-import type { NoPeg } from '@charm-studio/mesh';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { pocketSize, type Magnet, type NoPeg } from '@charm-studio/mesh';
 import type { LoosePeg } from './assembly';
 
 const mm = (v: number): string => v.toFixed(2).replace(/\.?0+$/, '');
@@ -30,7 +30,11 @@ export function drillLine(pegs: readonly LoosePeg[]): string | null {
 }
 /** The bit that cleans a pocket for a magnet: as wide as the magnet with its room. */
 export const pocketMm = (acrossMm: number, roomMm: number): string => `${mm(Math.round(100 * (acrossMm + 2 * roomMm)) / 100)} mm`;
-export const pocketWords = (acrossMm: number, roomMm: number): string => `Clean each pocket with a ${pocketMm(acrossMm, roomMm)} drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.`;
+/** The hole for a magnet as it is made, from the same numbers, and how to clean it. */
+export function pocketWords(magnet: Magnet, roomMm: number): string {
+  const { acrossMm, deepMm } = pocketSize(magnet, { ...magnetDefaults, roomMm }), across = pocketMm(acrossMm, 0);
+  return `Hole: ${across} across, ${pocketMm(deepMm, 0)} deep. Clean it only by hand, with a ${across} drill or Forstner bit, and no deeper: the bottom stays flat.`;
+}
 /** The pegs that are printed. */
 export const printedOf = <P extends { filament?: unknown }>(pegs: readonly P[]): P[] => pegs.filter((p) => !p.filament);
 
