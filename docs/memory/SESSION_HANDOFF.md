@@ -12,6 +12,10 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Test set for the automatic split (2026-12-31, branch `claude/split-test-set-7957e5`)**
+
+- 38 made-up figures in `packages/mesh/test/figures.ts`, each with the parts a person wants, written down before the split was run; eight are kept aside and never used for tuning. `node tools/split-set.mjs run` splits them as the app does and prints the table; on GitHub the run "Split test set" does it on eight machines. It measures, it fails nothing. Rules and columns: [SPLIT_TEST_SET.md](../development/SPLIT_TEST_SET.md). [V]
+
 **Faster cuts, first step (2026-12-31, branch `claude/fast-cuts-7957e5`)**
 
 - What a rest gains under a part is worked out from a patch of skin round that place (`patch.ts`, `gained.ts`), else from the whole; cleanup 33, 32 belongs to other work. That was the slowest single step of a cut on a large figure. [V]
