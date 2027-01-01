@@ -112,7 +112,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
       // Round all of it the brim, and where the slicer goes further by itself, that.
       const of = at.map((a) => ({ a, s: sizes[a.part]!.find((q) => q.spin === a.spin)! })), beyond = (side: (q: (typeof of)[number]) => number): number => Math.max(0, ...of.map(side).map((v) => v - brim));
       const [left, right] = onPlate(beyond(({ a, s }) => s.more.left - a.x), beyond(({ a, s }) => a.x + s.w + s.more.right - w), w + 2 * brim, W), [front, back] = onPlate(beyond(({ a, s }) => s.more.front - a.y), beyond(({ a, s }) => a.y + s.d + s.more.back - d), d + 2 * brim, D);
-      found.push({ w: w + 2 * brim + left + right, d: d + 2 * brim + front + back, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim + left, y: a.y + y + brim + front }))) });
+      found.push({ w: w + 2 * brim + left + right, d: d + 2 * brim + front + back, put: (x, y, out) => void out.set(Math.min(...list), at.map((a) => ({ ...a, x: a.x + x + brim + left, y: a.y + y + brim + front }))) });
     };
     if (list.some((i) => parts[i]!.heightMm > area.highMm + E)) { known.set(key, []); return []; }
     if (list.length === 1) for (const s of sizes[list[0]!]!) add(s.w, s.d, [{ part: list[0]!, spin: s.spin, x: 0, y: 0 }]);
@@ -269,7 +269,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   return { plates: sets.sort((a, b) => first(a) - first(b)).map((set) => {
     const out = new Map<number, ColourPlace[]>(), o = together(set).reduce((a, b) => (Math.max(b.w / W, b.d / D) < Math.max(a.w / W, a.d / D) ? b : a));
     o.put((W - o.w) / 2, (D - o.d) / 2, out);
-    return lowestFirst([...set].sort((a, b) => a.parts[0]! - b.parts[0]!), (c) => ({ high: c.high, filament: parts[c.parts[0]!]!.filament })).map((c) => [...out.get(c.parts[0]!)!].sort((a, b) => a.part - b.part));
+    return lowestFirst([...set].sort((a, b) => a.parts[0]! - b.parts[0]!), (c) => ({ high: c.high, filament: parts[c.parts[0]!]!.filament })).map((c) => [...out.get(Math.min(...c.parts))!].sort((a, b) => a.part - b.part));
   }) };
 }
 
