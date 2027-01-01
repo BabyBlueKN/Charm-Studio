@@ -221,3 +221,7 @@ export function slotFor(product: FilamentProduct, colour: FilamentColour | null)
     extruder: 'auto',
   };
 }
+
+/** A roll that only the tools for thick flexible filament take, on a printer that has such tools. */
+export const needsFlexibleTool = (model: Pick<PrinterModel, 'tools'> | null | undefined, catalog: BambuCatalog | null, roll: { name: string; productId?: string | null }): boolean =>
+  !!model?.tools?.flexibleOnly.length && catalog?.filaments.find((p) => (roll.productId ? p.id === roll.productId : p.name === roll.name))?.diameterMm === model.tools.flexibleMm;

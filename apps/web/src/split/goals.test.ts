@@ -20,7 +20,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { askModel, costNow, goalOf, holdsNow, laidByHand, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
+const { askModel, chooseHold, costNow, goalOf, holdsNow, laidByHand, layOf, compareGoals, modelLibrary, noStandYet, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, standsNow, steadyNow, tiltNow, undoModel, useModel, waysNow } = await import('./model');
 const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
@@ -164,6 +164,113 @@ describe('all parts laid for a purpose', () => {
 
 describe('a side chosen to lie down, for fewer changes of color', () => {
   const ways = () => vi.waitFor(() => expect(waysNow(now())).not.toBeNull(), { timeout: 60_000 });
+  it('calls the fallback a purge block in the save summary', async () => {
+    const { keptWords } = await import('./model');
+    expect(keptWords('cup', { pieces: 1, purgeMm3: 1200 })).toContain('purge block');
+  });
+  it('Position for me keeps the other half upright when automatic positions were off', async () => {
+    await open({ on: false, auto: false, stay: [] });
+    const before = await files();
+    setPartsDown({ [LOW]: [1, 0, 0] }, true);
+    await ways();
+    const after = await files();
+    expect(after.Base).not.toBe(before.Base);
+    expect(after.Shell === before.Shell).toBe(true);
+    expect(laidByHand(now().lay, TOP)).toBe(false);
+    // The screen says what the file has: nothing holds it, until that is chosen for all.
+    expect([standsNow(now(), TOP), steadyNow(now(), TOP)]).toEqual([null, null]);
+    setProps(false);
+    setProps('steady');
+    expect([now().lay.stay.includes(TOP), now().lay.down?.[TOP]]).toEqual([true, undefined]);
+    undoModel();
+    expect(now().lay.down?.[TOP]).toEqual([0, 0, -1]);
+    undoModel();
+    undoModel();
+    expect(now().lay.on).toBe(false);
+    redoModel();
+    await ways();
+    expect((await files()).Shell === before.Shell).toBe(true);
+  }, 200_000);
+  it('says that the other half is left as it is, and does not go on checking whether it stands', async () => {
+    await open({ on: false, auto: false, stay: [] });
+    setPartsDown({ [LOW]: [1, 0, 0] }, true);
+    await ways();
+    await vi.waitFor(() => expect(standsNow(now(), LOW)).not.toBeNull(), { timeout: 100_000 });
+    expect([noStandYet(now(), TOP), noStandYet(now(), LOW)]).toEqual(['left', null]);
+    // Chosen for all, it is checked like any other.
+    setProps(false);
+    setProps('steady');
+    expect(noStandYet(now(), TOP)).toBe('checking');
+    await vi.waitFor(() => expect(noStandYet(now(), TOP)).toBeNull(), { timeout: 100_000 });
+  }, 200_000);
+  it('a purpose for all parts reaches the half that was laid and the half that was left alone, but not one laid by hand', async () => {
+    await open({ on: false, auto: false, stay: [] });
+    setPartsDown({ [LOW]: [1, 0, 0] }, true);
+    const was = now().lay;
+    setGoal('strong');
+    expect([goalOf(now(), TOP), goalOf(now(), LOW)]).toEqual(['strong', 'strong']);
+    expect([now().lay.stay, now().lay.down, now().lay.posed]).toEqual([[], undefined, undefined]);
+    expect(readRecipe(recipe(now().lay))!.lay).toEqual(now().lay);
+    undoModel();
+    expect(now().lay).toEqual(was);
+    setPartsDown({ [LOW]: [0, 1, 0] });
+    setGoal('strong');
+    expect([goalOf(now(), TOP), goalOf(now(), LOW), now().lay.down]).toEqual(['strong', null, { [LOW]: [0, 1, 0] }]);
+    // Laid anew after that, the same purpose can be chosen once more.
+    setPartsDown({ [TOP]: [1, 0, 0] }, true);
+    expect(goalOf(now(), TOP)).toBeNull();
+    setGoal('strong');
+    expect(goalOf(now(), TOP)).toBe('strong');
+  }, 100_000);
+  it('has a tilt in the files that is chosen for the half that was left alone, also together with support of ours that was on', async () => {
+    for (const choose of [() => setTilt(TOP, true), () => chooseHold({ on: true, props: 'large', tilt: { [TOP]: true } })]) {
+      await open({ on: false, auto: false, stay: [], props: 'large' });
+      const before = await files();
+      setPartsDown({ [LOW]: [1, 0, 0] }, true);
+      choose();
+      await vi.waitFor(() => expect(tiltNow(now(), TOP)).not.toBeNull(), { timeout: 100_000 });
+      await ways();
+      expect((await files()).Shell).not.toBe(before.Shell);
+      undoModel();
+      expect([now().lay.down?.[TOP], tiltNow(now(), TOP)]).toEqual([[0, 0, -1], null]);
+    }
+    // Support of ours alone, that was chosen before, holds it as well.
+    chooseHold({ on: true, props: 'large' });
+    expect(now().lay.down?.[TOP]).toBeUndefined();
+  }, 250_000);
+  it('restores the tilt and foot together on undo, redo and reopen', async () => {
+    const { changeOwn, ownOf, splitSubject } = await import('../printing/ownPrint');
+    await open({ on: true, stay: [] });
+    const subject = splitSubject(now().id), side: [number, number, number] = [0, Math.sin(25 * Math.PI / 180), -Math.cos(25 * Math.PI / 180)];
+    const foot = () => ownOf(subject).parts[TOP]?.tilt_foot;
+    const turn = (on: boolean) => {
+      setPartsDown({ [TOP]: on ? side : [0, 0, -1] }, false, { key: TOP, value: on ? '1' : null });
+    };
+    turn(true);
+    turn(false);
+    undoModel();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([side, '1']);
+    redoModel();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([[0, 0, -1], undefined]);
+    undoModel();
+    await vi.waitFor(() => expect(keptLay()).toMatchObject({ down: { [TOP]: side } }));
+    changeOwn(subject, TOP, 'tilt_foot', null);
+    const saved = readRecipe(run.kept);
+    expect(saved).toMatchObject({ version: 5, tiltFeet: [TOP] });
+    expect(readRecipe({ ...saved, tiltFeet: [LOW] })).toBeNull();
+    expect(readRecipe({ ...saved, version: 4, tiltFeet: undefined })?.tiltFeet).toBeUndefined();
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: saved } as never);
+    await openKeptModel('kept');
+    await quiet();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([side, '1']);
+    // Switched off under Settings, it stays off: the split is kept anew.
+    changeOwn(subject, TOP, 'tilt_foot', null);
+    await vi.waitFor(() => expect(readRecipe(run.kept)?.tiltFeet).toBeUndefined());
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: run.kept } as never);
+    await openKeptModel('kept');
+    await quiet();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([side, undefined]);
+  }, 200_000);
   it('lays only that part so, with one step to undo and to do again, and is kept', async () => {
     await open({ on: true, stay: [], flat: true });
     await ways();

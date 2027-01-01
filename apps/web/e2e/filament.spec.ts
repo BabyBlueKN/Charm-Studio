@@ -87,7 +87,7 @@ test('filament that does not fit stays in sight, off, with the reason and what f
   await page.getByTestId('peg-joint').click();
   await page.getByTestId('join-one-dowel').click();
   const off = page.getByTestId('join-one-filament-off');
-  await expect(off).toHaveText(/^Filament does not fit: a part is too thin here to keep 1\.2 mm of wall around its hole\. (A taper fits|Flat and glued is best here)\.$/);
+  await expect(off).toHaveText(/^Filament does not fit: a part is too thin here to keep 1\.2 mm of wall around its hole\. (“Slides in” fits|Flat and glued is best here)\.$/);
   await expect(page.getByTestId('join-one-filament')).toBeVisible();
   await expect(page.getByTestId('join-one-filament')).toBeDisabled();
   await off.scrollIntoViewIfNeeded();

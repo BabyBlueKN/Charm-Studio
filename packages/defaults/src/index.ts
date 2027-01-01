@@ -2000,14 +2000,24 @@ export const printOptDefaults = {
  * `thin` to one with a single wall, `fill` to the filling of a piece, `narrow` to each piece of a narrow strip and the short solid lines and gaps that come with it. Means of the G-code.
  * `photoSeconds`: an A1 goes aside at 50 mm/s for a picture of every layer when all parts print together. The slicer always counts that, also when no pictures are taken.
  * `movesInLeast`: so much of the moves counts for the least time of a layer, as the slicer counts them without speeding up. `coolestMmS`: no line is slowed down below this, as in all profiles (`slow_down_min_speed`).
- * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed, as only some lines of a layer are slowed down.
- * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet. `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
+ * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed when a layer is slowed down to cool: 1, as a ramp is as long as the speed is high.
+ * `goes`: a way between two lines is about so many `mm` long, and the figures of `way` hold for the usual speed of the head, `one` and `two` nozzles. A profile that goes slower takes longer for each. `round`: one that keeps off the
+ * walls (`reduce_crossing_wall`) goes round them to another island of the layer, which is about `apartMm` away, on a way so many times as `long` in so many moves (`times`). Within an island it goes as usual:
+ * with and without that setting the slicer differs by 0 to 7 s on one part and by 44 to 158 s on ten to sixteen small ones, 601 s on six such plates together, for 605 s here (2026-12-31).
+ * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls and along them from line to line (0.19 to 0.26 of the outline on 14 plates), and walls where two colors meet.
+ * `overlap`: how many layers are looked at, how close, and how far the lines across are turned, for shells that reach into each other.
+ * `listEndsMm`: a list of layer heights counts when it ends this near the top of its object and begins with the first layer of the file: Bambu Studio drops any other and prints usual layers. Measured: 0.0008 mm off is kept, 0.002 mm is dropped.
+ * `squeeze`, `leastWide`: a second wall fits where a strip has this share of the room it asks for, an outer one where it has that share of its own width; `thinnestMm`: the thinnest strip that gets a line when lines vary in width
+ * (`wall_generator` arachne). `gapWide`: a line that closes a gap is about so wide, of an outer wall. `ironedShare`: so much of the top is smoothed, as narrow steps are left out (0.05 to 0.6 on nine plates).
  * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
  * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
  * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
- * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m).
+ * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m); `even`: under level faces that another filament touches, where they
+ * are long and straight. `touchMm2`: such a filament touches at one place for every so many mm2 held up and where the slicer leaves out small overhangs, not at places under `leastPlaceMm2` (0.6 to 2.3 times the layers that Bambu Studio had on nine plates with tree support;
+ * with the plain grid kind on one plate only a sixth of them).
  * `ownLayers`: with variable layers the slicer gives support layers of its own beside those of the part, so its lines are so many times as long (1.2 to 1.4 on two figures).
+ * `brim`: the ring round a foot is looked at in squares of `cellMm`, at most `mostCells` across the part, `atMm` over the plate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -2016,8 +2026,8 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day. */
-  version: 5,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 only on that day. */
+  version: 7,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -2027,9 +2037,9 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, slowerRamps: 0.75, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, ironedShare: 0.4, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, leastTouchMm2: 1, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { walls: 0.5, seconds: 0.9 },
@@ -2040,12 +2050,15 @@ export const printEstimateDefaults = {
  * The tower (packages/bambu3mf/src/toolTower.ts): `primeShare` of the amount in the profile is laid at each change. Its side is `ribs` times that of a square with room for it, mm;
  * round it goes a wall `aroundMm` wide, and `within` of what is left inside is filled. The first layer is full and `footMm` wider. `full`: where a second kind of filament begins or
  * ends, so many layers `before` it are laid full and the first `slow` ones very slowly; `alone` and `among` are the shares of its block that this adds. Speeds: `flowShare` of what the filament can flow, up to
- * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s.
+ * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s, and `supportEvenMmPerS` the long straight lines under what another filament touches. `waySeconds`: to the tower and back on a layer without a change.
+ * `leastSide`: a tower so high, mm, has at least this side at its foot; what that adds, `widerMm` wide for each mm, goes down to nothing at its top (single changes at 10, 100 and 200 mm).
+ * `one`, `two`: the same where filaments share one nozzle (A1) and two (X2D), read layer by layer from sliced towers: a change with and without flushing before it lays another amount, the ribs reach `sideMm` further, and
+ * the wall between them never takes more than `mostMm2`.
  * Read from made-up shapes (tools/bambu/nine-tools.ts) and one figure sliced for the H3C with Bambu Studio 02.09.02.65 on 2026-12-29. The slicer's own count, NOT TESTED in print.
  */
 export const toolChangeDefaults = {
-  seconds: 7, primeShare: 1.08, ribs: 1.18, aroundMm: 2, within: 0.12, footMm: 6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
-  flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42,
+  seconds: 7, primeShare: 1.08, sideMm: 0, aroundMm: 2, mostMm2: Infinity, one: { primeShare: 0.95, sideMm: 4, aroundMm: 2.85, mostMm2: 95 }, two: { primeShare: 1.38, sideMm: 2, aroundMm: 2.6, mostMm2: Infinity }, ribs: 1.18, within: 0.12, footMm: 6, leastSide: [[5, 5], [100, 20], [200, 33]], widerMm: 2.6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
+  flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42, supportEvenMmPerS: 70, waySeconds: 0.6,
 } as const;
 
 /**
@@ -2195,6 +2208,7 @@ export const checkDefaults = { looseMm2: 12, slimLeg: 5 } as const;
  * - `lever.footFrom`: just below what came off. `lever.brimFrom`: a block of 10 × 12 × 20 mm has 2 and is left alone.
  * - `lever.share`: a sliver with less than this share of the part does not take it along.
  * - `lowMm`: the nozzle pulls with little leverage on a part as low as this, so a brim is enough.
+ * - `foot.joinShare`: a fluted column on its side was touched by its foot nowhere (2026-12-31, seen in the sliced file).
  * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
  */
 export const holdDefaults = {
@@ -2202,7 +2216,7 @@ export const holdDefaults = {
   /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
   ringShare: 0.7,
   ring: { fromMm: 0.5, lookMm: 2.5 },
-  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
+  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4, joinShare: 0.5 },
 } as const;
 
 /**

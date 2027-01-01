@@ -79,7 +79,7 @@ describe('magnets chosen for the joints of a model', () => {
     // What it did is told from the pockets, once they are made.
     expect(saidLines()).toBeNull();
     pocketsMade({ [ab]: null, [bc]: null });
-    expect(saidLines()).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint keeps its own taper.']);
+    expect(saidLines()).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint slides in already.']);
     expect(useModel.getState()).toMatchObject({ busy: null, past: { length: 1 } });
     // Back to pegs in one step, and that is taken back in one as well.
     pegsEverywhere();
@@ -108,7 +108,7 @@ describe('magnets chosen for the joints of a model', () => {
     await magnetsEverywhere(small, { smaller: false, seats: false });
     expect(Object.keys(chosen()!)).toEqual([ab]);
     pocketsMade({ [ab]: null });
-    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint keeps its own taper.']);
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint slides in already.']);
     // And what it has instead, as soon as that is known.
     useModel.setState((s) => ({ joined: { ...s.joined!, joints: [{ between: ['0.2', '0.3'], pegs: 1, why: null, at: [0, 0, 0], loose: [] }] } }));
     expect(saidLines()![1]).toBe('Part 2 and Part 3: The face is too small. So this joint has a glued peg instead.');
@@ -117,7 +117,7 @@ describe('magnets chosen for the joints of a model', () => {
     figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: 'two', text: '' } });
     await magnetsEverywhere(small, { smaller: true, seats: false });
     pocketsMade({ [ab]: null, [bc]: 'A hole is in the way.' });
-    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: A hole is in the way.', '1 joint keeps its own taper.']);
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: A hole is in the way.', '1 joint slides in already.']);
     setPegJoint(bc, { mode: 'off' });
     pocketsMade({ [ab]: null });
     expect(saidLines()).toBeNull();

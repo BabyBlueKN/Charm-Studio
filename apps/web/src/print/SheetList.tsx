@@ -127,7 +127,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
-          {f.settings && <p className="print-hint" data-testid="sheet-settings-left">Its print settings and painted support are not used here. To print with them, open the file in {EDITOR_NAME}.</p>}
+          {f.settings && <p className="print-hint" data-testid="sheet-settings-left">Its print settings and painted support are not used here. To print with them, open this file by itself with Open.</p>}
           {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}
           {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}
           <ul>{namesIn(f).map((name, i) => row(f, f.parts[i]!, name))}</ul>

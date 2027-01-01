@@ -384,7 +384,7 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await expect(joint).toContainText('round pin', { timeout: 30_000 });
   await shot(page, 'O2-pins-joint');
   await id(page, 'join-all-taper').click();
-  await expect(joint).toContainText('Taper from the seam, then flat', { timeout: 60_000 });
+  await expect(joint).toContainText('Slides in, with a flat back', { timeout: 60_000 });
   await expect(id(page, 'join-all-taper')).toHaveAttribute('aria-checked', 'true');
   expect(await parts(page)).toBe(2);
   await shot(page, 'O3-all-tapered');

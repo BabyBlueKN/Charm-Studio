@@ -73,9 +73,9 @@ export function pegsAfter(pegs: PegChoice, joints: readonly Pair[], flat: (betwe
 }
 const takenWords = (n: number): string => (n ? ` The connectors of ${n === 1 ? 'one joint' : `${n} joints`} were taken off.` : '');
 /** The same where nothing had to be cut again. */
-export const tookOffWords = (taken: number): string => `The joints taper in from their seam and are flat already.${takenWords(taken)}${taken ? ' Undo brings them back.' : ''}`;
+export const tookOffWords = (taken: number): string => `The joints slide in and have a flat back already.${takenWords(taken)}${taken ? ' Undo brings them back.' : ''}`;
 /** What came of it, in a sentence or two. */
 export function taperWords(done: number, had: number, kept: number, taken = 0): string {
   const n = (k: number, one: string, more: string): string => (k === 1 ? one : `${k} ${more}`);
-  return `${done === 1 ? 'One joint tapers in from its seam and then is flat now' : `${done} joints taper in from their seam and then are flat now`}.${had ? ` ${n(had, 'One was so already.', 'were so already.')}` : ''}${kept ? ` ${n(kept, 'One kept what it had: there is no room for it there.', 'kept what they had: there is no room for it there.')}` : ''}${takenWords(taken)} Undo takes it back.`;
+  return `${done === 1 ? 'One joint slides in and has a flat back now' : `${done} joints slide in and have a flat back now`}.${had ? ` ${n(had, 'One was so already.', 'were so already.')}` : ''}${kept ? ` ${n(kept, 'One kept what it had: there is no room for it there.', 'kept what they had: there is no room for it there.')}` : ''}${takenWords(taken)} Undo takes it back.`;
 }
