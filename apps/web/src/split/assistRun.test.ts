@@ -20,7 +20,7 @@ vi.mock('./model', async () => {
     useModel, askModel: async (job: (a: object) => unknown) => Promise.resolve(worker).then(job), quiet: () => Promise.resolve(), shownObjects: () => [], planJoin: () => 'peg', flatCut: () => false, tickPlan: put, stopStep: () => undefined, stopSplitting: () => undefined,
     setPlanItem: (k: number, change: Partial<PlanItem>) => put(useModel.getState().plan!.items.map((i, n) => (n === k ? { ...i, ...change } : i))),
     fixPlan: () => { put([...useModel.getState().plan!.items]); return Promise.resolve(null); },
-    viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, placeIn: () => null, setSingleColours: () => undefined } },
+    viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, pointsIn: () => [], placeIn: () => null, setSingleColours: () => undefined } },
   };
 });
 const { assistPlan, canTakeBack, stopAssist, useAssist } = await import('./assist'), { useModel } = await import('./model');

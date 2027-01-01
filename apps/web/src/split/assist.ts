@@ -219,7 +219,7 @@ export async function picture(shot: Shot, number: number, { right, single, numbe
   const urls = [colours(false, false), colours(true, true)] as const;
   if (single !== null) view.setSingleColours(single);
   const [own, tinted] = await Promise.all([imageOf(urls[0]), imageOf(urls[1])]);
-  const rays = Array.from({ length: n * n }, (_, c) => view.pointIn(shot.sight, ((c % n) + 0.5) / n, (Math.floor(c / n) + 0.5) / n)), hits = rays.flatMap((r, c) => (r ? [{ c, r }] : []));
+  const hits = view.pointsIn(shot.sight, n).flatMap((r, c) => (r ? [{ c, r }] : []));
   const seen = await numbers(hits.map(({ r }) => r)), cells = new Array<number | null>(n * n).fill(null);
   hits.forEach(({ c }, k) => { cells[c] = seen[k] ?? null; });
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!;

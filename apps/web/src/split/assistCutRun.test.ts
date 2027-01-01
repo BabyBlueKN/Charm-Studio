@@ -22,7 +22,7 @@ vi.mock('./model', async () => {
   return {
     useModel, askModel: async (job: (a: object) => unknown) => Promise.resolve(worker).then(job), quiet: () => Promise.resolve(), shownObjects: () => [], planJoin: () => 'peg', flatCut: () => false, tickPlan: put, stopStep: () => undefined, stopSplitting: () => undefined,
     setPlanItem: (k: number, change: Partial<PlanItem>) => put(get().plan!.items.map((i, n) => (n === k ? { ...i, ...change } : i))),
-    fixPlan: () => Promise.resolve(null), viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, placeIn: () => null, setSingleColours: () => undefined } },
+    fixPlan: () => Promise.resolve(null), viewOfModel: { view: { look: () => '', around: () => [0, 0, 1, 1], pointIn: () => null, pointsIn: () => [], placeIn: () => null, setSingleColours: () => undefined } },
     cutPlanOf: (s: State) => (s.plan ? null : s.cut), partNamed: () => 'Part', partsOf: () => [], showFault: () => undefined, toRecut: () => Promise.resolve(null),
     tryParts: () => { fake.checking(); return Promise.resolve(); }, triedNow: () => ({ faults: fake.faults }),
     reopenPlan: () => { const { cut, past } = get(); kept = past; set({ past: [], plan: { ...(cut!.draft ?? cut!.plan), cut: true } as PlanState }); return true; },
