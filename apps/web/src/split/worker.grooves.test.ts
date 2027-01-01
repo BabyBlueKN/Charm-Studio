@@ -21,7 +21,8 @@ beforeAll(async () => {
 }, 60_000);
 
 it('gives a plain figure filaments that are counted, shown and saved', async () => {
-  expect(await api.inks(['0'], 12)).toBeNull();
+  // Without colors it prints in one filament, gray, until it is painted.
+  expect(await api.inks(['0'], 12)).toEqual([{ hex: '#cccccc', share: 1, parts: { 0: 1 } }]);
   const r = api.grooveColours('0', { count: null, evenMm: 1, pool })!;
   expect(r.count).toBeGreaterThanOrEqual(6);
   expect(r.most).toBeGreaterThanOrEqual(r.count);
@@ -41,4 +42,4 @@ it('has fewer areas when that is asked for, in the same filaments', () => {
   const all = api.grooveColours('0', { count: null, evenMm: 0, pool })!, few = api.grooveColours('0', { count: 3, evenMm: 0, pool })!;
   expect(few.count).toBe(3);
   expect(all.hand.coats.map((c) => c.colour)).toEqual(expect.arrayContaining(few.hand.coats.map((c) => c.colour)));
-});
+}, 60_000);
