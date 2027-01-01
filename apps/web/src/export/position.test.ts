@@ -72,6 +72,11 @@ it('does not turn a part that needs support of ours anyway onto a much rougher s
   expect(worthTurning(on({ costMm3: 16000 }), was), 'not much rougher, and held').toBe(true);
   expect(worthTurning(on({ stands: 'foot', why: 'top' }), was), 'it prints by itself there').toBe(true);
   expect(worthTurning(on({ stands: 'falls', why: 'top', costMm3: 100 }), lying({ stands: 'held', costMm3: 9000 })), 'nor from held to falling').toBe(false);
+  // Measured of a shirt whose hem and sleeves hang: tilted on a small foot more of it would hang, and nothing would hold that.
+  const shirt = lying({ stands: 'held', seenMm2: 102, costMm3: 4342 });
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 172, costMm3: 8878 }), shirt), 'much rougher, and only with a foot').toBe(false);
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 110, costMm3: 5000 }), shirt), 'about as rough, without support').toBe(true);
+  expect(worthTurning(lying({ stands: 'stands', seenMm2: 172, costMm3: 8878 }), shirt), 'it stands by itself there').toBe(true);
 });
 
 describe('the way that is found', () => {
