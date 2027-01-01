@@ -439,7 +439,7 @@ export const splitterDefaults = {
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
    * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
-  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1, /** Of the height of the figure: hands are no higher than this, shoes end below it, a shirt is higher. */ clothes: { hands: 0.15, shoes: 0.15, shirt: 0.2 } },
+  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1, /** Two that differ by less than this in skin, and in height and width by less than `place` of the figure, are alike: the left one goes first. */ alike: { size: 0.1, place: 0.03 }, /** Of the height of the figure: hands are no higher than this, shoes end below it, a shirt is higher. */ clothes: { hands: 0.15, shoes: 0.15, shirt: 0.2 } },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that

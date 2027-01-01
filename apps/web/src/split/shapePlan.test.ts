@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { joined, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -21,6 +21,23 @@ beforeAll(async () => {
   const engine = await loadEngine();
   for (const look of ['round', 'tall'] as const) { const doll = makeDoll(engine, look, { edgeMm: 1.3 }), plan = planOf(doll); made[look] = { doll, plan, names: planAt(plan, plan.figure.natural).items.map((i) => i.name) }; }
 }, 240_000);
+
+it('takes the left one of two alike before the right one, whichever is larger by a hair', () => {
+  const { plan } = made.tall, f = plan.figure, roots = rootsAt(f, f.natural);
+  // Every piece on one side a little larger or smaller than it was: far less than a model moved by 0.003 mm changes them from one another.
+  const leaned = (by: number) => ({ ...f, pieces: f.pieces.map((q) => ({ ...q, mm2: q.mm2 * (q.left + q.right > 0 ? 1 + by : 1 - by) })) });
+  const at = (by: number): string[] => { const g = leaned(by); return partsOf(plan.mesh, g, roots, plan.colours, plan.many).map((q) => q.name); };
+  const one = at(0.002), other = at(-0.002), pairs = one.filter((n) => n.startsWith('Left ')).map((n) => [n, n.replace('Left', 'Right')] as const).filter(([, r]) => one.includes(r));
+  expect(other).toEqual(one);
+  expect(pairs.length).toBeGreaterThan(1);
+  for (const [l, r] of pairs) expect(one.indexOf(l), l).toBeLessThan(one.indexOf(r));
+  // And which of the two is given up first when there are to be fewer parts.
+  expect(joined(leaned(0.002).pieces)).toEqual(joined(leaned(-0.002).pieces));
+});
+it('keeps the order by size where two are not alike', () => {
+  const { plan } = made.tall, f = plan.figure, sizes = (by: number) => joined(f.pieces.map((q) => ({ ...q, mm2: q.mm2 * (q.left + q.right > 0 ? by : 1), worth: 1 }))).map((j) => j.from), a = sizes(1.3), b = sizes(1 / 1.3);
+  expect(a).not.toEqual(b);
+});
 
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
