@@ -12,4 +12,4 @@
 
 - Before the change, loose pieces beside a cookie set and all text in other designs had classic walls, with every quality, on the A1 with 0.4 and 0.2 mm and the X2D with 0.4 mm. `thinLines.test.ts` (3 tests) covers these, and that the saved file lists the setting as changed.
 - Sliced with Bambu Studio 02.09 for the A1 with 0.4 mm: strokes 0.3 to 0.9 mm wide and 8 mm long, on a stamp and on a loose plate. The stamp came out the same as before. On the loose plate, lines of one width with 14 mm of gap filling in each layer became lines 0.37 to 0.60 mm wide with none. The print time stayed the same.
-- Not printed. Not looked at in a browser run.
+- The Print page was opened in Chrome with a cookie set: it says "Wall generator: Arachne", and the saved file is the same as from the older window. Not printed.
