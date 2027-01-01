@@ -3043,6 +3043,8 @@ let mayWait: MayWait = false;
 let forColour = false;
 /** A part of a plan that is cut as the app thinks best: left on where its cut would lose skin that shows, or tear (`BARE`). Not one cut off by hand, nor one with a connector chosen by hand: that is cut as asked. */
 let planned = false;
+/** The pieces that the last cut of an object was asked for, by key: more than one where its area lies in several places. */
+let askedFor: readonly string[] = [];
 /** A place that was touched up and kept its colour, and why. */
 /** Which protection the touches of a step were made with: its list of triangles, and the number the worker gave it. */
 const touchKept = new WeakMap<Spared, number>();
@@ -3188,6 +3190,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     ({ seams, seats } = r);
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
+    askedFor = parts.filter((p) => p.chosen).map((p) => p.key);
     safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
     stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : apart ? { ...step, apart } as CutStep : step;
@@ -6409,6 +6412,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         // A part cut off before, such as a tail whose underside comes off now, keeps its name.
         const named = get().names[at];
         if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+        // A part whose area lies in several places comes off in as many pieces: all of them were planned, and each says what it belongs to.
+        if (item.name) askedFor.filter((k) => k !== `${at}.1` && k !== rest?.key && fresh.some((p) => p.key === k)).forEach((k, i) => nameFromCut(k, `${item.name}, piece ${i + 2}`));
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);

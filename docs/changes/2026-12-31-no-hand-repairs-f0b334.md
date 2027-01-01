@@ -12,6 +12,7 @@
 - Only what lies flat in the skin or goes into it is taken for an eye or a mouth and gets lashes and a rim (`liesIn`, `markLies`). An arm, a leg and a flower no longer take skin of their neighbors along, and a collar is no longer cut as if it were an open mouth: that gave a slab through the chest.
 - Gloves whose hands touch are one part, as bare hands already were.
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.
+- A planned part whose area lies in several places comes off in as many pieces. Each of them is now named after the part ("Skirt, piece 2"); "Loose piece" stays for what nobody planned.
 - When cuts are weighed against each other, skin of a triangle that the line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`). Added up, two mistakes in one triangle canceled out.
 - Splits kept with cleanup 34 or before are cut as they were.
 
