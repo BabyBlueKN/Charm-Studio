@@ -244,7 +244,7 @@ test('opens only the shapes by default, and keeps code only when it was turned o
 test('a repaired shape keeps the filaments it was painted with', async ({ page }) => {
   await start(page);
   await page.getByTestId('open-input').setInputFiles({ name: 'painted.3mf', mimeType: 'model/3mf', buffer: Buffer.from(slicerSample({ triangle: ' paint_color="4"', fault: true })) });
-  await expect(page.getByText('We repaired 1 part.')).toBeVisible();
+  await expect(page.getByText('We repaired 1 part: Top.')).toBeVisible();
   await page.getByTestId('open-with-settings').check();
   await page.getByTestId('open-shapes').click();
   await expect.poll(async () => (await project(page)).rootIds.length).toBe(3);

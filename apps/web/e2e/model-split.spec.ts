@@ -283,6 +283,16 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   // Checked as it opened: the hole is listed and shown on the model, and hidden again.
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
+  // All faulty edges at once, at the top: their number, where they are, and the repair.
+  await expect(page.getByTestId('edges-count')).toHaveText(/^\d+ faulty edges$/);
+  await page.getByTestId('edges-show').click();
+  await expect(page.getByTestId('check-shown')).toHaveText('Shown in red on the model: 1 place, seen through it.');
+  await shot(page, 'edges');
+  await page.getByTestId('edges-mend').click();
+  await expect(page.getByTestId('edges')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('ready-report')).toContainText('Filled 1 hole');
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('edges')).toBeVisible();
   await more(page);
   await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
   await page.getByTestId('check-show').first().click();
@@ -1101,7 +1111,6 @@ test.describe('in both looks', () => {
     const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
     await page.getByTestId('spools-open').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();
-    await page.getByTestId('stock-add').click();
     await page.getByTestId('add-hand').click();
     const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
     await page.getByTestId('filament-search').fill(product);

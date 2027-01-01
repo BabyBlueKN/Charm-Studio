@@ -29,6 +29,7 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import type { SetAsk } from '../export/figureSet';
 import { saveMade, type Made } from '../printing/madeFiles';
+import { noteOpened, notTheOriginal } from '../printing/savedName';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { SplitMarks } from '../printing/splitMarks';
 import { fitOf, type MarksFit } from '../export/partMarks';
@@ -234,7 +235,7 @@ export interface ModelState {
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
-  marking: MeshIssueKind | ReadyButton | 'parts' | null;
+  marking: MeshIssueKind | 'edges' | ReadyButton | 'parts' | null;
   /** What the check before printing found (CX-49), for the parts as they were then: see `triedNow`. */
   tried: Tried | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
@@ -599,6 +600,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   }
   lastGood = null;
   resizeFile = id ? null : { fileName, read };
+  noteOpened(fileName);
   clearTimeout(looking);
   ready = null;
   const me = (session = ++lastSession), mine = (): boolean => me === session;
@@ -2471,8 +2473,8 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
     }
   });
 }
-/** Shows where the check found one kind of fault, or nothing again. */
-export function showMarks(kind: MeshIssueKind | null): void {
+/** Shows where the check found one kind of fault, or all faulty edges (`edges`), or nothing again. */
+export function showMarks(kind: MeshIssueKind | 'edges' | null): void {
   if (correcting()) return;
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
@@ -2798,8 +2800,8 @@ const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now
 /** The filaments of the parts as they are chosen now, when something was chosen: `inkChoice.ts`, which knows them, puts it here. */
 let chosenInks: ((s: ModelState) => Promise<InFilaments | null>) | null = null;
 export const inksFrom = (of: typeof chosenInks): void => { chosenInks = of; };
-/** The file has colors that can be read. */
-const hasColors = ({ info }: ModelState): boolean => !!info?.coloured && !info.pictureMissing;
+/** The file has colors that can be read, or a file without any was painted here. */
+const hasColors = ({ info, paint }: ModelState): boolean => (info?.coloured ? !info.pictureMissing : !!paint.hand);
 /**
  * What a piece of another color is told by: what the parts are printed in, as far as somebody chose that, else the colors of the file. Null
  * when each part is printed in one filament.
@@ -5026,7 +5028,7 @@ async function makeProjectNow(job: PrintJob): Promise<(Made & { text: string }) 
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
     const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), lids: r.parts.map((_, i) => { const l = f.cradles?.[i]?.lid; return !!l && !l.not && !l.offered; }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
-    const name = safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf'), slots = slotsOf(printerById(catalog, printerId)).length, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
+    const name = notTheOriginal(safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf')), slots = slotsOf(printerById(catalog, printerId)).length, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
