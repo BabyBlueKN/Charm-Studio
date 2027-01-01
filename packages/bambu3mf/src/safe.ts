@@ -30,6 +30,8 @@ export interface Risk {
   neck?: { atMm: number; wideMm: number };
   /** A brim and a joined foot would be enough. */
   footHelps?: true;
+  /** It is a thin part on its edge, and thin fins of ours beside it would hold it by the sums (`fin_hold`). Said by the file builder, for a part that has none. */
+  finsHelp?: true;
   /** A tip as small as those that failed in print. */
   failed?: true;
 }

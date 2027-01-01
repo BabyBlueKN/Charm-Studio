@@ -176,6 +176,10 @@ test('the stamp says which handle and which size, and the hole follows', async (
     cs.actions.setSelection([Object.values(cs.docStore.project.nodes).find((n) => n.kind === 'stamp')!.id]);
   });
   const part = async (kind: string) => (await built(page)).parts.find((p) => p.kind === kind);
+  // No handle in the set: its kind and size stand with the hole, further down and open.
+  const beside = page.getByTestId('set-card').getByTestId('set-handle-type');
+  await expect(beside).toHaveCount(0);
+  await expect(page.getByTestId('set-handle-type')).toHaveCount(1);
   await type(page, 'set-handle-size', '20');
   expect(await part('stamp')).toMatchObject({ standard: 'V7.1', size: 20, error: null });
   await type(page, 'set-handle-size', '31');
@@ -183,6 +187,9 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await page.getByTestId('set-handle-size').press('Escape');
   await page.getByTestId('set-with-handle').click();
   expect(await part('handle')).toMatchObject({ standard: 'V7.1', size: 20, error: null });
+  // With one they stand beside its switch.
+  await expect(beside).toHaveCount(1);
+  await expect(page.getByTestId('set-handle-type')).toHaveCount(1);
   await page.getByTestId('set-handle-type').scrollIntoViewIfNeeded();
   await shot(page, 'handle-choice-stamp');
   await axe(page, '.inspector');

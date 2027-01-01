@@ -181,6 +181,10 @@ describe('what goes along', () => {
   it('it does not matter much where at the shoulder of such an arm the click is', () => {
     const stuck = poseFigure(engine, 2, true), hand = clicked(stuck, PLACES.hand);
     for (const at of [[17, -2.5, 58], [14, -3, 58], [17, -3, 61], [20, -3, 54], [14, -3, 50]] as Vec3[]) expect(Pose.held(stuck, clicked(stuck, at), hand, sizes), at.join()).not.toBeNull();
+    // Where no short ring lies well across the way to the end, as on a curl that winds, one further off it does.
+    const wound = { ...sizes.held, along: 0.999 };
+    expect(Pose.held(stuck, clicked(stuck, PLACES.shoulder), hand, { ...sizes, held: wound })).not.toBeNull();
+    expect(Pose.held(stuck, clicked(stuck, PLACES.shoulder), hand, { ...sizes, held: { ...wound, aslant: 0.999 } })).toBeNull();
   }, 60_000);
   it('a limb without room to move is refused also then, and two clicks on a wide thing do not make it a limb', () => {
     const joined = poseFigure(engine, 1.2, 'hands'), [from, to] = [clicked(joined, PLACES.shoulder), clicked(joined, [17.5, -4, 54])];

@@ -4,6 +4,7 @@ import { madeCase, NUMBER_CASES } from './numberCases';
 
 /** Minutes, grams and changes of all plates, as sliced. */
 const SLICED: Record<string, { minutes: number; grams: number; changes: number }> = {
+  'a1-bowl': { minutes: 25.6, grams: 4.4, changes: 0 },
   'a1-by-color': { minutes: 95.0, grams: 35.2, changes: 3 },
   'a1-figure': { minutes: 208.6, grams: 34.4, changes: 0 },
   'a1-fine-many': { minutes: 76.9, grams: 5.9, changes: 0 },
@@ -12,6 +13,7 @@ const SLICED: Record<string, { minutes: number; grams: number; changes: number }
   'a1-many': { minutes: 89.3, grams: 34.2, changes: 0 },
   'a1-mixed': { minutes: 73.0, grams: 17.1, changes: 0 },
   'a1-one': { minutes: 36.0, grams: 13.9, changes: 0 },
+  'a1-steps': { minutes: 23.6, grams: 6.5, changes: 0 },
   'a1-support': { minutes: 70.9, grams: 17.2, changes: 0 },
   'a1-tiny': { minutes: 25.1, grams: 4.3, changes: 0 },
   'a1-turns': { minutes: 842.4, grams: 289.5, changes: 360 },

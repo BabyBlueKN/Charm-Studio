@@ -21,3 +21,6 @@ tools/fixtures/learned-before/out/
 
 # Addresses and access codes of printers (docs/DEPLOYMENT.md): kept outside, and never here by mistake.
 printers.json*
+
+# What the test set of the automatic split wrote (tools/split-set.mjs)
+split-set/

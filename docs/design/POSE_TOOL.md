@@ -89,7 +89,7 @@ The person clicks Pose, sees the whole figure in place of its parts, poses it, a
 - A line, a loop or a place goes along with the triangle it lies on. A straight cut is laid again through the line it made on the skin (`followPose.ts`), on the part it is made in. When that plane meets more than the limb, as where a chin came down over the neck, planes beside it are tried, leaning up to 40 degrees and at most 0.3 of the limb's width off the old line (`splitterDefaults.followPose`).
 - Connectors are chosen and laid out as they were for that joint: a taper stays a taper. Pegs that were laid out over several parts at once are laid out anew. When one does not fit any more the app takes the kind that does, and says so.
 - All or nothing. When one cut cannot go along, comes out as another part, or is more than 1.5 times as large or as small, the old split stays and one line names the part. Redo then shows the posed figure without its cuts.
-- Not yet: after "Part two hands" the figure has other triangles, so it stays whole in Edit and that is said. A claw on a shelf of its foot, a loop with a stop at the foot and a rejoined part do not go along.
+- Not yet: after "Part two hands" the figure has other triangles, so it stays whole in Edit and that is said. A claw on a shelf of its foot, a loop with a stop at the foot, a rejoined part and a cut into many pieces at once (`GridStep`) do not go along.
 
 ## Limits of the first version
 
