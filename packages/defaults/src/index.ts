@@ -906,6 +906,11 @@ export const splitterDefaults = {
    */
   pullCleaner: { leastMm2: 5, share: 0.5, leanBy: 0.25 },
   /**
+   * From cleanup 36 a planned part that can wait for no other any more, and whose best straight cut still tears more than `leastMm2` of what shows off its part or leaves it bare, further than
+   * `nearMm` from its line, is also cut along its own edge, and keeps that cut where it leaves no more than `share` of that. On a real skirt the straight cut tore 4.7 mm2, the one along its edge nothing. NOT TESTED in print.
+   */
+  pullEdge: { nearMm: 0.5, leastMm2: 3, share: 0.5 },
+  /**
    * From cleanup 36 a speck of skin up to this large, mm2, that lies in the hidden face of a cut before is no skin for the next straight cut (`specksMm2` of `PullSizes`): about the
    * square of a printed line. On a real figure such specks were 0.001 to 0.14 mm2, and one of 0.024 left a horn of 3 mm.
    */
