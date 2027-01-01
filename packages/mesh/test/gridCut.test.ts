@@ -1,0 +1,93 @@
+/** A part larger than the plate cut into a grid: how many pieces, that they slide into each other, and what goes with what. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Manifold } from 'manifold-3d';
+import { connect, loadEngine, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { boxOf, countsFor, gridCut, planesFor, type GridCounts, type GridCut, type GridSizes } from '../src/gridCut';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const SIZES: GridSizes = { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1 };
+const GAPS = { gapMm: 0.15, endGapMm: 0.4 }, PLATE = { widthMm: 256, depthMm: 200, heightMm: 250 };
+type Local = TriMesh & { source: Int32Array };
+const meshOf = (s: Manifold): Local => { const q = s.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+const solid = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+const block = (x: number, y: number, z: number, at: Vec3 = [0, 0, 0]): Manifold => engine.Manifold.cube([x, y, z]).translate(at);
+const cut = (m: Local, counts: GridCounts, mostMm: Vec3 = [250, 194, 244]): GridCut => gridCut(engine, m, { counts, ...GAPS, mostMm }, SIZES);
+const shared = (a: TriMesh, b: TriMesh, by: Vec3 = [0, 0, 0]): number => solid(b).translate(by).intersect(solid(a)).volume();
+
+describe('how many pieces', () => {
+  const box = (x: number, y: number, z: number) => ({ min: [0, 0, 0] as Vec3, max: [x, y, z] as Vec3 });
+  it('takes the fewest that fit, the plate either way round', () => {
+    expect(countsFor(box(100, 100, 100), PLATE, SIZES)).toEqual([1, 1, 1]);
+    expect(countsFor(box(190, 245, 100), PLATE, SIZES)).toEqual([1, 1, 1]);
+    expect(countsFor(box(300, 180, 500), PLATE, SIZES)).toEqual([2, 1, 3]);
+    expect(countsFor(box(3000, 180, 500), PLATE, SIZES)).toBeNull();
+  });
+  it('lays the planes evenly', () => expect(planesFor(box(300, 100, 90), [3, 1, 2])).toEqual([[100, 200], [], [45]]));
+});
+
+describe('the cut', () => {
+  it('makes a block of eight pieces that go together straight down, one after another', () => {
+    const m = meshOf(block(120, 100, 80)), { parts, joints, joined } = cut(m, [2, 2, 2]);
+    expect([parts.length, joined]).toEqual([8, 0]);
+    const side = joints.filter((j) => !j.level);
+    expect([side.length, joints.filter((j) => j.level && !j.foot).length]).toEqual([8, 4]);
+    expect(side.every((j) => j.rails >= 1)).toBe(true);
+    // In place nothing lies in anything else; each comes down from above past those before it in its layer.
+    for (let i = 0; i < 8; i++) for (let j = 0; j < i; j++) for (const up of parts[i]!.cell[2] === parts[j]!.cell[2] ? [0, 1, 5, 20, 41] : [0]) expect(shared(parts[j]!.mesh, parts[i]!.mesh, [0, 0, up])).toBeLessThan(0.05);
+    // Held to the side: pulled away by more than the gap, a rail meets its groove.
+    for (const { parts: [a, b] } of side) { const [p, q] = [parts[a]!, parts[b]!], k = p.cell.findIndex((v, i) => v !== q.cell[i]); expect(shared(p.mesh, q.mesh, [0, 1, 2].map((i) => (i === k ? 1 : 0)) as Vec3)).toBeGreaterThan(1); }
+  });
+  it('opens no groove in the skin where there are layers', () => {
+    const m = meshOf(block(120, 60, 80)), { parts } = cut(m, [2, 1, 2]);
+    // Skin that is still there: all of it, 120 x 60 twice and the walls.
+    const skin = parts.reduce((s, { mesh: { positions: p, indices: x, source } }) => { for (let t = 0; t < source.length; t++) if (source[t]! >= 0) { const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!); s += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2; } return s; }, 0);
+    expect(skin).toBeCloseTo(2 * (120 * 60 + 120 * 80 + 60 * 80), 0);
+  });
+  it('holds a round body, and leaves a face that hangs in the air flat', () => {
+    // Two towers joined by an arm high up: the cut goes through the arm only.
+    const towers = block(40, 40, 100).add(block(40, 40, 100, [80, 0, 0])).add(block(60, 20, 15, [30, 10, 70])), { parts, joints } = cut(meshOf(towers), [2, 1, 1]);
+    expect([parts.length, joints.map((j) => j.rails)]).toEqual([2, [0]]);
+    const ball = meshOf(engine.Manifold.sphere(60, 64)), { parts: halves, joints: [one] } = cut(ball, [2, 1, 2]);
+    expect(halves).toHaveLength(4);
+    expect(one!.rails).toBeGreaterThan(0);
+  });
+  it('opens the groove in the underside where a skirt has no room for it at the waist', () => {
+    const skirt = block(120, 120, 40).add(block(10, 10, 40, [55, 55, 40])), { parts, joints } = cut(meshOf(skirt), [2, 1, 2]), low = joints.find((j) => parts[j.parts[0]]!.cell[2] === 0 && !j.level)!;
+    expect(low.rails).toBe(2);
+    const [a, b] = low.parts.map((i) => parts[i]!.mesh) as [Local, Local];
+    for (const up of [0, 1, 10, 41]) expect(shared(a, b, [0, 0, up])).toBeLessThan(0.05);
+    expect(shared(a, b, [1, 0, 0])).toBeGreaterThan(1);
+  });
+  it('gives a sliver to the piece it hangs on', () => {
+    // A second bar beside the first ends 1.5 mm past the plane, joined to it only on the near side.
+    const m = meshOf(block(100, 20, 40).add(block(30, 12, 40, [0, 19, 0])).add(block(51.5, 20, 40, [0, 30, 0]))), { parts, joints, joined } = cut(m, [2, 1, 1]);
+    expect([parts.length, joined, joints.length]).toEqual([2, 1, 1]);
+    expect(boxOf(parts[0]!.mesh).max[0]).toBeGreaterThan(51.4);
+    expect(joints[0]!.rails).toBe(1);
+    for (const up of [0, 1, 10, 41]) expect(shared(parts[0]!.mesh, parts[1]!.mesh, [0, 0, up])).toBeLessThan(0.05);
+  });
+  it('gives a sliver that hangs over the next piece to the one beside it, and that one comes later', () => {
+    // A roof on the near tower reaches 2 mm past the plane, over the top of the far one.
+    const m = meshOf(block(49, 40, 60).add(block(52, 20, 5, [0, 10, 55])).add(block(52, 40, 50, [48, 0, 0]))), { parts, joints, joined } = cut(m, [2, 1, 1]);
+    expect([parts.length, joined, parts.map((p) => p.cell[0])]).toEqual([2, 1, [1, 0]]);
+    expect(joints[0]!.rails).toBeGreaterThan(0);
+    for (const up of [0, 1, 4, 10, 30, 61]) expect(shared(parts[0]!.mesh, parts[1]!.mesh, [0, 0, up])).toBeLessThan(0.05);
+  });
+  it('gives what is cut off from the main piece to the one it is held by, where that still fits', () => {
+    // In the upper layer a block reaches past the plane, beside the far piece but not joined to it.
+    const body = meshOf(block(120, 60, 40).add(block(40, 60, 40, [20, 0, 40])).add(block(40, 40, 40, [60, 20, 40])).add(block(30, 15, 15, [50, 0, 50]))), { parts, joined } = cut(body, [2, 1, 2]);
+    expect([parts.length, joined]).toEqual([4, 1]);
+    expect(boxOf(parts.find((p) => p.cell.join() === '0,0,1')!.mesh).max[0]).toBeCloseTo(80, 3);
+    // On a smaller printer the two together have no room: it stays one of its own. The plate counts either way round.
+    expect(cut(body, [2, 1, 2], [60, 60, 60]).parts).toHaveLength(4);
+    const tight = cut(body, [2, 1, 2], [59, 59, 60]);
+    expect([tight.parts.length, tight.joined]).toEqual([5, 0]);
+  });
+  it('knows where only the end of a rail stands on a piece', () => {
+    const { joints, parts } = cut(meshOf(block(120, 60, 80)), [2, 1, 2]), foot = joints.filter((j) => j.foot);
+    expect(foot.length).toBeGreaterThan(0);
+    for (const { parts: [a, b], level, rails, areaMm2 } of foot) { expect([level, rails, areaMm2 < 200]).toEqual([true, 0, true]); expect(parts[a]!.cell.filter((v, k) => v !== parts[b]!.cell[k])).toHaveLength(2); }
+  });
+  it('asks for two pieces at least', () => expect(() => cut(meshOf(block(10, 10, 10)), [1, 1, 1])).toThrow('two pieces'));
+});
