@@ -120,7 +120,7 @@ describe('the way that is found', () => {
     expect(under.now.costMm3).toBeLessThan(seen.now.costMm3);
   }, 60_000);
   /** A column with a wide foot and head of six sides, and a peg on top for the next part. */
-  const column = (long: number): Shape => { const { Manifold: M } = engine; return shape(M.cylinder(3, 5, 5, 6).add(M.cylinder(long - 13, 3.7, 3.7, 48).translate([0, 0, 2])).add(M.cylinder(3, 5, 5, 6).translate([0, 0, long - 13])).add(M.cylinder(11, 1.5, 1.5, 32).translate([0, 0, long - 11]))); };
+  const column = (long: number): Shape => { const { Manifold: M } = engine; return shape(M.cylinder(3, 4.5, 4.5, 6).add(M.cylinder(long - 13, 3.7, 3.7, 48).translate([0, 0, 2])).add(M.cylinder(3, 4.5, 4.5, 6).translate([0, 0, long - 13])).add(M.cylinder(11, 1.5, 1.5, 32).translate([0, 0, long - 11]))); };
   it('sees the peg of a lying column hang in the air', () => {
     const lies = positionOf(column(31), [0, 1, 0]).now;
     expect(lies).toMatchObject({ stands: 'held', air: [], outMm: expect.closeTo(10, 0) });
@@ -128,6 +128,13 @@ describe('the way that is found', () => {
   }, 60_000);
   it('leaves columns that only differ in length all upright, and lays none on its side with its peg in the air', () => {
     for (const long of [31, 41, 51, 61, 71]) expect(positionOf(column(long)).best.down[2], `${long} mm`).toBeCloseTo(-1, 2);
+  }, 120_000);
+  it('sees the same on a part of very many triangles, which is searched on a coarser copy', () => {
+    const plain = shape(engine.Manifold.cylinder(28, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 27])).refineToLength(0.17)), { now, best } = positionOf(plain, [0, 1, 0]);
+    expect(plain.indices.length / 3).toBeGreaterThan(60_000);
+    expect(now).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
+    expect(best.down[2]).toBeCloseTo(-1, 2);
+    expect(best.outMm).toBeLessThan(3);
   }, 120_000);
   it('says so when no side will do, and never lays it down as if it did', () => {
     // A barbell: two balls on a thin rod, lying it touches with two points and the rod hangs.

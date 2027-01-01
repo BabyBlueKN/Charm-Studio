@@ -404,26 +404,23 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
     function longestOut(way: Vec3): number {
       const [u, v] = across(way), flatOf = (i: number): [number, number] => [0, 1].map((k) => { const d = k ? v : u; return p[3 * i]! * d[0]! + p[3 * i + 1]! * d[1]! + p[3 * i + 2]! * d[2]!; }) as [number, number];
       const asked = (i: number): number => { if (root[i]! < 0) return -1; const a = of(i); return area[a]! >= out!.leastMm2 && area[a]! <= out!.mostMm2 ? a : -1; };
-      // A corner from which the skin goes on down, and not only to the rest of a ceiling that is a little round.
-      const holds = new Uint8Array(points);
-      for (let t = 0; t < n; t++) if (!on![t]) for (let k = 0; k < 3; k++) {
-        const i = x[3 * t + k]!, a = asked(i);
-        if (a >= 0 && !holds[i]) for (const o of [x[3 * t + ((k + 1) % 3)]!, x[3 * t + ((k + 2) % 3)]!]) if ((root[o]! < 0 || of(o) !== a) && deepOf(o) > deepOf(i) + 1e-5) holds[i] = 1;
-      }
-      const inner = new Set<number>();
-      for (let t = 0; t < n; t++) if (on![t] && asked(x[3 * t]!) >= 0) for (let k = 0; k < 3; k++) inner.add(x[3 * t + k]! * points + x[3 * t + ((k + 1) % 3)]!);
-      /** Of each ceiling its corners, and the edges of its rim and the corners it is held at. */
-      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>();
+      /** Of each ceiling its corners, and the edges it is held at. */
+      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>(), edges = new Map<number, number>(), rim = new Uint8Array(points);
       for (let t = 0; t < n; t++) {
         const key = on![t] ? asked(x[3 * t]!) : -1;
         if (key < 0) continue;
-        const at = all.get(key) ?? { corners: new Set<number>(), held: [] as [number, number, number, number][] };
-        for (let k = 0; k < 3; k++) {
-          const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
-          if (holds[a]) at.held.push([...flatOf(a), ...flatOf(holds[b] && !inner.has(b * points + a) ? b : a)]);
-          at.corners.add(a);
-        }
+        const at = all.get(key) ?? { corners: new Set<number>(), held: [] };
+        for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!; at.corners.add(a); rim[a] = 1; edges.set(a * points + x[3 * t + ((k + 1) % 3)]!, key); }
         all.set(key, at);
+      }
+      // Held where the next face goes on down, away from the edge they share. A wall beside an underside that rises has lower corners too, further back, and goes up from it.
+      for (let t = 0; t < n; t++) if (!on![t]) for (let k = 0; k < 3; k++) {
+        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
+        if (!rim[a] || !rim[b]) continue;
+        const key = edges.get(b * points + a);
+        if (key === undefined) continue;
+        const f = x[3 * t + ((k + 2) % 3)]!, e = [0, 1, 2].map((i) => p[3 * b + i]! - p[3 * a + i]!), g = [0, 1, 2].map((i) => p[3 * f + i]! - p[3 * a + i]!), along = (e[0]! * g[0]! + e[1]! * g[1]! + e[2]! * g[2]!) / (e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2 || 1);
+        if ((g[0]! - along * e[0]!) * X + (g[1]! - along * e[1]!) * Y + (g[2]! - along * e[2]!) * Z > 1e-5) all.get(key)!.held.push([...flatOf(a), ...flatOf(b)]);
       }
       let most = 0;
       // Held nowhere, it begins in the air: that is looked for elsewhere.

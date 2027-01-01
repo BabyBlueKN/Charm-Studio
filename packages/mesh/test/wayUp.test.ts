@@ -188,6 +188,8 @@ describe('what begins in the air, and wide ceilings', () => {
     const peg = of(block.add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).rotate([0, 90, 0]).translate([19, 10, 10])));
     expect(peg.mm2).toBeLessThan(15);
     expect(peg.outMm).toBeCloseTo(10, 0);
+    // The ends of a bar that bends up from the plate, however finely it is drawn: a wall beside them holds nothing.
+    for (const fine of [99, 2, 0.5]) expect(of(engine.Manifold.cylinder(5, 40, 40, 200, true).rotate([90, 0, 0]).translate([0, 0, 40]).intersect(box(32, 5, 12, [-16, -2.5, 0.15])).refineToLength(fine)).outMm, `${fine} mm`).toBeGreaterThan(6);
     // In the corner of two walls it still sticks out.
     const corner = box(20, 20, 20, [0, 0, 0]).subtract(box(6, 6, 30, [14, 14, -5])).add(box(6, 6, 4, [14, 14, 10]));
     expect(of(corner).outMm).toBeCloseTo(6, 1);

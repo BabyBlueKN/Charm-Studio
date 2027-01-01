@@ -71,16 +71,19 @@ export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 &
 export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
-/** Looks at one part from any side. */
-function looks(shape: Shape) {
-  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = ceilings(mesh, P.hangDeg, { leastMm2: P.outMm2, mostMm2: P.hangMm2 });
+const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2 } as const;
+/** Looks at one part from any side. `outOf`: how far a ceiling sticks out, asked of the part itself, for a coarser copy: its little steps seem to stick out 4 mm where the part does 1 mm. */
+function looks(shape: Shape, outOf: ((down: Vec3) => number) | null = null) {
+  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = ceilings(mesh, P.hangDeg, outOf ? null : OUT);
   /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. */
   const quick = (way: WayUp): Lying => {
     const down = [...way.down] as Vec3, { mm2: ceilingMm2, outMm } = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
     return { down, stands: standsAs(null, lies, 0, ceilingMm2, outMm), why: slim(lies)?.why ?? null, air: [], ceilingMm2, outMm, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
   };
   /** Null: it is not better than `than`, which is known half way for many. */
-  const look = (q: Lying, than: Lying | null): Lying | null => {
+  const look = (half: Lying, than: Lying | null): Lying | null => {
+    const q = outOf ? { ...half, outMm: outOf(half.down) } : half;
+    if (than && outOf && !better({ ...q, stands: standsAs(null, q, 0, q.ceilingMm2, q.outMm) }, than)) return null;
     const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, risk = riskAs({ positions: laid(positions, lay), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
     if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2, q.outMm) }, than)) return null;
     const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm) };
@@ -94,7 +97,7 @@ const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a
 export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = []): Position {
   const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape);
   // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
-  const large = indices.length / 3 > P.coarse.from, { all, quick, look } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null))) : whole;
+  const large = indices.length / 3 > P.coarse.from, real = ceilings({ positions, indices }, P.hangDeg, OUT), { all, quick, look } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null)), (down) => real(down).outMm) : whole;
   const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
   const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));
