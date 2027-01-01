@@ -21,7 +21,8 @@ const { docStore, useApp } = await import('./app');
 const { exportStep, exportStl, flipRight, mirrorCutter, setSelection } = await import('./actions');
 const { commitDesign, mirrorPieces } = await import('./design');
 const { flowIssues } = await import('./flow');
-const { stampsBackwards, WORDS_BACKWARDS } = await import('./backwards');
+const { useWorkspace } = await import('./workspace');
+const { mismatchedCutters, stampsBackwards, WORDS_BACKWARDS } = await import('./backwards');
 
 const square = (r: number) => ({ outer: [[-r, -r], [r, -r], [r, r], [-r, r]] as [number, number][], holes: [] });
 /** A stamp with words, or with a picture only. */
@@ -179,7 +180,56 @@ it('warns below the standard edge and keeps the chosen size',async()=>{
   const {CutterSection}=await import('../ui/CookieInspector');
   const render=()=>renderToStaticMarkup(createElement(CutterSection,{n:docStore.project.nodes[cutter.id] as typeof n,result:undefined,locked:false,rest:true}));
   expect(render()).toContain('thinner than the 0.50 mm standard');
+  // A page drawn without a browser reads the first state.
+  const first=useWorkspace.getInitialState(), {units}=first;
+  first.units='in';
+  expect(render()).toContain('thinner than the 0.020 in standard');
+  first.units=units;
   commands.setCutterSettings(docStore,cutter.id,{cuttingEdgeMm:0.5});
   expect(render()).not.toContain('thinner than');
+});
 
+it('says once that 14 small pieces are left out, and one button raises each to its own neighbor',async()=>{
+  const id=cookie(false);
+  // A deep block at the left and a less deep one at the right, each with seven small pieces close beside it, and one piece alone.
+  const dots=(x:number)=>Array.from({length:7},(_,k)=>rect(x,-6+2*k,x+0.18,-5.82+2*k));
+  const design=designFromOutlines([rect(-20,-7,-10,7),rect(10,-7,20,7),...dots(-9.95),...dots(9.77),rect(0,0,2,2)],{heightMm:3,crownMm:1,draftDeg:5,detailHeights:[3,2,...Array<number>(14).fill(1),0.8]});
+  expect(commitDesign(id,design,'Depths').ok).toBe(true);
+  const n=stamp(id), made=()=>{ const s=stamp(id); return debossStamp(s.artwork.detail,s.artwork.silhouette,{...s.settings,recess:null,detailHeights:s.artwork.detailHeights}); };
+  const r=made();
+  expect(r.issues.filter(i=>i.code==='detail-lost')).toHaveLength(14);
+  const notices=partNotices(r).filter(i=>i.fix==='same-depth');
+  expect(notices).toHaveLength(1);
+  const said=flowIssues(docStore.project,new Map([[id,{id,geomKey:'g',meshKey:'m',bounds:null,localBounds:null,volume:1,issues:r.issues}]]),[id]).filter(i=>/left out/.test(i.message));
+  expect(said.map(i=>i.message)).toEqual([expect.stringMatching(/^14 small pieces/)]);
+  const {applyFix}=await import('../ui/CookieInspector');
+  applyFix('same-depth',n,notices[0]!.pieces);
+  expect(stamp(id).artwork.detailHeights).toEqual([3,2,...Array<number>(7).fill(3),...Array<number>(7).fill(2),0.8]);
+  expect(made().issues.filter(i=>i.code==='detail-lost')).toEqual([]);
+  docStore.undo();
+  expect(stamp(id)).toEqual(n);
+  // One locked piece does not hold up the others.
+  const locked=structuredClone(design); locked.entities[2]!.locked=true;
+  commitDesign(id,locked,'Lock');
+  applyFix('same-depth',stamp(id),notices[0]!.pieces);
+  expect(stamp(id).artwork.detailHeights!.slice(9,16)).toEqual(Array(7).fill(2));
+  expect(stamp(id).artwork.detailHeights![2]).toBe(1);
+});
+
+it('says nothing of a cutter that a mirrored heart or circle still fits',()=>{
+  const ring=(f:(a:number)=>[number,number])=>[{outer:Array.from({length:120},(_,k)=>f(k*Math.PI/60)),holes:[]}];
+  const shapes={
+    heart:ring(a=>[30-1.6*16*Math.sin(a)**3,1.6*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))]),
+    circle:ring(a=>[25*Math.cos(a),25*Math.sin(a)]),
+    F:[{outer:[[0,0],[3,0],[3,7],[9,7],[9,10],[3,10],[3,14],[12,14],[12,17],[0,17]].map(([x,y])=>[3*x!,3*y!] as [number,number]),holes:[]}],
+  };
+  const mismatch=(shape:keyof typeof shapes)=>{
+    docStore.load(createProject());
+    // The picture on it is no mirror image of itself: only the outline counts.
+    const {stampId:id}=commands.addCookieSet(docStore,{name:shape,hole:false,artwork:{detail:shapes[shape].map(g=>({outer:g.outer.map(([x,y])=>[x/2+5,y/2+2] as [number,number]),holes:[]})),silhouette:shapes[shape],source:null}});
+    expect(mismatchedCutters(docStore.project,id)).toEqual([]);
+    commands.setTransform(docStore,id,{mirror:[true,false,false]});
+    return mismatchedCutters(docStore.project,id).length;
+  };
+  expect([mismatch('heart'),mismatch('circle'),mismatch('F')]).toEqual([0,0,1]);
 });

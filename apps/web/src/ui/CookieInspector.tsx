@@ -9,6 +9,7 @@ import { docStore, toast, useApp } from '../state/app';
 import { canWidenCookie, widenCookie } from '../state/artwork';
 import { canMakeSeparate, makeSeparateCookies } from '../state/cookiesApart';
 import { editDesign, setPieceHeight } from '../state/design';
+import { linkedGroups } from '../state/pieceNotes';
 import { mayHaveWayOut, partNotices, type NoticeFix } from './partNotices';
 import { neededThickness } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
@@ -33,7 +34,7 @@ const tryCommit = (fn: () => void): string | void => {
 };
 
 /** What each fix button does: one undo step, on the stamp the note is about. */
-export function applyFix(fix: NoticeFix, stamp: StampNode | null, pieces?: number[]): void {
+export function applyFix(fix: NoticeFix, stamp: StampNode | null, pieces?: number[][]): void {
   if (fix === 'undo') return void docStore.undo();
   if (!stamp) return;
   if (fix === 'widen') return void widenCookie(stamp.id);
@@ -45,17 +46,19 @@ export function applyFix(fix: NoticeFix, stamp: StampNode | null, pieces?: numbe
         : (() => {
             const design = stamp.artwork.design;
             if (!design || !pieces?.length || docStore.project.nodes[stamp.id] !== stamp) return;
-            const generated = designArtwork(design);
-            const ids = pieces.map(i => generated.entityOf[i]);
-            if (ids.some(id => !id || design.entities.find(e => e.id === id)?.locked)) return 'Unlock the pieces first.';
-            const depth = Math.max(...pieces.map(i => generated.detailHeights[i]!));
-            const r = editDesign(stamp, 'Give these pieces the same depth', d => setPieceHeight(d, ids as string[], depth));
+            const { entityOf, detailHeights } = designArtwork(design), depths = new Map<string, number>();
+            for (const i of pieces.flat()) { const id = entityOf[i]; if (id) depths.set(id, Math.max(depths.get(id) ?? 0, detailHeights[i]!)); }
+            const locked = new Set(design.entities.filter(e => e.locked).map(e => e.id));
+            // One locked piece does not hold up the others.
+            const free = linkedGroups(pieces.map(g => g.map(i => entityOf[i]!))).filter(ids => ids.every(id => depths.has(id) && !locked.has(id)));
+            if (!free.length) return 'Unlock the pieces first.';
+            const r = editDesign(stamp, 'Give these pieces the same depth', d => { for (const ids of free) setPieceHeight(d, ids, Math.max(...ids.map(id => depths.get(id)!))); });
             return r.ok ? undefined : r.message;
           })();
   if (error) toast(error, 'warning');
 }
 
-function fixLabel(fix: NoticeFix, stamp: StampNode | null, pieces?: number[]): string | null {
+function fixLabel(fix: NoticeFix, stamp: StampNode | null, pieces?: number[][]): string | null {
   if (fix === 'undo') return 'Undo';
   if (!stamp || stamp.locked) return null;
   if (fix === 'no-handle') return 'Leave the hole out';
@@ -64,7 +67,7 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null, pieces?: number[]): s
   if (fix === 'apart') return canMakeSeparate(docStore.project, stamp) ? 'Make separate cookies' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
   if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${lengths().len(neededThickness(stamp))} thick` : null;
-  return stamp.artwork.design && pieces && pieces.length >= 2 ? 'Give them the same depth' : null;
+  return stamp.artwork.design && pieces?.some((g) => g.length >= 2) ? (pieces.length > 1 ? 'Give each the depth of its neighbor' : 'Give them the same depth') : null;
 }
 
 /** Notes about a part in plain words; the engine's own sentence and numbers are under "Details". */
@@ -264,7 +267,7 @@ export function CutterSection({ n, result, locked, rest = false }: { n: CutterNo
   );
   return (
     <>
-    {s.cuttingEdgeMm < cutterDefaults.cuttingEdgeMm && <p role="alert" className="notice issue issue-warning">This cutting edge is thinner than the {cutterDefaults.cuttingEdgeMm.toFixed(2)} mm standard.</p>}
+    {s.cuttingEdgeMm < cutterDefaults.cuttingEdgeMm && <p role="alert" className="notice issue issue-warning">This cutting edge is thinner than the {L.fixed(cutterDefaults.cuttingEdgeMm, 2)} {L.unit} standard.</p>}
     {!rest && <Section kind="size" title="Cutter" id="cutter-main">
       {f('Height', 'heightMm', 1, [5, 40])}
       {f('Clearance per side', 'clearanceMm', 0.1)}

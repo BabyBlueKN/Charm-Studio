@@ -3,7 +3,9 @@
  * on in every new one); switched off, or on a stamp that is mirrored itself, the words come out the
  * wrong way round. It is only said, with a button that puts it right: nothing is flipped by itself.
  */
-import { isMirrored, type NodeId, type Project, type StampNode } from '@charm-studio/document';
+import { bounds, cutterBore, difference, mapRegions, totalArea, type Vec2 } from '@charm-studio/contours';
+import { isMirrored, type CutterNode, type NodeId, type Project, type StampNode } from '@charm-studio/document';
+import { backingOf } from './stampOutline';
 
 export const WORDS_BACKWARDS = 'The words on this stamp would read backwards on the cookie. Flip the picture to put them right.';
 
@@ -54,8 +56,30 @@ export const backwardsNote = (p: Nodes, ids: readonly NodeId[]): string => `The 
 
 export const CUTTER_MISMATCH = 'The stamp and cutter face opposite ways. Mirror the cutter to make them fit.';
 
-/** Picture edits change both outlines together. Only part and group mirrors can separate them. */
+/** The last answer for a picture: moving a part does not ask again. */
+const fits = new WeakMap<StampNode['artwork'], { stamp: StampNode['settings']; cutter: CutterNode['settings']; fits: boolean }>();
+
+/** A heart or a circle is the same the other way round: the turned plate still goes into the cutter, held as it is or turned half round. */
+function fitsTurned(s: StampNode, c: CutterNode): boolean {
+  // Its locks lie in fixed places and would not line up.
+  if (s.settings.duoLock) return false;
+  const had = fits.get(s.artwork);
+  if (had?.stamp === s.settings && had.cutter === c.settings) return had.fits;
+  let ok = false;
+  try {
+    const { outline, inner } = cutterBore(backingOf(s), c.settings), { min, max } = bounds(outline)!;
+    const ways: ((p: Vec2) => Vec2)[] = [([x, y]) => [min[0] + max[0] - x, y], ([x, y]) => [x, min[1] + max[1] - y]];
+    ok = ways.some((way) => totalArea(difference(mapRegions(outline, way, true), inner)) < 1e-6);
+  } catch { /* A stamp that cannot be made says so itself. */ }
+  fits.set(s.artwork, { stamp: s.settings, cutter: c.settings, fits: ok });
+  return ok;
+}
+
+/** Picture edits change both outlines together. Only part and group mirrors can separate them, and only where the shape is another one the other way round. */
 export function mismatchedCutters(p: Nodes, stampId?: NodeId) {
-  return Object.values(p.nodes).flatMap(n => n.kind === 'cutter' && n.stampId && (!stampId || n.stampId === stampId)
-    && p.nodes[n.stampId]?.kind === 'stamp' && isMirrored(p.nodes, n.id) !== isMirrored(p.nodes, n.stampId) ? [n] : []);
+  return Object.values(p.nodes).filter((n): n is CutterNode => {
+    if (n.kind !== 'cutter' || !n.stampId || (stampId && n.stampId !== stampId)) return false;
+    const s = p.nodes[n.stampId];
+    return s?.kind === 'stamp' && isMirrored(p.nodes, n.id) !== isMirrored(p.nodes, s.id) && !fitsTurned(s, n);
+  });
 }

@@ -3,6 +3,8 @@
  * what happened, whether it matters and what to do. The engine's own sentence is never dropped: it
  * is `detail`, shown under "Details". A code that is not listed here keeps its own sentence.
  */
+import { joinPieceNotes } from '../state/pieceNotes';
+
 export type Severity = 'info' | 'warning' | 'error';
 /** A change the panel can offer as a button. */
 export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'apart' | 'no-lock' | 'undo';
@@ -14,7 +16,8 @@ export interface PlainNotice {
   /** The engine's sentence with the measurements; absent when `text` already is that sentence. */
   detail?: string;
   fix?: NoticeFix;
-  pieces?: number[];
+  /** The pieces it is about: a piece with its neighbors, or several such groups. */
+  pieces?: number[][];
   /** Open space of the cookie is not cut out; a larger cookie may bring it back. */
   opens?: true;
   /** It was made, but not well enough to print; another size of the cookie may solve it. */
@@ -53,7 +56,7 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true; resiz
   'design-hollow-closed': { text: 'A hollow piece is too narrow to stay hollow, so it is solid.' },
 };
 
-export function plainNotice(i: { severity: Severity; code: string; message: string; pieces?: number[] }): PlainNotice {
+export function plainNotice(i: { severity: Severity; code: string; message: string }): PlainNotice {
   // One code, two meanings: a piece with nothing in it, or a stamp with no picture at all.
   if (i.code === 'design-empty') {
     return i.severity === 'error'
@@ -76,10 +79,10 @@ const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 export function partNotices(result: { error?: string; issues?: readonly { severity: Severity; code: string; message: string; pieces?: number[] }[] } | undefined): PlainNotice[] {
   if (!result) return [];
   const out: PlainNotice[] = [];
-  for (const i of result.issues ?? []) {
+  for (const i of joinPieceNotes(result.issues ?? [])) {
     const n = plainNotice(i);
-    if (i.pieces || i.code === 'cutter-space-closed') {
-      out.push(i.pieces ? { ...n, pieces: i.pieces } : n);
+    if (i.groups || i.code === 'cutter-space-closed') {
+      out.push(i.groups ? { ...n, ...(i.each && { text: i.message, detail: i.each.join(' ') }), pieces: i.groups } : n);
       continue;
     }
     const same = out.find((x) => x.text === n.text && x.severity === n.severity);

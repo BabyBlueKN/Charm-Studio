@@ -286,9 +286,10 @@ function TextEditor({ id }: { id: string | null }) {
   const letters = isStamp && g?.stage === 'final' ? g.regions : null;
   const transform = node?.kind === 'stamp' ? previewStamp(docStore.project, node).transform : undefined;
   const cookieArt = useMemo(() => (letters ? { detail: letters, silhouette: letters, transform } : null), [letters, transform]);
-  const impression = useImpression(cookieArt, stampSettings);
-  const outline = impression?.outline;
-  const edge = outline && boundsOfRegions(outline);
+  // The letters themselves until their cookie is known, and when it cannot be made.
+  const drawn = useMemo(() => (isStamp && g ? { detail: g.regions, silhouette: [], transform } : null), [isStamp, g, transform]);
+  const impression = useImpression(cookieArt, stampSettings, drawn, true);
+  const edge = impression.now ? boundsOfRegions(impression.outline) : null;
   // The same measure as "Cookie size" on the other pages: the stamp, without the room around it in the cutter.
   const gap = 2 * defaultCutterSettings().clearanceMm;
   const cookieSize = edge ? L.size([edge.x1 - edge.x0 - gap, edge.y1 - edge.y0 - gap], 0) : null;
@@ -303,7 +304,7 @@ function TextEditor({ id }: { id: string | null }) {
   const stage = () => (
     <div className="cookie-stage">
       {!hasLetters || !g ? <p className="hint picture-wait">{simple || isStamp ? (busy ? 'Drawing your cookie…' : 'Type a name to see your cookie') : busy ? 'Drawing your letters…' : 'Type something to see your letters'}</p>
-        : isStamp ? <CookiePicture outline={outline ?? []} art={impression?.pressed ?? []} cutter={id ? false : withCutter} label={`Cookie that says ${t.content}`} testId="text-preview" />
+        : isStamp ? <CookiePicture outline={impression.outline} art={impression.pressed} cutter={id ? false : withCutter} label={`Cookie that says ${t.content}`} testId="text-preview" />
           : <TextPreview g={g} />}
     </div>
   );

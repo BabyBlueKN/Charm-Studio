@@ -303,7 +303,7 @@ export function CookieStudio() {
   );
   const picture = pick.kind === 'library'
     ? (designArt
-      ? <CookiePicture outline={impression?.outline ?? designArt.silhouette} art={make === 'cutter' ? [] : impression?.pressed ?? []} label={`${label} cookie`} testId="studio-picture-of" />
+      ? <CookiePicture outline={impression.outline} art={make === 'cutter' ? [] : impression.pressed} label={`${label} cookie`} testId="studio-picture-of" />
       : <p className="hint picture-wait">{error ? '' : 'Drawing your cookie…'}</p>)
     : trial
       ? <CookiePicture outline={trial.bore} art={border} label={`${label} cookie`} testId="studio-picture-of" />
