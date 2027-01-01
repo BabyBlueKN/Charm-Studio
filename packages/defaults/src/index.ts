@@ -1980,13 +1980,13 @@ export const printingDefaults = {
 
 /**
  * "Fast" for the parts of a figure (`planPrint`, 'quick'): of the printer's own profiles the one whose lines are done first, with settings that save time
- * where it does not show. Each was measured alone on a sliced plate of seven parts on the A1, 2026-12-31 (97 min before): a filling that only holds
- * up the tops 9 min, solid layers only where the top needs them 8 min, 4 solid layers on top and 2 below 5 min, quicker starts 5 min, walls of changing width
- * 4 min, a lower lift 1 min. No holes in the skin were found in the layers. SLICED, NOT TESTED in print. Not for cookie cutters: those have their standard.
+ * and do not make it weaker. Each was measured alone on a sliced plate of seven parts on the A1, 2026-12-31 (97 min before): quicker starts 5 min, walls of
+ * changing width 4 min, a lower lift 1 min. Until 2027-01-01 it also saved 22 min with a filling that only holds up the tops and with fewer solid layers: a figure
+ * printed so was crushed by hand, so that is gone (`figureStrengthDefaults`). Not for cookie cutters: those have their standard.
  */
 export const quickPrintDefaults = {
   settings: {
-    ensure_vertical_shell_thickness: 'partial', top_shell_layers: '4', top_shell_thickness: '0.8', bottom_shell_layers: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '10%', wall_generator: 'arachne',
+    wall_generator: 'arachne',
   } as Readonly<Record<string, string>>,
   /** The least for `default_acceleration`, mm/s2: profiles that start quicker keep theirs, and no printer gets more than it takes. Outside walls keep their own. */
   accelMmS2: 10_000,
@@ -1995,12 +1995,22 @@ export const quickPrintDefaults = {
   /** Kinds of PLA that print a small layer in so many seconds: Bambu Lab's own settings say so for most of its printers, and 6 for the A1. All others keep the time of their profile. */
   cool: { seconds: 4, products: ['Bambu PLA Basic', 'Bambu PLA Matte'] as readonly string[] },
   /**
-   * Whether Balanced takes the same settings for figures, on the usual profile of the printer and with the cooling time of each filament: 1 h 11 min and 17 g instead of 1 h 37 min and 33 g
-   * on that plate. Off until a plate with them is printed and looked at: then only this changes.
+   * Whether Balanced takes the same settings for figures, on the usual profile of the printer and with the cooling time of each filament. Off until a plate with them is printed and looked at: then only this changes.
    */
   balancedToo: false as boolean,
-  /** How much of the way of the nozzle each kind of line is, for choosing a profile: measured in the G-code of that plate with these settings. */
-  lines: { outer_wall_speed: 0.36, inner_wall_speed: 0.34, internal_solid_infill_speed: 0.21, sparse_infill_speed: 0.06, top_surface_speed: 0.03 } as Readonly<Record<string, number>>,
+  /** How much of the way of the nozzle each kind of line is, for choosing a profile: measured in the G-code of a plate of eight parts with three walls and 15 % filling, 2027-01-01. */
+  lines: { outer_wall_speed: 0.19, inner_wall_speed: 0.33, internal_solid_infill_speed: 0.18, sparse_infill_speed: 0.29, top_surface_speed: 0.01 } as Readonly<Record<string, number>>,
+} as const;
+
+/**
+ * The least of every part of a figure or model, in every profile (owner, 2027-01-01, after a figure printed with two walls and a filling of 10 % that only holds
+ * up the tops was crushed by hand; the same plate weighed 16.8 g so, and 35.2 g with this least, both sliced). First values, NOT PROVEN by a print.
+ * - `wallMm`: three walls with a 0.4 mm nozzle, six with one of 0.2 mm.
+ * - `patterns`: fillings that stand behind the whole wall; any other gives way to `pattern`, unless a person chose it.
+ * - `thin`: a part that is no thicker all over, as an arm, a leg or a peg, gets so many walls more.
+ */
+export const figureStrengthDefaults = {
+  wallMm: 1.2, fillPercent: 15, pattern: 'gyroid', patterns: ['gyroid', 'grid', 'cubic', 'triangles', 'honeycomb', 'zig-zag', 'concentric'], topLayers: 5, topMm: 1, bottomLayers: 3, thin: { mm: 10, more: 1 },
 } as const;
 
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */
