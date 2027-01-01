@@ -2605,6 +2605,7 @@ export const letGoDefaults = {
  *   On one hair part a reach of 0.25, 0.475 and 0.6 mm all gave no joined place; one empty layer on 33, 30 and 20 % of the lid, the rest two or more.
  * - `firstMm`: the first layer, where the profile does not say it.
  * - `hangDeg`, `fromMm`: a face within 35 degrees of flat gets a lid (`fanDefaults` has the same; strands at 45 degrees printed well with nothing).
+ * - `tipMm`: where the part begins in the air and is joined to nothing lower for two layers it gets a lid too, however steep: in the slices of two figures such points began beside the lid, over nothing. It reaches `tipRoundMm` round them: one alone came to 2.3 mm2 before and was dropped as too small (`smallMm2`). `lid.leastMm`: two layers of 0.2 mm; with 0.45 points that begin 0.6 to 0.7 mm up had nothing below them. Of 25 such points on twelve parts 19 had support before, now 24. NOT PRINTED.
  * - `shortestMm`, `tooth`: Bambu Studio left out a single line shorter than about 0.8 mm; teeth one line wide and 1.4 mm long were printed below a flat
  *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were (sliced layers).
  * - `lid`: no source for its sizes. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
@@ -2631,8 +2632,8 @@ export const letGoDefaults = {
  */
 export const belowDefaults = {
   kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
-  cellMm: 0.25, hangDeg: 35, fromMm: 0.8, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
-  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, topMm: null as number | null, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
+  cellMm: 0.25, hangDeg: 35, fromMm: 0.8, tipMm: 0.4, tipRoundMm: 1, redMm: 1, leastMm2: 1.5, leastHeld: 0.85, firstMm: 0.2,
+  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.35, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, topMm: null as number | null, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
   legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
   offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
   brim: { besideMm: 2 as number, cellMm: 0.25, clearMm: 0.8, lineMm: 0.5, leastMm2: 2, pieceMm: 5, seenMm2: 1, sameShare: 0.03, print: { wall_loops: '1', sparse_infill_density: '100%', top_shell_layers: '0', bottom_shell_layers: '1', bottom_surface_pattern: 'concentric' } },
