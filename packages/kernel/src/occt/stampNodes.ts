@@ -10,7 +10,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, closedSpaceAdvice, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { outerOnlyIssue, bladeIssues, measureBlade, lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { outerOnlyIssue, bladeIssues, measureBlade, lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, stampContact, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -277,9 +277,12 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
   // The stamp plate closed the neck before the cutter was drawn round it.
-  const { closedMm2, openings } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
-  const covered = closedMm2 >= closedSpaceAdvice.warnMm2 && !r.issues.some((i) => i.code === 'cutter-space-closed') ? [spaceClosedIssue(closedMm2, n.settings.cuttingEdgeMm)] : [];
-  r.issues = [...thinBlade, ...(openings ? [outerOnlyIssue()] : []), ...r.issues, ...covered, ...separateNote(st)];
+  const { closedMm2, closed, openings } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
+  const covered = closedMm2 >= closedSpaceAdvice.warnMm2 ? [{
+    ...spaceClosedIssue(closedMm2, n.settings.cuttingEdgeMm, false, closed),
+    message: "The stamp covers an open space, so the cutter leaves it filled. Try a bigger cookie.",
+  }] : [];
+  r.issues = [...thinBlade, ...(openings ? [outerOnlyIssue()] : []), ...covered, ...r.issues, ...separateNote(st)];
   const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });
@@ -326,23 +329,27 @@ export interface CookiePreviewRegions {
 /** `withCutter`: also the outer contours of the cutter, which take longer. */
 export function cookiePreviewRegions(stamp: StampNode, settings: CutterSettings, withCutter = false): CookiePreviewRegions {
   const p = stampParams(stamp.settings, stamp.artwork);
-  const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
-  // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
-  const { backing, closed } = stampBackingFit(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  // Contact reverses the finished face once. A mirrored part reverses it again.
+  const mirrored = stamp.transform?.mirror.filter(Boolean).length % 2 === 1;
+  const transfer = (rs: Region[]) => mirrored ? rs : mapRegions(rs, ([x, y]) => [-x, y], true);
+  const fit = stampBackingFit(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  const { backing, closed } = fit;
   const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null, pressed: [] };
-  const outline = unmirror(plan.inner);
-  const art = union(stamp.artwork.detail, []);
+  const outline = transfer(plan.inner);
+  const art = transfer(stampContact(stamp.artwork.detail, p, fit));
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
   const preview: CookiePreviewRegions = { outline, top, thin: thinDough(outline) };
-  if (plan.edge) preview.cutter = { edge: unmirror(plan.edge), lip: unmirror(plan.lip) };
+  if (plan.edge) preview.cutter = { edge: transfer(plan.edge), lip: transfer(plan.lip) };
   const lost = [...closed, ...plan.closed, ...plan.pressed];
-  if (lost.length) preview.lost = unmirror(lost);
+  if (lost.length) preview.lost = transfer(lost);
   return preview;
 }
 
 /** The shape this stamp's cookie should follow (reading orientation) so that no part of it is too thin to cut. */
 export function widenedCookieShape(stamp: StampNode, settings: CutterSettings): Region[] {
   const p = stampParams(stamp.settings, stamp.artwork);
-  const { outline } = cookiePreviewRegions(stamp, settings);
+  // Widen in picture coordinates regardless of how the stamp is held.
+  const { inner } = cutterBore(stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p), settings);
+  const outline = p.mirror ? mapRegions(inner, ([x, y]) => [-x, y], true) : inner;
   return widenDough(stamp.artwork.silhouette, outline, backingMarginMm(p) + settings.clearanceMm);
 }
