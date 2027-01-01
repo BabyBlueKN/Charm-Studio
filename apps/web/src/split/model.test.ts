@@ -1,5 +1,5 @@
 import { useSplitPrinter } from './plates';
-import { BARE, HELD, STAYS, WAITS } from './recipe';
+import { BARE, HELD, ROUND, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
@@ -373,6 +373,26 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts.map((p) => p.key)).toEqual(['0.1']);
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
+  });
+  it('a part of a plan that would be locked in waits until the others are off, and is cut then', async () => {
+    open();
+    const asked: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string, object: string, ...more: unknown[]) => {
+        const [mayWait, , whole] = more.slice(6), free = asked.includes('Hair true');
+        asked.push(`${object} ${mayWait ? 'waits' : String(whole)}`);
+        // Each is held by the other. Cut all the same while the hair is on, the face would be locked in.
+        if (mayWait && !free) throw new Error(HELD);
+        if (object === 'Face' && whole === 'apart' && !free) throw new Error(ROUND);
+        return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false };
+      },
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: ['Face', 'Hair'].map((name) => ({ ...head, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    // All three ways are tried for the face first, then the hair comes off, and then the face is cut as well as can be.
+    expect(asked).toEqual(['Face waits', 'Hair waits', 'Face apart', 'Face apart', 'Face apart', 'Hair true', 'Face true']);
+    expect(Object.values(now().names).sort()).toEqual(['Body', 'Face', 'Hair']);
   });
   it('leaves a part of a plan on, and says so, when every way of cutting it off would leave a bare place', async () => {
     open();

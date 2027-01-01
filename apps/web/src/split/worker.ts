@@ -1892,13 +1892,17 @@ const api = {
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
   /** `area`: it is a part only for its colour, so nothing is cut, and it throws `ROUND` or `THIN`, where it would be no good part (`colourFault`); `HELD` while it may wait. */
   /** From cleanup 25 a large piece that comes loose with it is cut once more, now with it: what hung on the body by this part alone stays on this part. Not one chosen by hand: that comes off as it was chosen. */
-  /** `whole`: a part of a plan, which throws `BARE` when the finished cut left more skin that shows on no part or on the wrong one than `plannedCut` says; `HELD` while it may wait. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false, whole = false): Promise<ObjectCutData> {
+  /** `whole`: a part of a plan, which throws `BARE` when the finished cut left more skin that shows on no part or on the wrong one than `plannedCut` says; `HELD` while it may wait. 'apart': others can still come off first, so a cut along its own edge that locks it in is not kept either (`ROUND`): the face of a figure was cut so while the hair was on, and never came out. */
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false, whole: boolean | 'apart' = false): Promise<ObjectCutData> {
     if (whole) {
       const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait, area);
       const waits = !!mayWait && mayWait !== 'last';
-      if (!isBare(part('0'), r.parts.filter((p) => p.chosen).map((p) => part(p.key)), r.cutCheck, !waits)) return r;
+      const bare = isBare(part('0'), r.parts.filter((p) => p.chosen).map((p) => part(p.key)), r.cutCheck, !waits), list = r.parts.map((p) => ({ mesh: part(p.key), ways: p.chosen && p.out ? [p.out] : [] }));
+      // The cut straight off is asked whether it comes off while it is made; the ones tried after it, along the part's own edge, are asked here.
+      const locks = !bare && whole === 'apart' && clean?.kind !== 'auto' && r.parts.some((p, i) => p.chosen && lockedIn(list, i, checkSizes()));
+      if (!bare && !locks) return r;
       for (const p of r.parts) parts.delete(p.key);
+      if (locks) throw new Error(waits ? HELD : ROUND);
       throw new Error(waits ? HELD : BARE);
     }
     if (area) {

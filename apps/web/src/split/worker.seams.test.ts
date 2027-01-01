@@ -5,20 +5,20 @@
  */
 import { onTestFinished, beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { cutCheck, cutObject, evenSeam, loadEngine, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, cutObject, evenSeam, loadEngine, lockedIn, packChoice, sealed, wholeMark, type CutCheck, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { readTagged, solidOf } from '../../../../packages/mesh/src/cleanSplit';
 import { withSolids } from '../../../../packages/mesh/src/engine';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { BARE, CLEANUP, HELD, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep, type MayWait } from './recipe';
+import { BARE, CLEANUP, HELD, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, ROUND, seamsOf, withSeams, type CutStep, type MayWait } from './recipe';
 import { ROOM_CLEANUP } from '@charm-studio/mesh';
 import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck), cutObject: vi.fn(real.cutObject), evenSeam: vi.fn(real.evenSeam), wholeMark: vi.fn(real.wholeMark) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), cutObject: vi.fn(real.cutObject), evenSeam: vi.fn(real.evenSeam), lockedIn: vi.fn(real.lockedIn), wholeMark: vi.fn(real.wholeMark) };
 });
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -145,6 +145,17 @@ it('only what lies in the skin is taken for an eye with lashes, not what goes ro
   expect(await asked(belt, CLEANUP)).toBe(false);
   expect(await asked(belt, 34)).toBe(true);
 }, 240_000);
+
+it('a part of a plan that its own edge would lock in is not cut so while others can still come off first', async () => {
+  const cut = async (mayWait: MayWait, whole: boolean | 'apart'): Promise<string[]> => { await fresh(); return (await api.cutOut('0', top, null, undefined, null, false, undefined, CLEANUP, mayWait, false, whole)).parts.map((p) => p.key); };
+  expect(await cut(false, 'apart')).toEqual(['0.1', '0.2']);
+  onTestFinished(() => void vi.mocked(lockedIn).mockReset());
+  vi.mocked(lockedIn).mockReturnValue(true);
+  await expect(cut(true, 'apart')).rejects.toThrow(HELD);
+  await expect(cut(false, 'apart')).rejects.toThrow(ROUND);
+  // With nothing left that could free it, it comes off as before, and the check before printing names it. So it does by hand.
+  for (const whole of [true, false]) expect(await cut(false, whole)).toEqual(['0.1', '0.2']);
+}, 120_000);
 
 it('a part of a plan that would leave a bare place is not cut off: it waits, then stays on; by hand it is', async () => {
   const real = vi.mocked(cutCheck).getMockImplementation()!, cut = async (missingMm2: number, mayWait: MayWait, plan: boolean, wrongMm2 = 0, slice = false): Promise<string[]> => {

@@ -3153,7 +3153,8 @@ let mayWait: MayWait = false;
 /** And that part is one only for its colour: left on where it would be no good part (`colourCut.ts`). */
 let forColour = false;
 /** A part of a plan that is cut as the app thinks best: left on where its cut would lose skin that shows, or tear (`BARE`). Not one cut off by hand, nor one with a connector chosen by hand: that is cut as asked. */
-let planned = false;
+/** 'apart': others can still come off before it, so it is not cut so that it locks. */
+let planned: boolean | 'apart' = false;
 /** The pieces that the last cut of an object was asked for, by key: more than one where its area lies in several places. */
 let askedFor: readonly string[] = [];
 /** A place that was touched up and kept its colour, and why. */
@@ -3288,7 +3289,7 @@ async function makeStep(input: CutStep | string[], of: number, onStage?: (stage:
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
     const asked = step, cutIt = (how: typeof clean) => cutAsk((a) => ('divide' in asked
       ? a.divide(asked.part, asked.divide.line, asked.divide.along, asked.divide.connector.kind, asked.divide.connector.gapMm, asked.divide.sizes, fix)
-      : a.cutOut(asked.part, asked.object, asked.deeper ?? null, limit, how, asked.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(planned ? [mayWait || undefined, forColour, true] as const : mayWait ? [mayWait] as const : []))));
+      : a.cutOut(asked.part, asked.object, asked.deeper ?? null, limit, how, asked.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...((planned ? [mayWait || undefined, forColour, planned] : mayWait ? [mayWait] : []) as [MayWait?, boolean?, (boolean | 'apart')?]))));
     let r = await cutIt(clean), apart = false;
     // What came loose with it was left on it. Where it then hooks behind a part that is off already, that is a part of its own after all.
     if ('joined' in r && r.joined && clean && remaking !== me && me === session) {
@@ -6648,12 +6649,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           later(item, n);
           continue;
         }
+        const canWait = (): boolean => stuck.get(item) !== cuts && behind.some((i) => i.kind !== 'plane' && stuck.get(i) !== cuts);
         for (const step of tries) {
           try {
             mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             forColour = !!item.area && item.connector === 'auto';
-            planned = item.connector === 'auto';
+            planned = item.connector === 'auto' && (canWait() ? 'apart' : true);
             await cutNow(step, 0).finally(() => { mayWait = forColour = planned = false; });
             if (gone()) return null;
             done(at, true);
@@ -6685,7 +6687,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         }
         if (stays) {
           // Only once all the others were cut or are as stuck: what comes off after it may be what frees it.
-          if (stuck.get(item) !== cuts && behind.some((i) => i.kind !== 'plane' && stuck.get(i) !== cuts)) {
+          if (canWait()) {
             stuck.set(item, cuts);
             later(item, n);
           } else { stayed.push({ name, why: stays }); leave(item, stays === 'tiny' ? 'tiny' : 'failed', stays === 'tiny' ? undefined : stayedWords([{ name, why: stays }]).trim()); }
