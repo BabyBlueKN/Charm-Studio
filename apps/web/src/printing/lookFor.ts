@@ -351,7 +351,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   const hangs = air.filter((s) => s.much >= S.airLines * line);
   for (const { part: k, layer, to, z, box, mm2, carried } of islands) {
     // On a larger part a speck that is part of it again after a few layers is a blemish at most.
-    if (!little(k) && to - z + set.layerMm <= S.aloneMm + 1e-3) continue;
+    if (!little(k) && to - z + set.layerMm <= (z - set.layerMm <= nearPlate ? S.lowMm : S.aloneMm) + 1e-3) continue;
     if (carried >= 0.5) { if (mm2 < S.perchMm2) perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); continue; }
     // A place that its lines have shown already is that piece, and not another one.
     const shown = hangs.filter((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1);
@@ -364,7 +364,9 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('stem', weak.map((w): Spot => ({ part: w.part, layer: w.layer, last: w.layer, z: w.z, box: w.box, much: w.slim, tall: w.tall })), (l) => l[0]!.much, true);
   // What is told already as in the air is not told again, where that is most of it.
   const told = (r: Spot): number => hangs.reduce((n, s) => (s.part === r.part && s.last >= r.layer - 1 && s.layer <= r.last + 1 && s.box.x0 <= r.box.x1 && r.box.x0 <= s.box.x1 && s.box.y0 <= r.box.y1 && r.box.y0 <= s.box.y1 ? n + s.much * line : n), 0);
-  put('rough', rough.filter((s) => (s.out || s.much >= S.roughMm2) && told(s) < s.much / 2), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  const hung = rough.filter((s) => (s.out || s.much >= S.roughMm2) && told(s) < s.much / 2), inAll = new Map<number, number>(), ofPage = (k: number): number => (who[k]! >= 0 ? who[k]! : -1 - k);
+  for (const s of hung) inAll.set(ofPage(s.part), (inAll.get(ofPage(s.part)) ?? 0) + s.much);
+  put('rough', hung.filter((s) => inAll.get(ofPage(s.part))! >= S.roughLeastMm2), (l) => l.reduce((sum, s) => sum + s.much, 0));
   put('perch', perch, (l) => l.at(-1)!.much, true);
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, cutBelow, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
@@ -521,7 +523,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
       if (share < holdDefaults.ringShare) out.push({ kind: 'ring', part: called(k), much: share, places: [touches] });
     }
     if (q && onPlate && high[k]! > 1 && !fins.has(i)) {
-      const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
+      const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff, crumbMm: S.crumbMm };
       const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
       // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
       if (now.verdict !== 'stands' && propped[k]! > Math.max(S.carriedMm, (now.atMm ?? 0) + 0.5)) {

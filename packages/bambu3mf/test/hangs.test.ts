@@ -54,6 +54,13 @@ describe('skin that hangs out over nothing', () => {
     const inner = [0, 1, 2, 3].map((i) => n + i), outer = inner.map((i) => i + 4);
     return { positions: [...a.positions, ...hole.flatMap(([y, h]) => [22, y, h]), ...hole.flatMap(([y, h]) => [22 + out, y, h])], indices: [...keep, ...[0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [...q(rim[i]!, rim[j]!, inner[j]!, inner[i]!), ...q(inner[i]!, inner[j]!, outer[j]!, outer[i]!)]; }), ...q(outer[0]!, outer[1]!, outer[2]!, outer[3]!)] };
   };
+  it('leaves out the top of a window that is a straight bridge, as the check of the sliced layers does, but not a longer one', () => {
+    // A wall 2 mm thick and 10 mm more on each side, from two posts and the wall over them: one shape from the side, pushed 2 mm deep.
+    const window = (wide: number): M => { const x = [0, 10, 10 + wide, 20 + wide], out: readonly (readonly [number, number])[] = [[x[0]!, 0], [x[1]!, 0], [x[1]!, 12], [x[2]!, 12], [x[2]!, 0], [x[3]!, 0], [x[3]!, 20], [x[0]!, 20]], n = out.length, face = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]];
+      return { positions: [0, 2].flatMap((y) => out.flatMap(([a, z]) => [a, y, z])), indices: [...face.flat(), ...face.flatMap(([a, b, c]) => [n + a!, n + c!, n + b!]), ...out.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + j, j, i, n + i, n + j]; })] }; };
+    expect(of(window(20))).toBeNull();
+    expect(of(window(30))!.mm2).toBeCloseTo(60, 0);
+  });
   it('names a ledge that stands out further than two lines hold, however small it is', () => {
     // 1.6 mm2, less than any patch that counts, and nothing of it begins by itself: no check said a word about it, and the slicer laid it over nothing.
     expect(inAir([ledge(1.6)], dangerDefaults)).toMatchObject({ count: 0, leg: null });
@@ -106,7 +113,7 @@ describe('skin that hangs out over nothing', () => {
     // However it lies on the plate.
     for (const deg of [0, 7, 20, 45, 70, 90, 135]) {
       for (const wide of [6, 8]) expect(of(turn(gate(wide), deg)), `${wide} mm, turned by ${deg}`).toBeNull();
-      expect(of(turn(gate(20), deg))!.mm2, `20 mm, turned by ${deg}`).toBeGreaterThan(100);
+      expect(of(turn(gate(30), deg))!.mm2, `30 mm, turned by ${deg}`).toBeGreaterThan(100);
     }
     expect(of(turned([[8, 0], [8, 5], [11, 5], [11, 15]]))!.mm2).toBeGreaterThan(170);
     // As narrow as the top of a small hole, but it comes over from one side, 0.6 mm in each of six layers: so does a chin over a chest, and it came out in loops.
