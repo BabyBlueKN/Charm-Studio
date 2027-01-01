@@ -93,7 +93,7 @@ export interface Ordered {
   tiny?: TinyColour[][];
   /** Painted parts are on more plates than they fill, as their colours cannot be loaded at once. */
   parted?: true;
-  /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
+  /** With layers that follow the shape: the parts whose layers stay even all the same: they share a plate with a prime tower, or change color while they print one after another. */
   even?: number[];
   /** Whether each part is so thin that it gets more walls than the rest (`figureStrengthDefaults.thin`), where no number was chosen. */
   thin?: boolean[];
