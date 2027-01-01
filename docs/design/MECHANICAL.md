@@ -97,6 +97,18 @@ Why both walls and filling: `tools/bambu/solid-round-check.ts` slices a block at
 | Six walls alone | 100 % | 83 % (M3), 73 % (M4) | 25 min 32 s, 9.73 g |
 | **Both** | **100 %** | **100 %** | 25 min 34 s, 9.74 g |
 
+Could it be quicker with many holes? Measured Dec 31, 2026 on a plate at 15 % with 18 holes (A1, Bambu Studio 02.09.02.65). The last column: how full the weakest layer is, against the fullest way.
+
+| Way | Time and plastic | Weakest layer |
+| --- | --- | --- |
+| **Both, as now** | 127.8 min, 40.07 g | 92 % |
+| Filling alone | 109.9 min, 37.06 g | 77 to 92 %, one layer 0.8 to 1 mm under the top |
+| Filling alone, whole part with six walls | 113.1 min, 41.93 g | that layer 84 to 90 % |
+| Filling alone, whole part with four walls | 114.3 min, 40.29 g | that layer from 80 % |
+| Filling alone, closed layers all the way | 107.2 min, 37.11 g | that layer from 77 % |
+
+The weak layer is where the closed layers under the top begin. Both stay: walls hold inserts best, and no quicker way was full in every layer. A part with two to four holes loses only a few minutes.
+
 The rest of the block stays at its own filling. `tools/bambu/mechanical-test-a1.ts` makes the test piece for a real print and measures the same there.
 
 ## Next

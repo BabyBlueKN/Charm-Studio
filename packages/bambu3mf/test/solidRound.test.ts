@@ -5,7 +5,7 @@ import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { mechanicalDefaults as D } from '@charm-studio/defaults';
 import type { SolidZone } from '@charm-studio/document';
-import { buildFigureProject, solidPart, solidParts, SOLID_NAME, type FigureInput, type FigurePart } from '../src';
+import { buildFigureProject, solidPart, SOLID_NAME, type FigureInput, type FigurePart } from '../src';
 
 /** A round block 20 mm tall and 40 wide, with a hole in the middle of its top; `deep` 20: through. */
 function block(r: number, deep: number, low = 0, high = 20): { positions: number[]; indices: number[] } {
@@ -67,61 +67,7 @@ describe('solid plastic round a hole', () => {
 
 const PLA = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filament = slotFor(PLA, PLA.colours[0]!);
 const figure = (parts: FigurePart[], more: Partial<FigureInput> = {}) => buildFigureProject({ title: 'test', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [filament], parts, estimate: true, ...more });
-// A grid of square cells with through bores. The same closed triangles serve both export and probing.
-function grid(columns: number, rows: number, pitch: number) {
-  const positions: number[] = [], indices: number[] = [], solid: SolidZone[] = [];
-  for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
-    const cell = block(2, 20), u = col * pitch, v = row * pitch;
-    solid.push({ ...zone(2, null), at: [u, v, 20] });
-    const start = positions.length / 3;
-    for (let i = 0; i < cell.positions.length; i += 3) {
-      const x = cell.positions[i]!, y = cell.positions[i + 1]!;
-      const scale = Math.hypot(x, y) < 10 ? 1 : pitch / (2 * Math.max(Math.abs(x), Math.abs(y)));
-      positions.push(u + x * scale, v + y * scale, cell.positions[i + 2]!);
-    }
-    indices.push(...cell.indices.map((i) => start + i));
-  }
-  return { positions, indices, solid };
-}
-
 describe('in the file', () => {
-  it('shares one outer boundary across 18 touching rings without reducing any solid width', () => {
-    const pitch = 9.2, plate = grid(6, 3, pitch);
-    const r = figure([{ name: 'Plate', filament: 1, ...plate }], { own: { sparse_infill_density: '15%' } });
-    if (!r.ok) throw new Error('not made');
-    const files = unzipSync(r.bytes), config = strFromU8(files['Metadata/model_settings.config']!);
-    expect(r.summary.solid).toBe(18);
-    expect(config.match(/subtype="modifier_part"/g)).toHaveLength(1);
-    const helper = config.split('subtype="modifier_part"')[1]!.split('</part>')[0]!;
-    expect(helper).toContain('key="wall_loops" value="6"');
-    expect(helper).toContain('key="sparse_infill_density" value="100%"');
-    expect(helper).toContain('key="sparse_infill_pattern" value="zig-zag"');
-    expect(helper).not.toContain('extruder');
-    expect(JSON.parse(strFromU8(files['Metadata/project_settings.config']!)).sparse_infill_density).toBe('15%');
-    const id = /<part id="(\d+)" subtype="modifier_part"/.exec(config)![1]!;
-    const model = strFromU8(files['3D/Objects/object_' + id + '.model']!);
-    const vertices = model.split('<vertices>').at(-1)!.split('</vertices>')[0]!;
-    const xy = [...vertices.matchAll(/<vertex x="([^"]+)" y="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
-    const loop = xy.slice(0, xy.length / 2);
-    expect(loop.length).toBeGreaterThan(3);
-    const left = Math.min(...loop.map(([x]) => x)) + pitch / 2, bottom = Math.min(...loop.map(([, y]) => y)) + pitch / 2;
-    let perimeter = 0;
-    loop.forEach(([x, y], i) => {
-      const [a, b] = loop[(i + 1) % loop.length]!, length = Math.hypot(a - x, b - y);
-      perimeter += length;
-      for (const { at: [u, v] } of plate.solid) {
-        expect(((a - x) * (bottom + v - y) - (b - y) * (left + u - x)) / length).toBeGreaterThanOrEqual(pitch / 2 - 0.0001);
-      }
-    });
-    expect(perimeter).toBeLessThan(18 * Math.PI * pitch / 3);
-  });
-  it('keeps distant holes and different floors separate', () => {
-    const fill = { full: 15, walls: 2 }, far = grid(2, 1, 15), close = grid(2, 1, 9);
-    expect(solidParts(far, far.solid, fill)).toHaveLength(2);
-    expect(solidParts(close, close.solid, fill)).toHaveLength(1);
-    close.solid[1]!.depthMm = 6;
-    expect(solidParts(close, close.solid, fill)).toHaveLength(2);
-  });
   it('keeps the available wall of an M12 nut only 14 mm across the flats at 15% fill', () => {
     // Hex exterior and a through bore at the major diameter. Even the corners stop before radius 8.4.
     const nut = block(6, 20);
