@@ -73,16 +73,13 @@ export function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (
   if (j.why === 'no-room') return 'The connector did not fit, so glue this joint.';
   const { built, peg, smaller } = j;
   if (smaller && (smaller.widthMm || smaller.depthMm || smaller.coverShare) && (built || peg)) {
-    const kind = built?.kind ?? (hasDrill(j) ? 'pin' : hasFilament(j) ? 'filament' : 'peg');
-    const sizes = [];
-    if (smaller.coverShare && built?.shape) sizes.push(`${Math.round(100 * built.shape.coverShare)}% of the face`);
-    if (smaller.widthMm) sizes.push(`${len(built?.widthMm ?? peg!.widthMm, 2)} wide`);
-    if (smaller.depthMm) {
-      const length = len(built?.lengthMm ?? peg!.depthMm, 2);
-      if (!sizes.length && built && kind !== 'taper') return `The ${kind} was shortened to ${length} to fit.`;
-      sizes.push(`${length} ${built ? kind === 'taper' ? 'high' : 'long' : 'deep'}`);
+    if (built?.kind === 'taper') {
+      const sizes = [smaller.coverShare && built.shape && `${Math.round(100 * built.shape.coverShare)}% of the face`, smaller.widthMm && `${len(built.widthMm, 2)} wide`, smaller.depthMm && `${len(built.lengthMm, 2)} high`].filter(Boolean);
+      if (sizes.length) return `The taper was reduced to ${sizes.join(' and ')} to fit.`;
     }
-    if (sizes.length) return `The ${kind} was reduced to ${sizes.join(' and ')} to fit.`;
+    // What holds and how many stays in the line; a piece of filament has its length there already.
+    const deep = smaller.depthMm && !hasFilament(j) ? `, ${built ? `${len(built.lengthMm, 1)} long` : `${len(peg!.depthMm, 1)} deep`}` : '';
+    return `${baseLine(j, len, name)}, made smaller to fit${deep}`;
   }
   if (j.smaller?.at) return `${baseLine(j, len, name)}, moved to fit`;
   const said = baseLine(j, len, name), flat = j.eye ? null : flatWords(j, parts);
