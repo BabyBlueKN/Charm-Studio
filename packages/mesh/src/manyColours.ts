@@ -75,6 +75,8 @@ export interface ManyColourSizes {
   twinGroove: number;
   /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
   cuffShare: number;
+  /** A larger plain piece in a colour of the patterned thing, smaller than that, does so with this much of its edge against it, or when it is no wider than a stripe: a long stripe, or one that is wide where the cloth lies flat. */
+  stripeShare: number;
   /** A part with at least this share of its skin in a planned part is that part, come loose already. */
   allShare: number;
   /** What lies wholly on a part and has at most this share of its skin, a flower on hair, goes with it unless it comes off by itself. */
@@ -284,8 +286,15 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       }
       return mains.get(i);
     };
+    /** The patterned thing a plain piece belongs to, as the cuff of a striped sleeve does: it lies against it with enough of its edge, and that has its colour `main`. */
+    const cuffOf = (beside: Iterable<[number, number]>, outer: number, main: number): number | undefined => [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area)?.[0];
     const seen = new Set<number>(), next = label.slice(), decide: ((twin: boolean) => boolean)[] = [], things: { colour: number; mm2: number }[] = [];
-    list.forEach((_, i) => {
+    list.forEach((q, i) => {
+      // A long stripe is no small piece, and still one of the pattern.
+      if (!small[i] && q.label < PATTERN) {
+        const main = mainOf(i), to = main === undefined ? undefined : cuffOf(touch[i]!, around[i]!, main);
+        if (to !== undefined && (q.area < thin * around[i]! || (q.area < list[to]!.area && touch[i]!.get(to)! > sizes.stripeShare * around[i]!))) for (const t of q.ts) next[t] = list[to]!.label;
+      }
       if (!small[i] || seen.has(i)) return;
       const group = [i];
       seen.add(i);
@@ -306,15 +315,15 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       for (const g of group) for (const t of list[g]!.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!);
       const mixed = [...by.values()].filter((a) => a >= sizes.secondShare * sum).length > 1;
       // A plain piece in a colour of the patterned thing it lies against is of that thing: the cuff of a striped sleeve.
-      const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area);
+      const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : cuffOf(beside, outer, main);
       // A flower like the others, whose groove is shallow on one side, is a flower too.
       // One that lies on one thing, and has nothing but nearly its colour, is a stain in a fold of it, not a thing.
       const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], its0 = lab && l0 > 0.6 * outer ? mainOf(on) : undefined, stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
       const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= sizes.twinGroove * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
-      if (own && !cuff) things.push({ colour: main, mm2: sum });
+      if (own && cuff === undefined) things.push({ colour: main, mm2: sum });
       decide.push((twin) => {
-      if (twin && !(like() && !own && !cuff)) return false;
-      if (cuff) for (const g of group) for (const t of list[g]!.ts) next[t] = list[cuff[0]]!.label;
+      if (twin && !(like() && !own && cuff === undefined)) return false;
+      if (cuff !== undefined) for (const g of group) for (const t of list[g]!.ts) next[t] = list[cuff]!.label;
       else if (own || twin) {
         // One label for all of it.
         const first = group.reduce((m, g) => (list[g]!.area > list[m]!.area ? g : m), i), to = patterned || group.length > 1 ? 2 * PATTERN + i + round * PATTERN * 100 : list[first]!.label;

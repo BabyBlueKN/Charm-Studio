@@ -1,8 +1,9 @@
 /** Areas of a figure of several large colours, on made-up dolls whose true parts are known. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { bodyFirst, colourCandidates, colourParts, figureParts, heldOrder, leftLoose, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
+import { bodyFirst, colourCandidates, colourParts, figureParts, heldOrder, leftLoose, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine, type ManyColourSizes } from '../src/index';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from './doll';
+import { FIGURES, makeFigure } from './figures';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -61,6 +62,14 @@ describe.each<{ look: DollLook; whole: DollPart[][] }>([
     for (const q of parts) { const by = new Map<number, number>(); q.triangles.forEach((v, t) => { if (v) by.set(d.truth[t]!, (by.get(d.truth[t]!) ?? 0) + seen.area[t]!); }); const most = [...by].sort((a, b) => b[1] - a[1]); const joined = most.filter(([k]) => whole.find((w) => w.includes(DOLL_PARTS[most[0]![0]]!))?.includes(DOLL_PARTS[k]!) || k === most[0]![0]).reduce((s, [, a]) => s + a, 0); expect(joined / q.areaMm2).toBeGreaterThan(0.9); }
   });
 });
+
+it('makes no part of a single stripe of a striped shirt', () => {
+  const made = makeFigure(engine, FIGURES.find((f) => f.id === 'stripes-and-dots')!), d = made as unknown as Doll, seen = look(d), shirt = made.names.indexOf('shirt');
+  const stripes = (sizes: ManyColourSizes = D.manyColours): number => colourParts(d.mesh, seen.paint, sizes, seen.near).filter((q) => { let on = 0; q.triangles.forEach((v, t) => { if (v && d.truth[t] === shirt) on += seen.area[t]!; }); return q.kind !== 'small' && on > 0.9 * q.areaMm2 && q.areaMm2 < 450; }).length;
+  expect(stripes()).toBe(0);
+  // What is small is joined with the thing it lies on later, in the plan by shape. By the width alone the wide one on the shoulders would stay.
+  expect(stripes({ ...D.manyColours, stripeShare: 1 })).toBe(1);
+}, 60_000);
 
 it('leaves a figure of one body color, or of one that its head and legs have, to the other plan', () => {
   const box = (paint: (z: number, y: number) => number): boolean => {
