@@ -12,6 +12,8 @@
  *
  * Split went from 357 to 672 px with the tiles (W-82, 2026-12-28): the four tools that floated over the model are rows in it. It does not scroll at 1440 x 900.
  * With Natural parts or Every colour its own part, the first choice of Split it for me, 52 px more: it decides what is planned, so it is in sight.
+ *
+ * With nothing chosen 350 became 390 px (2026-12-31): without a handle in the set its kind and size stand in the box of the hole, below. It needs no scrolling.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -24,7 +26,7 @@ test.setTimeout(240_000);
 
 /** Height of the content, px. */
 const MEASURED = {
-  'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
+  'cookie: nothing chosen': 390, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
   'print: a cookie': 1352, 'editor: a box': 790, 'settings: look': 513,
   'splitter: prepare': 248, 'splitter: cut': 724, 'splitter: a joint': 707, 'splitter: print': 184,
 };
