@@ -66,15 +66,25 @@ function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
   const clean = j.why === 'seated' ? parts.find((p) => j.between.includes(p.key) && p.clean?.connectors.some((c) => c.flat))?.clean : undefined, back = flatBackWords(clean);
   return back && `${back}, ${(clean!.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
 }
-function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
+export function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
   // What was made of an eye comes before the back that its cut gave it.
   const pin = j.loose[0];
   if (pin?.pivot && !pin.turns) return pin.blockedBy ? name(pin.blockedBy) + ' blocks the turn.' : 'The part cannot turn at this joint.';
-  if (j.smaller?.widthMm || j.smaller?.depthMm || j.smaller?.coverShare) {
-    return j.built?.kind === 'taper' ? 'The taper was made smaller to keep the wall intact.' : `${baseLine(j, len, name)}, made smaller to fit`;
+  if (j.why === 'no-room') return 'The connector did not fit, so glue this joint.';
+  const { built, peg, smaller } = j;
+  if (smaller && (smaller.widthMm || smaller.depthMm || smaller.coverShare) && (built || peg)) {
+    const kind = built?.kind ?? (hasDrill(j) ? 'pin' : hasFilament(j) ? 'filament' : 'peg');
+    const sizes = [];
+    if (smaller.coverShare && built?.shape) sizes.push(`${Math.round(100 * built.shape.coverShare)}% of the face`);
+    if (smaller.widthMm) sizes.push(`${len(built?.widthMm ?? peg!.widthMm, 2)} wide`);
+    if (smaller.depthMm) {
+      const length = len(built?.lengthMm ?? peg!.depthMm, 2);
+      if (!sizes.length && built && kind !== 'taper') return `The ${kind} was shortened to ${length} to fit.`;
+      sizes.push(`${length} ${built ? kind === 'taper' ? 'high' : 'long' : 'deep'}`);
+    }
+    if (sizes.length) return `The ${kind} was reduced to ${sizes.join(' and ')} to fit.`;
   }
   if (j.smaller?.at) return `${baseLine(j, len, name)}, moved to fit`;
-  if (j.why === 'no-room') return 'The connector was left out of both parts because it did not fit.';
   const said = baseLine(j, len, name), flat = j.eye ? null : flatWords(j, parts);
   return flat ?? (j.why === 'small' ? (j.prints ? 'Glued on flat, no support under it' : 'Small, so it is glued on without a peg') : j.prints && (j.built || j.peg) ? `${said}, ${PRINTS[j.prints]}` : said);
 }
