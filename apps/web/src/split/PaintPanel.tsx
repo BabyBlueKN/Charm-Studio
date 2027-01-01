@@ -18,6 +18,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { BuyList } from './BuyList';
+import { GrooveColors } from './GrooveColors';
 import { SIDE_STEPS, useSide } from './side';
 import { canPaint, closePaint, finishPaint, openPaint, paintNow, setHand, useByHand, type HandTool } from './byHand';
 import { hasHand, isHandInk, startAgain, type FilamentCoat } from './handPaint';
@@ -127,7 +128,7 @@ export function PaintPanel() {
   const s = useModel(), { now, busy, paint } = s, found = useFoundInks(), fresh = useInkPlan(), way = usePaintWay()!, { left, painted: chosenLook } = useInks(), owned = useOwned((o) => o.list), { catalog, catalogError, vendors } = usePrinting(), printer = useSplitPrinter((p) => p.id), h = useByHand(), joined = useInks(joinedNow), title = useRef<HTMLDivElement>(null);
   // The last list stays in sight while another one is made.
   const [kept, setKept] = useState<{ plan: InkPlan[]; inks: readonly Ink[] } | null>(null), [open, setOpen] = useState<string | null>(null), many = now.parts.length, painted = paintedNow(chosenLook, many);
-  useEffect(() => { if (fresh && found?.inks?.length && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); }, [fresh, found]);
+  useEffect(() => { if (fresh && found?.inks?.length && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); else if (found?.of === now && found.inks === null) setKept(null); }, [fresh, found, now]);
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) title.current?.focus(); }, []);
   const { nozzleMm } = splitWayFor(catalog, printer, useSplitWay()), tooFine = paint.on ? h.fine.filter((mm) => mm < nozzleMm).length : 0;
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
@@ -136,7 +137,9 @@ export function PaintPanel() {
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
-  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
+  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length && found.inks !== null ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
+  // A file without colors that nobody painted yet: the areas can still be found.
+  const bare = !plan && !s.info?.coloured && !hasHand(paint);
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
   const waits = h.waiting > 0 || h.ending;
@@ -155,7 +158,7 @@ export function PaintPanel() {
         </fieldset>
         {way.from === 'mine' && !owned.length && <div className="simple-line"><p className="hint" data-testid="paint-none">No filaments on your list yet.</p><button type="button" className="btn" onClick={openInventory}>Add filaments</button></div>}
         {vendors === 'failed' && <p className="hint">The other brands did not load, so only Bambu is shown. Reload the page to try again.</p>}
-        {waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
+        {bare ? <GrooveColors first /> : waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
           <>
             <fieldset className="paint-waits" disabled={waits}>
             {paint.on ? <p className="paint-is" data-testid="paint-is"><CircleCheck aria-hidden className="check-ok" /> Painted with these filaments</p>
@@ -178,10 +181,11 @@ export function PaintPanel() {
             {tooFine > 0 && <p className="hint" role="status" data-testid="paint-fine">{tooFine === 1 ? '1 small detail is' : `${tooFine} small details are`} finer than a {nozzleMm} mm nozzle draws. {tooFine === 1 ? 'It stays' : 'They stay'} in the file. <HelpMark name="What happens to small details?">The program takes no detail away. The slicer may leave out what is narrower than one line. A finer nozzle shows more, or paint a detail larger by hand.</HelpMark></p>}
             {way.from === 'mine' && missing === 0 && on.length > 0 && <p className="hint" data-testid="paint-all-mine">You have a filament for {on.length === 1 ? 'its one color' : `all ${on.length} colors`}.</p>}
             {way.from === 'mine' && <BuyList buy={buy} grams={grams} />}
+            <GrooveColors />
             <ByHand spools={print!.spools} />
             {h.missing > 0 && <p className="paint-missing" role="alert" data-testid="paint-missing"><TriangleAlert aria-hidden /> {h.missing === 1 ? 'A stroke is missing: it' : `${h.missing} strokes are missing: they`} could not be painted. Paint {h.missing === 1 ? 'it' : 'them'} again, or go on without {h.missing === 1 ? 'it' : 'them'}.</p>}
             <div className="paint-end">
-              {hasHand(paint) && <button type="button" className="btn" disabled={waits} title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
+              {hasHand(paint) && <button type="button" className="btn" disabled={waits} title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(s.info?.coloured ? startAgain(paint) : { way })}><Undo2 aria-hidden /> Start again</button>}
               <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>{backTo}</button>
             </div>
           </>
