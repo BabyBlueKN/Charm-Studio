@@ -14,7 +14,7 @@ const file = (name: string, blocks: readonly (readonly [string, readonly [number
   buffer: Buffer.from(blocks.flatMap(([called, size, rgb], k) => [`o ${called}`, ...Array.from({ length: 8 }, (_, i) => `v ${k * 80 + (i & 1 ? size[0] : 0)} ${i & 2 ? size[2] : 0} ${i & 4 ? -size[1] : 0} ${rgb}`), ...FACES.map(([a, b, c]) => `f ${a! + 8 * k} ${c! + 8 * k} ${b! + 8 * k}`)]).join('\n')),
 });
 const FILES = [file('Robot.obj', [['body', [30, 30, 20], RED], ['foot', [14, 14, 8], BLUE]]), file('House.obj', [['roof', [40, 30, 12], RED], ['foot', [30, 20, 10], BLUE]])];
-const row = (page: Page, of: string, part: string): Locator => id(page, 'sheet-file').filter({ hasText: of }).getByTestId('sheet-part').filter({ hasText: part });
+const row = (page: Page, of: string, part: string): Locator => id(page, 'sheet-file').filter({ hasText: of }).getByTestId('sheet-part').filter({ has: page.getByTestId('sheet-name').filter({ hasText: part }) });
 const ready = (page: Page) => expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 async function saved(page: Page): Promise<{ layers: string; settings: string }> {
   await ready(page);
@@ -73,12 +73,17 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   await id(page, 'sheet-input').setInputFiles(FILES);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   const plain = await saved(page);
-  expect(plain.layers).toBe('');
+  // What each of the four profiles takes is there before one is chosen.
+  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(4, { timeout: 90_000 });
+  await expect(id(page, 'print-quality-figure-ultra-note')).toContainText(/^≈ .+ g$/);
+  // The profile lets the layers follow the shape by itself.
+  expect(plain.layers).not.toBe('');
 
-  // Two clicks: the part, and Variable. The plate shows its layers, and the row what that takes.
+  // Two clicks: the part, and Even. The plate shows its layers, and the row what that takes.
   await row(page, 'Robot', 'body').getByTestId('sheet-name').click();
-  await id(page, 'sheet-prints').getByRole('radio', { name: 'Variable' }).first().click();
-  await expect(id(page, 'how-legend')).toHaveText('Same everywhere, 0.2 mm');
+  await id(page, 'sheet-prints').getByRole('radio', { name: 'Even' }).first().click();
+  await id(page, 'how-view').getByRole('radio', { name: /Layers/ }).click();
+  await expect(id(page, 'how-legend')).toHaveText('Same everywhere, 0.16 mm');
   await expect(row(page, 'Robot', 'body')).toContainText('own settings');
   await expect(id(page, 'how-cost')).toHaveAttribute('data-known', 'true', { timeout: 60_000 });
   await ready(page);
@@ -92,7 +97,7 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   await clean(page);
   await shot(page, 'filling');
   const one = await saved(page);
-  expect(one.layers).not.toBe('');
+  expect(one.layers).not.toBe(plain.layers);
   expect(one.settings).toContain('value="50%"');
   // Clicked on the plate it is the same part; for all parts the rows are under the quality.
   await id(page, 'how-in-list').getByRole('button').click();

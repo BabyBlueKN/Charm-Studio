@@ -21,3 +21,7 @@ describe('the walls of a thin part', () => {
   it('are those chosen for all parts, where a number was chosen', () => expect(valueOf(host({ wall_loops: '2' }), 'wall_loops', 'leg')).toBe('2'));
   it('are not known before the plates are: what is chosen then is kept', () => expect(host().base?.parts['new']).toBeUndefined());
 });
+it('a part with a layer height of its own has even layers, also where those of all follow the shape', () => {
+  const h = host({ follow_layers: '1' }, { leg: { layer_height: '0.12' } });
+  expect([null, 'body', 'leg'].map((p) => valueOf(h, 'follow_layers', p))).toEqual(['1', '1', '0']);
+});
