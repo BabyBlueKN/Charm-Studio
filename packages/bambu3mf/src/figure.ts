@@ -886,6 +886,12 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     // Bambu Studio leaves its tower out of a plate "by object" only from the second object on: where a part is alone with its piece, the file switches the tower off, unless another plate needs it.
     const held = plates.map((_, k) => turns.has(k) && laid.blocks.some((b) => b.plate === k)), towerOff = plates.some((_, k) => held[k] && boxes.filter(({ id }) => plateOf.get(id) === k).length === 1) && plates.every((l, k) => l.length < 2 || held[k]);
     const inObject = new Set(joined.flat()), objects = plan.objects.flatMap((o) => (changed.has(o.id) ? [{ ...o, ...changed.get(o.id) }] : inObject.has(o.id) ? [] : [wide.has(o.id) ? { ...o, settings: { ...o.settings, brim_type: 'no_brim' } } : o])), objectPlan = { ...plan, objects, ...(towerOff && { globalSettings: { ...plan.globalSettings, enable_prime_tower: '0' } }) };
+    // How thick the closed top of our support is, is said at the support, not left to what the slicer takes from the profile. As long as `topMm` is null that is the same.
+    const everywhere: Values = { ...objectPlan.process.settings, ...objectPlan.globalSettings }, objectSettings = new Map(objects.map((o) => [o.id, o.settings as Values]));
+    for (const [id, list] of extra) {
+      const top = belowDefaults.lid.topMm ?? objectSettings.get(id)?.top_shell_thickness ?? everywhere.top_shell_thickness;
+      if (top !== undefined && list.some((e) => e.loose)) extra.set(id, list.map((e) => (e.loose ? { ...e, settings: { ...e.settings, top_shell_thickness: String([top].flat()[0]) } } : e)));
+    }
     const ids = joined.length ? [...joined.map((g) => g[0]!), ...boxes.flatMap(({ id }) => (inObject.has(id) ? [] : [id]))] : inTurn ? [...sequence] : boxes.flatMap(({ id }) => (nameOf.has(supportId(id)) ? [id, supportId(id)] : [id])), result = buildBambuProject({
       project: {
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
