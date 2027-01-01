@@ -47,6 +47,34 @@ describe('what goes along', () => {
     expect(eyes.length).toBeGreaterThan(10);
     for (const v of eyes) expect(Math.hypot(...where(v, after).map((c, d) => c - where(eyes[0]!, after)[d]!))).toBeCloseTo(Math.hypot(...where(v).map((c, d) => c - where(eyes[0]!)[d]!)), 3);
   });
+  /** The figure with more pieces in the same mesh: each a ball, or the figure again beside it. */
+  const withMore = (...more: ({ at: Vec3; r: number } | { beside: number })[]): PoseFigure => {
+    const p = [...figure.positions], x = [...figure.indices];
+    for (const m of more) {
+      const g = 'r' in m ? engine.Manifold.sphere(m.r, 24).translate(m.at).getMesh() : null, n = p.length / 3, q = g ? g.vertProperties : figure.positions;
+      for (let i = 0; i < q.length; i++) p.push(q[i]! + ('beside' in m && i % 3 === 0 ? m.beside : 0));
+      for (const v of g ? g.triVerts : figure.indices) x.push(v + n);
+    }
+    return { positions: Float32Array.from(p), indices: Uint32Array.from(x), colours: [] };
+  };
+  const ends = (mesh: PoseFigure, from: number): Vec3[] => Array.from({ length: mesh.positions.length / 3 - from }, (_, i) => where(from + i, mesh.positions));
+  it('a second figure in the same file stays where it is; a button goes along, and what lies on the button as well', () => {
+    const n = figure.positions.length / 3, two = withMore({ beside: 80 }), turn: Vec3 = [0, -1, 0], { after } = bend(take('shoulder', 'hand', two), turn, null, two);
+    expect(ends({ ...two, positions: after }, n)).toEqual(ends(two, n));
+    // On the back of the hand, half in it, and a smaller one on that, clear of the hand.
+    const worn = withMore({ at: [25, -4.2, 33.5], r: 1.5 }, { at: [25, -6.6, 33.5], r: 1 }), moved = bend(take('shoulder', 'hand', worn), turn, null, worn).after;
+    for (const v of [n, n + 40, worn.positions.length / 3 - 1]) expect(Math.hypot(...where(v, moved).map((c, d) => c - where(v, worn.positions)[d]!))).toBeGreaterThan(5);
+  });
+  it('an arm stops before it takes a piece of its own into itself, also when nothing crosses any more at the end', () => {
+    const turn: Vec3 = [-1.1, 0, 0], plain = take('shoulder', 'hand'), { now, softMm } = bend(plain, turn), at = plain.placed([25, 0, 33.5], now, softMm), mesh = withMore({ at, r: 1 }), pose = take('shoulder', 'hand', mesh), made = pose.free(now, null);
+    expect(plain.free(now, null).stopped).toBe(false);
+    // All the way the ball is inside of the hand, and the skins do not cross.
+    expect(deep(pose.bent(now, softMm), mesh)).toEqual([]);
+    expect(made.stopped).toBe(true);
+    expect(Math.hypot(...made.turn)).toBeLessThan(1.05);
+    expect(Math.hypot(...made.turn)).toBeGreaterThan(0.3);
+    expect(checkMesh(engine, { positions: made.positions, indices: mesh.indices }).issues.filter((i) => i.kind === 'overlapping-shells')).toEqual([]);
+  }, 60_000);
   it('says when a hand is grown together with the skirt, and when the places are on pieces of their own', () => {
     const stuck = poseFigure(engine, 1.2, true), ask = (a: keyof typeof PLACES, b: keyof typeof PLACES) => Pose.between(stuck, clicked(stuck, PLACES[a]), clicked(stuck, PLACES[b]), sizes);
     expect(ask('shoulder', 'hand')).toEqual({ why: 'grown' });

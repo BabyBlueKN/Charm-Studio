@@ -22,6 +22,12 @@ The app looks for the narrowest ring round the limb near the first click that pa
 
 **The shoulder and the hip.** From the ring by the click the app follows the limb towards the body. Where it widens into the body is its root. A click within about one and a half half-widths of the root, or on the body beside it, means the root: the whole arm turns at the shoulder. A click further down means the elbow or the knee and bends there, so both are possible. No colors are used for this. A click on the hand or the foot itself means the wrist or the ankle, not a cap of the fingers or the toes.
 
+Pieces of their own in the same mesh, such as eyes and buttons, go with the skin they lie on. A piece belongs to the figure when it, or another piece it lies on, is closer than a quarter of half the limb's width; anything further away, such as a second figure in the file, stays. A piece that is swallowed whole by a hand counts as a collision too, though no skins cross then.
+
+## While the exact shape is made
+
+Dragging shows a fast picture; the exact shape follows a moment later. What the person did last is never dropped for that: Done and **Another place** wait for a turn by keys and for a stroke of the brush, and so does a file. A change that would overtake the shape (another size, a lock, a cut of the same part) is not made during that moment, and a message says so: made before the pose it would throw the pose away, and made after it unasked it would surprise. `DocumentStore.guard` is the one place where all changes pass. Undo, Redo, a deleted part and another design win over the pose.
+
 ## How it bends
 
 There are three kinds of joint, and the app chooses.
