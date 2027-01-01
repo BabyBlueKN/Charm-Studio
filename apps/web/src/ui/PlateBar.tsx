@@ -32,7 +32,8 @@ export function PlateBar() {
   const apart = !!project.printing.apart;
   const visible = project.rootIds.filter((id) => project.nodes[id]!.visible);
   const cutters = visible.filter((id) => project.nodes[id]!.kind === 'cutter').length;
-  const hasCutter = useApp((s) => Object.values(s.project.nodes).some((n) => n.kind === 'cutter'));
+  // The cookie lies beside each cutter that is shown; at the pointer a stamp has one too.
+  const cookies = visible.filter((id) => { const n = project.nodes[id]!; return (onHover && n.kind === 'stamp') || (n.kind === 'cutter' && project.nodes[n.stampId ?? '']?.kind === 'stamp'); }).length;
   useEffect(() => {
     void loadCatalog();
   }, []);
@@ -46,9 +47,11 @@ export function PlateBar() {
   const file = fileInUse(project);
   const strategy = file ? { name: `As in ${file.name}` } : STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const printerLabel = printer ? `${printer.modelName.replace('Bambu Lab ', '')} · ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join('/')} mm` : 'Choose printer';
-  const preview = hasCutter && !splitter && (
-    <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title={onHover ? 'Point at a stamp to see how its cookie will look. It is a picture only and is never saved with your parts.' : 'Show how the cookie will look. It is a picture only and is never saved with your parts.'} data-testid="cookie-preview-toggle">
-      <Cookie size={14} /> {onHover ? (simple ? 'Cookie when I point' : 'Cookie on hover') : simple ? 'Show the cookie' : 'Cookie preview'}
+  // Says what a press does, and is no main button: the cookie is there from the start.
+  const many = !onHover && cookies > 1 ? 'cookies' : 'cookie';
+  const preview = cookies > 0 && !splitter && (
+    <button type="button" className="plate-chip" onClick={() => useApp.setState({ cookiePreview: !cookie })} title={`${cookie ? 'Now you see' : 'See'} how the cookie will look${onHover ? ' when you point at a stamp' : ''}. It is a picture only and is never saved with your parts.`} data-testid="cookie-preview-toggle">
+      <Cookie size={14} /> {cookie ? 'Hide' : 'Show'} the {many}{onHover && ' when I point'}
     </button>
   );
   // Stamps and cutters on plates of their own (several cookies at once): which are shown, and back.

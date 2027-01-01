@@ -24,6 +24,7 @@ export * from './fittings.ts';
 
 /** Bending a leg, lifting an arm, turning a head (W-88). */
 export * from './pose.ts';
+export * from './partHands.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
@@ -158,7 +159,7 @@ export const splitterDefaults = {
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
-  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1, /** A faulty edge is drawn as a red rod this thick, half its width as a share of the height of the model, and no more than so many at once: of more, evenly many are left out. */ edgeShare: 0.004, mostEdges: 20000 },
   /**
    * A part that a cut left with nothing built in and that would catch along the way of the cut is tried aside of it as well: in rings of `deg` degrees round
    * that way, in steps of `apartDeg`, with the limits of `partsCheck`. One that rubs less by more than `lessMm2` goes before a nearer one: a sixth of what counts as catching. Only from cleanup 26. Found on one real figure (9 degrees; 6 was free too, but rubbed three times as much). NOT TESTED in print.
@@ -539,6 +540,17 @@ export const splitterDefaults = {
     shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
   },
   /**
+   * Give each area its own color (packages/mesh/src/grooveAreas.ts, apps/web/src/split/grooveDesk.ts): the areas of a plain figure between its grooves, by the
+   * same way as `shapeParts.shape`, but with areas as small as an eye, and flat ones too (`closes`): a belly plate is no thing that stands out by itself.
+   * `usualMm`: so large and sure an area has to be to be there from the start (`GrooveAreaSizes`), and no more than `usualMost`; the others come with "Areas". Chosen on made-up figures and one private one. `rest`: as `shapeParts.goesOn`. `evenMm`: how far a border may move to become smooth, with the ends of its slider. `filaments`: so many different ones at most, each at least
+   * `differs` (CIEDE2000) from the others; from those at home when at least `leastOwn` of them are. `body`: about the color of the largest area.
+   */
+  grooveColours: {
+    sizes: { groove: [0.15, 0.6] as readonly [number, number], usualMm: 2, rest: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 }, evenFold: 0.6,
+      shape: { patches: 20000, foldCost: 8, rays: 8, raysDeg: 45, bend: [30, 90] as readonly [number, number], thickTimes: 3, standsOut: 1, closes: [-1, 0] as readonly [number, number], fullMm2: 30, leastMm2: 3, least: 0.15, most: 120, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 1.5, seamFold: 0.95 } },
+    usualMost: 40, evenMm: 1, evenRangeMm: [0, 4] as readonly [number, number], evenStepMm: 0.5, filaments: 24, differs: 9, leastOwn: 8, body: '#d9d2c5',
+  },
+  /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.
    */
@@ -599,6 +611,11 @@ export const splitterDefaults = {
    * on a planned cut, since an outline has more bends than a joint. `takenMm`: a second edge that is taken gets a dot every so far. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
   snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
+  /**
+   * One stroke across a limb, in Draw around it: the closed line round it, moved to the groove or color border beside the stroke
+   * (packages/mesh/src/knife.ts, where each number is explained). Chosen on made-up limbs, NOT TESTED in print.
+   */
+  knife: { shortShare: 0.15, asideMm: 6, asideShare: 0.4, turnDeg: 20, tiltDeg: 30, steps: 2, rounds: 4, sameLength: 0.6, leastShare: 0.35, moreShare: 0.15, awayCost: 0.1, places: 48 },
   /**
    * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
    * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
@@ -719,6 +736,15 @@ export const splitterDefaults = {
    */
   bandCut: { edgeMm: 1.2, lipMm: 1.5, leanDeg: 25, straightMm: 12, offMm: 0.6, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005, leastArea: 0.08, mostArea: 0.6, leastRound: 0.6 },
   edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clean: { riseDeg: 88, clear: { stepDeg: 4, turnMm: 0.1, awayMm: 0.002, foldMm: 1 } }, shallow: { inMm: 3, mostDeg: 70 }, hang: { nearMm: 3, leastMm: 0.3, nextLeastMm: 0.8, hangMm: 6, togetherMm: 6, joinMm: 0.5, endMm: 6, overMm: 3, unsureMm: 2, besideMm: 4, mostBendDeg: 50, bendMm: 3 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
+  /**
+   * A part larger than the plate cut into a grid whose pieces slide into each other (packages/mesh/src/gridCut.ts): at most `most` pieces
+   * each way, `edgeMm` clear of the sides of the plate. The rails, the largest first that has `wallMm` of solid round it; `gapMm` of room
+   * beside a rail and `endGapMm` at its end. The groove is `mouthMm` wider where it begins, for a first layer that spreads. A piece
+   * under `leastMm3` or `leastThickMm` goes with the one beside it, and so does one under `asideShare` of the main piece it is cut off from, where a face of `holdShare` of its size holds it. First values: the gap of a rail this long is not print-tested yet.
+   * `places`: where the cuts lie (packages/mesh/src/gridPlaces.ts, `GridPlaceSizes`): what a mm of a cut costs in an eye or the mouth, the
+   * face, other bare skin and elsewhere, and what a piece more costs; moved by hand a cut stays `leastMm` from the next. Chosen by looking at seven figures.
+   */
+  gridCut: { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: 6, up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -872,6 +898,8 @@ export const splitterDefaults = {
      */
     firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
+  /** Room for one part in another, made by hand (packages/mesh/src/makeRoom.ts): with the gaps of `jointRoom`, for small parts too. What is cut loose and is no larger than `looseMm3` goes. NOT TESTED in print. */
+  makeRoom: { looseMm3: 1 },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
    * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.
@@ -2017,14 +2045,27 @@ export const printOptDefaults = {
  * `thin` to one with a single wall, `fill` to the filling of a piece, `narrow` to each piece of a narrow strip and the short solid lines and gaps that come with it. Means of the G-code.
  * `photoSeconds`: an A1 goes aside at 50 mm/s for a picture of every layer when all parts print together. The slicer always counts that, also when no pictures are taken.
  * `movesInLeast`: so much of the moves counts for the least time of a layer, as the slicer counts them without speeding up. `coolestMmS`: no line is slowed down below this, as in all profiles (`slow_down_min_speed`).
- * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed, as only some lines of a layer are slowed down.
- * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet. `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
+ * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed when a layer is slowed down to cool: 1, as a ramp is as long as the speed is high.
+ * `goes`: a way between two lines is about so many `mm` long, and the figures of `way` hold for the usual speed of the head, `one` and `two` nozzles. A profile that goes slower takes longer for each. `round`: one that keeps off the
+ * walls (`reduce_crossing_wall`) goes round them to another island of the layer, which is about `apartMm` away, on a way so many times as `long` in so many moves (`times`). Within an island it goes as usual:
+ * with and without that setting the slicer differs by 0 to 7 s on one part and by 44 to 158 s on ten to sixteen small ones, 601 s on six such plates together, for 605 s here (2026-12-31).
+ * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls and along them from line to line (0.19 to 0.26 of the outline on 14 plates), and walls where two colors meet.
+ * `overlap`: how many layers are looked at, how close, and how far the lines across are turned, for shells that reach into each other.
+ * `listEndsMm`: a list of layer heights counts when it ends this near the top of its object and begins with the first layer of the file: Bambu Studio drops any other and prints usual layers. Measured: 0.0008 mm off is kept, 0.002 mm is dropped.
+ * `squeeze`, `leastWide`: a second wall fits where a strip has this share of the room it asks for, an outer one where it has that share of its own width; `thinnestMm`: the thinnest strip that gets a line when lines vary in width
+ * (`wall_generator` arachne). `gapWide`: a line that closes a gap is about so wide, of an outer wall.
+ * `steps`: level places by their rim (2026-12-31: two plates of bowls and the support the app makes under them, sliced whole and each volume alone, and two made-up shapes). One narrower than its wall gets no top of its own; a wider one is
+ * filled at least `wideMm` wide, across, in short lines with `lineSeconds` of way each, and smoothed up to `edgeMm` from its rim, a narrow one `smoothMm` wide with `smoothSeconds` of ways for each mm along it.
+ * `beside`: with this much of its rim going on up, for what goes down, the part goes on beside it and it is a step, not the top.
  * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
  * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
  * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
- * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m).
+ * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m); `even`: under level faces that another filament touches, where they
+ * are long and straight. `touchMm2`: such a filament touches at one place for every so many mm2 held up and where the slicer leaves out small overhangs, not at places under `leastPlaceMm2` (0.6 to 2.3 times the layers that Bambu Studio had on nine plates with tree support;
+ * with the plain grid kind on one plate only a sixth of them).
  * `ownLayers`: with variable layers the slicer gives support layers of its own beside those of the part, so its lines are so many times as long (1.2 to 1.4 on two figures).
+ * `brim`: the ring round a foot is looked at in squares of `cellMm`, at most `mostCells` across the part, `atMm` over the plate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -2033,8 +2074,8 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day. */
-  version: 5,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 and 7 only on that day. */
+  version: 8,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -2044,9 +2085,10 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, slowerRamps: 0.75, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  steps: { wideMm: 0.8, edgeMm: 0.42, smoothMm: 0.16, beside: 0.2, lineSeconds: 0.021, smoothSeconds: 0.042 },
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, leastTouchMm2: 1, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { walls: 0.5, seconds: 0.9 },
@@ -2057,12 +2099,15 @@ export const printEstimateDefaults = {
  * The tower (packages/bambu3mf/src/toolTower.ts): `primeShare` of the amount in the profile is laid at each change. Its side is `ribs` times that of a square with room for it, mm;
  * round it goes a wall `aroundMm` wide, and `within` of what is left inside is filled. The first layer is full and `footMm` wider. `full`: where a second kind of filament begins or
  * ends, so many layers `before` it are laid full and the first `slow` ones very slowly; `alone` and `among` are the shares of its block that this adds. Speeds: `flowShare` of what the filament can flow, up to
- * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s.
+ * `mostFlow` mm3/s, and for the full layers `slowMm2S` and the first one `footMm2S`, mm2/s. `supportMmPerS`: how fast support is laid with its moves, mm/s, and `supportEvenMmPerS` the long straight lines under what another filament touches. `waySeconds`: to the tower and back on a layer without a change.
+ * `leastSide`: a tower so high, mm, has at least this side at its foot; what that adds, `widerMm` wide for each mm, goes down to nothing at its top (single changes at 10, 100 and 200 mm).
+ * `one`, `two`: the same where filaments share one nozzle (A1) and two (X2D), read layer by layer from sliced towers: a change with and without flushing before it lays another amount, the ribs reach `sideMm` further, and
+ * the wall between them never takes more than `mostMm2`.
  * Read from made-up shapes (tools/bambu/nine-tools.ts) and one figure sliced for the H3C with Bambu Studio 02.09.02.65 on 2026-12-29. The slicer's own count, NOT TESTED in print.
  */
 export const toolChangeDefaults = {
-  seconds: 7, primeShare: 1.08, ribs: 1.18, aroundMm: 2, within: 0.12, footMm: 6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
-  flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42,
+  seconds: 7, primeShare: 1.08, sideMm: 0, aroundMm: 2, mostMm2: Infinity, one: { primeShare: 0.95, sideMm: 4, aroundMm: 2.85, mostMm2: 95 }, two: { primeShare: 1.38, sideMm: 2, aroundMm: 2.6, mostMm2: Infinity }, ribs: 1.18, within: 0.12, footMm: 6, leastSide: [[5, 5], [100, 20], [200, 33]], widerMm: 2.6, full: { slow: 2, before: 4, alone: 0.82, among: 0.5 },
+  flowShare: 0.82, mostFlow: 25, slowMm2S: 17.5, footMm2S: 38, supportMmPerS: 42, supportEvenMmPerS: 70, waySeconds: 0.6,
 } as const;
 
 /**
@@ -2178,6 +2223,8 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  * - `wideMm2`: one that joins sooner needs something under it all the same when it is so wide by then, seen from below. As `dangerDefaults.wideMm2`.
  * - `hangDeg`, `hangMm2`: a joined piece of skin so near to flat and so large needs something under it too: about 8 mm to a side, as bridges of 5 to 10 mm are said to need no care. Of 30 parts as they
  *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
+ * - `outMm`, `outMm2`, `outDropMm`, `outRiseDeg`: a ceiling of at least `outMm2` needs something under it also when it is smaller, where it is held on one side only and sticks out further than `outMm`; it is held where the skin goes `outDropMm` further down, not at a bead 0.1 mm high, and what rises by more than `outRiseDeg` on its way out is laid bit by bit, like the lowest edge of a bowl that stands on its edge: a shelf, or the peg of a lying column,
+ *   10 mm long and 2 mm over the plate (sliced 2026-12-31). Of 166 parts looked at, 3 mm stood some that lie well on a broad face on a slim foot, for a piece of 4 to 6 mm. A CAREFUL GUESS, NOT PROVEN BY A PRINT.
  * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
  * - `slimTimes`: any part so many times as high as its foot is wide gets a joined foot. Of 30 parts that were printed those that came out without help were at most 4.5 times as high, and the three that failed 6.7 to 36 times.
  * - `knockTimes`: a foot has to hold against a knock so many times as hard as `standDefaults` takes. A guess on the careful side: with 1, 36 mm on 18 mm2 would do.
@@ -2189,7 +2236,7 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
@@ -2201,9 +2248,9 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
  * there had 1 to 10.4 mm2, and on a plate that came out the smallest had 19. `slimLeg`: a piece that starts on support alone and is so many times as high as it is wide may be knocked over; as
- * `positionDefaults.slimTimes`, A CAREFUL GUESS, NOT PROVEN BY A PRINT.
+ * `positionDefaults.slimTimes`, A CAREFUL GUESS, NOT PROVEN BY A PRINT. `growsMm`: from here on it is said how tall a piece grows by itself (one of 5 mm broke off in a real print, 2026-12-31).
  */
-export const checkDefaults = { looseMm2: 12, slimLeg: 5 } as const;
+export const checkDefaults = { looseMm2: 12, slimLeg: 5, growsMm: 2 } as const;
 
 /**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
@@ -2212,6 +2259,7 @@ export const checkDefaults = { looseMm2: 12, slimLeg: 5 } as const;
  * - `lever.footFrom`: just below what came off. `lever.brimFrom`: a block of 10 × 12 × 20 mm has 2 and is left alone.
  * - `lever.share`: a sliver with less than this share of the part does not take it along.
  * - `lowMm`: the nozzle pulls with little leverage on a part as low as this, so a brim is enough.
+ * - `foot.joinShare`: a fluted column on its side was touched by its foot nowhere (2026-12-31, seen in the sliced file).
  * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
  */
 export const holdDefaults = {
@@ -2219,7 +2267,7 @@ export const holdDefaults = {
   /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
   ringShare: 0.7,
   ring: { fromMm: 0.5, lookMm: 2.5 },
-  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
+  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4, joinShare: 0.5 },
 } as const;
 
 /**
@@ -2230,15 +2278,22 @@ export const holdDefaults = {
  */
 export const smallBrimDefaults = { gripMPa: standDefaults.filaments.PLA.gripMPa, knockN: standDefaults.sizes.knockN, slide: 8, tip: 4, leastMm: 2, mostMm: 6, seenShare: 0.1, hangDeg: 45 } as const;
 
+/**
+ * A brim only where a foot is small (packages/bambu3mf/src/brimByFoot.ts). Owner, 2026-12-31: none on a figure whose base is flat and wide, as it has to be cut off afterwards.
+ * The brim of Bambu Studio is laid by round patches, `stepMm` apart or `share` of its width, reaching `underMm` under the edge of the foot: with 0.2 its innermost line lay 0.5 mm away from a small foot, with 0.9 at 0.2 mm as that of a ring does. `flatOf`: of these materials a part that
+ * stands wide gets "no brim" in the file, where Bambu Studio decided before; others curl up more, so there it still does. SLICED, NOT PROVEN BY A PRINT.
+ */
+export const brimByFootDefaults = { stepMm: 1, share: 0.25, underMm: 0.9, atMm: 0.1, cellMm: 0.2, mostCells: 1000, flatOf: ['PLA'] as readonly string[] } as const;
+
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
 /** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
 export const secondNozzleDefaults = { smallPartMm: 15 } as const;
 /**
  * Plates printed one colour after another, all parts of a colour as one object (packages/bambu3mf/src/byColour.ts, owner, 2026-12-28). `gapMm`: between two parts of a colour, as on the
- * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. The other numbers only say how hard the program looks for room.
+ * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. `clearMm`: so far a brim stays away from a part of its color that gets none. The other numbers only say how hard the program looks for room.
  */
-export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
+export const byColourDefaults = { gapMm: 6, clearMm: 1, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
 /** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
 export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
@@ -2510,6 +2565,27 @@ export const belowDefaults = {
   cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },
+} as const;
+
+/**
+ * One layer of another material on the smooth support, under a flat underside (packages/bambu3mf/src/bedLayer.ts). The owner's rule from own prints
+ * (2026-12-31): PETG under PLA lets go cleanly only as a smooth, closed surface, ideally flat, smoothed over before the PLA is laid on it; small caps
+ * on tree tips stick and make it worse. NOT PRINTED BY THIS APP: every number is a first value until the test plate comes back.
+ * - `fromMm`: a level underside gets a bed from a circle this wide that fits in it in one piece (owner: "above 1cm square it should be fine").
+ * - `levelMm`, `stepMm`: level means no more than this between its lowest and highest place, and from one cell of the grid to the next.
+ *   NO SOURCE: small against a layer, so that a face that slopes by a degree over 10 mm is not taken.
+ * - `widerMm`: it reaches so far beyond the underside, as far as the support below it does (its `roundMm`).
+ * - `printers`: only where each filament has a tool of its own, by the id in the catalog (Bambu Lab H3C). Elsewhere a change of filament for one
+ *   layer costs a flush each way, and the owner wants no PETG there.
+ * - `under`: the material of the bed for the material of the part.
+ * - `print`: how the bed is printed: closed, one line round it, its top ironed. `below`: the support under it is not ironed there, so that the bed
+ *   has something to hold on to (read from slices: below a bed the top of the support is laid as plain closed lines, not as a top).
+ */
+export const bedLayerDefaults = {
+  fromMm: 10, levelMm: 0.05, stepMm: 0.01, widerMm: 0.8,
+  printers: ['N10'] as readonly string[],
+  under: { PLA: ['PETG'] } as Readonly<Record<string, readonly string[]>>,
+  print: { wall_loops: '1', sparse_infill_density: '100%', ironing_type: 'top' } as Record<string, string>,
 } as const;
 
 /**
@@ -2849,6 +2925,16 @@ export const lookDefaults = {
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,
+  /**
+   * A piece that grows by itself on something thin: to `stemHeavy` times what holds it, by `stemMm` at least, and `stemSlim` times as tall as a square of what holds it is wide.
+   * From ONE real print (0.2 mm nozzle, layers of 0.06 mm): a piece 5 mm tall on a post came off and was measured at 7; its twin on a broad foot stood, at 1.2. The limit between is a careful guess; from `stemBad` on it may spoil the print.
+   */
+  stemHeavy: 2, stemMm: 1, stemSlim: 4, stemBad: 6,
+  /**
+   * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
+   * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
+   */
+  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5,
   /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
   skinMm2: 30,
   skinPlaceMm2: 4,
@@ -3004,6 +3090,54 @@ export const photoDefaults = {
    * its providers 5 MB (platform.claude.com, Vision, read 2026-12-29); 5 MB of text are 3.75 MB of picture.
    */
   sendSide: 2576, sendBytes: 3_750_000,
+} as const;
+
+/**
+ * A thin fin on the plate beside a part, tied to it by small level tines (packages/bambu3mf/src/fin.ts): the owner's idea of 2026-12-31 after a video.
+ * FIRST VALUES, ALL GUESSES, NOTHING HERE HAS BEEN PRINTED. "Support test 4" is the plate that rates them.
+ * - `thickMm`: two lines of a 0.4 mm nozzle. `gapMm`: level room between fin and part, which a tine bridges. `upTo`: the tines reach so much of the part's height.
+ * - `tine`: 0.6 mm wide and two layers of 0.2 mm high, the first at 2 mm and then every 4 mm (teeth in videos: first at 2 mm, then every 4 mm). It goes 0.6 mm into the part:
+ *   sliced with Bambu Studio 2.9.2 (walls one line wide), at 0.2 mm the fin and the part stayed two closed outlines that only press against each other, at a corner and on a flat
+ *   face; at 0.6 mm one wall runs round part, tine and fin. The sums: more than 0.42 mm on a face and 0.51 mm at a square corner, for lines of 0.42 mm.
+ * - `thinTine`: one layer high, to compare. It is not narrower in print: the slicer draws every tine out and back, also one that is 0.45 mm wide.
+ * - `touchTine`: it ends 0.1 mm past the drawn face, so that its line just meets the wall of the part, which stays closed.
+ * - `base`: the fin's own foot, an ellipse two layers thick that keeps 0.8 mm clear of the part, as the brims that stand apart do.
+ */
+const finTine = { wideMm: 0.6, highMm: 0.4, firstMm: 2, everyMm: 4, intoMm: 0.6, rootMm: 0.3, spanMm: 2.5 } as const;
+export const finDefaults = {
+  thickMm: 0.86, gapMm: 0.7, upTo: 0.8, overMm: 1, topMm: 2, spread: 0.35, stepMm: 0.2,
+  tine: finTine, thinTine: { ...finTine, wideMm: 0.45, highMm: 0.2 }, touchTine: { ...finTine, intoMm: 0.1 },
+  base: { overMm: 2, wideMm: 8, highMm: 0.4, clearMm: 0.8, sides: 48 },
+  /**
+   * Reading the tines in a sliced file (`readTines`): the gap is looked at in three places; a line counts within 0.25 mm beside the tine as drawn; a layer of a tine with less
+   * plastic across the gap than half a usual line of 0.42 mm nearly ends there and is named. Drawn right, a tine of 0.6 x 0.4 mm holds 0.30 mm2 (two lines in each of two layers).
+   */
+  read: { stations: [0.3, 0.5, 0.7], besideMm: 0.25, lineMm: 0.42, leastShare: 0.5 },
+  /**
+   * Fins as a hold in Print, for a part that is tall on little (`finsFor`). ALL GUESSES, NOTHING PRINTED.
+   * - `backPer`: the fin's edge follows a face that leans away by up to 45 degrees, so that the tines reach a curved part all the way up. What hangs then is the end of a line in the
+   *   fin's own plane, one layer's height long.
+   * - two fins at least, three at most, looked for every 2 mm along the long way of the part and no nearer to its ends than 4 mm; a fin counts with three tines that reach half the height,
+   *   and with nine tenths of the tines of the best place, so that on a round part the fins do not stand at its ends, where they would meet it only high up.
+   * - `grow`: their feet are made wider in these steps until they hold a knock at the top by the sums of "Position for me" (`positionDefaults.knockTimes` times `standDefaults.sizes.knockN`,
+   *   against the grip of the filament on the plate). Whether a tine tears is not in those sums.
+   * - `plate`: fins come by themselves only for a thin part on its edge: seen from above no wider than this share of its length and of its height. Small and round parts get none that way:
+   *   a hold in the part's own filament is hard to take off those (owner, 2026-12-28).
+   * - `layers`: what is counted with where the layers are not known yet, in "Position for me". `leanBy`: a way up is looked at as standing on edge when it leans from that by no more
+   *   than this (the sine of the angle, about 12 degrees); whether it really does is then asked of the part as it lies. `tries`: after so many ways on which fins did not do, no more are
+   *   looked at for that part, so that the search for its best side is not used up on them.
+   * - `walls`: written for an object that carries fins: its walls are drawn one line wide. A tine 0.6 mm wide is then two lines side by side (0.30 mm2 of plastic across the gap).
+   *   Where the line width follows the shape (arachne), Bambu Studio 2.9.2 drew such tines as one thin line that nearly ended in the gap (2026-12-31, two thin bowls made by hand).
+   *   No profile the app uses draws walls that way, and it cannot be chosen in Print; this keeps it so when the setting is changed for the whole plate in Bambu Studio.
+   */
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, walls: 'classic' },
+} as const;
+/** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
+export const finHoldDefaults = {
+  fin: { thickMm: finDefaults.thickMm, gapMm: finDefaults.gapMm, upTo: finDefaults.upTo, overMm: finDefaults.overMm, topMm: finDefaults.topMm, spread: finDefaults.spread, stepMm: finDefaults.stepMm, tine: finDefaults.tine, base: finDefaults.base, backPer: finDefaults.hold.backPer },
+  least: finDefaults.hold.least, most: finDefaults.hold.most, everyMm: finDefaults.hold.everyMm, endMm: finDefaults.hold.endMm, tines: finDefaults.hold.tines, reach: finDefaults.hold.reach, strong: finDefaults.hold.strong,
+  grow: finDefaults.hold.grow, betweenMm: finDefaults.hold.betweenMm, cellMm: finDefaults.hold.cellMm, plate: finDefaults.hold.plate,
+  knockN: standDefaults.sizes.knockN, knockTimes: positionDefaults.knockTimes, gripMPa: standDefaults.filaments.PLA.gripMPa,
 } as const;
 
 /** Size and resolution of the synthetic ball for plan replay tests. */

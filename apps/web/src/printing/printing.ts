@@ -33,8 +33,10 @@ import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrin
 import type { BambuExportResult, BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
+import { notTheOriginal } from './savedName';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import { SEAM, seamOff } from '../pose/seam';
 import type { ExportJob } from '../export/worker';
 import { allCosts, figuresOf, type PrintCost } from '../export/shownPart';
 import type { Order } from '../split/plates';
@@ -354,6 +356,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
   for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
   for (const message of plateHeats(p, check.plateOf, cat)) issues.push({ severity: 'warning', message });
+  if (seamOff(p)) issues.push({ severity: 'warning', message: SEAM });
   const failed = faultyParts(p, results);
   for (const f of failed) issues.push({ severity: 'error', message: faultSaid(f) });
   const parts = printedParts(p, results).length;
@@ -584,7 +587,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
     }
-    const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf');
+    const file = notTheOriginal(safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf'));
     // The bytes are kept with the file only.
     const { summary, issues, plates, turns, pieces } = r;
     return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }), ...jobFor(p, r) }], of: p, told: () => {

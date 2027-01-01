@@ -4,11 +4,11 @@ import { sheetLaidBackInWorker, sheetLayInWorker, sheetShapeInWorker } from '../
 import type { SheetPartSaid } from '../export/sheetParts';
 import type { LaidPart } from './layAll';
 import { laidParts, layRunner, putBack, type LayState } from './layRun';
-import { changed, useSheet, type Sheet } from './sheet';
+import { changed, itemKey, itemsOf, useSheet, type Sheet } from './sheet';
 
 /**
  * `of`: each part that was looked at as it was then, so that nothing is said of one that was turned, made larger or painted since. `still`: those that cannot be turned.
- * `taken`: the places by hand that the turned parts lost, given back by Undo while nothing was moved since: then the places of the list are still those of `left`.
+ * `taken`: the places by hand that the turned parts lost, given back by Undo for each copy still at its place in `left`.
  */
 interface Laid { busy: LayState['busy']; problem: string | null; parts: readonly LaidPart[]; of: Readonly<Record<string, SheetPartSaid>>; still: readonly string[]; taken: Sheet['stays']; left: Sheet['stays'] | null }
 export const NO_LAY: Laid = { busy: null, problem: null, parts: [], of: {}, still: [], taken: {}, left: null };
@@ -27,7 +27,10 @@ function say(parts: readonly LaidPart[], still = useSheetLay.getState().still): 
 
 /** Parts that lie otherwise now. `back`: these get their places by hand back. */
 function turned(list: readonly SheetPartSaid[], back: ReadonlySet<string> | null): void {
-  const was = useSheet.getState().stays, { left, taken } = useSheetLay.getState(), mine = left === was ? Object.entries(taken) : [], of = (key: string): string => key.slice(0, key.lastIndexOf(' '));
+  const sheet = useSheet.getState(), was = sheet.stays, { left, taken } = useSheetLay.getState();
+  const active = new Set(itemsOf(sheet).map(itemKey));
+  const mine = Object.entries(taken).filter(([key]) => active.has(key) && left?.[key] === was[key]);
+  const of = (key: string): string => key.slice(0, key.lastIndexOf(' '));
   changed(list);
   if (back) useSheet.setState((s) => ({ stays: { ...s.stays, ...Object.fromEntries(mine.filter(([k]) => back.has(of(k)))) } }));
   const now = useSheet.getState().stays;
@@ -49,13 +52,13 @@ export async function laySheet(keys: readonly string[]): Promise<void> {
     set({ busy: null, problem: errorText(e) });
   }
 }
-/** Those of them that were turned as they lay before, each where it was. `whole`: nothing more is said of any. */
+/** Those of them that were turned as they lay before, each where it was. `whole`: nothing more is said of any but those that stay turned, as their place is held: they can be laid back once it is free. */
 export async function laySheetBack(keys: readonly string[], whole: boolean): Promise<void> {
   const list = sheetLaid(useSheetLay.getState(), useSheet.getState().files), of = list.filter((p) => p.turned && keys.includes(p.key)).map((p) => p.key);
   try {
     const back = await sheetLaidBackInWorker(of);
     turned(back, new Set(back.map((p) => p.id)));
-    say(whole ? [] : of.reduce<LaidPart[]>(putBack, list));
+    say(whole ? list.filter((p) => p.turned && !keys.includes(p.key)) : of.reduce<LaidPart[]>(putBack, list));
   } catch (e) {
     set({ problem: errorText(e) });
   }
