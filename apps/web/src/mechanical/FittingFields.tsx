@@ -49,7 +49,7 @@ function Post({ p, put, locked }: Fields<PostPart>) {
         <Choice label="Kind" of={Object.keys(POST_HOLDS) as PostHold[]} now={hold} words={(h) => POST_HOLDS[h]} disabled={locked} id="post-hold" onPick={(h) => { if (h !== hold) put(postOf(h, p.hole.size as HardwareSize, { highMm: p.highMm })); }} />
         <HelpMark name="About screw posts">A post holds a screw where a part is too thin for one. Put it on that part, then choose both and press Join. A spacer is a tube that keeps two parts apart. Wall and ribs follow the {FITTING_SOURCES.post}.</HelpMark>
       </div>
-      <Choice label="Size of the screw" of={postSizes(hold)} now={p.hole.size as HardwareSize} words={(s) => s} disabled={locked} id="post-size" onPick={(size) => to(bore(hold, size))} />
+      <Choice label="Size of the screw" of={postSizes(hold)} now={p.hole.size as HardwareSize} words={(s) => s} disabled={locked} id="post-size" onPick={(size) => to(hold === 'insert' ? chosen(p.hole, { size }) : bore(hold, size))} />
       <InsertLength hole={p.hole} locked={locked} onPick={to} />
       <NumberField label="Height" value={p.highMm} min={F.limits.highMm[0]} max={F.limits.highMm[1]} step={1} slider={[2, 50]} disabled={locked} testId="post-high" onCommit={(highMm) => put({ highMm, ribHighMm: Math.round(100 * F.post.ribHigh * highMm) / 100 }, 'high')} />
       <Row name="Ribs"><Choice label="Ribs" of={[0, 3, 4] as const} now={p.ribs} words={(r) => (r ? String(r) : 'None')} disabled={locked} id="post-ribs" onPick={(r) => put({ ribs: ribs(r) })} /></Row>
@@ -72,7 +72,7 @@ function PostOwn({ p, put, locked }: Fields<PostPart>) {
 function Knob({ p, put, locked }: Fields<KnobPart>) {
   const hold = knobHold(p), { type, shape, wideMm, highMm, neckHighMm } = p, body = { type, shape, wideMm, highMm, neckHighMm, neckMm: Math.min(p.neckMm, F.knob.neckMm) }, size = (p.hole?.size ?? 'M4') as HardwareSize;
   const sizes = hold === 'insert' ? KNOB_SIZES.filter((s) => INSERT_SIZES.includes(s as InsertSize)) : KNOB_SIZES;
-  const to = (h: KnobHold, s: HardwareSize = size): void => put(knobFor(body, h === 'shaft' ? { shaftMm: 6, flat: true } : { hole: bore(h, h === 'insert' && !INSERT_SIZES.includes(s as InsertSize) ? 'M6' : s) }));
+  const to = (h: KnobHold, s: HardwareSize = size): void => put(knobFor(body, h === 'shaft' ? { shaftMm: 6, flat: true } : { hole: h === 'insert' && p.hole?.type === 'insert' ? chosen(p.hole, { size: s }) : bore(h, h === 'insert' && !INSERT_SIZES.includes(s as InsertSize) ? 'M6' : s) }));
   const shaft = (shaftMm: number, flat: boolean): void => put(knobFor(body, { shaftMm, flat }));
   return (
     <>

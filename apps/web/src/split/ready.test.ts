@@ -78,6 +78,9 @@ describe('the words', () => {
     expect(readyToDo(l, [step({ simplify })])).toEqual(['smooth', 'colours']);
     expect(readyFirst(l, [])).toBe('This model has rough places and uneven color lines. It splits better when it is made ready first.');
     expect(readyFirst(look({ sound: false, repair: { holes: 1, doubled: 0, turned: 0, joined: 0 } }), [])).toContain('has to be made ready before it can be split');
+    // Pressed already, and the rough places stayed as they were: pressing once more would change nothing.
+    expect(readyFirst(look({ smooth: { places: 3, facets: false } }), [step({ simplify, left: ['smooth'] })])).toBeNull();
+    expect(readyFirst(l, [step({ simplify, left: ['smooth'] })])).toBe('This model has uneven color lines. It splits better when it is made ready first.');
     // Many triangles alone spoil no split.
     expect(readyFirst(look({ simplify: { triangles: 90000 } }), [])).toBeNull();
   });

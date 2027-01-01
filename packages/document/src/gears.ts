@@ -74,7 +74,7 @@ export const shaftHasKey = (shaftMm: number): boolean => G.keys.some((q) => shaf
 export const shaftOf = (p: GearPart): number => round(p.holeMm - G.print.holeRoomMm);
 /** The collar with a screw: wide enough for the screw to hold in. */
 export function hubFor(p: GearPart, on: boolean): Pick<GearPart, 'hubMm' | 'hubHighMm' | 'screwMm'> {
-  return on ? { hubMm: round(p.holeMm + (p.hole === 'key' ? 2 * p.keyDeepMm : 0) + 10), hubHighMm: 7, screwMm: chosen(firstChoice('tapped', 'M3'), {}).holeMm } : { hubMm: 0, hubHighMm: 0, screwMm: 0 };
+  return on ? { hubMm: round(p.holeMm + (p.hole === 'key' ? 2 * p.keyDeepMm : 0) + 10), hubHighMm: 7, screwMm: chosen(firstChoice('tapped', G.lockingScrew), {}).holeMm } : { hubMm: 0, hubHighMm: 0, screwMm: 0 };
 }
 
 export function gearOf(form: GearForm = 'wheel', keep: Partial<Omit<GearPart, 'type' | 'form'>> = {}): GearPart {
@@ -313,6 +313,7 @@ const L = G.limits, say = (what: string, [lo, hi]: readonly [number, number], un
 /** From the middle to the corner of the groove for the key, the widest place of the hole; without a groove its radius. */
 const holeReach = (p: GearPart): number => (p.hole === 'key' ? Math.hypot(p.holeMm / 2 + p.keyDeepMm, p.keyMm / 2) : p.holeMm / 2);
 /** Least plastic between the feet of the teeth and the hole. Slanted feet pass every corner of it on their way up. */
+export const minHubMm = (p: GearPart): number => p.hole === 'none' ? 2 : 2 * holeReach(p) + 1.6;
 export const gearWall = (p: GearPart): number => (p.hole === 'none' ? Infinity : gearMeasures(p).foot - holeReach(p));
 /** How wide it is: across, or along a bar with what its slanted teeth stick out. */
 export function gearAcross(p: GearPart): number {
@@ -374,7 +375,7 @@ function gearFault(p: GearPart): string | [string] | null {
     if (p.hole === 'key' && (p.keyMm <= 0 || p.keyMm > 0.6 * p.holeMm || p.keyDeepMm <= 0 || p.keyDeepMm > 0.5 * p.holeMm)) return 'The groove for the key does not go with this hole.';
   }
   if (p.hubHighMm > 0) {
-    if (p.hubMm < (p.hole === 'none' ? 2 : 2 * holeReach(p) + 1.6)) return 'The collar must be wider than the hole.';
+    if (p.hubMm < minHubMm(p)) return 'The collar must be wider than the hole.';
     if (p.hubMm > 2 * g.tip) return 'The collar must be narrower than the gear.';
     if (p.screwMm > 0 && (p.hole === 'none' || p.screwMm > p.hubHighMm - 2)) return 'The collar is too low for this screw.';
   } else if (p.screwMm > 0) return 'A screw needs a collar.';

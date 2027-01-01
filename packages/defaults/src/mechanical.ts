@@ -19,7 +19,7 @@ export const threadMm = (size: HardwareSize): number => Number(size.slice(1));
  * Heat-set inserts. `hole`, `lengths` first entry, `outer` and `wall`: the maker's table of ruthex (as shown at 3djake.ch, read 2026-12-29).
  * PEM (IUTB, straight wall, catalog.pemnet.com) asks for 4.01, 5.67, 6.43 and 8.03 from M3 to M6, and Accu lists the same as ruthex for
  * M3, M5 and M6, so these are the sizes most makers share. Albany County Fasteners asks for less at M2.5, M4 and M6 (3.7, 5.3, 7.6).
- * Shorter lengths: Prusa's list of CNC Kitchen inserts (M3 3, M4 4, M5 5.8) and Albany's (M2 3, M2.5 4, M6 8).
+ * Shorter lengths: CNC Kitchen for M2 through M5 and Albany for M6.
  */
 const inserts: Record<InsertSize, { hole: number; outer: number; wall: number; lengths: readonly number[] }> = {
   M2: { hole: 3.2, outer: 3.6, wall: 1.3, lengths: [4, 3] },
@@ -28,6 +28,18 @@ const inserts: Record<InsertSize, { hole: number; outer: number; wall: number; l
   M4: { hole: 5.6, outer: 6.3, wall: 2.1, lengths: [8.1, 4] },
   M5: { hole: 6.4, outer: 7.1, wall: 2.6, lengths: [9.5, 5.8] },
   M6: { hole: 8.0, outer: 8.7, wall: 3.3, lengths: [12.7, 8] },
+};
+
+// Short entries correspond to lengths[1] above. Metric hole, outside diameter and wall tables:
+// https://www.albanycountyfasteners.com/media/64/3d/5a/1764619189/heat-set-insert-specs.pdf
+// https://www.3djake.ch/en-CH/cnc-kitchen/threaded-inserts-m4-short
+const shortInserts = {
+  M2: { maker: 'CNC Kitchen', hole: 3.2, outer: 3.6, wall: 1.3 },
+  'M2.5': { maker: 'CNC Kitchen', hole: 4, outer: 4.6, wall: 1.6 },
+  M3: { maker: 'CNC Kitchen', hole: 4, outer: 4.6, wall: 1.6 },
+  M4: { maker: 'CNC Kitchen', hole: 5.6, outer: 6.3, wall: 2.1 },
+  M5: { maker: 'CNC Kitchen', hole: 6.4, outer: 7.1, wall: 2.6 },
+  M6: { maker: 'Albany County Fasteners', hole: 7.6, outer: 8.4, wall: 1.55 },
 };
 
 /** Thread pitch, coarse (table of DIN 562 nuts at fasten.it; the pitches of ISO 261; from M8 up ISO 262). */
@@ -114,7 +126,7 @@ const solid = { insertWide: 2, screwWall: 1, underMm: 1.2, settings: { sparse_in
 
 export const mechanicalDefaults = {
   size: 'M3' as HardwareSize,
-  inserts,
+  inserts, shortInserts,
   pitch,
   through,
   heads,
