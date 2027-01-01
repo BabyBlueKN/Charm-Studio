@@ -2893,7 +2893,8 @@ const inColors = (t: Tried, { paint, tidyColours: tidy }: Pick<ModelState, 'pain
  * apart as well: only what each cut added is a way out. Where the part catches along the way of the cut it moves the way beside it that is free (`FlatCut.aside`).
  */
 export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key: string): Vec3[] {
-  const all = new Map([...past, now].flatMap((s) => s.parts.map((p) => [p.key, p] as const))), out: Vec3[] = [];
+  // With what lay between the cuts of a plan too: that is one step to undo, and its steps are not in `past`.
+  const all = new Map(partsThen({ past, now }).map((p) => [p.key, p] as const)), out: Vec3[] = [];
   for (let k = key, up: string; k.includes('.'); k = up) {
     up = k.slice(0, k.lastIndexOf('.'));
     const to = all.get(k), from = all.get(up), way = to && from && (to.way.map((v, i) => v - from.way[i]!) as Vec3);

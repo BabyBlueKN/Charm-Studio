@@ -673,6 +673,12 @@ describe('check before printing', () => {
     expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
     expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
   });
+  it('still knows them when a whole plan is one step to undo, and when a kept split is opened again', () => {
+    const between = [{ key: '0', way: [0, 0, 0] as [number, number, number] }, { key: '0.1', way: [3, 0, 0] as [number, number, number] }, { key: '0.2', way: [0, -10, 0] as [number, number, number] }];
+    const at = { past: [], now: { parts: [part('0.1', [3, 0, 0]), part('0.2.1', [0, -10, 0]), part('0.2.2', [0, -10, 6])], cuts: [], then: between } };
+    expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
+    expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
+  });
   it('a part that catches straight off is shown apart along the way beside it, or along its loose pegs where these go another way', () => {
     const aside: [number, number, number] = [0.8, 0, 0.6], flats = [{ cut: '0', way: [1, 0, 0] as [number, number, number], aside }];
     const off = { ...part('0.1', [8, 0, 6]), flats }, now = { parts: [off, { ...part('0.2'), flats }], cuts: [] };
