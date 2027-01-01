@@ -2008,7 +2008,10 @@ export const printOptDefaults = {
  * `overlap`: how many layers are looked at, how close, and how far the lines across are turned, for shells that reach into each other.
  * `listEndsMm`: a list of layer heights counts when it ends this near the top of its object and begins with the first layer of the file: Bambu Studio drops any other and prints usual layers. Measured: 0.0008 mm off is kept, 0.002 mm is dropped.
  * `squeeze`, `leastWide`: a second wall fits where a strip has this share of the room it asks for, an outer one where it has that share of its own width; `thinnestMm`: the thinnest strip that gets a line when lines vary in width
- * (`wall_generator` arachne). `gapWide`: a line that closes a gap is about so wide, of an outer wall. `ironedShare`: so much of the top is smoothed, as narrow steps are left out (0.05 to 0.6 on nine plates).
+ * (`wall_generator` arachne). `gapWide`: a line that closes a gap is about so wide, of an outer wall.
+ * `steps`: level places by their rim (2026-12-31: two plates of bowls and the support the app makes under them, sliced whole and each volume alone, and two made-up shapes). One narrower than its wall gets no top of its own; a wider one is
+ * filled at least `wideMm` wide, across, in short lines with `lineSeconds` of way each, and smoothed up to `edgeMm` from its rim, a narrow one `smoothMm` wide with `smoothSeconds` of ways for each mm along it.
+ * `beside`: with this much of its rim going on up, for what goes down, the part goes on beside it and it is a step, not the top.
  * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
  * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
@@ -2026,8 +2029,8 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 only on that day. */
-  version: 7,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 and 7 only on that day. */
+  version: 8,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -2037,7 +2040,8 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, ironedShare: 0.4, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  steps: { wideMm: 0.8, edgeMm: 0.42, smoothMm: 0.16, beside: 0.2, lineSeconds: 0.021, smoothSeconds: 0.042 },
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
   support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
