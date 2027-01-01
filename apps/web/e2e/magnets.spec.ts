@@ -101,7 +101,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('magnet-size')).toHaveCount(8);
     await expect(page.locator('[data-testid=magnet-size][data-fit]')).toHaveCount(8, { timeout: 60_000 });
     await expect(page.locator('[data-testid=magnet-size][data-size="3x1"]')).toHaveText(/3 × 1\s*3.2 bit\s*two fit/);
-    await expect(page.getByTestId('magnet-size-bit')).toHaveText('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');
+    await expect(page.getByTestId('magnet-size-bit')).toContainText('Hole: 5.2 mm across, 2.3 mm deep. Clean it only by hand, with a 5.2 mm drill or Forstner bit, and no deeper: the bottom stays flat.');
+    await expect(page.getByTestId('magnet-thin')).toHaveCount(0);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
     await shot(page, `joint-${theme}`);
@@ -183,6 +184,35 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
   await expect(page.getByTestId('model-part')).toHaveCount(3);
   await expect(row).toHaveText(line.replace(/\n/g, ''), { timeout: 60_000 });
   expect(volume(await save(page))).toBeCloseTo(volume(files), 1);
+});
+
+test('a hollow part whose wall is too thin round a magnet says so in one line, until the wall is thicker', async ({ page }) => {
+  await threeParts(page);
+  await joint(page, 0).click();
+  await side(page, 'join', 'model-pegs');
+  await page.getByTestId('join-one-magnet').click();
+  await expect(page.getByTestId('magnet-found')).toContainText(/magnets? in each part/, { timeout: 60_000 });
+  await expect(page.getByTestId('magnet-thin')).toHaveCount(0);
+  const wall = async (mm: string) => {
+    for (const part of await page.getByTestId('model-part').all()) {
+      await part.click();
+      await side(page, 'cut', 'model-hollow');
+      await page.getByTestId('hollow-on').check();
+      await page.getByTestId('hollow-wall').fill(mm);
+      await page.getByTestId('hollow-wall').press('Enter');
+    }
+    await made(page);
+    await side(page, 'join', 'model-pegs');
+  };
+  await wall('0.8');
+  await expect(joint(page, 0)).toContainText('5 × 2 mm. The wall round it is thin · set for this joint', { timeout: 60_000 });
+  await expect(page.getByTestId('magnet-thin')).toHaveText(/Only [01]\.\d mm of wall is left at one place round the magnet in .+; it needs 1\.2 mm to print well\. Try a thicker wall under Hollow\./);
+  await page.getByTestId('magnet-thin').scrollIntoViewIfNeeded();
+  await shot(page, 'thin-wall');
+  await fits(page);
+  await wall('2');
+  await expect(joint(page, 0)).toContainText('5 × 2 mm · set for this joint', { timeout: 60_000 });
+  await expect(page.getByTestId('magnet-thin')).toHaveCount(0);
 });
 
 test('magnets in all joints at once: what to buy, the danger, the test piece, and a warning where glue holds all the same', async ({ page }) => {

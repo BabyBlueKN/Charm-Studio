@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Magnet } from '@charm-studio/mesh';
 import type { PartThen } from './assembly';
-import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
+import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, wallWords, withJoints, type JointMagnets, type PegsHere } from './magnets';
 import { chosenHere, jointKey, layoutOf, type CutStep } from './recipe';
 
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
@@ -33,6 +33,14 @@ describe('what a joint with magnets is said to have', () => {
     expect(magnetHolds(magnets('a', 'b', 'peg', { text: 'Only one fits.' }))).toBe('One magnet in each part. Only one fits. Glue the peg into one part only.');
     expect(pullWords(4.12)).toBe('Pulled straight off they hold about 420 g, sideways far less. Worked out, not measured.');
     expect(pullWords(14)).toContain('about 1.4 kg');
+  });
+  it('where its wall is too thin to print: in the list, and in one line with the part and what helps', () => {
+    const thin = magnets('a', 'b', 'two', { thin: { key: 'b', mm: 0.62 } }), name = (k: string): string => k.toUpperCase();
+    expect(magnetLine(thin, 0, 'off')).toBe('Two magnets in each part, 5 × 2 mm. The wall round it is thin');
+    expect(wallWords(thin, name, () => false)).toBe('Only 0.6 mm of wall is left at one place round the magnet in B; it needs 1.2 mm to print well. Try a smaller magnet.');
+    expect(wallWords(thin, name, (k) => k === 'b')).toMatch(/Try a thicker wall under Hollow\.$/);
+    expect(wallWords({ thin: { key: 'a', mm: 0 } }, name, () => false)).toMatch(/^No wall is left at one place round the magnet in A;/);
+    expect(wallWords(magnets('a', 'b', 'two'), name, () => true)).toBeNull();
   });
   it('to buy: one line for each size, nothing for a joint without', () => {
     const all = [magnets('a', 'b', 'two'), magnets('b', 'c', 'one'), magnets('c', 'd', null), magnets('d', 'e', 'peg', { magnet: large })];

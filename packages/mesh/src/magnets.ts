@@ -81,7 +81,9 @@ const TRIES = 6;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
 
-const pocketOf = (m: Magnet, s: MagnetSizes): { radius: number; depth: number } => ({ radius: m.diameterMm / 2 + s.roomMm, depth: s.belowMm + m.thickMm + s.glueMm });
+const pocketOf = (m: Magnet, s: Pick<MagnetSizes, 'roomMm' | 'belowMm' | 'glueMm'>): { radius: number; depth: number } => ({ radius: m.diameterMm / 2 + s.roomMm, depth: s.belowMm + m.thickMm + s.glueMm });
+/** The hole for a magnet as it is made, mm: to be told, from the same numbers. */
+export const pocketSize = (m: Magnet, s: Pick<MagnetSizes, 'roomMm' | 'belowMm' | 'glueMm'>): { acrossMm: number; deepMm: number } => { const { radius, depth } = pocketOf(m, s); return { acrossMm: 2 * radius, deepMm: depth }; };
 const volumeOf = (m: Magnet): number => m.diameterMm ** 2 * m.thickMm;
 /** The two parts of a joint in an order of their own, so that all comes out the same in whatever order they are given. */
 function inOrder(parts: readonly Local[], a: number, b: number): [number, number] {

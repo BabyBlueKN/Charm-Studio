@@ -54,6 +54,26 @@ export function checkPockets(parts: readonly { mesh: TriMesh; down: Vec3 }[], jo
   return out;
 }
 
+/**
+ * Where a joint with magnets keeps less wall than asked: the thinnest place and the part it is in, for each joint; null where every wall is
+ * thick enough. Read from the finished parts as in the check, but only from what lies near the pockets, so that it is quick.
+ */
+export function thinWalls(parts: readonly TriMesh[], joints: readonly Pick<MagnetJoint, 'pairs'>[], wallMm: number): ({ part: number; mm: number } | null)[] {
+  return joints.map(({ pairs }) => pairs.flatMap((p) => p.pockets).reduce<{ part: number; mm: number } | null>((least, p) => {
+    const mm = thinnest(nearby(parts[p.part]!, p.at, p.depthMm + p.diameterMm / 2 + wallMm + 1.5), p, wallMm);
+    return mm < (least?.mm ?? wallMm - OFF_MM) ? { part: p.part, mm } : least;
+  }, null));
+}
+/** The triangles whose box comes within `reach` of a point. */
+function nearby({ positions: p, indices: x }: TriMesh, at: Vec3, reach: number): TriTree {
+  const kept: number[] = [];
+  for (let t = 0; t < x.length; t += 3) {
+    const [a, b, c] = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!];
+    if ([0, 1, 2].every((k) => Math.min(p[a + k]!, p[b + k]!, p[c + k]!) <= at[k]! + reach && Math.max(p[a + k]!, p[b + k]!, p[c + k]!) >= at[k]! - reach)) kept.push(x[t]!, x[t + 1]!, x[t + 2]!);
+  }
+  return new TriTree(p, Uint32Array.from(kept));
+}
+
 const acrossOf = (way: Vec3): [Vec3, Vec3] => { const u = cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]), l = Math.hypot(...u), side: Vec3 = [u[0] / l, u[1] / l, u[2] / l]; return [side, cross(way, side)]; };
 function mouthOf({ at, way, diameterMm }: Pocket): Pick<PocketFinding, 'areaMm2' | 'face' | 'centre' | 'look'> {
   const [u, v] = acrossOf(way), rim = Array.from({ length: ROUND }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / ROUND; return along(along(at, u, (diameterMm / 2) * Math.cos(a)), v, (diameterMm / 2) * Math.sin(a)); });
