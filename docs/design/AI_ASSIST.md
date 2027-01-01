@@ -49,7 +49,7 @@ It starts by itself when the cut is done and the box is ticked. The app runs its
 
 The steps are the same. The plan is opened again behind the parts, the steps are carried out and measured on it, and only the parts they touch are cut again, by the same functions as "Go over the parts". Then the check runs once more. A part that cannot go together counts more than any number of small places. Worse than before, and the whole round is taken back by Undo. Two rounds and 20 minutes at most (`assistDefaults.cut`).
 
-Each round that held is one step of Undo. Undo of one line goes back to the first cut, makes the other changes again and cuts once, so it takes as long as a round.
+Each round that held is one step of Undo. Undo of one line goes back to the first cut, makes the other changes again and cuts once, so it takes as long as a round. Steps of Undo are only taken back when they are the last ones: with a lock, paint or a place chosen since, the first plan is cut once more on top of it. While corrections wait under "Go over the parts", neither the run nor its Undo begins.
 
 Not measured here yet: how much support a part needs, and places in the air. The Print step looks at that.
 
