@@ -40,6 +40,7 @@ export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from 
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
+export { makeRoomIn, type MakeRoomSizes, type RoomIn } from './makeRoom';
 export { joinShapes, type Joined, type JoinShape, type JoinWay } from './joinShapes';
 export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type LeftPlace, type PatchFacts, type WantedPlace } from './cleanColours';

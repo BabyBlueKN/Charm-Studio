@@ -1,3 +1,4 @@
+import { checkSizes } from './checkSizes';
 import { posed, posedSize, type Pose } from './pose';
 import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelColours';
 /**
@@ -63,7 +64,7 @@ import { fitOf, redOn, type MarksFit, type OnBare, type PartMarks } from '../exp
 import { marksOnto } from '../export/marksOnto';
 import type { Marks } from '../export/supportPaint';
 import { followedLine } from './seamMove';
-import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
+import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
@@ -356,11 +357,6 @@ const byName = new Map<string, Map<string, Mesh>>();
 /** What is being told of a split just now. */
 let telling: object | null = null;
 const thinOf = new WeakMap<TriMesh, number>(), PLAIN_COLOURS = splitterDefaults.filaments.most;
-/** The check before printing in mm, for the nozzle the projects are made for. */
-function checkSizes(): PartsCheckSizes {
-  const { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
-  return { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm, flakeMm: flakeNozzles * nozzleMm, flakeReachMm: flakeReachNozzles * nozzleMm };
-}
 /** The skin of a part for drawing seams on, with and without grooves drawing the path. */
 const seamSkins = new WeakMap<Mesh, Map<boolean, SeamSkin>>();
 function seamSkinOf(key: string, groove: boolean): SeamSkin {

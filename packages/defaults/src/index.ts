@@ -867,6 +867,8 @@ export const splitterDefaults = {
      */
     firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
+  /** Room for one part in another, made by hand (packages/mesh/src/makeRoom.ts): with the gaps of `jointRoom`, for small parts too. What is cut loose and is no larger than `looseMm3` goes. NOT TESTED in print. */
+  makeRoom: { looseMm3: 1 },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
    * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.

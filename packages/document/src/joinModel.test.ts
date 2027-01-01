@@ -41,3 +41,16 @@ test('when only the color of another part is left, the model gets it with its fi
   expect(store.project.nodes[model.id]).toMatchObject({ color: '#112233' });
   expect(store.project.nodes[model.id]!.filamentId).toBeUndefined();
 });
+test('a model that gets room for another part keeps its name and place, and the other part stays; one step to undo', () => {
+  const { store, model, box } = scene(), before = store.project, paint = { of: '011', colours: [{ hex: '#abcdef', filamentId: null }, { hex: '#112233', filamentId: null }] };
+  commands.reshapeModel(store, model.id, { ...tri(3), paint }, 'Make room');
+  expect(store.project.rootIds).toEqual([model.id, box.id]);
+  expect(store.project.nodes[box.id]).toEqual(before.nodes[box.id]);
+  expect(store.project.nodes[model.id]).toMatchObject({ name: 'Figure', transform: { position: [5, 6, 7] }, paint });
+  expect(store.project.nodes[model.id]).not.toHaveProperty('texts');
+  store.undo();
+  expect(store.project).toEqual(before);
+  expect(() => commands.reshapeModel(store, box.id, tri(3), 'Make room')).toThrow('opened 3D model');
+  commands.setLocked(store, [model.id], true);
+  expect(() => commands.reshapeModel(store, model.id, tri(3), 'Make room')).toThrow('locked');
+});
