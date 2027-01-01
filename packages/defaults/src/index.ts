@@ -2928,6 +2928,8 @@ export const lookDefaults = {
    * From ONE real print (0.2 mm nozzle, layers of 0.06 mm): a piece 5 mm tall on a post came off and was measured at 7; its twin on a broad foot stood, at 1.2. The limit between is a careful guess; from `stemBad` on it may spoil the print.
    */
   stemHeavy: 2, stemMm: 1, stemSlim: 4, stemBad: 6,
+  /** Of the tines of its fins, this share ends in the gap: then the fins count for nothing, and the part stands by itself. A careful guess, NOTHING PRINTED. Below it the loose ones are only told. */
+  tineBad: 0.5,
   /**
    * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
    * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
