@@ -39,7 +39,7 @@ export interface PoseSizes {
    */
   root: { body: number; limb: number; least: number; most: number; flank: number; inside: number; long: number; click: number; steady: number; flat: number; alone: number; twin: number; tryDeg: number; /** What it holds with, such as a hand, is at most so long. */ hand: number; /** A lifted arm stops when skin is squeezed to less than `squeezed` of its length over an area of `notch` (halves of the width, squared): there a notch begins. */ squeezed: number; notch: number };
   /** A limb that has grown to something: all within `round` halves of its width of its middle line is its own, and `beyond` that along the skin, where a crease counts `crease` a radian past `even`. */
-  held: { /** Its ring lies no further off the way to the end than this (a cosine): the shortest one at a shoulder lies so aslant that it has no room. */ along: number; round: number; beyond: number; crease: number; even: number; /** Of four small turns so many must be free. */ room: number };
+  held: { /** Its ring lies no further off the way to the end than this (a cosine): the shortest one at a shoulder lies so aslant that it has no room. */ along: number; /** One that lies further off, up to this, counts as so many `times` as long: on a curl that winds it is the only short one. */ aslant: number; times: number; round: number; beyond: number; crease: number; even: number; /** Of four small turns so many must be free. */ room: number };
   /** The most it can be turned about its own length, degrees. */
   mostTurnDeg: number;
 }
@@ -490,7 +490,7 @@ export class Pose extends PoseJoint {
    * line from there to the end and by the creases beside it; what it has grown to is stretched. Nothing when there is no ring at the start or no room to move.
    */
   static held(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3), up: Vec3 = [0, 0, 1]): Pose | null {
-    const to = unit(sub(end.at, start.at)), ring = ways(200).filter((d) => dot(d, to) > sizes.held.along).map((d) => ringAt(mesh, near, start.triangle, start.at, d, 1e9)).filter((q) => q !== null).sort((a, b) => a.aroundMm - b.aroundMm)[0];
+    const { along, aslant, times } = sizes.held, to = unit(sub(end.at, start.at)), ring = ways(200).filter((d) => dot(d, to) > aslant).flatMap((d) => { const q = ringAt(mesh, near, start.triangle, start.at, d, 1e9); return q ? [{ q, counts: q.aroundMm * (dot(d, to) > along ? 1 : times) }] : []; }).sort((a, b) => a.counts - b.counts)[0]?.q;
     if (!ring || long(sub(end.at, ring.centre)) < 2 * ring.halfMm) return null;
     const own = ownSkin(mesh, near, ring, start, end, sizes), left = own ? looseAlong(mesh, near, own.moves, own.reached, ring.halfMm, sizes.loose, up) : [], pose = own && new Pose(mesh, near, ring, own.moves, end, sizes, 'held');
     if (pose) pose.left = left;
