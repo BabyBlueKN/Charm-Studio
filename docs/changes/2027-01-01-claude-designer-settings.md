@@ -10,7 +10,7 @@
 ## Test results
 
 ### The settings of a file in the list of parts
-- 2027-01-01, claude/designer-settings: `fileHow.test.ts` (4 tests), three tests in `sheet.test.ts`.
+- 2027-01-01, claude/designer-settings: `fileHow.test.ts` (4 tests), six tests in `sheet.test.ts` (support of one file never comes to another's parts, support that a person turns on comes to all, and what was chosen by hand for a part stays when the box is unticked).
 - A downloaded file of 24 objects on four plates: every setting of its parts that the list knows arrives in the saved file. Its plates took 176 s to work out, and take 17 s now; the saved file is the same.
 - Looked at in the app with a made-up file of three parts.
 - Not printed.
