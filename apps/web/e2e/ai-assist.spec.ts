@@ -24,8 +24,8 @@ async function doll(): Promise<Buffer> {
   return Buffer.from([...v, ...f].join('\n'));
 }
 /** The helper of this computer, made up. `agents`: who is signed in; `answer`: what comes back in a round, null: it never does. */
-async function helper(page: Page, agents: string[], answer: (facts: Facts) => Step[] | null): Promise<{ asked: Facts[]; stopped: number }> {
-  const seen = { asked: [] as Facts[], stopped: 0 }, json = (body: object) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+async function helper(page: Page, agents: string[], answer: (facts: Facts) => Step[] | null): Promise<{ asked: Facts[]; front: string; stopped: number }> {
+  const seen = { asked: [] as Facts[], front: '', stopped: 0 }, json = (body: object) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/__charm_status', (r) => r.fulfill(json({ chat: true, mcp: false, redraw: false, generate: false, providers: [] })));
   await page.route('**/__charm_pair', (r) => r.fulfill(json({ code: 'made-up', token: 'made-up' })));
   await page.route('**/__charm_chat', (r) => r.fulfill(json({ agents })));
@@ -35,6 +35,7 @@ async function helper(page: Page, agents: string[], answer: (facts: Facts) => St
     if (data.action === 'start') {
       const facts = JSON.parse(data.facts) as Facts;
       seen.asked.push(facts);
+      seen.front ||= data.pictures[0]!;
       expect(data.pictures.length).toBeGreaterThanOrEqual(6);
       if (process.env.SHOTS) data.pictures.forEach((p, i) => writeFileSync(`${process.env.SHOTS}/sent-${facts.round}-${i + 1}.jpg`, Buffer.from(p, 'base64')));
       steps = answer(facts);
@@ -81,6 +82,15 @@ test('the assistant changes the plan, a step that makes it worse is taken back, 
   // Leaving out what was worth cutting was taken back, and the next round is told why.
   expect(seen.asked[1]!.takenBack!.join('\n')).toContain(`“${worth}” is not cut off. Taken back`);
   expect(seen.asked[1]!.takenBack!.join('\n')).toContain('There is no part 999');
+  // Left the model as it is, right the plan: the skirt is orange only on the left.
+  const skirt = await page.evaluate(async (data) => {
+    const i = new Image(); i.src = `data:image/jpeg;base64,${data}`; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+    const g = c.getContext('2d')!; g.drawImage(i, 0, 0);
+    return [0.25, 0.75].map((x) => [...g.getImageData(Math.round(x * i.width), Math.round(0.8 * i.height), 1, 1).data]);
+  }, seen.front);
+  expect(skirt[0]![0]! - skirt[0]![2]!).toBeGreaterThan(60);
+  expect(skirt[1]![0]! - skirt[1]![2]!).toBeLessThan(40);
   const after = await list(page);
   expect(after.some((i) => i.startsWith('Made-up name true'))).toBe(true);
   expect(after.some((i) => i.startsWith(`${worth} true`))).toBe(true);

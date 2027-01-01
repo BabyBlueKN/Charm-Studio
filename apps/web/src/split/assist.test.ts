@@ -27,6 +27,10 @@ describe('what makes a plan worse', () => {
     expect(worse(measured(1, 30), measured(1, 10))).toContain('20 mm more seam');
     expect(worse(measured(1, 10 + D.seam.slackMm), measured(1, 10))).toBeNull();
     expect(worse(measured(0, 90), measured(1, 10))).toBeNull();
+    // An eye with a patch beside it is not left on the face to be rid of the patch; one that catches may be left on.
+    const of = (...faults: [Measured['faults'][number]['kind'], string][]): Measured => ({ ...measured(0), faults: faults.map(([kind, id]) => ({ kind, id, words: kind })) });
+    expect(worse(of(['lost', 'eye']), of(['patch', 'eye'], ['patch', 'eye']))).toBe('lost');
+    expect(worse(of(['lost', 'eye']), of(['catches', 'eye']))).toBeNull();
   });
   it('tells each fault at its part', () => {
     const at = { at: [0, 0, 0] as [number, number, number], way: [0, 0, 1] as [number, number, number], radiusMm: 2 }, items = [item('a'), item('b')];

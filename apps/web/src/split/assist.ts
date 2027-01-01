@@ -12,6 +12,7 @@ import { connect, post, useHelper } from '../ai/pairing';
 import { hardIn } from './hardParts';
 import { askModel, fixPlan, flatCut, planJoin, quiet, setPlanItem, shownObjects, tickPlan, useModel, viewOfModel, type PlanItem, type PlanState } from './model';
 import type { PlanLook } from './planFixJob';
+import { quickShown } from './quick';
 import { partName } from './walk';
 
 /* ------------------------------------------------------------------ measuring */
@@ -49,6 +50,9 @@ export function faultsOf(items: readonly PlanItem[], look: PlanLook, catches: re
 }
 /** Why a plan is worse than the one before, in words; null when it is not. */
 export function worse(now: Measured, was: Measured): string | null {
+  // A part worth cutting is only given up for a fault that cutting it cannot be rid of: a patch beside it is no reason.
+  const given = now.faults.find((f) => f.kind === 'lost' && !was.faults.some((o) => o.id === f.id && (o.kind === 'lost' || o.kind === 'thin' || o.kind === 'catches')));
+  if (given) return given.words;
   if (now.faults.length > was.faults.length) {
     const had = new Set(was.faults.map((f) => `${f.kind} ${f.id}`)), fresh = now.faults.find((f) => !had.has(`${f.kind} ${f.id}`)) ?? now.faults.at(-1)!;
     return fresh.words;
@@ -171,20 +175,26 @@ export function inHalf(x: number, y: number): { x: number; y: number } | null {
 }
 /** The cell of each part's area farthest from its edge, for its number: never on another part. `cells`: the part in each of n x n, null for nothing. */
 export function labelPlaces(cells: readonly (number | null)[], n: number): Map<number, number> {
-  const out = new Map<number, { at: number; far: number }>();
+  const out = new Map<number, { at: number; far: number; off: number }>(), sums = new Map<number, [number, number, number]>();
+  cells.forEach((p, c) => { if (p !== null && p >= 0) { const s = sums.get(p) ?? [0, 0, 0]; sums.set(p, [s[0] + (c % n), s[1] + Math.floor(c / n), s[2] + 1]); } });
   cells.forEach((p, c) => {
     if (p === null || p < 0) return;
     const x = c % n, y = Math.floor(c / n);
     let far = 0;
     for (let r = 1; r < n; r++) { if ([[r, 0], [-r, 0], [0, r], [0, -r]].some(([i, j]) => x + i! < 0 || y + j! < 0 || x + i! >= n || y + j! >= n || cells[(y + j!) * n + x + i!] !== p)) break; far = r; }
-    const had = out.get(p);
-    if (!had || far > had.far) out.set(p, { at: c, far });
+    // As far from the edge as another: the one nearer to the middle of what is seen of the part.
+    const had = out.get(p), s = sums.get(p)!, off = Math.hypot(x - s[0] / s[2], y - s[1] / s[2]);
+    if (!had || far > had.far || (far === had.far && off < had.off)) out.set(p, { at: c, far, off });
   });
   return new Map([...out].map(([p, { at }]) => [p, at]));
 }
 async function picture(shot: Shot, number: number, plan: PlanState): Promise<string> {
   const view = viewOfModel.view!, px = D.picturePx, strip = Math.round(STRIP * px), n = D.labels, objects = shownObjects(plan);
-  const [own, tinted] = await Promise.all([imageOf(view.look(shot.sight, px, false)), imageOf(view.look(shot.sight, px, true))]);
+  // The quick preview of a plan shows its pieces in tints or in their own colors, as the person chose: both are needed here, and it is put back.
+  const quick = quickShown(useModel.getState()), colours = (single: boolean, marks: boolean): string => { if (quick) view.setSingleColours(single); return view.look(shot.sight, px, marks); };
+  const urls = [colours(false, false), colours(true, true)] as const;
+  if (quick) view.setSingleColours(quick.colours);
+  const [own, tinted] = await Promise.all([imageOf(urls[0]), imageOf(urls[1])]);
   const rays = Array.from({ length: n * n }, (_, c) => view.pointIn(shot.sight, ((c % n) + 0.5) / n, (Math.floor(c / n) + 0.5) / n)), hits = rays.flatMap((r, c) => (r ? [{ c, from: r.from, way: r.way }] : []));
   const seen = await askModel((a) => a.assistSeen(plan.part, objects, hits.map(({ from, way }) => ({ from, way })))), cells = new Array<number | null>(n * n).fill(null);
   hits.forEach(({ c }, k) => { cells[c] = seen[k]?.part ?? null; });
