@@ -37,6 +37,9 @@ export function tiltIt(key: string, on: boolean): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
 }
 
+/** Of those parts, the ones that were laid on their edge in the trust that thin fins hold them: they get their fins with it. */
+export const finsWanted = (keys: readonly string[]): string[] => (useLayAll.getState().said?.parts ?? []).filter((p) => keys.includes(p.key) && p.lies.stands === 'fins').map((p) => p.key);
+
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
 export function stopLaying(): void { run++; end(); useLayAll.setState({ busy: null }); }
@@ -58,7 +61,7 @@ export async function layAll({ keys, whole, also = false, tilting = null }: { ke
       for (let key = todo.shift(); key !== undefined && still(); key = todo.shift()) {
         const part = await askModel((a) => a.laidPart(key!, !!s.joined)), known = ways?.parts[key]?.best.down, now = downOf(s, key).down ?? [0, 0, -1];
         if (!still()) return;
-        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting), broken]));
+        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting, true), broken]));
         if (still()) useLayAll.setState({ busy: { done: found.size, all } });
       }
     }));

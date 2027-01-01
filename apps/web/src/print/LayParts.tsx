@@ -10,7 +10,8 @@ import type { LaidPart } from './layAll';
 import type { LayState } from './layRun';
 import { doneWords, lieWords, lightOf, troubleWords, type Helped } from './layWords';
 
-const WORST = ['falls', 'held', 'foot', 'stands'] as const;
+/** 'fins' never comes here: these pages give a part no fins, so no side is chosen that needs them (layRun.ts). */
+const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
 export interface LayWays {
   lay: (keys: readonly string[]) => void; stop: () => void; undo: () => void;
   /** One part as it lay before. */ back: (key: string) => void;

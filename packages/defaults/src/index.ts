@@ -3028,5 +3028,53 @@ export const photoDefaults = {
   sendSide: 2576, sendBytes: 3_750_000,
 } as const;
 
+/**
+ * A thin fin on the plate beside a part, tied to it by small level tines (packages/bambu3mf/src/fin.ts): the owner's idea of 2026-12-31 after a video.
+ * FIRST VALUES, ALL GUESSES, NOTHING HERE HAS BEEN PRINTED. "Support test 4" is the plate that rates them.
+ * - `thickMm`: two lines of a 0.4 mm nozzle. `gapMm`: level room between fin and part, which a tine bridges. `upTo`: the tines reach so much of the part's height.
+ * - `tine`: 0.6 mm wide and two layers of 0.2 mm high, the first at 2 mm and then every 4 mm (teeth in videos: first at 2 mm, then every 4 mm). It goes 0.6 mm into the part:
+ *   sliced with Bambu Studio 2.9.2 (walls one line wide), at 0.2 mm the fin and the part stayed two closed outlines that only press against each other, at a corner and on a flat
+ *   face; at 0.6 mm one wall runs round part, tine and fin. The sums: more than 0.42 mm on a face and 0.51 mm at a square corner, for lines of 0.42 mm.
+ * - `thinTine`: one layer high, to compare. It is not narrower in print: the slicer draws every tine out and back, also one that is 0.45 mm wide.
+ * - `touchTine`: it ends 0.1 mm past the drawn face, so that its line just meets the wall of the part, which stays closed.
+ * - `base`: the fin's own foot, an ellipse two layers thick that keeps 0.8 mm clear of the part, as the brims that stand apart do.
+ */
+const finTine = { wideMm: 0.6, highMm: 0.4, firstMm: 2, everyMm: 4, intoMm: 0.6, rootMm: 0.3, spanMm: 2.5 } as const;
+export const finDefaults = {
+  thickMm: 0.86, gapMm: 0.7, upTo: 0.8, overMm: 1, topMm: 2, spread: 0.35, stepMm: 0.2,
+  tine: finTine, thinTine: { ...finTine, wideMm: 0.45, highMm: 0.2 }, touchTine: { ...finTine, intoMm: 0.1 },
+  base: { overMm: 2, wideMm: 8, highMm: 0.4, clearMm: 0.8, sides: 48 },
+  /**
+   * Reading the tines in a sliced file (`readTines`): the gap is looked at in three places; a line counts within 0.25 mm beside the tine as drawn; a layer of a tine with less
+   * plastic across the gap than half a usual line of 0.42 mm nearly ends there and is named. Drawn right, a tine of 0.6 x 0.4 mm holds 0.30 mm2 (two lines in each of two layers).
+   */
+  read: { stations: [0.3, 0.5, 0.7], besideMm: 0.25, lineMm: 0.42, leastShare: 0.5 },
+  /**
+   * Fins as a hold in Print, for a part that is tall on little (`finsFor`). ALL GUESSES, NOTHING PRINTED.
+   * - `backPer`: the fin's edge follows a face that leans away by up to 45 degrees, so that the tines reach a curved part all the way up. What hangs then is the end of a line in the
+   *   fin's own plane, one layer's height long.
+   * - two fins at least, three at most, looked for every 2 mm along the long way of the part and no nearer to its ends than 4 mm; a fin counts with three tines that reach half the height,
+   *   and with nine tenths of the tines of the best place, so that on a round part the fins do not stand at its ends, where they would meet it only high up.
+   * - `grow`: their feet are made wider in these steps until they hold a knock at the top by the sums of "Position for me" (`positionDefaults.knockTimes` times `standDefaults.sizes.knockN`,
+   *   against the grip of the filament on the plate). Whether a tine tears is not in those sums.
+   * - `plate`: fins come by themselves only for a thin part on its edge: seen from above no wider than this share of its length and of its height. Small and round parts get none that way:
+   *   a hold in the part's own filament is hard to take off those (owner, 2026-12-28).
+   * - `layers`: what is counted with where the layers are not known yet, in "Position for me". `leanBy`: a way up is looked at as standing on edge when it leans from that by no more
+   *   than this (the sine of the angle, about 12 degrees); whether it really does is then asked of the part as it lies. `tries`: after so many ways on which fins did not do, no more are
+   *   looked at for that part, so that the search for its best side is not used up on them.
+   * - `walls`: written for an object that carries fins: its walls are drawn one line wide. A tine 0.6 mm wide is then two lines side by side (0.30 mm2 of plastic across the gap).
+   *   Where the line width follows the shape (arachne), Bambu Studio 2.9.2 drew such tines as one thin line that nearly ended in the gap (2026-12-31, two thin bowls made by hand).
+   *   No profile the app uses draws walls that way, and it cannot be chosen in Print; this keeps it so when the setting is changed for the whole plate in Bambu Studio.
+   */
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, walls: 'classic' },
+} as const;
+/** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
+export const finHoldDefaults = {
+  fin: { thickMm: finDefaults.thickMm, gapMm: finDefaults.gapMm, upTo: finDefaults.upTo, overMm: finDefaults.overMm, topMm: finDefaults.topMm, spread: finDefaults.spread, stepMm: finDefaults.stepMm, tine: finDefaults.tine, base: finDefaults.base, backPer: finDefaults.hold.backPer },
+  least: finDefaults.hold.least, most: finDefaults.hold.most, everyMm: finDefaults.hold.everyMm, endMm: finDefaults.hold.endMm, tines: finDefaults.hold.tines, reach: finDefaults.hold.reach, strong: finDefaults.hold.strong,
+  grow: finDefaults.hold.grow, betweenMm: finDefaults.hold.betweenMm, cellMm: finDefaults.hold.cellMm, plate: finDefaults.hold.plate,
+  knockN: standDefaults.sizes.knockN, knockTimes: positionDefaults.knockTimes, gripMPa: standDefaults.filaments.PLA.gripMPa,
+} as const;
+
 /** Size and resolution of the synthetic ball for plan replay tests. */
 export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;
