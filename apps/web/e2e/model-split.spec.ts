@@ -1951,7 +1951,7 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });
 
-test('Cut into a grid: shown first, then cut into pieces that slide together, one step to undo', async ({ page }) => {
+test('Cut into a grid: shown first, a cut dragged in the picture with the sizes beside it, then cut in one step to undo', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
   await open(page, 'box.obj', Buffer.from(boxObj()));
@@ -1964,8 +1964,27 @@ test('Cut into a grid: shown first, then cut into pieces that slide together, on
   await page.getByTestId('grid-x').press('Enter');
   await expect(page.getByTestId('grid-size')).toContainText('Up to 2 pieces');
   await expect(page.getByTestId('grid-fit')).toHaveAttribute('aria-pressed', 'false');
+  // The cut lies in the middle of the view: it is taken hold of there, and goes along the part.
+  const view = (await page.getByTestId('parts-view').boundingBox())!, at = [view.x + view.width / 2, view.y + view.height / 2] as const, canvas = page.getByTestId('parts-view').locator('canvas');
+  await expect(page.getByTestId('grid-drag')).toBeVisible();
+  await expect(page.getByTestId('grid-beside')).toHaveCount(0);
+  await expect(page.getByTestId('grid-go')).toBeEnabled();
+  // The red face stands in the middle, turned a little to the side.
+  await page.mouse.click(...at);
+  await expect(page.getByTestId('grid-beside')).toHaveText(/^Left \d+ mm · Right \d+ mm$/);
+  const was = Number(await page.getByTestId('grid-at').inputValue());
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await page.mouse.move(at[0] + 40, at[1], { steps: 5 });
+  await expect(canvas).toHaveAttribute('data-notes', /^\d+ mm \| \d+ mm$/);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs(Number(await page.getByTestId('grid-at').inputValue()) - was)).toBeGreaterThan(1);
   await shot(page, 'grid');
   await fits(page);
+  // Back to where it shows least.
+  await page.getByTestId('grid-again').click();
+  await expect(page.getByTestId('grid-again')).toHaveCount(0);
+  await expect(page.getByTestId('grid-go')).toBeEnabled();
   await page.getByTestId('grid-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByTestId('grid-go')).toHaveCount(0);

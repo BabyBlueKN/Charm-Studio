@@ -8,6 +8,11 @@ type V3 = [number, number, number];
 export interface SizeShown { min: V3; max: V3; labels: readonly [string, string, string] }
 /** How high the writing is on the screen, px, and how sharp it is drawn. */
 const HIGH_PX = 22, SHARP = 3;
+/** Behind white writing, in both themes. */
+const BAD = '#b42318';
+
+/** Writing at a place of a part. `bad`: what is wrong with it stands out. */
+export interface Note { at: V3; text: string; bad?: boolean }
 
 export class SizeBox {
   readonly group = new THREE.Group();
@@ -15,7 +20,8 @@ export class SizeBox {
   private shown: SizeShown | null = null;
   setTheme(theme: 'light' | 'dark'): void {
     this.look = viewColours[theme];
-    this.set(this.shown);
+    if (this.notes) this.write(this.notes);
+    else this.set(this.shown);
   }
   set(shown: SizeShown | null): void {
     this.drop();
@@ -34,22 +40,33 @@ export class SizeBox {
       this.group.add(sprite);
     }
   }
+  /** Only writing, each at its own place, without a box. */
+  write(list: readonly Note[]): void {
+    this.drop();
+    this.notes = list;
+    for (const { at, text, bad } of list) {
+      const sprite = this.label(text, bad);
+      sprite.position.set(...at);
+      this.group.add(sprite);
+    }
+  }
+  private notes: readonly Note[] | null = null;
   /** The writing stays as large on the screen, however near the model is. */
   fit(camera: THREE.PerspectiveCamera, highPx: number): void {
     const one = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * HIGH_PX) / Math.max(1, highPx);
     for (const s of this.group.children) if (s instanceof THREE.Sprite) s.scale.set(one * (s.userData['wide'] as number), one, 1);
   }
-  private label(text: string): THREE.Sprite {
+  private label(text: string, bad = false): THREE.Sprite {
     const c = document.createElement('canvas'), font = `600 ${13 * SHARP}px system-ui, sans-serif`, g = c.getContext('2d')!;
     g.font = font;
     c.width = Math.ceil(g.measureText(text).width + 12 * SHARP);
     c.height = HIGH_PX * SHARP;
     g.font = font; // a canvas forgets it with its size
-    g.fillStyle = this.look.paper;
+    g.fillStyle = bad ? BAD : this.look.paper;
     g.beginPath();
     g.roundRect(0, 0, c.width, c.height, 5 * SHARP);
     g.fill();
-    g.fillStyle = this.look.ink;
+    g.fillStyle = bad ? '#ffffff' : this.look.ink;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(text, c.width / 2, c.height / 2 + SHARP);

@@ -37,7 +37,7 @@ import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
-import { boxOf, gridCut, planesFor, type GridCounts } from '@charm-studio/mesh';
+import { boxOf, chooseCuts, evenCuts, faceBetween, gridCut, lookFor, planesOf, spanOf, throughFace, type GridCounts, type GridCuts, type GridLook, type GridPlaceSizes, type GridSpan } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
@@ -665,6 +665,13 @@ function touchTree(mesh: Mesh): TriTree {
   let tree = touchTrees.get(from);
   if (!tree) touchTrees.set(from, (tree = new TriTree(from.positions, from.indices)));
   return tree;
+}
+/** What a cut costs on each part's skin, for the places of a grid: worked out once. */
+const gridLooks = new WeakMap<Mesh, GridLook>();
+async function gridLook(mesh: Mesh, sizes: GridPlaceSizes): Promise<GridLook> {
+  const had = gridLooks.get(mesh), look = had ?? lookFor(mesh, await paintToTouch(touchSizes()), sizes);
+  if (!had) gridLooks.set(mesh, look);
+  return look;
 }
 /** The grooves of the model, and the areas between them for each depth that was asked for: worked out once, on the shape as it was before any colour was changed. */
 const grooves = new WeakMap<Mesh, Map<number, { all: Grooves; by: Map<number, Plates>; raised: Map<number, Plates> }>>();
@@ -2456,10 +2463,20 @@ const api = {
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.way.map((q) => -q) as Vec3 });
     return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: points }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: { normal: r.way, point: points[0]! }, down: r.way.map((q) => -q) as Vec3, floorMm2: 0, depthMm: 0, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
-  /** Where a grid would cut a part: each plane as one place or more, to look at. */
-  gridPlaces(key: string, counts: GridCounts): PlaceData[] {
-    const mesh = part(key);
-    return planesFor(boxOf(mesh), counts).flatMap((list, k) => list.flatMap((at) => outlines(mesh, [0, 1, 2].map((q) => Number(q === k)) as Vec3, at))).map((p, id) => placeOf({ ...p, id }));
+  /** Where the cuts of a grid show least (`chooseCuts` in packages/mesh), and how the part reaches at each height. `want`: null for as few pieces as the printer needs. */
+  async gridChoose(key: string, want: GridCounts | null, room: Vec3, most: number, sizes: GridPlaceSizes): Promise<{ cuts: GridCuts; span: GridSpan }> {
+    const mesh = part(key), look = await gridLook(mesh, sizes), box = boxOf(mesh), many = want ?? (box.max.map((v, k) => Math.min(most, Math.max(1, Math.ceil((v - box.min[k]!) / room[k]! - 1e-6)))) as GridCounts);
+    return { cuts: chooseCuts(mesh, look, want, room, most, sizes) ?? chooseCuts(mesh, look, many, room, most, sizes) ?? evenCuts(many), span: spanOf(mesh) };
+  },
+  /** Where those cuts pass through the part, to look at: each is one place with its number in `planesOf`. `face`: those through the face. */
+  async gridPlaces(key: string, cuts: GridCuts, sizes: GridPlaceSizes): Promise<{ places: PlaceData[]; face: number[] }> {
+    const mesh = part(key), look = await gridLook(mesh, sizes), { min, max } = boxOf(mesh), at = (k: number, share: number): number => min[k]! + share * (max[k]! - min[k]!), graze = (sizes.grazeMm * (max[2] - min[2])) / 100, places: PlaceData[] = [], face: number[] = [];
+    planesOf(cuts).forEach(({ k, layer, share }, id) => {
+      const ends = k === 2 ? [-Infinity, Infinity] as const : [at(2, cuts.up[layer - 1] ?? 0), at(2, cuts.up[layer] ?? 1)] as const, p = faceBetween(mesh, k, at(k, share), ends);
+      if (p) places.push(placeOf({ ...p, id }));
+      if (throughFace(mesh, look, k, at(k, share), ends).some((mm) => mm > graze)) face.push(id);
+    });
+    return Comlink.transfer({ places, face }, places.flatMap((p) => [p.positions.buffer, p.indices.buffer]));
   },
   /**
    * Cuts a part larger than the plate into a grid of pieces that slide into each other (`gridCut` in packages/mesh). The new parts are named

@@ -11,7 +11,7 @@ import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, ty
 import { GOALS, type Goal } from './goals';
 import { LINES_MOST, LINE_POINTS_MOST } from './givenLine';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
-import type { GridAsk, GridCounts, GridSizes, Pieces } from '@charm-studio/mesh';
+import type { GridAsk, GridCuts, GridSizes, Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
 import type { Opened } from './worker';
 import type { Repaired } from './readyJob';
@@ -397,14 +397,16 @@ const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, numb
 const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
 /**
- * A part larger than the plate cut into an even grid of pieces that slide into each other (`gridCut` in packages/mesh). The planes follow from
- * the part itself, so that they go with it when it is made larger; the sizes of the rails are kept, and stay.
+ * A part larger than the plate cut into a grid of pieces that slide into each other (`gridCut` in packages/mesh). Where the cuts lie is kept as
+ * shares of the part's own box, so that they go with it when it is made larger; the sizes of the rails are kept, and stay.
  */
 export interface GridStep { part: string; grid: GridAsk & { sizes: GridSizes } }
+/** The largest piece a printer takes, clear of its edges. */
+export const gridRoom = ({ widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }): [number, number, number] => [widthMm, depthMm, heightMm].map((v) => v - 2 * splitterDefaults.gridCut.edgeMm) as [number, number, number];
 /** A grid as it is cut now, for a printer of this size. */
-export function gridAsk(counts: GridCounts, { widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }): GridStep['grid'] {
-  const { gapMm, endGapMm, rails, ...sizes } = splitterDefaults.gridCut;
-  return { counts: [...counts], gapMm, endGapMm, mostMm: [widthMm, depthMm, heightMm].map((v) => v - 2 * sizes.edgeMm) as [number, number, number], sizes: { ...sizes, rails: rails.map((q) => ({ ...q })) } };
+export function gridAsk(cuts: GridCuts, { widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }): GridStep['grid'] {
+  const { gapMm, endGapMm, rails, places: _, ...sizes } = splitterDefaults.gridCut;
+  return { cuts: structuredClone(cuts), gapMm, endGapMm, mostMm: gridRoom({ widthMm, depthMm, heightMm }), sizes: { ...sizes, rails: rails.map((q) => ({ ...q })) } };
 }
 /** Settings kept with a step: the same names as now, each a number near what it may be. A damaged one is refused, one from another version is read. */
 function alike(v: unknown, like: object): boolean {
@@ -766,8 +768,9 @@ export function readRecipe(raw: unknown): Recipe | null {
     if (!flat.some((q) => Math.hypot(q[0]! - flat[0]![0]!, q[1]! - flat[0]![1]!, q[2]! - flat[0]![2]!) > 1e-6)) return false;
     return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
-  const grid = ({ grid: g }: GridStep): boolean => !!g && typeof g === 'object' && Array.isArray(g.counts) && g.counts.length === 3 && !!g.sizes && Number.isInteger(g.sizes.most) && num(g.sizes.most, 2, 20)
-    && g.counts.every((n) => Number.isInteger(n) && num(n, 1, g.sizes.most)) && g.counts.some((n) => n > 1) && num(g.gapMm, 0, 2) && num(g.endGapMm, 0, 5) && Array.isArray(g.mostMm) && g.mostMm.length === 3 && g.mostMm.every((v) => num(v, 1, 10000))
+  const grid = ({ grid: g }: GridStep): boolean => !!g && typeof g === 'object' && !!g.sizes && Number.isInteger(g.sizes.most) && num(g.sizes.most, 2, 20) && !!g.cuts && Array.isArray(g.cuts.layers) && g.cuts.layers.length > 0
+    && [g.cuts.up, ...g.cuts.layers.flatMap((l) => [l?.x, l?.y])].every((list) => Array.isArray(list) && list.length < g.sizes.most && list.every((v, i) => num(v, 1e-6, 1 - 1e-6) && (!i || v > list[i - 1]!)))
+    && g.cuts.layers.length === g.cuts.up.length + 1 && g.cuts.layers.some((l) => g.cuts.up.length + l.x.length + l.y.length > 0) && num(g.gapMm, 0, 2) && num(g.endGapMm, 0, 5) && Array.isArray(g.mostMm) && g.mostMm.length === 3 && g.mostMm.every((v) => num(v, 1, 10000))
     && (['edgeMm', 'wallMm', 'leastLongMm', 'mostLongMm', 'apartMm', 'mouthMm', 'leastMm3', 'leastThickMm', 'asideShare', 'holdShare'] as const).every((k) => num(g.sizes[k], 0, 10000))
     && Array.isArray(g.sizes.rails) && g.sizes.rails.length <= 8 && g.sizes.rails.every((q) => !!q && num(q.rootMm, 0.5, 100) && num(q.headMm, q.rootMm, 200) && num(q.deepMm, 0.5, 100));
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.

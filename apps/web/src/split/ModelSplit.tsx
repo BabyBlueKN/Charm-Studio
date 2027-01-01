@@ -16,7 +16,7 @@ import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragBack, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, setGrid, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, setGrid, dragGridCut, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, pegWayOf, type ModelPart, holdAsked,
 } from './model';
@@ -62,7 +62,8 @@ import { ModelCube, ModelSixViews } from './SixViews';
 import { useHiddenParts } from './hiddenParts';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
-import { GridPanel } from './GridPanel';
+import { GridPanel, useGridNotes } from './GridPanel';
+import { planesOf } from '@charm-studio/mesh';
 import { HideOthers } from './HideOthers';
 import { CleanColoursBox, cleanShapes, CleanWorking, OneColour, PartDots } from './PartColours';
 import { useClean } from './cleanParts';
@@ -161,6 +162,7 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
+        onPlaceDrag: dragGridCut,
         onSpot: (id, from, way, more) => { if (!paintSpot(id, from, way) && !planSpot(id, from, way, more, quickPieceOf(id)) && !walkSpot(from, way, quickPieceOf(id)) && (otherTool(useModel.getState(), 'size') || !heightSpot(id, from, way)) && !touchSpot(from, way) && !freeSpot(from, way) && !shiftSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
         onBrush: (id, eye, ways, cut) => { if (!paintStroke(id, eye, ways, cut) && !shiftStroke(eye, ways, cut) && !toolStroke(id, eye, ways, cut) && !walkStroke(eye, ways, quickPieceOf(id), cut)) touchStroke(eye, ways, cut); },
         onTakeBack: () => void takeBackOut(),
@@ -270,7 +272,9 @@ function View() {
   const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal), point: i.plane.point } }] : i.edge ? [{ part: plan.part, loop: seamLines(i)[0]!.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setPlanned(planned), [planned]);
   useEffect(() => view.current?.setPlane(linePart ?? selected, linePart !== null && lineZ !== null ? { normal: WAYS.flat, offset: lineZ } : plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base, linePart, lineZ]);
-  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }), ...(marking === 'parts' && tried && { part: tried.faults[p.id]?.on }) }))), [places, kept, spots, marking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gridPlanes = useMemo(() => (dividing?.grid?.cuts ? planesOf(dividing.grid.cuts) : null), [dividing]);
+  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(gridPlanes?.[p.id] && { slides: [0, 1, 2].map((k) => Number(k === gridPlanes[p.id]!.k)) as [number, number, number], ...(p.id === dividing?.grid?.picked && { colour: splitterDefaults.choiceColour }) }), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }), ...(marking === 'parts' && tried && { part: tried.faults[p.id]?.on }) }))), [places, kept, spots, marking, dividing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useGridNotes(view);
   // The view goes to a finding of the check before printing when it is chosen.
   useEffect(() => {
     const fault = tried && tried.shown !== null ? tried.faults[tried.shown] : undefined;
@@ -665,7 +669,7 @@ function CutSection() {
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
             <button type="button" aria-pressed={!!s.dots && !s.dots.plan} className={s.dots && !s.dots.plan ? 'on' : ''} disabled={blocked || !!s.dots?.plan} data-testid="model-cut-dots" onClick={s.dots ? stopDots : startDots}><Spline aria-hidden /> Draw dots</button>
             <button type="button" aria-pressed={!!dividing && !dividing.grid} className={dividing && !dividing.grid ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing && !dividing.grid ? null : 'peg')}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
-            <button type="button" aria-pressed={!!dividing?.grid} className={dividing?.grid ? 'on' : ''} disabled={blocked} data-testid="model-grid" onClick={() => (dividing?.grid ? startDivide(null) : setGrid([1, 1, 1], true))}><Grid2x2 aria-hidden /> Cut into a grid</button>
+            <button type="button" aria-pressed={!!dividing?.grid} className={dividing?.grid ? 'on' : ''} disabled={blocked} data-testid="model-grid" onClick={() => (dividing?.grid ? startDivide(null) : setGrid([1, 1, 1], true, [1, 1, 1]))}><Grid2x2 aria-hidden /> Cut into a grid</button>
           </div>
           {s.dots && !s.dots.plan && <DotsPanel />}
           {dividing?.grid && <GridPanel part={part} grid={dividing.grid} blocked={blocked} />}
