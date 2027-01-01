@@ -1,6 +1,6 @@
 /** The cuts of a split on the same figure after it was posed: a made-up one. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { poseDefaults } from '@charm-studio/defaults';
+import { poseDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { Pose, loadEngine, outlines, spotOf, type TriMesh } from '@charm-studio/mesh';
 import type { Vec3 } from '@charm-studio/core';
 import { PLACES, clicked, poseFigure } from '../../../../packages/mesh/test/poseFigure';
@@ -17,7 +17,7 @@ beforeAll(async () => {
   if ('why' in found) throw new Error(found.why);
   was = { positions: f.positions, indices: f.indices };
   now = { positions: found.pose.bent([-40 * DEG, 0, 0], found.pose.reach([-40 * DEG, 0, 0], null)), indices: f.indices };
-  follow = new Follow(was, now);
+  follow = new Follow(was, now, splitterDefaults.followPose);
 }, 60_000);
 
 describe('a split that goes along with the pose', () => {
@@ -41,6 +41,20 @@ describe('a split that goes along with the pose', () => {
     expect(r.at![0]!.areaMm2 / place.areaMm2).toBeLessThan(1.1);
     expect(r.offMm).toBeLessThan(0.5);
   });
+  it('where the chin comes down over an aslant cut of the neck, a plane beside it still goes round the neck alone', async () => {
+    const f = poseFigure(await loadEngine(), 2), r = Pose.between(f, clicked(f, PLACES.neck), clicked(f, PLACES.nose), poseDefaults.sizes);
+    if ('why' in r) throw new Error(r.why);
+    const turn: Vec3 = [30 * DEG, 0, 0], a = { positions: f.positions, indices: f.indices }, bent = new Follow(a, { positions: r.pose.bent(turn, r.pose.reach(turn, null)), indices: f.indices }, splitterDefaults.followPose);
+    // From the nape up under the chin.
+    const plane: Plane = { normal: [-0.05, 0.659, 0.75].map((v) => v / Math.hypot(0.05, 0.659, 0.75)) as Vec3, point: [0, 0, 64] }, neck = nearest(a, plane), q = bent.plane(plane, [neck])!;
+    expect(neck.areaMm2).toBeLessThan(200);
+    expect(new Follow(a, { positions: r.pose.bent(turn, r.pose.reach(turn, null)), indices: f.indices }, { ...splitterDefaults.followPose, tilts: [] }).plane(plane, [neck])).toBeNull();
+    expect(q.at![0]!.areaMm2 / neck.areaMm2).toBeGreaterThan(0.67);
+    expect(q.at![0]!.areaMm2 / neck.areaMm2).toBeLessThan(1.5);
+    expect(q.offMm).toBeLessThan(2);
+    // One that lies too far off the old line is no longer the same cut.
+    expect(new Follow(a, { positions: r.pose.bent(turn, r.pose.reach(turn, null)), indices: f.indices }, { ...splitterDefaults.followPose, off: 0.05 }).plane(plane, [neck])).toBeNull();
+  }, 60_000);
   it('what was chosen by triangles stays, what a step made is forgotten, and lines go along', () => {
     const eye = { part: '0', object: 'abc', made: [1, 2] } as CutStep, dots: Vec3[] = [[21, -3.6, 46], [25, -4.2, 33.5]];
     expect(follow.step(eye)!.step).toEqual({ part: '0', object: 'abc' });
@@ -51,6 +65,6 @@ describe('a split that goes along with the pose', () => {
   });
   it('a claw that stands on a shelf cannot go along, and another model is refused', () => {
     expect(follow.step({ part: '0', object: 'abc', stand: { way: [0, 0, -1], at: 3 } } as CutStep)).toBeNull();
-    expect(() => new Follow(was, { positions: now.positions, indices: now.indices.slice(3) })).toThrow('same triangles');
+    expect(() => new Follow(was, { positions: now.positions, indices: now.indices.slice(3) }, splitterDefaults.followPose)).toThrow('same triangles');
   });
 });

@@ -21,13 +21,19 @@ function facing(line: readonly Vec3[]): { middle: Vec3; area: Vec3 } {
   return { middle: middle.map((v) => v / (all || 1)) as Vec3, area };
 }
 
+/** When an outline is still that of the limb: at most so many `times` as large or as small, its middle no further off than `away` of its width. Else planes that lean by `tilts` (degrees) in so many `ways`, and lie further along by `shifts` of its width, 0 first; none whose line is further off the old one than `off` of its width. */
+export interface FollowSizes { times: number; away: number; tilts: readonly number[]; ways: number; shifts: readonly number[]; off: number }
+
+/** The part that is cut, as it was then and as it is now: other parts are off it already. Both connected (`connect`). Missing: the whole figure. */
+export interface Cutting { was?: TriMesh; now?: TriMesh }
+
 /** From the model as it was split to the model as it is posed, both as they stand in the splitter and with the same triangles in the same order. */
 export class Follow {
   private readonly tree: TriTree;
   private readonly was: TriMesh;
   /** The posed model with the points of `was`. */
   private readonly now: TriMesh;
-  constructor(was: TriMesh, posed: TriMesh) {
+  constructor(was: TriMesh, posed: TriMesh, private readonly sizes: FollowSizes) {
     if (was.indices.length !== posed.indices.length) throw new Error('These two do not have the same triangles.');
     const { positions, indices, source } = connect(was), to = new Float32Array(positions.length);
     for (let i = 0; i < indices.length; i++) { const q = 3 * posed.indices[3 * source[Math.floor(i / 3)]! + (i % 3)]!; to.set(posed.positions.subarray(q, q + 3), 3 * indices[i]!); }
@@ -52,10 +58,10 @@ export class Follow {
   }
   /**
    * A straight cut: each outline it goes through is carried over with the skin, and the plane is laid through them again. `offMm`: how far the line on the skin is off
-   * that plane at most. Nothing when an outline cannot be found.
+   * that plane at most. Where that plane meets more than the limb, as the chin that came down over a neck, the nearest one is taken that goes round the limb alone. Nothing when there is none.
    */
-  plane(plane: Plane, at: readonly Spot[] | null): { plane: Plane; at: Spot[] | null; offMm: number } | null {
-    const all = (m: TriMesh, p: Plane) => outlines(m, p.normal, dot(p.normal, p.point)), here = all(this.was, plane), spots = here.map(spotOf), far = (a: Spot, b: Spot): number => long(sub(a.centre, b.centre)) + Math.abs(Math.sqrt(a.areaMm2) - Math.sqrt(b.areaMm2));
+  plane(plane: Plane, at: readonly Spot[] | null, { was = this.was, now = this.now }: Cutting = {}): { plane: Plane; at: Spot[] | null; offMm: number } | null {
+    const all = (m: TriMesh, p: Plane) => outlines(m, p.normal, dot(p.normal, p.point)), here = all(was, plane), spots = here.map(spotOf), far = (a: Spot, b: Spot): number => long(sub(a.centre, b.centre)) + Math.abs(Math.sqrt(a.areaMm2) - Math.sqrt(b.areaMm2));
     const nearest = (q: Spot, of: readonly Spot[]): number => of.reduce((best, s, i) => (best < 0 || far(q, s) < far(q, of[best]!) ? i : best), -1);
     const own = at ? [...new Set(at.map((q) => nearest(q, spots)))] : here.map((_, i) => i);
     if (!own.length || own.includes(-1)) return null;
@@ -68,18 +74,34 @@ export class Follow {
       for (let k = 0; k < 3; k++) { area[k]! += side * b.area[k]!; middle[k]! += w * b.middle[k]!; }
     });
     if (!(long(area) > 0) || !(weight > 0)) return null;
-    const normal = unit(area), point = middle.map((v) => v / weight) as Vec3, next = { normal, point };
-    const offMm = Math.max(...moved.flat().map((q) => Math.abs(dot(sub(q, point), normal))));
-    if (!at) return { plane: next, at: null, offMm };
-    const there = all(this.now, next).map(spotOf), found = own.map((_, i) => nearest({ centre: facing(moved[i]!).middle, areaMm2: long(facing(moved[i]!).area), reachMm: 0 }, there));
-    return found.includes(-1) || new Set(found).size !== found.length ? null : { plane: next, at: found.map((i) => there[i]!), offMm };
+    const normal = unit(area), point = middle.map((v) => v / weight) as Vec3, like = moved.map((r): Spot => { const { middle: centre, area: a } = facing(r); return { centre, areaMm2: long(a), reachMm: 0 }; });
+    /** The outlines of the limb on a plane, or nothing where it has none that are only that. */
+    const own1 = (p: Plane): Spot[] | null => {
+      const there = all(now, p).map(spotOf), found = like.map((q) => nearest(q, there)), same = found.every((i, k) => { const q = like[k]!, s = there[i]; return s && s.areaMm2 < this.sizes.times * q.areaMm2 && q.areaMm2 < this.sizes.times * s.areaMm2 && long(sub(s.centre, q.centre)) < this.sizes.away * Math.sqrt(q.areaMm2); });
+      return same && new Set(found).size === found.length ? found.map((i) => there[i]!) : null;
+    };
+    const wide = Math.sqrt(Math.max(...like.map((q) => q.areaMm2))), side = unit(Math.abs(normal[0]) < 0.8 ? cross(normal, [1, 0, 0]) : cross(normal, [0, 1, 0])), up = cross(normal, side), { tilts, shifts, ways } = this.sizes;
+    const offOf = (p: Plane): number => Math.max(...moved.flat().map((q) => Math.abs(dot(sub(q, p.point), p.normal))));
+    for (const tilt of [0, ...tilts]) {
+      let best: { plane: Plane; at: Spot[]; offMm: number } | null = null;
+      for (let w = 0; w < (tilt ? ways : 1); w++) for (const shift of shifts) {
+        const a = (2 * Math.PI * w) / ways, n = unit([0, 1, 2].map((k) => normal[k]! + Math.tan((tilt * Math.PI) / 180) * (Math.cos(a) * side[k]! + Math.sin(a) * up[k]!)) as Vec3), p = { normal: n, point: point.map((v, k) => v + shift * wide * normal[k]!) as Vec3 }, offMm = offOf(p);
+        if (offMm > this.sizes.off * wide || (best && offMm >= best.offMm)) continue;
+        const spots1 = own1(p);
+        if (spots1) best = { plane: p, at: spots1, offMm };
+        // Nearly always the first plane does, and the others need not be looked at.
+        if (best && !tilt && !shift) return at ? best : { ...best, at: null };
+      }
+      if (best) return at ? best : { ...best, at: null };
+    }
+    return null;
   }
 
   /** One step on the posed model; `offMm` of a straight cut. What it made is left out: that is known once it is made again. Nothing when it cannot go along. */
-  step(step: CutStep): { step: CutStep; offMm: number } | null {
+  step(step: CutStep, cutting?: Cutting): { step: CutStep; offMm: number } | null {
     const { made: _, ...s } = step, line = (l: readonly (readonly number[])[]): Vec3[] => l.map((q) => this.place(q as Vec3)), mid = (l: readonly (readonly number[])[]): Vec3 => l[0] as Vec3, as = (x: unknown): { step: CutStep; offMm: number } => ({ step: x as CutStep, offMm: 0 });
     if ('plane' in s) {
-      const r = this.plane(s.plane, s.at);
+      const r = this.plane(s.plane, s.at, cutting);
       return r && { step: { ...s, plane: r.plane, at: r.at, ...(s.bend && { bend: { line: line(s.bend.line) } }) } as CutStep, offMm: r.offMm };
     }
     if ('object' in s) {
