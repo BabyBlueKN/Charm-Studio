@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cutPull, loadEngine } from '../src';
+import { cutPull, loadEngine, triangleArea, type PullSizes } from '../src';
 import { shortenHidden, withoutStraySkin } from '../src/object';
 
 // A sheet of 60 x 20 squares of 1 mm. The rest has the first ten columns, the part all others but for what a test gives to the rest.
@@ -86,5 +86,20 @@ describe('the line between two parts in a hidden face', () => {
     // The rim is at 40 mm.
     expect(reach()).toBeLessThan(35.5);
     expect(reach(sizes)).toBeGreaterThan(37.3);
+  }, 120_000);
+});
+
+describe('the flat face behind a seam that is not even', () => {
+  it('carries the part below when it lies on it', async () => {
+    // A post of 30 x 30 mm, with a seam at 30 mm that goes up and down by 0.4 mm as the colors of a picture do.
+    const engine = await loadEngine(), m = engine.Manifold.cube([30, 30, 60], true).translate(0, 0, 30).refineToLength(1).getMesh(), mesh = { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), colours: new Uint8Array(m.triVerts.length) };
+    const middle = (t: number, k: number): number => [0, 1, 2].reduce((sum, c) => sum + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0), on = Uint8Array.from({ length: mesh.indices.length / 3 }, (_, t) => Number(middle(t, 2) > 30 + 0.4 * Math.sin(1.3 * (middle(t, 0) + 2 * middle(t, 1)))));
+    const stands = (flat: NonNullable<PullSizes['flat']>): number => {
+      const r = cutPull(engine, mesh, on, { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm, flat }), below = r.parts.find((q) => !q.chosen)!.mesh, high = below.positions.reduce((a, v, i) => (i % 3 === 2 ? Math.max(a, v) : a), -Infinity);
+      // What lies within half a layer of the plate once it is turned over.
+      return below.indices.reduce((sum, _, i) => (i % 3 === 0 && [0, 1, 2].every((c) => below.positions[3 * below.indices[i + c]! + 2]! > high - 0.1) ? sum + triangleArea(below.positions, below.indices, i / 3) : sum), 0);
+    };
+    expect(stands(splitterDefaults.pullFlat)).toBeLessThan(300);
+    expect(stands({ ...splitterDefaults.pullFlat, ...splitterDefaults.pullStands })).toBeGreaterThan(500);
   }, 120_000);
 });

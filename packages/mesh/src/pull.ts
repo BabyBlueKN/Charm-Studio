@@ -56,7 +56,7 @@ export interface PullSizes {
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
-  flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; /** The flat face lies so far past the highest point of the seam, mm, so that the other part can stand on all of it. Missing: up to half a step of the grid short of it. */ pastMm?: number; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -569,13 +569,13 @@ function flatten({ n, step, solid: asRead, rim: seam }: Columns, sheet: Float32A
     if (sizes.smooth) {
       // The plane through the seam as well as it goes is not the best: one high place, such as an ear, lifts it all. So it is tilted both ways in
       // smaller and smaller steps, each time as low as the seam lets it lie, which is the shortest taper.
-      const limit = Math.tan((sizes.mostLeanDeg * Math.PI) / 180);
+      const limit = Math.tan((sizes.mostLeanDeg * Math.PI) / 180), past = sizes.pastMm === undefined ? -0.5 : sizes.pastMm / step;
       let dx = 0, dy = 0;
       const tryTilt = (a: number, b: number): void => {
         const norm = Math.hypot(a, b);
         if (norm > limit) { a *= limit / norm; b *= limit / norm; }
         const base = (c: number): number => mid[2]! + a * ((c % X) - mid[0]!) + b * (Math.floor(c / X) - mid[1]!);
-        const by = rim.reduce((m, c) => Math.max(m, sheet[c]! - base(c) - 0.5), 0);
+        const by = rim.reduce((m, c) => Math.max(m, sheet[c]! - base(c) + past), 0);
         if (by > high + sizes.beyondMm / step) return;
         let flat = 0, thin = 0, off = 0;
         for (const c of cells) {
