@@ -185,9 +185,9 @@ test('fine layers from a height up, in the part that was chosen', async ({ page 
 });
 
 /** Turned about the vertical, y up: a foot, a neck 7 mm thick and a head, 70 mm high. */
-function lamp(): string {
-  const rows = [[14, 0], [14, 10], [3.5, 12], [3.5, 26], [11, 36], [11, 70]] as const, n = 40, v = rows.flatMap(([r, y]) => Array.from({ length: n }, (_, j) => `v ${r * Math.cos((2 * Math.PI * j) / n)} ${y} ${-r * Math.sin((2 * Math.PI * j) / n)} 0.2 0.4 0.8`)), f: string[] = [], low = v.length + 1, top = (rows.length - 1) * n;
-  v.push('v 0 0 0 0.2 0.4 0.8', 'v 0 70 0 0.2 0.4 0.8');
+function lamp(rows: readonly (readonly [r: number, y: number])[] = [[14, 0], [14, 10], [3.5, 12], [3.5, 26], [11, 36], [11, 70]]): string {
+  const n = 40, v = rows.flatMap(([r, y]) => Array.from({ length: n }, (_, j) => `v ${r * Math.cos((2 * Math.PI * j) / n)} ${y} ${-r * Math.sin((2 * Math.PI * j) / n)} 0.2 0.4 0.8`)), f: string[] = [], low = v.length + 1, top = (rows.length - 1) * n;
+  v.push('v 0 0 0 0.2 0.4 0.8', `v 0 ${rows.at(-1)![1]} 0 0.2 0.4 0.8`);
   for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < n; j++) { const a = i * n + j + 1, b = i * n + ((j + 1) % n) + 1; f.push(`f ${a} ${b} ${b + n}`, `f ${a} ${b + n} ${a + n}`); }
   for (let j = 0; j < n; j++) { const k = (j + 1) % n; f.push(`f ${low} ${k + 1} ${j + 1}`, `f ${low + 1} ${top + j + 1} ${top + k + 1}`); }
   return [...v, ...f].join('\n');
@@ -217,6 +217,32 @@ test('weak places with care: more walls in a thin neck and slower above it, said
   await expect(id(page, 'how-care-words')).toHaveCount(0);
   await laid(page);
   expect((await saved(page))['model_settings.config']).not.toContain('modifier_part');
+});
+
+/** A head, 16 mm wide, on a neck of 10 mm that widens fast below it, as a chin does. */
+const head = (): string => lamp([[12, 0], [12, 3], [5, 5], [5, 20], [5.5, 20.25], [6, 20.6], [6.5, 21], [7, 21.6], [7.5, 22.4], [8, 24], [8, 34]]);
+test('smooth undersides: off at first, then small ramps, said in words and in the file', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'head.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(head()) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await expect(id(page, 'how-under-0')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'how-under-words')).toHaveCount(0);
+  await id(page, 'how-under-1').click();
+  await expect(id(page, 'how-under-words')).toHaveText(/^Small ramps at \d+ places?, the longest \d\.\d mm\.$/, { timeout: 90_000 });
+  await laid(page);
+  await shots(page, 'under');
+  await clean(page);
+  const pieces = [...(await saved(page))['model_settings.config']!.matchAll(/<part id="\d+" subtype="(\w+)">/g)].map((m) => m[1]);
+  expect(pieces).toEqual(['normal_part', 'negative_part', 'normal_part']);
+  await id(page, 'how-under-0').click();
+  await expect(id(page, 'how-under-words')).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page))['model_settings.config']).not.toContain('negative_part');
 });
 
 test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {

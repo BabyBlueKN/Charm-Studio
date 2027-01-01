@@ -11,6 +11,7 @@
     "@charm-studio/defaults": "*",
     "@charm-studio/document": "*",
     "@charm-studio/printopt": "*",
+    "earcut": "^3.2.4",
     "fflate": "^0.8.4"
   },
   "exports": {

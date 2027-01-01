@@ -3120,5 +3120,22 @@ export const finHoldDefaults = {
   knockN: standDefaults.sizes.knockN, knockTimes: positionDefaults.knockTimes, gripMPa: standDefaults.filaments.PLA.gripMPa,
 } as const;
 
+/**
+ * Smooth undersides (`smooth_under`, packages/bambu3mf/src/underside.ts): what hangs out begins a little higher, and small ramps that stay on hold the rest. Off unless chosen.
+ * - `reach`: half a line. On the one figure printed so far (0.2 nozzle, 0.06 mm layers) the skin was smooth up to there, rough beyond it, and in loops from a whole line on.
+ * - `waitMm`, `longMm`, `leastMm2`, `land`, `slides`, `intoMm`, `roundMm`: as in the study on that figure, where no loose place of 0.5 mm2 or more was left in the sliced file, of 30.
+ * - `under`: that much of a ramp lies below the part itself, so that it is not seen from the side. `spanMm`, `bridge`, `flatMm2`: what the slicer bridges well, and large flat undersides, stay.
+ * FIRST VALUES: NO RAMP HAS BEEN PRINTED YET.
+ */
+export const undersideDefaults = {
+  cell: 0.25, reach: 0.5, mostCells: 1600,
+  fromMm: 1, waitMm: 0.3, longMm: 6,
+  slides: [0, 1, 0.6, 0.3], turns: 24, postMm: 1.6,
+  land: 0.8, under: 0.6, aheadMm: 2,
+  intoMm: 0.2, roundMm: 0.2, pieceMm: 1.5,
+  leastMm2: 0.06, flatMm2: 4, deepMm: 1,
+  spanMm: 3, bridge: 0.85,
+} as const;
+
 /** Size and resolution of the synthetic ball for plan replay tests. */
 export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;
