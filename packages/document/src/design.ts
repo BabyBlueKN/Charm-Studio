@@ -64,6 +64,8 @@ export interface DesignText {
 }
 
 export interface DesignSource {
+  /** Odd number of picture editor reflections since the text was drawn. */
+  mirrored?: boolean;
   origin: 'trace' | 'svg' | 'text' | 'shape' | 'ai' | 'manual';
   label?: string;
   colour?: string;
@@ -180,6 +182,7 @@ export function validateDesign(raw: unknown): DesignIssue[] {
     if (src !== undefined && (!src || !['trace', 'svg', 'text', 'shape', 'ai', 'manual'].includes(src.origin)
       || (src.label !== undefined && (typeof src.label !== 'string' || src.label.length > 256))
       || (src.colour !== undefined && (typeof src.colour !== 'string' || src.colour.length > 64))
+      || (src.mirrored !== undefined && typeof src.mirrored !== 'boolean')
       || (src.confidence !== undefined && (!finite(src.confidence) || src.confidence < 0 || src.confidence > 1)))) return fail('Invalid source.', id);
     const text = e.text;
     if (text !== undefined) {

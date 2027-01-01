@@ -128,3 +128,15 @@ it('offers nothing when nothing helps, when the reason lies elsewhere, or when s
   docStore.transact('Lock', (d) => { d.nodes[id]!.locked = true; });
   expect(await findWayOut(id, () => true)).toBeNull();
 });
+
+it('with Flip picture off the space is compared where the picture has it, also when the picture is not round its middle', async () => {
+  const id = add([rect(7, -0.1, 23, 0.1)], null, [rect(5, -12, 45, 12)]);
+  commands.setStampSettings(docStore, id, { mirror: false });
+  makes = () => true;
+  // Places from the left edge of the picture, which is the right edge of the cookie. One size larger a strip of the space is still closed; the next one opens it.
+  lost = (s) => {
+    const by = longest(s) / 40, left = bounds(s.artwork.silhouette)!.min[0], at = (from: number, to: number, high: number) => [rect(-left - to * by, -high, -left - from * by, high)];
+    return by > 1.07 ? [] : by > 1.01 ? at(4, 6, 4) : at(4, 14, 10);
+  };
+  expect((await findWayOut(id, () => true, 'opens'))!.label).toBe('Make the cookie 10% larger');
+});

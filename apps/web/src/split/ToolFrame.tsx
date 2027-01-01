@@ -17,7 +17,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
 import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
@@ -45,7 +45,7 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 
 /** The four tools of the step Split. `most`: how many parts Split it for me may make; `under`: its settings and its plan, which stay when the tools make way. */
 export function SplitToolRail({ most, under }: { most: number; under: ReactNode }) {
-  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, inPlan = useModel(planTakes), id = useId();
+  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId();
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   const planning = useModel((s) => !!(s.plan || s.splitting || s.dots?.plan));
@@ -57,17 +57,17 @@ export function SplitToolRail({ most, under }: { most: number; under: ReactNode 
     return () => clearTimeout(soon);
   }, [ready, model]);
   useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
-  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
+  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
   // What is in parts already goes on to the next step; "Split it for me" is there still, but no longer the loudest.
   const cut = useModel((s) => s.now.parts.length > 1);
   return (
     <div className={`tool-rail-3d${cut ? ' is-cut' : ''}`} role="group" aria-label="Tools for the model" data-testid={away ? undefined : 'split-rail'}>
-      {/* The settings come after the four; the plan is right under what made it. */}
-      {(planning ? [RAIL[0]!, null, ...RAIL.slice(1)] : [...RAIL, null]).map((tool) => {
+      {/* The settings come after the four. An open plan has the panel to itself: the four are back when it is cut or canceled. */}
+      {[...RAIL, null].map((tool) => {
         if (!tool) return <Fragment key="under">{under}</Fragment>;
         const { of, name, about, icon: Icon } = tool;
-        return <div className="tool-choice" hidden={away} key={of}>
-          <button type="button" disabled={!ready && !(inPlan && of === 'click')} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span><Tap>{name}</Tap></span></button>
+        return <div className="tool-choice" hidden={away || planning} key={of}>
+          <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span><Tap>{name}</Tap></span></button>
           <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p><Tap>{about}</Tap></p></div>
         </div>;
       })}
@@ -92,7 +92,7 @@ export function ToolTop() {
   // Back to the button it was opened with.
   const opened = useRef(kind);
   opened.current = kind;
-  useEffect(() => () => { const of = opened.current; setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-testid="tool-${of}"]`)?.focus(); }, 0); }, []);
+  useEffect(() => () => { const of = opened.current; setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>(`[data-testid="tool-${of}"], [data-testid="plan-new"], [data-testid="walk-new"]`)].find((e) => e.offsetParent)?.focus(); }, 0); }, []);
   const [Icon, word] = at === 0 ? [X, 'Cancel'] as const : at === 1 ? [ArrowLeft, 'Back'] as const : [Check, 'Finish'] as const;
   return (
     <header className="tool-top" ref={top} data-testid="tool-top">
@@ -235,8 +235,8 @@ function ChooseStraight() {
 const two = (v: number): number => Math.round(v * 100) / 100, PLUG = splitterDefaults.taperCut;
 const PLUG_ROWS = [
   { key: 'deepMm', label: 'Depth', unit: 'mm', step: 0.5, about: 'How far behind the seam the flat face lies.' },
-  { key: 'leanDeg', label: 'Taper', unit: 'deg', step: 1, about: 'How much its sides lean in, at most. Up to 45° prints without support.' },
-  { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, about: 'Room beside the taper. The flat faces lie closer.' },
+  { key: 'leanDeg', label: 'Slant', unit: 'deg', step: 1, about: 'How much its sides lean in, at most. Up to 45° prints without support.' },
+  { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, about: 'Room beside it. The flat faces lie closer.' },
 ] as const satisfies readonly { key: keyof EdgeTaperShape; label: string; unit: string; step: number; about: string }[];
 /** The numbers of a taper that begins at the seam and ends in a flat face. */
 function PlugSliders({ shape, disabled }: { shape: EdgeTaperShape; disabled: boolean }) {
@@ -255,7 +255,7 @@ function PlugSliders({ shape, disabled }: { shape: EdgeTaperShape; disabled: boo
     </div>
   );
 }
-const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper' } as const;
+const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Raised side' } as const;
 function CheckCut() {
   const { kind, cut, join, area, plug, smaller, working, picked } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
   const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.kind === 'filament' || join.kind === 'dowel' || join.on === 'body' ? cut.standsMm3 : null;

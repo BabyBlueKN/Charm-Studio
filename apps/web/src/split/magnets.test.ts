@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Magnet } from '@charm-studio/mesh';
 import type { PartThen } from './assembly';
-import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
+import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, wallWords, withJoints, type JointMagnets, type PegsHere } from './magnets';
 import { chosenHere, jointKey, layoutOf, type CutStep } from './recipe';
 
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
@@ -22,10 +22,10 @@ describe('what a joint with magnets is said to have', () => {
     expect(magnetLine(magnets('a', 'b', null), 1, null)).toBe('No room for a 5 × 2 mm magnet: it has a glued peg instead');
   });
   it('where there is no room for them, what holds the joint after all: an eye keeps its seat, and that is no fault', () => {
-    expect(magnetLine(magnets('a', 'b', null), 0, 'seated')).toBe('No room for a 5 × 2 mm magnet: it keeps its own taper');
+    expect(magnetLine(magnets('a', 'b', null), 0, 'seated')).toBe('No room for a 5 × 2 mm magnet: it slides in already');
     expect(magnetLine(magnets('a', 'b', null), 0, 'held')).toBe('No room for a 5 × 2 mm magnet: other parts hold it already');
     expect(magnetLine(magnets('a', 'b', null), 0, 'no-room')).toBe('No room for a 5 × 2 mm magnet: only glue holds it');
-    expect(['seated', 'held', 'lock'].map((why) => insteadOf(0, why as PegsHere['why']).says)).toEqual(['It keeps its own taper, which is glued.', 'Other parts hold these two already.', 'There is no peg here either, so only glue holds these two.']);
+    expect(['seated', 'held', 'lock'].map((why) => insteadOf(0, why as PegsHere['why']).says)).toEqual(['It slides in already, and is glued.', 'Other parts hold these two already.', 'There is no peg here either, so only glue holds these two.']);
     expect(insteadOf(2, null).says).toBe('So this joint has a glued peg instead.');
   });
   it('in its panel, with the hold as a weight that is worked out', () => {
@@ -33,6 +33,14 @@ describe('what a joint with magnets is said to have', () => {
     expect(magnetHolds(magnets('a', 'b', 'peg', { text: 'Only one fits.' }))).toBe('One magnet in each part. Only one fits. Glue the peg into one part only.');
     expect(pullWords(4.12)).toBe('Pulled straight off they hold about 420 g, sideways far less. Worked out, not measured.');
     expect(pullWords(14)).toContain('about 1.4 kg');
+  });
+  it('where its wall is too thin to print: in the list, and in one line with the part and what helps', () => {
+    const thin = magnets('a', 'b', 'two', { thin: { key: 'b', mm: 0.62 } }), name = (k: string): string => k.toUpperCase();
+    expect(magnetLine(thin, 0, 'off')).toBe('Two magnets in each part, 5 × 2 mm. The wall round it is thin');
+    expect(wallWords(thin, name, () => false)).toBe('Only 0.6 mm of wall is left at one place round the magnet in B; it needs 1.2 mm to print well. Try a smaller magnet.');
+    expect(wallWords(thin, name, (k) => k === 'b')).toMatch(/Try a thicker wall under Hollow\.$/);
+    expect(wallWords({ thin: { key: 'a', mm: 0 } }, name, () => false)).toMatch(/^No wall is left at one place round the magnet in A;/);
+    expect(wallWords(magnets('a', 'b', 'two'), name, () => true)).toBeNull();
   });
   it('to buy: one line for each size, nothing for a joint without', () => {
     const all = [magnets('a', 'b', 'two'), magnets('b', 'c', 'one'), magnets('c', 'd', null), magnets('d', 'e', 'peg', { magnet: large })];
@@ -150,7 +158,7 @@ describe('choosing magnets', () => {
     expect(got).toMatchObject({ seated: 1, held: 1, none: 1 });
     expect(forAll(joints, chosen, true).ask.map((j) => j.between.join(''))).toEqual(['ab', 'bc', 'de', 'fg']);
     expect(allWords([{ magnet: small }, { magnet: small }, { magnet: large }], [{ name: 'Tail and Body', text: 'The face is too small.' }], got)).toEqual([
-      'Magnets in 3 joints: 2 with 5 × 2 mm and 1 with 8 × 3 mm.', 'Tail and Body: The face is too small.', '1 joint needs none: other parts hold there already.', '1 joint keeps its own taper.', '1 joint you set to none stays so.',
+      'Magnets in 3 joints: 2 with 5 × 2 mm and 1 with 8 × 3 mm.', 'Tail and Body: The face is too small.', '1 joint needs none: other parts hold there already.', '1 joint slides in already.', '1 joint you set to none stays so.',
     ]);
     expect(allWords([], [], { seated: 0, held: 0, none: 0 })).toEqual(['No joint took a magnet.']);
     // The same reason once.
@@ -160,7 +168,7 @@ describe('choosing magnets', () => {
     // And what holds them instead, for one and for several.
     const seated = insteadOf(0, 'seated'), text = 'The face is too small.';
     expect(allWords([], [{ name: 'Claw 1 and Body', text, instead: seated }, { name: 'Claw 2 and Body', text, instead: seated }, { name: 'Tail and Shell', text, instead: insteadOf(1, null) }], { seated: 0, held: 0, none: 0 })).toEqual([
-      'No joint took a magnet.', 'Claw 1 and Body; Claw 2 and Body: The face is too small. They keep their own taper, which is glued.', 'Tail and Shell: The face is too small. So this joint has a glued peg instead.',
+      'No joint took a magnet.', 'Claw 1 and Body; Claw 2 and Body: The face is too small. They slide in already, and are glued.', 'Tail and Shell: The face is too small. So this joint has a glued peg instead.',
     ]);
   });
 });

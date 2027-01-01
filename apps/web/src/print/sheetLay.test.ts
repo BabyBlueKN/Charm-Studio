@@ -68,6 +68,19 @@ describe('Position for me in the list of several files', () => {
       expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
     }
   });
+  it('leaves a part alone with Undo whose place is held, and can still lay it back once it is free', async () => {
+    start('a', 'b', 'c');
+    found.set('a', at(true)).set('b', at(true)).set('c', at(false));
+    await laySheet(['a', 'b', 'c']);
+    // The place of b is held now, so it is not among those that Undo is for.
+    await laySheetBack(['a', 'c'], true);
+    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['a']);
+    expect(said()).toEqual([['b', true, 'stands']]);
+    await laySheetBack(['a', 'b', 'c'], true);
+    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['b']);
+    expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
+    expect(said()).toEqual([]);
+  });
   it('gives the places by hand back with Undo, but not when something was moved since', async () => {
     const place = (x: number) => ({ plate: 1, by: [x, 0, 0], file: 0 }) as unknown as NonNullable<Parameters<typeof stay>[0][string]>, places = { 'a 1': place(1), 'b 1': place(2), 'c 1': place(3) };
     const run = async (): Promise<void> => { start('a', 'b', 'c'); useSheetLay.setState(NO_LAY, true); stay(places); found.set('a', at(true)).set('b', at(true)).set('c', at(false)); await laySheet(['a', 'b', 'c']); };

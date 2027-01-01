@@ -211,7 +211,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   expect(Math.abs(stampW - 90)).toBeLessThan(0.05); // the heart's sides are smooth: no flare rounding there
 
   // Cookie preview: on by default (1.1.1), not a document node, not in the exported meshes.
-  await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('cookie-preview-toggle')).toHaveText('Hide the cookie');
   const cookies = await page.evaluate(async () => {
     const w = window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
     for (let k = 0; k < 50 && (w.__charmStudio.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
@@ -221,7 +221,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   expect(cookies).toEqual({ shown: 1, nodes: 2, exported: 2 });
   await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
   await page.getByTestId('cookie-preview-toggle').click();
-  await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('cookie-preview-toggle')).toHaveText('Show the cookie');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number } } }).__charmStudio.viewport?.cookieCount())).toBe(0);
 });
 

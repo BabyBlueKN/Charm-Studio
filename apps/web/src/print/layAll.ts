@@ -28,14 +28,17 @@ export function layBack(key: string): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, turned: false, cleaner: false, lies: p.was } : p)) } });
 }
 
-/** A figure tilted as it was offered, or upright again. Its foot is a choice for that part (`tilt_foot`), which the page keeps. */
+/** A figure tilted as it was offered, or upright again. Its foot belongs to the same step. */
 export function tiltIt(key: string, on: boolean): void {
   const said = saidNow(useLayAll.getState(), useModel.getState()), part = said?.parts.find((p) => p.key === key);
   if (!said || !part?.tilt) return;
-  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down });
+  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down }, false, { key, value: on ? '1' : null });
   const { now, lay } = useModel.getState();
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
 }
+
+/** Of those parts, the ones that were laid on their edge in the trust that thin fins hold them: they get their fins with it. */
+export const finsWanted = (keys: readonly string[]): string[] => (useLayAll.getState().said?.parts ?? []).filter((p) => keys.includes(p.key) && p.lies.stands === 'fins').map((p) => p.key);
 
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
@@ -58,7 +61,7 @@ export async function layAll({ keys, whole, also = false, tilting = null }: { ke
       for (let key = todo.shift(); key !== undefined && still(); key = todo.shift()) {
         const part = await askModel((a) => a.laidPart(key!, !!s.joined)), known = ways?.parts[key]?.best.down, now = downOf(s, key).down ?? [0, 0, -1];
         if (!still()) return;
-        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting), broken]));
+        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting, true), broken]));
         if (still()) useLayAll.setState({ busy: { done: found.size, all } });
       }
     }));

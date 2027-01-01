@@ -52,13 +52,13 @@ export async function laySheet(keys: readonly string[]): Promise<void> {
     set({ busy: null, problem: errorText(e) });
   }
 }
-/** Those of them that were turned as they lay before, each where it was. `whole`: nothing more is said of any. */
+/** Those of them that were turned as they lay before, each where it was. `whole`: nothing more is said of any but those that stay turned, as their place is held: they can be laid back once it is free. */
 export async function laySheetBack(keys: readonly string[], whole: boolean): Promise<void> {
   const list = sheetLaid(useSheetLay.getState(), useSheet.getState().files), of = list.filter((p) => p.turned && keys.includes(p.key)).map((p) => p.key);
   try {
     const back = await sheetLaidBackInWorker(of);
     turned(back, new Set(back.map((p) => p.id)));
-    say(whole ? [] : of.reduce<LaidPart[]>(putBack, list));
+    say(whole ? list.filter((p) => p.turned && !keys.includes(p.key)) : of.reduce<LaidPart[]>(putBack, list));
   } catch (e) {
     set({ problem: errorText(e) });
   }
