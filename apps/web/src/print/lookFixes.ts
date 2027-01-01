@@ -20,7 +20,7 @@ export interface LookFix { label: string; run: () => void; note?: string }
 /** For a tip that may stay soft: a thin post, or why there can be none. Null: that is not known yet, or there is one. */
 export type PostFix = (part: string) => LookFix | { none: string } | null;
 type Find = (row: LookRow, plate: ShownPlate) => LookFix | { none: string } | null;
-const AIR = new Set<LookRow['kind']>(['air', 'sags', 'floating', 'leans-out', 'unsupported']), STAND = new Set<LookRow['kind']>(['falls', 'wobbles', 'bare']);
+const AIR = new Set<LookRow['kind']>(['air', 'stem', 'rough', 'sags', 'floating', 'leans-out', 'unsupported']), STAND = new Set<LookRow['kind']>(['falls', 'wobbles', 'bare']);
 
 /** Laid the same way it costs the same. Also while one of them is not known, as then nothing can be offered. */
 const sameCost = (a: ReturnType<typeof costNow>, b: ReturnType<typeof costNow>): boolean => !a || !b || JSON.stringify(a) === JSON.stringify(b);

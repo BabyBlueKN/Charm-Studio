@@ -319,7 +319,7 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
         await expect(page.locator('[data-node]').first()).toHaveAttribute('aria-pressed', 'true');
       }
       // Colours fade from one theme to the other; they are judged once they have arrived.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
       const out = await page.evaluate(() => {
         const v = document.querySelector('.art-view')!.getBoundingClientRect();
         return [...document.querySelectorAll('.art-tools, .art-tools *, .art-tip, .art-tip *')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < v.left - 0.5 || r.right > v.right + 0.5 || r.bottom > v.bottom + 0.5; }).length;

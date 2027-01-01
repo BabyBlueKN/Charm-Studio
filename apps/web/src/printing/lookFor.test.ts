@@ -13,6 +13,43 @@ function box(name: string, x: number, y: number, z: number, at: [number, number,
 /** Two posts 20 mm high, `gap` apart, with a deck on them. */
 const bridge = (gap: number, deck: Partial<Body> = {}): Made => ({ layers: 60, at: (z) => (z <= 10.01 ? [rect(50, 50, 60, 64), rect(60 + gap, 50, 70 + gap, 64)] : [rect(50, 50, 70 + gap, 64, deck)]) });
 
+describe('what grows tall on something thin', () => {
+  /** A tower with a skirt 5 mm high beside it. On that stands a post, which carries a block from 10 mm until it joins the tower at 15. */
+  const feather = (post: number, more: Partial<{ joins: number; top: number }> = {}): Made => ({ layers: 100, at: (z) => [
+    rect(50, 50, z <= 5.01 ? 90 : 60, 70),
+    ...(z > 5.01 && z <= 10.01 ? [rect(80, 60, 80 + post, 60 + post)] : z > 10.01 && z <= (more.top ?? 15) + 0.01 ? [rect(80 - 2, 60 - 2, 80 + 5, 60 + 5)] : []),
+    ...(z > (more.joins ?? 15) + 0.01 && z <= 16 ? [rect(50, 50, 85, 70)] : []),
+  ] }), stem = (m: Made) => look(m, [box('Wing', 40, 20, 20, [50, 50, 0])]).filter((f) => f.kind === 'stem');
+  it('a block on a thin post is told, with how tall it gets by itself and where the post stands', () => {
+    const [f] = stem(feather(1));
+    expect(f).toMatchObject({ part: { name: 'Wing' }, piece: true, places: [{ layer: 25 }] });
+    expect(f!.tall).toBeCloseTo(10, 0);
+    expect(f!.much).toBeGreaterThan(6);
+  });
+  it('not on a broad foot, and not a thin pin that carries nothing', () => {
+    expect(stem(feather(6))).toEqual([]);
+    expect(stem({ layers: 100, at: (z) => [rect(50, 50, z <= 5.01 ? 90 : 60, 70), ...(z > 5.01 ? [rect(80, 60, 81.5, 61.5)] : [])] })).toEqual([]);
+  });
+  it('one that ends by itself is as tall as it is, not as the part', () => {
+    expect(stem(feather(1, { top: 11, joins: 30 }))[0]!.tall).toBeCloseTo(6, 0);
+  });
+});
+
+describe('a rough underside', () => {
+  /** A tower that gets wider by `out` on each side with every layer, from 4 to 6 mm up. */
+  const wider = (out: number, from = 4): Made => ({ layers: 50, at: (z) => { const w = out * Math.max(0, Math.min(10, Math.round((z - from) / 0.2))); return [rect(50 - w, 50 - w, 70 + w, 70 + w)]; } }), rough = (m: Made) => look(m, [box('Chin', 20, 20, 10, [50, 50, 0])]).filter((f) => f.kind === 'rough');
+  it('is told where the skin hangs out over the layer below, also where a line beside it holds it', () => {
+    const [f] = rough(wider(0.6));
+    expect(f).toMatchObject({ part: { name: 'Chin' } });
+    expect(f!.much).toBeGreaterThan(20);
+    expect(f!.places[0]!.at[2]).toBeCloseTo(4.2, 0);
+  });
+  it('not at 45 degrees, nor right above the plate', () => {
+    expect(rough(wider(0.2))).toEqual([]);
+    expect(rough({ layers: 50, at: (z) => [z < 0.9 ? rect(52, 52, 68, 68) : rect(50, 50, 70, 70)] })).toEqual([]);
+  });
+});
+
 describe('what starts in the air', () => {
   it('a block that begins half way up, with nothing below it', () => {
     const f = look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 ? [rect(80, 50, 90, 60, { id: 11 })] : [])] }, [box('Post', 20, 20, 10, [50, 50, 0]), box('Hand', 10, 10, 5, [80, 50, 5])]);
@@ -117,7 +154,9 @@ describe('what starts in the air', () => {
   it('a wide shelf, but not a small ledge or a slope', () => {
     const shelf = (out: number): Made => ({ layers: 60, at: (z) => [rect(50, 50, z > 8 ? 70 + out : 70, 70)] });
     expect(kinds(look(shelf(12)))).toEqual(['air']);
-    expect(look(shelf(1.2))).toEqual([]);
+    // It holds on to the line beside it, but its edge hangs: rough, not in the air.
+    expect(kinds(look(shelf(1.2)))).toEqual(['rough']);
+    expect(look(shelf(0.3))).toEqual([]);
     expect(look({ layers: 60, at: (_, k) => [rect(50, 50, 70 + 0.3 * k, 70)] })).toEqual([]);
   });
 });
@@ -187,6 +226,25 @@ describe('parts that may come off', () => {
   it('support that carries it only from half way up is not', () => {
     const [m, parts] = tower(3, (z) => (z < 30 ? [rect(53, 50, 56, 53, { kind: 'support' })] : z > 30.3 ? [rect(52, 50, 54, 53)] : []));
     expect(kinds(look(m, parts))).toContain('falls');
+  });
+  /** The thin tower with a fin beside it and four tines 0.6 mm wide across the gap. Those in `cut` end in the gap. */
+  const onFin = (cut: readonly number[], holds = true): Fault[] => {
+    const tops = [10, 20, 30, 40], [m, [part]] = tower(3, (z) => [...(z < 45 ? [rect(53.7, 51, 62, 52)] : []), ...tops.flatMap((t, i) => (z > t - 0.41 && z < t + 0.01 ? [rect(cut.includes(i) ? 53.6 : 52.4, 51.2, 54.6, 51.8)] : []))]);
+    return look(m, [{ ...part!, tines: { layerMm: 0.2, wideMm: 0.6, holds, list: tops.map((topMm) => ({ from: [3.7, 1.5], at: [3, 1.5], topMm, layers: 2 })) } }]);
+  };
+  it('on fins whose tines are all printed it stands, unless the fins do not hold it by the sums', () => {
+    expect(kinds(onFin([]))).not.toContain('falls');
+    expect(kinds(onFin([]))).not.toContain('tine');
+    expect(kinds(onFin([], false))).toContain('falls');
+  });
+  it('a tine that ends in the gap is told with its place, and with half of them gone the fins count for nothing', () => {
+    const one = onFin([1]);
+    expect(one.find((f) => f.kind === 'tine')).toMatchObject({ part: { name: 'Tower' }, much: 1, of: 4, places: [{ at: [expect.closeTo(53.35), expect.closeTo(51.5), expect.closeTo(20, 0)] }] });
+    expect(one.find((f) => f.kind === 'tine')!.bad).toBeUndefined();
+    expect(kinds(one)).not.toContain('falls');
+    const two = onFin([1, 2]);
+    expect(two.find((f) => f.kind === 'tine')).toMatchObject({ much: 2, of: 4, bad: true });
+    expect(kinds(two)).toContain('falls');
   });
   it('one that hardly touches the plate, and one that touches it enough', () => {
     const on = (w: number): Made => ({ layers: 60, at: (z) => [z <= HIGH + 0.01 ? rect(60 - w / 2, 60 - w / 2, 60 + w / 2, 60 + w / 2) : z < 1.5 ? rect(60 - w / 2 - z * 4, 60 - w / 2 - z * 4, 60 + w / 2 + z * 4, 60 + w / 2 + z * 4) : rect(50, 50, 70, 70)] });

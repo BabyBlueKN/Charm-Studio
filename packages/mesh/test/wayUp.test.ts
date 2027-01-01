@@ -147,6 +147,10 @@ describe('what begins in the air, and wide ceilings', () => {
     expect(at[0]!.point[2]).toBeCloseTo(12, 3);
     // Shorter than what is asked for: it is left out. Turned over, nothing begins in the air.
     expect(airStarts(lock, 9)(DOWN)).toEqual([]);
+    // How wide each is when it meets the rest is told where that was asked: here its whole underside, and of a ball only what looks down by then.
+    expect([airStarts(lock, 1, Infinity, 20)(DOWN)[0]!.mm2, airStarts(lock, 1)(DOWN)[0]!.mm2]).toEqual([expect.closeTo(24, 3), Infinity]);
+    const ball = meshOf(box(20, 20, 30, [0, 0, 0]).add(box(20, 6, 4, [18, 7, 20])).add(engine.Manifold.sphere(2, 96).translate([35, 10, 20])));
+    expect(airStarts(ball, 1, Infinity, 20)(DOWN)[0]!.mm2).toBeCloseTo(Math.PI * 4, 0);
     expect(airStarts(lock, 1)([0, 0, 1])).toEqual([]);
   });
   it('finds wide pieces that join the rest soon, such as the petals of a bowl, and leaves small ones', () => {
@@ -199,6 +203,9 @@ describe('what begins in the air, and wide ceilings', () => {
     // Nor where the underside leans to one side, and one comes further down along it from the bead.
     const leans = ceilings(meshOf(shelf.add(box(1.4, 3, 1, [28, 8.5, 9.9]))), 70, { leastMm2: 2, mostMm2: 500, dropMm: 0.5, riseDeg: 5 })([0, Math.sin(0.27), -Math.cos(0.27)]);
     expect(leans.outMm).toBeGreaterThan(11);
+    // A slope made of little steps, as some files have, beside a wall: each step is held by the one below it all along, and not by the wall alone.
+    const stairs = Array.from({ length: 9 }, (_, i) => 0.3 * (i + 1)).map((w, i) => box(20 + 2 * w, 20 + w, 0.3, [-w, -w, 5 + 0.3 * i])).reduce((a, b) => a.add(b), box(20, 20, 5, [0, 0, 0]).add(box(28, 3, 8, [-4, 20, 0])));
+    expect(of(stairs).outMm).toBeLessThan(1);
     // In the corner of two walls it still sticks out.
     const corner = box(20, 20, 20, [0, 0, 0]).subtract(box(6, 6, 30, [14, 14, -5])).add(box(6, 6, 4, [14, 14, 10]));
     expect(of(corner).outMm).toBeCloseTo(6, 1);

@@ -47,6 +47,14 @@ describe('the parts of a list over files and printers', () => {
     expect(Math.max(...seconds)).toBeCloseTo(2 * 3200, -2);
     expect('problem' in r.cost ? null : r.cost).toMatchObject({ seconds: Math.max(...seconds), grams: 3 });
   });
+  it('makes each file once, and only what has to be known before is laid out apart from that', () => {
+    const before = vi.fn(maker()), whole = vi.fn(maker());
+    layRuns(PARTS, { arrange: 'plates' }, 'N6', before, new Map(), whole);
+    expect([before.mock.calls.length, whole.mock.calls.length]).toEqual([0, 1]);
+    // Which printer gets which part is found out first.
+    const r = layRuns(PARTS, { arrange: 'plates', other: OTHER }, 'N6', before, new Map(), whole);
+    expect([before.mock.calls.length, whole.mock.calls.length, r.runs.length]).toEqual([2, 3, 2]);
+  });
   it('keeps what is held on its printer, and sends a part where somebody wants it', () => {
     const build = maker({ N6: 1000, N2S: 10 }), at = (more: Pick<RunsAsk, 'sent' | 'kept'> = {}): number[] => shareItems(PARTS, { other: OTHER, ...more }, build);
     expect(at()).toEqual([1, 1, 1, 1]);

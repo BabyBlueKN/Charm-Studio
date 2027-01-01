@@ -19,12 +19,12 @@ export { solidCost, type ChangeCause, type PlateEstimate } from './estimate';
 export { wasteOf, type Waste } from './waste';
 export { changesOf, turnedPoints, turnFrom, type Turn } from './fewerChanges';
 export type { FilamentNeed } from './needs';
-export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
+export { filamentsIn, buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
-export { finFor, finsAlone, finsFor, onEdge, type Fin, type FinAt, type FinHold, type FinHoldRules, type FinRules, type FinTine, type TineRules } from './fin';
-export { lineMm2, readTines, type TineAt, type TineReadRules, type TineSpot, type TinesRead } from './finRead';
+export { finFor, finsAlone, finsFor, isColumn, onEdge, type Fin, type FinAt, type FinHold, type FinHoldRules, type FinRules, type FinTine, type TineRules } from './fin';
+export { lineMm2, readTines, type DrawnTines, type TineAt, type TineReadRules, type TineSpot, type TinesRead } from './finRead';
 export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish, type LidBrim } from './cradle';
 export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './solidRound';
 

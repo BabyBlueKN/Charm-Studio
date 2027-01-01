@@ -8,7 +8,7 @@ import { Problem } from '../ui/Problem';
 import { ShowPart } from './HoldCheck';
 import type { LaidPart } from './layAll';
 import type { LayState } from './layRun';
-import { doneWords, lieWords, lightOf, troubleWords, type Helped } from './layWords';
+import { doneWords, lieWords, lightOf, wantsOurs, troubleWords, type Helped } from './layWords';
 
 /** 'fins' never comes here: these pages give a part no fins, so no side is chosen that needs them (layRun.ts). */
 const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
@@ -26,12 +26,12 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
   const list = said ? said.filter((p) => parts.some((q) => q.key === p.key)).sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p));
   const lay = (keys: readonly string[]): void => { show?.(null); ways.lay(keys); };
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helped(p.key)), { stands } = p.lies, name = nameOf(p.key), ours = stands === 'held' || stands === 'falls' ? ways.ours?.(p.key) ?? null : null, foot = stands === 'foot' && helped(p.key) !== 'foot' ? ways.foot : undefined;
+    const { light, word } = lightOf(p.lies, helped(p.key)), { stands } = p.lies, name = nameOf(p.key), ours = wantsOurs(p.lies) ? ways.ours?.(p.key) ?? null : null, foot = stands === 'foot' && helped(p.key) !== 'foot' ? ways.foot : undefined;
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
         {light !== 'green' && (
-          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helped(p.key) === 'foot')}{' '}
+          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helped(p.key))}{' '}
             {foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => foot(p.key)}>Add a joined foot</button>}{foot && ' '}
             {p.cleaner && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-back" onClick={() => ways.back(p.key)}>Lay it back</button>}{p.cleaner && ' '}
             {ours && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-ours" onClick={ours}>Our support</button>}
@@ -47,7 +47,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
         {!busy && one && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-one" onClick={() => lay([one.key])}>Only {one.name}</button>}
         {busy ? <span role="status" data-testid="pose-busy">{busy.done} of {busy.all} parts</span> : !one && !said && <span className="pose-hint">Lays every part for the best print</span>}
         <HelpMark name="How does it choose?" testId="pose-help">{helpLines(
-          'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air, and no wide ceiling hangs over nothing.',
+          'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air but small spots under a broad part, and no wide ceiling hangs over nothing.',
           'Then: what you see should come out smooth, little hangs at all, and the part is low.',
           'The support of Bambu Studio is not counted and not switched on.', stays,
           `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. Rough below: it prints, but what you see hangs over nothing in places. Needs support: something wide begins in the air, or hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,

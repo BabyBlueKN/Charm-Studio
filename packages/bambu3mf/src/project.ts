@@ -4,7 +4,7 @@
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
 import { needsFlexibleTool, colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { printingDefaults } from '@charm-studio/defaults';
+import { printingDefaults, quickPrintDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
@@ -33,6 +33,7 @@ export const TOWER_CLEARANCE_MM = 3;
 export { BAMBU_STUDIO_VERSION };
 
 export interface ExportIssue {
+  towerFallback?: true;
   severity: 'error' | 'warning' | 'info';
   message: string;
 }
@@ -224,9 +225,17 @@ function filamentsOf(objects: readonly ObjectInput[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+/** What Fast changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
+function quickFilament(cat: BambuCatalog, presets: PresetData, { strategy, machinePreset }: PrintPlan, slot: FilamentSlot, { preset, overrides }: FilamentInput): Config {
+  if (strategy !== 'quick' && strategy !== 'light') return {};
+  const Q = quickPrintDefaults, of = (k: string): number => Number.parseFloat(String([overrides[k] ?? preset[k] ?? ''].flat()[0])), product = cat.filaments.find((f) => f.id === slot.productId)?.name ?? '';
+  const own = of('filament_z_hop'), lift = Number.isFinite(own) ? own : Number.parseFloat(String([resolvePreset(presets, 'machine', machinePreset.name).z_hop ?? ''].flat()[0]));
+  return { ...(strategy === 'quick' && Q.cool.products.includes(product) && of('slow_down_layer_time') > Q.cool.seconds && { slow_down_layer_time: [String(Q.cool.seconds)] }), ...(lift > Q.liftMm && { filament_z_hop: [String(Q.liftMm)] }) };
+}
+
 /** How long a layer in this filament needs to cool, s, and the slowest the nozzle goes for that, mm/s. Null: it is not slowed down, or its profile is not known. */
 export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuExportInput, 'catalog' | 'presets' | 'vendorPresets' | 'plan'>, slot: FilamentSlot): { seconds: number; slowestMmS: number } | null {
-  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, of = (k: string): number => Number.parseFloat(String([f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
+  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, quick: Config = f ? quickFilament(catalog, presets, plan, slot, f) : {}, of = (k: string): number => Number.parseFloat(String([quick[k] ?? f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
   return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
 }
 
@@ -258,6 +267,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   for (const s of slots) {
     const r = filamentInput(catalog, presets, inp.vendorPresets ?? null, machineName, s, issues);
     if (r) {
+      Object.assign(r.input.overrides, quickFilament(catalog, presets, plan, s, r.input));
       // What an opened file changed in this filament goes on top of the filament's own settings.
       Object.assign(r.input.overrides, plan.fromFile?.filaments[s.id]);
       const most = plan.maxFlow?.[s.id], own = [r.input.overrides[FLOW] ?? r.input.preset[FLOW] ?? []].flat();
