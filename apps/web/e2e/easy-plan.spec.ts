@@ -24,7 +24,7 @@ async function doll(): Promise<Buffer> {
   return Buffer.from([...v, ...f].join('\n'));
 }
 
-test('a plan has the panel to itself, with the flowers in one line; then the joints and Print say it plainly', async ({ page }) => {
+test('a plan has the panel to itself, with the flowers in one line; then the joints say it plainly', async ({ page }) => {
   test.setTimeout(900_000);
   await page.goto('/');
   await toSplit(page);
@@ -94,7 +94,16 @@ test('a plan has the panel to itself, with the flowers in one line; then the joi
   await expect(id(page, 'peg-joints').getByRole('button').first()).toBeVisible({ timeout: 100_000 });
   await expect(id(page, 'peg-joints')).not.toContainText(/taper/i);
   await both(page, 'join', async () => undefined);
+});
 
+test('Print says in one place what it is working on: over the plate, never beside Save, and the status bar says the same', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await toSplit(page);
+  // A box of 40 mm.
+  const box = [...Array.from({ length: 8 }, (_, i) => `v ${i & 1 ? 20 : -20} ${i & 2 ? 40 : 0} ${i & 4 ? 20 : -20} 0.9 0.1 0.1`), 'f 1 3 4 2', 'f 5 6 8 7', 'f 1 2 6 5', 'f 3 7 8 4', 'f 1 5 7 3', 'f 2 4 8 6'].join('\n');
+  await id(page, 'model-input').setInputFiles({ name: 'box.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(box) });
+  await expect(id(page, 'model-kept')).toBeVisible({ timeout: 60_000 });
   // Print: every word that says it is working stands over the plate, never beside Save, and the status bar says the same.
   await page.evaluate(() => {
     const seen: { over: string; said: string; bar: string; save: boolean }[] = [], text = (n: string): string => { const e = document.querySelector<HTMLElement>(`[data-testid="${n}"]`); return e?.checkVisibility() ? e.innerText.trim() : ''; };
@@ -105,9 +114,9 @@ test('a plan has the panel to itself, with the flowers in one line; then the joi
     }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   });
   await toPrint(page);
-  await expect(page.locator('[data-testid="print-stage-note"][data-working="true"]')).toBeVisible({ timeout: 60_000 });
-  await shot(page, 'print-working');
-  await expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 200_000 });
+  await id(page, 'print-printer').selectOption('N2S');
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 60_000 });
   const seen = await page.evaluate(() => (window as unknown as { seen: { over: string; said: string; bar: string; save: boolean }[] }).seen);
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.every((s) => s.save), 'Save rests while it works').toBe(true);
