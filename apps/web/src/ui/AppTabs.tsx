@@ -8,7 +8,7 @@ import { leaveDrawing } from '../state/drawings';
 import { closePages, openPage } from '../state/pages';
 import { docStore, toast, viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
-import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
+import { arrived, designOfModel, isModel, keptApart, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { useJoined } from '../state/joined';
 import { useOnPhone } from '../state/phoneLayout';
@@ -54,7 +54,7 @@ export async function showOpenModel(): Promise<void> {
 async function printsAsModel(): Promise<boolean> {
   const p = docStore.project, seen = p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible);
   if (!isModel(p) || fileInUse(p) || !isUnchanged(ownOf(designSubject(p))) || seen.some((n) => (n.support ?? 'off') !== 'off' || n.brim || n.seam || n.ironing)) return false;
-  if (designOfModel()?.project === p.id && !colored()) return false;
+  if (designOfModel()?.project === p.id && (keptApart() || !colored())) return false;
   return seen.length === 1 || onlySplitParts(p);
 }
 const colored = (): boolean => { const { info, paint } = useModel.getState(); return !!info?.coloured || !!paint.hand; };
@@ -80,7 +80,7 @@ export async function printFromEdit(): Promise<void> {
   await bringModel('splitter', seen);
   useSide.setState((s) => (s.wish === 'save' ? { wish: null } : s));
   if (!here()) return;
-  if (!modelInView() || designOfModel()?.project !== id || !colored()) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
+  if (!modelInView() || designOfModel()?.project !== id || keptApart() || !colored()) return void showTab(key).then(() => { if (here()) { goToPlace('editor'); goToPlace('print'); } });
   goToPlace('print');
 }
 /**
@@ -107,6 +107,7 @@ export function goToTab(tab: AppTab): void {
   // The print page shows what is in this workspace, and the inventory leads back to it: nothing is opened or put away.
   if (isBeside(tab)) {
     if (tab === 'print' && from === 'editor' && (isModel() || comesToEdit())) return void printFromEdit();
+    if (tab === 'print' && workspaceOf(from) === 'splitter' && keptApart() && !confirm('Edit and Split have different shapes. Open Print with the shape in Split?')) return;
     leaveDrawing();
     closePages();
     return goToPlace(tab);

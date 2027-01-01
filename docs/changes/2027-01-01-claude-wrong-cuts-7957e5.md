@@ -5,7 +5,7 @@
 - Splitter: a flake or a thread with next to nothing in it is no part any more, however long it is (`nothingCrumb`, cleanup 39).
 - Splitter: no needle of the body stands up through a part any more where an earlier cut left a sliver of skin, or a little skin on a large hidden face, or a hollow inside the part. A sliver within 4 mm of the skin of its own side stays as it was (`straySkin`, cleanup 39).
 - Splitter: a planned part that another one is cut out of along a flat plane keeps its name. It was called "Loose piece" and told as not planned.
-- Splitter: a planned part that comes off in several pieces, such as a collar that the neck parts, gives each of them its name ("Collar", "Collar (2)") and says so. The second one was called "Loose piece".
+- Splitter: a planned part that comes off in several pieces, such as a collar that the neck parts, gives each of them its name ("Collar", "Collar, piece 2") and says so. The second one was called "Loose piece".
 - A split that was kept before is made again exactly as it was.
 
 ## Test results

@@ -17,6 +17,15 @@ const { leaveOut } = await import('../printing/printedAlready');
 const { useFigureSet } = await import('../print/figureSet');
 const { setAway } = await import('../printing/colorAway');
 
+it('finds an unnamed owned color by its old spelling', () => {
+  const base = bambuCatalog.filaments[0]!, color = { ...base.colours[0]!, name: 'Unnamed color', hex: ['#123456'] };
+  const product = { ...base, id: 'own:test', own: { like: base.id, custom: null }, colours: [color] };
+  const catalog = { ...bambuCatalog, filaments: [...bambuCatalog.filaments, product] };
+  const spool = { productId: product.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: 'Unnamed colo\u0075r', code: '', hex: '#123456' };
+  const job = splitJob(catalog, [{ hex: spool.hex, own: { distance: 0, spool }, has: true, buy: [] }], { printerId: bambuCatalog.printers[0]!.id });
+  expect(job?.filaments[0]).toMatchObject({ colourName: color.name, hex: spool.hex });
+});
+
 it('puts colors together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
   setInks({ chosen: first, left: ['#222222', '#333333'] });

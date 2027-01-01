@@ -63,7 +63,7 @@ export function HoldCheck({ parts, named, disabled, onFix, onRemove, stricter, f
         ...weak.filter((p) => !named?.size || named.has(p.key)).map(whyWords),
         weak.some((p) => p.hold.has.small) && 'A brim that touches it is there by itself, as its foot is small too. Here that is not enough.',
         early && `This warning comes earlier than usual: ${early.loose} prints came loose on this printer.${early.back ? ' Others like it held since, so you can go back to the usual one.' : ''}`,
-        'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
+        'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of a few thin layers round all places where it stands. Peel or cut both off after printing.',
         finned.length > 0 && 'Fins: thin fins beside a tall part, joined to it by small tines, in the place of a brim and a foot. Bend them off after printing. Not proven by a print.',
         'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',
       )}</HelpMark>

@@ -45,6 +45,8 @@ export function useReadyShape(): PartShape | null {
 
 export function ReadySection() {
   const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), shifting = useShift((t) => t.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
+  const count = places?.[0]?.edgePlaces ?? places?.length ?? 0;
+  const total = count === 1 ? '1 place' : `${count} places`;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -97,7 +99,7 @@ export function ReadySection() {
         </div>
       )}
       {todo.length > 0 && jobs}
-      {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
+      {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places[0]?.sampled ? `${total} in all. Only some edges are shown in red.` : places.length ? `Shown in red on the model: ${total}, seen through it.` : 'There is nothing to show for this one.'}</p>}
       {(whole || canTouch(s) || canFree(s)) && <h3 className="buy-head">By hand <HelpMark name="What do these tools do?">{HAND.filter(({ of }) => (of === 'touch' ? canTouch(s) : of === 'free' ? canFree(s) : whole)).map((t) => <span key={t.name} className="help-line"><strong>{t.name}.</strong> {t.says}</span>)}</HelpMark></h3>}
       <div className="ready-hand" role="group" aria-label="By hand">
         {canTouch(s) && <TouchStart />}

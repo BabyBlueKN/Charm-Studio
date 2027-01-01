@@ -20,7 +20,7 @@ export { wasteOf, type Waste } from './waste';
 export { changesOf, turnedPoints, turnFrom, type Turn } from './fewerChanges';
 export type { FilamentNeed } from './needs';
 export { filamentsIn, buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
-export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
+export { brimRound, footOut, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
 export { finFor, finsAlone, finsFor, isColumn, onEdge, type Fin, type FinAt, type FinHold, type FinHoldRules, type FinRules, type FinTine, type TineRules } from './fin';
@@ -33,7 +33,8 @@ export { densePlaces, prismIn, type DensePlace, type DenseRules } from './denseP
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { fitEdge, type FitEdge, type FitRules } from './firstLayer';
 export { soleOf, tiltFootFor, type Sole, type TiltFoot, type TiltRules } from './tiltFoot';
-export { evenProfile, finestOf, layersFor, leansFrom, rulesAt, shapeLayers, slopesOf, thickAt, thinAbove, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
+export { isThin, strongModels } from './strength';
+export { evenProfile, finestOf, layersFor, leansFrom, rulesAt, shapeLayers, slopesOf, startRules, thickAt, thinAbove, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
 export { materialOf, mayTouch, touchTypeOf } from './touchFilament';
@@ -47,4 +48,5 @@ export { ownBrim, bodiesIn, brimAgainst, type OwnBrim, type OwnBrimRules } from 
 export { readBelow, type BelowRead, type Drawn, type ReadRules, type Spot } from './belowRead';
 export { piecesOf, steadied, type Columns, type Piece, type StandRules, type Steadied } from './belowStand';
 export { safetyOf, type Risk, type SafeRules } from './safe';
+export { hangsOut, type HangRules, type Hangs } from './hangs';
 export { byDanger, inAir, passesOf, type DangerRules, type InAir, type Leg, type Stand } from './danger';

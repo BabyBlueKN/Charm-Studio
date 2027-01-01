@@ -61,6 +61,17 @@ describe('checkMesh', () => {
     expect(checkMesh(engine, { positions: new Float32Array(), indices: new Uint32Array() }).ready).toBe(false);
   });
 
+  it('draws two holes in one mesh and counts both when sampled', () => {
+    const b = box(10, 10, 10), open = { ...b, indices: b.indices.slice(3) };
+    const pair = join(open, { ...open, positions: open.positions.map((v) => v + 50) });
+    for (const limit of [6, 1]) {
+      const marks = faultyEdges(pair, 0.1, limit);
+      expect(marks).toHaveLength(1);
+      expect(marks[0]).toMatchObject({ places: 2, sampled: limit < 6 });
+      expect(marks[0]!.indices).toHaveLength(36 * limit);
+    }
+  });
+
   it('draws every faulty edge, those that hang together as one place', () => {
     const b = box(10, 10, 10), rods = (m: TriMesh): number => m.indices.length / 36, open = { ...b, indices: b.indices.slice(3) }, at = faultyEdges(open, 0.1, 100);
     expect(faultyEdges(b, 0.1, 100)).toEqual([]);
@@ -70,8 +81,6 @@ describe('checkMesh', () => {
     const gone = [0, 1, 2].map((c) => [0, 1, 2].map((k) => b.positions[3 * b.indices[c]! + k]!)), p = at[0]!.positions;
     for (let r = 0; r < 3; r++) { const mid = [0, 1, 2].map((k) => { let s = 0; for (let i = 0; i < 8; i++) s += p[24 * r + 3 * i + k]! / 8; return s; }); expect(gone.some((c, i) => Math.hypot(...c.map((v, k) => (v + gone[(i + 1) % 3]![k]!) / 2 - mid[k]!)) < 1e-4)).toBe(true); }
     expect(faultyEdges(open, 0.1, 2).reduce((n, m) => n + rods(m), 0)).toBe(2);
-    // Two holes far from each other are two places.
-    expect(faultyEdges(join(open, { ...open, positions: open.positions.map((v) => v + 50) }), 0.1, 100)).toHaveLength(2);
     const twice = { ...b, indices: Uint32Array.from([...b.indices, ...b.indices.slice(0, 3)]) };
     expect(faultyEdges(twice, 0.1, 100).reduce((n, m) => n + rods(m), 0)).toBe(checkMesh(engine, twice).issues.find((q) => q.kind === 'non-manifold')!.count);
   });
