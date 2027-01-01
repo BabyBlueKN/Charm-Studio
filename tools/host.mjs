@@ -27,7 +27,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
-const PACKED = new Set(['.png', '.jpg', '.webp', '.woff2', '.mp4']);
+/** Files that are packed already: packing them again takes seconds at the start and saves nothing. A 3MF is a ZIP. */
+const PACKED = new Set(['.png', '.jpg', '.webp', '.woff2', '.mp4', '.3mf', '.zip']);
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Every file that may be asked for, by its address. Read once: a build made meanwhile is served after a restart, never half of it. */
