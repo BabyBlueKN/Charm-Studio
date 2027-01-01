@@ -1,16 +1,16 @@
 /** Magnets in the 3D Splitter (CX-47): chosen for one joint, for all at once, and the list of what to buy. */
 import { useEffect, useState } from 'react';
 import { Download, Magnet as MagnetIcon, ShoppingBag, TriangleAlert } from 'lucide-react';
-import { magnetDefaults } from '@charm-studio/defaults';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet } from '@charm-studio/mesh';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { pocketMm, pocketWords } from './filamentPins';
 import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, roomOf, saidNow, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
-import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, insteadOf, magnetHolds, pullWords, sameMagnet, type GluedThrough, type JointMagnets } from './magnets';
+import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, insteadOf, magnetHolds, pullWords, sameMagnet, wallWords, type GluedThrough, type JointMagnets } from './magnets';
 import { jointKey as keyOf, partNamed, pickPegJoint, saveTestPiece, setPegJoint, useModel, type Joined } from './model';
-import type { MagnetChoice } from './recipe';
+import { hollowOf, type MagnetChoice } from './recipe';
 
 const { common, customMm, warning } = magnetDefaults;
 const nameOf = (key: string): string => { const s = useModel.getState(), p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'another part'; };
@@ -38,7 +38,7 @@ function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fit
           <NumberField label="Magnet thick" value={value.thickMm} min={thick[0]} max={thick[1]} step={0.5} alwaysMm disabled={disabled} testId={`${testId}-thick`} onCommit={(thickMm) => onChoose({ ...value, thickMm })} />
         </div>
       ) : <button type="button" className="btn small" disabled={disabled} data-testid={`${testId}-own`} onClick={() => setTyping(true)}>Another size…</button>}
-      <p className="hint" data-testid={`${testId}-bit`}>{pocketWords(value.diameterMm, roomMm)}</p>
+      <p className="hint" data-testid={`${testId}-bit`}>{pocketWords(value, roomMm)} <HelpMark what="the size of the hole">As deep as it is from the seam you see. Measured beside the hole it can be up to {splitterDefaults.jointRoom.flatMm} mm less, where that hidden face was set back so that the seam closes. The magnet still sits below the seam.</HelpMark></p>
     </>
   );
 }
@@ -50,7 +50,7 @@ export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }
   const s = useModel(), m = useMagnets(), fits = fitsNow(s, m, key), blocked = !!s.busy, seat = hasSeat(s, key), ready = !!found;
   // Measured once the joint itself is worked out, so that the two do not slow each other down.
   useEffect(() => { if (ready) void measureFits(key); }, [ready, key, s.pegs.gapMm, s.pegs.magnets?.roomMm]);
-  const { largest } = found ?? {};
+  const { largest } = found ?? {}, thin = found && wallWords(found, nameOf, (k) => hollowOf(s.hollow, k).on);
   return (
     <>
       <Safety />
@@ -66,6 +66,7 @@ export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }
       {!found ? <p className="hint" role="status" data-testid="magnet-found">Working it out…</p> : found.hold ? (
         <>
           <p className="hint" role="status" data-testid="magnet-found">{magnetHolds(found)} {pullWords(found.pull)} Not print-tested yet.</p>
+          {thin && <p className="magnet-safety" role="status" data-testid="magnet-thin"><TriangleAlert aria-hidden /> {thin}</p>}
           {largest && <button type="button" className="btn" disabled={blocked} data-testid="magnet-largest" onClick={() => chooseMagnet(key, largest, choice.hold)}><MagnetIcon aria-hidden /> Use two of {magnetName(largest)}</button>}
         </>
       ) : (

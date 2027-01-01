@@ -6,7 +6,7 @@
 ## Test results
 
 ### Position for me: what sticks out on one side
-- New tests on made-up shapes: a shelf, a level peg, a bar with rising ends drawn coarse and fine, the corner of two walls, a bridge (held on both sides, so it does not count), columns of five lengths, a part of more than 60,000 triangles. The shelf, the peg of a lying column and the columns failed before.
+- New tests on made-up shapes: a shelf, a level peg, a bar with rising ends drawn coarse and fine, the corner of two walls, a bridge (held on both sides, so it does not count), a bead under a shelf (holds nothing), columns of four lengths, a part of more than 60,000 triangles. Without the rule the peg of a lying column and the longer columns fail: the page called them fine.
 - One older test asked for too much: a hook of 8 mm was said to print on its other side, where it sticks out level. It now asks for that with a short hook, and expects the long one to be named.
 - 166 parts of seven figures, before and after: 10 get another side and 10 another word; the rest stay. Looking took 15 % longer.
 - The 3 mm are a careful guess. Not proven by a print.

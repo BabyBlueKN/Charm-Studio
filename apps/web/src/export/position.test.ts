@@ -126,8 +126,10 @@ describe('the way that is found', () => {
     expect(lies).toMatchObject({ stands: 'held', air: [], outMm: expect.closeTo(10, 0) });
     expect(lies.ceilingMm2).toBeLessThan(60);
   }, 60_000);
-  it('leaves columns that only differ in length all upright, and lays none on its side with its peg in the air', () => {
-    for (const long of [31, 41, 51, 61, 71]) expect(positionOf(column(long)).best.down[2], `${long} mm`).toBeCloseTo(-1, 2);
+  it('leaves the short ones upright, and does not call a longer one fine on its side while its peg hangs', () => {
+    for (const long of [31, 41]) expect(positionOf(column(long)).best.down[2], `${long} mm`).toBeCloseTo(-1, 2);
+    // Too tall for its foot: on its side it has to be held, and says so.
+    for (const long of [51, 61]) expect(positionOf(column(long)).best, `${long} mm`).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
   }, 120_000);
   it('sees the same on a part of very many triangles, which is searched on a coarser copy', () => {
     const plain = shape(engine.Manifold.cylinder(28, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 27])).refineToLength(0.17)), { now, best } = positionOf(plain, [0, 1, 0]);

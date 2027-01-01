@@ -2,7 +2,7 @@ import * as Comlink from 'comlink';
 import { DoubleSide, Matrix4, Ray, Vector3 } from 'three';
 import { transformToMatrix, triangles, type MeshNode } from '@charm-studio/document';
 import type { Vec3 } from '@charm-studio/core';
-import { around, type Ring } from './around';
+import { around, webOf, type Ring } from './around';
 import { Surface, type Reading, type Source, type Scan } from './surface';
 
 const parts = new Map<string, Surface>();
@@ -39,6 +39,8 @@ const api = {
     if (!exit?.across) return null;
     return { id, a: { point: hit.point.toArray(), normal: n.toArray(), kind: 'Face' }, b: { point: exit.point.toArray(), normal: exit.normal.toArray(), kind: 'Face' } };
   },
+  /** What the rings need, for all parts, so that the first one does not keep the pointer waiting without a word. */
+  rings(): void { for (const part of parts.values()) webOf(part); },
   /** The ring round what lies under the pointer. */
   around(id: string, point: Vec3): Ring | null {
     const part = parts.get(id);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
-import { loadLists } from '@charm-studio/bambu3mf/load';
+import { printerById } from '@charm-studio/catalog';
+import { loadLists, loadListsFor } from '@charm-studio/bambu3mf/load';
 import { keyOfList, planLoads, planWords, runsOut, spoolIn, stillToLoad } from './load';
 import { materialOf, placeRows, sameRoll } from './place';
 import { doneOf, openedSubject, readSaid, rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid } from './said';
@@ -11,6 +12,21 @@ const pla = (hex: string) => ({ name: 'Bambu PLA Basic', hex });
 const [RED, BLUE, GREEN, WHITE, BLACK, PINK] = ['#c12e1f', '#0a2989', '#00ae42', '#ffffff', '#000000', '#f55a74'].map(pla) as [ReturnType<typeof pla>, ReturnType<typeof pla>, ReturnType<typeof pla>, ReturnType<typeof pla>, ReturnType<typeof pla>, ReturnType<typeof pla>];
 const lists = (...plates: number[][]) => loadLists(plates.map((filaments) => ({ filaments, outside: null })), 4);
 const EMPTY = [1, 2, 3, 4].map((s) => roll(s));
+
+it('ignores rolls in the wrong H3C tools even when their colors match', () => {
+  const name = bambuCatalog.filaments.find((p) => p.diameterMm === 2.85)!.name;
+  const wanted = [RED, { name, hex: '#000000' }];
+  const loads = loadListsFor([{ filaments: [1, 2], outside: null }], printerById(bambuCatalog, 'N10'), bambuCatalog, wanted);
+  const plan = planLoads(loads, wanted, [roll(1, '#000000', name, 'TPU'), roll(8, RED.hex)]);
+  expect(plan.steps[0]!.rows.map((r) => [r.at, r.there])).toEqual([['Slot 1', false], ['Slot 8', false]]);
+});
+
+it('finds a thin roll of an H3C in an older AMS beside it, and no thick one there', () => {
+  const name = bambuCatalog.filaments.find((p) => p.diameterMm === 2.85)!.name, wanted = [RED, { name, hex: '#000000' }];
+  const loads = loadListsFor([{ filaments: [1, 2], outside: null }], printerById(bambuCatalog, 'N10'), bambuCatalog, wanted), older = (r: ReturnType<typeof roll>) => ({ ...r, ams: 2 });
+  const plan = planLoads(loads, wanted, [roll(1), roll(8), older(roll(1, RED.hex)), older(roll(2, '#000000', name, 'TPU'))]);
+  expect(plan.steps[0]!.rows.map((r) => [r.at, r.there])).toEqual([['AMS 2, slot 1', true], ['AMS 1, slot 8', false]]);
+});
 
 describe('the material', () => {
   it('is never taken for another one', () => {

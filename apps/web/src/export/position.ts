@@ -71,7 +71,7 @@ export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 &
 export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
-const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2 } as const;
+const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm } as const;
 /** Looks at one part from any side. `outOf`: how far a ceiling sticks out, asked of the part itself, for a coarser copy: its little steps seem to stick out 4 mm where the part does 1 mm. */
 function looks(shape: Shape, outOf: ((down: Vec3) => number) | null = null) {
   const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = ceilings(mesh, P.hangDeg, outOf ? null : OUT);

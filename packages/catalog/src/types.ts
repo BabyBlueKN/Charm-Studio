@@ -45,9 +45,9 @@ export interface PrinterModel {
   extruders: PrinterExtruder[];
   /**
    * A printer that changes the whole tool instead of the filament (H3C): so many tools, each with a slot of its own of the same number.
-   * `flexibleOnly`: the tools that come for thick flexible filament (2.85 mm) and take no other, counted from 1. Without: one nozzle takes what an AMS brings.
+   * `flexibleOnly`: the tools that come for thick flexible filament and take no other, counted from 1; `flexibleMm`: how thick that is. Without: one nozzle takes what an AMS brings.
    */
-  tools?: { count: number; flexibleOnly: number[] };
+  tools?: { count: number; flexibleOnly: number[]; flexibleMm?: number };
   nozzleTempMaxC: number | null;
   bedTempMaxC: number | null;
   amsType: 'AMS' | 'AMS lite' | null;

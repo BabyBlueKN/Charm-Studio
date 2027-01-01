@@ -16,7 +16,8 @@ const TIMES = 4, LONGER = 1.3;
 /** Which triangle lies across each edge, by the place of the corners: a file may have every corner several times. */
 interface Web { corners: Uint32Array; at: Float64Array; across: Int32Array }
 const webs = new WeakMap<Surface, Web>();
-function webOf(s: Surface): Web {
+/** Made once for a part, before its first ring: that takes seconds on one of a million triangles. */
+export function webOf(s: Surface): Web {
   const known = webs.get(s);
   if (known) return known;
   const { positions, indices } = s.source, ids = new Map<string, number>(), at: number[] = [], own = new Uint32Array(positions.length / 3);

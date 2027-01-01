@@ -10,7 +10,7 @@ vi.mock('../split/model', () => ({
   askModel: async (f: (a: { laidPart: (key: string) => unknown }) => unknown) => f({ laidPart: (key) => { const n = Number(Object.entries(run.bySize).find(([, k]) => k === key)![0]); return { positions: new Float32Array(9), indices: new Uint32Array(3 * n), hidden: new Uint8Array(n) }; } }),
   downOf: (_: unknown, key: string) => ({ down: key === 'c' ? [0, 1, 0] : undefined }),
   laidByHand: (_: unknown, key: string) => key === 'hand', waysNow: () => ({ parts: { a: { best: { down: [1, 0, 0] } } } }),
-  setPartsDown: (down: unknown, found: boolean) => { run.laid.push([down, found]); run.state = { ...run.state, lay: { on: true, down } }; },
+  setPartsDown: (down: unknown, found?: boolean, ...foot: unknown[]) => { run.laid.push([down, found, ...foot]); run.state = { ...run.state, lay: { on: true, down } }; },
 }));
 vi.stubGlobal('Worker', class { onerror = null; terminate(): void { run.ended++; } });
 const { layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll } = await import('./layAll');
@@ -65,9 +65,9 @@ describe('laying all parts', () => {
     expect(run.asked[0]!.layers).toEqual(layers);
     expect([run.laid, tilted()]).toEqual([[], { ...tilt, on: false }]);
     tiltIt('a', true);
-    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: tilt.down }, undefined], { ...tilt, on: true }]);
+    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: tilt.down }, false, { key: 'a', value: '1' }], { ...tilt, on: true }]);
     tiltIt('a', false);
-    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: [0, 0, -1] }, undefined], { ...tilt, on: false }]);
+    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: [0, 0, -1] }, false, { key: 'a', value: null }], { ...tilt, on: false }]);
     run.answer = () => ({ ...stays(), tilt: null });
     await layAll({ keys: ['a'], whole: true, tilting: layers });
     expect(tilted()).toBeUndefined();
