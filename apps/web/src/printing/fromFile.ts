@@ -303,7 +303,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     if (v === undefined || key === 'extruder' || (s.kind === 'filament' && one(v) === '0')) continue;
     if (s.own && !known) continue;
     const a = carry(key, v);
-    if (a === null) { left(s.label, `${short(v)}. ${speedRange(s) || 'Charm Studio does not know this value, so the printer\'s standard one is used.'}`); continue; }
+    if (a === null) { left(s.label, `${short(v)}. ${speedRange(s, v) || 'Charm Studio does not know this value, so the printer\'s standard one is used.'}`); continue; }
     if (s.own && base && sameSetting(a, base[key])) continue;
     settings[key] = a;
     if (told && !changedProcess.has(key) && base && base[key] === undefined) standard.push(key);
@@ -399,7 +399,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
       const s = printSetting(key), fits = s && (scope === 'object' ? s.scope !== 'print' : s.scope === 'part' || (scope === 'height' && key === 'layer_height'));
       const a = fits ? carry(key, v) : null;
       if (a !== null) out[key] = a;
-      else left(where, `${s ? lower(s.label) : lower(words(key))}: ${short(v)}${fits && s.positiveSpeed ? '. ' + speedRange(s) : ''}`);
+      else left(where, `${s ? lower(s.label) : lower(words(key))}: ${short(v)}${fits && speedRange(s, v) ? '. ' + speedRange(s, v) : ''}`);
     }
     return out;
   };

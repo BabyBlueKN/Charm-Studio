@@ -4,7 +4,7 @@
 
 Print cuts the closed holes in an object and names any open helper it skips.
 It rejects zero print speeds in imported settings and shows the allowed range.
-The slight overhang setting keeps the profile convention where zero means to use the wall speed.
+As in Bambu Studio, 0 stays allowed for overhangs, where it means no slowing down, and for small walls, where it means automatic.
 
 If a magnet pocket had too little wall before hollowing, the joint suggests a smaller magnet.
 The joint list gives the fitted size of a reduced connector and says to glue a joint when no connector fits.

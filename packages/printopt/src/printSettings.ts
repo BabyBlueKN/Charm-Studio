@@ -41,6 +41,8 @@ const choice = (choices: Record<string, string>) => ({ kind: 'choice' as const, 
 const filament = { kind: 'filament' as const };
 const speed = { kind: 'number' as const, unit: 'mm/s', positiveSpeed: true as const, max: 2000, own: true as const };
 const speedOrShare = { ...speed, percent: 'also' as const };
+/** In Bambu Studio 0 means here: no slower over overhangs, and small walls by itself. */
+const speedOrNone = { kind: 'number' as const, unit: speed.unit, min: 0, max: speed.max, own: true as const };
 const push = { kind: 'number' as const, unit: 'mm/s²', min: 0, max: 100000, own: true as const, percent: 'also' as const };
 const mmOrShare = (max: number) => ({ ...mm(max), percent: 'also' as const });
 const jerk = { kind: 'number' as const, unit: 'mm/s', min: 0, max: 100, own: true as const };
@@ -258,7 +260,7 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   // Speeds, for the printer they were made with
   outer_wall_speed: setting('speed', 'part', 'Speed of outer walls', speed),
   inner_wall_speed: setting('speed', 'part', 'Speed of inner walls', speed),
-  small_perimeter_speed: setting('speed', 'part', 'Speed of small walls', speedOrShare),
+  small_perimeter_speed: setting('speed', 'part', 'Speed of small walls', { ...speedOrNone, percent: 'also' }),
   small_perimeter_threshold: setting('speed', 'part', 'Small walls are below', { kind: 'number', unit: 'mm', min: 0, max: 1000, own: true }),
   sparse_infill_speed: setting('speed', 'part', 'Speed of the filling', speed),
   internal_solid_infill_speed: setting('speed', 'part', 'Speed of solid layers inside', speed),
@@ -266,11 +268,10 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   gap_infill_speed: setting('speed', 'part', 'Speed of small gaps', speed),
   bridge_speed: setting('speed', 'part', 'Speed over gaps', speed),
   enable_overhang_speed: setting('speed', 'part', 'Slow down at overhangs', { kind: 'yesno', own: true }),
-  // The bundled profiles use zero here to keep the wall speed.
-  overhang_1_4_speed: setting('speed', 'part', 'Speed at slight overhangs', { kind: 'number', unit: speed.unit, min: 0, max: speed.max, own: true }),
-  overhang_2_4_speed: setting('speed', 'part', 'Speed at medium overhangs', speed),
-  overhang_3_4_speed: setting('speed', 'part', 'Speed at strong overhangs', speed),
-  overhang_4_4_speed: setting('speed', 'part', 'Speed at very strong overhangs', speed),
+  overhang_1_4_speed: setting('speed', 'part', 'Speed at slight overhangs', speedOrNone),
+  overhang_2_4_speed: setting('speed', 'part', 'Speed at medium overhangs', speedOrNone),
+  overhang_3_4_speed: setting('speed', 'part', 'Speed at strong overhangs', speedOrNone),
+  overhang_4_4_speed: setting('speed', 'part', 'Speed at very strong overhangs', speedOrNone),
   overhang_totally_speed: setting('speed', 'part', 'Speed in the air', speed),
   vertical_shell_speed: setting('speed', 'part', 'Speed of steep slopes inside', speedOrShare),
   initial_layer_speed: setting('speed', 'print', 'Speed of the first layer', speed),
@@ -361,8 +362,10 @@ export const printSetting = (key: string): PrintSetting | null => (has(PRINT_SET
 
 const NUMBER = /^-?\d{1,9}(\.\d{1,12})?$/;
 const maxShare = 1000;
-export function speedRange(s: PrintSetting): string {
-  return s.positiveSpeed ? `Use a speed above 0 and up to ${s.max} mm/s${s.percent ? ` or above 0% and up to ${maxShare}%` : ''}.` : '';
+/** What speeds are possible, where the one given is 0 or too high. */
+export function speedRange(s: PrintSetting, value: PrintValue): string {
+  const off = [value].flat().some((v) => { const x = parseFloat(v); return x <= 0 || x > (v.trim().endsWith('%') ? maxShare : s.max!); });
+  return s.positiveSpeed && off ? `Use a speed above 0 and up to ${s.max} mm/s${s.percent ? ` or above 0% and up to ${maxShare}%` : ''}.` : '';
 }
 function oneValue(key: string, s: PrintSetting, raw: string): string | null {
   const v = raw.trim();
