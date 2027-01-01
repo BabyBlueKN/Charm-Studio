@@ -24,6 +24,7 @@ export * from './fittings.ts';
 
 /** Bending a leg, lifting an arm, turning a head (W-88). */
 export * from './pose.ts';
+export * from './partHands.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
