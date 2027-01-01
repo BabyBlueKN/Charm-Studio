@@ -17,7 +17,7 @@ await import('./worker');
 await import('./pegs.worker');
 const { closeDots, dotsDone, viewOfModel, startDots, stopDots, lockPart, resizeSplit, cutWith, modelLibrary, openKeptModel, quiet, redoModel, undoModel, useModel } = await import('./model');
 const { recipeAt } = await import('./newSize');
-const { readRecipe } = await import('./recipe');
+const { readRecipe, layoutOf } = await import('./recipe');
 
 it('closes eight dots on the 20 mm neck edge with the back hidden', async () => {
   const { Manifold } = await loadEngine();
@@ -71,7 +71,7 @@ async function block(layout = 11, choice: unknown = { mode: 'on', count: 3, widt
   return { state, open, centers, original, cut };
 }
 
-it.each([16, 11])('moves shared pegs with the face at three heights in layout %i', async (layout) => {
+it.each([17, 16, 11])('moves shared pegs with the face at three heights in layout %i', async (layout) => {
   const { state, cut } = await block(layout);
   await cut(5);
   const old = [...state().joined!.positions!.values()].flat();
@@ -92,13 +92,45 @@ it.each([16, 11])('moves shared pegs with the face at three heights in layout %i
     // At 28 mm some holes would leave too little wall.
     expect(pegs).toHaveLength(height === 28 ? (layout === 11 ? 1 : 0) : 3);
     for (const p of pegs) expect(p.at[2]).toBeCloseTo(height / 2);
-    if (height === 36 && layout === 16) for (const p of pegs) {
+    if (height === 36 && layout === 16) expect(pegs.map((p) => p.widthMm)).toEqual([5, 5, 5]);
+    if (height === 36 && layout === 17) for (const p of pegs) {
       expect(p.widthMm).toBe(4);
       expect(27 - Math.abs(p.at[1]) - p.widthMm / 2 - 0.15 - 0.4).toBeGreaterThanOrEqual(1.2);
     }
     if (height === 28) expect(run.said.join(' ')).toContain('no longer fit');
   }
 }, 60000);
+
+it('saves a new cut in layout 17 and reopens the layout 16 holes unchanged', async () => {
+  const { state, cut, open, centers, original } = await block(16);
+  const dimensions = () => [...state().joined!.positions!.values()].flat().map((p) => [p.widthMm, p.lengthMm]).sort();
+  const before = dimensions();
+  expect(before.map(([width]) => width)).toEqual([5, 5, 5]);
+  await cut(5);
+  expect(centers()).toEqual(original);
+  expect(dimensions()).toEqual(before);
+  await vi.waitFor(() => expect(readRecipe(run.kept)?.cuts).toHaveLength(2));
+  const saved = readRecipe(run.kept)!;
+  expect(saved.pegs).toMatchObject({ layout: 17, older: { layout: 16, cuts: ['0'] } });
+  await open(saved);
+  expect(centers()).toEqual(original);
+  expect(dimensions()).toEqual(before);
+  expect(state().pegs).toEqual(saved.pegs);
+});
+
+it('keeps both previous layouts when a mixed split gets another cut', async () => {
+  const { cut, open, state } = await block(11);
+  await cut(5);
+  const first = readRecipe(run.kept)!;
+  await open({ ...first, pegs: { ...first.pegs, layout: 16 } });
+  await cutWith({ part: '0.2', plane: { normal: [1, 0, 0], point: [15, 0, 30] }, at: null }, 1, null);
+  await quiet();
+  await vi.waitFor(() => expect(readRecipe(run.kept)?.cuts).toHaveLength(3));
+  const saved = readRecipe(run.kept)!;
+  await open(saved);
+  const layouts = ['0.1.1|0.2.1', '0.1.1|0.1.2', '0.2.1|0.2.2'].map((key) => layoutOf(state().pegs, key));
+  expect(layouts).toEqual([11, 16, 17]);
+});
 
 it('reopens a kept split with shared places beyond the adjustment range', async () => {
   const { cut } = await block(11);
@@ -123,13 +155,14 @@ it('names only the child left without a magnet', async () => {
   expect(warnings[0]).toContain('Part ' + child.number + ' has no connector');
 });
 
-it('moves two shared magnets inward after a small reduction', async () => {
-  const { cut, state, open } = await block(16, { ...magnetic, hold: 'two' });
+it.each([16, 17])('resizes shared magnets in layout %i', async (layout) => {
+  const { cut, state, open } = await block(layout, { ...magnetic, hold: 'two' });
   await cut(5);
   const pairs = () => state().joined!.magnets.flatMap((m) => m.pairs);
   expect(pairs()).toHaveLength(2);
   await resizeSplit(36);
   await quiet();
+  if (layout === 16) { expect(pairs()).toHaveLength(0); return; }
   expect(pairs()).toHaveLength(2);
   expect(state().joined!.magnets.every((m) => m.moved)).toBe(true);
   for (const p of pairs()) {

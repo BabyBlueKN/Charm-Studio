@@ -3562,7 +3562,11 @@ function done(part: string, busyStill = false): void {
     }
     // What holds a joint goes on with the parts that came of its two.
     const previous = beforeCut.get(now);
-    const pegs = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)), previous?.positions, previous?.magnets, withoutPlaces.has(now));
+    const inherited = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)), previous?.positions, previous?.magnets, withoutPlaces.has(now));
+    // Automatic cuts also need a layout boundary when no connector was picked.
+    const prior = past.at(-1);
+    const pegs = prior && inherited.on && (inherited.layout ?? 1) < PEG_LAYOUT && (pieces.get(part)?.length ?? 0) > 1
+      ? withJoints(inherited, {}, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, prior.cuts).pegs : inherited;
     return { busy: busyStill ? n.busy : null, rest: [], ...(n.spared && n.spared.cuts >= now.cuts.length && { spared: null }), names, locks: others(n.locks), hollow: others(n.hollow), ...(n.paint.hand && { paint: tidyPaint({ ...n.paint, hand: others(n.paint.hand) }) }), hidden, lay: { ...n.lay, stay, ...(tilt && { tilt }), ...(hand && { hand }), ...(down && { down }), ...(posed && { posed }) }, ...(pegs !== n.pegs && { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p, pegs: { there: n.pegs, here: pegs } } : p)) }) };
   });
   keep();
@@ -3591,7 +3595,7 @@ function pegsSince(was: Shown, step = true): boolean {
   const plain = !pegs.on && !placesIn(was.parts).length, waits = (c: CutStep): boolean => plain && 'object' in c && (c.cleanup ?? 0) >= PLACES_CLEANUP && c.connector?.kind !== 'none';
   const cuts = [...new Set(newest ? pegs.older?.cuts ?? [] : was.cuts.filter((c) => now.cuts.includes(c) && !waits(c)).map((c) => c.part))].filter((k) => !since.has(k)), but = pegs.on ? pegs.older?.but?.filter((k) => cuts.includes(partedAt(...(k.split('|') as [string, string])))) : undefined;
   if (newest && cuts.length === (pegs.older?.cuts.length ?? 0)) return false;
-  const next: PegChoice = { ...oneLayout(pegs), on: true, layout: PEG_LAYOUT, ...(cuts.length > 0 && { older: { ...(newest ? pegs.older!.layout !== undefined && { layout: pegs.older!.layout } : pegs.on && { layout: pegs.layout ?? 1 }), cuts, ...(but?.length && { but }) } }) };
+  const next: PegChoice = { ...oneLayout(pegs), on: true, layout: PEG_LAYOUT, ...(cuts.length > 0 && { older: { ...(newest && pegs.older?.older && { older: pegs.older.older }), ...(newest ? pegs.older!.layout !== undefined && { layout: pegs.older!.layout } : pegs.on && { layout: pegs.layout ?? 1 }), cuts, ...(but?.length && { but }) } }) };
   set((n) => ({ pegs: next, ...(step && { past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? pegs, here: next } } : p)) }) }));
   return true;
 }

@@ -7,7 +7,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Peg, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
-import { isEye, isHand, isMagnet, isOlder, jointKey, knownNumbers, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
+import { isEye, isHand, isMagnet, isOlder, jointKey, knownNumbers, type CutStep, type JointChoice, type MagnetChoice, type OlderJoints, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
 export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'peg'> {
@@ -115,8 +115,11 @@ export function withJoints(pegs: PegChoice, change: Readonly<Record<string, Join
   }
   const { joints: _, magnets, older: had, ...rest } = pegs, some = Object.values(joints).some(isMagnet);
   // One joint chosen anew leaves the others as they are.
-  const at = had ?? (pegs.on && (pegs.layout ?? 1) < layouts.peg && cuts.length ? { layout: pegs.layout ?? 1, cuts: [...new Set(cuts.map((c) => c.part))] } : undefined), but = at && [...new Set([...(at.but ?? []).filter((k) => change[k] !== null), ...Object.keys(change).filter((k) => change[k] && isOlder(at, ...(k.split('|') as [string, string])))])];
-  const older = at && { ...(at.layout !== undefined && { layout: at.layout }), cuts: at.cuts, ...(but!.length > 0 && { but: but! }) };
+  // A layout 16 recipe may itself contain joints made before layout 16.
+  const at: OlderJoints | undefined = pegs.on && (pegs.layout ?? 1) < layouts.peg && cuts.length
+    ? { layout: pegs.layout ?? 1, cuts: [...new Set(cuts.map((c) => c.part))], ...(had && { older: had }) } : had;
+  const but = at && [...new Set([...(at.but ?? []).filter((k) => change[k] !== null), ...Object.keys(change).filter((k) => change[k] && isOlder(at, ...(k.split('|') as [string, string])))])];
+  const older = at && { ...(at.older && { older: at.older }), ...(at.layout !== undefined && { layout: at.layout }), cuts: at.cuts, ...(but!.length > 0 && { but: but! }) };
   return {
     pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...(older && { older }), ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
     was,

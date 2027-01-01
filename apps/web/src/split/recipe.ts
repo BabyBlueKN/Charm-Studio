@@ -141,16 +141,24 @@ export interface SmoothStep { part: string; smooth: { /** What was protected. */
 /** `magnets`: how the pockets for magnets are laid out, and the room round a magnet on each side; there as soon as a joint has magnets. */
 export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; /** Joints that keep the connectors they had when something new was cut beside them, so that parts that are printed still fit. */ older?: OlderJoints; magnets?: { layout: number; roomMm: number }; /** What joints not chosen by hand get (CX-57); missing: a peg, but none on a flat face made to print on, which has one only when pegs were asked for. */ all?: Exclude<JoinKind, 'none'> }
 /** `layout`: the layout they had; missing: they had no pegs. `cuts`: the parts whose cuts made them. `but`: those chosen anew since, by their `jointKey`. */
-export interface OlderJoints { layout?: number; cuts: readonly string[]; but?: readonly string[] }
+export interface OlderJoints { older?: OlderJoints; layout?: number; cuts: readonly string[]; but?: readonly string[] }
 /** Whether two parts were parted by one of those cuts, and what holds them was not chosen since. */
 export const isOlder = (o: OlderJoints | undefined, a: string, b: string): boolean => !!o && o.cuts.includes(partedAt(a, b)) && !o.but?.some((k) => { const [p, q] = k.split('|') as [string, string], of = (x: string, y: string): boolean => x === y || x.startsWith(`${y}.`); return (of(a, p) && of(b, q)) || (of(a, q) && of(b, p)); });
 /** The layout of the joint of these two. */
-export const layoutOf = (pegs: PegChoice, key: string): number => (isOlder(pegs.older, ...(key.split('|') as [string, string])) ? pegs.older!.layout : pegs.layout) ?? 1;
+export function layoutOf(pegs: PegChoice, key: string): number {
+  const [a, b] = key.split('|') as [string, string];
+  let group: PegChoice | OlderJoints = pegs;
+  while (group.older && isOlder(group.older, a, b)) group = group.older;
+  return group.layout ?? 1;
+}
 /** All joints laid out one way again. */
 export const oneLayout = ({ older: _, ...pegs }: PegChoice): PegChoice => pegs;
-const readOlder = (o: unknown): OlderJoints | null => {
-  const { layout, cuts, but } = (o ?? {}) as Partial<OlderJoints>, keys = (l: unknown): boolean => Array.isArray(l) && l.length > 0 && l.every((k) => typeof k === 'string');
-  return keys(cuts) && (but === undefined || keys(but)) && (layout === undefined || (Number.isInteger(layout) && layout >= 1 && layout < PEG_LAYOUT)) ? { ...(layout !== undefined && { layout }), cuts: [...cuts!], ...(but && { but: [...but] }) } : null;
+const readOlder = (o: unknown, before = PEG_LAYOUT): OlderJoints | null => {
+  const { layout, cuts, but, older } = (o ?? {}) as Partial<OlderJoints>, keys = (l: unknown): boolean => Array.isArray(l) && l.length > 0 && l.every((k) => typeof k === 'string');
+  if (!keys(cuts) || (but !== undefined && !keys(but)) || (layout !== undefined && !(Number.isInteger(layout) && layout >= 1 && layout < before))) return null;
+  const previous = older && layout ? readOlder(older, layout) : null;
+  if (older !== undefined && !previous) return null;
+  return { ...(layout !== undefined && { layout }), cuts: [...cuts!], ...(but && { but: [...but] }), ...(previous && { older: previous }) };
 };
 /**
  * Magnets for a joint, not a peg (CX-47). Kept as a `mode` that no build before knows: `readOverride` there gives null for it, so the
@@ -181,7 +189,7 @@ export const chosenHere = (o: JointChoice | null | undefined): boolean => !!o &&
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 16;
+export const PEG_LAYOUT = 17;
 /** The layout from which pegs are loose unless one prints well as part of a part, and stand where the cuts found room. */
 export const LOOSE_LAYOUT = 13;
 /** Layouts of other work that is not in this version: a file with one of them is refused, as one from a newer version is, rather than given other pegs. */

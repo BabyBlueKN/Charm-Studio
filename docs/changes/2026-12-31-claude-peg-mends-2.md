@@ -1,23 +1,40 @@
 ## Changelog
 
-### 2026-12-31 · Split connectors (CX-PEG-17)
+### 2026-12-31 | Split connectors (CX-PEG-17)
 
-Holes keep their width when a peg changes direction. A taper gets smaller to stay clear of a hollow. A second cut checks a locked magnet pocket from its opening. If a saved pair has lost its match, neither pocket is cut. Loose pegs leave room for the wall around the wider opening. A round pin gets a turn check against the whole neighboring part. The assembly sheet and print file count the same spares.
+New cuts use peg layout 17. It checks the wall around flared openings, searches nearby, and can narrow a shared manual peg at its saved center. It squares a turned hole even if the old pin fit, checks the full wall around tapers and can move shared magnet pairs inward after resizing. Earlier cuts keep their layout, even when a saved split already used two layouts. A cut with no connector choice also starts layout 17.
 
-A second cut names the piece left without a connector and counts magnet pairs. A loop can follow the edge past a single hidden dot. A failed preview keeps the number of pegs chosen by hand. If a smaller model leaves too little wall, the app tries moving both magnet pockets inward together.
+Every layout repairs a hole too tight for its pin and a taper that breaks into a blind hole. A second cut checks a locked magnet from its opening. A missing partner or a split pocket leaves no stray hole.
+
+The turn check samples 0.1 degree each way against the whole neighboring part. The sheet counts the same spares as the print file. A second cut names the piece left without a connector and counts magnet pairs. A loop can follow an edge past a single hidden dot. A failed preview keeps the manual count.
 
 ## Test results
 
-### 2026-12-31 · Ten connector regressions
+### 2026-12-31 | Replay and new cuts
 
-The first six cases failed on f62448bfa. The round holes measured 1.20 instead of 2.00 mm and the square hole measured 2.58 instead of 4.30 mm. A probe found no wall under the blind hole. A cut 0.6 mm from a magnet missed the lock. An 8 mm block had less than 1 mm beside the opening. A lip blocked a pin reported free. Putting the manual peg first hid the spare.
+For square blocks 8.6, 8, 7.4, 6.6, 6, 5.4 and 4.6 mm wide, layout 16 gave 5, 5, 3, 3, 3, 1.75 and 1.75 mm. Joint records, vertices, triangle indices and face sources matched f62448bfa byte for byte. Layout 17 gave 5, 3, 3, 3, 1.75, 1.75 and 1.75 mm.
 
-Compared with f62448bfa, a robot split automatically into six parts with five pegs. The joint records, vertices and triangle indices matched exactly for that split and for layout 16 examples with square pegs, round pins, filament and a taper. The regression test keeps their combined SHA-256 digest. Layout 16 stays current.
+Both layouts kept the taper out of a blind hole and restored 2.00 mm round holes and a 4.30 mm square hole. Only layout 16 kept a 10 mm taper beside a thin closed wall. After a second cut and a reduction from 40 to 36 mm, layout 16 kept three 5 mm pegs. Layout 17 used 4 mm at the same centers and moved two pairs of magnets inward.
 
-The four review cases also failed before their fixes. The tests cover one empty child beside a magnetic joint, a single dot and a 1.5 mm hidden stretch, three manual pegs after a second cut, and two pairs of 5 mm magnets after resizing a block from 40 to 36 mm. A 5 mm peg at the resized center would leave only 0.94 mm of wall. A 4 mm peg keeps the center and leaves more than 1.2 mm.
+Nine stacked 6 by 6 by 40 mm blocks gave eight loose joints. Each group had one warmup and seven timed calls. Median times in milliseconds, in order from f62448bfa to layout 17 and back to f62448bfa, were 200.8, 179.2, 208.2 for placement and 228.7, 202.1, 209.5 including finished meshes. Both beat the 3% limit. Before the optimization the branch took 1154.5 and 1148.0 ms with finished meshes. An initial 231.6 ms run missed the limit against 202.5 and 189.8 ms. The final search skips impossible openings and checks flat faces against a box around the hole. Other faces still get the solid check.
 
-Both magnet pairs reopened exactly as placed. Two final Vitest runs passed 233 tests in 64.46 seconds and 178 in 90.09 seconds. They cover 353 distinct tests in 17 files because both runs include the 58 model tests. A separate filtered run passed all 11 selected model tests after adding the missing preview cancellation method to the test worker. Typecheck passed. Lint passed with 10 existing warnings. Self-review only. Claude review is pending.
+Layout 17 adds no wording. The joint fixes added or changed these lines. Brackets stand for values shown in the design.
 
-The turn check samples 0.1 degree in each direction. It does not measure the full range of motion. No slicing or physical print was tested.
+- Try to let the part turn on one pin
+- [Part] blocks the turn.
+- The part cannot turn at this joint.
+- The taper was made smaller to keep the wall intact.
+- The connector was made smaller to fit.
+- The connector was moved to fit.
+- The connector was left out of both parts because it did not fit.
+- The magnets moved inward to keep the wall intact.
+- One round pin, [width] mm wide and [length] mm long.
+- Glue it into the part named in the step only.
 
-Rechecked items 7–10. All 391 tests in 20 split and mesh files passed in 101.42 seconds, including saved joint replay. Typecheck passed. Lint passed with 10 existing warnings.
+The existing warning now covers magnets too. It reads "[Part] has no connector on the face next to [other part]."
+
+The save test checked the three old centers, widths and lengths after another cut and after reopening. A mixed split kept layouts 11 and 16 beside a new layout 17 cut.
+
+Typecheck passed. Lint passed with 10 warnings in unchanged files. All 103 focused tests passed. Across 148 mesh and split test files, 2,163 tests passed, two timed out and three optional memory tests were skipped. All three passed when enabled. Both pin support tests exceeded 400 seconds. A temporary diagnostic run with a longer limit passed both sets of assertions in 427.5 and 306.5 seconds. With the original limit, the tilted case passed on retry in 314.8 seconds. The standing brace still timed out alone at 557.5 seconds. The test limits are unchanged.
+
+Self-review only. Independent review is pending. No slicing or physical print was tested.

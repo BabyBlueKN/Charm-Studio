@@ -126,7 +126,7 @@ const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return { posit
  * before. `asks`: the joints that get magnets, the lower part number first. `pegs`: the sizes of the pegs, where one may stand beside a single magnet; the peg itself
  * is made by `pegParts` afterwards (see `connectParts`). `beside`: the connectors of locked parts, whose holes keep their wall too. `layout`: the peg layout, which says what counts as the face of a cut (`madeIsSkin`).
  */
-export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, pegs: PegSizes | null = null, layout?: number, kept: readonly MagnetJoint[] = [], closed: readonly number[] = [], beside: readonly PegJoint[] = []): { parts: Local[]; joints: MagnetJoint[] } {
+export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, pegs: PegSizes | null = null, layout?: number, kept: readonly MagnetJoint[] = [], closed: readonly number[] = [], beside: readonly PegJoint[] = [], layoutFor?: (a: number, b: number) => number): { parts: Local[]; joints: MagnetJoint[] } {
   const parts = madeIsSkin(layout) ? asGiven : seenBefore(asGiven);
   return withSolids((own) => {
     const bodies = lazily((i) => prepare(engine, parts[i]!, own)), trees = lazily((i) => cutTree(parts[i]!));
@@ -158,12 +158,13 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
       if (!joint.flatEnough) { none('not-flat', 'These two parts do not meet in a flat face. A magnet needs one.'); continue; }
 
       if (ask.sharedPairs) {
+        const fullWall = (layoutFor?.(a, b) ?? layout ?? PEG_LAYOUT) >= 17;
         const pairs: MagnetPair[] = [];
         const retry: MagnetPair[] = [];
         const fits = (mapped: MagnetPair['pockets'], wall: number, start: number): boolean =>
           mapped.every(({ at, way, part, diameterMm, depthMm }) => {
             const room = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2 + wall, start, depthMm + wall));
-            return bodies(part).bodies.reduce((s, q) => s + common(q.solid(), room), 0) >= room.volume() - 0.003
+            return bodies(part).bodies.reduce((s, q) => s + common(q.solid(), room), 0) >= (fullWall || !wall ? room.volume() - 0.003 : room.volume() * (1 - 1e-4))
               && ![...pockets[part]!, ...blocks[part]!].some((q) => common(q, room) > 1e-6);
           });
         const put = (saved: MagnetPair, mapped: MagnetPair['pockets']): void => {
@@ -177,10 +178,10 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
         for (const saved of ask.sharedPairs) {
           // Part numbers change, but each pocket still points into its own half.
           const mapped = saved.pockets.map((p): Pocket => ({ ...p, part: pair[dot(p.way, joint.way) > 0 ? 1 : 0] })) as MagnetPair['pockets'];
-          if (fits(mapped, wallMm, sizes.flatMm + SKIN_MM)) put(saved, mapped);
+          if (fits(mapped, wallMm, sizes.flatMm + SKIN_MM) && fits(mapped, 0, 0)) put(saved, mapped);
           // Only this child owns the original opening. Never duplicate a pair
           // across a cut or rescue a pocket that was split down the middle.
-          else if (ask.sharedPairs.length === 2 && fits(mapped, 0, 0)) retry.push({ ...saved, pockets: mapped });
+          else if (fullWall && ask.sharedPairs.length === 2 && fits(mapped, 0, 0)) retry.push({ ...saved, pockets: mapped });
         }
         let moved = false;
         for (const saved of retry) {
@@ -321,7 +322,7 @@ function textOf(hold: 'two' | 'peg' | 'pin' | 'one', ask: MagnetAsk, better?: Ma
  * find their place round them. A joint whose magnet does not fit gets what it would have had without. `pegs` null: no pegs at all.
  */
 export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegSizes | null, magnets: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, seated: readonly number[] = [], options: PegOptions = {}, kept: readonly MagnetJoint[] = []): { parts: Local[]; joints: PegJoint[]; magnets: MagnetJoint[] } {
-  const made = magnetParts(engine, parts, magnets, asks, pegs, options.older?.layout ?? options.layout, kept, options.closed, options.kept);
+  const made = magnetParts(engine, parts, magnets, asks, pegs, options.older?.layout ?? options.layout, kept, options.closed, options.kept, (a, b) => (options.older?.is(a, b) ? options.older.layout : options.layout) ?? PEG_LAYOUT);
   if (!pegs) return { parts: made.parts, joints: [], magnets: made.joints };
   const of = <J extends { parts: [number, number] }>(list: readonly J[], a: number, b: number): J | undefined => list.find(({ parts: [x, y] }) => (x === a && y === b) || (x === b && y === a));
   const over = (a: number, b: number): PegOverride | undefined => {

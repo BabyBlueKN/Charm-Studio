@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutAtPlane, loadEngine, pegParts, suggestCut, type Engine, type PegOverride } from '../src';
 import type { Local } from '../src/cut';
@@ -15,33 +15,58 @@ function local(s: Manifold): Local {
 const split = (s: Manifold) => cutAtPlane(engine, local(s), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local);
 const solid = (m: Local) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 
-it.each(['filament', 'dowel', 'on'] as const)('keeps both holes full size after changing direction for %s', (mode) => {
-  const parts = split(engine.Manifold.cube([30, 30, 40], true));
-  const made = pegParts(engine, parts, sizes, [], {
-    places: [{ at: [0, 0, 0], way: [0.8, 0, -0.6], side: [0.6, 0, 0.8], widthMm: 4, deepMm: 5, riseMm: 0 }],
-    apart: () => [0, 0, -1],
-    joints: (): PegOverride => ({ mode, loose: true, widthMm: mode === 'on' ? 4 : 2, count: 1 }),
-  });
-  expect(made.joints[0]!.pegs.length).toBeGreaterThan(0);
-  for (const [i, part] of made.parts.entries()) {
-    const holes = solid(parts[i]!).subtract(solid(part)).decompose();
-    expect(holes).toHaveLength(made.joints[0]!.pegs.length);
-    for (const hole of holes) {
-      const box = hole.slice(i ? -1 : 1).bounds();
-      expect(box.max[0] - box.min[0]).toBeCloseTo(mode === 'on' ? 4.3 : 2, 3);
+describe.each([16, 17])('layout %i', (layout) => {
+  it.each(['filament', 'dowel', 'on'] as const)('keeps both holes full size after changing direction for %s', (mode) => {
+    const parts = split(engine.Manifold.cube([30, 30, 40], true));
+    const made = pegParts(engine, parts, sizes, [], {
+      layout,
+      places: [{ at: [0, 0, 0], way: [0.8, 0, -0.6], side: [0.6, 0, 0.8], widthMm: 4, deepMm: 5, riseMm: 0 }],
+      apart: () => [0, 0, -1],
+      joints: (): PegOverride => ({ mode, loose: true, widthMm: mode === 'on' ? 4 : 2, count: 1 }),
+    });
+    expect(made.joints[0]!.pegs.length).toBeGreaterThan(0);
+    for (const [i, part] of made.parts.entries()) {
+      const holes = solid(parts[i]!).subtract(solid(part)).decompose();
+      expect(holes).toHaveLength(made.joints[0]!.pegs.length);
+      for (const hole of holes) {
+        const box = hole.slice(i ? -1 : 1).bounds();
+        expect(box.max[0] - box.min[0]).toBeCloseTo(mode === 'on' ? 4.3 : 2, 3);
+      }
     }
-  }
-});
-
-it('leaves a wall between a large taper and a blind hole', () => {
-  const M = engine.Manifold, block = M.cube([80, 80, 40], true).subtract(M.cylinder(11, 1, 1, 48).translate([0, 0, 10]));
-  const parts = split(block), made = pegParts(engine, parts, sizes, [], {
-    joints: () => ({ mode: 'taper', on: 0, taper: { heightMm: 10, coverShare: 0.75 } }),
   });
-  const probe = M.cylinder(20, 0.9, 0.9, 48);
-  expect(solid(parts[1]!).intersect(probe).volume()).toBeCloseTo(25.4, 1);
-  expect(solid(made.parts[1]!).intersect(probe).volume()).toBeGreaterThan(2);
-  expect(made.joints[0]!.taper?.shape.heightMm ?? 0).toBeLessThan(10);
+
+  it('keeps a slight skew only when the original hole still fits', () => {
+    const parts = split(engine.Manifold.cube([30, 30, 40], true));
+    const made = pegParts(engine, parts, sizes, [], {
+      layout,
+      places: [{ at: [0, 0, 0], way: [0.01, 0, -Math.sqrt(0.9999)], side: [Math.sqrt(0.9999), 0, 0.01], widthMm: 4, deepMm: 5, riseMm: 0 }],
+      apart: () => [0, 0, -1],
+      joints: () => ({ mode: 'on', loose: true, widthMm: 4, count: 1 }),
+    });
+    expect(made.joints[0]!.pegs[0]!.side[2]).toBeCloseTo(layout === 16 ? 0.01 : 0, 6);
+  });
+
+  it('leaves a wall between a large taper and a blind hole', () => {
+    const M = engine.Manifold, block = M.cube([80, 80, 40], true).subtract(M.cylinder(11, 1, 1, 48).translate([0, 0, 10]));
+    const parts = split(block), made = pegParts(engine, parts, sizes, [], {
+      layout,
+      joints: () => ({ mode: 'taper', on: 0, taper: { heightMm: 10, coverShare: 0.75 } }),
+    });
+    const probe = M.cylinder(20, 0.9, 0.9, 48);
+    expect(solid(parts[1]!).intersect(probe).volume()).toBeCloseTo(25.4, 1);
+    expect(solid(made.parts[1]!).intersect(probe).volume()).toBeGreaterThan(2);
+    expect(made.joints[0]!.taper?.shape.heightMm ?? 0).toBeLessThan(10);
+  });
+
+  it('keeps a thin but closed wall only on replay', () => {
+    const M = engine.Manifold, block = M.cube([80, 80, 40], true).subtract(M.cylinder(10, 1, 1, 48).translate([0, 0, 10.6]));
+    const made = pegParts(engine, split(block), sizes, [], {
+      layout, joints: () => ({ mode: 'taper', on: 0, taper: { heightMm: 10, coverShare: 0.75 } }),
+    });
+    const height = made.joints[0]!.taper!.shape.heightMm;
+    if (layout === 16) expect(height).toBe(10);
+    else expect(height).toBeLessThan(10);
+  });
 });
 
 it('keeps the promised wall at both loose peg openings', () => {

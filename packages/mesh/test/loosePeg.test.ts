@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -57,10 +58,20 @@ describe('a peg that is part of a part, or a loose one', () => {
     }
     expect(jointOf(block(), tilt(L.uprightDeg - 2)).joint.posts).toHaveLength(1);
   });
+  it('replays layout 16 narrow blocks byte for byte from f62448bfa', () => {
+    const hash = createHash('sha256');
+    for (const [wide, widthMm] of [[8.6, 5], [8, 5], [7.4, 3], [6.6, 3], [6, 3], [5.4, 1.75], [4.6, 1.75]] as const) {
+      const { joints, parts } = jointOf(bar(wide, wide), { ...standing, layout: 16 });
+      expect(joints[0]!.pegs[0]!.widthMm).toBe(widthMm);
+      hash.update(JSON.stringify(joints));
+      for (const p of parts) hash.update(p.positions).update(p.indices).update(p.source);
+    }
+    expect(hash.digest('hex')).toBe('15c690f11a4c4cad7bc6c8d9ae12c48be9820628c784fcdccf125745e9070830');
+  });
   it('is as large as the joint has room for: 5 mm, 3 mm, or a piece of filament', () => {
     // The opening with 1.2 mm around it needs 8.5 mm for the large one, 6.5 mm for the small one, 4.4 mm for filament.
     for (const [wide, widthMm] of [[8.6, 5], [8, 3], [7.4, 3], [6.6, 3], [6, 1.75], [5.4, 1.75], [4.6, 1.75]] as const) {
-      const given = bar(wide, wide), { joint, parts } = jointOf(given, standing), [p] = joint.pegs;
+      const given = bar(wide, wide), { joint, parts } = jointOf(given, { ...standing, layout: 17 }), [p] = joint.pegs;
       expect(p, `${wide} mm`).toMatchObject({ widthMm });
       expect(Math.hypot(p!.at[0], p!.at[1])).toBeLessThan(0.1);
       if (widthMm > 2) fits(p!, given, parts);
