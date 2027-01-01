@@ -6,6 +6,7 @@
 import { platesApart } from './arrange';
 import { hullOf, type colourPlates, type ColourArea, type ColourPart, type ColourPlace, type ColourPlate, type ColourRules, type HighOf } from './byColour';
 import type { HeadRoom } from './purge';
+import { lowestFirst } from './turns';
 import { marginsAt, onPlate, type Margins } from './sliceReach';
 
 /** Where a part stays: turned by `spin` degrees, the middle of its box at x and y of the area. Without `at`: anywhere on that plate. `plate` only says which parts share one. */
@@ -44,6 +45,8 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
   };
   const blocksOf = (boxes: readonly Box[]): Block[] => [...new Set(boxes.map((b) => parts[b.part]!.object))].map((o) => blockOf(o, boxes.filter((b) => parts[b.part]!.object === o)));
   const apart = (a: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, b: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, gap: number): boolean => a.x1 + gap <= b.x0 + E || b.x1 + gap <= a.x0 + E || a.y1 + gap <= b.y0 + E || b.y1 + gap <= a.y0 + E;
+  /** Room for the print head: also from corner to corner. */
+  const clear = (a: Block, b: Block): boolean => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1)) >= room.aroundMm - E;
   /** What is wrong on a plate. */
   const wrong = (boxes: readonly Box[], first = false): Clash[] => {
     const out: Clash[] = [], blocks = blocksOf(boxes), say = (why: Clash['why'], a: number, b: number): boolean => { out.push({ parts: [a, b], why }); return first; };
@@ -53,7 +56,7 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     /** The two of these objects that are nearest to each other. */
     const nearest = (a: Block, b: Block): [number, number] => { let to: [number, number] = [a.boxes[0]!.part, b.boxes[0]!.part], least = Infinity; for (const p of a.boxes) for (const q of b.boxes) { const g = Math.max(p.x0 - q.x1, q.x0 - p.x1, p.y0 - q.y1, q.y0 - p.y1); if (g < least) { least = g; to = [p.part, q.part]; } } return to; };
     for (const [i, a] of blocks.entries()) for (const b of blocks.slice(i + 1)) {
-      if (!apart(a, b, room.aroundMm)) { if (say('close', ...nearest(a, b))) return out; continue; }
+      if (!clear(a, b)) { if (say('close', ...nearest(a, b))) return out; continue; }
       // The rod passes over all that stands beside the head: of two in a row only the one that is printed last may be higher. Under the lid only the very last.
       const row = !(a.y1 + room.aroundMm <= b.y0 + E || b.y1 + room.aroundMm <= a.y0 + E);
       if (((row && Math.min(a.high, b.high) > room.underRodMm + E) || Math.min(a.high, b.high) > room.underLidMm + E) && say('tall', tallest(a), tallest(b))) return out;
@@ -115,7 +118,7 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
   }
   const more = left.length ? platesApart(left.map((i) => parts[i]!), left.map((i) => groups[i]!), area, room, (list) => loads(list.map((k) => left[k]!)), r, (list) => highOf(list.map((k) => left[k]!))) : { plates: [] as ColourPlate[] };
   if (!more.plates) return { plates: null, large: more.large.map((k) => left[k]!) };
-  const placed = (boxes: readonly Box[]): ColourPlate => blocksOf(boxes).sort((a, b) => a.high - b.high || a.boxes[0]!.part - b.boxes[0]!.part).map((k) => k.boxes.map(({ part, spin, x0, y0 }): ColourPlace => ({ part, spin, x: x0, y: y0 })).sort((a, b) => a.part - b.part));
+  const placed = (boxes: readonly Box[]): ColourPlate => lowestFirst(blocksOf(boxes).sort((a, b) => a.boxes[0]!.part - b.boxes[0]!.part), (b) => ({ high: b.high, filament: parts[b.boxes[0]!.part]!.filament })).map((k) => k.boxes.map(({ part, spin, x0, y0 }): ColourPlace => ({ part, spin, x: x0, y: y0 })).sort((a, b) => a.part - b.part));
   const others = more.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: left[m.part]! })))), all: ColourPlate[] = [];
   // Each plate keeps its number where there are others to go before it.
   for (const [at, boxes] of inOrder) if (boxes.length) { while (all.length < at && others.length) all.push(others.shift()!); all.push(placed(boxes)); }
