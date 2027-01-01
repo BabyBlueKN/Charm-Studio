@@ -122,7 +122,7 @@ export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonl
 
 /**
  * Whether a figure has several large colours, a dress, hair and skin, and not one body colour that its head and its lower part both have.
- * Hair and trousers of one colour are no body: that colour lies in two places that do not touch, and beside the hair there is a face of another color. `paint`: without shades.
+ * Hair and trousers of one colour are no body: that colour lies in two places that do not touch, and beside the hair there is a face of another color. A body that lies on its shell is no hair: it has most of the skin. `paint`: without shades.
  */
 export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'mostHair' | 'headShare' | 'faceShare'>, near = neighboursOf(x, p.length / 3)): boolean {
   let lo = Infinity, hi = -Infinity;
@@ -158,7 +158,7 @@ export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uin
     places.push(place);
   }
   const head = places.filter((q) => q.colour === main[0]).sort((a, b) => b.up - a.up)[0]!;
-  if (head.down >= sizes.mostBelow * low) return false;
+  if (head.down >= sizes.mostBelow * low || head.mm2 >= sizes.mostHair * all) return false;
   // The face: one place of another color, large beside the hair, and most of it at the height of the hair.
   const from = head.list.reduce((m, t) => Math.min(m, high(t)), Infinity);
   return places.some((q) => q.colour !== main[0] && q.mm2 >= sizes.faceShare * head.mm2 && q.list.reduce((sum, t) => (high(t) > from ? sum + triangleArea(p, x, t) : sum), 0) >= q.mm2 / 2);
