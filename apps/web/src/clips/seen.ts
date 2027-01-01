@@ -10,8 +10,13 @@ const all = (): Set<string> => {
   return now;
 };
 export const isSeen = (name: string): boolean => all().has(name);
+const keep = (): void => { try { localStorage.setItem(KEY, JSON.stringify([...all()])); } catch { /* it comes once more then */ } };
 export function setSeen(name: string): void {
   if (isSeen(name)) return;
   all().add(name);
-  try { localStorage.setItem(KEY, JSON.stringify([...all()])); } catch { /* it comes once more then */ }
+  keep();
+}
+/** It was taken away before one could look at it: it comes once more. */
+export function unSee(name: string): void {
+  if (all().delete(name)) keep();
 }
