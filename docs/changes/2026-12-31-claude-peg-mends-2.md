@@ -24,8 +24,8 @@ Layout 17 adds no wording. The joint fixes added or changed these lines. Bracket
 - [Part] blocks the turn.
 - The part cannot turn at this joint.
 - The taper was made smaller to keep the wall intact.
-- The connector was made smaller to fit.
-- The connector was moved to fit.
+- What the connector is and its size, then "made smaller to fit".
+- What the connector is and its size, then "moved to fit".
 - The connector was left out of both parts because it did not fit.
 - The magnets moved inward to keep the wall intact.
 - One round pin, [width] mm wide and [length] mm long.
