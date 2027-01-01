@@ -125,10 +125,10 @@ export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefi
 export const BALANCED: StrategyKind = 'figure-balanced';
 /** The profiles of a figure in the words of the page. All are as strong; they differ in how fine the outside is. */
 export const FIGURE_QUALITIES: readonly { id: StrategyKind; name: string; text: string }[] = [
-  { id: 'figure-speed', name: 'Speed', text: 'Good detail, quicker inside' },
+  { id: 'figure-speed', name: 'Speed', text: 'Steep walls get thicker layers' },
   { id: BALANCED, name: 'Balanced', text: 'Good for most things' },
-  { id: 'figure-quality', name: 'Quality', text: 'Fine detail' },
-  { id: 'figure-ultra', name: 'Ultra', text: 'The finest, and the slowest' },
+  { id: 'figure-quality', name: 'Quality', text: 'Finer layers, slower outside' },
+  { id: 'figure-ultra', name: 'Ultra', text: 'Finest layers everywhere' },
 ];
 export const SPLIT_PROFILES: readonly StrategyKind[] = FIGURE_QUALITIES.map((q) => q.id);
 /** Names that a profile was kept under before, each with the one that is nearest to it now. */

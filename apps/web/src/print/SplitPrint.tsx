@@ -18,7 +18,7 @@ import { jointWays } from '../split/jointWays';
 import { HARD_TO_CLEAN, ownWay, tooSmallForOurs } from '../split/holdWords';
 import { SmallKept, StillOurs } from '../split/StillOurs';
 import { chooseHold, costNow, holdsNow, layFlat, layForPrint, noSlicerNow, oursChosen, oursFor, partNamed, selectPart, setPartsDown, setPartsWay, useModel } from '../split/model';
-import { chooseOrder, choosePrinter, chooseSplitWay, FIGURE_QUALITIES, profileName, splitProfile, splitWayFor, useOrder, usePieceShape, chooseTowerUse, useSecondNozzle, useSplitPrinter, useSplitWay, useTowerUse } from '../split/plates';
+import { BALANCED, chooseOrder, choosePrinter, chooseSplitWay, FIGURE_QUALITIES, profileName, splitProfile, splitWayFor, useOrder, usePieceShape, chooseTowerUse, useSecondNozzle, useSplitPrinter, useSplitWay, useTowerUse } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
@@ -36,7 +36,7 @@ import { leaveOut, useLeftOut } from '../printing/printedAlready';
 import { keepFigure, loseFigure, othersOf, useFigureSet } from './figureSet';
 import { PartsToPrint } from './PartsToPrint';
 import { addHeld } from './sheet';
-import { costNote, layerTimes, moreTime, postNote, useCosts } from './costs';
+import { costNote, layerTimes, littleSaved, moreTime, postNote, useCosts } from './costs';
 import { isTurns, ORDER_NAMES, PrintOrders, PurgeChoice, turnsFrom, turnsId, wholeId, type OrderId } from './PrintOrders';
 import { TowerUse } from './TowerUse';
 import { SHAPE_WORDS, USEFUL_WORDS } from './pieceShapes';
@@ -200,6 +200,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const laid = laidNow(plates, sharing, printer);
   const paint = useSplitPaint({ catalog, plan, subject, parts: now.parts.flatMap((p) => (aside.done.includes(p.key) ? [] : [{ key: p.key, name: partNamed(s, p) }])), plates, disabled: !!busy || saving || phase !== 'open' });
   const opening = phase !== 'open' || !health, /** While support is painted, nothing may turn, change or take away the part. */ fixed = saving || opening || paint.painting;
+  const speedNo = littleSaved(costs[wayId(row, 'figure-speed')], costs[wayId(row, BALANCED)]);
   const host: SettingsHost = { ...known, base: withThin(known.base, plates.shown?.plates.flatMap((p) => p.parts) ?? [], (id) => plates.held[Number(id)]), own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
   const toPrint = now.parts.filter((p) => !aside.done.includes(p.key));
   const how = useHow({ h: host, single: toPrint.length === 1 ? toPrint[0]!.key : null, apart: sharing.on, shown: sharing.on ? null : plates.shown, keyOf: (id) => plates.held[Number(id)] });
@@ -378,6 +379,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} finsIn={finsIn} helped={(key, stands) => helpedBy(stands, { ours: oursNow(key), contact: !!letting && !!contactNo, fins: holding.some((h) => h.key === key && !!h.hold.has.fins), asked: (changes.parts[key]?.fin_hold ?? '0') !== '0' && laid.sure && !plates.working, foot: changes.parts[key]?.joined_foot === '1' })} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
+        {speedNo && <p className="print-hint" data-testid="print-quality-little">{speedNo}</p>}
         <FileLine model />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />

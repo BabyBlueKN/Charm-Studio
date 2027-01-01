@@ -2012,6 +2012,8 @@ export const figureProfiles = {
   'figure-quality': { layer: 0.3, shape: { thin: 0.2, thick: 0.3, stepMm: 0.06, share: 0.03, leastNz: 0.2 }, most: { outer_wall_speed: 60, inner_wall_speed: 150, top_surface_speed: 100 } },
   'figure-ultra': { layer: 0.2, shape: null, most: { outer_wall_speed: 40, inner_wall_speed: 120, top_surface_speed: 60 } },
 } as const;
+/** Speed is said to save little where it takes less than this share off Balanced. */
+export const littleSavedShare = 0.1;
 
 /**
  * The least of every part of a figure or model, in every profile (owner, 2027-01-01, after a figure printed with two walls and a filling of 10 % that only holds

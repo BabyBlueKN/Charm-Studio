@@ -73,6 +73,9 @@ test('layers and filling of one part or of all, and what is printed first', asyn
   await id(page, 'sheet-input').setInputFiles(FILES);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   const plain = await saved(page);
+  // What each of the four profiles takes is there before one is chosen.
+  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(4, { timeout: 90_000 });
+  await expect(id(page, 'print-quality-figure-ultra-note')).toContainText(/^≈ .+ g$/);
   // The profile lets the layers follow the shape by itself.
   expect(plain.layers).not.toBe('');
 
