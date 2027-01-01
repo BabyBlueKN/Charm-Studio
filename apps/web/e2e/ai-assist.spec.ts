@@ -1,0 +1,130 @@
+/** AI assist on the plan of Split it for me, with an assistant that is made up here: nothing leaves this computer. The doll is invented and made here. */
+import { expect, test, type Page } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { loadEngine } from '@charm-studio/mesh';
+import { makeDoll } from '../../../packages/mesh/test/doll';
+import AxeBuilder from './axe';
+import { toSplit } from './places';
+import { side } from './side';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+const id = (page: Page, name: string) => page.getByTestId(name);
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ai-assist-${name}.png` }); };
+interface Part { part: number; name: string; taken: boolean; color: string }
+interface Facts { parts: Part[]; faultsFoundByTheProgram: unknown[]; round: number; takenBack?: string[] }
+type Step = Record<string, unknown>;
+const step = (s: Step): Step => ({ part: null, to: null, picture: null, x: null, y: null, mm: null, name: null, connector: null, why: 'Made up for this test.', ...s });
+
+async function doll(): Promise<Buffer> {
+  const { mesh: { positions: p, indices: x }, rgb } = makeDoll(await loadEngine(), 'round', { edgeMm: 1.4 }), v: string[] = [], f: string[] = [];
+  x.forEach((c, i) => {
+    v.push(`v ${p[3 * c]!.toFixed(4)} ${p[3 * c + 2]!.toFixed(4)} ${(-p[3 * c + 1]!).toFixed(4)} ${[0, 1, 2].map((k) => (rgb[3 * Math.floor(i / 3) + k]! / 255).toFixed(4)).join(' ')}`);
+    if (i % 3 === 2) f.push(`f ${i - 1} ${i} ${i + 1}`);
+  });
+  return Buffer.from([...v, ...f].join('\n'));
+}
+/** The helper of this computer, made up. `agents`: who is signed in; `answer`: what comes back in a round, null: it never does. */
+async function helper(page: Page, agents: string[], answer: (facts: Facts) => Step[] | null): Promise<{ asked: Facts[]; stopped: number }> {
+  const seen = { asked: [] as Facts[], stopped: 0 }, json = (body: object) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route('**/__charm_status', (r) => r.fulfill(json({ chat: true, mcp: false, redraw: false, generate: false, providers: [] })));
+  await page.route('**/__charm_pair', (r) => r.fulfill(json({ code: 'made-up', token: 'made-up' })));
+  await page.route('**/__charm_chat', (r) => r.fulfill(json({ agents })));
+  let steps: Step[] | null = null;
+  await page.route('**/__charm_assist', async (r) => {
+    const data = r.request().postDataJSON() as { action: string; facts: string; pictures: string[] };
+    if (data.action === 'start') {
+      const facts = JSON.parse(data.facts) as Facts;
+      seen.asked.push(facts);
+      expect(data.pictures.length).toBeGreaterThanOrEqual(6);
+      if (process.env.SHOTS) data.pictures.forEach((p, i) => writeFileSync(`${process.env.SHOTS}/sent-${facts.round}-${i + 1}.jpg`, Buffer.from(p, 'base64')));
+      steps = answer(facts);
+      return r.fulfill(json({ job: 'one' }));
+    }
+    if (data.action === 'cancel') { seen.stopped++; return r.fulfill(json({ state: 'error', reason: 'Stopped.' })); }
+    return r.fulfill(json(steps ? { state: 'done', steps, left: ['The hem is ragged at the back.'], used: { read: 1200, written: 300 } } : { state: 'running' }));
+  });
+  return seen;
+}
+async function open(page: Page): Promise<void> {
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  await side(page, 'cut', 'model-auto');
+}
+const list = (page: Page) => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string); return useModel.getState().plan.items.map((i: { name: string; on: boolean; object: string }) => `${i.name} ${i.on} ${i.object}`) as string[]; });
+
+test('the assistant changes the plan, a step that makes it worse is taken back, and each change has its own undo', async ({ page }) => {
+  test.setTimeout(900_000);
+  let first = '', worth = '';
+  const seen = await helper(page, ['Claude'], ({ parts, round }) => {
+    if (round > 1) return [];
+    const on = parts.filter((p) => p.taken), [a, b] = on as [Part, Part];
+    first = a.name; worth = b.name;
+    return [step({ step: 'rename', part: a.part, name: 'Made-up name' }), step({ step: 'leave_out', part: b.part }), step({ step: 'connector', part: b.part, connector: 'none' }), step({ step: 'rename', part: 999, name: 'Nobody' })];
+  });
+  await open(page);
+  await expect(id(page, 'assist-on')).not.toBeChecked();
+  await id(page, 'assist-on').check();
+  await shot(page, 'box');
+  await id(page, 'tool-split').click();
+  await expect(id(page, 'assist-running')).toBeVisible({ timeout: 300_000 });
+  await shot(page, 'running');
+  await expect(id(page, 'assist-report')).toBeVisible({ timeout: 300_000 });
+  await shot(page, 'report');
+  await expect(id(page, 'assist-change')).toHaveCount(2);
+  await expect(id(page, 'assist-change').first()).toContainText('is now called “Made-up name”');
+  await expect(id(page, 'assist-left')).toContainText('The hem is ragged');
+  expect(seen.asked.length).toBe(2);
+  // Leaving out what was worth cutting was taken back, and the next round is told why.
+  expect(seen.asked[1]!.takenBack!.join('\n')).toContain(`“${worth}” is not cut off. Taken back`);
+  expect(seen.asked[1]!.takenBack!.join('\n')).toContain('There is no part 999');
+  const after = await list(page);
+  expect(after.some((i) => i.startsWith('Made-up name true'))).toBe(true);
+  expect(after.some((i) => i.startsWith(`${worth} true`))).toBe(true);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const found = await new AxeBuilder({ page }).include('.model-side').analyze();
+    expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
+  }
+  // One change back, the other stays; then all of it.
+  await id(page, 'assist-change').first().getByRole('button').click();
+  await expect(id(page, 'assist-change')).toHaveCount(1, { timeout: 60_000 });
+  expect((await list(page)).some((i) => i.startsWith(`${first} true`))).toBe(true);
+  await id(page, 'assist-undo').click();
+  await expect(id(page, 'assist-change')).toHaveCount(0);
+  // The box is remembered, and what is kept holds no name.
+  expect(await page.evaluate(() => localStorage.getItem('charm.split.assist'))).toBe('1');
+  const kept = await page.evaluate(() => localStorage.getItem('charm.split.assist.cases') ?? '');
+  expect(JSON.parse(kept)).toHaveLength(1);
+  expect(kept).not.toContain('Made-up');
+});
+
+test('Stop keeps the plan of the program, and without a sign-in the split goes on and says why', async ({ page }) => {
+  test.setTimeout(900_000);
+  const seen = await helper(page, ['Codex'], () => null);
+  await open(page);
+  await id(page, 'assist-on').check();
+  await id(page, 'tool-split').click();
+  await expect(id(page, 'assist-running')).toContainText('Codex is looking', { timeout: 300_000 });
+  const before = await list(page);
+  await expect(id(page, 'plan-cut')).toBeDisabled();
+  await id(page, 'assist-stop').click();
+  await expect(id(page, 'assist-cut')).toContainText('You stopped it', { timeout: 30_000 });
+  expect(await list(page)).toEqual(before);
+  await expect.poll(() => seen.stopped).toBe(1);
+  await expect(id(page, 'plan-cut')).toBeEnabled();
+  // Nobody is signed in.
+  await id(page, 'plan-cancel').click();
+  await page.evaluate(async () => { const { useHelper } = await import('/src/ai/pairing.ts' as string); useHelper.setState({ agents: [], agent: '' }); });
+  await expect(id(page, 'assist-why')).toContainText('Splitting works without it');
+  await shot(page, 'no-sign-in');
+  await page.unroute('**/__charm_chat');
+  await page.route('**/__charm_chat', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"agents":[]}' }));
+  await id(page, 'tool-split').click();
+  await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
+  await expect(id(page, 'assist-why')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'plan-cut')).toBeEnabled();
+});

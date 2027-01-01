@@ -28,6 +28,8 @@ import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach } from './recipe';
 import { HideOthers } from './HideOthers';
 import { useEven } from './even';
+import { assistIfOn } from './assist';
+import { AssistBox } from './AssistBox';
 import { useSculpt } from './sculpt';
 import { ToolPicture, type PictureOf } from './ToolPictures';
 import { ToolClip } from '../clips/ToolClip';
@@ -57,14 +59,14 @@ export function SplitToolRail({ most, under }: { most: number; under: ReactNode 
     return () => clearTimeout(soon);
   }, [ready, model]);
   useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
-  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
+  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); await planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); return assistIfOn(); };
   // What is in parts already goes on to the next step; "Split it for me" is there still, but no longer the loudest.
   const cut = useModel((s) => s.now.parts.length > 1);
   return (
     <div className={`tool-rail-3d${cut ? ' is-cut' : ''}`} role="group" aria-label="Tools for the model" data-testid={away ? undefined : 'split-rail'}>
       {/* The settings come after the four. An open plan has the panel to itself: the four are back when it is cut or canceled. */}
       {[...RAIL, null].map((tool) => {
-        if (!tool) return <Fragment key="under">{under}</Fragment>;
+        if (!tool) return <Fragment key="under">{!away && !planning && <AssistBox />}{under}</Fragment>;
         const { of, name, about, icon: Icon } = tool;
         return <div className="tool-choice" hidden={away || planning} key={of}>
           <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span><Tap>{name}</Tap></span></button>

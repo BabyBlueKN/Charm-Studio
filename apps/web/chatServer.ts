@@ -14,7 +14,7 @@ import { checkArgs, splitTools } from './src/ai/splitContract.ts';
 import { COOKIE_TOOL, cookieInstructions, cookieSchema, parseCookie } from './src/ai/cookieContract.ts';
 import { MODEL_TOOL, looksLikeModelEdit, modelInstructions, modelSchema } from './src/ai/modelContract.ts';
 
-type Agent = 'Codex' | 'Claude';
+export type Agent = 'Codex' | 'Claude';
 const agents: Agent[] = ['Codex', 'Claude'];
 
 // Windows cannot start npm's claude.cmd without a shell, and the native installer's folder is often not on PATH.
@@ -75,7 +75,7 @@ export async function runChat(agent: Agent, prompt?: string, signal?: AbortSigna
 }
 
 type Run = typeof runChat;
-async function signedIn(agent: Agent, run: Run) {
+export async function signedIn(agent: Agent, run: Run) {
   try {
     const status = await run(agent);
     if (agent === 'Codex') return /logged in using chatgpt/i.test(status);
@@ -149,7 +149,7 @@ export function chatBridge(secret: string, run: Run = runChat, localRequest = lo
     if (!path?.startsWith('/__charm')) return next();
     const local = req.method === 'POST' && localRequest(req) && req.headers['content-type'] === 'application/json';
     const auth = req.headers.authorization ?? '';
-    if (local && sessions.has(auth) && ['/__charm_chat', '/__charm_mcp', '/__charm_redraw', '/__charm_splitter', '/__charm_inventory', '/__charm_generate'].includes(path)) req.headers.authorization = 'Bearer ' + secret;
+    if (local && sessions.has(auth) && ['/__charm_chat', '/__charm_mcp', '/__charm_redraw', '/__charm_splitter', '/__charm_inventory', '/__charm_generate', '/__charm_assist'].includes(path)) req.headers.authorization = 'Bearer ' + secret;
     if (path !== '/__charm_pair' && path !== '/__charm_chat') return next();
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json');
