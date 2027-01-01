@@ -85,7 +85,7 @@ const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk |
   return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
 /**
- * `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). `belly`: what of it is no higher than `bellyMm`, mm2. A broad underside that bulges a little leaves a
+ * `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). `belly`: what of it is no higher than `bellyMm`, mm2. A broad underside that is a little uneven or tilted leaves a
  * joined foot no room, but support has to stand under all of it anyway, and that carries it: then it needs support and does not fall.
  */
 export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number, belly?: () => number): Stands {
@@ -167,14 +167,32 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
   };
   return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look: (q: Lying, than: Lying | null) => look(hope(q), than), hope };
 }
+/** The way a broad underside lies level that is a little tilted as the part stands, such as the hem of a skirt: the middle direction of all that looks down there. Null: it has none so wide. */
+function levelled({ positions: p, indices: x }: Pick<Shape, 'positions' | 'indices'>, down: Vec3): Vec3 | null {
+  let way = down;
+  for (const deg of P.sole.withinDeg) {
+    const sum: Vec3 = [0, 0, 0], least = Math.cos((deg * Math.PI) / 180);
+    let wide = 0;
+    for (let t = 0; t < x.length; t += 3) {
+      const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+      if (!l || nx * way[0] + ny * way[1] + nz * way[2] < least * l) continue;
+      sum[0] += nx; sum[1] += ny; sum[2] += nz; wide += l / 2;
+    }
+    const l = Math.hypot(...sum);
+    if (!l || wide < P.sole.leastMm2) return null;
+    way = [sum[0] / l, sum[1] / l, sum[2] / l];
+  }
+  return way;
+}
 const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a) ? 1 : 0);
 
 /** `now`: which side is down now. `known`: ways to look at for sure, such as the one the app lays it by. `canFin`: the page that asks can hold a thin part on its edge with thin fins of ours, and gives them to it; only then does such a side count. With the layers they will be made for, where the page knows them. */
 export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = [], canFin: boolean | FinLayers = false): Position {
-  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape, canFin);
+  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), sole = levelled(shape, now), whole = looks(shape, canFin);
   // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
   const large = indices.length / 3 > P.coarse.from, real = ceilings({ positions, indices }, P.hangDeg, OUT), { all, quick, look, hope } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null)), canFin, (down) => real(down).outMm) : whole;
-  const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
+  const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(sole ? [sole] : []), ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
   const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));
   const found: Lying[] = [];
@@ -195,6 +213,8 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
       if (sure && rank(sure) <= rank(l)) break;
     }
   }
+  // The best by the sums may be a side nobody would turn it to; then it may still be laid level on its broad underside.
+  if (sole && !worthTurning(best, was)) best = whole.look(whole.quick([sole])[0]!, was) ?? best;
   const turned = worthTurning(best, was);
   return { now: was, best: turned ? best : was, turned, cleaner: turned && rank(best) < 2 && rougher(best, was), looked };
 }
