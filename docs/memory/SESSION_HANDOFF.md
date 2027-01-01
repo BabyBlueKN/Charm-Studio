@@ -12,6 +12,14 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Cut into a grid (2026-12-31, branch `claude/grid-cut-7957e5`)**
+
+- For a figure larger than the plate: `gridCut.ts` in packages/mesh, step `grid` in `recipe.ts`, `GridPanel.tsx` under Cut straight. Rails between pieces of one layer, upright; loose pegs between layers; no peg out of a side whose piece slides onto a rail. [V]
+- The planes are not saved: they follow from the part and the number of pieces, so that a step stays right when the model is made larger. The sizes of the rails are saved. [V]
+- The Manifold library drops an outline that runs clockwise without a word: count what a joint really adds. [V]
+- Slivers and cut-off bits ask for an order of assembly (`settle` in gridCut.ts): one is given to a neighbor only when all still come down from above, and `caught` names what lies in a hollow of another. Judge it on figures, not on blocks: every rule there came from one. [V]
+- Open: no rail is proven in print; planes lie evenly and are not moved off a face or a hand. [V]
+
 **Pose, W-88 (2026-12-31, branch `claude/pose-tool-088f5a`, PR 561)**
 
 - Owner: bend legs, lift arms and turn the head of a model in real time, easier than other tools. First version in Edit: two clicks and a drag, one joint at a time, no word like skeleton. How it works and its limits: `docs/design/POSE_TOOL.md`. [O][L]
