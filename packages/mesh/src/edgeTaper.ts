@@ -58,9 +58,9 @@ export function taperShown(line: readonly Vec3[], way: Vec3, on: 'part' | 'body'
 export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], way: Vec3, on: 'part' | 'body', shape: EdgeTaperShape, sizes: EdgeTaperSizes): TaperCut {
   const { less, leastDeepMm, around, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
   let first: unknown = null;
-  // As deep as asked for either way, before less deep: what hangs over the line has nothing to do with how deep the cut is.
+  // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
-  for (const [deepMm, groove] of deeps.flatMap((d) => (around ? [[d, null], [d, around]] : [[d, null]]) as [number, GrooveSizes | null][])) {
+  for (const [deepMm, groove] of [null, ...(around ? [around] : [])].flatMap((g) => deeps.map((d): [number, GrooveSizes | null] => [d, g]))) {
     try {
       const cut = cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: shape.leanDeg, gapMm: shape.gapMm }, toward, true, groove);
       if (on === 'part') return { ...cut, deepMm };

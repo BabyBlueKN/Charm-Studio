@@ -73,3 +73,11 @@ it.each(['part', 'body'] as const)('goes outward through the groove where someth
   expect(volume(model) - head.volumeMm3 - body.volumeMm3).toBeLessThan(0.03 * volume(model));
   expect(volume(model) - head.volumeMm3 - body.volumeMm3).toBeGreaterThan(0);
 });
+
+it('stays on the line beside a notch, less deep, and does not go outward there', () => {
+  const post = engine.Manifold.cylinder(40, 8, 8, 96, true), model = meshOf(post.subtract(engine.Manifold.cube([2, 3, 1.5], true).translate([7.1, 0, -0.85]))), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]);
+  const around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean }, was = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES), now = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, { ...SIZES, around });
+  expect(was.deepMm).toBeLessThan(D.deepMm);
+  expect([now.deepMm, now.seamOffMm]).toEqual([was.deepMm, was.seamOffMm]);
+  expect(now.seamOffMm).toBeLessThan(0.05);
+});
