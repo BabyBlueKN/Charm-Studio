@@ -1,6 +1,7 @@
 /** A plan cut along its joints where a thing lies in several places: each place has a joint, all its pieces are one part of the plan, and a place whose joint is refused is cut the usual way. And the gap of a fit test that was chosen for the plan. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+vi.mock('../printing/printing', () => ({ loadCatalog: async () => (await import('@charm-studio/catalog/bambu')).bambuCatalog }));
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
@@ -55,10 +56,26 @@ beforeEach(() => {
   vi.mocked(toast).mockClear();
   [refused, gaps, usual, small] = [[], [], [], []];
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const cut = async (most?: number) => { const done = cutPlan(most); await vi.runAllTimersAsync(); return done; };
 /** What lies on each part that there is now, under its name. */
 const held = (): Record<string, string> => Object.fromEntries(s().now.parts.map((p) => [s().names[p.key] ?? p.key, on[p.key]!.join()])), told = (): string => vi.mocked(toast).mock.calls.map((c) => String(c[0])).join(' ');
+
+it.each([3, 4, 5])('counts every piece toward the assistant limit of %i', async (atMost) => {
+  start(['Bar 1', 'Ball 1', 'Rod', 'Ring', 'Bar 2', 'Ball 2'], 10);
+  const { answer } = await import('./link');
+  // The mock worker never resolves the background peg preview.
+  vi.spyOn(await import('./model'), 'quiet').mockResolvedValue(undefined);
+  await import('@charm-studio/catalog/bambu');
+  useModel.setState({ health: { ready: true } as NonNullable<ReturnType<typeof s>['health']> });
+  const done = answer('splitter_step', { step: 'plan_cut', most: atMost });
+  await vi.runAllTimersAsync();
+  const reply = await done;
+  expect(reply.ok, reply.text).toBe(true);
+  expect(JSON.parse(reply.text).partCount).toBe(atMost);
+  expect(s().now.parts).toHaveLength(atMost);
+  expect(told()).toContain(`Cut into ${atMost} parts`);
+});
 
 it('takes each of two shoes off by its own joint, as one thing of the plan', async () => {
   start(['Shoes 1', 'Shoes 2', 'Hair'], 16);

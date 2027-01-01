@@ -38,7 +38,7 @@ import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
-import { boxOf, chooseCuts, evenCuts, faceBetween, gridCut, lookFor, planesOf, spanOf, throughFace, type GridCounts, type GridCuts, type GridLook, type GridPlaceSizes, type GridSpan } from '@charm-studio/mesh';
+import { boxOf, chooseCuts, evenCuts, faceBetween, gridCut, lookFor, planesOf, spanOf, throughFace, type GridPart, type GridCounts, type GridCuts, type GridLook, type GridPlaceSizes, type GridSpan } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
@@ -184,7 +184,7 @@ const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.round(
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
 export interface ChosenJoints { /** `PegChoice.older`. */ older?: OlderJoints; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: import('./pegs.worker').JoinAll; /** Cuts that left a flat face with nothing on it, by the part that was cut (`FlatCut`), and the way the piece came off, where that is known. */ loose?: [string, Vec3 | null, number?, Vec3?][]; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3>; /** What locked parts keep, by their names. */ locks?: Record<string, KeptJoints>; /** The joints that a connector made with the cut holds (`ownSeats`). */ seats?: [string, string][] }
-type Mesh = TriMesh & { source: Int32Array };
+type Mesh = TriMesh & { source: Int32Array; railRoots?: GridPart['railRoots'] };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
@@ -2500,7 +2500,7 @@ const api = {
     dropCutter();
     const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
-      parts.set(name, p.mesh);
+      parts.set(name, p.railRoots ? { ...p.mesh, railRoots: p.railRoots } : p.mesh);
       return { ...dataOf(name), side: 0 as const, cell: p.cell };
     });
     return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, caught: r.caught.map((pair) => pair.map((i) => made[i]!.key) as [string, string]), joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));
@@ -2736,7 +2736,7 @@ const api = {
     worker.onerror = () => fails(new Error('The parts could not be finished, perhaps because that needs more memory than this browser gives.'));
     try {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
-        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
+        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h, i) => h && { ...splitterDefaults.hollow, ...h, railRoots: list[i]!.railRoots }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, eyes: r.eyes, holed: r.holed };
       const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length), ...r.eyes.filter((e) => e.made)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));

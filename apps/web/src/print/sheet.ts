@@ -15,7 +15,7 @@ import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../
 import { unitsTogether } from '../split/recipe';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Its size was taken from the files it was added with. */ beside?: true; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { printerNote?: string; id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Its size was taken from the files it was added with. */ beside?: true; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -83,8 +83,8 @@ export function sortFiles<F extends { name: string }>(files: readonly F[]): { mo
 let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
-type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
-const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken } }), ...(a.left && { left: a.left }), parts: a.parts }] }));
+type Read = SheetAdded & { printerNote?: string; left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken } }), ...(a.printerNote && { printerNote: a.printerNote }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 interface Plain { id: string; heightMm: number; box: NonNullable<SheetAdded['box']> }
 /** Files that do not say their unit and came together have one: those too small to be judged alone get the size they have beside the others. Not one whose height was set meanwhile. */
@@ -97,21 +97,23 @@ async function sizeTogether(files: readonly Plain[]): Promise<void> {
     set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, heightMm: high, beside: true as const } : f)) }));
   }
 }
-interface Reading { name: string; read: (id: string) => Promise<Read> }
+interface Reading { name: string; replace?: string; after?: () => void; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
 function addAll(list: readonly Reading[], problems: readonly string[]): Promise<void> {
   set({ on: true, problems });
   const problem = (text: string): void => set((s) => ({ problems: [...s.problems, text] }));
   return (work = work.then(async () => {
     const plain: Plain[] = [];
-    for (const { name, read } of list) {
+    for (const { name, read, replace, after } of list) {
       const id = `file${++made}`;
       set({ reading: name });
       try {
         const a = await read(id);
-        const n = get().files.reduce((m, f) => m + f.parts.length, 0);
+        const n = get().files.filter((f) => f.id !== replace).reduce((m, f) => m + f.parts.length, 0);
         if (n + a.parts.length > sheetDefaults.mostParts) { sheetDropInWorker(a.parts.map((p) => p.id)); throw new Error(`A list holds up to ${sheetDefaults.mostParts} parts.`); }
+        if (replace) loseFile(replace);
         take(id, name, a);
+        after?.();
         if (a.box) plain.push({ id, heightMm: a.heightMm, box: a.box });
         if (a.notTaken !== undefined) asMade(id, true);
         if (a.leftOut) problem(`${name}: ${a.leftOut.join(' ')}`);
@@ -131,7 +133,8 @@ async function shapesIn(id: string, name: string, design: Project, onNodes?: (pa
   const { shapes, solid, left, own, nodes, spools } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, solid, triangles });
   const hows = howsOf(a.parts, own.all, (_, i) => own.parts[nodes[i]!]);
   onNodes?.(new Map(a.parts.map((p, i) => [nodes[i]!, p.id])));
-  return { ...a, hows, spools, ...(left.length && { left: left.join(' ') }) };
+  const printerNote = mixedNozzles(name, design.printing.printer);
+  return { ...a, hows, spools, ...(printerNote && { printerNote }), ...(left.length && { left: left.join(' ') }) };
 }
 export function addFiles(list: readonly File[]): Promise<void> {
   const { models, beside, no } = sortFiles(list);
@@ -140,27 +143,59 @@ export function addFiles(list: readonly File[]): Promise<void> {
 }
 /** Saved designs, each read when its turn comes. */
 export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
-let opened: { id: string; design: Project; partOf: ReadonlyMap<string, string> } | null = null;
+interface Opened { id: string; design: WeakRef<Project>; partOf: ReadonlyMap<string, string> }
+const opened = new Map<string, Opened>();
+function mixedNozzles(name: string, its: Project['printing']['printer']): string | null {
+  const sizes = [...new Set(its?.nozzles.map((n) => n.diameterMm))];
+  return its && sizes.length > 1 ? `${name} uses the ${its.modelName} with ${sizes.join(' and ')} mm nozzles. This list uses one nozzle size. Check the selected printer and nozzle.` : null;
+}
 /** The printer, the nozzle and the plate of a design that comes here first count for the list. Beside other parts they do not: then what differs is said. */
-function printerOf(name: string, its: Project['printing']['printer']): string | null {
+function printerOf(name: string, its: Project['printing']['printer'], replace?: string): string | null {
   const nozzles = [...new Set(its?.nozzles.map((n) => n.diameterMm) ?? [])], way = useSplitWay.getState();
   if (!its || nozzles.length !== 1) return null;
-  if (get().files.length) return its.modelId === useSplitPrinter.getState().id && nozzles[0] === way.nozzleMm ? null : `${name} was set for the ${its.modelName} with a ${nozzles[0]} mm nozzle. Here all parts print with the printer and the nozzle of this list.`;
+  if (get().files.some((f) => f.id !== replace)) return its.modelId === useSplitPrinter.getState().id && nozzles[0] === way.nozzleMm ? null : `${name} was set for the ${its.modelName} with a ${nozzles[0]} mm nozzle. Here all parts print with the printer and the nozzle of this list.`;
   choosePrinter(its.modelId);
   chooseSplitWay({ nozzleMm: nozzles[0]!, bedType: its.bedType });
   keepNozzle(its.modelId, nozzles[0]!);
   return null;
 }
-/** The design that is open, as it is now, with our own support for these of its parts: that is made on this page. It is here once: unchanged, all that was chosen for it here stays; changed since, it takes the place of the one before, and that is said. */
-export async function addOpenDesign(name: string, design: Project, ours: readonly string[]): Promise<void> {
-  const was = opened && get().files.some((f) => f.id === opened!.id) ? opened : null;
-  if (was?.design === design) openSheet(true);
-  else {
-    if (was) loseFile(was.id);
-    const other = printerOf(name, design.printing.printer);
-    await addAll([{ name, read: (id) => shapesIn(id, name, design, (partOf) => { opened = { id, design, partOf }; }) }], [...(was ? [`${name} was changed in Edit, so it was taken again. What you chose for it here starts over.`] : []), ...(other ? [other] : [])]);
+/** Match by node across edits. Worker IDs and list order can both change. */
+function restoreChoices(before: Sheet, was: Opened, next: Opened): void {
+  const file = before.files.find((f) => f.id === was.id);
+  if (!file) return;
+  const lost: string[] = [], colors = new Set(get().files.flatMap((f) => f.parts.flatMap((p) => p.hexes)));
+  for (const [node, old] of was.partOf) {
+    const id = next.partOf.get(node), choice = before.choices[old], how = before.hows[old];
+    if (id) {
+      if (choice) choose(id, choice);
+      if (how) setHow(id, { ...how, ...(how.own && { own: { ...get().hows[id]?.own, ...how.own } }) });
+    } else {
+      const settings = [choice && 'copies or print status', how?.foot && 'joined foot', how && Object.keys(how).some((k) => k !== 'foot') && 'print settings'].filter(Boolean);
+      if (settings.length) lost.push(`${file.parts.find((p) => p.id === old)?.name}: ${settings.join(', ')}`);
+    }
   }
-  if (opened?.design === design) for (const node of ours) { const part = opened.partOf.get(node); if (part) changeOwns(part, 'own_cradle', '1'); }
+  for (const hex of new Set(file.parts.flatMap((p) => p.hexes))) {
+    const spool = before.chosen[hex];
+    if (!spool) continue;
+    if (colors.has(hex)) giveSpool(hex, spool);
+    else lost.push(`filament for ${hex}`);
+  }
+  if (lost.length) set((s) => ({ problems: [...s.problems, `${file.name} could not keep ${lost.join(', ')}.`] }));
+}
+export async function addOpenDesign(name: string, design: Project, ours: readonly string[]): Promise<void> {
+  const entry = opened.get(design.id), was = entry && get().files.some((f) => f.id === entry.id) ? entry : null;
+  if (was?.design.deref() === design) openSheet(true);
+  else {
+    const other = printerOf(name, design.printing.printer, was?.id);
+    let before: Sheet, next: Opened;
+    await addAll([{
+      name, ...(was && { replace: was.id }),
+      read: (id) => shapesIn(id, name, design, (partOf) => { before = get(); next = { id, design: new WeakRef(design), partOf }; }),
+      after: () => { opened.set(design.id, next); if (was) restoreChoices(before, was, next); },
+    }], other ? [other] : []);
+  }
+  const current = opened.get(design.id);
+  if (current?.design.deref() === design) for (const node of ours) { const part = current.partOf.get(node); if (part) changeOwns(part, 'own_cradle', '1'); }
 }
 /** Here other files are beside it: what counted for all of its parts is now of each of them, but for what it had of its own. Its print order was of other plates. */
 const howsOf = (parts: readonly SheetPartSaid[], all: OwnValues, ownOf: (p: SheetPartSaid, i: number) => OwnValues | undefined): Record<string, PartHow> => Object.fromEntries(parts.flatMap((p, i) => {
@@ -209,6 +244,7 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
 export const SHEET = 'several files';
 export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
+  for (const [project, entry] of opened) if (entry.id === id) opened.delete(project);
   asMade(id, false);
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));
   sheetDropInWorker([...gone]);

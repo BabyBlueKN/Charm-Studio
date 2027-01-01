@@ -6192,12 +6192,14 @@ function endOperation(): void {
  * the part that was planned and what is cut from it is touched. Where the list has a slider for the number of parts, all that it shows is cut: "Parts, at
  * most" was for planning, and what was cut off before does not count. Busy all the time, so nothing else changes the model in between.
  */
-export async function cutPlan(most?: number, quiet = false, /** The parts of the plan in the order of their colours, when some of them are cut already. */ colours?: string[], /** Goes on with a cut that was not finished: these parts of its plan. */ onto?: { cut: PlanCut; ids: readonly string[] }): Promise<PlanCut | null> {
+export async function cutPlan(request?: number | { atMost: number }, quiet = false, /** The parts of the plan in the order of their colours, when some of them are cut already. */ colours?: string[], /** Goes on with a cut that was not finished: these parts of its plan. */ onto?: { cut: PlanCut; ids: readonly string[] }): Promise<PlanCut | null> {
   if (correcting()) return null;
   // The number of parts was changed a moment ago: what is cut is the list that belongs to it.
   while (levelling) await levelling;
   const s = get(), me = session, plan = onto ? onto.cut.plan : s.plan;
   if (!plan || plan.edit || s.busy) return null;
+  // The assistant promises a count of physical pieces, including loose ones.
+  const strict = typeof request === 'object', most = strict ? Math.min(request.atMost, plan.most) : request;
   const items = plan.items.filter((i) => i.on && (!onto || onto.ids.includes(i.id))), before = new Set((onto?.cut.before ?? s.now).parts.map((p) => p.key)), allowed = plan.levels || plan.byShape ? Math.max(plan.most, plan.items.filter((i) => i.on).length + before.size) : plan.most, limit = onto ? most ?? allowed : Math.min(most ?? allowed, allowed), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length && !onto) return null;
   cutting = me;
@@ -6224,6 +6226,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   const morePieces = new Set<string>();
   /** How many parts there are, by what the plan counts: small pieces that came loose beside a cut keep no planned part from being cut. */
   const counted = (): number => {
+    if (strict) return get().now.parts.length;
     const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length, more = [...morePieces].filter((k) => n.now.parts.some((p) => p.key === k || p.key.startsWith(`${k}.`))).length;
     return n.now.parts.length - Math.max(0, loose - 1) - more; // one of the loose ones is the body
   };
@@ -6342,7 +6345,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         continue;
       }
       // A further place of a thing that is off already is no further part.
-      const can = many() < limit ? joints : joints.filter((j) => j.members.length === 1 && !!things[j.members[0]!] && offOf(things[j.members[0]!]!).length > 0);
+      const can = strict ? (counted() < limit ? joints : []) : many() < limit ? joints : joints.filter((j) => j.members.length === 1 && !!things[j.members[0]!] && offOf(things[j.members[0]!]!).length > 0);
       if (joints.length && !can.length) {
         if (parts.length && !waited.has(key)) parts.unshift(key); else { full = true; held.push({ key, here }); stuck.push(here); }
         waited.add(key);
@@ -6358,6 +6361,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         const tried = async (at: { line: Vec3[]; way: Vec3 }, side: 'part' | 'body', sizes = taperSizes()): Promise<number | null> => {
           try {
             if (await cutNow({ part: key, taper: { line: at.line, way: at.way, shape, sizes, on: side } }, 0)) return null;
+            if (strict && counted() > limit) { undo(); return null; }
             const check = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck;
             // One whose seam could not be measured is none to prefer.
             const off = check ? check.off?.mm ?? 0 : mostOffMm;

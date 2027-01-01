@@ -1,3 +1,4 @@
+import type { GridPart } from './gridCut';
 import { checkMesh } from './check';
 import { concat, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
@@ -16,6 +17,7 @@ export interface HollowSizes {
   ridgeMm: number;
   /** So much more behind the faces of a cut (source -1), for what is taken off them afterwards: the room behind a seam (jointRoom.ts). */
   behindMm?: number;
+  railRoots?: GridPart['railRoots'];
 }
 export interface HollowResult { mesh: Local; hollowMm3: number; rooms: number }
 
@@ -29,11 +31,19 @@ const OFF_MM = 0.02;
  * has a roof that leans 45 degrees and rests on the walls, so that it prints without supports inside when the part stands as it does here.
  * Null when there is no room worth it.
  */
-export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3, ridgeMm, behindMm = 0 }: HollowSizes): HollowResult | null {
+export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3, ridgeMm, behindMm = 0, railRoots }: HollowSizes): HollowResult | null {
   if (!(wallMm > 0) || !(solidMm >= 0)) throw new MeshError('level', 'The wall of a hollow part needs a thickness.');
   const grid = gridOf(part, wallMm), inside = insideOf(part, grid), tree = new TriTree(part.positions, part.indices), far = distances(part, grid, tree, wallMm, inside), floor = grid.low[2] + solidMm;
   const cut = behindMm > 0 ? hiddenOf(part) : null, cutTree = cut && new TriTree(cut.positions, cut.indices);
   if (cut) distances(cut, grid, cutTree!, wallMm + behindMm, inside).forEach((d, i) => { far[i] = Math.min(far[i]!, d - behindMm); });
+  // Keep a full wall behind each sliding rail, even when its head is wide enough to hollow.
+  for (const { axis, at, out } of railRoots ?? []) {
+    const stride = axis === 0 ? 1 : grid.n[0];
+    for (let i = 0; i < far.length; i++) {
+      const x = grid.from[axis]! + (Math.floor(i / stride) % grid.n[axis]!) * grid.h;
+      far[i] = Math.min(far[i]!, out * (at - x));
+    }
+  }
   let more = 0.25 * grid.h;
   const shells = firstOf(part);
   for (let round = 0; round < 6; round++) {

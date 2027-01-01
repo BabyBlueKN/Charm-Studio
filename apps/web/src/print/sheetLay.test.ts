@@ -7,7 +7,7 @@ vi.mock('../export/client', () => ({ sheetShapeInWorker: vi.fn(), sheetLayInWork
 const found = new Map<string, Position>();
 vi.mock('./layRun', async (real) => ({ ...await real<typeof import('./layRun')>(), layRunner: () => ({ stop: () => undefined, look: async (keys: readonly string[], shapeOf: (k: string) => Promise<unknown>) => { const got = new Map<string, Position>(); for (const k of keys) if (await shapeOf(k)) got.set(k, found.get(k)!); return got; } }) }));
 const { sheetShapeInWorker, sheetLayInWorker, sheetLaidBackInWorker } = await import('../export/client');
-const { choose, NO_SHEET, painted, stay, useSheet } = await import('./sheet');
+const { choose, holdParts, NO_SHEET, painted, stay, useSheet } = await import('./sheet');
 const { laySheet, laySheetBack, NO_LAY, sheetLaid, useSheetLay } = await import('./sheetLay');
 const lying = (down: [number, number, number], stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 1 });
 const at = (turned: boolean, stands: Lying['stands'] = 'stands'): Position => ({ now: lying([0, 0, -1], turned ? 'falls' : stands), best: lying(turned ? [1, 0, 0] : [0, 0, -1], stands), turned, cleaner: false, looked: 3 });
@@ -68,16 +68,17 @@ describe('Position for me in the list of several files', () => {
       expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
     }
   });
-  it('leaves a part alone with Undo whose place is held, and can still lay it back once it is free', async () => {
+  it('restores the original turn and placement even if a part was held after laying', async () => {
     start('a', 'b', 'c');
+    stay({ 'b 1': { plate: 0 } });
     found.set('a', at(true)).set('b', at(true)).set('c', at(false));
     await laySheet(['a', 'b', 'c']);
-    // The place of b is held now, so it is not among those that Undo is for.
+    holdParts(['b 1'], true);
+    stay({ 'b 1': { plate: 1 } });
     await laySheetBack(['a', 'c'], true);
-    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['a']);
-    expect(said()).toEqual([['b', true, 'stands']]);
-    await laySheetBack(['a', 'b', 'c'], true);
-    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['b']);
+    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['a', 'b']);
+    expect(useSheet.getState().held.size).toBe(0);
+    expect(useSheet.getState().stays).toEqual({ 'b 1': { plate: 0 } });
     expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
     expect(said()).toEqual([]);
   });
