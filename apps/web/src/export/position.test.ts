@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
 import { petalBowl } from '../../../../packages/bambu3mf/test/petalBowl';
-import { better, finsOn, positionOf, standsAs, tooTall, worthTurning, type Lying } from './position';
+import { better, finsOn, positionOf, spotsOf, standsAs, tooTall, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
 let engine: Engine;
@@ -154,6 +154,34 @@ describe('the way that is found', () => {
   }, 60_000);
 });
 
+describe('a broad part with small spots that begin in the air', () => {
+  // Lies on 600 mm2 and gets narrower to the top; on two sides a short sleeve whose cuff begins 0.9 mm below it.
+  const sleeve = (x: number, mm = 0.9, wide = 5): Manifold => box(6, 8, 5, [x, 6, 5]).add(box(wide, wide, mm, [x + 3 - wide / 2, 10 - wide / 2, 5 - mm]));
+  const shirt = (mm = 0.9, wide = 5): Manifold => box(30, 20, 11).add(engine.Manifold.cylinder(14, 9.5, 2, 48).translate([15, 10, 10])).add(sleeve(-6, mm, wide)).add(sleeve(30, mm, wide));
+  it('stays on its broad side, and says what is rough there', () => {
+    const { now, best, turned } = positionOf(shape(shirt()), DOWN);
+    expect(now).toMatchObject({ stands: 'stands', footMm2: expect.closeTo(600, 0), spotsMm2: expect.closeTo(50, 0) });
+    expect(now.air).toHaveLength(2);
+    expect([turned, best.footMm2]).toEqual([false, now.footMm2]);
+  });
+  it('counts them as before where they are long', () => {
+    const { now } = positionOf(shape(shirt(2.5)), DOWN);
+    expect(now).toMatchObject({ stands: 'held', air: [{}, {}] });
+    expect(now.spotsMm2).toBeUndefined();
+  });
+  it('weighs them together against what it stands on', () => {
+    const spots = (foot: number, ...list: [number, number][]) => spotsOf(list.map(([aloneMm, mm2]) => ({ aloneMm, mm2 })), foot);
+    expect(spots(600, [0.9, 25], [0.8, 25])).toBe(50);
+    // On little, one long one among them, too much of them together, or a piece that joins nothing.
+    expect([spots(200, [0.9, 25], [0.8, 25]), spots(600, [0.9, 25], [4, 1]), spots(6000, ...Array.from({ length: 6 }, (): [number, number] => [0.9, 25])), spots(600, [Infinity, Infinity])]).toEqual([0, 0, 0, 0]);
+    expect(spots(600)).toBe(0);
+  });
+  it('takes a side without them where that prints as well', () => {
+    const spotted = lying({ spotsMm2: 50, costMm3: 400 });
+    expect(better(lying({ costMm3: 600 }), spotted)).toBe(true);
+    expect(better(spotted, lying({ stands: 'foot', costMm3: 600 }))).toBe(true);
+  });
+});
 describe('a thin part on its edge, held by fins', () => {
   /** A shallow bowl like a dome: about 87 mm across, 15 deep, its wall 2 mm, its rim on the plate. */
   const dome = (): Manifold => { const { Manifold: M } = engine; return M.sphere(70, 160).subtract(M.sphere(68, 160)).intersect(box(200, 200, 15, [-100, -100, 55])).translate([0, 0, -55]); };
