@@ -4,6 +4,7 @@
  * and it is said that it was not checked. A result counts only for exactly the same choices.
  */
 import { useEffect, useState } from 'react';
+import { WandSparkles } from 'lucide-react';
 import type { Made } from '../printing/madeFiles';
 import type { SliceProblem } from '../printing/sliceClient';
 import { sameOf, showLayers, useLayers, type LayersSource } from './layers';
@@ -66,13 +67,14 @@ export function useCheckedSave({ source, plates, own, save, risky = [], onFound 
 
 const FEW = 2;
 /** Over the button, instead of saving. `subject`, `post`, `keyOf`: as in the list of a plate. */
-export function SaveHeld({ held, several, subject, post, keyOf }: { held: NonNullable<CheckedSave['held']>; several: boolean; subject: string; post?: PostFix | undefined; keyOf?: ((part: string) => string | undefined) | undefined }) {
+export function SaveHeld({ held, several, subject, post, keyOf, onLay }: { /** Lays every part for the best print; missing where that was done already. */ onLay?: (() => void) | undefined; held: NonNullable<CheckedSave['held']>; several: boolean; subject: string; post?: PostFix | undefined; keyOf?: ((part: string) => string | undefined) | undefined }) {
   const fixes = useLookFixes(subject, post, keyOf), { found, says, risky = [] } = held;
   return (
     <section className="save-held" role="alert" aria-label="Before it is saved" data-testid="save-held">
       <strong>{says ?? 'Not saved yet: look at this first'}</strong>
       {risky.length > 0 && <ul>{risky.slice(0, FEW).map((t) => <li key={t} data-testid="save-risky"><span>{t}</span></li>)}</ul>}
       {risky.length > FEW && <p>And {risky.length - FEW} more.</p>}
+      {risky.length > 0 && onLay && <button type="button" className="btn" data-testid="save-lay" onClick={onLay}><WandSparkles aria-hidden /> Position for me</button>}
       {found.length > 0 && <ul>{found.slice(0, FEW).map(({ row, plate, name, key }) => { const fix = fixes(row, plate); return (
         <li key={`${key} ${row.key}`} data-testid="save-found" data-kind={row.kind}><span>{several ? `${name}: ` : ''}{row.line}</span>{fix && 'run' in fix && <button type="button" className="btn" data-testid="save-fix" onClick={fix.run}>{fix.label}</button>}</li>
       ); })}</ul>}

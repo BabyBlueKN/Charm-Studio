@@ -231,6 +231,17 @@ export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: 
     return [key, inks.map((_, i) => i).filter((i) => to[i] === most && !left.includes(plan[i]!.hex)).sort((a, b) => share(b) - share(a))[0] ?? 0];
   }));
 }
+/** So much of a part in other filaments is something one misses: the green of an eye, the stripes of a sleeve; less is a speck. */
+const MISSED = 0.15;
+/** With one filament for each part: those that have more colors than they print in. */
+export function losingColors(inks: readonly Ink[], plan: readonly InkPlan[], parts: readonly { key: string }[], left: readonly string[]): string[] {
+  const { all: to } = spoolsToPrint(plan, left), main = mainInks(inks, plan, parts, left);
+  return parts.map((p) => p.key).filter((key) => {
+    let own = 0, all = 0;
+    inks.forEach((ink, i) => { const share = to[i] ? ink.parts[key] ?? 0 : 0; all += share; if (to[i] === to[main.get(key)!]) own += share; });
+    return all > 0 && all - own >= MISSED * all;
+  });
+}
 /** Where a filament still has to be chosen before the model can be printed (places in the plan). With one filament for each part, only the colour that the part gets counts. */
 export function missingNow(plan: readonly InkPlan[], painted?: boolean): number[] {
   const { left, painted: chosen, found } = useInks.getState(), { now } = useModel.getState(), all = unchosen(plan, left);

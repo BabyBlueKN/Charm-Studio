@@ -533,3 +533,5 @@
 .seam-list small { display: block; color: var(--text-2); }
 .seam-points > .hint:empty { min-height: 1.4em; }
 .seam-points > .hint:focus { outline: none; }
+.designs-body section > h2 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
+.designs-body .split-cards { justify-content: start; }
