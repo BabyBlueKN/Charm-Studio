@@ -52,7 +52,7 @@ const washers: Sized<{ inner: number; outer: number; high: number }> = {
  * - `keyRoomMm`: added to the hexagon in a head, so that the key goes in.
  * - `lyingAt`: a bolt that prints lying down is cut flat so far under its middle, as a share of its width.
  */
-const print = { boltRoomMm: 0.1, nutRoomMm: 0.15, leastSize: 'M6' as ThreadSize, keyRoomMm: 0.3, lyingAt: 0.4 } as const;
+const print = { keyWallMm: 0.4, boltRoomMm: 0.1, nutRoomMm: 0.15, leastSize: 'M6' as ThreadSize, keyRoomMm: 0.3, lyingAt: 0.4 } as const;
 
 export const boltDefaults = {
   size: 'M8' as ThreadSize,

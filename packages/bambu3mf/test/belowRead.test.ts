@@ -7,11 +7,15 @@ const R = belowDefaults.read, LAYER = 0.12, LINE = 0.42, C = 0.2;
 /** The underside of the made-up part: a ceiling 3.08 mm above the plate between two legs. */
 const UNDER = 0.2 + 24 * LAYER, GAP = belowDefaults.gapMm;
 type Box = { x: [number, number]; y: [number, number]; z: [number, number]; kind?: LineKind };
-/** Boxes as a slicer would print them: layers 0.12 mm high after a first of 0.2, each cut in its middle, filled with lines along x. */
-function sliced(boxes: Box[], layers = 40): Parameters<typeof readBelow>[0] {
+/**
+ * Boxes as a slicer would print them: layers 0.12 mm high after a first of 0.2, each cut in its middle, filled with lines along x. `high` gives a
+ * layer another height, as layers of varying height do.
+ */
+function sliced(boxes: Box[], layers = 40, high: (k: number) => number = () => LAYER): Parameters<typeof readBelow>[0] {
   const xy: number[] = [], kind: number[] = [], width: number[] = [], all: { z: number; heightMm: number; from: number; to: number }[] = [];
-  for (let k = 0; k < layers; k++) {
-    const z = 0.2 + k * LAYER, heightMm = k ? LAYER : 0.2, mid = z - heightMm / 2, from = kind.length;
+  for (let k = 0, z = 0; k < layers; k++) {
+    const heightMm = k ? high(k) : 0.2, mid = z + heightMm / 2, from = kind.length;
+    z += heightMm;
     for (const b of boxes) {
       if (mid <= b.z[0] || mid >= b.z[1]) continue;
       const rows = Math.max(1, Math.round((b.y[1] - b.y[0]) / LINE)), step = (b.y[1] - b.y[0]) / rows;
@@ -55,6 +59,20 @@ describe('what the sliced layers say about a support of ours', () => {
     const r = readBelow(sliced([...PART, { ...LID, z: [0, UNDER - GAP - LAYER] }]), drawn(lid, UNDER - GAP - LAYER), R);
     about(r.room.two, 12 * 8);
     expect(r.room.one).toBeLessThan(1);
+  });
+  it('counts the layers that are there, not the usual height: one thick empty layer is one, two thin ones are two', () => {
+    // The lid ends at 2.96 mm. Over it one empty layer of 0.2 mm, where the usual one is 0.12: the part begins at 3.16.
+    const thick = (k: number): number => (k === 24 ? 0.2 : LAYER), top = UNDER - LAYER, from = top + 0.2;
+    const part: Box[] = [{ x: [0, 3], y: [0, 8], z: [0, from + 1.2] }, { x: [17, 20], y: [0, 8], z: [0, from + 1.2] }, { x: [3, 17], y: [0, 8], z: [from, from + 1.2] }];
+    const one = readBelow(sliced([...part, { ...LID, z: [0, top] }], 40, thick), drawn(lid, top), R);
+    about(one.room.one, 12 * 8);
+    expect(one.room.two + one.room.joined).toBeLessThan(1);
+    about(one.low[0], 12 * 8);
+    // Two empty layers of 0.06 mm: as much room as one usual layer, and still two layers.
+    const thin = (k: number): number => (k === 24 || k === 25 ? 0.06 : LAYER);
+    const two = readBelow(sliced([...PART, { ...LID, z: [0, top] }], 40, thin), drawn(lid, top), R);
+    about(two.room.two, 12 * 8);
+    expect(two.room.one + two.room.joined).toBeLessThan(1);
   });
   it('says where the support came out joined to the part, unless that was meant, as at teeth', () => {
     // Printed a layer higher than drawn: no layer is left empty.

@@ -80,6 +80,8 @@ export interface Ordered {
   feet?: PostBlock[];
   /** How each part holds on the plate, in the order they were given. */
   holds?: Hold[];
+  /** For each part, whether its brim is drawn by us as part of the shape (`ownBrim.ts`): the slicer then prints no brim for it, and none is looked for in the sliced file. */
+  ownBrims?: boolean[];
   /** What speaks against each part standing while it prints, in the same order; the slicer's support is not counted. Only with `layoutOnly`. */
   risks?: (Risk | null)[];
   /** How each part stands, measured for the order of danger. With `layoutOnly` only for those that `holds` or `risks` say something of; null: not measured. */

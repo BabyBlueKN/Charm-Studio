@@ -94,7 +94,7 @@ function Panel() {
       setBusy('');
       if (!ready) setError('Add a visible solid or open a model first.');
     }
-    void load().catch(fail);
+    const loading = load().catch(fail);
     // Null: too near an edge to say exactly which side was meant.
     async function exact(id: string, s: Spot): Promise<Spot | null> {
       if (project.nodes[id]?.kind === 'mesh' || s.kind === 'Center') return s;
@@ -124,20 +124,21 @@ function Panel() {
     }
     vp.onPick = async (hit, ev) => {
       if (round) {
-        if (!ready || !hit) return;
+        if (!hit) return;
         setError('');
         if (hit.inner) { setError('Click a side of the part, not where it is cut open.'); return; }
         try {
+          if (!ready) await loading;
+          if (!alive || !ready) return;
           const ring = await api.around(hit.id, hit.point);
           if (!alive) return;
           if (ring) setKept(all => [...all, ring]); else setError('No ring closes here. Click another place.');
         } catch { fail(); }
         return;
       }
-      if (!ready || picking || (wall && !hit)) return;
+      if (picking || (wall && !hit)) return;
       picking = true;
       setError('');
-      setBusy('Measuring…');
       try {
         const box = vp.renderer.domElement.getBoundingClientRect(), caster = new Raycaster();
         caster.setFromCamera(new Vector2((ev.clientX - box.left) * 2 / box.width - 1, 1 - (ev.clientY - box.top) * 2 / box.height), vp.camera);
@@ -145,7 +146,12 @@ function Panel() {
         const { origin, direction } = caster.ray, span = seenSpan(vp.inside.cut, origin, direction);
         if (hit?.inner || !span) { setError('Click a side of the part, not where it is cut open.'); return; }
         if (span.near) origin.addScaledVector(direction, span.near - 0.0001);
-        const r = await api.pick(hit?.id ?? null, origin.toArray(), direction.toArray(), hit ? vp.mmPerPixel(hit.point) * 8 : 0, wall);
+        const near = hit ? vp.mmPerPixel(hit.point) * 8 : 0;
+        // A click while the part is still being read counts: it is answered as it was made, as soon as that is done.
+        if (!ready) await loading;
+        if (!alive || !ready) return;
+        setBusy('Measuring…');
+        const r = await api.pick(hit?.id ?? null, origin.toArray(), direction.toArray(), near, wall);
         if (!alive) return;
         if (!r && !hit) return;
         if (!r) { setError(wall ? 'No wall straight across here. Click another place.' : 'Click closer to the middle of a side.'); return; }
@@ -161,7 +167,7 @@ function Panel() {
           first = undefined;
         }
       } catch { fail(); }
-      finally { picking = false; if (alive) setBusy(''); }
+      finally { picking = false; if (alive && ready) setBusy(''); }
     };
     scan.current = async limit => {
       if (!ready || picking) return;
