@@ -1,7 +1,7 @@
 /**
  * The test of supports that are to let go: small samples with a number on top, four strands of hair on a leg and a flat ceiling between two legs, each held in one of the ways. Thin ribs are made with the
  * project (packages/bambu3mf/src/fan.ts) and the usual support by the slicer; the wavy walls, the straight ribs and the lid are made here, as a body that stands below the sample.
- * How large things are: `letGoDefaults` (packages/defaults). NOTHING HERE HAS BEEN PRINTED.
+ * How large things are: `letGoDefaults` (packages/defaults). Printed once so far: its four flat samples (see there).
  */
 import type { Manifold } from 'manifold-3d';
 import { withSolids, type Engine } from './engine';

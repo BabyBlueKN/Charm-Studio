@@ -118,7 +118,7 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
       {step < MORE.some && (model && inside ? <InsideMenu /> : (!cookie || joined) && <span className="tb-btn view-room" aria-hidden><InsideWords /></span>)}
       {cookie
         ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{word}</span></button>
-        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{word}</span></>} testId="export-menu" entries={exports} />}
+        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{word}</span></>} testId="export-menu" entries={exports} stays />}
       <MoreMenu step={step} file={files} inside={model} />
       {!needsMore(step, phone) && <HelpAndSettings />}
     </header>

@@ -61,6 +61,9 @@
 .stock-top, .stock-line { display: grid; grid-template-columns: 28px minmax(0, 1.4fr) minmax(0, 1fr) 124px 104px 32px; align-items: center; gap: 0 var(--sp-3); }
 .stock-top { padding: 0 var(--sp-3) 4px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
 .stock-top > :first-child { grid-column: 1 / 3; }
+.stock-check .stock-top { grid-template-columns: 18px 28px minmax(0, 1.4fr) minmax(0, 1fr) 124px 104px 32px; margin-bottom: calc(-1 * var(--sp-3)); }
+.stock-check .stock-top > :first-child { grid-column: 1 / 4; }
+.stock-line > .opens { cursor: pointer; }
 .stock-check .stock-line { grid-template-columns: 18px 28px minmax(0, 1.4fr) minmax(0, 1fr) 124px 104px 32px; }
 .stock-list { margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); list-style: none; }
 .stock-list:empty { display: none; }

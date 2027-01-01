@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from
 import { create } from 'zustand';
 import { Check, ChevronRight } from 'lucide-react';
 import { useApp } from '../state/app';
+import { isArriving } from '../state/arriving';
 import { usePage } from '../state/pages';
 import { useWorkspace } from '../state/workspace';
 
@@ -36,8 +37,8 @@ export interface MenuRow { label: string; row: readonly { label: string; icon?: 
 export type MenuEntry = MenuItem | SubMenu | MenuRow | { heading: string } | 'separator';
 export type MenuEntries = readonly (MenuEntry | false | null | undefined)[];
 
-interface MenuState { at: { x: number; y: number } | null; entries: MenuEntry[]; label: string; /** The button it belongs to. */ owner: HTMLElement | null }
-const useMenu = create<MenuState>(() => ({ at: null, entries: [], label: '', owner: null }));
+interface MenuState { at: { x: number; y: number } | null; entries: MenuEntry[]; label: string; /** The button it belongs to. */ owner: HTMLElement | null; /** It stays open when something arrives that was asked for before (state/arriving.ts). */ stays: boolean }
+const useMenu = create<MenuState>(() => ({ at: null, entries: [], label: '', owner: null, stays: false }));
 /** What had the keyboard when the menu opened: it gets it back when the menu is dismissed by key or by a choice. */
 let opener: HTMLElement | null = null;
 
@@ -59,26 +60,28 @@ export function tidy(entries: MenuEntries): MenuEntry[] {
 }
 
 /** Show a menu at a window position. `owner`: the button it belongs to. */
-export function showMenu(x: number, y: number, label: string, entries: MenuEntries, owner: HTMLElement | null = null): void {
+export function showMenu(x: number, y: number, label: string, entries: MenuEntries, owner: HTMLElement | null = null, stays = false): void {
   const kept = tidy(entries);
   if (!kept.length) return;
   if (!useMenu.getState().at) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-  useMenu.setState({ at: { x, y }, entries: kept, label, owner });
+  useMenu.setState({ at: { x, y }, entries: kept, label, owner, stays });
 }
 
 /** A button with a menu below it (or beside it, in a vertical bar). */
-export function MenuButton({ label, title, menu, entries, testId, side = 'below', className = 'tb-btn', disabled, words = true }: {
-  label: React.ReactNode; title: string; /** Name of the menu. */ menu: string; entries: () => MenuEntries; testId?: string; side?: 'below' | 'right'; className?: string; disabled?: boolean; /** Whether the button shows words, which then name it. */ words?: boolean;
+export function MenuButton({ label, title, menu, entries, testId, side = 'below', className = 'tb-btn', disabled, words = true, stays = false }: {
+  label: React.ReactNode; title: string; /** Name of the menu. */ menu: string; entries: () => MenuEntries; testId?: string; side?: 'below' | 'right'; className?: string; disabled?: boolean; /** Whether the button shows words, which then name it. */ words?: boolean; /** Its choices read the design when they are made, so the menu may stay open when something arrives that was asked for before. */ stays?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const open = useMenu((s) => !!s.at && s.owner !== null && s.owner === button.current);
+  // What can be chosen follows the design while it stays open.
+  useEffect(() => { if (open && stays) useMenu.setState({ entries: tidy(entries()) }); });
   return (
     <button ref={button} type="button" className={`${className}${open ? ' active' : ''}`} title={title} aria-label={words ? undefined : title} aria-haspopup="menu" aria-expanded={open} disabled={disabled} data-testid={testId}
       onClick={(e) => {
         if (open) return closeAndReturnFocus();
         const r = e.currentTarget.getBoundingClientRect();
-        if (side === 'right') showMenu(r.right + 8, r.top, menu, entries(), e.currentTarget);
-        else showMenu(r.left, r.bottom + 6, menu, entries(), e.currentTarget);
+        if (side === 'right') showMenu(r.right + 8, r.top, menu, entries(), e.currentTarget, stays);
+        else showMenu(r.left, r.bottom + 6, menu, entries(), e.currentTarget, stays);
       }}>
       {label}
     </button>
@@ -163,12 +166,12 @@ export function ContextMenu() {
   }, [pos]);
 
   // The menu describes one moment: any change to the document, the selection, the pieces, the view
-  // or the open page makes it stale, so it closes rather than act on something else.
+  // or the open page makes it stale, so it closes rather than act on something else. One that `stays` keeps up by itself.
   const page = usePage();
   useEffect(() => closeMenu, [page]);
   useEffect(() => {
     if (!at) return;
-    const offApp = useApp.subscribe((s, o) => { if (s.project !== o.project || s.selection !== o.selection) closeMenu(); });
+    const offApp = useApp.subscribe((s, o) => { if (isArriving() && useMenu.getState().stays) return; if (s.project !== o.project || s.selection !== o.selection) closeMenu(); });
     const offWs = useWorkspace.subscribe((s, o) => { if (s.view !== o.view || s.pieceSel !== o.pieceSel) closeMenu(); });
     return () => { offApp(); offWs(); };
   }, [at]);
