@@ -227,7 +227,7 @@ export function joinedColour(list: readonly Joining[], ofPart: (key: string) => 
   // With a ring for some of them only, chosen for a part or for all, or round one and in the holes of another, it goes by points to where each is to have it.
   const kindOf = (p: Joining): string => String(p.settings.brim_type ?? inheritedBrim), rings = list.filter((p) => RING.test(kindOf(p)));
   const whole = !flat && list.some((p) => !RING.test(kindOf(p)) && kindOf(p) !== 'no_brim');
-  const brims = !whole && rings.length && (rings.length < list.length || rings.some((p) => kindOf(p) !== kindOf(rings[0]!))) ? new Map(rings.map((p): [Joining, { mm: number; side: 'outside' | 'inside' }] => [p, { mm: wideOf(p), side: kindOf(p) === 'inner_only' ? 'inside' : 'outside' }])) : undefined;
+  const brims = !whole && rings.length && (rings.length < list.length || rings.some((p) => kindOf(p) !== kindOf(rings[0]!) || wideOf(p) !== wideOf(rings[0]!))) ? new Map(rings.map((p): [Joining, { mm: number; side: 'outside' | 'inside' }] => [p, { mm: wideOf(p), side: kindOf(p) === 'inner_only' ? 'inside' : 'outside' }])) : undefined;
   if (brims) { Object.assign(settings, { brim_type: 'brim_ears', brim_object_gap: '0' }); delete settings.brim_width; }
   else if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map(wideOf))), brim_object_gap: '0' });
   // Of the others none needs one: then "none", chosen for one of them, is what all of them get.

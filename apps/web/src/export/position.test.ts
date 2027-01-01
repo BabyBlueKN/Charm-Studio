@@ -166,7 +166,9 @@ describe('a thin part on its edge, held by fins', () => {
     expect(best.air).toEqual([]);
     expect(better(best, now)).toBe(true);
     // Fins cost their plastic: of two ways on fins the one with less wins, and one that stands by itself wins over both.
-    expect(better({ ...best, fins: { count: 2, mm3: 1000 } }, { ...best, fins: { count: 3, mm3: 3000 } })).toBe(true);
+    expect(better({ ...best, fins: { count: 2, mm3: 1000, seen: 0 } }, { ...best, fins: { count: 3, mm3: 3000, seen: 0 } })).toBe(true);
+    // And the marks of their tines, where they are seen: 30 of them outweigh a gram of plastic.
+    expect(better({ ...best, fins: { count: 2, mm3: 1800, seen: 0 } }, { ...best, fins: { count: 2, mm3: 1000, seen: 30 } })).toBe(true);
     expect(better(lying({ stands: 'stands', costMm3: 1e6 }), best)).toBe(true);
     expect(better(best, lying({ stands: 'falls' }))).toBe(true);
   }, 120_000);

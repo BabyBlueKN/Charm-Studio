@@ -22,6 +22,10 @@
 - Slivers and cut-off bits ask for an order of assembly (`settle` in gridCut.ts): one is given to a neighbor only when all still come down from above, and `caught` names what lies in a hollow of another. Judge it on figures, not on blocks: every rule there came from one. [V]
 - Open: no rail is proven in print (a test plate with four widths of side room is made and sliced); hollowing together with a grid is not done. [V]
 
+**Test set for the automatic split (2026-12-31, branch `claude/split-test-set-7957e5`)**
+
+- 38 made-up figures in `packages/mesh/test/figures.ts`, each with the parts a person wants, written down before the split was run; eight are kept aside and never used for tuning. `node tools/split-set.mjs run` splits them as the app does and prints the table; on GitHub the run "Split test set" does it on eight machines. It measures, it fails nothing. Rules and columns: [SPLIT_TEST_SET.md](../development/SPLIT_TEST_SET.md). [V]
+
 **Faster cuts, first step (2026-12-31, branch `claude/fast-cuts-7957e5`)**
 
 - What a rest gains under a part is worked out from a patch of skin round that place (`patch.ts`, `gained.ts`), else from the whole; cleanup 33, 32 belongs to other work. That was the slowest single step of a cut on a large figure. [V]

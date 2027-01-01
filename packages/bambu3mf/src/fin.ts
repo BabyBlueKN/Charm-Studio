@@ -41,7 +41,7 @@ export interface FinRules {
 }
 /** Where a fin stands: its tines meet the part at this spot seen from above, and `out` is the level way from the part to the fin. */
 export interface FinAt { x: number; y: number; out: readonly [number, number] }
-export interface FinTine { /** Where it meets the part, at its top. */ at: [number, number, number]; /** Where it leaves the fin. */ from: [number, number]; /** Between fin and part, the longest of its layers. */ spanMm: number; layers: number }
+export interface FinTine { /** Where it meets the part, at its top. */ at: [number, number, number]; /** Where it leaves the fin. */ from: [number, number]; /** Between fin and part, the longest of its layers. */ spanMm: number; layers: number; /** The triangle of the part that it meets. */ face: number }
 export interface Fin { mesh: Mesh; mm3: number; footMm2: number; highMm: number; /** At the plate, from its edge near the part to its far end. */ longMm: number; tines: FinTine[]; /** What the tines meet the part with. */ touchMm2: number }
 
 /** The tops of the layers up to `high`. */
@@ -53,10 +53,10 @@ function layerTops(firstMm: number, layerMm: number, high: number): number[] {
 
 /**
  * How far out the part reaches in each layer, within the strip of the fin: along `out` from `at`, or -Infinity where the layer has nothing of it there.
- * Asked half way up each layer, as the slicer does.
+ * Asked half way up each layer, as the slicer does. `of`: the triangle that reaches so far.
  */
-function reach(part: Mesh, at: FinAt, ox: number, oy: number, half: number, tops: readonly number[], firstMm: number, layerMm: number, low: number): Float64Array {
-  const r = new Float64Array(tops.length).fill(-Infinity), p = part.positions, t = part.indices;
+function reach(part: Mesh, at: FinAt, ox: number, oy: number, half: number, tops: readonly number[], firstMm: number, layerMm: number, low: number): { far: Float64Array; of: Int32Array } {
+  const r = new Float64Array(tops.length).fill(-Infinity), of = new Int32Array(tops.length).fill(-1), p = part.positions, t = part.indices;
   const mid = (k: number): number => (k ? tops[k]! - layerMm / 2 : firstMm / 2), u = new Float64Array(3), s = new Float64Array(3), z = new Float64Array(3);
   for (let q = 0; q < t.length; q += 3) {
     for (let k = 0; k < 3; k++) { const i = 3 * t[q + k]!, dx = p[i]! - at.x, dy = p[i + 1]! - at.y; u[k] = dx * ox + dy * oy; s[k] = dy * ox - dx * oy; z[k] = p[i + 2]! - low; }
@@ -73,10 +73,11 @@ function reach(part: Mesh, at: FinAt, ox: number, oy: number, half: number, tops
       let from = 0, to = 1;
       const ds = b[1] - a[1];
       if (Math.abs(ds) < 1e-12) { if (Math.abs(a[1]) > half) continue; } else { const w0 = (-half - a[1]) / ds, w1 = (half - a[1]) / ds; from = Math.max(0, Math.min(w0, w1)); to = Math.min(1, Math.max(w0, w1)); if (from > to) continue; }
-      r[k] = Math.max(r[k]!, a[0] + from * (b[0] - a[0]), a[0] + to * (b[0] - a[0]));
+      const out = Math.max(a[0] + from * (b[0] - a[0]), a[0] + to * (b[0] - a[0]));
+      if (out > r[k]!) { r[k] = out; of[k] = q / 3; }
     }
   }
-  return r;
+  return { far: r, of };
 }
 
 /**
@@ -89,7 +90,7 @@ export function finFor(part: Mesh, at: FinAt, layers: { firstMm: number; layerMm
   let low = Infinity, top = -Infinity;
   for (let i = 2; i < p.length; i += 3) { low = Math.min(low, p[i]!); top = Math.max(top, p[i]!); }
   const ox = at.out[0] / long, oy = at.out[1] / long, { firstMm, layerMm } = layers, tall = top - low, tops = layerTops(firstMm, layerMm, tall);
-  const far = reach(part, at, ox, oy, Math.max(r.thickMm, tine.wideMm) / 2 + r.stepMm / 4, tops, firstMm, layerMm, low), met = reach(part, at, ox, oy, tine.wideMm / 2, tops, firstMm, layerMm, low);
+  const { far } = reach(part, at, ox, oy, Math.max(r.thickMm, tine.wideMm) / 2 + r.stepMm / 4, tops, firstMm, layerMm, low), { far: met, of: faces } = reach(part, at, ox, oy, tine.wideMm / 2, tops, firstMm, layerMm, low);
   const start = far.find((v) => Number.isFinite(v));
   if (start === undefined) return null;
   // The edge toward the part: its room in every layer, and back toward the part higher up by no more than `backPer`. `most`: the furthest it has been, where the fin goes down to the plate.
@@ -136,7 +137,7 @@ export function finFor(part: Mesh, at: FinAt, layers: { firstMm: number; layerMm
   let touchMm2 = 0;
   for (const { k, span } of made) {
     for (let j = k - n + 1; j <= k; j++) { solid.box(met[j]! - tine.intoMm, -tine.wideMm / 2, tops[j]! - layerMm, edge[j]! + tine.rootMm, tine.wideMm / 2, tops[j]!); touchMm2 += tine.wideMm * layerMm; }
-    tines.push({ at: [at.x + met[k]! * ox, at.y + met[k]! * oy, low + tops[k]!], from: [at.x + edge[k]! * ox, at.y + edge[k]! * oy], spanMm: span, layers: n });
+    tines.push({ at: [at.x + met[k]! * ox, at.y + met[k]! * oy, low + tops[k]!], from: [at.x + edge[k]! * ox, at.y + edge[k]! * oy], spanMm: span, layers: n, face: faces[k]! });
   }
   const back = new Float64Array(solid.positions.length);
   for (let i = 0; i < back.length; i += 3) { const u = solid.positions[i]!, s = solid.positions[i + 1]!; back[i] = at.x + u * ox - s * oy; back[i + 1] = at.y + u * oy + s * ox; back[i + 2] = solid.positions[i + 2]! + low; }
@@ -169,6 +170,8 @@ export interface FinHold {
   /** How high above the part's lowest point the tines reach: the least of the fins. */
   toMm: number;
   footMm2: number; mm3: number; tines: number; touchMm2: number;
+  /** So many tines end on skin that is seen later, where each leaves a mark; without `hidden` all of them. */
+  seen: number;
 }
 
 /** The long way of a part seen from above: along the side of its outline that it is narrowest across. `mid`: the middle of that narrow width. */
@@ -240,7 +243,7 @@ export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { 
     for (let count = r.least; count <= r.most; count++) for (const grown of r.grow) {
       const rules: FinRules = { ...r.fin, base: { ...r.fin.base, wideMm: r.fin.base.wideMm * grown, overMm: r.fin.base.overMm * grown } }, made = standing(part, found, count, rules.base.wideMm + r.betweenMm, layers, rules, r, lo, tall);
       if (!made) break;
-      const hold: FinHold = { ...made, along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
+      const hold: FinHold = { ...made, seen: made.fins.reduce((a, f) => a + f.tines.filter((t) => !hidden?.[t.face]).length, 0), along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
       if (!best || hold.holds > best.holds) best = hold;
       if (hold.holds >= 1) return hold;
     }
@@ -251,7 +254,7 @@ export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { 
 }
 
 /** `count` fins of those found, as far apart as they can be, with feet that keep clear of the part and of each other; and how well they hold it. Null: there is no room for so many. */
-function standing(part: Mesh, found: readonly { s: number; at: FinAt; tines: number }[], count: number, apart: number, layers: { firstMm: number; layerMm: number }, rules: FinRules, r: FinHoldRules, lo: readonly number[], tall: number): Omit<FinHold, 'along' | 'grown' | 'toMm'> | null {
+function standing(part: Mesh, found: readonly { s: number; at: FinAt; tines: number }[], count: number, apart: number, layers: { firstMm: number; layerMm: number }, rules: FinRules, r: FinHoldRules, lo: readonly number[], tall: number): Omit<FinHold, 'along' | 'grown' | 'toMm' | 'seen'> | null {
   if (!found.length || count < 1) return null;
   const first = found[0]!.s, last = found[found.length - 1]!.s;
   if (count > 1 && last - first < (count - 1) * apart - 1e-9) return null;
