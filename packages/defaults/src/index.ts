@@ -2260,6 +2260,10 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
  * - `outMm`, `outMm2`, `outDropMm`, `outRiseDeg`: a ceiling of at least `outMm2` needs something under it also when it is smaller, where it is held on one side only and sticks out further than `outMm`; it is held where the skin goes `outDropMm` further down, not at a bead 0.1 mm high, and what rises by more than `outRiseDeg` on its way out is laid bit by bit, like the lowest edge of a bowl that stands on its edge: a shelf, or the peg of a lying column,
  *   10 mm long and 2 mm over the plate (sliced 2026-12-31). Of 166 parts looked at, 3 mm stood some that lie well on a broad face on a slim foot, for a piece of 4 to 6 mm. A CAREFUL GUESS, NOT PROVEN BY A PRINT.
+ * - `bellyMm`: an underside that is broad by this height is only a little uneven or tilted: support stands under all of it and carries the part. Of a real skirt 62 mm wide 21 mm2 touch the plate and 2400 are as low as this.
+ *   A CAREFUL GUESS, NOT PROVEN BY A PRINT.
+ * - `sole`: an underside at least so wide that is a little tilted as the part stands is also laid level, by the middle direction of what lies within so many degrees of it, closer each time. The hems of two
+ *   real skirts, 2400 and 1450 mm2, are 3 and 9 degrees off.
  * - `spot`: pieces that begin in the air and each join the rest within `mm` do not count against a broad side, when together they are at most `hangMm2` and `share` of the area it stands on; each mm2 of them
  *   costs `mm3` instead, so that 50 mm2 weigh as much as a foot to cut off. Two cuffs of 24 and 30 mm2 under a part on 605 mm2 do so, six petals of a bowl on 200 mm2 do not. A CAREFUL GUESS, NOT PROVEN BY A PRINT.
  * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
@@ -2274,7 +2278,7 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, touchShare: 0.7, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, bellyMm: 3, sole: { leastMm2: 300, withinDeg: [20, 12, 6] }, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, touchShare: 0.7, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
@@ -2287,13 +2291,17 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
  * Skin that hangs out over nothing and comes out in loops (packages/bambu3mf/src/hangs.ts), measured before slicing. FROM ONE REAL PRINT (0.2 mm layers, 0.4 mm nozzle): its three parts with 66, 75 and 77 mm2
  * of it came out with sagging hems, sleeves and chin; the four others have none and came out well. `saidMm2`, from which it is said, is a careful guess between, the bar at which our support names what it does
  * not reach. `patchMm2`, `fromMm`: as `lookDefaults` has them for the sliced layers. `nearMm`: support of ours ends one empty layer below the skin, a little more below skin that rises;
- * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: bridges
- * of 5 to 10 mm are said to need no care. NOTHING PRINTED SINCE.
+ * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: a straight
+ * bridge held at both ends, as the check of the model and that of the sliced layers have it. With 10 mm the top of a window 20 mm wide was named, which the slicer lays in straight lines from wall to wall; the
+ * places of two real prints with loops stay as they are. NOTHING PRINTED SINCE.
+ * `archLines`, `archLayers`: the top of a round hole that lies also slopes too little, yet it holds. Sliced (2027-01-01, 0.2 and 0.12 mm layers): up to 8 mm wide a layer or two reach out on both sides, then one is
+ * laid across; from 12 mm on whole walls lie over nothing. Guides call 6 to 8 mm safe. By the width alone folds under the chin of a real print with loops were let go too, 74 of 94 mm2: those close over many layers.
+ * In lines, 5 mm with a 0.4 mm nozzle: with a 0.2 mm nozzle the same hole takes twice as many layers.
  * `outLines`: a ledge that one layer pushes out further than so many lines is named at any size. NO PRINT behind it: two lines beside the part still hold on to it, and a slice laid the far end of a ledge of 1.6 mm over nothing.
  * `judged`: finer layers are judged as if they were so thick, in nozzle widths (0.2 mm). By the sums fine layers hold more, and with Balanced one of the three parts with loops would fall below
  * the bar: a part that failed is not called good before a print with such layers says so.
  */
-export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: 10, levelDeg: 5, outLines: 2.5, judged: 0.5, saidMm2: 8 } as const;
+export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: printCheckDefaults.bridgeMaxMm, levelDeg: 5, archLines: 12, archLayers: 2.5, outLines: 2.5, judged: 0.5, saidMm2: 8 } as const;
 
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
@@ -2988,6 +2996,10 @@ export const lookDefaults = {
   smallMm: 20,
   /** On a larger one a piece has to stand alone for more than this height, mm: a careful guess, from looking at each place on the plates of six figures. */
   aloneMm: 0.4,
+  /** And for more than this where it begins so low that it comes to rest on the plate, mm: a hem that began 0.2 mm up and was one with the rest 0.6 mm higher was said to start in the air. */
+  lowMm: dangerDefaults.leastMm,
+  /** What touches the plate by itself but is one with the rest below this height does not fall on its own, mm: a part with a foot of 6 cm2 was said to, for a crumb beside it. It stood in a real print. */
+  crumbMm: dangerDefaults.leastMm,
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,
@@ -3001,9 +3013,11 @@ export const lookDefaults = {
   /**
    * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
    * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
-   * `roughOut`: an edge that stands out further than so many lines is told at any size, as `hangDefaults.outLines` before slicing.
+   * `roughArchLines`: an opening that closes from both sides, such as the top of a round hole, as `hangDefaults.archLines`, and is laid across `roughArchLayers` layers after the one that hangs.
+   * `roughOut`: an edge that stands out further than so many lines is told where it is smaller too, as `hangDefaults.outLines` before slicing, from `roughLeastMm2` on a part: of five sliced figures three parts were
+   * named for 0.2 to 0.9 mm2 in all, a line of 1 or 2 mm. A ledge 1 mm wide that stands out 1.6 mm has 1.4.
    */
-  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5, roughOut: hangDefaults.outLines,
+  roughNearMm: 2, roughMm2: 2, roughLeastMm2: 1, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5, roughOut: hangDefaults.outLines, roughArchLines: hangDefaults.archLines, roughArchLayers: 2,
   /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
   skinMm2: 30,
   skinPlaceMm2: 4,

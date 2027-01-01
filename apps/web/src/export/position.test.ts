@@ -129,6 +129,20 @@ describe('the way that is found', () => {
     expect(now.touchMm2).toBeGreaterThan(2);
     expect(now.touchMm2).toBeLessThan(10);
   });
+  it('lays the wide hem of a skirt level that stands a little tilted in its figure', () => {
+    // 62 mm wide, its hem a shallow cone 0.5 mm high and not quite flat, the whole 3.5 degrees off: only its back edge would touch.
+    const skirt = engine.Manifold.cylinder(0.5, 24, 31, 96).add(engine.Manifold.cylinder(50, 31, 12, 96).translate([0, 0, 0.5])).add(engine.Manifold.sphere(12, 64).translate([0, 0, 48])).rotate([3.5, 0, 0]), { now, best } = positionOf(shape(skirt));
+    expect(now.footMm2).toBeLessThan(700);
+    expect((Math.acos(-best.down[2]) * 180) / Math.PI).toBeCloseTo(3.5, 0);
+    expect(best.footMm2).toBeGreaterThan(1700);
+  });
+  it('leaves a skirt upright whose whole underside bulges a little: what has to stand under it carries it', () => {
+    // 60 mm wide and 55 high; the middle of its underside is 3 mm lower than the hem, so no joined foot has room.
+    const skirt = engine.Manifold.cylinder(3, 1.5, 30, 96).add(engine.Manifold.cylinder(42, 30, 12, 96).translate([0, 0, 3])).add(engine.Manifold.sphere(12, 64).translate([0, 0, 43])), { now, best, turned } = positionOf(shape(skirt));
+    expect(now.stands).toBe('held');
+    expect(turned).toBe(false);
+    expect(best.down).toEqual(DOWN);
+  });
   it('turns a tail off its tip, and tells how it stood', () => {
     const { Manifold: M } = engine, tail = shape(M.hull([M.cylinder(1, 1, 1, 24), M.cylinder(1, 5, 5, 24).translate([0, 0, 25])]).add(M.cylinder(20, 5, 12, 48).translate([0, 0, 25])));
     const { now, best, turned } = positionOf(tail);
