@@ -39,7 +39,7 @@ export { shareCost, shareParts, type SharePart, type ShareRules } from './share'
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
 export { materialOf, mayTouch, touchTypeOf } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
-export { liesFlat } from './cradle';
+export { liesFlat, sizesOf } from './cradle';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';
 export { BELOW_KINDS, carried, ceiling, lidMesh, lidTops, stretch, type BelowKind, type BelowRules, type Lid, type Skin } from './below';
 export { lidCost, lidFor, lidKind, type LidMade, type LidRules, type LidWish } from './lidSupport';

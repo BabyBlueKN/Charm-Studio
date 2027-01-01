@@ -36,6 +36,8 @@ function piecesOf(mark: string): { corners: Corners; state: State }[] {
   }
   return out;
 }
+/** What all of a mark says: 1 where any of it asks for support, 2 where all of it keeps it away, else 0. */
+export const markSays = (mark: string): 0 | 1 | 2 => { const all = [...digits(mark)].flatMap((x) => (x.state === null ? [] : [x.state])); return all.includes(1) ? 1 : all.length && all.every((s) => s === 2) ? 2 : 0; };
 /** Whether any of it asks for support. */
 export const asksHere = (marks: SupportMarks | undefined): boolean => !!marks && [...new Set(marks.values())].some((m) => [...digits(m)].some((x) => x.state === 1));
 

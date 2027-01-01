@@ -387,10 +387,12 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity, a
   };
 }
 
+/** A strip and the wall beside it are looked at in the middle of each layer above, where it is drawn; what is closer to an edge than `EDGE_MM` is not told apart, and air narrower than `CLOSES_MM`, half a printed line, closes. */
+const LAYER_MM = 0.2, EDGE_MM = 0.05, CLOSES_MM = 0.2, BEHIND_MM = 0.5;
 /** `mm2`: the largest ceiling over nothing. `outMm`: how far one sticks out past the last place that holds it, with nothing on its other side: a shelf, or a peg that lies level. */
 export interface Ceiling { mm2: number; outMm: number }
-/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. What rises by more than `riseDeg` on its way out is not counted: each layer of it lies mostly on the one before, like the lowest edge of a wheel. */
-export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number; riseDeg: number }
+/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. What rises by more than `riseDeg` on its way out is not counted: each layer of it lies mostly on the one before, like the lowest edge of a wheel. `farMm`: what sticks out further than this is measured to the nearest skin `dropMm` below it, too, if it is one with that no more than `joinMm` further up: so a narrow strip along a wall, joined below at one end only. A shelf that ends short of a wall, or runs beside one, is not. */
+export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number; riseDeg: number; farMm?: number; joinMm?: number }
 /**
  * Skin that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from side to side, a large one
  * sags without something under it, and one that is held on one side only hangs down at its free end however small it is. What lies on the plate does not count.
@@ -416,7 +418,7 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
   };
   return (down) => {
     const [X, Y, Z] = down, root = new Int32Array(points).fill(-1), area = new Float64Array(points), of = (v: number): number => { while (root[v] !== v) v = root[v] = root[root[v]!]!; return v; }, on = out ? new Uint8Array(n) : null;
-    const deepOf = (v: number): number => p[3 * v]! * X + p[3 * v + 1]! * Y + p[3 * v + 2]! * Z;
+    const deepOf = (v: number): number => p[3 * v]! * X + p[3 * v + 1]! * Y + p[3 * v + 2]! * Z, leans = (t: number, way: readonly number[]): number => faces[5 * t]! * way[0]! + faces[5 * t + 1]! * way[1]! + faces[5 * t + 2]! * way[2]!;
     let low = -Infinity, mm2 = 0;
     for (const v of x) low = Math.max(low, deepOf(v));
     for (let t = 0; t < n; t++) {
@@ -468,6 +470,71 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         }
       }
       const steepest = Math.tan((out!.riseDeg * Math.PI) / 180);
+      let lies: Float64Array | null = null;
+      /** The faces that reach into each millimeter of height, as far down as `low`. */
+      const bands: number[][] = [];
+      const flats = (): Float64Array => {
+        if (!lies) { lies = new Float64Array(3 * points); for (let i = 0; i < points; i++) { const [a, b] = flatOf(i); lies[3 * i] = a; lies[3 * i + 1] = b; lies[3 * i + 2] = deepOf(i); }
+          for (let t = 0; t < x.length; t += 3) {
+            const [a, b, c] = [lies[3 * x[t]! + 2]!, lies[3 * x[t + 1]! + 2]!, lies[3 * x[t + 2]! + 2]!];
+            for (let k = Math.floor(low - Math.max(a, b, c)), top = Math.floor(low - Math.min(a, b, c)); k <= top; k++) (bands[k] ??= []).push(t);
+          }
+        }
+        return lies;
+      };
+      /** Each face that crosses that height: the two ends of the line it has there. */
+      const crossing = (at: number, each: (t: number, a: number, b: number, e: number, f: number) => void): void => {
+        const L = flats();
+        for (const t of bands[Math.floor(low - at)] ?? []) {
+          const i = 3 * x[t]!, j = 3 * x[t + 1]!, k = 3 * x[t + 2]!, di = L[i + 2]! - at, dj = L[j + 2]! - at, dk = L[k + 2]! - at;
+          if (di > 0 === dj > 0 && dj > 0 === dk > 0) continue;
+          // The corner that is alone on its side, and where the two edges from it cross that height.
+          const alone = di > 0 === dj > 0 ? k : di > 0 === dk > 0 ? j : i, [o, q] = alone === i ? [j, k] : alone === j ? [i, k] : [i, j], d = L[alone + 2]! - at, s = d / (d - (L[o + 2]! - at)), w = d / (d - (L[q + 2]! - at));
+          each(t / 3, L[alone]! + s * (L[o]! - L[alone]!), L[alone + 1]! + s * (L[o + 1]! - L[alone + 1]!), L[alone]! + w * (L[q]! - L[alone]!), L[alone + 1]! + w * (L[q + 1]! - L[alone + 1]!));
+        }
+      };
+      /** The first that is solid at that height on the way from one place to another, from where to where, `aside` of the straight line: an edge of the part may lie just on it. */
+      const firstOn = (at: number, U: number, V: number, [du, dv]: readonly [number, number], long: number, aside: number): [number, number] | null => {
+        const D = [0, 1, 2].map((k) => du * u[k]! + dv * v[k]!), met: [number, number][] = [];
+        crossing(at, (t, a, b, e, f) => {
+          const one = (a - U) * dv - (b - V) * du - aside, two = (e - U) * dv - (f - V) * du - aside;
+          if (one > 0 === two > 0) return;
+          const s = one / (one - two);
+          met.push([(a + s * (e - a) - U) * du + (b + s * (f - b) - V) * dv, leans(t, D) < 0 ? 1 : -1]);
+        });
+        let inside = 0, from = 0, first: [number, number] | null = null;
+        for (const [s, by] of [...met.sort((a, b) => a[0] - b[0]), [long, 0] as const]) {
+          const to = Math.max(0, Math.min(s, long));
+          if (inside > 0 && to > from + 1e-3) { if (!first) first = [from, to]; else if (from - first[1] < CLOSES_MM) first[1] = to; else return first; }
+          from = to;
+          inside += by;
+        }
+        return first;
+      };
+      /** Whether a strip grows into the wall beside it: followed up from its corner layer by layer, each lying on the one before, as its outer edge may lean in. A shelf that ends short of a wall has nothing there to follow. */
+      const grows = (c: number, U: number, V: number, way: readonly [number, number], far: number, aside: number): boolean => {
+        // From a little behind the corner: at the edge that faces the wall the strip lies there.
+        const long = far + BEHIND_MM;
+        let below: [number, number] = [0, BEHIND_MM + CLOSES_MM];
+        for (let up = LAYER_MM / 2; up <= (out!.joinMm ?? 0) + 1e-6; up += LAYER_MM) {
+          const on = firstOn(deepOf(c) - up, U - BEHIND_MM * way[0], V - BEHIND_MM * way[1], way, long, aside);
+          if (!on || on[0] > below[1]) return false;
+          if (on[1] > long - CLOSES_MM) return true;
+          below = on;
+        }
+        return false;
+      };
+      /** How far it is, level, from a corner to the nearest skin `dropMm` below it, squared, if the two are one a little further up; or else `near`. */
+      const beside = (c: number, U: number, V: number, near: number): number => {
+        let least = near, hu = 0, hv = 0;
+        crossing(deepOf(c) + out!.dropMm, (_, a, b, e, f) => {
+          const du = e - a, dv = f - b, r = Math.max(0, Math.min(1, ((U - a) * du + (V - b) * dv) / (du * du + dv * dv || 1))), x = a + r * du - U, y = b + r * dv - V, d = x * x + y * y;
+          if (d < least) { least = d; hu = x; hv = y; }
+        });
+        const long = Math.sqrt(least);
+        if (least >= near || !long) return least;
+        return [EDGE_MM, -EDGE_MM].some((aside) => grows(c, U, V, [hu / long, hv / long], long, aside)) ? least : near;
+      };
       let most = 0;
       // Held nowhere, it begins in the air: that is looked for elsewhere.
       for (const { corners, held } of all.values()) if (held.length) for (const c of corners) {
@@ -479,7 +546,7 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         }
         if (near <= most * most || deep - deepOf(c) > Math.sqrt(near) * steepest) continue;
         // Further on the same way, within 60 degrees, something holds it again: then it is a bridge.
-        if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.sqrt(near);
+        if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.max(most, Math.sqrt(out!.farMm !== undefined && near > out!.farMm ** 2 ? beside(c, U, V, near) : near));
       }
       return most;
     }
