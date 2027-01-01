@@ -128,7 +128,7 @@ export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, m
     // In the order in which they are put together: layer by layer.
     const rank = ({ cell: [x, y, z] }: Cell): number => (z * sizes.most + y) * sizes.most + x;
     cells.sort((a, b) => rank(a) - rank(b) || b.solid.volume() - a.solid.volume());
-    const settled = settle(engine, own, cells, mostMm, sizes, cuts);
+    const settled = settle(engine, own, cells, mostMm, sizes);
     cells = settled.cells;
     const plain = cells.map((c) => read(c.solid, originalId)), report = checkCut(model, plain, null, false);
     if (!report.passed) throw refusal(model, plain, report, 'Move a cut a little, or choose another number of pieces.');
@@ -210,7 +210,7 @@ function passes(engine: Engine, up: Manifold, stays: Manifold): boolean {
 }
 
 /** Gives every sliver, and what is cut off from the main piece of its place, to the piece it has most in common with, as long as all of them still go together from above, and puts them in the order for that. */
-function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare, holdShare, rails }: GridSizes, cuts: GridCuts): { cells: Cell[]; joined: number; caught: [Cell, Cell][] } {
+function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec3, { leastMm3, leastThickMm, asideShare, holdShare }: GridSizes): { cells: Cell[]; joined: number; caught: [Cell, Cell][] } {
   let cells = given.slice(), before: Before[] = [], joined = 0;
   const caught: [Cell, Cell][] = [];
   /** What `moved`, as a bit of `a`, asks of the order of `a` and `b`: false when neither comes down past the other. */
@@ -223,16 +223,12 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
   const small = ({ solid }: Cell): boolean => { const b = solid.boundingBox(); return solid.volume() < leastMm3 || Math.min(...b.max.map((v, k) => v - b.min[k]!)) < leastThickMm; };
   // Half an apple in a hand: too large for a sliver, but cut off from the main piece of its place in the grid.
   const aside = (c: Cell): boolean => cells.some((o) => o !== c && o.cell.every((v, k) => v === c.cell[k]) && c.solid.volume() < asideShare * o.solid.volume());
-  const allowance = { spareMm: { side: Math.max(0, ...rails.map((r) => r.deepMm)) } };
   const settleOne = (bit: Cell, least: number): boolean => {
     const best = cells.filter((q) => q !== bit && beside(q.cell, bit.cell) >= 0).map((q) => ({ q, mm2: common(q.solid, bit.solid, beside(q.cell, bit.cell)) })).filter(({ mm2 }) => mm2 >= least).sort((a, b) => b.mm2 - a.mm2);
     for (const { q } of best) {
       // With it the piece still has to fit the printer.
       const a = q.solid.boundingBox(), b = bit.solid.boundingBox(), [x, y, z] = a.max.map((v, k) => Math.max(v, b.max[k]!) - Math.min(a.min[k]!, b.min[k]!)) as Vec3;
-      const [i, j, layer] = q.cell, lines = cuts.layers[layer]!;
-      const reserve = (index: number, count: number) => railRoomMm(allowance, cuts.up[layer - 1] ?? 0, cuts.up[layer] ?? 1, Number(index > 0) + Number(index < count));
-      const w = x + reserve(i, lines.x.length), d = y + reserve(j, lines.y.length);
-      if (z > tall || !((w <= wide && d <= deep) || (w <= deep && d <= wide))) continue;
+      if (z > tall || !((x <= wide && y <= deep) || (x <= deep && y <= wide))) continue;
       const all = own(q.solid.add(bit.solid));
       if (all.decompose().map(own).length !== 1) continue;
       // On the other piece it must not stand in the way of those that come down beside it, or those come first.

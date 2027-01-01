@@ -2,7 +2,7 @@
 
 ### 2027-01-01 Small fixes for cuts
 
-- A piece can take in a sliver only if its rails will fit too. The cut search leaves at least 6 mm on a divided axis that needs it. The page still counts just the rails.
+- "Fit my printer": the cut search leaves at least 6 mm on a divided axis that needs it. The page still counts just the rails.
 - A plan reports each fill warning once for the cuts it keeps. A failed flat cut no longer appears as a finished cut. Empty faces and lost holes from one cut share one warning.
 
 ## Test results
@@ -11,7 +11,7 @@
 
 Local self-review against 395668ba8. Items 1 to 3 had edits in place at the start. One test worker. No test limits changed.
 
-1. The baseline accepted a sliver at 249 mm and chose one cut for a 490 mm bar. Both regressions failed there. All 32 grid tests passed with the edits, including a turned plate and an inside layer. No full range of shapes or physical prints checked.
+1. The baseline chose one cut for a 490 mm bar, with no room left for a sliver beside a rail. The regression failed there. A second mend, room for the rails where a sliver is joined, was taken out again: older kept steps came out with other pieces. No full range of shapes or physical prints checked.
 2. The old median failed the noisy sample at 1.26. The fastest thread CPU times from three runs per path passed the sample and the three-color cut. Running the smooth cut twice each turn failed at 2.351 against 1.25. The extra work was temporary. No long series under load.
 3. The cut waits up to 500 ms for the old preview after the geometry is ready. A change of parts cancels that worker. The old test also waited for the next preview and layout. Delaying only the new preview by 4.1 seconds tripped the old four-second guard. With a rejected preview, the old helper also failed a new check that the replacement was still pending. The original rejection failure alone was not reproduced. Both revised tests passed with the delay and checked the replacement afterward. No real browser load test.
 4. Read-only probes used three closed prisms with crossing walls. For (a,b,h) of (2,2,2), (6,4,2) and (8,2,10) mm, scale the following XY points by a and b respectively. Use (0,0), (2,2), (1+a,2), (1-a,0), (1-a,-1). Connect the rings at 0 and h. Fan each cap from point zero. Split each wall from the lower start to the upper end. The first and third wall diagonals meet exactly halfway up. Moving the third point on both rings by 0.01 mm in X exposed three pairs per prism.
