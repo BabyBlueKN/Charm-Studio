@@ -67,7 +67,7 @@ import { marksOnto } from '../export/marksOnto';
 import type { Marks } from '../export/supportPaint';
 import { followedLine } from './seamMove';
 import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { bareSkin, colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
+import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
@@ -1269,12 +1269,6 @@ function stripInstead(made: Made, once: (more: StripAsk) => Made | null, from: {
     return made;
   }
 }
-/** How much of what shows on the line's mesh a cut of it tears off its part, mm2: on the wrong side or bare, further than `nearMm` from the line. Nearer are only the teeth of the line and the room between the two. */
-function tornOf({ mesh, on }: { mesh: Mesh; on: Uint8Array }, nearMm: number): (parts: readonly { mesh: Mesh; chosen: boolean }[]) => number {
-  let seen: Uint8Array | null = null;
-  const shows = (): Uint8Array => (seen ??= shownFrom(mesh, splitterDefaults.pull.sight));
-  return (parts) => leftOver(mesh, on, parts, { nearMm, enough: 0 }, shows) + bareSkin(mesh, on, parts, nearMm, shows);
-}
 /**
  * A cut of a plan, or one along another way (`splitterDefaults.pullCleaner`). The way is taken by a guess before anything is cut, and of ways about as clean the one with the most flat. Where the
  * finished cut with its flat face leaves much of what shows on the wrong side or bare, it is cut along the next ways too, and if one of them leaves less, along that one leaned a little each way.
@@ -1973,17 +1967,6 @@ const api = {
       const worse = !!was && joinsIn(clean!.cleanup) && stray(was.parts) > stray(pulled.parts.map((p) => ({ chosen: p.chosen, volumeMm3: volume(p.mesh) })));
       if (!worse && was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was.finish();
       for (const p of was?.parts ?? []) parts.delete(p.key);
-    }
-    // Where nothing may wait any more and the cut straight off still tears what shows, the one along the part's own edge, when that is clearly cleaner and the part comes off it the same way.
-    if (pulled && (!mayWait || mayWait === 'last') && !clean!.whole && clean!.kind === 'auto' && backsIn(clean!.cleanup)) {
-      const { nearMm, leastMm2, share } = splitterDefaults.pullEdge, left = tornOf(pulled.from, nearMm), now = left(pulled.parts);
-      if (now > leastMm2) {
-        const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
-        const cut = was?.parts.map((p) => ({ chosen: p.chosen, volumeMm3: p.volumeMm3, mesh: part(p.key) })) ?? [], one = cut.findIndex((p) => p.chosen);
-        const clear = one >= 0 && strayOf(cut).length <= strayOf(pulled.parts.map((p) => ({ chosen: p.chosen, volumeMm3: volume(p.mesh) }))).length && left(cut) <= share * now;
-        if (clear && !lockedIn(cut.map(({ mesh: its }, i) => ({ mesh: its, ways: i === one ? [pulled.way] : [] })), one, checkSizes())) return was!.finish();
-        for (const p of was?.parts ?? []) parts.delete(p.key);
-      }
     }
     if (whole) {
       if (inlay) onStage?.('checking', 1);
