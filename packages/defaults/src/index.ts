@@ -506,7 +506,7 @@ export const splitterDefaults = {
       innerRadius: 0.97, // The arm must narrow by at least 3% below the band.
       grooveGain: 0.02, // Required increase in mean groove strength to move a seam.
     },
-    paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, faceShare: 0.2, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyEnds: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
+    paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, faceShare: 0.2, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyEnds: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, stripeShare: 0.65, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
   /**
    * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
    * Chosen on the made-up doll and two figures. NOT TESTED in print.
@@ -544,7 +544,7 @@ export const splitterDefaults = {
   limbs: {
     points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3,
     stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45] as readonly number[], moves: 0.2, starts: 3, finer: [0.35, 0.15] as readonly number[], gain: 0.6,
-    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[],
+    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[], bothLegs: { side: 0.3, around: 0.5, levels: 8 },
   },
   /**
    * A limb that comes out of another colour, an arm out of a shell, is cut where it goes in (packages/mesh/src/limbEdge.ts): its colour is

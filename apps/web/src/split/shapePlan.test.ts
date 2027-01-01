@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleArea, unpackChoice, withoutSpecks } from '@charm-studio/mesh';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
+import { FIGURES, makeFigure } from '../../../../packages/mesh/test/figures';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { countFor, inPairs, joinsOf, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapeFigure, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -41,6 +42,16 @@ it('a small open mouth is a part with all its color, and nothing else of the pla
   expect(skin(doll, before.figure.of.map((v) => Number(v === before.id)), red) / skin(doll, all)).toBeLessThan(0.9);
   expect(at(makeDoll(engine, 'tall', { edgeMm: 0.9, mouthMm: 0.5 })).apart).toBe(false);
 }, 240_000);
+
+it('an ear that shows through the hair is a part, and is not taken along with the hair; the small mouth stays one', async () => {
+  const made = makeFigure(await loadEngine(), FIGURES.find((f) => f.id === 'small-mouth')!), doll = made as unknown as Doll, plan = planOf(doll), { items } = planAt(plan, Math.min(plan.figure.natural, D.autoSplit.mostParts));
+  const of = (name: string): Uint8Array => unpackChoice(doll.mesh, items.find((i) => i.name === name)!.object), is = (t: number, what: string): boolean => made.names[made.truth[t]!] === what;
+  // The ears come off before the hair. Without them it has none of the 72 mm2 of their skin; along its seam it may have a little.
+  const ears = ['Left ear', 'Right ear'].map(of);
+  expect(skin(doll, of('Hair'), (t) => is(t, 'face') && ears.every((on) => !on[t]))).toBeLessThan(15);
+  for (const side of ['Left', 'Right']) { const on = of(`${side} ear`); expect(skin(doll, on, (t) => is(t, 'face'))).toBeGreaterThan(30); expect(skin(doll, on, (t) => !is(t, 'face'))).toBeLessThan(3); }
+  expect(items.some((i) => skin(doll, unpackChoice(doll.mesh, i.object), (t) => is(t, 'mouth')) > 0.9 * skin(doll, made.truth.map(() => 1), (t) => is(t, 'mouth')) && i.name !== 'Face')).toBe(true);
+}, 120_000);
 
 it('neck and shoulders stay on the face, with no seam under the chin, and are a part when more are asked for', async () => {
   // The neck of this doll is worth 0.23: with a part from 0.2 on it would be one, if the rule were not there.
@@ -126,6 +137,41 @@ it('takes off a gem in its setting, flat as it is, and divides the rest as witho
   expect(names(plan.figure)).toHaveLength(names(without).length + 1);
   expect(names(plan.figure)).toEqual(expect.arrayContaining(names(without)));
 }, 120_000);
+
+it('something small on the face is not worth more than an arm, when no ear shows through the hair', async () => {
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, stud: true }), { figure } = planOf(doll), on = (i: number): Uint8Array => figure.of.map((q) => Number(q === i)) as unknown as Uint8Array;
+  const studs = figure.pieces.flatMap((q, i) => (q.mm2 > 0 && skin(doll, on(i), (t) => DOLL_PARTS[doll.truth[t]!] === 'flower') > 0.6 * q.mm2 && q.mid[1] < 0 && q.beside.has(figure.pieces.findIndex((f) => f.name === 'Face')) ? [q] : []));
+  expect(studs).toHaveLength(1);
+  for (const q of studs) { expect(q.worth).toBeGreaterThanOrEqual(D.shapeParts.natural); expect(q.worth).toBeLessThan(0.5); }
+}, 120_000);
+
+it('gives up both of a pair when there are too many parts, never one leg alone', async () => {
+  const join = (from: number) => ({ from, to: 0 }), twins = new Map([[2, 5], [5, 2], [3, 6], [6, 3]]), never = () => false, joins = inPairs([1, 2, 3, 4, 5, 6].map(join), 1, twins, never), f = { joins, most: 8, natural: 7 };
+  expect(joins.map((j) => j.from)).toEqual([1, 2, 5, 3, 6, 4]);
+  // What is no natural part anyway is given up in its own turn.
+  expect(inPairs([1, 2, 3, 4, 5, 6].map(join), 3, twins, never).map((j) => j.from)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect([9, 7, 6, 5, 4, 3, 2].map((most) => countFor(f, most))).toEqual([7, 7, 5, 5, 3, 3, 2]);
+  // Hips (1) between two legs, one of them the body (0): with the hips on it the other (4) goes on too. A badge (2) on that leg alone takes nothing along.
+  const legs = inPairs([2, 1, 3, 4].map(join), 0, new Map([[0, 4], [4, 0]]), (i) => i === 1);
+  expect(legs.map((j) => j.from)).toEqual([2, 1, 4, 3]);
+  expect([6, 5, 4, 3].map((most) => countFor({ joins: legs, most: 6, natural: 6 }, most))).toEqual([6, 5, 3, 3]);
+  // Shoes, hands, eyes, ears and sleeves: whatever the limit, both of a pair are parts or none is. With two parts in all there is no room for a pair.
+  const child = makeFigure(await loadEngine(), FIGURES.find((q) => q.id === 'small-mouth')!) as unknown as Doll;
+  for (const [look, figure, pairs] of [['round', made.round.plan.figure, 2], ['tall', made.tall.plan.figure, 1], ['child', planOf(child).figure, 5]] as const) {
+    const low = figure.most - figure.joins.length, twins = [...figure.twins!].filter(([a, b]) => a && b);
+    expect(twins).toHaveLength(2 * pairs);
+    for (let most = low + 1; most <= figure.natural; most++) { const roots = rootsAt(figure, countFor(figure, most)); for (const [a, b] of twins) expect(roots[a] === a, `${look} ${most}: ${a} and ${b}`).toBe(roots[b] === b); }
+  }
+}, 120_000);
+
+it('puts a hand onto its arm while that is a part, also where it is given up earlier as one of a pair', () => {
+  // The body, two arms and a hand on each; given up by itself in the order left hand, right arm, right hand, left arm.
+  const piece = (worth: number, beside: [number, number][]) => ({ mm2: 10, worth, from: -1, beside: new Map(beside) }) as unknown as ShapeFigure['pieces'][number];
+  const pieces = [piece(1, [[1, 5], [2, 5]]), piece(0.9, [[0, 5], [3, 3]]), piece(0.7, [[0, 5], [4, 3]]), piece(0.6, [[1, 3]]), piece(0.8, [[2, 3]])];
+  const joins = joinsOf(pieces, 0, new Map([[1, 2], [2, 1], [3, 4], [4, 3]]));
+  expect(joins.slice(0, 2)).toEqual([{ from: 3, to: 1 }, { from: 4, to: 2, goesWith: true }]);
+  expect(rootsAt({ pieces, joins, most: 5 } as unknown as ShapeFigure, 3)).toEqual([0, 1, 2, 1, 2]);
+});
 
 describe('changes by hand', () => {
   it('leaves kept parts exactly as they are at every number of parts', () => {

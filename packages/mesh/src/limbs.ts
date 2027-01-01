@@ -7,6 +7,7 @@
  * The shape is read from a lighter copy; the result is given in triangles of the model itself, with the plane to cut along.
  */
 import type { Plane } from './cut';
+import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 
 export type LimbKind = 'arm' | 'leg' | 'head' | 'tail' | 'ear' | 'other';
@@ -105,9 +106,14 @@ export interface LimbSizes {
   round: number;
   /** How far behind the joint the model is looked at for being wider, as shares of the joint's radius. */
   behind: readonly number[];
+  /**
+   * A leg at least `around` of the figure's height around at the joint, which at some level, `levels` of them are looked at, stands in two: `side` of its skin there in pieces wholly
+   * on the left and as much in pieces wholly on the right. That is both legs with the lower body, no limb. One thick stem is one.
+   */
+  bothLegs: { side: number; around: number; levels: number };
 }
 
-export const LIMB_SIZES: LimbSizes = { points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3, stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45], moves: 0.2, starts: 3, finer: [0.35, 0.15], gain: 0.6, stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] };
+export const LIMB_SIZES: LimbSizes = { points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3, stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45], moves: 0.2, starts: 3, finer: [0.35, 0.15], gain: 0.6, stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5], bothLegs: { side: 0.3, around: 0.5, levels: 8 } };
 
 /** The lighter copy: points near each other on the skin are one, joined to their neighbours. */
 interface Copy {
@@ -309,6 +315,31 @@ export function thinnest([xx, xy, xz, yy, yz, zz]: number[]): Vec3 {
 
 /** The plane grazes the skin where it is closer than this to lying in it (cosine): a cut there leaves a thin, ragged edge. */
 const GRAZE = 0.8;
+
+/** Whether these triangles stand in two at some level: pieces wholly on the left and pieces wholly on the right of `middle`, each with `side` of the skin there. */
+function standsInTwo({ positions: p, indices: x }: TriMesh, on: Uint8Array, left: Vec3, middle: number, { side, levels }: LimbSizes['bothLegs']): boolean {
+  const list = Array.from(on.keys()).filter((t) => on[t]), at = (h: number): number => p[3 * x[h]! + 2]!, off = (h: number): number => p[3 * x[h]!]! * left[0] + p[3 * x[h]! + 1]! * left[1] - middle;
+  const ends = list.map((t) => [Math.min(at(3 * t), at(3 * t + 1), at(3 * t + 2)), Math.max(at(3 * t), at(3 * t + 1), at(3 * t + 2))] as const);
+  const low = ends.reduce((a, e) => Math.min(a, e[0]), Infinity), high = ends.reduce((a, e) => Math.max(a, e[1]), -Infinity), group = new Int32Array(p.length / 3);
+  const root = (v: number): number => { while (group[v] !== v) v = group[v] = group[group[v]!]!; return v; };
+  for (let l = 0; l < levels; l++) {
+    // Whole triangles that reach into the level, so that a ring of long ones stays a ring.
+    const from = low + (l * (high - low)) / levels, to = low + ((l + 1) * (high - low)) / levels, here = list.filter((_, i) => ends[i]![0] <= to && ends[i]![1] >= from);
+    for (const t of here) for (let h = 3 * t; h < 3 * t + 3; h++) group[x[h]!] = x[h]!;
+    for (const t of here) { group[root(x[3 * t + 1]!)] = root(x[3 * t]!); group[root(x[3 * t + 2]!)] = root(x[3 * t]!); }
+    const pieces = new Map<number, { mm2: number; least: number; most: number }>();
+    for (const t of here) {
+      const key = root(x[3 * t]!), q = pieces.get(key) ?? { mm2: 0, least: Infinity, most: -Infinity };
+      q.mm2 += triangleArea(p, x, t);
+      for (let h = 3 * t; h < 3 * t + 3; h++) { q.least = Math.min(q.least, off(h)); q.most = Math.max(q.most, off(h)); }
+      pieces.set(key, q);
+    }
+    let all = 0, one = 0, other = 0;
+    for (const q of pieces.values()) { all += q.mm2; if (q.least > 0) one += q.mm2; else if (q.most < 0) other += q.mm2; }
+    if (Math.min(one, other) >= side * all) return true;
+  }
+  return false;
+}
 
 interface Found { tip: number; level: number; points: Int32Array; /** Nothing in it was found before. */ leaf: boolean }
 
@@ -784,7 +815,11 @@ export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> & LimbFrame =
   limbs.forEach((limb) => {
     if (limb.within >= 0 && limbs[limb.within]!.kind === 'head') limb.kind = 'ear';
   });
-  return limbs.map(({ on: _, top: __, way: ___, ...limb }) => limb);
+  // Both legs at once, cut through the waist, are no leg.
+  const stays = limbs.map((limb) => limb.kind !== 'leg' || limb.neckMm < s.bothLegs.around * height || !standsInTwo(mesh, limb.triangles, left, along(centre, left), s.bothLegs)), place = limbs.map((_, i) => (stays[i] ? stays.slice(0, i).filter(Boolean).length : -1));
+  // What lay in it lies in what that lay in.
+  const holds = (i: number): number => { while (i >= 0 && !stays[i]) i = limbs[i]!.within; return i < 0 ? -1 : place[i]!; };
+  return limbs.filter((_, i) => stays[i]).map(({ on: _, top: __, way: ___, ...limb }) => ({ ...limb, within: holds(limb.within) }));
 }
 
 /**

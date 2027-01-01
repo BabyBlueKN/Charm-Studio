@@ -69,3 +69,13 @@ it.each([true, false])('two long gloves that meet in front of the body are glove
   const arms = { ...parts[5]!, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, 'arms'))), colour: 1, beside: new Map([[5, 9], [6, 9]]), areaMm2: 300 }, over = parts.map((q, i) => (i > 4 ? { ...q, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, i === 5 ? 'sleeve left' : 'sleeve right'))), beside: new Map([...q.beside, [11 - i, 9], [7, 9]]) } : q)), all = [...over, arms];
   expect(nameParts(mesh, all, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, all, [0, -1, 0]), sure: [] }).slice(5, 7)).toEqual(['Left sleeve', 'Right sleeve']);
 });
+
+it('hands held up before a shirt are not taken for eyes, nor the shirt for a face', () => {
+  const { mesh } = makeDoll(engine, 'tall', { edgeMm: 2 }), z = mesh.positions.filter((_, i) => i % 3 === 2), low = z.reduce((a, b) => Math.min(a, b)), tall = z.reduce((a, b) => Math.max(a, b)) - low, none = new Uint8Array(mesh.indices.length / 3);
+  // By height and place alone, as shares of the height: trousers, hands, shirt, eyes, face, hair. The hands come first, as they are larger than the eyes.
+  const thing = (colour: number, kind: 'large' | 'small', areaMm2: number, mid: [number, number, number], half: number, beside: [number, number][]) => ({ triangles: none, colour, kind, areaMm2, beside: new Map(beside), fact: { mid: [mid[0] * tall, mid[1] * tall, low + mid[2] * tall] as [number, number, number], n: [0, -areaMm2, 0] as [number, number, number], top: low + (mid[2] + half) * tall, low: low + (mid[2] - half) * tall, left: (mid[0] + half) * tall, right: (mid[0] - half) * tall } });
+  const all = [thing(0, 'large', 3000, [0, 0, 0.2], 0.2, [[3, 80]]), thing(1, 'small', 150, [0.07, -0.2, 0.54], 0.04, [[3, 20]]), thing(1, 'small', 150, [-0.07, -0.2, 0.54], 0.04, [[3, 20]]), thing(2, 'large', 3000, [0, -0.02, 0.55], 0.13, [[0, 80], [1, 20], [2, 20], [6, 30]]),
+    thing(3, 'small', 66, [0.06, -0.14, 0.8], 0.03, [[6, 27]]), thing(3, 'small', 66, [-0.06, -0.14, 0.8], 0.03, [[6, 27]]), thing(1, 'large', 1400, [0, -0.07, 0.8], 0.12, [[3, 30], [4, 27], [5, 27], [7, 140]]), thing(4, 'large', 3700, [0, 0.03, 0.88], 0.14, [[6, 140]])];
+  const names = nameParts(mesh, all, [[30, 50, 120], [205, 145, 110], [40, 150, 60], [250, 250, 250], [115, 60, 35]], { front: [0, -1, 0] }, { facts: all.map((q) => q.fact), sure: [] });
+  expect(names.slice(4, 8)).toEqual(['Left eye', 'Right eye', 'Face', 'Hair']);
+});

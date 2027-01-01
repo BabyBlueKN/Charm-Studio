@@ -276,12 +276,16 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
   // Eyes: two alike in front in the upper half, both inside one part, and that part is the face.
   let face = -1;
   if (byShape) { byShape.sure.forEach((v, i) => { if (v) names[i] = v; }); face = names.indexOf('Face'); }
-  for (let i = 1; i < parts.length && face < 0; i++) for (let j = i + 1; j < parts.length && face < 0; j++) {
+  const pairs: { i: number; j: number; on: number }[] = [];
+  for (let i = 1; i < parts.length && face < 0; i++) for (let j = i + 1; j < parts.length; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (a.area + b.area > 0.06 * all || !mirrored(i, j) || Math.min(a.z, b.z) < zLo + tall / 2 || Math.min(a.ahead, b.ahead) < 0.5) continue;
     // On the front of it: two earrings are not.
-    for (const [k, l] of parts[i]!.beside) if (k && facts[k]!.y < Math.min(a.y, b.y) && l > 0.6 * line(i) && (parts[j]!.beside.get(k) ?? 0) > 0.6 * line(j)) { face = k; names[i] = `${side(i)} eye`; names[j] = `${side(j)} eye`; }
+    for (const [k, l] of parts[i]!.beside) if (k && facts[k]!.y < Math.min(a.y, b.y) && l > 0.6 * line(i) && (parts[j]!.beside.get(k) ?? 0) > 0.6 * line(j)) pairs.push({ i, j, on: k });
   }
+  // Two hands held up before a shirt lie in it like eyes, but have the colour of the face: of the part another such pair lies in.
+  const seen = pairs.find((q) => !pairs.some((o) => parts[o.on]!.colour === parts[q.i]!.colour && o.on !== q.on)) ?? pairs[0];
+  if (seen) { face = seen.on; for (const i of [seen.i, seen.j]) names[i] = `${side(i)} eye`; }
   if (face < 0) {
     // Eyes too small to be parts: the largest part high up in front that something else goes round.
     const best = facts.map((_, i) => i).filter((i) => i && facts[i]!.top > zLo + 0.6 * tall && facts[i]!.z > zLo + 0.45 * tall && facts[i]!.ahead > 0.3 && Math.abs(facts[i]!.x) < 0.08 * tall && facts[i]!.area > 0.01 * all && [...parts[i]!.beside].some(([k, l]) => k && l > 0.4 * line(i) && facts[k]!.top > facts[i]!.top)).sort((a, b) => facts[b]!.area - facts[a]!.area)[0];
