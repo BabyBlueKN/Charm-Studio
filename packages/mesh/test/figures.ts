@@ -26,7 +26,7 @@ export interface Figure {
 }
 export const makeFigure = (engine: Engine, { bits, edgeMm, pieces }: Figure): Made => meshOfBits(engine, bits, { ...(edgeMm && { edgeMm }), ...(pieces && { pieces }) });
 
-const SKIN: Rgb = [240, 200, 175], TAN: Rgb = [205, 145, 110], DARK: Rgb = [120, 78, 55], WHITE: Rgb = [248, 248, 246], BLACK: Rgb = [30, 28, 32], RED: Rgb = [200, 45, 45], BLUE: Rgb = [45, 95, 180], NAVY: Rgb = [35, 45, 90], GREEN: Rgb = [70, 150, 80], YELLOW: Rgb = [245, 205, 70], ORANGE: Rgb = [235, 130, 50], BROWN: Rgb = [115, 70, 42], PINK: Rgb = [240, 140, 170], PURPLE: Rgb = [125, 80, 165], GREY: Rgb = [150, 152, 158], CREAM: Rgb = [245, 230, 200], TEAL: Rgb = [45, 150, 150];
+const SKIN: Rgb = [240, 200, 175], TAN: Rgb = [205, 145, 110], DARK: Rgb = [120, 78, 55], WHITE: Rgb = [248, 248, 246], BLACK: Rgb = [30, 28, 32], RED: Rgb = [200, 45, 45], BLUE: Rgb = [45, 95, 180], NAVY: Rgb = [35, 45, 90], GREEN: Rgb = [70, 150, 80], YELLOW: Rgb = [245, 205, 70], ORANGE: Rgb = [235, 130, 50], BROWN: Rgb = [115, 70, 42], PINK: Rgb = [240, 140, 170], PURPLE: Rgb = [125, 80, 165], GREY: Rgb = [150, 152, 158], CREAM: Rgb = [245, 230, 200], TEAL: Rgb = [45, 150, 150], GLASS: Rgb = [150, 200, 225];
 const bit = (name: string, rgb: Rgb, solid: Solid, paint?: Bit['paint']): Bit => ({ name, rgb, solid, ...(paint && { paint }) });
 /** The same thing on both sides, named left and right. `solid`: that on the left. */
 const both = (name: string, rgb: Rgb, solid: Solid, paint?: (side: 1 | -1) => Bit['paint']): Bit[] => [bit(`${name} left`, rgb, solid, paint?.(1)), bit(`${name} right`, rgb, mirrored(solid), paint?.(-1))];
@@ -299,10 +299,10 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'car', tries: 'no figure at all: a car with four wheels of one color',
     bits: [
-      bit('body', RED, any(block([0, 0, 22], [24, 50, 12], 5), block([0, 4, 41], [20, 27, 10], 5))), bit('windows', [150, 200, 225], any(block([0, 4, 42], [20.8, 20, 6.2], 2), block([0, 4, 42], [15, 27.8, 6.2], 2))),
+      bit('body', RED, any(block([0, 0, 22], [24, 50, 12], 5), block([0, 4, 41], [20, 27, 10], 5))), ...both('side window', GLASS, block([12, 4, 42], [8.8, 20, 6.2], 2)), bit('front window', GLASS, block([0, -16, 42], [15, 7.8, 6.2], 2)), bit('back window', GLASS, block([0, 24, 42], [15, 7.8, 6.2], 2)),
       ...[-29, 29].flatMap((y, i) => both(i ? 'back wheel' : 'front wheel', BLACK, disc([23, y, 11.5], 11.5, 5, 0), (s) => [{ rgb: GREY, on: (p) => s * p[0] > 26 && Math.hypot(p[1] - y, p[2] - 11.5) < 5.5 }])), ...both('lamp', YELLOW, disc([15, -50, 25], 4.6, 2, 1)),
     ],
-    parts: [...pair('front wheel', 'round the wheel, where it goes into the body', true), ...pair('back wheel', 'round the wheel, where it goes into the body', true), one('Windows', 'windows', 'along the frame of the windows'), ...pair('lamp', 'round the lamp', true)],
+    parts: [...pair('front wheel', 'round the wheel, where it goes into the body', true), ...pair('back wheel', 'round the wheel, where it goes into the body', true), ...pair('side window', 'along its frame', true), one('Front window', 'front window', 'along its frame', true), one('Back window', 'back window', 'along its frame', true), ...pair('lamp', 'round the lamp', true)],
   },
   {
     id: 'house', tries: 'no figure at all: a house with a roof, a door and windows',
