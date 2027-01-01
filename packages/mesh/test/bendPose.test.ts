@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { poseDefaults } from '@charm-studio/defaults';
-import { checkMesh, crossings, loadEngine, Pose, PoseJoint, shareAt, poseFacts, shortestTurn, thenTurned, turned, whatHolds, type Engine, type Vec3 } from '../src';
+import { checkMesh, crossings, loadEngine, neighboursOf, Pose, PoseJoint, shareAt, poseFacts, shortestTurn, thenTurned, turned, whatHolds, type Engine, type TriMesh, type Vec3 } from '../src';
 import { skinMoves, skinTurns, softSkin, SKIN_STEPS } from '../src/softSkin';
+import { Inside } from '../src/loosePieces';
 import { clicked, narrowest, PLACES, poseFigure, type PoseFigure } from './poseFigure';
 
 const { sizes } = poseDefaults, DEG = Math.PI / 180;
@@ -48,10 +49,10 @@ describe('what goes along', () => {
     for (const v of eyes) expect(Math.hypot(...where(v, after).map((c, d) => c - where(eyes[0]!, after)[d]!))).toBeCloseTo(Math.hypot(...where(v).map((c, d) => c - where(eyes[0]!)[d]!)), 3);
   });
   /** The figure with more pieces in the same mesh: each a ball, or the figure again beside it. */
-  const withMore = (...more: ({ at: Vec3; r: number } | { beside: number })[]): PoseFigure => {
+  const withMore = (...more: ({ at: Vec3; r: number } | { bar: [Vec3, Vec3]; r: number } | { beside: number })[]): PoseFigure => {
     const p = [...figure.positions], x = [...figure.indices];
     for (const m of more) {
-      const g = 'r' in m ? engine.Manifold.sphere(m.r, 24).translate(m.at).getMesh() : null, n = p.length / 3, q = g ? g.vertProperties : figure.positions;
+      const M = engine.Manifold, g = 'at' in m ? M.sphere(m.r, 24).translate(m.at).getMesh() : 'bar' in m ? M.hull(m.bar.map((q) => M.sphere(m.r, 24).translate(q))).getMesh() : null, n = p.length / 3, q = g ? g.vertProperties : figure.positions;
       for (let i = 0; i < q.length; i++) p.push(q[i]! + ('beside' in m && i % 3 === 0 ? m.beside : 0));
       for (const v of g ? g.triVerts : figure.indices) x.push(v + n);
     }
@@ -64,6 +65,56 @@ describe('what goes along', () => {
     // On the back of the hand, half in it, and a smaller one on that, clear of the hand.
     const worn = withMore({ at: [25, -4.2, 33.5], r: 1.5 }, { at: [25, -6.6, 33.5], r: 1 }), moved = bend(take('shoulder', 'hand', worn), turn, null, worn).after;
     for (const v of [n, n + 40, worn.positions.length / 3 - 1]) expect(Math.hypot(...where(v, moved).map((c, d) => c - where(v, worn.positions)[d]!))).toBeGreaterThan(5);
+  });
+  /** How far the points of the first loose piece go when this is turned, least and most, and how many pieces are named. */
+  const goes = (mesh: PoseFigure, from: keyof typeof PLACES, to: keyof typeof PLACES, turn: Vec3): [number, number, number] => {
+    const pose = take(from, to, mesh), { after } = bend(pose, turn, null, mesh), n = figure.positions.length / 3, far = ends(mesh, n).map((q, i) => Math.hypot(...where(n + i, after).map((c, d) => c - q[d]!)));
+    return [Math.min(...far), Math.max(...far), pose.left.length];
+  };
+  it('a thing that hangs in the air beside the hand goes along; one that stands on the plate stays and is named, and so is a second figure close by', () => {
+    const up: Vec3 = [0, -0.6, 0];
+    // 1.3 mm off the hand, and a small one that hangs on it, far from the hand.
+    const held = goes(withMore({ at: [25, -7.5, 33.5], r: 2 }, { at: [25, -11, 33.5], r: 1.6 }), 'shoulder', 'hand', up);
+    expect(held[0]).toBeGreaterThan(3);
+    expect(held[2]).toBe(0);
+    expect(goes(withMore({ bar: [[32, 0, 1], [32, 0, 40]], r: 1 }), 'shoulder', 'hand', up)).toEqual([0, 0, 1]);
+    expect(goes(withMore({ beside: 60 }), 'shoulder', 'hand', up)).toEqual([0, 0, 1]);
+    expect(goes(withMore({ beside: 80 }), 'shoulder', 'hand', up)).toEqual([0, 0, 0]);
+  }, 60_000);
+  it('a braid of its own that hangs from the head along the back goes with the head, and one that is fixed to the back stays', () => {
+    const turn: Vec3 = [0, 0, 0.3], from = goes(withMore({ bar: [[0, 20.5, 80], [0, 14, 44]], r: 2 }), 'neck', 'crown', turn);
+    expect(from[0]).toBeGreaterThan(2);
+    expect(from[2]).toBe(0);
+    expect(goes(withMore({ bar: [[0, 23.5, 80], [0, 9, 44]], r: 2 }), 'neck', 'crown', turn).slice(0, 2)).toEqual([0, 0]);
+  }, 60_000);
+  it('what lies on a named piece is named with it, and a small thing does not carry a large one', () => {
+    const n = figure.positions.length / 3, far = (mesh: PoseFigure, pose: Pose, v: number): number => { const turn: Vec3 = [0, 0, 0.3], after = pose.bent(turn, pose.reach(turn, null)); return Math.hypot(...where(v, after).map((c, d) => c - where(v, mesh.positions)[d]!)); };
+    // A pole from the plate up to the back of the head, and a ball on its other side.
+    const pole = withMore({ bar: [[0, 20.9, 3], [0, 20.9, 78]], r: 2 }, { at: [0, 25, 70], r: 2.4 }), a = take('neck', 'crown', pole);
+    expect(a.left).toHaveLength(2);
+    expect(far(pole, a, n)).toBe(0);
+    // A ball on the head goes along; a bar longer than the head, which touches only that ball, does not.
+    const worn = withMore({ at: [0, 8, 102], r: 5 }, { bar: [[-60, 8, 108.5], [60, 8, 108.5]], r: 2 }), b = take('neck', 'crown', worn);
+    expect(far(worn, b, n)).toBeGreaterThan(1);
+    expect(far(worn, b, worn.positions.length / 3 - 1)).toBe(0);
+    // Nor do beads on that bar, far from the head.
+    const beads = [-50, -40, 40, 50].map((x) => ({ at: [x, 8, 111.4] as Vec3, r: 1.5 })), strung = withMore({ at: [0, 8, 102], r: 5 }, { bar: [[-60, 8, 108.5], [60, 8, 108.5]], r: 2 }, ...beads), c = take('neck', 'crown', strung);
+    expect(far(strung, c, strung.positions.length / 3 - 1)).toBe(0);
+    // A bar as long that lies on the head itself goes along, also when it is full of beads.
+    const top = figure.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.max(m, v) : m), 0), many = Array.from({ length: 23 }, (_, i) => ({ at: [-55 + 5 * i, 8, top + 5.4] as Vec3, r: 1.5 })), on = withMore({ bar: [[-60, 8, top + 2], [60, 8, top + 2]], r: 2 }, ...many), d = take('neck', 'crown', on);
+    expect(d.left).toEqual([]);
+    expect(far(on, d, n)).toBeGreaterThan(1);
+    expect(far(on, d, on.positions.length / 3 - 1)).toBeGreaterThan(1);
+  }, 60_000);
+  it('of many small pieces each one is looked at, and what comes under an open sheet is not swallowed', () => {
+    const ball = (at: Vec3, r: number) => { const g = engine.Manifold.sphere(r, 16).translate(at).getMesh(); return { p: [...g.vertProperties], x: [...g.triVerts] }; };
+    const all = (...parts: { p: number[]; x: number[] }[]) => { const p: number[] = [], x: number[] = []; for (const q of parts) { const n = p.length / 3; p.push(...q.p); x.push(...q.x.map((v) => v + n)); } return { positions: Float32Array.from(p), indices: Uint32Array.from(x) }; };
+    // The last of 200 grains goes into the large ball.
+    const grains = (last: Vec3) => all(ball([0, 0, 0], 10), ...Array.from({ length: 199 }, (_, i) => ball([20 + (i % 20), Math.floor(i / 20), 0], 0.3)), ball(last, 0.3)), before = grains([0, 0, 14]), inside = (m: TriMesh) => new Inside(m.positions, m.indices, neighboursOf(m.indices, m.positions.length / 3));
+    expect(inside(before).swallows(grains([0, 0, 11]).positions)).toBe(false);
+    expect(inside(before).swallows(grains([0, 0, 6]).positions)).toBe(true);
+    const under = (x: number) => all({ p: [-8, -8, 5, 8, -8, 5, 8, 8, 5, -8, 8, 5], x: [0, 1, 2, 0, 2, 3] }, ball([x, 0, 0], 1)), cape = under(20);
+    expect(inside(cape).swallows(under(0.1).positions)).toBe(false);
   });
   it('an arm stops before it takes a piece of its own into itself, also when nothing crosses any more at the end', () => {
     const turn: Vec3 = [-1.1, 0, 0], plain = take('shoulder', 'hand'), { now, softMm } = bend(plain, turn), at = plain.placed([25, 0, 33.5], now, softMm), mesh = withMore({ at, r: 1 }), pose = take('shoulder', 'hand', mesh), made = pose.free(now, null);

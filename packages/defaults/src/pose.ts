@@ -5,8 +5,8 @@ export const poseDefaults = {
     soft: { usual: 2, least: 0.8, most: 5 },
     /** The joint ends where the limb gets this much wider, so that a chin or a chest keeps its shape. */
     widens: 1.3,
-    /** A piece of its own, such as an eye or a button, goes along only when it is closer to the figure than this, in halves of the width of the limb. */
-    loose: 0.25,
+    /** Pieces of their own in the same file. In halves of the width of the limb: closer than `touch` such a piece lies on the skin, such as an eye; one that hangs in the air no further off than `hangs` belongs to the limb as well, such as a thing in a hand; one that stays although it is closer than `tells` is named. One `stands` by itself when it comes so near to the plate (share of the height). On both sides, with less than `share` of it on the limb, it is named only when it is no larger than the limb. */
+    loose: { touch: 0.25, hangs: 1, tells: 2, stands: 0.01, share: 0.2, fine: 0.003 },
     /** The inside of a bend keeps at least this share of its length. */
     keepsInside: 0.15,
     /** A ring round what was clicked, this much narrower than the one that parts it and at most 45 degrees (its cosine) from the way to the end, tells an arm whose hand is joined to the other. */
