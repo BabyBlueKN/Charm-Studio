@@ -27,8 +27,8 @@ describe('the places of the cuts', () => {
     const one = meshOf(block(200, 100, 200)), long = meshOf(block(600, 100, 300).refine(8)), cuts = chooseCuts(long, plain(long), null, ROOM, 6, SIZES)!;
     expect(chooseCuts(one, plain(one), null, ROOM, 6, SIZES)).toEqual({ up: [], layers: [{ x: [], y: [] }] });
     expect(countsOf(cuts)).toEqual([3, 1, 2]);
-    // With room left for the slivers a piece takes in; what fits whole is not divided for that.
-    expect(fits(long, cuts, ROOM.map((v) => v - SIZES.spareMm) as Vec3)).toBe(true);
+    // With room left for the rail and the slivers a piece takes in; what fits whole is not divided for that.
+    expect(fits(long, cuts, ROOM.map((v, k) => v - (k === 2 ? SIZES.spareMm.up : SIZES.spareMm.side)) as Vec3)).toBe(true);
     const full = meshOf(block(250, 100, 400).refine(8));
     expect(countsOf(chooseCuts(full, plain(full), null, ROOM, 6, SIZES)!)).toEqual([1, 1, 2]);
     expect(chooseCuts(long, plain(long), null, [90, 90, 250], 6, SIZES)).toBeNull();

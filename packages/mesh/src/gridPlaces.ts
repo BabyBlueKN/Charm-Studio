@@ -36,8 +36,8 @@ export interface GridPlaceSizes {
   uneven: number;
   /** How far the skin bends in where it is a groove (`grooveDepths`). */
   groove: readonly [number, number];
-  /** A way that is divided leaves so much of the room free: a piece takes in the slivers on the other side of its cuts. */
-  spareMm: number;
+  /** A way that is divided leaves so much of the room free: a piece has its rail, and takes in the slivers on the other side of its cuts, as the tip of a finger below a level one. */
+  spareMm: { side: number; up: number };
   /** A piece is at least this share of what the printer takes. */
   least: number;
   /** A cut that goes through the face for less than this, mm on a figure 100 mm tall, does not. */
@@ -200,7 +200,7 @@ export function chooseCuts(mesh: TriMesh, look: GridLook, want: GridCounts | nul
   const atLevel = (i: number): number => Math.max(level[i - 1] ?? 0, level[i] ?? 0), span = spanOf(mesh);
   const need = (mm: number, room: number): number => Math.ceil(mm / room - 1e-6);
   /** By hand the pieces are about as large as each other, also where the printer would take far larger ones. */
-  const roomFor = (mm: number, whole: number, n: number | null): number => { const room = mm <= whole ? whole : whole - sizes.spareMm; return n === null ? room : Math.max((1.15 * mm) / n, Math.min(room, (1.5 * mm) / n)); }, leastFor = (mm: number, room: number, n: number): number => Math.min(sizes.least * room, (0.5 * mm) / n);
+  const roomFor = (mm: number, whole: number, n: number | null, spare = sizes.spareMm.side): number => { const room = mm <= whole ? whole : whole - spare; return n === null ? room : Math.max((1.15 * mm) / n, Math.min(room, (1.5 * mm) / n)); }, leastFor = (mm: number, room: number, n: number): number => Math.min(sizes.least * room, (0.5 * mm) / n);
   const piece = want ? 0 : sizes.piece * size[2], missing = sizes.missing * size[2];
   interface Layer { cost: number; cuts: () => GridCuts['layers'][number] }
   const layers = new Map<number, Layer>();
@@ -222,7 +222,7 @@ export function chooseCuts(mesh: TriMesh, look: GridLook, want: GridCounts | nul
     return best;
   };
   const even = want ? sizes.uneven * mean(level) : 0, offLevel = (i: number, n: number): number => even * Math.abs((i / nz) * want![2] - n);
-  const tall = roomFor(size[2], mostMm[2], want && want[2]) / per[2], count = want ? want[2] : Math.min(most, Math.max(1, need(size[2], roomFor(size[2], mostMm[2], null))) + 2), low = leastFor(size[2], mostMm[2], want ? count : Math.max(1, count - 1)) / per[2];
+  const tall = roomFor(size[2], mostMm[2], want && want[2], sizes.spareMm.up) / per[2], count = want ? want[2] : Math.min(most, Math.max(1, need(size[2], roomFor(size[2], mostMm[2], null, sizes.spareMm.up))) + 2), low = leastFor(size[2], mostMm[2], want ? count : Math.max(1, count - 1)) / per[2];
   const coarse = Math.max(1, Math.round(nz / LEVELS)), levels = [0, ...Array.from({ length: Math.ceil(nz / coarse) - 1 }, (_, i) => (i + 1) * coarse), nz];
   // The best way to come up to each level with so many layers.
   let now = new Map<number, { cost: number; at: number[] }>([[0, { cost: 0, at: [] }]]), best: { cost: number; at: number[] } | null = null;
