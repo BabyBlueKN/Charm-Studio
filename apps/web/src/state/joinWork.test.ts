@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { packed, triangles, type MeshNode } from '@charm-studio/document';
 import { loadEngine, type Engine } from '@charm-studio/mesh';
 import { box } from '../../../../packages/mesh/test/shapes';
-import { joinWork, type JoinPart } from './joinWork';
+import { joinWork, roomWork, type JoinPart } from './joinWork';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -26,4 +26,17 @@ test('when nothing of the skin of the model is left, what is left keeps the colo
 });
 test('what the user can put right is said in words', () => {
   expect(joinWork(engine, [model(), other(at(500))], 'keep', null)).toHaveProperty('why');
+});
+test('room for another part: that one gives none of its color, and a painted model keeps each of its own', () => {
+  const plain = roomWork(engine, [model(), other(at(15))], null);
+  expect(plain).toMatchObject({ gap: { rimMm: 0.15 }, why: null });
+  expect(plain).not.toHaveProperty('paint');
+  expect(plain).not.toHaveProperty('colour');
+  // A bar of 5 by 5 mm, 5 mm deep into it, and its gap.
+  expect(volume(plain)).toBeLessThan(8000 - 125);
+  expect(volume(plain)).toBeGreaterThan(8000 - 125 - 30);
+  const faces = triangles(model().skin as MeshNode).indices.length / 3, painted = roomWork(engine, [model({ paint: { of: '0'.repeat(faces - 2) + '11', colours: [{ hex: '#ffffff', filamentId: 'w' }, { hex: '#ff0000', filamentId: 'r' }] } }), other(at(15))], null);
+  expect(painted).toMatchObject({ paint: { colours: expect.arrayContaining([expect.objectContaining({ filamentId: 'w' }), expect.objectContaining({ filamentId: 'r' })]) } });
+  expect((painted as { paint: { colours: unknown[] } }).paint.colours).toHaveLength(2);
+  expect(roomWork(engine, [model(), other(at(500))], null)).toMatchObject({ refused: true, why: expect.stringContaining('nothing to cut out') });
 });

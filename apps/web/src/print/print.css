@@ -158,6 +158,10 @@
 .print-foot .btn .lucide { flex: none; width: var(--icon-md); height: var(--icon-md); }
 .print-foot .problem { margin: 0 0 var(--sp-2); }
 /* While it works: in the middle, where the layers will be. */
+.print-note p { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.print-note .spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: model-spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .print-note .spinner { animation-duration: 4s; } }
+.print-note .work-steps, .layers-run .work-steps { padding: 0 0 var(--sp-1); border: 0; background: none; }
 .layers-run { position: absolute; top: 50%; left: 50%; display: grid; gap: var(--sp-2); width: min(26em, 90%); max-height: 100%; padding: var(--sp-4) var(--sp-5); transform: translate(-50%, -50%); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); line-height: 1.45; overflow: hidden auto; }
 .layers-run > [role='status'] { color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .layers-run progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }

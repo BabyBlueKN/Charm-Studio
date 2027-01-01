@@ -34,7 +34,7 @@ export const NAMES: Readonly<Record<CheckId, string>> = {
 };
 export const CHECKS = Object.keys(NAMES) as readonly CheckId[];
 /** Which question a finding in the sliced layers belongs to. What only marks the skin or wastes filament is no question of whether it prints. */
-const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', 'low-support': 'air', fused: 'air', falls: 'held', wobbles: 'held', bare: 'first', joined: 'first', 'stuck-foot': 'first', ring: 'brim', loose: 'brim', 'empty-layer': 'thin', hot: 'cool' };
+const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', stem: 'air', rough: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', 'low-support': 'air', fused: 'air', falls: 'held', wobbles: 'held', tine: 'held', bare: 'first', joined: 'first', 'stuck-foot': 'first', ring: 'brim', loose: 'brim', 'empty-layer': 'thin', hot: 'cool' };
 
 export interface Asked {
   parts: readonly HeldPart[];
@@ -63,6 +63,8 @@ type Named = Pick<HeldPart, 'key' | 'name'>;
 const names = (of: readonly Named[]): string => listed(of.map((p) => p.name));
 /** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`, unless they are wide. */
 export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
+/** How tall a loose piece gets is what breaks it off: one of 5 mm on a thin post did, in a real print. */
+const grows = ({ stand }: HeldPart): string => { const { aloneMm, of = 1 } = stand!.leg!; return aloneMm >= checkDefaults.growsMm ? ` ${of > 1 ? 'One' : 'It'} grows ${high(aloneMm)} by itself.` : ''; };
 /** So small a foot came off a plate where its brim did not touch it. */
 export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
 const row = (key: string, of: readonly Named[], line: string, fix?: CheckFix): CheckRow[] => (of.length ? [{ key, parts: of.map((p) => p.key), line, ...(fix && { fix }) }] : []);
@@ -89,7 +91,7 @@ export function answersOf(a: Asked): Answer[] {
     stop ? { ...stands, light: 'stop' } : stands,
     a.risky.some((p) => byFoot(p) && stopsSave(p)) ? { ...held, light: 'stop' } : held,
     answer('air', [
-      ...helped('air', bare, (of) => `${!one(of) ? `Pieces of ${names(of)} begin in the air` : `${(of[0]!.stand!.leg!.of ?? 1) > 1 ? `${of[0]!.stand!.leg!.of} pieces of ${names(of)} begin` : `A piece of ${names(of)} begins`} in the air, ${high(of[0]!.stand!.leg!.atMm)} up`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
+      ...helped('air', bare, (of) => `${!one(of) ? `Pieces of ${names(of)} begin in the air` : `${(of[0]!.stand!.leg!.of ?? 1) > 1 ? `${of[0]!.stand!.leg!.of} pieces of ${names(of)} begin` : `A piece of ${names(of)} begins`} in the air, ${high(of[0]!.stand!.leg!.atMm)} up`}${a.support === 'own' ? ', where our support does not reach' : ''}.${one(of) ? grows(of[0]!) : ''}`),
       // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
       ...helped('only', only, (of) => `Only Bambu Studio’s support holds ${names(of)}.`),
       ...helped('slim', slim, (of) => `${names(of)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...of.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`),

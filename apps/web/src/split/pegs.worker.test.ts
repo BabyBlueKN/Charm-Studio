@@ -65,6 +65,13 @@ describe('loose pegs across a second cut', () => {
     };
     return { original, cut, a: a!, b: b!, receiver: volume(before.parts[1]!) };
   }
+  it('keeps a manual count of three after a second preview fails', async () => {
+    const { original } = await fixture();
+    const initial = { on: true, gapMm: sizes.gapMm, joints: { 'a|b': loose } };
+    const once = goOn(initial, new Map([['a', ['a.1', 'a.2']]]), new Set(['a', 'b']), new Map([['a|b', original]]));
+    const twice = goOn(once, new Map([['a.1', ['a.1.1', 'a.1.2']]]), new Set(['a.1', 'a.2', 'b']), undefined, undefined, true);
+    expect(twice.joints!['a.1.1|b']).toEqual(loose);
+  });
   it('keeps three positions across both children while old independent choices still make six pegs', async () => {
     const { original, cut, receiver } = await fixture(), made = await cut(10);
     expect(volume(made.parts[2]!)).toBeCloseTo(receiver, 4);
@@ -188,6 +195,15 @@ describe('magnets in the parts', () => {
     expect(r.roomsMm3[0]).toBeGreaterThan(0);
     expect(sorted(r.magnets.map((m) => m.pairs.length))).toEqual([1, 2]);
     expect(volume(r.parts[0]!)).toBeLessThan(volume(r.holed[0]!));
+  }, 60_000);
+  it('tell of a wall too thin to print, in a part made hollow with a thin wall, and of none otherwise', async () => {
+    const asks = { joints: [[0, 1, by(five)]] as [number, number, ReturnType<typeof by>][], layout: 4 }, wallMm = 0.8, make = (wall: number | null) => api.make(parts, pegs, parts.map((_, i) => (i === 0 && wall ? { ...splitterDefaults.hollow, wallMm: wall } : null)), [], asks);
+    expect((await make(null)).walls).toEqual([null]);
+    expect((await make(splitterDefaults.hollow.wallMm)).walls).toEqual([null]);
+    const [thin] = (await make(wallMm)).walls;
+    expect(thin?.part).toBe(0);
+    expect(thin!.mm).toBeGreaterThan(wallMm - 0.1);
+    expect(thin!.mm).toBeLessThan(magnetDefaults.wallMm);
   }, 60_000);
   it('are measured for each common size, and tried for many joints without making anything', async () => {
     const fits = await api.fits([parts[0]!, parts[1]!], pegs, room);

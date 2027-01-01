@@ -20,7 +20,7 @@ import { fitWhenReady } from './actions';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
 import { openedDesign } from './designs';
 import { handPlaced } from './placement';
-import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, short, untouched, type Change, type Sent } from './sameShape';
+import { changeOf, colourOf, isExact, knownMark, placesOf, rememberOriginals, sentOf, short, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { backTo, sizesNow, stepsAhead, stepTime, type Line } from './stepsAhead';
@@ -224,11 +224,18 @@ useModel.subscribe((s, was) => {
 });
 /** What both had when the design looked as it does now: at the last time, or, after Undo, at one before. Else the last time, with what changed since. */
 function atThatTime(link: Link, p: Project): { base: Both; change: Change } {
-  const all = [link, ...link.earlier].map((base: Both) => ({ base, change: changeOf(p, base.sent, base.parts) }));
-  const found = all.find((x) => x.change === 'none');
-  // The design can have looked so twice, before and after its parts came and went: what was taken back belongs to both.
-  if (found && !found.base.later) found.base.later = all.find(({ base: b }) => b.later && b.stamp === found.base.stamp && b.source === found.base.source)?.base.later;
-  return found ?? all.find((x) => x.change !== 'other') ?? all[0]!;
+  const all = [link, ...link.earlier];
+  let best: { base: Both; change: Change } = { base: link, change: 'other' };
+  for (const base of all) {
+    const change = changeOf(p, base.sent, base.parts);
+    if (change === 'none') {
+      // The same state can appear twice. Both share the steps waiting for Redo.
+      base.later ??= all.find((b) => b.later && b.stamp === base.stamp && b.source === base.source)?.later;
+      return { base, change };
+    }
+    if (best.change === 'other' && change !== 'other') best = { base, change };
+  }
+  return best;
 }
 
 /** A file opened in the 3D Editor: the 3D Splitter gets the file itself, with its picture and all its colours. */
@@ -434,6 +441,7 @@ const bringToEditor = (seen: CameraView | null, start: string | undefined): Prom
     await showTab(tab, { restoreView: () => !seen && unchanged() });
     if (!still()) return instead();
     if (docStore.project.id !== l.project) continue;
+    rememberOriginals(docStore.project, l.sent);
     link = { ...l, tab, opening, model: model ?? l.model };
     break;
   }

@@ -15,7 +15,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 
 async function fits(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
@@ -41,7 +41,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     // After a straight cut the faces are flat until a connector is chosen.
     await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/loose pegs?|Pegs, pins or a taper/, { timeout: 60_000 });
+    await expect(page.getByTestId('pegs-found')).toContainText(/loose pegs?|Pegs, pins or a side/, { timeout: 60_000 });
     await side(page, 'cut');
 
     // With the keyboard, as any button.

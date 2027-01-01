@@ -119,10 +119,13 @@
 .tool-picture.is-click .off .limb, .tool-picture.is-done .off .limb { fill: #d98e00; fill-opacity: 1; }
 .tool-picture.is-check .off, .tool-picture.is-done .off { transform: translate(9px, 0); }
 .tool-picture.is-straight .hand { transform: translate(90px, 36px); }
+.tool-picture.is-stroke .hand { transform: translate(85px, 54px); }
 @media (prefers-reduced-motion: no-preference) {
   .tool-picture.moves .hand { animation: tool-hand 4s ease-in-out 3; }
   .tool-picture.moves.is-click .off .limb { animation: tool-light 4s 3; }
   .tool-picture.moves.is-draw .dot { animation: tool-dot 4s 3 both; }
+  .tool-picture.moves.is-stroke .hand { animation: none; }
+  .tool-picture.moves.is-stroke .line { stroke-dasharray: 60; animation: tool-draw 4s linear 3; }
   .tool-picture.moves.is-draw .line { stroke-dasharray: 60; animation: tool-draw 4s linear 3; }
   .tool-picture.moves.is-check .off, .tool-picture.moves.is-done .off { animation: tool-off 4s ease-in-out 3; }
   .tool-picture.moves.is-straight .cut { animation: tool-cut 4s ease-in-out 3; }

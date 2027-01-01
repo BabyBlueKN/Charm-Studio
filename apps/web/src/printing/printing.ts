@@ -36,6 +36,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { notTheOriginal } from './savedName';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import { SEAM, seamOff } from '../pose/seam';
 import type { ExportJob } from '../export/worker';
 import { allCosts, figuresOf, type PrintCost } from '../export/shownPart';
 import type { Order } from '../split/plates';
@@ -355,6 +356,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
   for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
   for (const message of plateHeats(p, check.plateOf, cat)) issues.push({ severity: 'warning', message });
+  if (seamOff(p)) issues.push({ severity: 'warning', message: SEAM });
   const failed = faultyParts(p, results);
   for (const f of failed) issues.push({ severity: 'error', message: faultSaid(f) });
   const parts = printedParts(p, results).length;

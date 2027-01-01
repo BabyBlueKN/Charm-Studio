@@ -82,7 +82,7 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'fit-save').click()]);
   expect(file.suggestedFilename()).toBe('Fit test PLA Tough+ 0.4 mm.3mf');
   const inside = unzipSync(readFileSync(await file.path())), words = Object.entries(inside).filter(([n]) => /\.(config|model)$/.test(n)).map(([, b]) => new TextDecoder().decode(b)).join('\n');
-  for (const name of ['Holes', 'Peg', 'Round pin', 'Taper']) expect(words).toContain(`"${name}"`);
+  for (const name of ['Holes', 'Peg', 'Round pin', 'Slides in']) expect(words).toContain(`"${name}"`);
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 20_000 });
   await id(page, 'fit-pin-0.20').click();
   await expect(id(page, 'fit-pin-0.20')).toHaveAttribute('aria-pressed', 'true');
@@ -261,7 +261,7 @@ for (const [name, look] of Object.entries({ light: { width: 1024, height: 640 },
       expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
       await shot(page, `look-${name}-${size.width}`);
     }
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+    await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1280, height: 720 });

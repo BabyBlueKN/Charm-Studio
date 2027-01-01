@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, unitsTogether, type FileBox, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -65,6 +65,19 @@ describe('first size of a model', () => {
     // A GLB whose numbers are millimetres, though its kind says metres.
     expect(sizeSource(file([40, 80, 30])).from).toBe('as-mm');
     expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('Opened at 80 mm tall.');
+  });
+  it('judges files without a unit that were added together as one figure', () => {
+    const at = (w: number, d: number, h: number, z = 0): FileBox => ({ low: [-w / 2, 0, z], high: [w / 2, d, z + h] });
+    // A mouth of 3.2 mm beside a head of 40 mm, in any order; alone it can only be a guess.
+    expect(unitsTogether([at(8, 2, 3.2), at(30, 30, 40)])).toEqual([1, null]);
+    expect(unitsTogether([at(30, 30, 40), at(8, 2, 3.2), at(5, 5, 9)])).toEqual([null, 1, 1]);
+    expect(unitsTogether([at(8, 2, 3.2)])).toEqual([null]);
+    // Two eyes that lie 30 mm apart, as in their figure.
+    expect(unitsTogether([at(4, 4, 4), at(4, 4, 4, 30)])).toEqual([1, 1]);
+    // A figure 1.5 units high in two files: both together get the usual size, and keep their sizes beside each other.
+    expect(unitsTogether([at(0.8, 0.5, 0.5, 1), at(0.6, 0.5, 1)])).toEqual([100, 100]);
+    // Something much too large says nothing of itself, and nothing flat has a height to go by.
+    expect(unitsTogether([at(3000, 20, 2000), at(30, 30, 40), at(4, 4, 0)])).toEqual([null, null, null]);
   });
   it('does not believe a GLB that is 0.6 to 2 units long: its longest side gets the usual size', () => {
     for (const long of [0.6, 1, 1.9, 2]) expect(defaultRecipe(file([long / 2, long, long / 3])).tallMm).toBe(150);
@@ -731,11 +744,12 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
 });
 
 it('reads back a cut that tapers in from its line, with its sizes, and refuses one that is damaged', () => {
-  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = taperSizes(), shape = taperShape(), good = { line, way: [0, 0, 1], on: 'part', shape, sizes };
+  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = taperSizes(), shape = taperShape(), good = { line, way: [0, 0, 1], on: 'part', shape, sizes }, { around, ...before } = sizes;
   const r = (taper: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', taper, seams: CLEANUP }], names: {} });
-  for (const t of [good, { ...good, on: 'body' }]) expect(readRecipe(structuredClone(r(t)))).toEqual(r(t));
+  // One from before has no way outward, and is read as it is.
+  for (const t of [good, { ...good, on: 'body' }, { ...good, sizes: before }]) expect(readRecipe(structuredClone(r(t)))).toEqual(r(t));
   for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, way: undefined }, { ...good, on: 'both' }, { ...good, shape: null }, { ...good, shape: { ...shape, deepMm: 0 } }, { ...good, shape: { ...shape, leanDeg: 90 } },
-    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, flatGapMm: undefined } }, { ...good, sizes: { ...sizes, less: [] } }]) expect(readRecipe(r(bad))).toBeNull();
+    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, flatGapMm: undefined } }, { ...good, sizes: { ...sizes, less: [] } }, { ...good, sizes: { ...sizes, around: null } }, { ...good, sizes: { ...sizes, around: { ...around, reachMm: undefined } } }]) expect(readRecipe(r(bad))).toBeNull();
   expect(withSeams({ part: '0', taper: good } as never)).toEqual({ part: '0', taper: good, seams: CLEANUP });
 });
 

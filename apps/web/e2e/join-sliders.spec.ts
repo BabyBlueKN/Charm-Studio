@@ -46,7 +46,7 @@ const ready = (page: Page) => expect(page.getByTestId('peg-joints')).toHaveAttri
 const value = async (page: Page, id: string): Promise<number> => Number(await page.getByTestId(id).inputValue());
 const type = async (page: Page, id: string, v: string) => { await page.getByTestId(id).fill(v); await page.getByTestId(id).press('Enter'); await ready(page); };
 async function fits(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
@@ -58,7 +58,7 @@ test('a taper that comes to a point too soon is refused with the reason, and kee
   await ready(page);
   await type(page, 'joint-taper-coverShare', '10');
   await type(page, 'joint-taper-taperDeg', '30');
-  await expect(page.getByTestId('joint-none')).toHaveText('Nothing here: leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size.');
+  await expect(page.getByTestId('joint-none')).toHaveText('Nothing here: leaning in this much, its side comes to a point too soon. Choose less Slant or a larger Size.');
   await expect(page.getByTestId('joint-taper-taperDeg')).toHaveValue('30');
   await shot(page, 'taper-sharp');
   await fits(page);

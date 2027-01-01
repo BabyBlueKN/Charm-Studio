@@ -122,7 +122,11 @@ export function cutterBore(stamp: Region[], { clearanceMm, cuttingEdgeMm, standa
 export const outerOnlyIssue = (): Issue => ({ severity: 'info', code: 'cutter-outer-only', message: 'The cutter follows the outside of the stamp only. Openings inside the stamp outline get no inner cutter.' });
 
 /** Said when a large open space of the cookie is lost behind a narrow neck. `pressed`: the outline has it, but the cutter is solid over it at its cutting edge. */
-export const spaceClosedIssue = (mm2: number, edgeMm: number, pressed = false): Issue => ({
+export const spaceClosedIssue = (mm2: number, edgeMm: number, pressed = false, places: Region[] = []): Issue => ({
+  at: places.map(g => {
+    const b = bounds([g])!;
+    return [(b.min[0]+b.max[0])/2, (b.min[1]+b.max[1])/2];
+  }),
   severity: mm2 >= closedSpaceAdvice.warnMm2 ? 'warning' : 'info',
   ...(pressed
     ? { code: 'cutter-space-pressed', message: `The neck of an open space in the cookie is too narrow for two walls and the room between them. The cutter is solid over about ${Math.round(mm2)} mm² of it, up to the cutting edge, so the dough is pressed flat there and the space is not cut out cleanly. A bigger cookie gives it more room.` }
@@ -172,7 +176,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     throw new Error(`The lip (${lipWidth} mm from the inner wall) is too narrow for the blade and its fillet (${(p.cuttingEdgeMm + sBase).toFixed(2)} mm). Make the lip extension larger or the fillet smaller.`);
 
   const holesDropped = stamp.some((g) => g.holes.length > 0);
-  const { outline, inner, edge, walls, lip, filled, joined, behindMm2, pressedMm2, edgeFilled, wallFilled, lipFilled, slots, slopes } = cutterContours(stamp, p);
+  const { outline, inner, edge, walls, lip, filled, joined, closed: spaces, pressed: flat, behindMm2, pressedMm2, edgeFilled, wallFilled, lipFilled, slots, slopes } = cutterContours(stamp, p);
   const { simplifyMm: eps, arcMm } = cutterContourTolerance;
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
@@ -236,9 +240,9 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   const b = bounds(lip)!;
   if (holesDropped) issues.push(outerOnlyIssue());
   // A neck closed by rounding alone is told as before while the space behind it is small.
-  const space = behindMm2 >= (joined ? closedSpaceAdvice.sayMm2 : closedSpaceAdvice.warnMm2), pressed = !space && pressedMm2 >= closedSpaceAdvice.warnMm2;
-  if (space) issues.push(spaceClosedIssue(behindMm2, p.cuttingEdgeMm));
-  else if (pressed) issues.push(spaceClosedIssue(pressedMm2, p.cuttingEdgeMm, true));
+  const space = behindMm2 >= (joined ? closedSpaceAdvice.sayMm2 : closedSpaceAdvice.warnMm2), pressed = pressedMm2 >= closedSpaceAdvice.warnMm2;
+  if (pressed) issues.push(spaceClosedIssue(pressedMm2, p.cuttingEdgeMm, true, flat));
+  if (space) issues.push(spaceClosedIssue(behindMm2, p.cuttingEdgeMm, false, spaces));
   else if (joined)
     issues.push({ severity: 'info', code: 'cutter-gap-joined', message: `Two sides of the outline are closer together than the cutting edge is thick (${p.cuttingEdgeMm} mm). A wall between them would be too thin to print, so they are joined there.` });
   if ((filled && !space) || (!pressed && (slots || edgeFilled || lipFilled || wallFilled || outer !== closed)))

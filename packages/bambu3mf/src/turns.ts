@@ -5,7 +5,9 @@
 import type { HeadRoom } from './purge';
 
 /** An object as it stands on its plate, with its brim, mm. */
-export interface Stood { x0: number; y0: number; x1: number; y1: number; high: number }
+export interface Stood {
+  /** All of its plate go up together, layer by layer: nothing stands in the way of the print head. */
+  together?: true; x0: number; y0: number; x1: number; y1: number; high: number }
 /** The first one stands in the way while the second is printed, by their places in the order. */
 export interface TurnClash { first: number; then: number; /** The rod that the head hangs on, or the lid of the printer. */ why: 'rod' | 'lid' }
 
@@ -23,6 +25,7 @@ export function byTurns<T>(usual: readonly T[], turnOf: (one: T) => number | nul
 const E = 1e-6;
 /** What the printer would run into in this order: for each object that is in the way, the first one that it is in the way of. */
 export function turnClashes(order: readonly Stood[], { aroundMm, underRodMm, underLidMm }: HeadRoom): TurnClash[] {
+  if (order.some((o) => o.together)) return [];
   return order.flatMap((a, first): TurnClash[] => {
     const later = order.map((_, i) => i).slice(first + 1), inRow = (b: Stood): boolean => !(a.y1 + aroundMm <= b.y0 + E || b.y1 + aroundMm <= a.y0 + E);
     const rod = a.high > underRodMm + E ? later.find((i) => inRow(order[i]!)) : undefined;

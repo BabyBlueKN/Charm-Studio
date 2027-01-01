@@ -55,7 +55,7 @@ function sizeOf({ shape }: PlatePart): { low: number; high: number; middle: [num
 interface PlateOrder { key: string; name: string; /** The objects by their places in the order of the plates. */ now: number[]; list: { id: string; high: number; parts: PlatePart[]; keys: string[] }[]; clashes: TurnClash[]; /** It was chosen, not the usual one. */ chosen: boolean }
 
 /** `keyOf`: the key of a part, by its id on the plates. */
-export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
+export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; orderKey?: (id: string, plate: PrintPlate) => string | undefined; keyOf: (id: string) => string | undefined }) {
   const [mine, setMine] = useState<string | null>(null), [part, setPart] = choice ?? [mine, setMine], [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [above, setAbove] = useState<number | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   /** One part prints and has nothing of its own: what is chosen is for it, and there is nothing to choose between. */
   const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density && !h.own.parts[single]?.layer_height;
@@ -111,9 +111,9 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
     /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
   const orders = (plates ?? []).flatMap((p): PlateOrder[] => {
     const room = p.size?.room ?? shown?.room;
-    if (!room || (p.objects?.length ?? 0) < 2) return [];
+    if (!room || (p.objects?.length ?? 0) < 2 || p.objects!.some((o) => o.together)) return [];
     const now = move?.plate === p.key ? move.order : p.objects!.map((_, i) => i), list = now.map((i) => p.objects![i]!), of = list.map((o) => o.ids.flatMap((id) => p.parts.find((q) => q.id === id) ?? []));
-    return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => keyOf(id) ?? []) })), chosen: p.parts.some((q) => h.own.parts[keyOf(q.id) ?? '']?.print_turn !== undefined) }];
+    return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => orderKey(id, p) ?? []) })), chosen: p.parts.some((q) => h.own.parts[orderKey(q.id, p) ?? '']?.print_turn !== undefined) }];
   });
   look.tags = (p) => {
     const o = orders.find((q) => q.key === p.key);
@@ -124,7 +124,7 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
   const one = all.find((p) => p.id === id);
   /** Whether anything of these parts goes into another, and what became of their edges there. */
   const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), cared = all.filter((p) => p.care && (id === null || p.id === id)), cares = cared.length ? cared.map((p) => ({ name: p.name, ...p.care! })) : null, fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
-  return { joints, fits, cares, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning };
+  return { joints, fits, cares, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, together: !!plates?.some((p) => p.objects?.some((o) => o.together)), move, setMove, turning, setTurning };
 }
 
 /** A slider that shows its value while it is dragged, and is chosen when it is let go. */
@@ -180,9 +180,9 @@ function FineFrom({ h, part, piece, high, drag, onDrag }: { h: SettingsHost; par
 const mm = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
 /** What is printed first on each plate: dragged by its handle, or moved with the arrow keys. */
 function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printed after another: why, and how to change that. */ together: { words: string; inTurn?: () => void } | null; h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
-  const { orders, move, setMove, setTurning } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
-  if (!orders.length) return together && (
-    <div className="print-row how-together" data-testid="how-together"><span>Print order</span><span>{together.words}{together.inTurn && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-in-turn" onClick={together.inTurn}>One after another</button></>}</span></div>
+  const { orders, move, setMove, setTurning } = how, said = how.together ? { words: 'all together, so that they stay on fewer plates', inTurn: undefined } : together, rows = useRef(new Map<string, HTMLLIElement | null>());
+  if (!orders.length) return said && (
+    <div className="print-row how-together" data-testid="how-together"><span>Print order</span><span>{said.words}{said.inTurn && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-in-turn" onClick={said.inTurn}>One after another</button></>}</span></div>
   );
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
   const without = (plates: readonly PlateOrder[]): Record<string, OwnValues> => {

@@ -15,6 +15,9 @@ export interface HistoryEntry {
   time: number;
 }
 
+/** A change that cannot be made at this moment; whoever refused it has said so already. */
+export class NotNow extends Error {}
+
 export type ChangeKind = 'edit' | 'undo' | 'redo' | 'load';
 export type Listener = (project: Project, kind: ChangeKind) => void;
 
@@ -51,6 +54,8 @@ export class DocumentStore {
   private joining: string | undefined;
   private rev = 0;
   private epoch = 0;
+  /** Looks at each change before it is made, and throws `NotNow` when work that is still on its way would be lost by it. */
+  guard: ((before: Project, after: Project) => void) | null = null;
   /** Changes on every edit, undo, redo and load; used to tell whether a save is still current. */
   get revision(): number {
     return this.rev;
@@ -93,6 +98,7 @@ export class DocumentStore {
       recipe(d);
     });
     if (patches.length === 0) return false;
+    this.guard?.(this.state, next);
     const stamped = produceWithPatches(next, (d) => {
       d.modifiedAt = new Date().toISOString();
     });

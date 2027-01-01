@@ -74,7 +74,7 @@ async function openJoint(page: Page) {
 }
 const ready = (page: Page) => expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
 async function fits(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
@@ -182,7 +182,7 @@ test('one button gives the other eye the same, and Undo takes it back', async ({
   await id(page, 'eye-turn').click();
   await ready(page);
   await expect(lines.first()).toContainText('Ball, can be turned');
-  await expect(lines.last()).toContainText('Its own taper, made with the cut');
+  await expect(lines.last()).toContainText('Slides in, made with the cut');
   await both.click();
   await ready(page);
   await expect(lines.last()).toContainText('Ball, can be turned');
@@ -191,7 +191,7 @@ test('one button gives the other eye the same, and Undo takes it back', async ({
   await page.keyboard.press('Control+z');
   await ready(page);
   await expect(lines.first()).toContainText('Ball, can be turned');
-  await expect(lines.last()).toContainText('Its own taper, made with the cut');
+  await expect(lines.last()).toContainText('Slides in, made with the cut');
 });
 
 test('an eye that is not round stays flat and says why', async ({ page }) => {

@@ -165,3 +165,30 @@ test('a split that was kept beside a changed design: Undo in Split takes back th
   await tile(page, 'edit');
   await rows(page, 4);
 });
+
+test('a bend with the same bounds warns before replacing cuts and Undo restores them', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  await page.evaluate(() => {
+    (window.__charmStudio as unknown as Hook).docStore.transact('Bend', (d) => {
+      const part = d.nodes[d.rootIds[0]!]! as unknown as { positions: string };
+      const bytes = Uint8Array.from(atob(part.positions), (c) => c.charCodeAt(0));
+      const xyz = new Float32Array(bytes.buffer);
+      for (let i = 0; i < xyz.length; i += 3) {
+        if (Math.abs(xyz[i]!) < 5) xyz[i]! += 0.1;
+      }
+      part.positions = btoa(Array.from(bytes, (v) => String.fromCharCode(v)).join(''));
+    });
+  });
+  await tile(page, 'split');
+  await expect(id(page, 'shared-ask')).toContainText('Undo');
+  await parts(page, 2);
+  await id(page, 'shared-use').click();
+  await parts(page, 0);
+  await calm(page);
+  await id(page, 'undo').click();
+  await parts(page, 2);
+  await calm(page);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+});

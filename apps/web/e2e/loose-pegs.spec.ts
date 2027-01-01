@@ -43,7 +43,7 @@ async function start(page: Page) {
   await toSplit(page);
 }
 async function fits(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part that lies flat gets
   await built.focus();
   await page.keyboard.press('Enter');
   await expect(built).toHaveAttribute('aria-checked', 'true');
-  await expect(found).toHaveText('Pegs, pins or a taper in 1 joint. ?', { timeout: 60_000 });
+  await expect(found).toHaveText('Pegs, pins or a side that slides in at 1 joint. ?', { timeout: 60_000 });
   await expect(joint).toHaveText(/On .*square peg/);
   await shot(page, `built-${theme}`);
   await loose.click();

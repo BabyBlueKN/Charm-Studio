@@ -7,9 +7,9 @@ vi.mock('../export/client', () => ({ sheetShapeInWorker: vi.fn(), sheetLayInWork
 const found = new Map<string, Position>();
 vi.mock('./layRun', async (real) => ({ ...await real<typeof import('./layRun')>(), layRunner: () => ({ stop: () => undefined, look: async (keys: readonly string[], shapeOf: (k: string) => Promise<unknown>) => { const got = new Map<string, Position>(); for (const k of keys) if (await shapeOf(k)) got.set(k, found.get(k)!); return got; } }) }));
 const { sheetShapeInWorker, sheetLayInWorker, sheetLaidBackInWorker } = await import('../export/client');
-const { NO_SHEET, painted, stay, useSheet } = await import('./sheet');
+const { choose, NO_SHEET, painted, stay, useSheet } = await import('./sheet');
 const { laySheet, laySheetBack, NO_LAY, sheetLaid, useSheetLay } = await import('./sheetLay');
-const lying = (down: [number, number, number], stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 1 });
+const lying = (down: [number, number, number], stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, outMm: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 1 });
 const at = (turned: boolean, stands: Lying['stands'] = 'stands'): Position => ({ now: lying([0, 0, -1], turned ? 'falls' : stands), best: lying(turned ? [1, 0, 0] : [0, 0, -1], stands), turned, cleaner: false, looked: 3 });
 const part = (id: string): SheetPartSaid => ({ id, name: id, hexes: ['#FF0000'], painted: false, sizeMm: [10, 10, 10], flat: true });
 const start = (...ids: string[]): void => useSheet.setState({ ...NO_SHEET, files: [{ id: 'f', name: 'f.stl', heightMm: 10, guess: false, ignored: false, parts: ids.map(part) }] }, true);
@@ -68,6 +68,19 @@ describe('Position for me in the list of several files', () => {
       expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
     }
   });
+  it('leaves a part alone with Undo whose place is held, and can still lay it back once it is free', async () => {
+    start('a', 'b', 'c');
+    found.set('a', at(true)).set('b', at(true)).set('c', at(false));
+    await laySheet(['a', 'b', 'c']);
+    // The place of b is held now, so it is not among those that Undo is for.
+    await laySheetBack(['a', 'c'], true);
+    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['a']);
+    expect(said()).toEqual([['b', true, 'stands']]);
+    await laySheetBack(['a', 'b', 'c'], true);
+    expect(sheetLaidBackInWorker).toHaveBeenLastCalledWith(['b']);
+    expect(useSheet.getState().files[0]!.parts.some((p) => p.away)).toBe(false);
+    expect(said()).toEqual([]);
+  });
   it('gives the places by hand back with Undo, but not when something was moved since', async () => {
     const place = (x: number) => ({ plate: 1, by: [x, 0, 0], file: 0 }) as unknown as NonNullable<Parameters<typeof stay>[0][string]>, places = { 'a 1': place(1), 'b 1': place(2), 'c 1': place(3) };
     const run = async (): Promise<void> => { start('a', 'b', 'c'); useSheetLay.setState(NO_LAY, true); stay(places); found.set('a', at(true)).set('b', at(true)).set('c', at(false)); await laySheet(['a', 'b', 'c']); };
@@ -83,4 +96,15 @@ describe('Position for me in the list of several files', () => {
     await laySheetBack(['a', 'b', 'c'], true);
     expect(useSheet.getState().stays).toEqual({ 'c 1': place(9) });
   });
+});
+
+it('restores a hand placement after another copy count changes', async () => {
+  start('a', 'b');
+  const places = { 'a 1': { plate: 0, at: { x: 45, y: 40, spin: 0 } } };
+  stay(places);
+  found.set('a', at(true));
+  await laySheet(['a']);
+  choose('b', { copies: 2 });
+  await laySheetBack(['a'], true);
+  expect(useSheet.getState().stays).toEqual(places);
 });

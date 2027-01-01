@@ -36,7 +36,7 @@ async function two(page: Page, theme: 'light' | 'dark', obj: string) {
   await ready(page);
 }
 async function fits(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
@@ -46,11 +46,11 @@ for (const theme of ['light', 'dark'] as const) test(`round pins for one joint a
   await two(page, theme, block(30, 20));
   const found = page.getByTestId('pegs-found'), joint = page.getByTestId('peg-joint'), size = page.getByTestId('joint-dowel-widthMm'), bit = page.getByTestId('joint-dowel-bit');
   // Five kinds, the taper first as in every version since 2026-12-28, and the same for one joint.
-  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Slides in', 'Peg', 'Round pin', 'Magnet', 'None']);
   await joint.click();
   // All in one row.
   expect(new Set(await page.getByTestId('join-one').getByRole('radio').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size).toBe(1);
-  await expect(page.getByTestId('join-one').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
+  await expect(page.getByTestId('join-one').getByRole('radio')).toHaveText(['Slides in', 'Peg', 'Round pin', 'Magnet', 'None']);
   await page.getByTestId('join-one-dowel').focus();
   await page.keyboard.press('Enter');
   await ready(page);

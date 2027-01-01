@@ -18,7 +18,7 @@ import { flatColours, flatShape, type PrintedPaint } from './printedLook';
 import { placeUniforms, setPlaces, shadePlaces, type PartPlaces, type PlaceUniforms } from './placeColours';
 import { goesOn, sendGoes, type Goes } from './goes';
 import { linear, reached, roomFor } from './skinRoom';
-import { SizeBox, type SizeShown } from './sizeBox';
+import { SizeBox, type Note, type SizeShown } from './sizeBox';
 import { behindFirst, DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
@@ -68,13 +68,15 @@ export interface PartItem {
   /** Shown in these filaments, as it will be printed, instead of the colours of the model. */
   printed?: PrintedPaint | null;
 }
-export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
+export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** It can be dragged this way (`onPlaceDrag`), a unit vector. */ slides?: Vec3; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
 
 /** A plane as [x, y, z, d]: what gives less than 0 with it is cut away. */
 export type CutAway = [number, number, number, number];
 /** Cuts nothing away. */
 const UNCUT = new THREE.Vector4(0, 0, 0, 1);
+/** A place that slides is seen too much from straight before it to be dragged: the sine between the eye's way and its own. */
+const STRAIGHT = 0.15;
 /** So near the cut counts as on it, mm. */
 const AWAY_MM = 1e-4;
 const CUT_VARYING = 'varying float beyond;', CUT_VERTEX = `uniform vec4 cut; ${CUT_VARYING}`, CUT_AT = 'beyond = dot(cut, modelMatrix * vec4(position, 1.0));', CUT_AWAY = 'if (beyond < 0.0) discard;';
@@ -86,6 +88,8 @@ export interface PartsViewEvents {
   onPart(id: string | null): void;
   /** A click on one of the places the plane goes through. */
   onPlace(id: number): void;
+  /** A place that slides is dragged: how far along its way from where it was taken hold of. `done`: let go. */
+  onPlaceDrag?(id: number, by: Vec3, done: boolean): void;
   /** The chosen connector is dragged: how far from where it was taken hold of, in the model's own place. `done`: let go. */
   onConnectorDrag?(by: Vec3, done: boolean): void;
   /** Its handle is dragged, to lean it: where the handle is held now, in the model's own place. */
@@ -245,6 +249,9 @@ export class PartsView implements TurnedView {
   private readonly seam = new THREE.Group();
   private seamOf: string | null = null;
   private readonly sizes = new SizeBox();
+  /** Writing beside what is moved (`setNotes`), and the part it is in the place of. */
+  private readonly notes = new SizeBox();
+  private notesOf: string | null = null;
   private sizesOf: string | null = null;
   private seamNow: SeamShown | null = null;
   /** Which point of the line belongs to each dot, once asked for. */
@@ -301,7 +308,7 @@ export class PartsView implements TurnedView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, this.rim.group);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, this.notes.group, this.rim.group);
     this.plates.visible = this.bed.visible = false;
     this.plates.add(this.bed);
     this.bed.renderOrder = -1;
@@ -344,6 +351,7 @@ export class PartsView implements TurnedView {
     if (this.seamNow) this.setSeam(this.seamOf, this.seamNow);
     if (this.groundAt) this.setGround(this.groundAt.sizeMm, this.groundAt.heightMm);
     this.sizes.setTheme(theme);
+    this.notes.setTheme(theme);
     if (this.shown.size) this.restyle();
     this.draw();
   }
@@ -597,7 +605,7 @@ export class PartsView implements TurnedView {
   }
 
   /** The connector being dragged over its cut: where the pointer took hold of it, on the plane it goes along. */
-  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; /** It has begun to move: a finger is never quite still. */ going: boolean; /** What was told of it at first. */ start: Vec3; tilts?: true; part?: string } | null = null;
+  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; /** It has begun to move: a finger is never quite still. */ going: boolean; /** What was told of it at first. */ start: Vec3; tilts?: true; part?: string; /** A place that slides, and the way it does. */ place?: { id: number; way: THREE.Vector3 } } | null = null;
   /** The handle to lean the connector by, when the pointer is on it. */
   private knobAt(at: Px, reach: number): { at: THREE.Vector3; moved: THREE.Vector3 } | null {
     this.camera.updateMatrixWorld();
@@ -653,6 +661,7 @@ export class PartsView implements TurnedView {
       this.renderer.domElement.style.cursor = 'grabbing';
       return true;
     }
+    if (e.button === 0 && !this.down && this.holdPlace(e, at)) return true;
     if (!grab || !plugs.length || e.button !== 0 || this.down) return false;
     const knob = this.knobAt(at, e.pointerType === 'touch' ? 24 : 13);
     if (knob) {
@@ -672,6 +681,20 @@ export class PartsView implements TurnedView {
     this.renderer.domElement.style.cursor = 'grabbing';
     return true;
   }
+  /** The nearest place under the pointer that slides. */
+  private overSlide(at: Px): { id: number; way: THREE.Vector3; point: THREE.Vector3 } | null {
+    const list = this.events.onPlaceDrag ? this.placeList.filter((p) => p.slides) : [], of = list.length ? this.places.children.filter((m) => list.some((p) => p.id === m.userData['place'])) : [], hit = of.length ? this.seenHits(at, of)[0] : undefined, item = hit && list.find((p) => p.id === hit.object.userData['place']);
+    return hit && item ? { id: item.id, way: new THREE.Vector3(...item.slides!), point: hit.point } : null;
+  }
+  /** Takes hold of it: the pointer goes over the plane that holds its way and is seen as straight as can be. Looked at from straight before it, it cannot be moved: the view turns. */
+  private holdPlace(e: PointerEvent, at: Px): boolean {
+    const on = this.overSlide(at), look = this.rayAt(at).ray.direction, across = on && look.clone().addScaledVector(on.way, -look.dot(on.way));
+    if (!on || !across || across.length() < STRAIGHT) return false;
+    this.grabbed = { pointer: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(across.normalize(), on.point), from: on.point, last: [0, 0, 0], wait: 0, at, going: false, start: [0, 0, 0], place: { id: on.id, way: on.way } };
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    this.renderer.domElement.style.cursor = 'grabbing';
+    return true;
+  }
   private moveHeld(at: Px, done: boolean): void {
     const h = this.grabbed;
     if (!h) return;
@@ -680,7 +703,8 @@ export class PartsView implements TurnedView {
     this.tellHeld(h, done);
   }
   private tellHeld(h: NonNullable<PartsView['grabbed']>, done: boolean): void {
-    if (h.part !== undefined) this.events.onPartDrag?.(h.part, h.last, done);
+    if (h.place) this.events.onPlaceDrag?.(h.place.id, h.place.way.clone().multiplyScalar(h.place.way.dot(new THREE.Vector3(...h.last))).toArray() as Vec3, done);
+    else if (h.part !== undefined) this.events.onPartDrag?.(h.part, h.last, done);
     else if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
     else this.events.onConnectorDrag?.(h.last, done);
   }
@@ -1034,6 +1058,13 @@ export class PartsView implements TurnedView {
     this.restyle();
   }
 
+  /** Writing at places of a part, in its own place, over the model. */
+  setNotes(id: string | null, notes: readonly Note[]): void {
+    this.notesOf = id;
+    this.notes.write(id ? notes : []);
+    this.renderer.domElement.dataset['notes'] = id ? notes.map((n) => n.text).join(' | ') : '';
+    this.restyle();
+  }
   /** A box round a part, or round some of it, with its three measures. Not while the parts lie on the plates. */
   setSizes(id: string | null, sizes: SizeShown | null): void {
     this.sizesOf = id;
@@ -1191,6 +1222,19 @@ export class PartsView implements TurnedView {
       return [x - half, y - half, x + half, y + half];
     });
   }
+  /** The square of a picture (`sight.box`) round a place of a part with its middle there, `radius` mm to each side. Null out of view. */
+  placeIn(sight: Sight, id: string, at: Vec3, radius: number): [number, number, number, number] | null {
+    return this.seen({ ...sight, box: undefined }, false, () => {
+      const group = this.shown.get(id)?.group;
+      if (!group) return null;
+      this.camera.updateMatrixWorld();
+      group.updateWorldMatrix(true, false);
+      const { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), middle = group.localToWorld(new THREE.Vector3(...at));
+      const on = (v: THREE.Vector3): [number, number] => { const q = v.project(this.camera); return [(q.x * w) / side / 2 + 0.5, 0.5 - (q.y * h) / side / 2]; };
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(radius), [x1, y1] = on(middle.clone().add(up)), [x, y] = on(middle.clone()), half = Math.hypot(x1 - x, y1 - y);
+      return half > 0 && Number.isFinite(half) ? [x - half, y - half, x + half, y + half] : null;
+    });
+  }
   /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. By some thousand points of each: exact to a few px. */
   modelOnScreen(): { left: number; top: number; right: number; bottom: number } | null {
     const { left, top, width, height } = this.host.getBoundingClientRect(), p = new THREE.Vector3(), out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }, to = (v: number): number => Math.max(-1, Math.min(1, v));
@@ -1220,7 +1264,7 @@ export class PartsView implements TurnedView {
     this.away = true;
     this.setLaid(null);
     this.setApart(sight.apart);
-    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, this.sizes.group, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, this.sizes.group, this.notes.group, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
     // Pictures show the model as it is, not faded.
     const level = this.see.level;
@@ -1266,6 +1310,7 @@ export class PartsView implements TurnedView {
     this.gone = true;
     this.setTags([]);
     this.sizes.drop();
+    this.notes.drop();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.tipping);
     cancelAnimationFrame(this.fading);
@@ -1440,6 +1485,9 @@ export class PartsView implements TurnedView {
     const sizesOn = this.sizesOf ? this.shown.get(this.sizesOf) : undefined;
     this.sizes.group.visible = !!sizesOn?.item.visible && !this.laid;
     if (sizesOn) this.sizes.group.position.copy(sizesOn.group.position);
+    const notesOn = this.notesOf ? this.shown.get(this.notesOf) : undefined;
+    this.notes.group.visible = !!notesOn?.item.visible && !this.laid;
+    if (notesOn) this.notes.group.position.copy(notesOn.group.position);
     const litOn = this.litOf ? this.shown.get(this.litOf) : undefined;
     this.lit.group.visible = !!litOn?.item.visible;
     if (litOn) this.lit.group.position.copy(litOn.group.position);
@@ -1515,6 +1563,7 @@ export class PartsView implements TurnedView {
     if (this.flat) this.nearAndFar();
     PULL.value = halfAt(this.camera.fov) / halfAt(ANGLE);
     this.sizes.fit(this.camera, this.host.clientHeight);
+    this.notes.fit(this.camera, this.host.clientHeight);
     // Not on small pictures, and not round a part that is seen through: there it would show from behind.
     this.rim.fit(!this.away && this.see.level === 1, this.host.clientWidth, this.host.clientHeight);
     // A loop takes the skin in front, all that lies in it: that and a view cut open do not go together.
@@ -1605,7 +1654,7 @@ export class PartsView implements TurnedView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.rim.group, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...this.faded.values(), ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.rim.group, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, this.notes.group, ...this.faded.values(), ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const m = (this.numbers[i] ??= new THREE.ShaderMaterial({
         uniforms: { number: { value: new THREE.Vector2(((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255) }, cut: { value: UNCUT.clone() } },
@@ -1743,7 +1792,7 @@ export class PartsView implements TurnedView {
   /** How far from the eye the skin of a part is at a point of the view, mm; Infinity where there is none. Read from a picture of one pixel, as `pick`. */
   private depthAt(x: number, y: number): number {
     const counted = [...this.shown.values()].filter((s) => s.group.visible && !s.item.loose), meshes = counted.flatMap((s) => [s.skin, s.cut] as THREE.Mesh[]), own = meshes.map((m) => m.material);
-    const background = this.scene.background, hidden = [this.rim.group, this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...this.faded.values(), ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const background = this.scene.background, hidden = [this.rim.group, this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, this.notes.group, ...this.faded.values(), ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     this.depth.uniforms['most']!.value = this.camera.far;
     this.cutFor(this.depth);
     this.depth.side = this.behind ? THREE.FrontSide : THREE.DoubleSide;
@@ -1931,6 +1980,7 @@ export class PartsView implements TurnedView {
       return;
     }
     if (!this.down && !e.buttons && this.events.onPartDrag && this.laid && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.overMovable(this.place(e)) ? 'grab' : '';
+    if (!this.down && !e.buttons && e.pointerType !== 'touch' && this.placeList.some((p) => p.slides)) this.renderer.domElement.style.cursor = this.overSlide(this.place(e)) ? 'grab' : '';
     if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.knobAt(this.place(e), 13) || this.overPlug(this.place(e)) ? 'grab' : '';
     const drag = this.dragging;
     if (drag) {

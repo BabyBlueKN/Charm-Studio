@@ -1,7 +1,7 @@
 /** "Position for me" (owner, 2026-12-29): looks at all parts of a figure, a few at a time, and lays them all in one step to undo. What a person laid by hand stays, unless it is asked for too. */
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
-import type { Lying, Position } from '../export/position';
+import type { FinLayers, Lying, Position } from '../export/position';
 import type { TiltLayers, TiltOffer } from '../export/tilted';
 import { askModel, downOf, laidByHand, LANES, setPartsDown, useModel, waysNow, type ModelState } from '../split/model';
 import type { PositionApi } from './position.worker';
@@ -28,21 +28,24 @@ export function layBack(key: string): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, turned: false, cleaner: false, lies: p.was } : p)) } });
 }
 
-/** A figure tilted as it was offered, or upright again. Its foot is a choice for that part (`tilt_foot`), which the page keeps. */
+/** A figure tilted as it was offered, or upright again. Its foot belongs to the same step. */
 export function tiltIt(key: string, on: boolean): void {
   const said = saidNow(useLayAll.getState(), useModel.getState()), part = said?.parts.find((p) => p.key === key);
   if (!said || !part?.tilt) return;
-  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down });
+  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down }, false, { key, value: on ? '1' : null });
   const { now, lay } = useModel.getState();
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
 }
+
+/** Of those parts, the ones that were laid on their edge in the trust that thin fins hold them: they get their fins with it. */
+export const finsWanted = (keys: readonly string[]): string[] => (useLayAll.getState().said?.parts ?? []).filter((p) => keys.includes(p.key) && p.lies.stands === 'fins').map((p) => p.key);
 
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
 export function stopLaying(): void { run++; end(); useLayAll.setState({ busy: null }); }
 
-/** `keys`: only these. `also`: those that were laid by hand too. `tilting`: the layers of a whole figure, for which a tilt is looked for as well. False: it was stopped, or something else was changed meanwhile. */
-export async function layAll({ keys, whole, also = false, tilting = null }: { keys: readonly string[]; whole: boolean; also?: boolean; tilting?: TiltLayers | null }): Promise<boolean> {
+/** `keys`: only these. `also`: those that were laid by hand too. `tilting`: the layers of a whole figure, for which a tilt is looked for as well. `finsIn`: the layers of a part, for which its fins would be made. False: it was stopped, or something else was changed meanwhile. */
+export async function layAll({ keys, whole, also = false, tilting = null, finsIn }: { keys: readonly string[]; whole: boolean; also?: boolean; tilting?: TiltLayers | null; finsIn?: ((key: string) => FinLayers | null) | undefined }): Promise<boolean> {
   stopLaying();
   const s = useModel.getState(), mine = ++run, still = (): boolean => { const n = useModel.getState(); return mine === run && n.now === s.now && n.lay === s.lay; };
   // A part that was clicked is asked for by name.
@@ -58,7 +61,7 @@ export async function layAll({ keys, whole, also = false, tilting = null }: { ke
       for (let key = todo.shift(); key !== undefined && still(); key = todo.shift()) {
         const part = await askModel((a) => a.laidPart(key!, !!s.joined)), known = ways?.parts[key]?.best.down, now = downOf(s, key).down ?? [0, 0, -1];
         if (!still()) return;
-        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting), broken]));
+        found.set(key, await Promise.race([api.position(Comlink.transfer(part, [part.positions.buffer, part.indices.buffer, part.hidden.buffer] as ArrayBuffer[]), [...now] as Vec3, known ? [[...known] as Vec3] : [], tilting, finsIn?.(key) ?? true), broken]));
         if (still()) useLayAll.setState({ busy: { done: found.size, all } });
       }
     }));
