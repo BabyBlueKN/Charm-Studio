@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Magnet } from '@charm-studio/mesh';
 import type { PartThen } from './assembly';
 import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
-import { jointKey, layoutOf, type CutStep } from './recipe';
+import { chosenHere, jointKey, layoutOf, type CutStep } from './recipe';
 
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
 const pocket = (part: number) => ({ part, at: [0, 0, 0] as [number, number, number], way: [0, 0, 1] as [number, number, number], diameterMm: 5.2, depthMm: 2.3, magnetAt: [0, 0, 1] as [number, number, number], mark: part ? 'hidden' as const : 'seen' as const });
@@ -101,6 +101,17 @@ describe('what holds the joints when a part is changed', () => {
     expect(again.joints).toEqual({ ...pegs.joints, '0.1|0.2.1': magnet, '0.2.1|0.3': { mode: 'off' } });
     // A joint of a part that is long gone is not given on again.
     expect(goOn(pegs, new Map([['0.2', ['0.2.1']]]), new Set(['0.2', '0.3', '0.4'])).joints).not.toHaveProperty(['0.1|0.2.1']);
+  });
+  it('keeps the places of automatic pegs without making them a choice, and leaves joints that were not cut as they were', () => {
+    const peg = { at: [0, 0, 0], way: [0, 0, 1] } as never, placed = new Map([['0.1|0.2', [peg]], ['0.3|0.4', [peg]]]), automatic = { on: true, gapMm: 0.15, all: 'dowel' as const };
+    const cut = goOn(automatic, new Map([['0.1', ['0.1.1', '0.1.2']]]), parts, placed);
+    expect(cut).toEqual({ ...automatic, joints: { '0.1.1|0.2': { shared: [peg] }, '0.1.2|0.2': { shared: [peg] } } });
+    expect(Object.values(cut.joints!).some(chosenHere)).toBe(false);
+    // Made smooth, not cut: nothing is to be kept, and an empty choice would take the round pins chosen for all from the joint.
+    expect(goOn(automatic, new Map([['0.1', ['0.1.1']]]), parts, placed)).toEqual(automatic);
+    // Nor where the places could not be kept.
+    expect(goOn(automatic, new Map([['0.1', ['0.1.1', '0.1.2']]]), parts, placed, [], true)).toEqual(automatic);
+    expect([undefined, null, {}, { shared: [peg] }, { mode: 'off' as const }, { widthMm: 6, shared: [peg] }, magnet].map(chosenHere)).toEqual([false, false, false, false, true, true, true]);
   });
   it('is the very same when nothing was chosen, so that a split without is kept as it always was', () => {
     const plain = { on: true, gapMm: 0.15 };
