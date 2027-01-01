@@ -92,7 +92,7 @@ When the model was split before, the panel says so. The split itself is safe: go
 - Cloth does not swing: a sleeve goes along with the arm as far as it is joined to it.
 - Nothing is said about how the new pose prints. That is for Print, as with any other model.
 - Computer sizes only.
-- Finished parts put together in one file lie only about 0.15 mm apart. There a limb stopped after 0 to 4 degrees on the five figures tried, probably because nearly every turn closes that room at once (not measured further). Pose the figure first and split it afterwards.
+- Finished parts put together in one file lie only about 0.15 mm apart. There a limb stopped after 0 to 9 degrees on the six figures tried, probably because nearly every turn closes that room at once (not measured further). Pose the figure first and split it afterwards.
 
 ## Where the ideas are from
 
