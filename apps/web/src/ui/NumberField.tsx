@@ -60,7 +60,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
   }, [value, display]); // eslint-disable-line react-hooks/exhaustive-deps -- exactText only depends on the unit, which has its own effect
 
   // Another unit: a number begun in the old one would now mean something else.
-  useEffect(() => {
+  useLayoutEffect(() => {
     draftDirty.current = false;
     setError(null);
     setText(display);
