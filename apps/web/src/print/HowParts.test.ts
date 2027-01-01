@@ -98,3 +98,7 @@ it('says what weak places get and why, with names only where there are several p
   expect(careWords([block])).toBe('It has no weak place.');
   expect(careWords([block, block])).toBe('No part has a weak place.');
 });
+
+it('has a row for the even layers of the chosen part, and says that they are its own', () => {
+  expect(page().html).toContain('data-testid="part-layer_height"');
+});

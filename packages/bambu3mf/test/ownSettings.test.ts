@@ -86,7 +86,7 @@ describe('settings changed on the Print page', () => {
     }
   });
   it('gives one part its own walls, filling and brim, and room for the brim', () => {
-    const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8', ironing_type: 'top' };
+    const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8', ironing_type: 'top', layer_height: '0.12' };
     // Even gloss writes under another name, see below; a post and a foot are volumes (post.test.ts, figure.test.ts, tiltFoot.test.ts).
     expect([...Object.keys(own), 'even_gloss', 'thin_post', 'joined_foot', 'tilt_foot', 'own_cradle', 'follow_layers', 'follow_fine', 'fine_from', 'free_edge', 'care_places', 'fill_places', 'fill_range', 'print_turn'].sort()).toEqual([...PART_KEYS].sort());
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
@@ -95,6 +95,21 @@ describe('settings changed on the Print page', () => {
     expect(Object.keys(own).filter((k) => k in objects.get('Body')!)).toEqual([]);
     const wide = (more: Partial<FigurePart>) => buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Wide', 252, more)] }).ok;
     expect([wide({}), wide({ own: { brim_type: 'outer_only' } }), wide({ own: { brim_type: 'no_brim' } })]).toEqual([true, false, true]);
+  });
+  it('gives one part its own even layers: by color it is an object by itself, and those with the same height stay one', () => {
+    const own = { layer_height: '0.12' }, by = (parts: FigurePart[], way: FigureWay = {}) => { const { config, objects } = made({ byColour: true, ...way } as FigureWay, parts); return [config.layer_height, [...objects].map(([name, o]) => [name, o.layer_height])]; };
+    expect(by([block('Body', 30), block('Arm', 20), block('Foot', 10)])).toEqual(['0.2', [[expect.any(String), undefined]]]);
+    expect(by([block('Body', 30), block('Arm', 20, { own }), block('Foot', 10)])).toEqual(['0.2', expect.arrayContaining([['Arm', '0.12'], [expect.any(String), undefined]])]);
+    const two = by([block('Body', 30), block('Arm', 20, { own }), block('Foot', 10, { own })])[1] as [string, string | undefined][];
+    expect(two.map(([, v]) => v ?? 'of all').sort()).toEqual(['0.12', 'of all']);
+    // What only says again what counts for all is no difference, and a height this nozzle cannot print does not count.
+    for (const v of ['0.2', '0.9']) expect(by([block('Body', 30), block('Arm', 20, { own: { layer_height: v } })])[1], v).toHaveLength(1);
+  });
+  it('keeps the layers of all where parts share a prime tower, and says whose', () => {
+    const paint = [0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0], own = { layer_height: '0.12' }, parts = [block('Body', 30, { paint }), block('Arm', 20, { paint, own })];
+    expect(made({}, parts).objects.get('Arm')!.layer_height).toBeUndefined();
+    const say = (list: FigurePart[], more = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: list, layoutOnly: true, ...more }); return r.ok ? r.even ?? [] : r.issues; };
+    expect([say(parts), say([block('Body', 30), block('Arm', 20, { own })]), say(parts, { inTurn: true })]).toEqual([[1], [], []]);
   });
   it('leaves a brim that holds a part standing, unless that part says otherwise', () => {
     const arm = block('Arm', 20, { brimMm: 5 }), brim = (parts: FigurePart[]) => made({ own: { brim_type: 'no_brim' } }, parts).objects.get('Arm')!.brim_type;

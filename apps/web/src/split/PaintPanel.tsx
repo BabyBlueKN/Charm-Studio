@@ -124,6 +124,8 @@ function ByHand({ spools }: { spools: readonly Spool[] }) {
   );
 }
 
+/** Without its picture a model is gray, and only a note that goes away says why. */
+const LOST = 'The colors of this model are missing. Open it again together with its picture files.';
 export function PaintPanel() {
   const s = useModel(), { now, busy, paint } = s, found = useFoundInks(), fresh = useInkPlan(), way = usePaintWay()!, { left, painted: chosenLook } = useInks(), owned = useOwned((o) => o.list), { catalog, catalogError, vendors } = usePrinting(), printer = useSplitPrinter((p) => p.id), h = useByHand(), joined = useInks(joinedNow), title = useRef<HTMLDivElement>(null);
   // The last list stays in sight while another one is made.
@@ -137,9 +139,9 @@ export function PaintPanel() {
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
-  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length && found.inks !== null ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
+  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found?.inks === null ? LOST : found?.inks && !found.inks.length ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
   // A file without colors that nobody painted yet: the areas can still be found.
-  const bare = !plan && !s.info?.coloured && !hasHand(paint);
+  const bare = !s.info?.coloured && !hasHand(paint);
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
   const waits = h.waiting > 0 || h.ending;
@@ -158,6 +160,7 @@ export function PaintPanel() {
         </fieldset>
         {way.from === 'mine' && !owned.length && <div className="simple-line"><p className="hint" data-testid="paint-none">No filaments on your list yet.</p><button type="button" className="btn" onClick={openInventory}>Add filaments</button></div>}
         {vendors === 'failed' && <p className="hint">The other brands did not load, so only Bambu is shown. Reload the page to try again.</p>}
+        {s.info?.pictureMissing && !waiting && <p className="hint" data-testid="paint-lost">{LOST}</p>}
         {bare ? <GrooveColors first /> : waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
           <>
             <fieldset className="paint-waits" disabled={waits}>
