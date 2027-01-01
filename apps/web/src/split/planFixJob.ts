@@ -1,5 +1,5 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
-import { type CutAway, brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3, settleStroke } from '@charm-studio/mesh';
+import { type CutAway, brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3, likeOf, settleStroke, triangleArea } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
 import { goesAlong, type SeamMoved } from './seamMove';
@@ -38,6 +38,8 @@ export function treeFor(mesh: Mesh): TriTree {
 const masksFor = (mesh: Mesh, objects: readonly string[]): (Uint8Array | null)[] => objects.map((o) => (o ? maskOf(mesh, o) : null));
 /** The closing faces of the preview are not of the model either. */
 const INSIDE = 'That is the inside of the part. Use the tool on its surface.';
+/** Skin that was painted anew has one number for many triangles all over the model: a few of them do not go anywhere without the rest. */
+const STUCK = 'This bit cannot be moved by itself, so nothing was changed. Cutting leaves such bits off.';
 const CUT = 'That is a face made by a cut. Click on the surface of the model itself.';
 
 /** The areas round a click that can go to the part, or off it, from small to large, and the one that stands out: the patch of one colour, unless that is most of what it lies on. */
@@ -70,6 +72,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     left(now, part);
     return kept(now);
   };
+  const some = (now: string[]): string[] => { if (now.every((o, i) => o === list[i])) throw new Error(STUCK); return now; };
   switch (fix.kind) {
     case 'click': {
       const t = 'triangle' in fix.at ? fix.at.triangle : only ? seen(treeFor(mesh), fix.at.from, fix.at.way, only) : rayHit(mesh, fix.at.from, fix.at.way);
@@ -78,7 +81,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       if (mesh.source[t] === -1) throw new Error(CUT);
       if ((owner[t] === fix.part) === fix.add) throw new Error(fix.add ? 'That belongs to this part already.' : 'That is not on this part. Click on the lit part to take from it.');
       const { areas, best } = areasAt(mesh, owner, paint, regions(), t, fix.part, fix.add), size = Math.max(0, Math.min(areas.length - 1, fix.size ?? best));
-      return areas.length ? { objects: moved(areas[size]!, fix.part, fix.add), click: { triangle: t, size, of: areas.length } } : { objects: list };
+      return areas.length ? { objects: some(moved(areas[size]!, fix.part, fix.add)), click: { triangle: t, size, of: areas.length } } : { objects: list };
     }
     case 'brush': {
       const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm, only, fix.cut);
@@ -119,10 +122,28 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       masks.splice(first, 0, null);
       return { objects: kept(giveTo(beside, now, free(on), first)), at: first };
     }
-    case 'bit': return { objects: kept(unlocked(giveTo(beside, masks, patchAt(beside, owner, fix.loose ? null : paint, fix.triangle), fix.to))) };
+    case 'bit': return { objects: some(kept(unlocked(giveTo(beside, masks, patchAt(beside, owner, fix.loose ? null : paint, fix.triangle), fix.to)))) };
   }
 }
 
+/** Without the bits that would stay where they are when they are given to the other part: a part is kept by the numbers of its triangles, and of a number the larger share decides (`packChoice`). */
+function movable<B extends { from: number; to: number; triangles: number[] }>(mesh: Mesh, owner: Int32Array, bits: B[]): B[] {
+  const { positions, indices, source } = mesh, most = source.reduce((m, s) => Math.max(m, s), -1) + 1, idOf = (t: number): number => { const s = source[t]!; return s >= -1 ? s : most + likeOf(s); }, size = (t: number): number => Math.max(1e-12, triangleArea(positions, indices, t));
+  const of = new Map<number, Map<number, number>>();
+  for (const b of bits) for (const t of b.triangles) of.set(idOf(t), new Map());
+  for (let t = 0; t < source.length; t++) { const by = of.get(idOf(t)); by?.set(owner[t]!, (by.get(owner[t]!) ?? 0) + size(t)); }
+  return bits.filter(({ from, to, triangles }) => {
+    const its = new Map<number, number>();
+    for (const t of triangles) its.set(idOf(t), (its.get(idOf(t)) ?? 0) + size(t));
+    let goes = 0, stays = 0;
+    for (const [id, mm2] of its) {
+      const by = of.get(id)!, half = [...by.values()].reduce((a, v) => a + v, 0) / 2;
+      // It comes on the one, and off the other where that is cut first.
+      if ((to < 0 || (by.get(to) ?? 0) + mm2 > half) && (from < 0 || (to >= 0 && to < from) || by.get(from)! - mm2 <= half)) goes += mm2; else stays += mm2;
+    }
+    return goes > stays;
+  });
+}
 export interface PlanPartLook { at: Vec3; way: Vec3; radiusMm: number; mm2: number; /** Nowhere wider than a wall that prints well. */ thin: boolean }
 /** Something that seems to belong to the part beside it. `to`, `from`: -1 for the body. */
 export interface PlanStray { from: number; to: number; loose: boolean; mm2: number; triangle: number; at: Vec3; way: Vec3; radiusMm: number }
@@ -139,7 +160,7 @@ export function planLook(mesh: Mesh, objects: readonly string[], paint: Uint8Arr
     const half = sizes.thinMm / 2, far = fromEdge(mesh, beside, on, half, true);
     return { ...look, way: clearWay(mesh, treeFor(mesh), on, look.way), thin: far.some((d) => d < Infinity) && !on.some((v, t) => v === 1 && far[t] === Infinity) };
   });
-  const strays = planBits(mesh, beside, masks, paint, sizes).map(({ from, to, why, mm2, triangles }): PlanStray => {
+  const strays = movable(mesh, owner, planBits(mesh, beside, masks, paint, sizes)).map(({ from, to, why, mm2, triangles }): PlanStray => {
     const on = new Uint8Array(n);
     for (const t of triangles) on[t] = 1;
     const { at, way, radiusMm } = lookAt(mesh, on)!;

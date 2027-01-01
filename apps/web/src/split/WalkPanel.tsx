@@ -107,6 +107,9 @@ export function useWalkView(view: RefObject<PartsView | null>): void {
     const p = doubt ?? look.parts[of.findIndex((i) => i.id === id)];
     if (p) view.current?.showSpot(quickShown(useModel.getState()) ? `quick ${id}` : part, p.at, p.way, p.radiusMm);
   }, [place, part, known, apart]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
+  // Done, back in the list of the plan: all of the model again, not the last part from close by.
+  const going = useModel((s) => !!s.plan?.walk), listed = useModel((s) => !!s.plan && !s.plan.edit && !s.dots), went = useRef(false);
+  useEffect(() => { if (went.current && !going && listed) view.current?.fit(); went.current = going; }, [going]); // eslint-disable-line react-hooks/exhaustive-deps -- only as it ends
   // A new part is drawn on the whole model: the view goes along to where the part looked at sits in it.
   useEffect(() => {
     const at = drawn && look?.parts[of?.findIndex((i) => i.id === drawn) ?? -1], whole = useModel.getState().dots?.plan?.state.part;
