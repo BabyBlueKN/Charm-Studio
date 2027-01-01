@@ -32,19 +32,25 @@ export const MESH_SIDE_MM = { min: 0.01, max: 10_000 } as const;
 
 const sides = new WeakMap<object, readonly [number, number, number]>();
 /** How big a mesh is along its own directions, mm. Read once for each state of the part, so it is never the size from before a change. */
-export function meshSize(node: MeshNode): readonly [number, number, number] {
+export function meshSize(node: Pick<MeshNode, 'positions' | 'indices'>): readonly [number, number, number] {
   let size = sides.get(node);
   if (!size) {
-    const p = new Float32Array(unpack(node.positions)), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < p.length; i++) {
-      const d = i % 3, v = p[i]!;
-      if (v < min[d]!) min[d] = v;
-      if (v > max[d]!) max[d] = v;
-    }
-    size = [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!];
+    const { positions, indices } = triangles(node);
+    size = surfaceSize(positions, indices);
     sides.set(node, size);
   }
   return size;
+}
+
+// Older designs can have unused points. Keep their numbering and measure only triangle corners.
+function surfaceSize(p: Float32Array, indices: Uint32Array): [number, number, number] {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const i of indices) for (let d = 0; d < 3; d++) {
+    const v = p[3 * i + d]!;
+    if (v < min[d]!) min[d] = v;
+    if (v > max[d]!) max[d] = v;
+  }
+  return [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!];
 }
 
 /** For a part made in a worker, which has read its size already: it is not read again here. */
@@ -55,17 +61,12 @@ export const knownSize = (node: MeshNode, size: readonly [number, number, number
  * colours keep their order. The size is in the points themselves: there is no scale beside them that a reader could miss.
  */
 export function scaledPositions(node: Pick<MeshNode, 'positions' | 'indices'>, factors: readonly [number, number, number]): string {
-  const { positions } = triangles(node), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const { positions, indices } = triangles(node);
   if (!factors.every((f) => Number.isFinite(f) && f > 0)) throw new Error('Type a size above 0.');
-  const out = new Float32Array(positions.length);
-  for (let i = 0; i < out.length; i++) {
-    const d = i % 3, v = Math.fround(positions[i]! * factors[d]!);
-    out[i] = v;
-    if (v < min[d]!) min[d] = v;
-    if (v > max[d]!) max[d] = v;
-  }
-  const size = max.map((v, d) => v - min[d]!), long = Math.max(...size);
+  const out = positions.map((v, i) => v * factors[i % 3]!);
+  if (!out.every(Number.isFinite)) throw Error('The shape is too large.');
+  const size = surfaceSize(out, indices), long = Math.max(...size);
   if (!(long <= MESH_SIDE_MM.max)) throw new Error(`A part can be ${MESH_SIDE_MM.max / 1000} m long at most.`);
-  if (long < MESH_SIDE_MM.min || size.some((s, d) => s === 0 && positions.some((v, i) => i % 3 === d && v !== positions[d]))) throw new Error('This is too small for the part.');
+  if (long < MESH_SIDE_MM.min || size.some((s, d) => s === 0 && indices.some(i => positions[3 * i + d] !== positions[3 * indices[0]! + d]))) throw new Error('This is too small for the part.');
   return packed(out);
 }

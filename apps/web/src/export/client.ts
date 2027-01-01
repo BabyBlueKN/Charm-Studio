@@ -1,6 +1,6 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult, FigureResult } from '@charm-studio/bambu3mf';
+import type { BambuExportResult } from '@charm-studio/bambu3mf';
 import type { FigureLook } from './shownPart';
 import type { BuildResult, ExportJob, ExportWorkerApi } from './worker';
 
@@ -26,7 +26,7 @@ export function handlesInWorker(project: ExportJob['project'], catalog: ExportJo
 /** All values of a profile of Bambu Studio, by its name. */
 export const profileInWorker = (name: string) => exportWorker().profile(name);
 
-export function figureInWorker(job: Parameters<ExportWorkerApi['figure']>[0]): Promise<FigureResult> {
+export function figureInWorker(job: Parameters<ExportWorkerApi['figure']>[0]): ReturnType<ExportWorkerApi['figure']> {
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 

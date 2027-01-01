@@ -66,6 +66,7 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
 });
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {
+  expect(movedWords(1.351)).toContain('1.36 mm');
   expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
   expect(movedWords(0.004)).toBe('');
   expect(movedWords(0)).toBe('');
