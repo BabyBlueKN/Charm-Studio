@@ -148,6 +148,8 @@ export interface FinHoldRules {
   fin: FinRules;
   /** A thin part on its edge: seen from above no wider than this share of its length and of its height (`onEdge`). */
   plate: number;
+  /** A column: seen from above no longer than this share of its height (`isColumn`). Fins stand round it instead of along it. */
+  column: number;
   /** How many fins: at least, and at most. */
   least: number; most: number;
   /** Places are tried every so far along the long way of the part, no nearer to its ends than `endMm`. */
@@ -198,12 +200,19 @@ export function onEdge(part: Mesh, r: Pick<FinHoldRules, 'plate'>): boolean {
   return way.wide <= r.plate * Math.min(way.to - way.from, hi[2]! - lo[2]!);
 }
 
+/** Whether a part is tall on little to every side, like a column or a post. As it lies, its lowest point on the plate. */
+export function isColumn(part: Mesh, r: Pick<FinHoldRules, 'column'>): boolean {
+  if (!part.positions.length) return false;
+  const { lo, hi } = boundsOf([part]), way = longWay(part);
+  return Math.max(way.to - way.from, way.wide) <= r.column * (hi[2]! - lo[2]!);
+}
+
 /**
- * The fins that may come by themselves: for a thin part on its edge (`onEdge`) which they hold by the sums. `neckMm`: how high a thin neck of it is; on its edge a thin part is one
+ * The fins that may come by themselves: for a thin part on its edge (`onEdge`) or a column (`isColumn`) which they hold by the sums. `neckMm`: how high a thin neck of it is; on its edge a thin part is one
  * from the first layer, and the fins hold what is above a neck only when their tines reach above it. Null: it is no such part, or they would not hold it.
  */
 export function finsAlone(part: Mesh, hidden: ArrayLike<number> | null, layers: { firstMm: number; layerMm: number }, r: FinHoldRules, neckMm = 0, side: 1 | -1 = 1): FinHold | null {
-  if (!onEdge(part, r)) return null;
+  if (!onEdge(part, r) && !isColumn(part, r)) return null;
   const hold = finsFor(part, hidden, layers, r, side);
   return hold && hold.holds >= 1 && hold.toMm > neckMm ? hold : null;
 }
@@ -211,9 +220,51 @@ export function finsAlone(part: Mesh, hidden: ArrayLike<number> | null, layers: 
 /**
  * Fins that hold a part which is tall on little, such as a thin bowl on its edge: they stand across its long way, on one side, each joined to it by its tines.
  * `hidden`: 1 for each triangle that is not seen later; the side with more of those is taken, else the one with more tines. `side`: 1 or -1 takes the other side.
+ * A column has no room for two side by side: there they stand round it (`roundIt`).
  * Their feet are made wider until they hold by `FinHoldRules.knockN`. Null: fewer than `least` fins find the part. `holds` below 1: they would not hold it.
  */
 export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { firstMm: number; layerMm: number }, r: FinHoldRules, side: 1 | -1 = 1): FinHold | null {
+  const along = alongIt(part, hidden, layers, r, side);
+  if ((along && along.holds >= 1) || !isColumn(part, r)) return along;
+  const round = roundIt(part, hidden, layers, r, side);
+  return round && (!along || round.holds > along.holds) ? round : along;
+}
+
+const seenOf = (fins: readonly Fin[], hidden: ArrayLike<number> | null): number => fins.reduce((a, f) => a + f.tines.filter((t) => !hidden?.[t.face]).length, 0);
+/** With feet so many times as wide. */
+const grownBy = (fin: FinRules, by: number): FinRules => ({ ...fin, base: { ...fin.base, wideMm: fin.base.wideMm * by, overMm: fin.base.overMm * by } });
+
+/**
+ * Fins round a column: two at a right angle, at two neighboring corners where it has corners (the owner's idea of 2026-12-31), and three evenly round it only where two do not hold it with their
+ * widest feet. Each from the middle of its outline outward. Of the ways round the one with the fewest tines on skin that is seen; `side` -1 takes the opposite one.
+ */
+function roundIt(part: Mesh, hidden: ArrayLike<number> | null, layers: { firstMm: number; layerMm: number }, r: FinHoldRules, side: 1 | -1): FinHold | null {
+  const { lo, hi } = boundsOf([part]), tall = hi[2]! - lo[2]!, way = longWay(part), s = (way.from + way.to) / 2, x = s * way.t[0] + way.mid * way.n[0], y = s * way.t[1] + way.mid * way.n[1], eighth = Math.PI / 4;
+  const spot = (k: number): FinAt => { const c = Math.cos(k * eighth), q = Math.sin(k * eighth); return { x, y, out: [c * way.t[0] + q * way.n[0], c * way.t[1] + q * way.n[1]] }; };
+  const known = new Map<number, Fin | null>(), good = (k: number): Fin | null => {
+    if (!known.has(k)) { const fin = finFor(part, spot(k), layers, r.fin); known.set(k, fin && fin.tines.length >= r.tines && fin.tines[fin.tines.length - 1]!.at[2] - lo[2]! >= r.reach * tall ? fin : null); }
+    return known.get(k)!;
+  };
+  let best: FinHold | null = null;
+  for (const steps of [[0, 2], [0, 8 / 3, 16 / 3]]) {
+    if (steps.length < r.least || steps.length > r.most) continue;
+    // The corners first, then the faces.
+    const ways = [1, 3, 5, 7, 0, 2, 4, 6].flatMap((from) => { const at = steps.map((k) => (from + k) % 8), fins = at.map(good); return fins.every((f): f is Fin => !!f) ? [{ from, at, seen: seenOf(fins, hidden) }] : []; });
+    if (!ways.length) continue;
+    const least = ways.reduce((a, w) => (w.seen < a.seen ? w : a)), chosen = (side === -1 && ways.find((w) => w.from === (least.from + 4) % 8)) || least;
+    for (const grown of r.grow) {
+      const made = stood(part, chosen.at.map(spot), layers, grownBy(r.fin, grown), r, lo, tall);
+      if (!made) break;
+      const hold: FinHold = { ...made, seen: seenOf(made.fins, hidden), along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
+      if (!best || hold.holds > best.holds) best = hold;
+      if (hold.holds >= 1) return hold;
+    }
+  }
+  return best;
+}
+
+/** Fins across the long way of a part, all on one side. */
+function alongIt(part: Mesh, hidden: ArrayLike<number> | null, layers: { firstMm: number; layerMm: number }, r: FinHoldRules, side: 1 | -1): FinHold | null {
   const p = part.positions, t = part.indices;
   if (!p.length) return null;
   const { lo, hi } = boundsOf([part]), tall = hi[2]! - lo[2]!, way = longWay(part), ends = way.to - way.from > 2 * r.endMm + 1e-9 ? r.endMm : (way.to - way.from) / 2;
@@ -241,9 +292,9 @@ export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { 
     const { found } = sides[i]!;
     // Wider feet before one more fin: a fin more is tines more to cut off.
     for (let count = r.least; count <= r.most; count++) for (const grown of r.grow) {
-      const rules: FinRules = { ...r.fin, base: { ...r.fin.base, wideMm: r.fin.base.wideMm * grown, overMm: r.fin.base.overMm * grown } }, made = standing(part, found, count, rules.base.wideMm + r.betweenMm, layers, rules, r, lo, tall);
+      const rules = grownBy(r.fin, grown), made = standing(part, found, count, rules.base.wideMm + r.betweenMm, layers, rules, r, lo, tall);
       if (!made) break;
-      const hold: FinHold = { ...made, seen: made.fins.reduce((a, f) => a + f.tines.filter((t) => !hidden?.[t.face]).length, 0), along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
+      const hold: FinHold = { ...made, seen: seenOf(made.fins, hidden), along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
       if (!best || hold.holds > best.holds) best = hold;
       if (hold.holds >= 1) return hold;
     }
@@ -265,8 +316,13 @@ function standing(part: Mesh, found: readonly { s: number; at: FinAt; tines: num
     if (!near) return null;
     taken.push(near);
   }
-  const fins: Fin[] = [], at: FinAt[] = [];
-  for (const f of taken.sort((a, b) => a.s - b.s)) { const fin = finFor(part, f.at, layers, rules); if (!fin) return null; fins.push(fin); at.push(f.at); }
+  return stood(part, taken.sort((a, b) => a.s - b.s).map((f) => f.at), layers, rules, r, lo, tall);
+}
+
+/** Fins at these places, and how well they hold the part. Null: one of them finds no place, or its foot comes too near to the part. */
+function stood(part: Mesh, at: FinAt[], layers: { firstMm: number; layerMm: number }, rules: FinRules, r: FinHoldRules, lo: readonly number[], tall: number): Omit<FinHold, 'along' | 'grown' | 'toMm' | 'seen'> | null {
+  const fins: Fin[] = [];
+  for (const spot of at) { const fin = finFor(part, spot, layers, rules); if (!fin) return null; fins.push(fin); }
   // The first layers of the part and of the fins, on one sheet of squares.
   const all = [part, ...fins.map((f) => f.mesh)], b = boundsOf(all), g = gridOf(b.lo, b.hi, r.cellMm, r.cellMm), z = lo[2]! + layers.firstMm / 2;
   const own = sectionAt([part], z, g), above = sectionAt([part], lo[2]! + rules.base.highMm - layers.layerMm / 2, g), near = farFrom((i) => !!own[i] || !!above[i], g), feet = sectionAt(fins.map((f) => f.mesh), z, g);

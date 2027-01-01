@@ -21,6 +21,7 @@
     "./below-read": "./src/belowRead.ts",
     "./danger": "./src/danger.ts",
     "./layers": "./src/layers.ts",
+    "./fin-read": "./src/finRead.ts",
     "./waste": "./src/waste.ts",
     "./labels": "./src/labels.ts",
     "./load": "./src/load.ts",

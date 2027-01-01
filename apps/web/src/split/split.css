@@ -555,7 +555,7 @@
 .other-ways:not([hidden]) { display: contents; }
 .model-side .plan-list .btn.plan-join.best { max-width: 92px; line-height: 1.15; text-align: left; white-space: normal; }
 /* AI assist: the box under Split it for me, and its place at the top of the plan. */
-.assist-box { padding: 6px 4px 2px; }
+.assist-box { padding: 0 4px; }
 .assist-box .hint { margin: 2px 0 4px; }
 .assist-panel { display: grid; gap: 6px; margin: 0 0 10px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 .assist-panel p, .assist-panel h3, .assist-panel h4, .assist-panel ul { margin: 0; }

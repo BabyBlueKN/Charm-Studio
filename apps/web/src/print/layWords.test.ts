@@ -20,6 +20,11 @@ describe('Position for me in words', () => {
     // On its edge with an old foot it is still told that its fins are missing.
     expect(helpedBy('fins', has({ asked: true, foot: true }))).toBe('short');
     expect(helpedBy('fins', has({ asked: true, fins: true, foot: true }))).toBe('fins');
+    // A column that stands: it would fall, and its fins hold it.
+    const column = helpedBy('falls', has({ asked: true, fins: true }));
+    expect(lightOf({ stands: 'falls', why: 'top', seenMm2: 0 }, column)).toEqual({ light: 'yellow', word: 'On fins' });
+    expect(troubleWords(lying({ stands: 'falls', why: 'top' }), len, null, column)).toMatch(/^It is tall on little\. Thin fins .*Not proven by a print\.$/);
+    expect(helpedBy('falls', has({ asked: true }))).toBeNull();
     expect([helpedBy('fins', has({ ours: true, fins: true })), helpedBy('held', has({ contact: true, asked: true })), helpedBy('fins', has({}))]).toEqual(['ours', 'contact', null]);
   });
   it('has a word beside each color, and a helped part is never red', () => {

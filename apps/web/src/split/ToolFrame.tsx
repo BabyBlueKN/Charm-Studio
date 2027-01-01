@@ -40,9 +40,9 @@ import './tools.css';
 const NAMES: Record<ToolKind, string> = { click: 'Click a part', draw: 'Draw around it', straight: 'Straight cut' };
 const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof Scissors }[] = [
   { of: 'split', name: 'Split it for me', about: 'The app plans the cuts. You look at them before anything is cut.', icon: WandSparkles },
-  { of: 'click', name: NAMES.click, about: 'Click an arm, a tail or an eye, and it comes off.', icon: MousePointerClick },
-  { of: 'draw', name: NAMES.draw, about: 'Put dots around it, and it is cut along that line.', icon: Spline },
-  { of: 'straight', name: NAMES.straight, about: 'Cut straight through: level, upright or at a slant.', icon: Scissors },
+  { of: 'click', name: NAMES.click, about: 'Click an arm, a tail or an eye.', icon: MousePointerClick },
+  { of: 'draw', name: NAMES.draw, about: 'Put dots along the line to cut.', icon: Spline },
+  { of: 'straight', name: NAMES.straight, about: 'Level, upright or at a slant.', icon: Scissors },
 ];
 
 /** The four tools of the step Split. `most`: how many parts Split it for me may make; `under`: its settings and its plan, which stay when the tools make way. */

@@ -10,15 +10,16 @@
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
-import { holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { readTines, type DrawnTines, type TineSpot } from '@charm-studio/bambu3mf/fin-read';
+import { finDefaults, holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
 import { Stems } from './stems';
 import { firstLayerOf, ownSupportOf } from './lookDrawn';
 import { otherLayers } from './lookLayers';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
-/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `stem`: grows tall on something thin. `rough`: its skin hangs out over the layer below. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. Against how it was drawn (`lookDrawn.ts`): `joined`, `stuck-foot`: parts, or a part and our support, are one in the first layer. `loose`: a brim that does not touch a small foot. `low-support`, `fused`: our support ends too low, or is one with its part. */
-export type FaultKind = 'air' | 'perch' | 'stem' | 'rough' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring' | 'joined' | 'stuck-foot' | 'loose' | 'low-support' | 'fused' | 'layers';
+/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `stem`: grows tall on something thin. `rough`: its skin hangs out over the layer below. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. Against how it was drawn (`lookDrawn.ts`): `joined`, `stuck-foot`: parts, or a part and our support, are one in the first layer. `loose`: a brim that does not touch a small foot. `tine`: bridges to the fins of ours that hold it end in the gap. `low-support`, `fused`: our support ends too low, or is one with its part. */
+export type FaultKind = 'air' | 'perch' | 'stem' | 'rough' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring' | 'joined' | 'stuck-foot' | 'loose' | 'tine' | 'low-support' | 'fused' | 'layers';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -32,13 +33,16 @@ export interface Fault {
   part: { id: string; name: string } | null;
   /** The worst first. */
   places: Place[];
-  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `rough`, `bare`, `perch`: the smallest; `stem`: what holds the worst), s for a layer (`hot`). */
+  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `rough`, `bare`, `perch`: the smallest; `stem`: what holds the worst), s for a layer (`hot`), how many (`tine`). */
   much: number;
   /** `joined` and those after it: the names of the other parts it is so with. And whether a brim joins them. */
   others?: string[];
   ring?: true;
   /** `falls`, `wobbles`: thin and tall, rather than on a small foot; and a brim would hold it, by our estimate. */
   thin?: boolean;
+  /** `tine`: of so many, and too few are left to hold it. */
+  of?: number;
+  bad?: true;
   /** `stem`: so far the worst of them grows by itself. `air`: the tallest piece, until it joins the rest. Both mm. */
   tall?: number;
   /** `air`, `perch`: whole pieces of it begin like that, and on a small part. */
@@ -60,6 +64,8 @@ export interface LookPart {
   ringMm?: number;
   /** Its layers, as the list of heights of its object; without: even ones. */
   layers?: string;
+  /** The tines of the fins it stands on, from the same place as its corners: across it from its middle, `topMm` from the plate. */
+  tines?: DrawnTines;
   /** Support of our own that is in the file with it, and its joined foot. */
   own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number] };
 }
@@ -334,7 +340,22 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, cutBelow, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));
-  out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
+  // On fins it stands by them, as long as their tines were really printed: what it would do by itself is not asked then.
+  const fins = new Set<number>();
+  parts.forEach((q, i) => {
+    if (!q.tines?.list.length || !who.includes(i)) return;
+    const { list, layerMm, wideMm, holds } = q.tines, spots: TineSpot[] = [];
+    let loose = 0;
+    for (const t of list) {
+      const to = ([x, y]: readonly [number, number]): [number, number] => [x + q.by[0], y + q.by[1]], read = readTines(p, [{ ...t, from: to(t.from), at: to(t.at), wideMm }], layerMm, finDefaults.read);
+      if (read.weak.length || read.missing) loose++;
+      if (read.weak[0]) spots.push(read.weak[0]);
+    }
+    const enough = loose < S.tineBad * list.length;
+    if (holds && enough) fins.add(i);
+    if (loose) out.push({ kind: 'tine', part: { id: q.id, name: q.name }, much: loose, of: list.length, ...(!enough && { bad: true as const }), places: spots.sort((a, b) => a.mm2 - b.mm2).slice(0, 50).map(({ x, y, z }) => ({ layer: Math.max(0, layers.findIndex((l) => Math.abs(l.z - z) < 1e-3)), at: [x, y, z], mm: 2 })) });
+  });
+  out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S, fins));
   if (parts.some((q) => q.layers)) out.push(...layersOf(p, parts, who, boxes, isPart, called));
   out.push(...firstLayerOf(p, parts, who, called, lookDrawnDefaults), ...ownSupportOf(p, parts, lookDrawnDefaults));
   return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
@@ -423,7 +444,7 @@ function layersOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
 }
 
 /** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */
-function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes): Fault[] {
+function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes, fins: ReadonlySet<number>): Fault[] {
   const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
   const inside = (b: Box, x: number, y: number): boolean => x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 - 3 && y <= b.y1 + 3, mine = Array.from({ length: n }, (_, k) => k).filter((k) => boxes[k]!.x1 >= boxes[k]!.x0);
   // How low the support begins to carry it.
@@ -459,7 +480,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
       const share = brimRound(q, q.by, q.ringMm, ring, holdDefaults);
       if (share < holdDefaults.ringShare) out.push({ kind: 'ring', part: called(k), much: share, places: [touches] });
     }
-    if (q && onPlate && high[k]! > 1) {
+    if (q && onPlate && high[k]! > 1 && !fins.has(i)) {
       const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
       const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
       // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
