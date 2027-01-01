@@ -28,14 +28,14 @@ describe('a brim that was asked for', () => {
     // A width for all, a kind for one.
     expect(brims(make([block('A', [20, 20, 10], { own: asked })], { own: { brim_width: '7' } }))).toEqual([{ type: 'outer_only', width: '7' }]);
   });
-  it('keeps the widest override for parts grouped under the same brim type', () => {
+  it('keeps both widths when a part overrides the shared brim', () => {
     for (const brim_type of ['outer_only', 'outer_and_inner']) {
       const parts = [block('A', [24, 24, 8]), block('B', [24, 24, 8], { own: { brim_width: '10' } })];
-      expect(brims(make(parts, { own: { brim_type, brim_width: '6' } }))).toEqual([{ type: brim_type, width: '10' }]);
+      expect(brims(make(parts, { own: { brim_type, brim_width: '6' } }))).toEqual([{ type: brim_type, width: '6' }, { type: brim_type, width: '10' }]);
     }
   });
   it('of all parts is not made smaller by one with its own', () => {
-    expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'outer_only', width: '8' }]);
+    expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'outer_only', width: '8' }, { type: 'outer_only', width: '3' }]);
   });
 });
 

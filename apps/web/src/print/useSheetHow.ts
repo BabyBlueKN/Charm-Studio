@@ -5,6 +5,7 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { shapeLayerEnds } from '@charm-studio/defaults';
 import { HOW_KEYS, withoutKeys, type OwnChanges } from '@charm-studio/printopt';
 import { sheetCostInWorker } from '../export/client';
+import { turnKey } from '../export/sheetRuns';
 import type { SheetPartSaid } from '../export/sheetParts';
 import type { PrintCost } from '../export/shownPart';
 import { layerTimes, useCosts } from './costs';
@@ -18,7 +19,11 @@ export function useSheetHow({ catalog, plates: p, parts, open, onOpen, disabled 
   const all = useSheet((s) => s.all), hows = useSheet((s) => s.hows), own = useMemo((): OwnChanges => ownsOf({ all, hows }), [all, hows]), { printer, way, job, asked, seen, seenItems, ready } = p;
   const known = useBase(useMemo(() => (catalog && printer ? planFigure(catalog, printer, way) : null), [catalog, printer, way]));
   const h: SettingsHost = { ...known, own, wanted: own, disabled, change: changeOwns, setAll: setOwns }, there = parts.some((q) => q.id === open), part = there ? open : null;
-  const how = useHow({ h, choice: [open, onOpen], single: parts.length === 1 ? parts[0]!.id : null, apart: false, shown: p.shown, keyOf: (id) => seenItems[Number(id)]?.id });
+  const how = useHow({ h, choice: [open, onOpen], single: parts.length === 1 ? parts[0]!.id : null, apart: false, shown: p.shown, keyOf: (id) => seenItems[Number(id)]?.id,
+    orderKey: (id, plate) => {
+      const item = seenItems[Number(id)], run = seen?.runs[plate.file ?? 0];
+      return item && run && turnKey(item, run.file, plate.plate - 1);
+    } });
   // Before and after, and what variable layers would take: after everything else, from the same worker.
   const layersNow = valueOf(h, 'follow_layers', part), follows = layersNow === '1', fine = Number(valueOf(h, 'follow_fine', part) ?? shapeLayerEnds.usual), silent = layersNow === '2' || (follows && fine === 100), places = silent ? [] : [...new Set([...(follows ? [] : [fine]), 100])], layersId = (place: number): string => `how ${place}:${part ?? ''}`, changed = howChanged(own);
   const cost = (id: string): Promise<PrintCost | null> => {

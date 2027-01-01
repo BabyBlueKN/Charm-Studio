@@ -137,8 +137,15 @@ describe('in the file', () => {
     expect(wide).toBeGreaterThan(of(low)!.mm);
     expect([s!.get('brim_type'), s!.get('brim_width')]).toEqual(['outer_only', String(wide)]);
     // A slab that just fits with its own brim of 2 mm, but not with that of the ring: the two go on plates of their own.
-    const plates = (long: number): number => make([part('Ring', r, { hidden: r.inside }), part('Slab', block(long, 200, 2), { own: { brim_type: 'outer_only', brim_width: '2' } })], { byColour: true }).plates.length;
+    const pair = (long: number, how: Partial<FigurePart>) => make([part('Ring', r, { hidden: r.inside }), part('Slab', block(long, 200, 2), how)], { byColour: true });
+    // Automatic brims share the widest ring. Keep both size limits.
+    const plates = (long: number): number => pair(long, { brimMm: 2 }).plates.length;
     expect([plates(240), plates(246)]).toEqual([1, 2]);
+    // A hand choice must keep its width even beside an automatic inside ring.
+    for (const long of [240, 246]) {
+      const saved = settings(pair(long, { own: { brim_type: 'outer_only', brim_width: '2' } }));
+      expect(saved.map((o) => [o.get('brim_type'), o.get('brim_width')])).toEqual(expect.arrayContaining([['inner_only', String(wide)], ['outer_only', '2']]));
+    }
   });
   it('keeps the support of slopes that were given it by hand', () => {
     // Its walls lean out by 30 degrees from upright: 60 from flat.

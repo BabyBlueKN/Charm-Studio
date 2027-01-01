@@ -204,14 +204,16 @@ export interface LayOutInput {
   keepAlone?: boolean;
   /** Parts of one filament each, on plates that were planned for them (`colourPlates`): one colour after another. The parts are turned already. The rest is laid as usual, on further plates. */
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
-  /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
+  /** Source of each part when grouping by file. */
+  files?: readonly string[];
+  /** Whether the filaments of these parts can all be loaded at once. */
   loads?: (list: readonly number[]) => boolean;
   /** Printed together: the parts of several colors that have this filament get plates apart from the others. */
   away?: number;
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
-  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[]; posts: PostBlock[]; feet: PostBlock[]; /** Painted parts were put on more plates, as their colours cannot be loaded at once. */ parted?: true; /** With `coloured`: the parts of each object, in the order the objects are printed. */ joined?: string[][] };
+  | { ok: true; towerFallback?: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[]; posts: PostBlock[]; feet: PostBlock[]; /** Painted parts were put on more plates, as their colours cannot be loaded at once. */ parted?: true; /** With `coloured`: the parts of each object, in the order the objects are printed. */ joined?: string[][] };
 
 /**
  * Painted parts in as few groups as can be loaded at once: the one with the most colours first, then each to the group that needs the fewest more for it. One that has too many by
@@ -246,6 +248,8 @@ function staysClear(placed: readonly { id: string; plate: number; x: number; y: 
   }));
 }
 
+export const towerNotice = () => ({ severity: 'info' as const, towerFallback: true as const, message: 'The plain tower stays because the useful shape does not fit.' });
+
 /** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
 export function layOut(inp: LayOutInput): LaidOut {
   const made = new Map<string, PurgePiece | null>(), { shape = 'block' } = inp.rules, lay = (shaped: ReadonlySet<number>): LaidOut => {
@@ -257,17 +261,23 @@ export function layOut(inp: LayOutInput): LaidOut {
   if (shape === 'block' || !best.ok) return best;
   // Something useful is larger than a block. It never costs a further plate, or a part its piece: there the block stays. The highest are asked first.
   const shaped = new Set<number>();
+  let towerFallback = false;
   const asked = inp.keepAlone && !inp.noPiece ? inp.parts.flatMap((_, part) => (inp.usedBy[part]!.length > 1 ? [{ part, high: inp.boxes[part]!.max[2] - inp.boxes[part]!.min[2] }] : [])) : best.blocks.map((b) => ({ part: b.part, high: b.size[2] }));
   for (const { part } of asked.sort((a, b) => b.high - a.high || a.part - b.part)) {
     const next = lay(new Set([...shaped, part]));
-    if (!next.ok || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || next.blocks.find((b) => b.part === part)?.shape !== shape) continue;
+    const block = next.ok && next.blocks.find((b) => b.part === part);
+    if (!next.ok || !block || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || block.shape !== shape ||
+        block.size[2] > clearArea(inp.geometry, inp.boxes[part]!.extruders).heightMm) {
+      towerFallback = true;
+      continue;
+    }
     best = next;
     shaped.add(part);
   }
-  return best;
+  return towerFallback ? { ...best, towerFallback } : best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, keepAlone, coloured, loads, files, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn || coloured?.plates.some((p) => p.length > 1)) {
     const limits = { 'rod height': room.underRodMm, 'lid height': room.underLidMm, 'head clearance': room.aroundMm };
@@ -292,7 +302,14 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const one = usedBy[i]!.length === 1, key = alone && (!one || towered?.[i]) ? `part ${i}` : one ? String(usedBy[i]![0]) : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const many = groups.get('several'), sides = many && !inTurn ? [false, true].map((on) => many.filter((i) => usedBy[i]!.includes(away ?? 0) === on)).filter((l) => l.length > 0) : [], apart = sides.flatMap((l) => (loads ? byLoad(l, usedBy, loads) : [l]));
+  const many = groups.get('several'), byFile = new Map<string, number[]>();
+  if (many && !inTurn) for (const i of many) {
+    const file = files?.[i] ?? '';
+    if (!byFile.has(file)) byFile.set(file, []);
+    byFile.get(file)!.push(i);
+  }
+  const sides = [...byFile.values()].flatMap((list) => [false, true].map((on) => list.filter((i) => usedBy[i]!.includes(away ?? 0) === on)).filter((l) => l.length > 0));
+  const apart = sides.flatMap((l) => (loads ? byLoad(l, usedBy, loads) : [l]));
   if (apart.length > 1) { groups.delete('several'); apart.forEach((list, k) => groups.set(`several ${k}`, list)); }
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
   const painted = (p: Pick<PartMesh, 'paint'>) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
@@ -485,5 +502,6 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
     ...inp, ...(zones && { zones }), plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
     project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
   });
+  if (r.ok && laid.towerFallback) r.issues.push(towerNotice());
   return r.ok ? { ...r, plates, turns: info, pieces: laid.pieces, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry), blocks: laid.blocks, ...(turns.size && { headMm: room.aroundMm }) }) } : r;
 }
