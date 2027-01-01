@@ -4,6 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
+import { splitterDefaults } from '@charm-studio/defaults';
 import { type WholeFigure, faceParts, goesOn, type GoesOnSizes, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
@@ -200,8 +201,10 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const extra: { name: string; id: number }[] = [];
   // A small open mouth with its rim. Like a gem it is laid in once the shapes are told apart.
   let openMouth: { id: number; wide: Int32Array } | null = null as { id: number; wide: Int32Array } | null;
-  if (face >= 0 && eyes.every((i) => i >= 0)) {
-    const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
+  // Eyes without a color of their own are not known here: a mouth still is, by where it lies on the face.
+  const seen = eyes.every((i) => i >= 0) ? eyes : [];
+  if (face >= 0) {
+    const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, seen.map(listOf), own, left, sizes.face, mm);
     found.lashes.forEach((ts, k) => { for (const t of ts) of[t] = eyes[k]!; });
     // A speck beside an eye that hangs on it nowhere stays on the face.
     const met = new Uint8Array(n);
@@ -246,6 +249,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const lying = measure(mesh, near, of, paint, names.length, front).map((q) => q.mid[0] * front[0] + q.mid[1] * front[1]), held = (i: number): boolean => i > 0 && !/arms?$|gloves?$/i.test(base[i]!) && lying[i]! - lying[0]! > sizes.heldMm * mm;
   const weigh = base.map((v, i) => (/ eye$| eyebrow$|^Mouth$/.test(v) ? 0 : /^Hair( \d+)?$/.test(v) ? sizes.weigh.hair : /skirt|band/i.test(v) ? sizes.weigh.layer : small(i) || held(i) ? sizes.weigh.small : 1));
   const split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre: [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3 });
+  standsOnFeet(mesh, split, base.length, lo + many.bodyEnds * (hi - lo));
   gems.forEach((ts, i) => { for (const t of ts) split.of[t] = i; });
   if (openMouth) for (let t = 0; t < n; t++) if (openMouth.wide[t] === openMouth.id) split.of[t] = openMouth.id; else if (split.of[t] === openMouth.id) split.of[t] = face;
   const pieces = measure(mesh, near, split.of, paint, base.length + split.cuts.length, front), all = pieces.reduce((s, q) => s + q.mm2, 0), [first, full] = sizes.worth;
@@ -317,6 +321,34 @@ export function sleevesLast(order: readonly number[], names: readonly string[]):
   return [...head.filter((i) => !sleeves.includes(i) && !bodice.includes(i)), ...sleeves, ...bodice, ...tail];
 }
 
+/** Trousers and shoes of one color, told apart by their shape: the trousers stay as the body (piece 0), not a shoe. Nothing that ends below `ends` does. */
+function standsOnFeet({ positions: p, indices: x }: TriMesh, { of, cuts }: { of: Int32Array; cuts: { from: number }[] }, first: number, ends: number): void {
+  const its = [0, ...cuts.flatMap((c, i) => (c.from === 0 ? [first + i] : []))], top = new Map(its.map((i) => [i, -Infinity])), many = new Map<number, number>();
+  of.forEach((i, t) => { if (top.has(i)) { top.set(i, Math.max(top.get(i)!, p[3 * x[3 * t]! + 2]!)); many.set(i, (many.get(i) ?? 0) + 1); } });
+  const stands = its.filter((i) => top.get(i)! >= ends).sort((a, b) => many.get(b)! - many.get(a)!)[0];
+  if (top.get(0)! >= ends || stands === undefined) return;
+  // What was cut out of the trousers is cut out of the body from now on, not out of the shoes that take their number.
+  for (const c of cuts) if (c.from === stands) c.from = 0;
+  of.forEach((i, t) => { if (i === 0) of[t] = stands; else if (i === stands) of[t] = 0; });
+}
+
+/**
+ * The words for clothes that are no dress, for the list only (the order of the cuts goes by the names as they were): hands that come out of long
+ * sleeves are no arms, what both feet stand in is no skirt, and what goes from the neck to the body as wide as that is a shirt.
+ */
+export function clothesNames(names: readonly string[], parts: readonly { facts: PartFacts; beside: ReadonlyMap<number, number> }[]): string[] {
+  const { hands, shoes, shirt } = splitterDefaults.partNames.clothes, low = Math.min(...parts.map((q) => q.facts.low)), tall = Math.max(...parts.map((q) => q.facts.top)) - low;
+  const high = (i: number): number => (parts[i]!.facts.top - parts[i]!.facts.low) / tall, near = (i: number): boolean => [...parts[i]!.beside.keys()].some((k) => /^(Face|Neck)/.test(names[k]!));
+  const wears = names.map((name, i) => ((name === 'Collar' && parts[i]!.beside.has(0)) || (name === 'Upper skirt' && near(i))) && high(i) > shirt && !names.includes('Bodice'));
+  // Short arms that come out of a shirt are hands; below a puffed sleeve or a glove they are still arms.
+  const short = (wears.includes(true) || parts[0]!.facts.top > low + 0.4 * tall) && !names.some((n, i) => /sleeve|glove|Bodice|^Neck and arms$/i.test(n) || (/(^Arms| arm)$/.test(n) && high(i) >= hands));
+  return names.map((name, i) => {
+    if (short && /^(Left arm|Right arm|Arms)$/.test(name)) return name === 'Arms' ? 'Hands' : name.replace('arm', 'hand');
+    if (name === 'Lower skirt' && parts[i]!.facts.top < low + shoes * tall && parts[i]!.facts.low < low + 0.02 * tall) return 'Shoes';
+    return wears[i] ? 'Shirt' : name;
+  });
+}
+
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
 export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], { smallShare, onShare }: Pick<ManyColourSizes, 'smallShare' | 'onShare'>): ShapePart[] {
   const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
@@ -340,7 +372,8 @@ export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[],
     const q = parts[i]!, o = parts[j]!, l = q.beside.get(j) ?? 0, whole = sum(line(o));
     return l > 0 && l < 0.9 * sum(line(q)) && (o.kind === 'small' ? l > 0.9 * whole || (q.kind !== 'small' && l >= Math.max(...line(o))) : o.areaMm2 < onShare * q.areaMm2 && l > 0.9 * whole);
   }).flatMap((j) => parts[j]!.pieces);
-  return order.map((i) => ({ pieces: parts[i]!.pieces, on: lying(i), name: names[i]!, mm2: parts[i]!.areaMm2, small: parts[i]!.kind === 'small', colour: parts[i]!.colour }));
+  const shown = clothesNames(names, parts);
+  return order.map((i) => ({ pieces: parts[i]!.pieces, on: lying(i), name: shown[i]!, mm2: parts[i]!.areaMm2, small: parts[i]!.kind === 'small', colour: parts[i]!.colour }));
 }
 /** The triangles of a part. */
 export function skinOf(f: ShapeFigure, pieces: readonly number[]): Uint8Array {
