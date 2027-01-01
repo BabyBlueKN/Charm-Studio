@@ -13,6 +13,7 @@
  */
 import { neighboursOf } from './regions';
 import { crossingDepth } from './crossings';
+import { Inside, looseAlong, type LooseSizes } from './loosePieces';
 import { alongSkin, foldPlaces } from './rootJoint';
 import { skinMoves, skinTurns, softSkin, type SoftSkin } from './softSkin';
 import { TriTree } from './tree';
@@ -23,8 +24,8 @@ export interface PoseSizes {
   soft: { usual: number; least: number; most: number };
   /** The limb may get so much wider within the joint; there it ends, so that a chin or a chest keeps its shape. */
   widens: number;
-  /** A piece of its own, such as an eye, belongs to the figure when it is closer to it than this, in halves of the width of the limb. */
-  loose: number;
+  /** Pieces of their own, such as an eye or a thing in the hand. */
+  loose: LooseSizes;
   /** The inside of a bend keeps at least this share of its length. */
   keepsInside: number;
   /** When a limb is part of a loop: a ring round it so much narrower than the one that parts it, and with at least this cosine to the way to the end, parts nothing. */
@@ -252,6 +253,8 @@ export class Pose extends PoseJoint {
    * and what the painting says, 0 to stay and 1 to go along.
    */
   readonly follow: Float32Array;
+  /** Loose pieces beside the limb that stay although they may belong to it, each as its triangles. */
+  left: readonly (readonly number[])[] = [];
   private readonly painted: Int8Array;
   /** The skin of a shoulder for a softness, until something else is painted. */
   private skin: (SoftSkin & { softMm: number; share: Float32Array; stops?: number[] }) | null = null;
@@ -416,8 +419,8 @@ export class Pose extends PoseJoint {
       return Math.PI;
     });
   }
-  /** `start`: where the movement begins. `end`: what should move. */
-  static between(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3)): { pose: Pose } | { why: PoseWhy } {
+  /** `start`: where the movement begins. `end`: what should move. `up`: away from the plate. */
+  static between(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes: PoseSizes, near: Int32Array = neighboursOf(mesh.indices, mesh.positions.length / 3), up: Vec3 = [0, 0, 1]): { pose: Pose } | { why: PoseWhy } {
     const straight = long(sub(end.at, start.at)), way = new SkinWay(mesh, end.triangle);
     if (way.far(start.triangle) === Infinity) return { why: 'apart' };
     if (!(straight > 0)) return { why: 'near' };
@@ -425,6 +428,7 @@ export class Pose extends PoseJoint {
     const path = way.path(way.furthest), found = bestRing(mesh, near, start, end, path, sizes);
     if (!found) return { why: 'grown' };
     const { positions: p, indices: x } = mesh;
+    const left = new Map<Uint8Array, number[][]>(), posed = (ring: Ring, moves: Uint8Array, kind: PoseKind): Pose => { const pose = new Pose(mesh, near, ring, moves, end, sizes, kind); pose.left = left.get(moves) ?? []; return pose; };
     /** What goes along beyond a ring; nothing when it was reached round the ring as well: both sides hang together somewhere else. */
     const beyond = (ring: Ring): Uint8Array | null => {
       const cut = new Set(ring.triangles), moves = new Uint8Array(x.length / 3), work: number[] = [];
@@ -435,15 +439,15 @@ export class Pose extends PoseJoint {
       while (work.length) { const t = work.pop()!; for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0) go(u); } }
       for (const t of ring.triangles) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && moves[u] && !beyondSide(p, x, t, k, ring.centre, ring.along)) return null; }
       for (const t of ring.triangles) moves[t] = 1;
-      looseAlong(mesh, near, moves, way, sizes.loose * ring.halfMm);
+      left.set(moves, looseAlong(mesh, near, moves, (v) => way.reached(v), ring.halfMm, sizes.loose, up));
       return moves;
     };
-    const make = (ring: Ring, kind: PoseKind): Pose | null => { const moves = beyond(ring); return moves && new Pose(mesh, near, ring, moves, end, sizes, kind); };
+    const make = (ring: Ring, kind: PoseKind): Pose | null => { const moves = beyond(ring); return moves && posed(ring, moves, kind); };
     let pose: Pose | null = null;
     if (found.root) {
-      const moves = beyond(found.root), alone = moves && new Pose(mesh, near, found.root, moves, end, sizes, 'limb');
+      const moves = beyond(found.root), alone = moves && posed(found.root, moves, 'limb');
       // A neck is too short for a ball in a socket.
-      if (alone && alone.mostMm >= sizes.root.long * found.root.halfMm && !comesOut(mesh, near, found.root, moves, sizes.root.flat)) pose = new Pose(mesh, near, found.root, moves, end, sizes, 'body');
+      if (alone && alone.mostMm >= sizes.root.long * found.root.halfMm && !comesOut(mesh, near, found.root, moves, sizes.root.flat)) pose = posed(found.root, moves, 'body');
       if (!pose?.bodyMm) pose = found.onBody ? alone : null;
     }
     pose ??= make(found.ring, 'limb');
@@ -466,6 +470,8 @@ export class Pose extends PoseJoint {
 
   /** Paints what goes along (1), stays (-1) or is as it was found (0). */
   paint(points: Iterable<number>, what: 1 | 0 | -1): void { for (const v of points) this.painted[v] = what; }
+  /** Those of `left` on which nothing is painted. */
+  leftNow(): (readonly number[])[] { const x = this.mesh.indices; return this.left.filter((list) => !list.some((t) => [0, 1, 2].some((k) => this.painted[x[3 * t + k]!] !== 0))); }
   /** What is painted now, to keep it, and to put it back later; `settlePaint` comes after that. */
   marks(): Int8Array { return this.painted.slice(); }
   setMarks(marks: Int8Array): void { this.painted.set(marks); }
@@ -582,24 +588,9 @@ export class Pose extends PoseJoint {
       });
       if (found) return true;
     }
-    return this.swallows(positions);
+    return (this.inside ??= new Inside(rest, x, this.near)).swallows(positions);
   }
-  /** Of each piece, when there are several, a few points of its skin, the largest pieces first; how deep they lie in the others as the figure was; and the piece of each point. */
-  private apart: { of: Int32Array; places: number[][]; deep: Int32Array } | null = null;
-  /** Whether a whole piece lies in another one now and did not before: then the two skins do not cross any more. */
-  private swallows(now: Float32Array): boolean {
-    const { positions: was, indices: x } = this.mesh;
-    if (!this.apart) {
-      const pieces = piecesOf(this.near).sort((a, b) => b.length - a.length), of = new Int32Array(was.length / 3).fill(-1);
-      pieces.forEach((list, i) => { for (const t of list) for (let k = 0; k < 3; k++) of[x[3 * t + k]!] = i; });
-      const places = pieces.length < 2 ? [] : pieces.slice(0, 32).map((list) => Array.from({ length: 4 }, (_, i) => x[3 * list[Math.floor((i * list.length) / 4)]!]!));
-      this.apart = { of, places, deep: places.length ? depths(was, x, of, places.flat()) : new Int32Array(0) };
-    }
-    const { of, places, deep } = this.apart;
-    if (!places.length) return false;
-    const is = depths(now, x, of, places.flat());
-    return places.some((list, i) => list.every((_, k) => is[4 * i + k]! > deep[4 * i + k]!));
-  }
+  private inside: Inside | null = null;
   /** Whether it can go a little way (`tryDeg`) in the i-th direction without folding and without touching anything: about its own length and to two sides, each both ways. */
   private hasRoom(i: number): boolean {
     const a = ((i % 2 ? -1 : 1) * this.sizes.root.tryDeg * Math.PI) / 180, { turn, held } = this.allowed((i < 2 ? this.along : this.sideX).map((c) => c * a) as Vec3);
@@ -933,66 +924,6 @@ export function whatHolds(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes
   const limb = missed < 3 || way.farOf(path[last]!) > sizes.root.hand * ring.halfMm;
   const from = way.farOf(path[last]!) + 0.5 * ring.halfMm, other = path.slice(last).filter((v) => { const mm = way.farOf(v); return mm > from && mm < from + ring.halfMm; }).map((v) => beside.get(v)!);
   return { at: limb ? end.at : pointAt(path[last]!), halfMm: ring.halfMm, limb, other };
-}
-
-/** The pieces of a mesh that hang together, each as its triangles. */
-function piecesOf(near: Int32Array): number[][] {
-  const seen = new Uint8Array(near.length / 3), out: number[][] = [];
-  for (let t = 0; t < seen.length; t++) {
-    if (seen[t]) continue;
-    const piece = [t];
-    seen[t] = 1;
-    for (let i = 0; i < piece.length; i++) for (let k = 0; k < 3; k++) { const u = near[3 * piece[i]! + k]!; if (u >= 0 && !seen[u]) { seen[u] = 1; piece.push(u); } }
-    out.push(piece);
-  }
-  return out;
-}
-/**
- * Pieces of their own, such as eyes or buttons: they go with the skin they lie on. Only what lies on the figure, or on such a piece, closer than `reach`
- * is part of it; anything else, such as a second figure in the same file, stays where it is.
- */
-function looseAlong(mesh: TriMesh, near: Int32Array, moves: Uint8Array, way: SkinWay, reach: number): void {
-  const { positions: p, indices: x } = mesh, loose = piecesOf(near).filter(([t]) => !way.reached(x[3 * t!]!));
-  if (!loose.length) return;
-  const treeOf = (list: readonly number[]): TriTree => new TriTree(p, Uint32Array.from(list.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))), goes: number[] = [], stays: number[] = [];
-  for (let t = 0; t < moves.length; t++) if (way.reached(x[3 * t]!)) (moves[t] ? goes : stays).push(t);
-  const part = (list: readonly number[]) => {
-    const points = [...new Set(list.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))], box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (const v of points) for (let d = 0; d < 3; d++) { box[d] = Math.min(box[d]!, p[3 * v + d]!); box[d + 3] = Math.max(box[d + 3]!, p[3 * v + d]!); }
-    let tree: TriTree | null = null;
-    return { list, points, box, tree: () => (tree ??= treeOf(list)) };
-  };
-  type Part = ReturnType<typeof part>;
-  /** Whether a corner of one is near the skin of the other; both ways round, as a small one may lie in the middle of a large triangle. */
-  const near1 = (a: Part, b: Part): boolean => a.points.some((v) => [0, 1, 2].every((d) => p[3 * v + d]! > b.box[d]! - reach && p[3 * v + d]! < b.box[d + 3]! + reach) && b.tree().nearest(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!, reach) !== Infinity);
-  const main = [goes, stays].filter((l) => l.length).map(part), [go, stay] = [goes, stays].map((l) => (l.length ? treeOf(l) : null)), on = [...main];
-  let left = loose.map(part);
-  for (let i = 0; i < on.length && left.length; i++) {
-    const lies = left.filter((q) => near1(q, on[i]!) || near1(on[i]!, q));
-    on.push(...lies);
-    left = left.filter((q) => !lies.includes(q));
-  }
-  for (const { list } of on.slice(main.length)) {
-    let votes = 0, asked = 0;
-    for (let i = 0; i < list.length; i += Math.max(1, Math.floor(list.length / 40))) { const v = 3 * x[3 * list[i]!]!, far = (t: TriTree | null | undefined): number => t?.nearest(p[v]!, p[v + 1]!, p[v + 2]!) ?? Infinity; asked++; if (far(go) < far(stay)) votes++; }
-    if (2 * votes > asked) for (const t of list) moves[t] = 1;
-  }
-}
-/** How often each place lies inside of the skin that is not of its own piece. */
-function depths(p: Float32Array, x: Uint32Array, of: Int32Array, places: readonly number[]): Int32Array {
-  const out = new Int32Array(places.length), own = places.map((v) => of[v]!), qx = Float64Array.from(places, (v) => p[3 * v]! + 1.37e-5), qy = Float64Array.from(places, (v) => p[3 * v + 1]! + 2.11e-5);
-  for (let t = 0; t < x.length; t += 3) {
-    const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!, ax = p[a]!, ay = p[a + 1]!, bx = p[b]!, by = p[b + 1]!, cx = p[c]!, cy = p[c + 1]!, x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
-    for (let i = 0; i < places.length; i++) {
-      const px = qx[i]!, py = qy[i]!;
-      if (px < x0 || px > x1 || py < y0 || py > y1 || own[i] === of[x[t]!]) continue;
-      // Straight up from there: out through a skin that looks up, into one that looks down.
-      const u = (bx - px) * (cy - py) - (by - py) * (cx - px), v = (cx - px) * (ay - py) - (cy - py) * (ax - px), w = (ax - px) * (by - py) - (ay - py) * (bx - px), all = u + v + w;
-      if (!all || !((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0))) continue;
-      if ((u * p[a + 2]! + v * p[b + 2]! + w * p[c + 2]!) / all > p[3 * places[i]! + 2]!) out[i]! += Math.sign(all);
-    }
-  }
-  return out;
 }
 
 /** What bending did to a model, for tests and reports. */

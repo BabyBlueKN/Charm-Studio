@@ -4,7 +4,7 @@
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, CircleDot, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { EdgeTaperShape } from '@charm-studio/mesh';
@@ -17,7 +17,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront, setKnife, knifeOn } from './cutTool';
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
 import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
@@ -192,15 +192,16 @@ function ByName({ busy }: { busy: boolean }) {
   );
 }
 function ChooseDraw() {
-  const n = useModel((m) => m.dots?.points.length ?? 0), snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
+  const knife = useCutTool((s) => s.knife), n = useModel((m) => m.dots?.points.length ?? 0), stroke = knife && n === 0, snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
   return (
     <>
-      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or color edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots all the way round the part. Turn the model to go on at its back.' : 'Go on round the back too, then click the first dot to close the line.'}</Card>
-      <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
+      <Card of={stroke ? 'stroke' : 'draw'} help={stroke ? helpLines('The line goes all the way round, also at the back, straight in the way you look.', 'With Snap to edges on, it goes to the groove or color edge beside your stroke.', 'To see the part from another side first, use the cube or the six views.', 'After that you can pull its dots, and the cut face goes along.') : helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or color edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{stroke ? 'Draw one line across the arm, the leg or the neck that should come off.' : n < 3 ? 'Click to put dots all the way round the part. Turn the model to go on at its back.' : 'Go on round the back too, then click the first dot to close the line.'}</Card>
+      {n === 0 && <Either rows label="How to draw" value={knife ? 'stroke' : 'dots'} testId="tool-how" disabled={busy} onChoose={(v) => setKnife(v === 'stroke')} of={[{ value: 'dots', name: 'Dots around it', icon: <CircleDot aria-hidden /> }, { value: 'stroke', name: 'One stroke across it', icon: <PenLine aria-hidden /> }]} />}
+      <p className="tool-line" role="status" data-testid="tool-dots">{stroke ? 'Press beside it, draw across and let go.' : n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
       <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
       <SeamDoubts />
       <InTheWay />
-      <BehindSwitch />
+      {!stroke && <BehindSwitch />}
     </>
   );
 }
@@ -333,7 +334,7 @@ export function ToolPanel() {
     window.addEventListener('blur', away);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); window.removeEventListener('blur', away); window.removeEventListener('pointerdown', mouse, true); };
   }, []);
-  const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' ? 'Close the line' : s.plan ? 'Make it a part' : 'Check the cut'] as const;
+  const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' && !knifeOn(s, m) ? 'Close the line' : s.plan ? 'Make it a part' : 'Check the cut'] as const;
   return (
     <aside className="tool-panel inspector" aria-label={tap(NAMES[kind])} data-testid="tool-panel">
       <div className="tool-body">
