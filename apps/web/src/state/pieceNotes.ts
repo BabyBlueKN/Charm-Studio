@@ -4,7 +4,7 @@ export interface PieceNote { severity: 'info' | 'warning' | 'error'; code: strin
 export type JoinedNote<N extends PieceNote = PieceNote> = Omit<N, 'pieces'> & { groups?: number[][]; /** What each of them said, when there are several. */ each?: string[] };
 
 const MANY: Record<string, (n: number) => string> = {
-  'detail-lost': (n) => `${n} small pieces of the picture are left out of the stamp, because pieces of another depth lie too close to them. Choose the stamp to see the places in red. Move the pieces apart, or give them the same depth.`,
+  'detail-lost': (n) => `${n} small pieces of the picture are left out of the stamp: pieces of another depth are too close. Choose the stamp to see them in red. Move them apart, or give them the same depth.`,
   'height-overlap': (n) => `In ${n} places, pieces overlap but press to different depths. Move them apart, or give them the same depth.`,
 };
 
