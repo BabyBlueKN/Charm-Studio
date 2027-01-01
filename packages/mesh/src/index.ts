@@ -136,7 +136,7 @@ export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes }
 export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type PlateSizes, type Plates } from './plates';
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { goesOn, settleSeams, shapeSplit, strayBits, twoTones, type GoesOnSizes, type ShapeCut, type ShapeSizes, type ShapeSplit } from './shapeParts';
-export { areaSkin, areasWith, grooveAreas, tintAreas, type GrooveAreas, type GrooveAreaSizes } from './grooveAreas';
+export { areaSkin, areasWith, grooveAreas, tintAreas, wholeAreas, type GrooveAreas, type GrooveAreaSizes } from './grooveAreas';
 export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';

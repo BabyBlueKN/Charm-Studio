@@ -4,12 +4,12 @@
  */
 import { grooveDepths } from './manyColours';
 import { neighboursOf } from './regions';
-import { settleSeams, shapeSplit, type ShapeCut, type ShapeSizes } from './shapeParts';
+import { goesOn, settleSeams, shapeSplit, type GoesOnSizes, type ShapeCut, type ShapeSizes } from './shapeParts';
 import { triangleArea } from './topology';
 import type { TriMesh } from './types';
 
-/** `groove`: from how sharp on a fold counts, and in full (`grooveDepths`). `shape`: as for the split, with small areas let in. `usualMm`: an area is there from the start when its sureness times its width (the root of its skin), mm, comes to this: a large one with a faint groove is one, a crumb is not. `evenFold`: how much a border that is made even still keeps to its groove, 0 to 1. */
-export interface GrooveAreaSizes { groove: readonly [number, number]; shape: ShapeSizes; usualMm: number; evenFold: number }
+/** `groove`: from how sharp on a fold counts, and in full (`grooveDepths`). `shape`: as for the split, with small areas let in. `usualMm`: an area is there from the start when its sureness times its width (the root of its skin), mm, comes to this: a large one with a faint groove is one, a crumb is not. `rest`: how the rest of a thing is found that was cut short (`wholeAreas`). `evenFold`: how much a border that is made even still keeps to its groove, 0 to 1. */
+export interface GrooveAreaSizes { groove: readonly [number, number]; shape: ShapeSizes; usualMm: number; rest: GoesOnSizes; evenFold: number }
 export interface GrooveAreas {
   /** The piece of each triangle, -1 for the face of a cut. */
   of: Int32Array;
@@ -29,11 +29,22 @@ export function grooveAreas(mesh: TriMesh, source: Int32Array | null, sizes: Gro
   for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, p[i]!); hi[i % 3] = Math.max(hi[i % 3]!, p[i]!); }
   const mm = Math.max(1e-6, (hi[2]! - lo[2]!) / 150), near = Int32Array.from(neighboursOf(x, p.length / 3)), groove = grooveDepths(mesh, near, sizes.groove, mm);
   const { of, cuts } = shapeSplit(mesh, near, groove, Int32Array.from({ length: n }, (_, t) => (source && source[t]! === -1 ? -1 : 0)), [1], sizes.shape, { left: [1, 0, 0], centre: [0, 1, 2].map((k) => (lo[k]! + hi[k]!) / 2) as [number, number, number] });
+  wholeAreas(mesh, near, groove, of, sizes, mm);
   // Two pieces that were one thing after all are joined again: a cut of nothing goes, and what came off it came off what it is in now.
   const there = new Set(of), from = new Map(cuts.map((c) => [c.piece, c.from])), still = (i: number): number => { while (i && !there.has(i)) i = from.get(i)!; return i; };
   const skin = areaSkin(mesh, of), worth = (c: ShapeCut): number => c.apart * Math.sqrt(skin.get(c.piece)!);
   const left = cuts.filter((c) => there.has(c.piece)).map((c) => ({ ...c, from: still(c.from) })).sort((a, b) => worth(b) - worth(a));
   return { of, cuts: left, usual: left.filter((c) => worth(c) >= sizes.usualMm).length, near, groove, mm };
+}
+
+/**
+ * An area whose border runs over smooth skin takes the rest of itself from the larger one beside it, up to the groove, in place: the other half of
+ * a mouth that stayed with the head (`goesOn`). Never the other way round: a face would lose its edge to the hair.
+ */
+export function wholeAreas(mesh: TriMesh, near: Int32Array, groove: Float32Array, of: Int32Array, { rest, shape }: Pick<GrooveAreaSizes, 'rest' | 'shape'>, mm: number): void {
+  const now = of.slice(), skin = areaSkin(mesh, of);
+  goesOn(mesh, near, groove, now, new Uint8Array(of.length), new Set(), rest, shape.seamFold, mm);
+  now.forEach((a, t) => { if (a !== of[t] && skin.get(a)! < skin.get(of[t]!)!) of[t] = a; });
 }
 
 /** With so many areas, or as near to that as it goes; `evenMm`: a border may move so far to become shorter and smoother. The area of each triangle, by the number of its piece. */

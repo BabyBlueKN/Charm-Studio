@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { areaSkin, areasWith, grooveAreas, tintAreas, triangleArea } from '../src';
+import { areaSkin, areasWith, grooveAreas, tintAreas, triangleArea, wholeAreas } from '../src';
 import { GROOVED_AREAS, groovedFigure } from './groovedFigure';
 
 const { sizes } = splitterDefaults.grooveColours, { mesh, truth } = groovedFigure(), n = truth.length;
@@ -35,6 +35,14 @@ describe('the areas of a plain figure between its grooves', () => {
     const plain = areasWith(mesh, found, 7, sizes), even = areasWith(mesh, found, 7, sizes, 3);
     expect(new Set(even).size).toBe(7);
     expect(edges(even)).toBeLessThanOrEqual(edges(plain));
+  });
+  it('gives half a mouth its other half from the body, and takes none of the body for it', () => {
+    const at = GROOVED_AREAS.indexOf('mouth'), whole = areasWith(mesh, found, found.usual + 1, sizes), most = (a: string): number => { const by = new Map<number, number>(); truth.forEach((v, t) => { if (GROOVED_AREAS[v] === a) by.set(whole[t]!, (by.get(whole[t]!) ?? 0) + skin[t]!); }); return [...by].sort((i, j) => j[1] - i[1])[0]![0]; };
+    const mouth = most('mouth'), body = most('body'), middle = (t: number): number => [0, 1, 2].reduce((s, k) => s + mesh.positions[3 * mesh.indices[3 * t + k]!]!, 0);
+    const half = whole.map((a, t) => (a === mouth && middle(t) < 0 ? body : a));
+    expect(alike(half)[at]).toBeLessThan(0.6);
+    wholeAreas(mesh, found.near, found.groove, half, sizes, found.mm);
+    alike(half).forEach((v, a) => expect(v, GROOVED_AREAS[a]).toBeGreaterThan(0.9));
   });
   it('leaves the faces of a cut alone', () => {
     const source = Int32Array.from({ length: n }, (_, t) => (t % 50 ? t : -1)), of = grooveAreas(mesh, source, sizes).of;
