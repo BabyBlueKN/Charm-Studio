@@ -729,7 +729,7 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
  * where one lies in the middle of another, and so does a hollow inside that touches no other skin. Never the largest of a side, nor one closer than `nearMm`
  * to the other skin of its own side: that makes no long needle, and turned over it can change which way out is the best.
  */
-function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number, hidden: PullSizes['strayHidden'] = { share: 0, mostMm2: 0 }, nearMm = 0): void {
+export function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number, hidden: PullSizes['strayHidden'] = { share: 0, mostMm2: 0 }, nearMm = 0): void {
   const near = neighboursOf(indices, positions.length / 3), of = new Int32Array(mine.length).fill(-1), spots: { list: number[]; mm2: number; allMm2: number; beside: Set<number> }[] = [];
   for (let first = 0; first < mine.length; first++) {
     if (of[first]! >= 0) continue;
@@ -753,7 +753,7 @@ function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, see
     const at = [0, 1, 2].map((k) => list.reduce((sum, t) => sum + corner(3 * t, k) + corner(3 * t + 1, k) + corner(3 * t + 2, k), 0) / (3 * list.length));
     for (let c = 0; c < indices.length; c++) {
       const t = Math.floor(c / 3), o = of[t]!;
-      if (side[o] === side[i] && known[o] && seen[t] && Math.hypot(corner(c, 0) - at[0]!, corner(c, 1) - at[1]!, corner(c, 2) - at[2]!) < nearMm) return true;
+      if (side[o] === side[i] && spots[o]!.mm2 >= largest[side[i]!]! / 10 && seen[t] && Math.hypot(corner(c, 0) - at[0]!, corner(c, 1) - at[1]!, corner(c, 2) - at[2]!) < nearMm) return true;
     }
     return false;
   };
