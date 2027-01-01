@@ -6306,6 +6306,12 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     made.splice(0, made.length, ...log.flatMap((q) => q.pieces));
     return true;
   };
+  /** What stays of a part that `off` was cut from: the largest piece of the rest. A part cut off before, such as a tail whose underside comes off now, keeps its name. */
+  const keepsName = (at: string, off: string): ModelPart | undefined => {
+    const rest = get().now.parts.filter((p) => p.key.startsWith(`${at}.`) && p.key !== off).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined), named = get().names[at];
+    if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+    return rest;
+  };
   /** Names, numbers and colours, and all of it one step. `why`: it did not come to its end. */
   const finish = (why: unknown): PlanCut => {
     // What is left of the planned part, the largest piece without a name, is the body.
@@ -6482,6 +6488,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           logged(stepOf(item, at, was, limb ? [limb] : []));
           if (limb) {
             if (item.name) nameFromCut(limb, item.name);
+            keepsName(at, limb);
             made.push(limb);
             hold(item, limb, was);
           }
@@ -6564,10 +6571,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         // Pins need a flat face: where there is none, the joint says so.
         if (item.connector === 'pin' || item.connector === 'filament' || item.connector === 'dowel' || item.connector === 'none') hold(item, `${at}.1`, was);
         // Everything chosen that came off, not only the first piece: what stays is the largest piece of the rest.
-        const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.filter((p) => p.key !== `${at}.1`).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined);
-        // A part cut off before, such as a tail whose underside comes off now, keeps its name.
-        const named = get().names[at];
-        if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+        const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = keepsName(at, `${at}.1`);
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);
