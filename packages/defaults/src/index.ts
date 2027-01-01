@@ -2995,6 +2995,11 @@ export const finDefaults = {
   tine: finTine, thinTine: { ...finTine, wideMm: 0.45, highMm: 0.2 }, touchTine: { ...finTine, intoMm: 0.1 },
   base: { overMm: 2, wideMm: 8, highMm: 0.4, clearMm: 0.8, sides: 48 },
   /**
+   * Reading the tines in a sliced file (`readTines`): the gap is looked at in three places; a line counts within 0.25 mm beside the tine as drawn; a layer of a tine with less
+   * plastic across the gap than half a usual line of 0.42 mm nearly ends there and is named. Drawn right, a tine of 0.6 x 0.4 mm holds 0.30 mm2 (two lines in each of two layers).
+   */
+  read: { stations: [0.3, 0.5, 0.7], besideMm: 0.25, lineMm: 0.42, leastShare: 0.5 },
+  /**
    * Fins as a hold in Print, for a part that is tall on little (`finsFor`). ALL GUESSES, NOTHING PRINTED.
    * - `backPer`: the fin's edge follows a face that leans away by up to 45 degrees, so that the tines reach a curved part all the way up. What hangs then is the end of a line in the
    *   fin's own plane, one layer's height long.
@@ -3007,8 +3012,11 @@ export const finDefaults = {
    * - `layers`: what is counted with where the layers are not known yet, in "Position for me". `leanBy`: a way up is looked at as standing on edge when it leans from that by no more
    *   than this (the sine of the angle, about 12 degrees); whether it really does is then asked of the part as it lies. `tries`: after so many ways on which fins did not do, no more are
    *   looked at for that part, so that the search for its best side is not used up on them.
+   * - `walls`: written for an object that carries fins: its walls are drawn one line wide. A tine 0.6 mm wide is then two lines side by side (0.30 mm2 of plastic across the gap).
+   *   Where the line width follows the shape (arachne), Bambu Studio 2.9.2 drew such tines as one thin line that nearly ended in the gap (2026-12-31, two thin bowls made by hand).
+   *   No profile the app uses draws walls that way, and it cannot be chosen in Print; this keeps it so when the setting is changed for the whole plate in Bambu Studio.
    */
-  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3 },
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, walls: 'classic' },
 } as const;
 /** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
 export const finHoldDefaults = {

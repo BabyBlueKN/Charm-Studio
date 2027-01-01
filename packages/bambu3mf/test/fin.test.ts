@@ -253,6 +253,13 @@ describe('fins in the print file', () => {
     expect(config()).not.toContain('Bowl, fin');
     expect(config({ fin_hold: '0' })).not.toContain('Bowl, fin');
   });
+  it('have the walls of their object drawn one line wide, so that every tine is two lines; nothing is said of a part without fins', () => {
+    // Where the line width follows the shape, a tine is one line, and on two bowls made by hand it nearly ended in the gap.
+    expect(config({ fin_hold: '1' })).toContain('key="wall_generator" value="classic"');
+    expect(config({ fin_hold: 'auto' })).toContain('key="wall_generator" value="classic"');
+    expect(config()).not.toContain('wall_generator');
+    expect(config({ fin_hold: '0' })).not.toContain('wall_generator');
+  });
   it('take the other side when that is chosen', () => {
     const fins = (own: FigurePart['own']) => { const files = unzipSync(made(own, false).bytes); return Object.keys(files).filter((n) => n.startsWith('3D/Objects/')).map((n) => strFromU8(files[n]!)).join(); };
     expect(fins({ fin_hold: '2' })).not.toBe(fins({ fin_hold: '1' }));
