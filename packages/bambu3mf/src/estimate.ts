@@ -792,7 +792,8 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       changes += primes.length;
       return { n: primes.length, cool, primes, took: spent };
     };
-    /** What support takes on every layer of a part, s. */
+    /** What support takes on every layer of a part, s, and how many layers there are only for it. */
+    let ownLayers = 0;
     const heldFor: Float64Array[] = [];
     for (const [i, { part, piece }] of here.entries()) {
       for (let f = 1; f <= count; f++) add(gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f), f);
@@ -808,11 +809,12 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       // Its lines are as many as its layers are thin. Where the layers follow the shape it has layers of its own beside those of the part, unless that is off.
       const even = held ? part.supportEvenMm3 / held : 0;
       const top = topHeld(part);
-      const high = top < 0 ? 0 : part.tops[top]! / (top + 1), more = shaped[i] && project('independent_support_layer_height', 1) ? E.support.ownLayers : 1;
+      const own = shaped[i] && !!project('independent_support_layer_height', 1), nozzle = project('nozzle_diameter', 0.4), high = top < 0 ? 0 : own ? E.support.own.line * nozzle : part.tops[top]! / (top + 1);
+      if (own && top >= 0) ownLayers = Math.max(ownLayers, part.tops[top]! / (E.support.own.apart * nozzle));
       // What is lost at the ends of its short lines counts twice as much on a nozzle that speeds up a quarter as fast.
       const v = of('support_speed', 150), usual = 1 / (even / E.support.mmPerS.even + (1 - even) / E.support.mmPerS[kind]), slower = nozzleOf[f] ? Math.sqrt(of('default_acceleration', 4000) / of('default_acceleration', 4000, true)) : 1;
       const rate = tools ? 1 / (even / T.supportEvenMmPerS + (1 - even) / T.supportMmPerS) : 1 / (1 / v + Math.max(0, 1 / usual - 1 / v) * slower);
-      const lines = top < 0 ? 0 : (more * held) / (high * filled(project('support_line_width', 0.42), high)) / rate, spread = new Float64Array(part.tops.length);
+      const lines = top < 0 ? 0 : held / (high * filled(project('support_line_width', 0.42), high)) / rate, spread = new Float64Array(part.tops.length);
       // On a layer as much of it as is held up higher; a layer with support has more time to cool.
       let above = 0, sum = 0;
       for (let k = top; k >= 0; k--) { above += part.heldAt[k]!; spread[k] = above; sum += above; }
@@ -837,6 +839,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       // For a picture of every layer the head goes aside where the plate moves: the slicer always counts it, but not one part after another.
       const photo = first(settings.printer_structure) === 'i3' ? E.photoSeconds : 0;
+      seconds += ownLayers * photo;
       let last = -1;
       list.forEach(([, l], k) => { if (bits(l.u).length > 1 || (k && l.u !== list[k - 1]![1].u)) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;

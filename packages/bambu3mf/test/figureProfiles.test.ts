@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { resolvePreset, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { hangDefaults } from '@charm-studio/defaults';
 import { settingsNow, type OwnValues } from '@charm-studio/printopt';
 import { buildFigureProject, planFigure, type FigureInput } from '../src';
 
@@ -33,17 +34,23 @@ describe('the four profiles of a figure', () => {
     FOUR.slice(0, 3).forEach((s, k) => { const l = layers(s); expect(Math.max(...l.slice(2)), s).toBeCloseTo(most[k]!, 2); expect(Math.min(...l), s).toBeLessThan(0.1); });
     expect(layers('figure-ultra')).toEqual([0.08]);
   });
-  it('all name a hem that hangs out over nothing, though their layers are fine there: no print has shown yet that those hold it', () => {
-    // A round shirt on its waist, whose hem reaches 3 mm out and rises by 1 mm on its way.
-    const n = 48, rings = [[8, 0], [8, 5], [11, 6], [11, 15]] as const, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]).flat()), indices: number[] = [], low = rings.length * n;
-    positions.push(0, 0, 0, 0, 0, 15);
-    for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + ((i + 1) % n); indices.push(a, b, a + n, b, b + n, a + n); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; indices.push(low, j, i, low + 1, 3 * n + i, 3 * n + j); }
-    for (const strategy of FOUR) {
-      const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [pla], parts: [{ name: 'shirt', filament: 1, positions, indices, noSlicer: true, own: { own_cradle: '0' } }], strategy, byColour: true, measured: true, layoutOnly: true });
+  it('all name what hangs out over nothing, though their layers are fine there: no print has shown yet that those hold it', () => {
+    /** Made-up shapes round an axis, by radius and height: a shirt whose hem reaches 3 mm out and rises by 1 mm on its way, a narrow hem as steep, and a flat chin on a neck. */
+    const shapes: Record<string, [r: number, z: number][]> = {
+      'wide hem': [[8, 0], [8, 5], [11, 6], [11, 15]],
+      'narrow hem': [[8, 0], [8, 5], [9.5, 5.5], [9.5, 15]],
+      chin: [[5, 0], [5, 6], ...Array.from({ length: 13 }, (_, i): [number, number] => { const a = (i / 12) * (Math.PI / 2 - 0.5) + 0.5; return [10 * Math.sin(a), 6 + 5 * (Math.cos(0.5) - Math.cos(a))]; }), [10, 16]],
+    };
+    const hangs = (rings: [number, number][], strategy: (typeof FOUR)[number]): number => {
+      const n = 48, top = rings.length - 1, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]).flat()), indices: number[] = [], low = rings.length * n;
+      positions.push(0, 0, 0, 0, 0, rings[top]![1]);
+      for (let k = 0; k < top; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + ((i + 1) % n); indices.push(a, b, a + n, b, b + n, a + n); }
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; indices.push(low, j, i, low + 1, top * n + i, top * n + j); }
+      const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [pla], parts: [{ name: 'part', filament: 1, positions, indices, noSlicer: true, own: { own_cradle: '0' } }], strategy, byColour: true, measured: true, layoutOnly: true });
       if (!r.ok) throw new Error(r.issues[0]!.message);
-      expect(r.stands![0]!.hangs!.mm2, strategy).toBeGreaterThan(150);
-    }
+      return r.stands![0]!.hangs?.mm2 ?? 0;
+    };
+    for (const [what, rings] of Object.entries(shapes)) for (const strategy of FOUR) expect(hangs(rings, strategy), `${what}, ${strategy}`).toBeGreaterThan(hangDefaults.saidMm2);
   });
   it('give way to a height that a person chose, for all or for the part', () => {
     expect(layers('figure-speed', { layer_height: '0.24' })).toEqual([0.24]);
