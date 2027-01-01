@@ -2148,6 +2148,8 @@ export const ownPrintDefaults = {
   /** An automatic brim comes where a part is long and tall enough to curl up, or tall for what it stands on. Below both of these there is surely none: longest line across its foot times height (at most `tallMm` counts), mm², and height over the short side. Well below where Bambu Studio begins. */
   noAutoBrim: { curlMm2: 900, tallMm: 30, highShare: 0.5 },
   walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
+  /** Kinds of support that a file may ask for. */
+  supportTypes: ['normal(auto)', 'tree(auto)', 'normal(manual)', 'tree(manual)'], supportStyles: ['default', 'grid', 'snug', 'tree_slim', 'tree_strong', 'tree_hybrid', 'tree_organic'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
   /** The most designs whose changes are remembered, and the most settings of one's own. */
@@ -2260,6 +2262,7 @@ export const checkDefaults = { looseMm2: 12, slimLeg: 5, growsMm: 2 } as const;
  * - `lever.share`: a sliver with less than this share of the part does not take it along.
  * - `lowMm`: the nozzle pulls with little leverage on a part as low as this, so a brim is enough.
  * - `foot.joinShare`: a fluted column on its side was touched by its foot nowhere (2026-12-31, seen in the sliced file).
+ * - `foot.tall`: one and a half times `standDefaults.sizes.knockN` and the grip of PLA. `mostMm`: so wide that 40 mm2 are enough for 72 mm; with the usual foot they are for 37 mm. NO SUCH FOOT WAS PRINTED.
  * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
  */
 export const holdDefaults = {
@@ -2267,7 +2270,7 @@ export const holdDefaults = {
   /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
   ringShare: 0.7,
   ring: { fromMm: 0.5, lookMm: 2.5 },
-  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4, joinShare: 0.5 },
+  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4, joinShare: 0.5, tall: { mostMm: 7, pushN: positionDefaults.knockTimes * standDefaults.sizes.knockN, gripMPa: standDefaults.filaments.PLA.gripMPa } },
 } as const;
 
 /**

@@ -62,7 +62,10 @@ it('names what was chosen for its whole file and is one choice for all parts her
   change(a, { seam: 'back' });
   changeOwn(designSubject(docStore.project), null, 'initial_layer_print_height', '0.24');
   changeOwn(designSubject(docStore.project), null, 'wall_loops', '4');
-  expect((await shapesOfDesign(docStore.project)).left).toEqual(['Not brought along, as here it is one choice for all parts: first layer, where each layer starts.']);
+  const { left, own } = await shapesOfDesign(docStore.project);
+  expect(left).toEqual(['Not brought along, as here it is one choice for all parts: first layer.']);
+  // Where the layers start goes along with each part.
+  expect(JSON.stringify(own)).toContain('"seam_position":"back"');
 });
 it('leaves cookie parts to their own page', async () => {
   const id = commands.addPrimitive(docStore, 'box');
