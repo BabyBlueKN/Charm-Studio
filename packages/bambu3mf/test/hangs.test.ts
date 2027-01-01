@@ -51,8 +51,12 @@ describe('skin that hangs out over nothing', () => {
       const o = [[0, 0], [4, 0], [4, 8], [4 + wide, 8], [4 + wide, 0], [8 + wide, 0], [8 + wide, 12], [0, 12]] as const, n = o.length, faces = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]] as const;
       return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, 6, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
     };
-    expect(of(gate(8))).toBeNull();
-    expect(of(gate(20))!.mm2).toBeGreaterThan(100);
+    const turn = ({ positions: p, indices }: M, deg: number): M => { const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180); return { positions: p.map((v, i) => (i % 3 === 0 ? c * v - s * p[i + 1]! : i % 3 === 1 ? s * p[i - 1]! + c * v : v)), indices }; };
+    // However it lies on the plate.
+    for (const deg of [0, 7, 20, 45, 70, 90, 135]) {
+      for (const wide of [6, 8]) expect(of(turn(gate(wide), deg)), `${wide} mm, turned by ${deg}`).toBeNull();
+      expect(of(turn(gate(20), deg))!.mm2, `20 mm, turned by ${deg}`).toBeGreaterThan(100);
+    }
     expect(of(turned([[8, 0], [8, 5], [11, 5], [11, 15]]))!.mm2).toBeGreaterThan(170);
   });
 });

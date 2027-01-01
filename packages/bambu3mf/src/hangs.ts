@@ -36,6 +36,9 @@ function cellsOf(p: ArrayLike<number>, [a, b, d]: readonly [number, number, numb
   if (!some) each(at(ay + (uy + vy) / 3, g.y0) * g.w + at(ax + (ux + vx) / 3, g.x0), az + (uz + vz) / 3);
 }
 
+/** Every 5 degrees, half the way round: each is looked along to both sides. With 15 a corner at the end of a narrow bridge was missed, 2.6 mm2 of one 6 mm deep. */
+const WAYS = Array.from({ length: 36 }, (_, i) => [Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)] as const);
+
 /** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees. */
 export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules): Hangs | null {
   const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180);
@@ -75,10 +78,20 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
     for (; i < levels.length && levels[i]![1] <= top; i++) cutBy[i]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
   }
   levels.forEach(([key, z], i) => slices.set(key, sectionAt([{ positions: p, indices: cutBy[i]! }], low + z, g)));
-  /** Both ends of a straight line through this cell, along or across, lie on the part just below the ceiling. */
-  const bridged = (k: number, cut: Uint8Array): boolean => {
-    const far = (step: number): number => { const row = Math.floor(k / g.w); for (let n = 1; n <= most; n++) { const at = k + n * step; if (Math.abs(step) === 1 && Math.floor(at / g.w) !== row) break; if (cut[at]) return n; } return Infinity; };
-    return far(1) + far(-1) <= most || far(g.w) + far(-g.w) <= most;
+  /** Both ends of a straight line through this cell, in any direction, lie on the part just below the ceiling: a part may lie turned on the plate. */
+  const crosses = (k: number, cut: Uint8Array): boolean => {
+    const x = k % g.w, y = Math.floor(k / g.w);
+    /** How many cells on, that way, the part is there. */
+    const far = (dx: number, dy: number, upTo: number): number => { for (let n = 1; n <= upTo; n++) { const i = Math.round(x + n * dx), j = Math.round(y + n * dy); if (i < 0 || j < 0 || i >= g.w || j >= g.h) break; if (cut[j * g.w + i]) return n; } return Infinity; };
+    // The nearer end lies within half of it: so most ways of a wide ceiling are done with soon.
+    const half = most >> 1;
+    return WAYS.some(([dx, dy]) => { const one = far(dx, dy, half), other = far(-dx, -dy, one <= half ? most - one : half); return other < Infinity && (one <= half || far(dx, dy, most - other) < Infinity); });
+  };
+  /** Asked once for each cell, as a ceiling may be made of very many small triangles. */
+  const asked = new Map<Uint8Array, Uint8Array>(), bridged = (k: number, cut: Uint8Array): boolean => {
+    const known = asked.get(cut) ?? new Uint8Array(cut.length);
+    asked.set(cut, known);
+    return (known[k] ||= crosses(k, cut) ? 2 : 1) === 2;
   };
   const aside = Math.ceil(r.asideMm / g.cell - 1e-9), onOurs = (k: number, z: number): boolean => {
     for (let b = -aside; b <= aside; b++) for (let a = -aside; a <= aside; a++) if (Math.hypot(a, b) * g.cell <= r.asideMm + 1e-9 && tops.get(k + b * g.w + a)?.some((h) => z - h <= r.nearMm && z - h > -g.cell)) return true;
