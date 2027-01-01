@@ -107,6 +107,8 @@ interface Work {
   supportMm2: number;
   /** Of both, what stands under level faces it touches: long lines there and back, not small round branches. */
   supportEvenMm3: number;
+  /** Of it, what stands under level places in thick layers of its own (`levelOwn`). */
+  supportOwnMm3: number;
   /** How high support reaches, and how much of what it holds is there: by layers. */
   heldAt: Float64Array;
   /** Flat rings round what stands on the plate, mm². */
@@ -328,13 +330,42 @@ const shellsOf = (of: Of, side: 'top' | 'bottom', or: number, h: number): number
 /** Wall that hangs is counted by how far: from a tenth of a line to three quarters in so many kinds, and what hangs further. */
 const HANGS = 13, hangsAs = (step: number): number => Math.min(HANGS, Math.floor(((step - 0.1) * HANGS) / 0.65)), hangsBy = (i: number): number => (i === HANGS ? 1 : 0.1 + ((i + 0.5) * 0.65) / HANGS);
 
-type Holds = typeof E.support.level | typeof E.support.touching | typeof E.support.curved;
+type Holds = typeof E.support.level | typeof E.support.levelOwn | typeof E.support.touching | typeof E.support.curved | typeof E.support.normal;
+/** Plain support, not branches. With a contact of another filament it is reckoned as the others are. */
+const isPlain = (type: string | undefined, touching: boolean): boolean => !touching && /^normal/.test(type ?? '');
+/**
+ * How long the rim is of each place that support holds and whose kind asks for it, seen from above, mm. `place`: what a corner belongs to. Looked at in squares, as the rough face of a cut is full of
+ * pores: counted edge by edge, one of 965 mm2 had a rim of 24 m.
+ */
+function rimsOf(held: readonly { at: number; q: number; w: object }[], p: ArrayLike<number>, t: ArrayLike<number>, place: (corner: number) => number): Map<number, number> {
+  const asks = new Set<number>(), cells = new Map<number, Set<number>>(), out = new Map<number, number>(), c = E.support.rimCellMm, row = 1 << 20, half = row / 2;
+  for (const { at, w } of held) if ('rim' in w) asks.add(place(at));
+  for (const { at, q } of held) {
+    const of = place(at);
+    if (!asks.has(of)) continue;
+    let mine = cells.get(of);
+    if (!mine) cells.set(of, (mine = new Set()));
+    const x = [0, 1, 2].map((i) => p[3 * t[q + i]!]! / c), y = [0, 1, 2].map((i) => p[3 * t[q + i]! + 1]! / c), put = (a: number, b: number): void => { mine.add((b + half) * row + a + half); };
+    put(Math.floor((x[0]! + x[1]! + x[2]!) / 3), Math.floor((y[0]! + y[1]! + y[2]!) / 3));
+    // Every square whose middle lies in the face, row by row.
+    for (let b = Math.ceil(Math.min(...y) - 0.5); b + 0.5 <= Math.max(...y); b++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < 3; i++) {
+        const j = (i + 1) % 3, s = (b + 0.5 - y[i]!) / (y[j]! - y[i]!);
+        if (s >= 0 && s <= 1) { const at = x[i]! + s * (x[j]! - x[i]!); lo = Math.min(lo, at); hi = Math.max(hi, at); }
+      }
+      for (let a = Math.ceil(lo - 0.5); a + 0.5 <= hi; a++) put(a, b);
+    }
+  }
+  for (const [of, mine] of cells) { let sides = 0; for (const k of mine) for (const d of [1, -1, row, -row]) if (!mine.has(k + d)) sides++; out.set(of, sides * c); }
+  return out;
+}
 /** One mesh of an object, cut at the middle of every layer. */
-function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
+function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, ownLayers: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), hangs = Array.from({ length: HANGS + 1 }, () => new Float64Array(n)), solid = new Float64Array(n), narrow = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
-  let supportMm3 = 0, supportMm2 = 0, supportEvenMm3 = 0;
+  let supportMm3 = 0, supportMm2 = 0, supportEvenMm3 = 0, supportOwnMm3 = 0;
   const heldAt = new Float64Array(n), bridge = new Float64Array(n);
   /** The rim of what is filled as a top, how long the narrow steps among it are, and how much of it gets smoothed. */
   const topRim = new Float64Array(n), inSteps = new Float64Array(n), smoothed = new Float64Array(n);
@@ -348,8 +379,8 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   while (occupied > 1 && mid[occupied - 1]! >= high) occupied--;
   const jerk = layers[0]!.of('machine_max_jerk_x', 9), joined = new Joined(occupied, layers[0]!.of('resolution', 0.012), layers[0]!.of('enable_arc_fitting', 1) !== 0, layers[0]!.of('outer_wall_line_width', 0.42) + layers[0]!.of('inner_wall_line_width', 0.45));
   /** Faces that support holds up; `meets`: corners of the same place lead to one of them. */
-  const held: { at: number; mm2: number; w: Holds; z: number; k0: number; k1: number }[] = [], meets = support ? Array.from({ length: p.length / 3 }, (_, i) => i) : [];
-  const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0;
+  const held: { at: number; /** Its first corner among the indices. */ q: number; mm2: number; w: Holds; z: number; k0: number; k1: number }[] = [], meets = support ? Array.from({ length: p.length / 3 }, (_, i) => i) : [];
+  const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0, plain = isPlain(layers[0]!.of.text('support_type'), touching);
   // Level places by their rim: a surface of many narrow steps is filled with very short lines, each with a way to it, or not at all.
   const asStep = new Uint8Array(t.length / 3);
   for (const { z, mm2, down, up, cell, faces } of levelSteps(mesh)) {
@@ -411,20 +442,22 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, mm2 = flat * (flat / big > flatSupport ? 1 - none : here);
       if (mm2 > 0) {
         for (let i = 1; i < 3; i++) meets[Joined.top(meets, t[q + i]!)] = Joined.top(meets, t[q]!);
-        held.push({ at: t[q]!, mm2, w: flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level, z: (lo + hi) / 2, k0, k1: Math.max(k0, Math.min(n - 1, under(hi))) });
+        held.push({ at: t[q]!, q, mm2, w: plain ? E.support.normal : flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : ownLayers ? E.support.levelOwn : E.support.level, z: (lo + hi) / 2, k0, k1: Math.max(k0, Math.min(n - 1, under(hi))) });
       }
     }
   }
   // The slicer leaves out what hangs over by next to nothing, unless it is told not to.
-  const places = new Map<number, number>(), least = layers[0]!.of('support_remove_small_overhang', 1) ? E.support.leastPlaceMm2 : 0;
+  const places = new Map<number, number>(), rims = rimsOf(held, p, t, (i) => Joined.top(meets, i)), least = layers[0]!.of('support_remove_small_overhang', 1) ? E.support.leastPlaceMm2 : 0;
   for (const { at, mm2 } of held) { const place = Joined.top(meets, at); places.set(place, (places.get(place) ?? 0) + mm2); }
   for (const { at, mm2, w, z, k0, k1 } of held) {
     if (places.get(Joined.top(meets, at))! < least) continue;
     // High up its branches have grown together, so more height takes little more.
-    const more = touching && w === E.support.curved ? E.support.curvedTouching : 1, high = Math.min(z * w.share + w.mm, z * w.high.share + w.high.mm);
+    const more = touching && w === E.support.curved ? E.support.curvedTouching : 1, place = Joined.top(meets, at), rim = 'rim' in w ? Math.max(0, Math.min(E.support.mostRim, (rims.get(place) ?? 0) / places.get(place)!) - w.rim.from) : 0;
+    const wider = 'rim' in w ? rim * (z * w.rim.share + w.rim.mm) : 0, high = Math.min(z * w.share + w.mm, z * w.high.share + w.high.mm) + wider;
     supportMm3 += mm2 * (more * high - w.mm);
     supportMm2 += mm2 * w.mm;
     if (w === E.support.touching) supportEvenMm3 += mm2 * high;
+    if (w === E.support.levelOwn) supportOwnMm3 += mm2 * high;
     for (let k = k0; k <= k1; k++) heldAt[k]! += mm2 / (k1 - k0 + 1);
   }
   const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), detour = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
@@ -523,7 +556,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
     for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / around[k]!) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, starts, long, between, detour, detourOne, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, supportEvenMm3, heldAt, brimMm2: 0 };
+  return { tops, uses, seconds, starts, long, between, detour, detourOne, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, supportEvenMm3, supportOwnMm3, heldAt, brimMm2: 0 };
 }
 
 /** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
@@ -647,14 +680,16 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter(isPrinted), others = volumes.filter((e) => e.own);
     const topOf = (all: readonly { mesh: { positions: ArrayLike<number> } }[]): number => { let z = 0; for (const { mesh: { positions: q } } of all) for (let i = 2; i < q.length; i += 3) z = Math.max(z, q[i]!); return z; }, partHigh = topOf([o, ...others]), high = topOf([o, ...volumes]);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
-    const layers = topsOf(o, own, high), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
+    // Where the layers follow the shape, support has thicker ones of its own, and its branches merge far less.
+    const loose = !!o.layers && own('independent_support_layer_height', 1) !== 0;
+    const layers = topsOf(o, own, high), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, loose, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, loose, false, o.mesh.marks?.get('paint_supports'));
     // joinedColour puts each part's modifiers immediately after that part.
     let sparse = part.sparseMm3;
     for (const e of o.extra ?? []) {
       if (e.own && isPrinted(e)) {
         const w = of(e, auto);
         sparse = w.sparseMm3;
-        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.supportEvenMm3 += w.supportEvenMm3; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
+        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.supportEvenMm3 += w.supportEvenMm3; part.supportOwnMm3 += w.supportOwnMm3; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
       }
       const { mesh: { positions: q }, fills, settings: s } = e;
       if (!fills) continue;
@@ -838,9 +873,11 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       const own = shaped[i] && !!project('independent_support_layer_height', 1), nozzle = project('nozzle_diameter', 0.4), high = top < 0 ? 0 : own ? E.support.own.line * nozzle : part.tops[top]! / (top + 1);
       if (own && top >= 0) ownLayers = Math.max(ownLayers, part.tops[top]! / (E.support.own.apart * nozzle));
       // What is lost at the ends of its short lines counts twice as much on a nozzle that speeds up a quarter as fast.
-      const v = of('support_speed', 150), usual = 1 / (even / E.support.mmPerS.even + (1 - even) / E.support.mmPerS[kind]), slower = nozzleOf[f] ? Math.sqrt(of('default_acceleration', 4000) / of('default_acceleration', 4000, true)) : 1;
+      const v = of('support_speed', 150), usual = 1 / (even / E.support.mmPerS.even + (1 - even) / (isPlain(of.text('support_type'), of('support_top_z_distance', 0.2) === 0) ? E.support.mmPerS.normal : E.support.mmPerS)[kind]), slower = nozzleOf[f] ? Math.sqrt(of('default_acceleration', 4000) / of('default_acceleration', 4000, true)) : 1;
       const rate = tools ? 1 / (even / T.supportEvenMmPerS + (1 - even) / T.supportMmPerS) : 1 / (1 / v + Math.max(0, 1 / usual - 1 / v) * slower);
-      const lines = top < 0 ? 0 : held / (high * filled(project('support_line_width', 0.42), high)) / rate, spread = new Float64Array(part.tops.length);
+      // Under level places these layers are twice as thick, and their lines long.
+      const thick = E.support.own.levelLine * nozzle, wide = project('support_line_width', 0.42), fast = 1 / (1 / v + Math.max(0, 1 / E.support.mmPerS.own[kind] - 1 / v) * slower), loose = part.supportOwnMm3;
+      const lines = top < 0 ? 0 : (held - loose) / (high * filled(wide, high)) / rate + loose / (thick * filled(wide, thick)) / fast, spread = new Float64Array(part.tops.length);
       // On a layer as much of it as is held up higher; a layer with support has more time to cool.
       let above = 0, sum = 0;
       for (let k = top; k >= 0; k--) { above += part.heldAt[k]!; spread[k] = above; sum += above; }
