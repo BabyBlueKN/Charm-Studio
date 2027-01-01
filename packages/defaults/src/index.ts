@@ -3097,6 +3097,8 @@ export const finDefaults = {
    *   against the grip of the filament on the plate). Whether a tine tears is not in those sums.
    * - `plate`: fins come by themselves only for a thin part on its edge: seen from above no wider than this share of its length and of its height. Small and round parts get none that way:
    *   a hold in the part's own filament is hard to take off those (owner, 2026-12-28).
+   * - `column`: a part whose outline seen from above is no longer than this share of its height gets its fins round it: two at a right angle, and three evenly round it only where two
+   *   with their widest feet do not hold it. By the sums, made-up columns of 40 mm2: two hold 51 and 71 mm with feet twice as wide (1.17 and 1.24), for 1.1 and 1.8 g of PLA.
    * - `layers`: what is counted with where the layers are not known yet, in "Position for me". `leanBy`: a way up is looked at as standing on edge when it leans from that by no more
    *   than this (the sine of the angle, about 12 degrees); whether it really does is then asked of the part as it lies. `tries`: after so many ways on which fins did not do, no more are
    *   looked at for that part, so that the search for its best side is not used up on them.
@@ -3108,13 +3110,13 @@ export const finDefaults = {
    *   With layers of other heights than the tines were cut for (sliced 2027-01-01, a made-up bowl on two fins, 32 tines): every tine crosses the gap. Even layers 0.30 mm2 in the
    *   weakest; fine ones from a height up 0.30; along the shape 0.27; finest 0.22; up to 0.28 mm high 0.17, as only one layer then falls into some tines.
    */
-  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, markMm3: 40, walls: 'classic' },
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25, plate: 0.35, column: 0.35, layers: { firstMm: 0.2, layerMm: 0.2 }, leanBy: 0.2, tries: 3, markMm3: 40, walls: 'classic' },
 } as const;
 /** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
 export const finHoldDefaults = {
   fin: { thickMm: finDefaults.thickMm, gapMm: finDefaults.gapMm, upTo: finDefaults.upTo, overMm: finDefaults.overMm, topMm: finDefaults.topMm, spread: finDefaults.spread, stepMm: finDefaults.stepMm, tine: finDefaults.tine, base: finDefaults.base, backPer: finDefaults.hold.backPer },
   least: finDefaults.hold.least, most: finDefaults.hold.most, everyMm: finDefaults.hold.everyMm, endMm: finDefaults.hold.endMm, tines: finDefaults.hold.tines, reach: finDefaults.hold.reach, strong: finDefaults.hold.strong,
-  grow: finDefaults.hold.grow, betweenMm: finDefaults.hold.betweenMm, cellMm: finDefaults.hold.cellMm, plate: finDefaults.hold.plate,
+  grow: finDefaults.hold.grow, betweenMm: finDefaults.hold.betweenMm, cellMm: finDefaults.hold.cellMm, plate: finDefaults.hold.plate, column: finDefaults.hold.column,
   knockN: standDefaults.sizes.knockN, knockTimes: positionDefaults.knockTimes, gripMPa: standDefaults.filaments.PLA.gripMPa,
 } as const;
 
