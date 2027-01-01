@@ -193,6 +193,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   if (seen) {
     withHidden(model, mine, seen);
     if (sizes.straySkinMm2) withoutStraySkin(model, mine, seen, sizes.straySkinMm2, sizes.strayHidden, sizes.strayNearMm);
+    if (sizes.shortHidden) shortenHidden(model, mine, seen, sizes.shortHidden);
   }
   // Looked at once, and only when something is in the way or it is to count.
   const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
@@ -721,6 +722,58 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
     const next: number[] = [];
     for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !known[o]) { known[o] = 1; mine[o] = mine[t]!; next.push(o); } }
     ring = next;
+  }
+}
+/**
+ * The line between the two sides in a hidden face, as `withHidden` leaves it, runs where the skin of both is as near: under a rim that only touches the
+ * edge of the face where an arm was, a tongue several mm long. Here it grows short: by turns spread a little over the face and drawn anew where
+ * the two sides weigh the same. The skin stays as it is, and holds both ends.
+ */
+export function shortenHidden({ positions: p, indices: x }: TriMesh, mine: Uint8Array, seen: Uint8Array, { spreadMm, rounds }: NonNullable<PullSizes['shortHidden']>): void {
+  const near = neighboursOf(x, p.length / 3), mixed = (t: number): boolean => [0, 1, 2].some((k) => near[3 * t + k]! >= 0 && mine[near[3 * t + k]!] !== mine[t]);
+  let line: number[] = [];
+  seen.forEach((yes, t) => { if (!yes && mixed(t)) line.push(t); });
+  const middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, apart = (a: number, b: number): number => Math.hypot(middle(a, 0) - middle(b, 0), middle(a, 1) - middle(b, 1), middle(a, 2) - middle(b, 2));
+  const place = new Int32Array(mine.length).fill(-1);
+  for (let round = 0; round < rounds && line.length; round++) {
+    // All hidden triangles within three spreads of the line: beyond, one side weighs nothing.
+    const list = [...line], far = line.map(() => 0);
+    line.forEach((t, i) => { place[t] = i; });
+    for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * list[i]! + k]!;
+      if (o < 0 || seen[o] || place[o]! >= 0) continue;
+      const d = far[i]! + apart(list[i]!, o);
+      if (d > 3 * spreadMm) continue;
+      place[o] = list.length;
+      far.push(d);
+      list.push(o);
+    }
+    // How much each side of each weighs, found once, and how far one step spreads it (`reach`, mm2). What lies outside stays as it is: after the list, one place for each side.
+    const n = list.length, beside = new Int32Array(3 * n), share = new Float32Array(3 * n);
+    let reach = 0;
+    for (let i = 0; i < n; i++) {
+      const t = list[i]!, long = [0, 0, 0];
+      let all = 0;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!, a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!;
+        beside[3 * i + k] = o < 0 ? i : place[o]! >= 0 ? place[o]! : n + mine[o]!;
+        long[k] = o < 0 ? 0 : apart(t, o);
+        share[3 * i + k] = o < 0 ? 0 : Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!) / Math.max(1e-6, long[k]!);
+        all += share[3 * i + k]!;
+      }
+      for (let k = 0; k < 3; k++) { share[3 * i + k] = all > 0 ? share[3 * i + k]! / all / 2 : 1 / 6; reach += (share[3 * i + k]! * long[k]! * long[k]!) / n; }
+    }
+    let weight = new Float32Array(n + 2), next = new Float32Array(n + 2);
+    list.forEach((t, i) => { weight[i] = mine[t]!; });
+    weight[n + 1] = next[n + 1] = 1;
+    for (let s = Math.min(600, Math.ceil((2 * spreadMm * spreadMm) / Math.max(1e-9, reach))); s > 0; s--) {
+      for (let i = 0, k = 0; i < n; i++, k += 3) next[i] = weight[i]! / 2 + share[k]! * weight[beside[k]!]! + share[k + 1]! * weight[beside[k + 1]!]! + share[k + 2]! * weight[beside[k + 2]!]!;
+      [weight, next] = [next, weight];
+    }
+    const moved = new Set<number>();
+    list.forEach((t, i) => { const to = Number(weight[i]! > 0.5); if (to !== mine[t]) { mine[t] = to; moved.add(t); } place[t] = -1; });
+    // Where nothing moved it would come out the same again.
+    line = [...new Set([...moved].flatMap((t) => [t, near[3 * t]!, near[3 * t + 1]!, near[3 * t + 2]!]))].filter((t) => t >= 0 && !seen[t] && mixed(t));
   }
 }
 /**

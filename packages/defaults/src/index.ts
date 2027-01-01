@@ -476,8 +476,8 @@ export const splitterDefaults = {
    * 60 mm2 of skin on the wrong part, with this 19 mm2.
    */
   loosePull: { pegWorth: 0.01 },
-  /** From cleanup 39, slivers of skin that earlier cuts left on the wrong side (`PullSizes.straySkinMm2`): on figures of 120 mm they had 0.0003 to 0.04 mm2, and each pulled a needle up through a part. Leftovers of 2 to 11 mm2 hung on 4 to 565 mm2 of hidden face and stood up as peaks (`PullSizes.strayHidden`). All of those lay 4 to 29 mm from their own side; what came within 1 to 3 mm of it made none, and turned over they made the seam of a petal worse (`PullSizes.strayNearMm`). */
-  straySkin: { straySkinMm2: 0.1, strayHidden: { share: 0.5, mostMm2: 15 }, strayNearMm: 3.5 },
+  /** From cleanup 39, slivers of skin that earlier cuts left on the wrong side (`PullSizes.straySkinMm2`): on figures of 120 mm they had 0.0003 to 0.04 mm2, and each pulled a needle up through a part. Leftovers of 2 to 11 mm2 hung on 4 to 565 mm2 of hidden face and stood up as peaks (`PullSizes.strayHidden`). All of those lay 4 to 29 mm from their own side; what came within 1 to 3 mm of it made none, and turned over they made the seam of a petal worse (`PullSizes.strayNearMm`). Under the rim of a shirt, where an arm was, the line in the hidden face made a spike of 3.5 mm; spread over 0.6 mm it stayed at 2.9, over 1 to 3 mm it came to 1.9. On a body with an arm of 14 mm, 5.8 mm came to 2.4 with 2 mm and to 3.6 with 1 mm, and more than 12 rounds gained 0.3 mm at most (`PullSizes.shortHidden`). */
+  straySkin: { straySkinMm2: 0.1, strayHidden: { share: 0.5, mostMm2: 15 }, strayNearMm: 3.5, shortHidden: { spreadMm: 2, rounds: 12 } },
   /**
    * From cleanup 28: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
    * made while a plan is cut. The part waits until more is off, and stays on when that does not help (packages/mesh/src/pullOrder.ts, `leftOver`).
@@ -863,6 +863,8 @@ export const splitterDefaults = {
    * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
    */
   pullFlat: { rise: 7, mostLeanDeg: 52, smooth: true, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
+  /** From cleanup 39 also: the flat face lies one layer past the highest point of the seam (`pastMm` of `PullSizes.flat`). Up to half a step of the grid short of it, a ring of 54 mm stood on a few peaks of its seam, with its whole flat top 0.35 mm above the plate; with this on 1,690 of 1,840 mm2. */
+  pullStands: { pastMm: 0.2 },
   /** The same for a cut kept with cleanup 24 or 25. From 26 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { withoutStraySkin } from '../src/object';
+import { cutPull, loadEngine, triangleArea, type PullSizes } from '../src';
+import { shortenHidden, withoutStraySkin } from '../src/object';
 
 // A sheet of 60 x 20 squares of 1 mm. The rest has the first ten columns, the part all others but for what a test gives to the rest.
 const WIDE = 60, HIGH = 20, LIMIT = 0.6;
@@ -58,4 +59,47 @@ describe('slivers of skin on the wrong side of a cut', () => {
     expect(moved[0]).toBe(true);
     expect(moved.slice(1).some(Boolean)).toBe(false);
   });
+});
+
+describe('the line between two parts in a hidden face', () => {
+  const sizes = splitterDefaults.straySkin.shortHidden;
+  it('grows short, and the skin stays as it is', () => {
+    // The part has all from 15 mm up, and a tongue of 8 x 6 mm down into a hidden face that is 20 mm wide.
+    const mesh = sheet(), x = (t: number): number => Math.floor(t / 2) % WIDE, y = (t: number): number => Math.floor(Math.floor(t / 2) / WIDE), count = mesh.indices.length / 3;
+    const mine = Uint8Array.from({ length: count }, (_, t) => Number(y(t) >= 15 || (y(t) >= 9 && x(t) >= 26 && x(t) < 34))), seen = Uint8Array.from({ length: count }, (_, t) => Number(!(y(t) < 15 && x(t) >= 20 && x(t) < 40))), skin = mine.filter((_, t) => seen[t]);
+    shortenHidden(mesh, mine, seen, sizes);
+    // It reached down to 9 mm, on triangles of 1 mm; the body below has finer ones.
+    const low = mine.reduce((l, v, t) => (v && !seen[t] ? Math.min(l, y(t)) : l), HIGH);
+    expect(low).toBeGreaterThanOrEqual(11);
+    expect(mine.filter((_, t) => seen[t])).toEqual(skin);
+  });
+
+  it('pulls no spike down where an arm was under the rim of a shirt', async () => {
+    // A body of 40 x 20 x 60 mm. The shirt is all from 40 mm up, and an arm of 14 mm hung down from there.
+    const engine = await loadEngine(), { Manifold } = engine, m = Manifold.cube([40, 20, 60], true).translate(0, 0, 30).refineToLength(0.5).getMesh(), mesh = { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), colours: new Uint8Array(m.triVerts.length) };
+    const middle = (t: number, k: number): number => (mesh.positions[3 * mesh.indices[3 * t]! + k]! + mesh.positions[3 * mesh.indices[3 * t + 1]! + k]! + mesh.positions[3 * mesh.indices[3 * t + 2]! + k]!) / 3, count = mesh.indices.length / 3;
+    const arm = (t: number): boolean => middle(t, 1) < -9.99 && Math.abs(middle(t, 0)) < 7 && middle(t, 2) > 20 && middle(t, 2) < 40, source = Int32Array.from({ length: count }, (_, t) => (arm(t) ? -1 : t)), on = Uint8Array.from({ length: count }, (_, t) => Number(!arm(t) && middle(t, 2) > 40));
+    const reach = (shortHidden?: typeof sizes): number => {
+      const r = cutPull(engine, { ...mesh, source } as Parameters<typeof cutPull>[1], on, { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm, ...(shortHidden && { shortHidden }) });
+      return Math.min(...r.parts.filter((q) => q.chosen).map((q) => q.mesh.positions.reduce((low, v, i) => (i % 3 === 2 ? Math.min(low, v) : low), Infinity)));
+    };
+    // The rim is at 40 mm.
+    expect(reach()).toBeLessThan(35.5);
+    expect(reach(sizes)).toBeGreaterThan(37.3);
+  }, 120_000);
+});
+
+describe('the flat face behind a seam that is not even', () => {
+  it('carries the part below when it lies on it', async () => {
+    // A post of 30 x 30 mm, with a seam at 30 mm that goes up and down by 0.4 mm as the colors of a picture do.
+    const engine = await loadEngine(), m = engine.Manifold.cube([30, 30, 60], true).translate(0, 0, 30).refineToLength(1).getMesh(), mesh = { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), colours: new Uint8Array(m.triVerts.length) };
+    const middle = (t: number, k: number): number => [0, 1, 2].reduce((sum, c) => sum + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0), on = Uint8Array.from({ length: mesh.indices.length / 3 }, (_, t) => Number(middle(t, 2) > 30 + 0.4 * Math.sin(1.3 * (middle(t, 0) + 2 * middle(t, 1)))));
+    const stands = (flat: NonNullable<PullSizes['flat']>): number => {
+      const r = cutPull(engine, mesh, on, { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm, flat }), below = r.parts.find((q) => !q.chosen)!.mesh, high = below.positions.reduce((a, v, i) => (i % 3 === 2 ? Math.max(a, v) : a), -Infinity);
+      // What lies within half a layer of the plate once it is turned over.
+      return below.indices.reduce((sum, _, i) => (i % 3 === 0 && [0, 1, 2].every((c) => below.positions[3 * below.indices[i + c]! + 2]! > high - 0.1) ? sum + triangleArea(below.positions, below.indices, i / 3) : sum), 0);
+    };
+    expect(stands(splitterDefaults.pullFlat)).toBeLessThan(300);
+    expect(stands({ ...splitterDefaults.pullFlat, ...splitterDefaults.pullStands })).toBeGreaterThan(500);
+  }, 120_000);
 });

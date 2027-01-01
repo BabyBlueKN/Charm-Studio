@@ -82,9 +82,9 @@ describe('a part that comes straight off', () => {
     });
 
     it('one close to the skin of its own side stays there', () => {
-      // The skin of the skirt is 22 mm away from the spot.
+      // The skin of the skirt is 22 mm away from the spot, and a little less from the hidden face that goes with it.
       const spot = (from: number): boolean => from < 1.5, { m, from, all, skin, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (strayNearMm: number): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * skin(spot), strayNearMm }));
-      expect(cut(18)).toBeLessThan(12);
+      expect(cut(12)).toBeLessThan(12);
       expect(cut(26)).toBeGreaterThan(14);
     });
 
