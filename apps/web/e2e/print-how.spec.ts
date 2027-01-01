@@ -73,7 +73,9 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   // The words follow the slider at once.
   // So do the colors on the parts, before the slider is let go and anything is laid out again. The graphics card draws them.
   await laid(page);
-  const view = id(page, 'print-view'), slider = (await id(page, 'how-fine').boundingBox())!, before = await view.screenshot();
+  const view = id(page, 'print-view'), before = await view.screenshot();
+  // Its place is taken right before the press: what stands above it may still change while the picture is made.
+  const slider = (await id(page, 'how-fine').boundingBox())!;
   await page.mouse.move(slider.x + slider.width / 2, slider.y + slider.height / 2);
   await page.mouse.down();
   await page.mouse.move(slider.x + 2, slider.y + slider.height / 2, { steps: 4 });
