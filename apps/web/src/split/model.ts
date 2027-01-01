@@ -6204,7 +6204,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // Cut again, it is a step of `recutPlan`, which puts back what was there before and stores the end of it.
   const mine = recutting !== me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on', cutSoFar: { ready: Object.fromEntries((onto?.cut.steps ?? []).map((q) => [q.id, q.pieces])), of: (onto?.cut.steps.length ?? 0) + items.length, shown: onto ? null : shownOf(plan) } });
-  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [], noTaper: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], inPieces: string[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [], noTaper: string[] = [];
   let pegged = false, smoothed = 0, uneven = 0;
   seamsNow = undefined;
   const all = s.pegs.all;
@@ -6431,6 +6431,12 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     made.splice(0, made.length, ...log.flatMap((q) => q.pieces));
     return true;
   };
+  /** What stays of a part that `off` was cut from: the largest piece of the rest. A part cut off before, such as a tail whose underside comes off now, keeps its name. */
+  const keepsName = (at: string, off: string): ModelPart | undefined => {
+    const rest = get().now.parts.filter((p) => p.key.startsWith(`${at}.`) && p.key !== off).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined), named = get().names[at];
+    if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+    return rest;
+  };
   /** Names, numbers and colours, and all of it one step. `why`: it did not come to its end. */
   const finish = (why: unknown): PlanCut => {
     // What is left of the planned part, the largest piece without a name, is the body.
@@ -6467,7 +6473,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         fail(why);
         set((n) => ({ problem: `${n.problem ?? words(why)} ${stay}` }));
       }
-    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || torn.length) toast(`${onto ? `The cut is finished: ${parts} parts` : `Cut into ${parts} parts`}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${noTaper.length ? ` No even taper could be made for ${noTaper.join(', ')}: cut the usual way.` : ''}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
+    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || inPieces.length || torn.length) toast(`${onto ? `The cut is finished: ${parts} parts` : `Cut into ${parts} parts`}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${noTaper.length ? ` No even taper could be made for ${noTaper.join(', ')}: cut the usual way.` : ''}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${inPieces.length ? ` ${inPieces.join('. ')}.` : ''}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
     if (!why || why instanceof StopNow) checkAfterPlan(cutOff);
     return cut;
   };
@@ -6609,6 +6615,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           if (limb) nameNext(item, limb);
           logged(stepOf(item, at, was, limb ? [limb] : []));
           if (limb) {
+            keepsName(at, limb);
             made.push(limb);
             hold(item, limb, was);
           }
@@ -6691,13 +6698,16 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         // Pins need a flat face: where there is none, the joint says so.
         if (item.connector === 'pin' || item.connector === 'filament' || item.connector === 'dowel' || item.connector === 'none') hold(item, `${at}.1`, was);
         // Everything chosen that came off, not only the first piece: what stays is the largest piece of the rest.
-        const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.filter((p) => p.key !== `${at}.1`).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined);
-        // A part cut off before, such as a tail whose underside comes off now, keeps its name.
-        const named = get().names[at];
-        if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
+        const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = keepsName(at, `${at}.1`);
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);
+        // More pieces of what was chosen, a collar that the neck parts: each is of this part, and none came loose by itself.
+        const more = fresh.filter((p) => p !== rest && p.key !== `${at}.1` && p.clean);
+        // Like the pieces of one that lies in several places, they do not count against the number of parts.
+        const already = offOf(item).length;
+        more.forEach((p, i) => { if (item.name) nameFromCut(p.key, `${item.name}, piece ${already + i + 2}`); morePieces.add(p.key); });
+        if (more.length) inPieces.push(`${name} came off in ${more.length + 1} pieces`);
         logged(stepOf(item, at, was, off));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
         // One with a flat face stays plain, but where a peg was chosen for it: then it is a loose one.

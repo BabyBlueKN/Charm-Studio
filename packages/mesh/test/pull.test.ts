@@ -53,6 +53,60 @@ describe('a part that comes straight off', () => {
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
 
+  describe('slivers of skin that earlier cuts left at the top of a part', () => {
+    // A bodice on a skirt, its top a face of the cut that took the head off: `kept` of that face kept its skin. As large as a triangle here; on figures it is far less.
+    const made = (kept: (from: number) => boolean) => {
+      const { Manifold: M } = engine, q = M.cylinder(10, 16, 10, 48).translate([0, 0, -10]).add(M.cylinder(16, 10, 12, 48).translate([0, 0, -0.01])).refineToLength(1.5).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+      const top = pick(m, ([, , z]) => z > 15.98), from = (t: number): number => Math.hypot(...middle(m, t).slice(0, 2));
+      return { m: { ...m, source: Int32Array.from(top, (v, t) => (v && !kept(from(t)) ? -1 : t)) }, from, all: pick(m, ([, , z]) => z > 0), skin: (yes: (from: number) => boolean): number => top.reduce((sum, v, t) => sum + (v && yes(from(t)) ? triangleArea(m.positions, m.indices, t) : 0), 0), top };
+    };
+    // How high the skirt goes up in the bodice.
+    const reach = (cut: PullCut): number => Math.max(...cut.parts.filter((p) => !p.chosen).flatMap(({ mesh: { positions: p } }) => Array.from(p).filter((_, i) => i % 3 === 2)));
+
+    it('one pulls no needle up through the part', () => {
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, skin, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), mm2 = skin(spot);
+      expect(mm2).toBeGreaterThan(0);
+      expect(reach(cutPull(engine, m, on, sizes))).toBeGreaterThan(14);
+      const cut = cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * mm2 });
+      expect(reach(cut)).toBeLessThan(12);
+      sound(cut);
+      // What is larger than that was left on purpose.
+      expect(reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.99 * mm2 }))).toBeGreaterThan(14);
+    });
+
+    it('a larger one goes with the part as well when nearly all that went with it is the hidden face of a cut', () => {
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (share: number, mostMm2: number, known = true): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.01, strayHidden: { share, mostMm2, others: 0.1 }, ...(known && { behind: new Set(Array.from(all.keys()).filter((t) => top[t] && spot(from(t)))) }) }));
+      expect(cut(0.2, 15)).toBeLessThan(12);
+      expect(cut(0.001, 15)).toBeGreaterThan(14);
+      expect(cut(0.2, 0.1)).toBeGreaterThan(14);
+      // No earlier cut had chosen it: it is something of its own, still to come.
+      expect(cut(0.2, 15, false)).toBeGreaterThan(14);
+    });
+
+    it('one close to the skin of its own side stays there', () => {
+      // The skin of the skirt is 22 mm away from the spot, and a little less from the hidden face that goes with it.
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, skin, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (strayNearMm: number): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * skin(spot), strayNearMm }));
+      expect(cut(12)).toBeLessThan(12);
+      expect(cut(26)).toBeGreaterThan(14);
+    });
+
+    it('a hollow inside the part, which touches no other skin, goes with the part', () => {
+      const { Manifold: M } = engine, q = M.cylinder(10, 16, 10, 48).translate([0, 0, -10]).add(M.cylinder(16, 10, 12, 48).translate([0, 0, -0.01])).refineToLength(1.5).subtract(M.cube([5, 5, 0.6], true).translate([0, 0, 14])).getMesh(), bare = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+      const hollow = pick(bare, ([x, y, z]) => Math.abs(x) < 3 && Math.abs(y) < 3 && Math.abs(z - 14) < 0.5), m = { ...bare, source: Int32Array.from(hollow, (v, t) => (v ? -1 : t)) }, on = Uint8Array.from(pick(bare, ([, , z]) => z > 0), (v, t) => Number(!!v && !hollow[t]));
+      expect(hollow.reduce((a, b) => a + b)).toBeGreaterThan(11);
+      expect(reach(cutPull(engine, m, on, sizes))).toBeGreaterThan(13);
+      expect(reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.1 }))).toBeLessThan(12);
+    });
+
+    it('one in the middle of another goes with the part too, and not to the side of the other', () => {
+      const inner = (from: number): boolean => from < 2, ring = (from: number): boolean => from >= 2 && from < 5, { m, from, all, skin, top } = made((r) => inner(r) || ring(r)), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && ring(from(t)))));
+      const cut = cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * Math.max(skin(inner), skin(ring)) });
+      expect(skin(inner)).toBeGreaterThan(0);
+      expect(reach(cut)).toBeLessThan(12);
+      sound(cut);
+    });
+  });
+
   it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
     // A ball with a cap, the edge of which goes up and down three times.
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));
