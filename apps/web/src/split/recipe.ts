@@ -11,7 +11,7 @@ import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, ty
 import { GOALS, type Goal } from './goals';
 import { LINES_MOST, LINE_POINTS_MOST } from './givenLine';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
-import type { Pieces } from '@charm-studio/mesh';
+import type { GridAsk, GridCuts, GridSizes, GrooveSizes, Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
 import type { Opened } from './worker';
 import type { Repaired } from './readyJob';
@@ -71,7 +71,7 @@ export interface Seamed { seams?: true | number }
 /** Whose way the seams of a cut are put right, by the number of the cleanup: 0 for not at all. */
 export const seamsOf = (step: CutStep): number => ('seams' in step ? (step.seams === true ? 12 : (step.seams ?? 0)) : 0);
 /** A new cut, kept so that its seams are put right. A split off with cleanup 12 has that with its number; steps that cut nothing stay as they are. */
-export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band', 'taper'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: CLEANUP });
+export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band', 'taper', 'grid'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: CLEANUP });
 
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
 /**
@@ -141,16 +141,24 @@ export interface SmoothStep { part: string; smooth: { /** What was protected. */
 /** `magnets`: how the pockets for magnets are laid out, and the room round a magnet on each side; there as soon as a joint has magnets. */
 export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; /** Joints that keep the connectors they had when something new was cut beside them, so that parts that are printed still fit. */ older?: OlderJoints; magnets?: { layout: number; roomMm: number }; /** What joints not chosen by hand get (CX-57); missing: a peg, but none on a flat face made to print on, which has one only when pegs were asked for. */ all?: Exclude<JoinKind, 'none'> }
 /** `layout`: the layout they had; missing: they had no pegs. `cuts`: the parts whose cuts made them. `but`: those chosen anew since, by their `jointKey`. */
-export interface OlderJoints { layout?: number; cuts: readonly string[]; but?: readonly string[] }
+export interface OlderJoints { older?: OlderJoints; layout?: number; cuts: readonly string[]; but?: readonly string[] }
 /** Whether two parts were parted by one of those cuts, and what holds them was not chosen since. */
 export const isOlder = (o: OlderJoints | undefined, a: string, b: string): boolean => !!o && o.cuts.includes(partedAt(a, b)) && !o.but?.some((k) => { const [p, q] = k.split('|') as [string, string], of = (x: string, y: string): boolean => x === y || x.startsWith(`${y}.`); return (of(a, p) && of(b, q)) || (of(a, q) && of(b, p)); });
 /** The layout of the joint of these two. */
-export const layoutOf = (pegs: PegChoice, key: string): number => (isOlder(pegs.older, ...(key.split('|') as [string, string])) ? pegs.older!.layout : pegs.layout) ?? 1;
+export function layoutOf(pegs: PegChoice, key: string): number {
+  const [a, b] = key.split('|') as [string, string];
+  let group: PegChoice | OlderJoints = pegs;
+  while (group.older && isOlder(group.older, a, b)) group = group.older;
+  return group.layout ?? 1;
+}
 /** All joints laid out one way again. */
 export const oneLayout = ({ older: _, ...pegs }: PegChoice): PegChoice => pegs;
-const readOlder = (o: unknown): OlderJoints | null => {
-  const { layout, cuts, but } = (o ?? {}) as Partial<OlderJoints>, keys = (l: unknown): boolean => Array.isArray(l) && l.length > 0 && l.every((k) => typeof k === 'string');
-  return keys(cuts) && (but === undefined || keys(but)) && (layout === undefined || (Number.isInteger(layout) && layout >= 1 && layout < PEG_LAYOUT)) ? { ...(layout !== undefined && { layout }), cuts: [...cuts!], ...(but && { but: [...but] }) } : null;
+const readOlder = (o: unknown, before = PEG_LAYOUT): OlderJoints | null => {
+  const { layout, cuts, but, older } = (o ?? {}) as Partial<OlderJoints>, keys = (l: unknown): boolean => Array.isArray(l) && l.length > 0 && l.every((k) => typeof k === 'string');
+  if (!keys(cuts) || (but !== undefined && !keys(but)) || (layout !== undefined && !(Number.isInteger(layout) && layout >= 1 && layout < before))) return null;
+  const previous = older && layout ? readOlder(older, layout) : null;
+  if (older !== undefined && !previous) return null;
+  return { ...(layout !== undefined && { layout }), cuts: [...cuts!], ...(but && { but: [...but] }), ...(previous && { older: previous }) };
 };
 /**
  * Magnets for a joint, not a peg (CX-47). Kept as a `mode` that no build before knows: `readOverride` there gives null for it, so the
@@ -181,7 +189,7 @@ export const chosenHere = (o: JointChoice | null | undefined): boolean => !!o &&
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 16;
+export const PEG_LAYOUT = 17;
 /** The layout from which pegs are loose unless one prints well as part of a part, and stand where the cuts found room. */
 export const LOOSE_LAYOUT = 13;
 /** Layouts of other work that is not in this version: a file with one of them is refused, as one from a newer version is, rather than given other pegs. */
@@ -358,7 +366,7 @@ export interface TaperStep { part: string; taper: { line: Vec3[]; way: Vec3; on:
 /** The numbers a new one is made with, but for what a person can set. */
 export const taperSizes = (): EdgeTaperSizes => {
   const { deepMm: _, leanDeg: _1, gapMm: _2, range: _3, less, ...own } = splitterDefaults.taperCut;
-  return { ...splitterDefaults.curveCut, ...own, less: [...less], madeIsSkin: true, beadMm: splitterDefaults.seamBeadMm };
+  return { ...splitterDefaults.curveCut, ...own, less: [...less], madeIsSkin: true, beadMm: splitterDefaults.seamBeadMm, around: { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean } };
 };
 export const taperShape = (): EdgeTaperShape => { const { deepMm, leanDeg, gapMm } = splitterDefaults.taperCut; return { deepMm, leanDeg, gapMm }; };
 /** More dots than this are no line of ours. */
@@ -396,6 +404,18 @@ const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, numb
 /** The most a saved Enhance may ask for, whatever the settings are now: the worker still refuses one with too many triangles. */
 const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
+/**
+ * A part larger than the plate cut into a grid of pieces that slide into each other (`gridCut` in packages/mesh). Where the cuts lie is kept as
+ * shares of the part's own box, so that they go with it when it is made larger; the sizes of the rails are kept, and stay.
+ */
+export interface GridStep { part: string; grid: GridAsk & { sizes: GridSizes } }
+/** The largest piece a printer takes, clear of its edges. */
+export const gridRoom = ({ widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }): [number, number, number] => [widthMm, depthMm, heightMm].map((v) => v - 2 * splitterDefaults.gridCut.edgeMm) as [number, number, number];
+/** A grid as it is cut now, for a printer of this size. */
+export function gridAsk(cuts: GridCuts, { widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }): GridStep['grid'] {
+  const { gapMm, endGapMm, rails, places: _, ...sizes } = splitterDefaults.gridCut;
+  return { cuts: structuredClone(cuts), gapMm, endGapMm, mostMm: gridRoom({ widthMm, depthMm, heightMm }), sizes: { ...sizes, rails: rails.map((q) => ({ ...q })) } };
+}
 /** Settings kept with a step: the same names as now, each a number near what it may be. A damaged one is refused, one from another version is read. */
 function alike(v: unknown, like: object): boolean {
   if (!v || typeof v !== 'object') return false;
@@ -458,7 +478,7 @@ export interface SizeStep { part: string; size: { factor: number } }
 export interface DropStep { part: string; drop: true }
 /** The parts that were deleted, by their keys. */
 export const deletedOf = (cuts: readonly { part: string }[]): string[] => cuts.flatMap((c) => ('drop' in c ? [c.part] : []));
-export type CutStep = (SizeStep | DropStep | FreeStep | ShiftStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | TaperStep | BandStep) & Seamed & {
+export type CutStep = (SizeStep | DropStep | FreeStep | ShiftStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | TaperStep | BandStep | GridStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -743,10 +763,12 @@ export function readRecipe(raw: unknown): Recipe | null {
     return alike(o.sizes, like) && Array.isArray(o.sizes.tiltsDeg) && o.sizes.tiltsDeg.length <= 4 * tilts.length && o.sizes.tiltsDeg.every((t) => num(t, 0, 89));
   };
   const taper = (c: TaperStep): boolean => {
-    const t = c.taper, z = t?.sizes, { less: _, madeIsSkin: _1, ...numbers } = taperSizes();
+    const t = c.taper, z = t?.sizes, { less: _, madeIsSkin: _1, around, ...numbers } = taperSizes(), { clear, ...turns } = around!;
+    // Cuts from before have no way round what hangs over the line. One that has it names every number of it.
+    const past = (g: GrooveSizes): boolean => !!g && typeof g === 'object' && (Object.keys(turns) as (keyof typeof turns)[]).every((k) => num(g[k], 0, 1000)) && (g.clear === undefined || (!!g.clear && typeof g.clear === 'object' && (Object.keys(clear!) as (keyof NonNullable<typeof clear>)[]).every((k) => num(g.clear![k], 0, 1000))));
     return !!t && typeof t === 'object' && Array.isArray(t.line) && t.line.length >= 3 && t.line.length <= OUTLINE_MOST && t.line.every(three) && way(t.way) && (t.on === 'part' || t.on === 'body')
       && !!t.shape && num(t.shape.deepMm, 0.1, 100) && num(t.shape.leanDeg, 0, 80) && num(t.shape.gapMm, 0, 5)
-      && !!z && typeof z === 'object' && z.madeIsSkin === true && (Object.keys(numbers) as (keyof typeof numbers)[]).every((k) => num(z[k], 0, 1000)) && Array.isArray(z.less) && z.less.length > 0 && z.less.length <= 16 && z.less.every((q) => num(q, 0.01, 1));
+      && !!z && typeof z === 'object' && z.madeIsSkin === true && (Object.keys(numbers) as (keyof typeof numbers)[]).every((k) => num(z[k], 0, 1000)) && Array.isArray(z.less) && z.less.length > 0 && z.less.length <= 16 && z.less.every((q) => num(q, 0.01, 1)) && (z.around === undefined || past(z.around));
   };
   const divide = (c: DivideStep): boolean => {
     const d = c.divide;
@@ -756,18 +778,23 @@ export function readRecipe(raw: unknown): Recipe | null {
     if (!flat.some((q) => Math.hypot(q[0]! - flat[0]![0]!, q[1]! - flat[0]![1]!, q[2]! - flat[0]![2]!) > 1e-6)) return false;
     return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
+  const grid = ({ grid: g }: GridStep): boolean => !!g && typeof g === 'object' && !!g.sizes && Number.isInteger(g.sizes.most) && num(g.sizes.most, 2, 20) && !!g.cuts && Array.isArray(g.cuts.layers) && g.cuts.layers.length > 0
+    && [g.cuts.up, ...g.cuts.layers.flatMap((l) => [l?.x, l?.y])].every((list) => Array.isArray(list) && list.length < g.sizes.most && list.every((v, i) => num(v, 1e-6, 1 - 1e-6) && (!i || v > list[i - 1]!)))
+    && g.cuts.layers.length === g.cuts.up.length + 1 && g.cuts.layers.some((l) => g.cuts.up.length + l.x.length + l.y.length > 0) && num(g.gapMm, 0, 2) && num(g.endGapMm, 0, 5) && Array.isArray(g.mostMm) && g.mostMm.length === 3 && g.mostMm.every((v) => num(v, 1, 10000))
+    && (['edgeMm', 'wallMm', 'leastLongMm', 'mostLongMm', 'apartMm', 'mouthMm', 'leastMm3', 'leastThickMm', 'asideShare', 'holdShare'] as const).every((k) => num(g.sizes[k], 0, 10000))
+    && Array.isArray(g.sizes.rails) && g.sizes.rails.length <= 8 && g.sizes.rails.every((q) => !!q && num(q.rootMm, 0.5, 100) && num(q.headMm, q.rootMm, 200) && num(q.deepMm, 0.5, 100));
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
   const key = (k: unknown): boolean => typeof k === 'string' && /^\d+(\.\d+)*$/.test(k);
   // All of them, or it is refused: no released version ever joined parts without, and with others than it was made with it would come out otherwise unseen.
   const rejoinSized = (z: Partial<RejoinSizes> | undefined): boolean => !!z && typeof z === 'object' && REJOIN_SIZES.every((k) => Number.isFinite(z[k]) && z[k]! >= 0);
   const rejoined = (c: RejoinStep): boolean => !!c.rejoin && rejoinSized(c.rejoin.sizes) && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'taper', 'band', 'free', 'shift', 'rejoin', 'drop', 'size'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'taper', 'band', 'grid', 'free', 'shift', 'rejoin', 'drop', 'size'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
-    if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'taper', 'band'].some((k) => k in c))) return false;
+    if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'taper', 'band', 'grid'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
-    return 'size' in c ? num(c.size?.factor, 1e-3, 1e3) : 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'shift' in c ? shift(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'taper' in c ? taper(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
+    return 'size' in c ? num(c.size?.factor, 1e-3, 1e3) : 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'shift' in c ? shift(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'grid' in c ? grid(c) : 'outline' in c ? outline(c) : 'taper' in c ? taper(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.

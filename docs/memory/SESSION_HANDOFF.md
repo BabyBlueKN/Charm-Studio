@@ -12,6 +12,16 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Cut into a grid (2026-12-31, branch `claude/grid-cut-7957e5`)**
+
+- For a figure larger than the plate: `gridCut.ts` in packages/mesh, step `grid` in `recipe.ts`, `GridPanel.tsx` under Cut straight. Rails between pieces of one layer, upright; loose pegs between layers; no peg out of a side whose piece slides onto a rail. [V]
+- Where the cuts lie is saved as shares of the part's box (`GridCuts`), so that a step stays right when the model is made larger; each layer has upright cuts of its own. The sizes of the rails are saved in mm. [V]
+- `gridPlaces.ts` chooses the places: each mm of a cut on the skin has a price (`splitterDefaults.gridCut.places`: eye and mouth, face, skin, front, back, along a line), and the level cuts are chosen together with what each layer between them costs. The eyes are two alike dark patches, level, looking the same way; the skin is the color round each eye with its small patches, NOT the color right beside the iris, which is the white of the eye. [V]
+- Dragging: `PlaceItem.slides` and `onPlaceDrag` in partsView.ts, writing beside it by `setNotes`; the plan while it is set up is `GridPlan` (`gridPlan.ts`). [V]
+- The Manifold library drops an outline that runs clockwise without a word: count what a joint really adds. [V]
+- Slivers and cut-off bits ask for an order of assembly (`settle` in gridCut.ts): one is given to a neighbor only when all still come down from above, and `caught` names what lies in a hollow of another. Judge it on figures, not on blocks: every rule there came from one. [V]
+- Open: no rail is proven in print (a test plate with four widths of side room is made and sliced); hollowing together with a grid is not done. [V]
+
 **Test set for the automatic split (2026-12-31, branch `claude/split-test-set-7957e5`)**
 
 - 38 made-up figures in `packages/mesh/test/figures.ts`, each with the parts a person wants, written down before the split was run; eight are kept aside and never used for tuning. `node tools/split-set.mjs run` splits them as the app does and prints the table; on GitHub the run "Split test set" does it on eight machines. It measures, it fails nothing. Rules and columns: [SPLIT_TEST_SET.md](../development/SPLIT_TEST_SET.md). [V]

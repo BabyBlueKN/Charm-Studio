@@ -92,7 +92,9 @@ describe('settings changed on the Print page', () => {
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
     expect(config).toMatchObject({ wall_loops: '3', sparse_infill_density: '15%' });
     expect(objects.get('Arm')).toMatchObject({ ...own, top_shell_thickness: '0', bottom_shell_thickness: '0' });
-    expect(Object.keys(own).filter((k) => k in objects.get('Body')!)).toEqual([]);
+    // Nothing of it but that it gets no brim, as it stands wide.
+    expect(Object.keys(own).filter((k) => k in objects.get('Body')!)).toEqual(['brim_type']);
+    expect(objects.get('Body')!.brim_type).toBe('no_brim');
     const wide = (more: Partial<FigurePart>) => buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Wide', 252, more)] }).ok;
     expect([wide({}), wide({ own: { brim_type: 'outer_only' } }), wide({ own: { brim_type: 'no_brim' } })]).toEqual([true, false, true]);
   });
@@ -134,11 +136,11 @@ describe('settings changed on the Print page', () => {
   });
 });
 
-it('a figure goes around walls from the start, unless one says otherwise; a design as its profile does', () => {
-  expect([made().config.reduce_crossing_wall, made({ own: { reduce_crossing_wall: '0' } }).config.reduce_crossing_wall]).toEqual(['1', '0']);
+it('a figure goes around walls only when one says so, like a design: it costs time', () => {
+  expect([made().config.reduce_crossing_wall ?? '0', made({ own: { reduce_crossing_wall: '1' } }).config.reduce_crossing_wall]).toEqual(['0', '1']);
   const { process } = profile('N2S', 0.4), r = planFigure(cat, 'N2S', {});
   expect(process.settings.reduce_crossing_wall).toBeUndefined();
-  expect(r.ok && settingsNow(r.plan, {}).all.reduce_crossing_wall).toBe('1');
+  expect(r.ok && settingsNow(r.plan, {}).all.reduce_crossing_wall).toBe('0');
 });
 
 describe('even gloss', () => {

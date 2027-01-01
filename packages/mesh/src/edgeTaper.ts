@@ -8,7 +8,7 @@
  * the taper, with the flat faces nearly on each other. `on` says which of the two has the raised side: the part that comes off, or the body,
  * for which the same cut is made the other way round.
  */
-import { cutAlongLoop, roomIn, type CurveCut, type CurveCutSizes } from './curveCut';
+import { cutAlongLoop, roomIn, type CurveCut, type CurveCutSizes, type GrooveSizes } from './curveCut';
 import type { Engine } from './engine';
 import { isFatal } from './engine';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -27,6 +27,12 @@ export interface EdgeTaperSizes extends CurveCutSizes {
   less: readonly number[];
   /** Never less deep than this, mm. */
   leastDeepMm: number;
+  /**
+   * Where something hangs over the line, a chin or hair over a collar, a cut straight up from the line goes through it, and the part "does not come
+   * free" (owner, 2026-12-31: a neck had "no room" for a taper). Then the cut goes outward through the groove the line lies in. Missing, in cuts from
+   * before: such a line has no taper.
+   */
+  around?: GrooveSizes;
 }
 export interface TaperCut extends CurveCut { /** How deep it is, where that is less than was asked for. */ deepMm: number }
 
@@ -50,14 +56,13 @@ export function taperShown(line: readonly Vec3[], way: Vec3, on: 'part' | 'body'
 
 /** Cuts `mesh` along `line`; `way`: the way the part inside the line comes off. The first of `parts` is that part, whichever has the raised side. */
 export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], way: Vec3, on: 'part' | 'body', shape: EdgeTaperShape, sizes: EdgeTaperSizes): TaperCut {
-  const { less, leastDeepMm, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
-  let first: unknown = null, last = Infinity;
-  for (const share of less) {
-    const deepMm = Math.max(leastDeepMm, share * shape.deepMm);
-    if (deepMm >= last) continue;
-    last = deepMm;
+  const { less, leastDeepMm, around, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
+  let first: unknown = null;
+  // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
+  const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
+  for (const [deepMm, groove] of [null, ...(around ? [around] : [])].flatMap((g) => deeps.map((d): [number, GrooveSizes | null] => [d, g]))) {
     try {
-      const cut = cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: shape.leanDeg, gapMm: shape.gapMm }, toward, true);
+      const cut = cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: shape.leanDeg, gapMm: shape.gapMm }, toward, true, groove);
       if (on === 'part') return { ...cut, deepMm };
       const [raised, hollow] = cut.parts;
       return { ...cut, parts: [{ ...hollow, side: 1 }, { ...raised, side: -1 }], deepMm };

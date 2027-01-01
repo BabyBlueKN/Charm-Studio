@@ -3,7 +3,7 @@
  * from what the split keeps (its steps, the connector each part got, the pegs), never from looks. Plain functions, for the assembly sheet.
  */
 import type { Vec3 } from '@charm-studio/core';
-import type { Magnet, NoPeg, PegShape } from '@charm-studio/mesh';
+import { samePegKind, type Magnet, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { madeWithCut } from './clean';
 import type { JointMagnets } from './magnets';
 import { deletedOf, type CutStep } from './recipe';
@@ -13,7 +13,7 @@ import type { PartClean } from './worker';
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
 /** `sized`: of one of the few sizes, printed with a spare. `filament`: a cut piece of filament, not printed. `drill`: a round pin in two halves, in a hole of the drill size `widthMm`. `turns`: it alone does not keep the part from turning. `pivot`: the part is to turn on it, so it is glued into `into` only. `roomMm`: of a round pin, on each side. */
-export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number; sized?: true; filament?: true; drill?: true; roomMm?: number; turns?: true; pivot?: true; into?: string }
+export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number; sized?: true; filament?: true; drill?: true; growMm?: number; roomMm?: number; turns?: true; blockedBy?: string; pivot?: true; into?: string }
 /** Pegs, pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
 export interface BuiltIn { kind: 'peg' | 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
@@ -178,14 +178,14 @@ function inPairs(order: readonly Joining[], size: ReadonlyMap<string, Vec3>): Jo
 
 /** The loose pegs, those of one kind and size together, with the numbers of the steps they are for. */
 export function pegList(steps: readonly (readonly Joining[])[]): (LoosePeg & { count: number; steps: number[] })[] {
-  const out = new Map<string, LoosePeg & { count: number; steps: number[] }>();
+  const out: (LoosePeg & { count: number; steps: number[] })[] = [];
   steps.forEach((step, i) => step.flatMap((j) => [j, ...j.also]).flatMap((j) => j.holds).forEach((h) => {
-    if (h.kind === 'pegs') for (const { shape, widthMm, lengthMm, sized, filament, drill, roomMm, pivot } of h.pegs) {
-      const key = `${shape} ${widthMm.toFixed(1)} ${lengthMm.toFixed(1)}${drill ? ` drill ${(roomMm ?? 0).toFixed(2)}${pivot ? ' pivot' : ''}` : ''}`, p = out.get(key) ?? { shape, widthMm, lengthMm, ...(sized && { sized }), ...(filament && { filament }), ...(drill && { drill }), ...(roomMm !== undefined && { roomMm }), ...(pivot && { pivot }), count: 0, steps: [] };
-      p.count++;
-      if (!p.steps.includes(i + 1)) p.steps.push(i + 1);
-      out.set(key, p);
+    if (h.kind === 'pegs') for (const { turns: _turns, into: _into, blockedBy: _blocked, ...peg } of h.pegs) {
+      let row = out.find((p) => samePegKind(p, peg));
+      if (!row) out.push(row = { ...peg, count: 0, steps: [] });
+      row.count++;
+      if (!row.steps.includes(i + 1)) row.steps.push(i + 1);
     }
   }));
-  return [...out.values()].sort((a, b) => b.widthMm - a.widthMm || b.lengthMm - a.lengthMm);
+  return out.sort((a, b) => b.widthMm - a.widthMm || b.lengthMm - a.lengthMm);
 }

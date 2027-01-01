@@ -67,7 +67,7 @@ const api = {
   async part(beside: readonly PartBeside[], up: Vec3): Promise<HandsParted | { why: string }> {
     const { node, mesh, found, of, good } = open!;
     try {
-      const engine = await loadEngine(wasmUrl), { mesh: made, touches, seam } = partTwoHands(engine, mesh, { wrists: found.wrists, of }, good, D.sizes, D.open, poseDefaults.sizes, beside.map(placed)), paint = node.paint?.of;
+      const engine = await loadEngine(wasmUrl), { mesh: made, touches, seam } = partTwoHands(engine, mesh, { wrists: found.wrists, of }, good, D.sizes, D.open, poseDefaults.sizes, beside.map(placed), undefined, up), paint = node.paint?.of;
       return { positions: packed(made.positions), indices: packed(made.indices), touches, seam, low: [lowest(mesh, up), lowest(made, up)], ...(paint && { of: Array.from(made.source, (s) => paint[Math.max(0, s, likeOf(s))]).join('') }) };
     } catch (e) {
       if (e instanceof MeshError) return { why: e.message };

@@ -34,7 +34,8 @@ vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs beside this 
 vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
 await import('./pose.worker');
 const { docStore } = await import('../state/app') as unknown as { docStore: DocumentStore };
-const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, straight, turnAbout, usePose, dragTo } = await import('./pose');
+const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, straight, takeAlong, turnAbout, usePose, dragTo } = await import('./pose');
+const { useTextEdit } = await import('../state/textEdit');
 const { wordsSettled } = await import('../state/textEdit');
 
 let figure: ReturnType<typeof poseFigure>;
@@ -277,6 +278,47 @@ it('straight again with something painted, and then all of it undone: nothing is
   await turnHead(45);
   expect(node().positions).toBe(turned);
   expect(painted).not.toBe(turned);
+});
+
+it('a loose piece that stands beside the head stays and is named; one press takes it along, and Undo takes that back', async () => {
+  closePose();
+  await idle();
+  const g = (await loadEngine()).Manifold.cylinder(90, 1, 1, 24).refineToLength(6).translate([0, 27, 0]).getMesh(), n = figure.positions.length / 3, last = 3 * (n + g.vertProperties.length / 3) - 3;
+  const p = createProject(), both = { ...makePrimitiveNode('box', 'Figure', '#c08060'), kind: 'mesh' as const, positions: packed(Float32Array.from([...figure.positions, ...g.vertProperties])), indices: packed(Uint32Array.from([...figure.indices, ...[...g.triVerts].map((v) => v + n)])) } as unknown as MeshNode;
+  p.nodes[both.id] = both; p.rootIds.push(both.id);
+  docStore.load(p);
+  startPose();
+  await click([...PLACES.neck]);
+  await click([...PLACES.nose]);
+  await vi.waitFor(() => expect(state().step).toBe('move'), { timeout: 20_000 });
+  const at = (): number[] => [...triangles(node()).positions.slice(last, last + 3)], was = at();
+  expect(state().left).toEqual({ count: 1, hex: null });
+  await turnHead(20);
+  expect(at()).toEqual(was);
+  takeAlong();
+  await vi.waitFor(() => expect(state().painted).toBe(true));
+  await idle();
+  expect(state().left).toBeNull();
+  expect(Math.hypot(...at().map((c, d) => c - was[d]!))).toBeGreaterThan(5);
+  docStore.undo();
+  await vi.waitFor(() => expect(state().painted).toBe(false));
+  expect(at()).toEqual(was);
+  // Painted as staying it is left alone: the line is gone, and nothing takes it along.
+  await stroke([0, 27, 60]);
+  expect(state().left).toBeNull();
+  const done = () => vi.waitFor(() => expect(useTextEdit.getState().shaping).toBe(false), { timeout: 20_000, interval: 5 });
+  await done();
+  takeAlong();
+  await done();
+  expect(at()).toEqual(was);
+  docStore.undo();
+  await done();
+  if (!state().left) docStore.undo();
+  await vi.waitFor(() => expect(state().left).toEqual({ count: 1, hex: null }));
+  // A stroke somewhere else does not hide that it stays.
+  expect(state().left).toEqual({ count: 1, hex: null });
+  await stroke([0, -4, 95]);
+  expect(state().left).toEqual({ count: 1, hex: null });
 });
 
 /** Where the card draws each point: the sums of packages/render/src/posedPart.ts, one by one. */

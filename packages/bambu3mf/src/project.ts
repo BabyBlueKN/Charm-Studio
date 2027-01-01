@@ -4,7 +4,7 @@
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
 import { needsFlexibleTool, colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { printingDefaults } from '@charm-studio/defaults';
+import { printingDefaults, quickPrintDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
@@ -33,6 +33,7 @@ export const TOWER_CLEARANCE_MM = 3;
 export { BAMBU_STUDIO_VERSION };
 
 export interface ExportIssue {
+  towerFallback?: true;
   severity: 'error' | 'warning' | 'info';
   message: string;
 }
@@ -70,6 +71,8 @@ export interface BambuExportInput {
   zones?: ReadonlyMap<string, readonly SolidZone[]>;
   /** What the main volume of an object is called, where not as the object. */
   volumeNames?: ReadonlyMap<string, string>;
+  /** The brim of an object by points, for its kind "brim_ears": x, y, z and how far it reaches, where its mesh is. */
+  brims?: ReadonlyMap<string, readonly (readonly [number, number, number, number])[]>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
   /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
@@ -222,9 +225,17 @@ function filamentsOf(objects: readonly ObjectInput[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+/** What Fast changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
+function quickFilament(cat: BambuCatalog, presets: PresetData, { strategy, machinePreset }: PrintPlan, slot: FilamentSlot, { preset, overrides }: FilamentInput): Config {
+  if (strategy !== 'quick' && strategy !== 'light') return {};
+  const Q = quickPrintDefaults, of = (k: string): number => Number.parseFloat(String([overrides[k] ?? preset[k] ?? ''].flat()[0])), product = cat.filaments.find((f) => f.id === slot.productId)?.name ?? '';
+  const own = of('filament_z_hop'), lift = Number.isFinite(own) ? own : Number.parseFloat(String([resolvePreset(presets, 'machine', machinePreset.name).z_hop ?? ''].flat()[0]));
+  return { ...(strategy === 'quick' && Q.cool.products.includes(product) && of('slow_down_layer_time') > Q.cool.seconds && { slow_down_layer_time: [String(Q.cool.seconds)] }), ...(lift > Q.liftMm && { filament_z_hop: [String(Q.liftMm)] }) };
+}
+
 /** How long a layer in this filament needs to cool, s, and the slowest the nozzle goes for that, mm/s. Null: it is not slowed down, or its profile is not known. */
 export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuExportInput, 'catalog' | 'presets' | 'vendorPresets' | 'plan'>, slot: FilamentSlot): { seconds: number; slowestMmS: number } | null {
-  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, of = (k: string): number => Number.parseFloat(String([f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
+  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, quick: Config = f ? quickFilament(catalog, presets, plan, slot, f) : {}, of = (k: string): number => Number.parseFloat(String([quick[k] ?? f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
   return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
 }
 
@@ -256,6 +267,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   for (const s of slots) {
     const r = filamentInput(catalog, presets, inp.vendorPresets ?? null, machineName, s, issues);
     if (r) {
+      Object.assign(r.input.overrides, quickFilament(catalog, presets, plan, s, r.input));
       // What an opened file changed in this filament goes on top of the filament's own settings.
       Object.assign(r.input.overrides, plan.fromFile?.filaments[s.id]);
       const most = plan.maxFlow?.[s.id], own = [r.input.overrides[FLOW] ?? r.input.preset[FLOW] ?? []].flat();
@@ -353,7 +365,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(inp.volumeNames?.has(id) && { volumeName: inp.volumeNames.get(id)! }),
       ...(copy !== undefined && { copyOf: copy }),
       ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
-      ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
+      ...(mesh.origin && file?.ears[id] ? { ears: file.ears[id] } : inp.brims?.has(id) && { ears: inp.brims.get(id)!.map(([x, y, z, r]) => [x - cx, y - cy, z - z0, r] as const) }),
     });
     if (copy === undefined) firsts.set(id, objects.length - 1);
     objectPlate.push(k);
@@ -361,7 +373,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [mx, my] = mesh.origin ? toPrinter(geometry, k, (x0 + x1) / 2, (y0 + y1) / 2) : [px, py];
     // With all that is printed in it and its brim: the tower stands beside all of that.
     const all = boundsOf([mesh, ...members.map((m) => inp.meshes.get(m)!), ...(inp.extra?.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]), brim = brimOfSettings(po?.settings, plan.globalSettings, processPreset), left = mx - (x0 + x1) / 2, front = my - (y0 + y1) / 2;
-    footprints.push({ x0: all.lo[0]! + ox + left - brim, y0: all.lo[1]! + oy + front - brim, x1: all.hi[0]! + ox + left + brim, y1: all.hi[1]! + oy + front + brim });
+    const points = inp.brims?.get(id) ?? [], from = (k: 0 | 1): number => points.reduce((n, p) => Math.min(n, p[k] - p[3]), all.lo[k]! - brim), upTo = (k: 0 | 1): number => points.reduce((n, p) => Math.max(n, p[k] + p[3]), all.hi[k]! + brim);
+    footprints.push({ x0: from(0) + ox + left, y0: from(1) + oy + front, x1: upTo(0) + ox + left, y1: upTo(1) + oy + front });
     const profile = inp.profiles?.get(id);
     if (profile !== undefined && !fitsHeight(profile, all.hi[2]! - all.lo[2]!)) issues.push({ severity: 'error', message: `The layers of "${node.name}" do not fit its height. Turn off "Layers follow the shape" for now.` });
     for (const m of [mesh, ...members.map((x) => inp.meshes.get(x)!)]) triangles += m.indices.length / 3;

@@ -19,6 +19,8 @@
 .pose-handle:active { cursor: grabbing; }
 .pose-handle.round { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-color: var(--accent); background: var(--panel); color: var(--text); }
 .pose-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* How far the end has moved, while it is dragged. */
+.pose-mm { position: absolute; z-index: 3; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px #0006; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translate(-50%, -46px); pointer-events: none; }
 /* Part two hands: what each color means, and the brush for each. */
 .hands-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .hands-key li { display: flex; align-items: center; gap: 6px; }
