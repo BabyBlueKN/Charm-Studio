@@ -41,7 +41,7 @@ export interface NodeResult {
   volume: number | null;
   error?: string;
   /** Warnings and notes from building (cookie-set parts). */
-  issues?: { severity: 'info' | 'warning' | 'error'; code: string; message: string; /** Where it is, in the part's own coordinates (mm). */ at?: [number, number][] }[];
+  issues?: { severity: 'info' | 'warning' | 'error'; code: string; message: string; /** Where it is, in the part's own coordinates (mm). */ at?: [number, number][]; pieces?: number[] }[];
   /** Measured values for display: sizes, clearance, remaining thickness, recess pose. */
   info?: Record<string, number>;
 }

@@ -68,8 +68,8 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     return person;
   };
   const same = (person: Person): void => {
-    // One more on a phone since its list of parts got rows to tap, before this layout.
-    const before = (job: Job): number => BEFORE[job] + (small && job === 'hide a part and find it' ? 1 : 0);
+    // One more on a phone since its list of parts got rows to tap, before this layout. One more to save: a part that may fall over is said first.
+    const before = (job: Job): number => BEFORE[job] + ((small && job === 'hide a part and find it') || job === 'save for the printer' ? 1 : 0);
     const said = [...person.presses].map(([job, n]) => `${job}: ${n}, before ${before(job)}`);
     test.info().annotations.push({ type: 'presses', description: said.join('; ') });
     console.log(`${name}: ${said.join('; ')}`);
@@ -136,9 +136,13 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await person.press('Next: Print');
     await page.getByRole('combobox', { name: 'Printer' }).first().selectOption({ label: 'Bambu Lab A1' });
     person.pressed();
-    await expect(page.getByRole('button', { name: /^Save for Bambu Studio/ })).toBeEnabled({ timeout: 120_000 });
+    // The bear has tiny parts, which get a file of their own.
+    await expect(page.getByRole('button', { name: /^Save both files/ })).toBeEnabled({ timeout: 120_000 });
     const file = page.waitForEvent('download', { timeout: 240_000 });
-    await person.press(/^Save for Bambu Studio/);
+    await person.press(/^Save both files/);
+    // Save waits for the checks now, so what they found is said before the file goes out.
+    await expect(page.getByRole('alert', { name: 'Before it is saved' })).toContainText('It may fall over', { timeout: 120_000 });
+    await person.press('Save anyway');
     expect((await file).suggestedFilename()).toMatch(/\.3mf$/);
     same(person);
   });

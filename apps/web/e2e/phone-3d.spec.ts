@@ -71,9 +71,12 @@ test('a 3D file from the phone page: split, filaments, plates, saved', async ({ 
   await id(page, 'print-printer').selectOption({ label: 'Bambu Lab A1' });
   const save = id(page, 'print-save');
   await expect(save).toBeEnabled({ timeout: 120_000 });
-  const saved = page.waitForEvent('download', { timeout: 120_000 });
+  // Its tiny parts have a file of their own, for the fine nozzle; Save waits until that is worked out.
+  await expect(save).toHaveText('Save both files');
+  const files: string[] = [];
+  page.on('download', (d) => files.push(d.suggestedFilename()));
   await save.tap();
-  expect((await saved).suggestedFilename()).toBe('Toy bear.3mf');
+  await expect.poll(() => [...files].sort(), { timeout: 120_000 }).toEqual(['Toy bear 0.2 mm nozzle.3mf', 'Toy bear 0.4 mm nozzle.3mf']);
   await shot(page, 'saved');
 
   // And back to the cookies.

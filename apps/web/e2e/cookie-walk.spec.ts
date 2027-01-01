@@ -198,3 +198,33 @@ test.describe('on the phone', () => {
     await expect(page.getByTestId('phone-no-handle')).toHaveCount(0);
   });
 });
+
+test('the words page is never empty: the letters stand there until their cookie is known, and when it cannot be made', async ({ page }) => {
+  await open(page);
+  type K = { __charmStudio: { kernel: { cookiePreview?: unknown } } };
+  const answers = (how: 'never' | 'no' | 'yes') => page.evaluate((how) => {
+    const { kernel } = (window as unknown as K).__charmStudio;
+    if (how === 'yes') delete kernel.cookiePreview;
+    else kernel.cookiePreview = how === 'never' ? () => new Promise(() => undefined) : () => Promise.reject(new Error('no'));
+  }, how);
+  const picture = page.getByTestId('text-preview'), dough = picture.locator('.cp-dough'), letters = picture.locator('.cp-art'), words = page.getByTestId('text-content');
+  await answers('never');
+  await page.getByTestId('welcome-name').click();
+  await words.fill('F');
+  await expect(letters).toBeVisible({ timeout: 60_000 });
+  await expect(dough).toHaveCount(0);
+  await answers('yes');
+  await words.fill('FE');
+  await expect(dough).toBeVisible({ timeout: 60_000 });
+  // The last good picture stays while the next one is worked out.
+  const was = await dough.getAttribute('d');
+  await answers('never');
+  await words.fill('FEL');
+  await expect(picture).toHaveAccessibleName('Cookie that says FEL');
+  await page.waitForTimeout(1500);
+  expect(await dough.getAttribute('d')).toBe(was);
+  await answers('no');
+  await words.fill('FELT');
+  await expect(dough).toHaveCount(0, { timeout: 60_000 });
+  await expect(letters).toBeVisible();
+});
