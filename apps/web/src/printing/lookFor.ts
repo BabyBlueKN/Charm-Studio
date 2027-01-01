@@ -67,7 +67,7 @@ export interface LookPart {
   /** The tines of the fins it stands on, from the same place as its corners: across it from its middle, `topMm` from the plate. */
   tines?: DrawnTines;
   /** Support of our own that is in the file with it, and its joined foot. */
-  own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number] };
+  own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number]; /** So many of the last `indices` hold the part, as its joined foot does; the rest only stands by it. */ holds?: number };
 }
 export interface Looked {
   faults: Fault[];
@@ -450,6 +450,14 @@ function layersOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
   return tops.flatMap((t, k) => { const q = parts[who[k]!], b = boxes[k]!, f = q && otherLayers(p, t, q, called(k), [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]); return f ? [f] : []; });
 }
 
+/** A part with what of ours holds it, as one shape: what lies in both counts once (`growthOf`). */
+function withFoot({ positions, indices, by, own }: LookPart): Pick<LookPart, 'positions' | 'indices'> {
+  if (!own?.holds) return { positions, indices };
+  const n = positions.length, off = own.by.map((v, k) => v - by[k]!), all = new Float32Array(n + own.positions.length);
+  all.set(positions);
+  for (let i = 0; i < own.positions.length; i++) all[n + i] = own.positions[i]! + off[i % 3]!;
+  return { positions: all, indices: Uint32Array.from([...indices, ...Array.from(own.indices.subarray(own.indices.length - own.holds), (i) => n / 3 + i)]) };
+}
 /** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */
 function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes, fins: ReadonlySet<number>): Fault[] {
   const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
@@ -489,13 +497,13 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
     }
     if (q && onPlate && high[k]! > 1 && !fins.has(i)) {
       const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
-      const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
+      const growth = growthOf(withFoot(q), sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
       // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
       if (now.verdict !== 'stands' && propped[k]! > Math.max(S.carriedMm, (now.atMm ?? 0) + 0.5)) {
         const from = Math.max(now.atMm ?? 0, 0), thin = now.why === 'bend', z = thin ? from : 0;
         let layer = last[k]!;
         if (thin) { layer = p.layers.findIndex((l) => l.z >= from); if (layer < 0) layer = last[k]!; }
-        out.push({ kind: now.verdict === 'falls' ? 'falls' : 'wobbles', part: called(k), much: now.foot.areaMm2, thin, brim: !has && judge(growth, sizes, [], propDefaults.sizes.brimCountsMm).verdict === 'stands', places: [thin ? { layer, at: [...middle(boxes[k]!), z], mm: 5 } : whole(k)] });
+        out.push({ kind: now.verdict === 'falls' ? 'falls' : 'wobbles', part: called(k), much: has ? judge(growth, sizes).foot.areaMm2 : now.foot.areaMm2, thin, brim: !has && judge(growth, sizes, [], propDefaults.sizes.brimCountsMm).verdict === 'stands', places: [thin ? { layer, at: [...middle(boxes[k]!), z], mm: 5 } : whole(k)] });
         continue;
       }
     }

@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { shownPart, type BambuDense } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
 
-export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array; /** As in `LookPart`. */ ringMm?: number; /** It gets more walls than the rest, unless a number was chosen. */ thin?: boolean; /** Its layers, as the list of heights of its object (`shapeLayers.ts`); without: even ones. */ layers?: string; /** Where it follows its shape: how that slopes. */ slopes?: Slopes; /** Shown in these colors instead of its own. */ places?: PartPlaces; /** Where its filling is denser, and how full it is elsewhere, %. */ dense?: BambuDense[]; full?: number; /** Its hidden edge on the plate, where that is set back. */ fit?: FitSaid; /** What its weak places get. */ care?: CareSaid; /** The tines of the fins it stands on. */ tines?: DrawnTines }
+export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array; /** As in `LookPart`. */ ringMm?: number; /** Of what is printed with a part: as in `PostBlock`. */ holds?: number; /** It gets more walls than the rest, unless a number was chosen. */ thin?: boolean; /** Its layers, as the list of heights of its object (`shapeLayers.ts`); without: even ones. */ layers?: string; /** Where it follows its shape: how that slopes. */ slopes?: Slopes; /** Shown in these colors instead of its own. */ places?: PartPlaces; /** Where its filling is denser, and how full it is elsewhere, %. */ dense?: BambuDense[]; full?: number; /** Its hidden edge on the plate, where that is set back. */ fit?: FitSaid; /** What its weak places get. */ care?: CareSaid; /** The tines of the fins it stands on. */ tines?: DrawnTines }
 /** A purge piece beside its part. `shape`: where it stands, with the middle of the plate at 0, 0. */
 export interface ShownPiece extends Omit<PlatePart, 'hidden'>, Pick<PieceBlock, 'zones' | 'from' | 'size' | 'changes'> { /** What it became. */ piece: PieceShape; /** Its front left corner on the plate. */ corner: [number, number]; grams: number; /** Put there by hand. */ moved: boolean }
 /** `id`, `name`: of its part. `hexes`: the colour of each filament. */
@@ -19,7 +19,7 @@ export function shownPiece(b: PieceBlock, id: string, name: string, hexes: reado
 /** A thin post beside its part, which is drawn like it. */
 export function shownPost(b: PostBlock, id: string, name: string, hexes: readonly string[]): PlatePart {
   const { shape, tint } = shownPart({ positions: b.positions, indices: b.indices, paint: b.paint, filament: b.paint[0] ?? 1 }, hexes);
-  return { id, name, shape, tint, at: [0, 0, 0] };
+  return { id, name, shape, tint, at: [0, 0, 0], ...(b.holds && { holds: b.holds }) };
 }
 /** Where a piece goes that is dragged to `to`: on the plate, and where it is still printed first after every change. */
 export function pieceTo({ zones, size }: Pick<ShownPiece, 'zones' | 'size'>, [x, y]: readonly [number, number], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): [number, number] {
@@ -39,7 +39,7 @@ export function spotNow({ mid, by, spin = 0, shape: { positions: p } }: PartPlac
 }
 /** The parts of a plate for `lookFor`, from its front left corner. */
 export const lookParts = ({ parts, feet }: Pick<PrintPlate, 'parts' | 'feet'>, { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
-  parts.map(({ id, name, shape, at, hidden, ringMm, layers, tines }) => { const own = feet?.find((f) => f.id === id); return { id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }), ...(ringMm && { ringMm }), ...(layers && { layers }), ...(tines && { tines }), ...(own && { own: { positions: own.shape.positions, indices: own.shape.indices, by: [own.at[0] + widthMm / 2, own.at[1] + depthMm / 2, own.at[2]] } }) }; });
+  parts.map(({ id, name, shape, at, hidden, ringMm, layers, tines }) => { const own = feet?.find((f) => f.id === id); return { id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }), ...(ringMm && { ringMm }), ...(layers && { layers }), ...(tines && { tines }), ...(own && { own: { positions: own.shape.positions, indices: own.shape.indices, ...(own.holds && { holds: own.holds }), by: [own.at[0] + widthMm / 2, own.at[1] + depthMm / 2, own.at[2]] } }) }; });
 
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) || 0) as [number, number, number];
 

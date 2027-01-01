@@ -113,7 +113,7 @@ export interface Ordered {
   headMm?: number;
 }
 /** A post beside a part, and its triangles, with the filament of each as the parts were given. `part`: in the order the parts were given. */
-export interface PostBlock extends Pick<PieceBlock, 'part' | 'plate' | 'positions' | 'indices' | 'paint'> { wideMm: number; heightMm: number }
+export interface PostBlock extends Pick<PieceBlock, 'part' | 'plate' | 'positions' | 'indices' | 'paint'> { wideMm: number; heightMm: number; /** Of what is printed with a part: so many of the last `indices` hold it, as its joined foot does. The rest only stands by it. */ holds?: number }
 /** A purge piece on its plate, with the middle of the plate at 0, 0. */
 export interface PieceBlock {
   /** Of which part, in the order the parts were given. */
@@ -326,7 +326,8 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const aids = [...(p.with ?? []), ...(p.foot ? [p.foot.part] : [])];
     if (aids.length) {
       extra.set(id, besides(aids));
-      feet.push({ part: i, plate, wideMm: 0, heightMm: 0, ...joinedMesh(aids, (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
+      const holding = aids.filter((e) => !e.loose && !e.brim), holds = holding.reduce((n, e) => n + e.mesh.indices.length, 0);
+      feet.push({ part: i, plate, wideMm: 0, heightMm: 0, ...(holds > 0 && { holds }), ...joinedMesh([...aids.filter((e) => !holding.includes(e)), ...holding], (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
     }
     if (!p.post) return;
     const { x0, y0, x1, y1, wideMm, heightMm } = p.post, [a, b] = toPrinter(geometry, plate, x0 + by[0], y0 + by[1]), [c, d] = toPrinter(geometry, plate, x1 + by[0], y1 + by[1]);
