@@ -17,7 +17,7 @@ import { fineMm, fineStart } from './fineStart';
 import type { Over } from './laidNow';
 import { Group, Pick, Segments } from './parts';
 import type { PlatePart, PlatesShown, PrintPlate } from './plates';
-import { Row, startOf, valueOf, type SettingsHost } from './SettingRows';
+import { NumberRow, Row, startOf, valueOf, type SettingsHost } from './SettingRows';
 import { Tap } from '../ui/Tap';
 
 /** What became of the hidden edges on the plate. */
@@ -58,10 +58,12 @@ interface PlateOrder { key: string; name: string; /** The objects by their place
 export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
   const [mine, setMine] = useState<string | null>(null), [part, setPart] = choice ?? [mine, setMine], [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [above, setAbove] = useState<number | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   /** One part prints and has nothing of its own: what is chosen is for it, and there is nothing to choose between. */
-  const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density;
+  const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density && !h.own.parts[single]?.layer_height;
   const plates = shown?.plates, all = useMemo(() => plates?.flatMap((p) => p.parts) ?? [], [plates]), picked = part === null ? null : all.find((p) => keyOf(p.id) === part)?.id ?? null;
   // What was dragged counts until the plates are laid out with it.
   useEffect(() => { setDrag(null); setRange(null); setAbove(null); setMove(null); }, [shown]);
+  /** The even layers of a part, which may have a height of its own. */
+  const evenOf = (id: string): number => Number(valueOf(h, 'layer_height', keyOf(id) ?? null) ?? 0);
   const even = Number(valueOf(h, 'layer_height') ?? 0), first = Number(valueOf(h, 'initial_layer_print_height') ?? even), ends = h.plan?.machinePreset.layerHeightMm;
   const id = picked ?? (all.length === 1 ? all[0]!.id : null), seen: HowView = view === 'filling' || (view === 'layers' && even > 0 && ends) ? view : 'colors';
   /** The other parts of its object: one color is one object, with one set of layers. */
@@ -76,7 +78,7 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
       if (!q) continue;
       // Not laid out with it yet: what was last known.
       if (follows && !q.slopes) return p.layers;
-      const list = follows ? layersFor(q.slopes!, first, nozzleMm, layerHeightMm, auto ? shapeLayerAuto : rulesAt(fine, shapeLayerDefaults, shapeLayerEnds)).profile : evenProfile(first, even, sizeOf(q).high), key = keyOf(id), from = above !== null && key === (part ?? single) ? above : fineFrom(h.own.parts[key ?? '']?.fine_from);
+      const list = follows ? layersFor(q.slopes!, first, nozzleMm, layerHeightMm, auto ? shapeLayerAuto : rulesAt(fine, shapeLayerDefaults, shapeLayerEnds)).profile : evenProfile(first, evenOf(id), sizeOf(q).high), key = keyOf(id), from = above !== null && key === (part ?? single) ? above : fineFrom(h.own.parts[key ?? '']?.fine_from);
       lists.push(from === null ? list : thinAbove(list, from, fineMm(nozzleMm, layerHeightMm.min)));
     }
     return finestOf(lists);
@@ -92,12 +94,12 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
       return { ...p, places: { boxes: places.map((d) => ({ lo: d.lo, hi: d.hi, colour: fullAt(d.percent) })), rest }, tint: css(rest) };
     }
     const list = layersOf(p)?.split(';').map(Number), { low, high } = sizeOf(p);
-    return { ...p, places: layerColors((z) => (list ? thickAt(list, z) : even), high, low, ends!) };
+    return { ...p, places: layerColors((z) => (list ? thickAt(list, z) : evenOf(p.id)), high, low, ends!) };
   };
   const legend = (all: readonly PlatePart[]): ReactNode => { const list = [...new Set(all.flatMap((p) => { const { places, full } = fullOf(p); return [full, ...places.map((d) => d.percent)]; }))].sort((a, b) => a - b); return <p className="how-legend" data-testid="how-legend"><span>Filling</span>{list.map((v) => <span key={v}><i data-one style={{ background: css(fullAt(v)) }} aria-hidden /> {v} %</span>)}</p>; };
   /** A scale where layers differ; where all are alike, only how thick they are. With a part chosen, that is said of it. */
   const layerLegend = (): ReactNode => {
-    const same = (list: readonly PlatePart[]): number | null => sameEverywhere(list.map((p) => layersOf(p)?.split(';').map(Number) ?? [0, even]), first), every = same(all), mine = all.find((p) => p.id === picked), its = mine && every === null ? same([mine]) : null, two = (v: number): string => String(Number(v.toFixed(2)));
+    const same = (list: readonly PlatePart[]): number | null => sameEverywhere(list.map((p) => layersOf(p)?.split(';').map(Number) ?? [0, evenOf(p.id)]), first), every = same(all), mine = all.find((p) => p.id === picked), its = mine && every === null ? same([mine]) : null, two = (v: number): string => String(Number(v.toFixed(2)));
     if (every !== null) return <p className="how-legend" data-testid="how-legend"><span><i data-one style={{ background: css(rampAt((every - ends!.min) / (ends!.max - ends!.min))) }} aria-hidden /> Same everywhere, {two(every)} mm</span></p>;
     return <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span>{its !== null && <span>{mine!.name}: same everywhere, {two(its)} mm</span>}</p>;
   };
@@ -164,7 +166,7 @@ function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: stri
 
 /** Thin layers from one height up, such as from the neck of a figure. `piece`: the part as it lies on the plate. */
 function FineFrom({ h, part, piece, high, drag, onDrag }: { h: SettingsHost; part: string; piece: PlatePart | undefined; high: number; drag: number | null; onDrag: (v: number) => void }) {
-  const D = fineFromDefaults, kept = fineFrom(h.own.parts[part]?.fine_from), now = drag ?? kept, top = Math.floor((high - D.leastMm) / D.stepMm) * D.stepMm, usual = Number(valueOf(h, 'layer_height') ?? 0), { nozzleMm, layerHeightMm } = h.plan!.machinePreset, fine = fineMm(nozzleMm, layerHeightMm.min), change = (v: number | null): void => h.change(part, 'fine_from', v === null ? null : String(v));
+  const D = fineFromDefaults, kept = fineFrom(h.own.parts[part]?.fine_from), now = drag ?? kept, top = Math.floor((high - D.leastMm) / D.stepMm) * D.stepMm, usual = Number(valueOf(h, 'layer_height', part) ?? 0), { nozzleMm, layerHeightMm } = h.plan!.machinePreset, fine = fineMm(nozzleMm, layerHeightMm.min), change = (v: number | null): void => h.change(part, 'fine_from', v === null ? null : String(v));
   if (now === null) return usual <= fine + 1e-6 ? <p className="print-hint">All layers are {fine} mm thin already.</p> : top <= D.leastMm ? <p className="print-hint">This part is too low for that.</p>
     : <button type="button" className="btn how-place" disabled={h.disabled || !piece} data-testid="how-above-add" onClick={() => { const v = Math.min(top, fineStart({ ...piece!.shape, ...(piece!.hidden && { hidden: piece!.hidden }) }, usual, fine, nozzleMm)); onDrag(v); change(v); }}>Choose the height</button>;
   return (
@@ -265,6 +267,7 @@ export function HowRows({ h, how, parts, layers, whyEven, careBetter = false, br
       {/* In a list the line is there from the start: what is below it, which may be on its way to a plate, does not jump when the time is known. */}
       {brief && !layers && !whyEven && drag === null && follow === '0' && <p className="print-hint">Variable: working out the time…</p>}
       {layers && !whyEven && drag === null && <p className="print-hint" role="status" data-testid="how-layer-time">{layers.words}{layers.place !== null && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-layer-least" onClick={() => { h.setAll(withLayers(h.wanted, part, layers.place!)); setView('layers'); }}>{layers.place >= 100 ? 'Choose “Faster”' : 'Choose that'}</button></>}</p>}
+      {follow === '0' && part !== null && <NumberRow h={h} k="layer_height" part={part} label="Its layers" />}
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
       {!brief && <EdgeRow h={h} how={how} part={part} />}
       <details className="how-more" data-testid="how-above" onToggle={(e) => { if (e.currentTarget.open && place) setView('layers'); }}>
@@ -330,7 +333,7 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
   if (!h.base || !h.plan) return null;
   return (
     <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster. Automatic chooses for each part: as fine as it can be where steps would show, and no finer elsewhere.', 'Edges that fit: a first layer comes out a little wide, and then a part jams in its joint. Set back takes a little away from hidden edges on the plate. Edges that show stay as drawn.', 'Weak places: with care gives thin places two more walls, as they break first, and prints slower from the height on at which a part is slim for what carries it, as it sways there. The rest prints as before.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling", "walls" and "slower" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
-      {!alone && !list && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
+      {!alone && !list && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: [...HOW_KEYS, 'layer_height' as const].some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
       {inList ? <div className="print-row how-in-list" data-testid="how-in-list"><span>{parts.find((p) => p.id === part)!.name}: at its name in the list</span><button type="button" className="link-btn" onClick={() => setPart(null)}>Choose for all parts</button></div> : <HowRows h={h} how={how} parts={parts} layers={layers} whyEven={whyEven} careBetter={careBetter} />}
       {over.map((o) => {
         const range = fillRange(h.own.parts[o.key]?.fill_range), name = parts.find((p) => p.id === o.key)?.name, D = fillPlaceDefaults.own, top = Math.floor(o.highMm / D.stepMm) * D.stepMm;
@@ -340,7 +343,7 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
       {apart && shared && <p className="print-hint" role="status" data-testid="how-shared-order">{shared}</p>}
       {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
       {!inList && <SameColor others={others} />}
-      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: parts of several colors that share a tower need the same ones.`}</p>}
+      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} the even layers of all parts: parts of several colors that share a tower need the same ones.`}</p>}
       {!inList && <><HowCost h={h} before={before} after={after} />{!apart && <ShowOn how={how} />}</>}
     </Group>
   );

@@ -38,7 +38,7 @@ describe('how a part prints', () => {
     // A turn alone is nothing to be known again.
     keepHows([p], { 'a 0': { own: { print_turn: '1' } } });
     expect([lastHow(p, undefined), howWords({ own: { print_turn: '1' } })]).toEqual([null, '']);
-    store.set('charm-studio:print-part-how', '{"wheel 10x20x30":{"own":{"follow_layers":"9","fill_range":"no","fill_places":"strong","layer_height":"0.1"}}}');
+    store.set('charm-studio:print-part-how', '{"wheel 10x20x30":{"own":{"follow_layers":"9","fill_range":"no","fill_places":"strong","seam_position":"back"}}}');
     expect(lastHow(p, undefined)).toEqual({ own: { fill_places: 'strong' } });
   });
   it('does not trust what the browser kept', () => {
@@ -57,7 +57,8 @@ describe('how a part prints', () => {
 });
 
 it('brings the settings of a part along from its own page: in the rows of the list where there is one, else as they were', () => {
-  expect(howFrom({ wall_loops: '4', layer_height: '0.12', print_turn: '2' })).toEqual({ walls: 4 });
+  expect(howFrom({ wall_loops: '4', layer_height: '0.12', print_turn: '2' })).toEqual({ walls: 4, own: { layer_height: '0.12' } });
+  expect(howWords({ own: { layer_height: '0.12' } })).toBe('Its own layers');
   // Its own come before those of all, and a level of filling takes the place of a number.
   expect(howFrom({ wall_loops: '4', sparse_infill_density: '30%' }, { wall_loops: '9', fill_places: 'strong', ironing_type: 'top' })).toEqual({ smooth: true, own: { wall_loops: '9', fill_places: 'strong' } });
   expect(howFrom({}, { joined_foot: '1', brim_type: 'outer_only', brim_width: String(holdDefaults.brimMm) })).toEqual({ foot: true });

@@ -82,16 +82,22 @@ it.each([['ends without a result', false], ['never ends', true]])('keeps nothing
   openEven();
   await settle();
   expect(useEven.getState().shape).not.toBeNull();
-  let end: (v: { part: null }) => void = () => undefined;
-  const real = run.model['evenOut']!;
-  run.model['evenOut'] = () => new Promise((ok) => { end = ok as never; });
-  const keeps = keepEven();
-  await new Promise((r) => setTimeout(r, 30));
-  expect(useEven.getState().open).toBe(true);
-  closeModel();
-  expect(useEven.getState()).toMatchObject({ open: false, shape: null });
-  if (!never) { end({ part: null }); await keeps.catch(() => undefined); expect(useEven.getState()).toMatchObject({ open: false, shape: null }); }
-  run.model['evenOut'] = real;
+  let started!: () => void, end!: () => void;
+  const working = new Promise<void>((resolve) => { started = resolve; });
+  const result = new Promise((resolve) => { end = () => resolve({ part: null }); });
+  const worker = vi.spyOn(run.model, 'evenOut').mockImplementation(() => { started(); return result; });
+  try {
+    const keeps = keepEven();
+    await working;
+    expect(useEven.getState().open).toBe(true);
+    closeModel();
+    expect(useEven.getState()).toMatchObject({ open: false, shape: null });
+    if (!never) {
+      end();
+      await keeps.catch(() => undefined);
+      expect(useEven.getState()).toMatchObject({ open: false, shape: null });
+    }
+  } finally { worker.mockRestore(); }
   // The next model can be evened out as ever.
   await open({ version: 1, checked: 1, tallMm: 60, turns: 0, cuts: [], names: {} });
   openEven();
