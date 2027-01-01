@@ -5,12 +5,13 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { create } from 'zustand';
-import { fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
+import { figureStrengthDefaults, fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
 import { fillLevel, ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
 import { profileInWorker } from '../export/client';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Pick as Choose, Segments } from './parts';
+import type { PlatePart } from './plates';
 import './settings.css';
 
 /** What the rows show and change. */
@@ -53,7 +54,7 @@ type Known = Pick<SettingsHost, 'base' | 'plan' | 'process'>;
 /* ------------------------------------------------------------------ the words */
 
 const slicer = (word: string): string => `In Bambu Studio: ${word}.`;
-const PATTERNS: Readonly<Record<string, string>> = { grid: 'Grid', gyroid: 'Waves (gyroid)', cubic: 'Cubes', triangles: 'Triangles', honeycomb: 'Honeycomb', line: 'Lines', lightning: 'Only under the top (lightning)', concentric: 'Rings', 'zig-zag': 'Straight lines' };
+const PATTERNS: Readonly<Record<string, string>> = { grid: 'Grid', gyroid: 'Waves (gyroid)', cubic: 'Cubes', triangles: 'Triangles', honeycomb: 'Honeycomb', line: 'Lines', lightning: 'Nearly hollow, easy to crush (lightning)', concentric: 'Rings', 'zig-zag': 'Straight lines' };
 const YES = { '0': 'No', '1': 'Yes' };
 interface Words { label: string; help: string; slicer: string; unit?: string; names?: Readonly<Record<string, string>> }
 export const WORDS: Readonly<Record<OwnKey, Words>> = {
@@ -62,7 +63,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   wall_loops: { label: 'Walls', help: 'How many lines go around each layer. More make a part stronger.', slicer: 'Wall loops', unit: 'count' },
   top_shell_layers: { label: 'Solid on top', help: 'How many layers under a flat top are filled without gaps. With too few the filling shows through.', slicer: 'Top shell layers', unit: 'count' },
   bottom_shell_layers: { label: 'Solid below', help: 'How many layers at the bottom are filled without gaps.', slicer: 'Bottom shell layers', unit: 'count' },
-  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures; Fast takes 10 % in a light pattern. More takes longer.', slicer: 'Sparse infill density', unit: '%' },
+  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures. Less makes them easy to crush, more takes longer.', slicer: 'Sparse infill density', unit: '%' },
   sparse_infill_pattern: { label: 'Pattern', help: 'How the inside is drawn. Waves and cubes hold in every direction. A filling of 100 % takes only straight lines or rings.', slicer: 'Sparse infill pattern', names: PATTERNS },
   brim_type: { label: 'Brim', help: 'One thin layer around the foot of a part that helps it stay on the plate. Pull it off after printing. Each part of a color gets its own brim or none. Only one with "Where needed" or ears beside others with a ring is printed apart from them.', slicer: 'Brim type', names: { auto_brim: 'Where needed', no_brim: 'None', outer_only: 'A ring around it', brim_ears: 'Ears placed by hand' } },
   brim_width: { label: 'Width of the ring', help: 'A wider ring holds better.', slicer: 'Brim width', unit: 'mm' },
@@ -105,6 +106,12 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 /* ------------------------------------------------------------------ rows */
 
 /** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
+/** What a figure's parts print with by themselves, once the plates are known: a thin one has more walls than the rest. */
+export function withThin(base: SettingsNow | null, parts: readonly Pick<PlatePart, 'id' | 'thin'>[], keyOf: (id: string) => string | undefined): SettingsNow | null {
+  const all = base?.all.wall_loops;
+  if (!base || !all) return base;
+  return { ...base, parts: { ...base.parts, ...Object.fromEntries(parts.flatMap(({ id, thin }) => { const key = keyOf(id); return key === undefined || thin === undefined ? [] : [[key, { ...base.parts[key], wall_loops: String(Number(all) + (thin ? figureStrengthDefaults.thin.more : 0)) }]]; })) } };
+}
 export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
   if (part === null) return base?.all[key] ?? null;
   const level = fillLevel(own.all);
@@ -153,7 +160,7 @@ export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string
   return (
     <Row h={h} k={k} part={part} start={start}>
       <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
-        onCommit={(v) => { const to = written(k, v), preset = k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even'; h.change(part, k, !preset && same(to, start) ? null : to); }} />
+        onCommit={(v) => { const to = written(k, v), preset = (k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even') || /* Not known yet whether it is a thin one. */ (k === 'wall_loops' && part !== null && !h.base?.parts[part]); h.change(part, k, !preset && same(to, start) ? null : to); }} />
     </Row>
   );
 }
