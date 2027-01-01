@@ -4145,9 +4145,11 @@ export const tiltNow = (s: ModelState, key: string): (Tilted & { kind: 'brace' |
   const kind = domeOf(s, key), t = kind ? holdsNow(s)[key]?.[kind] : undefined;
   return kind && t?.worth && t.lay && t.down ? { ...t, kind, lay: t.lay, down: t.down } : null;
 };
+/** Left exactly as it is while another part was positioned: nothing turns or holds it until something is chosen for it. Only `setPartsDown` says both of these of one part. */
+const keptUpright = (lay: LayChoice, key: string): boolean => lay.stay.includes(key) && lay.down?.[key]?.[2] === -1;
 /** Whether a part stands as it lies, or would without what holds it; null for a tilted one, and until it is worked out. */
 export const standsNow = (s: ModelState, key: string): (Steady & { problem?: string }) | null => {
-  if (tiltNow(s, key)) return null;
+  if (tiltNow(s, key) || keptUpright(s.lay, key)) return null;
   const how = holdOfPart(s, key);
   return (how === 'stays' || how === 'turned' ? holdsNow(s)[key]?.[how] : laidNow(s, key)) ?? null;
 };
@@ -4337,8 +4339,10 @@ export const setProps = (on: Props): void => chooseHold({ props: on });
  */
 export function chooseHold({ on, props, tilt, slicer }: { on?: true; props?: Props; tilt?: Record<string, DomeWay>; /** Bambu Studio makes support, or it does not. */ slicer?: boolean }): void {
   const { lay } = get(), own = lay.goal || lay.hand, domes = Object.entries(tilt ?? {}).filter(([k, way]) => (lay.tilt?.[k] ?? false) !== way || (own && goalOf(get(), k)));
+  // Chosen for all parts, it holds those too that were left alone until now.
+  const kept = Object.keys(lay.down ?? {}).filter((k) => keptUpright(lay, k));
   const change: { [K in keyof LayHold]: LayHold[K] | undefined } = {
-    ...(on && !lay.on && { on }), ...(props !== undefined && (lay.props ?? false) !== props && { props }), ...(slicer !== undefined && !!lay.slicer !== slicer && { slicer: slicer || undefined }),
+    ...(on && !lay.on && { on }), ...(props !== undefined && (lay.props ?? false) !== props && { props, ...(props && kept.length && { down: withoutDown(lay, kept) }) }), ...(slicer !== undefined && !!lay.slicer !== slicer && { slicer: slicer || undefined }),
     ...(domes.length && { tilt: { ...lay.tilt, ...Object.fromEntries(domes) }, ...(own && { hand: { ...lay.hand, ...Object.fromEntries(domes.map(([k]) => [k, 'own'] as const)) } }) }),
   };
   if (Object.keys(change).length) holdStep(change as LayHold);
@@ -4673,8 +4677,6 @@ const placingNow = async (): Promise<void> => {
   if (!get().joined && asks(get())) await place();
 };
 
-// Position for me records both stay and an explicit upright direction only for untouched parts.
-const keptUpright = (lay: LayChoice, key: string): boolean => lay.stay.includes(key) && lay.down?.[key]?.[2] === -1;
 /** A part as it is laid now, with what holds it. */
 function laidNowAs(s: ModelState, key: string): Pick<ToSave, 'lay' | 'held' | 'support' | 'brimMm'> {
   // An unchanged upright part needs no centering or rotation in its saved mesh.

@@ -20,7 +20,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { askModel, costNow, goalOf, holdsNow, laidByHand, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
+const { askModel, costNow, goalOf, holdsNow, laidByHand, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, standsNow, steadyNow, tiltNow, undoModel, useModel, waysNow } = await import('./model');
 const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
@@ -177,6 +177,14 @@ describe('a side chosen to lie down, for fewer changes of color', () => {
     expect(after.Base).not.toBe(before.Base);
     expect(after.Shell === before.Shell).toBe(true);
     expect(laidByHand(now().lay, TOP)).toBe(false);
+    // The screen says what the file has: nothing holds it, until that is chosen for all.
+    expect([standsNow(now(), TOP), steadyNow(now(), TOP)]).toEqual([null, null]);
+    setProps(false);
+    setProps('steady');
+    expect([now().lay.stay.includes(TOP), now().lay.down?.[TOP]]).toEqual([true, undefined]);
+    undoModel();
+    expect(now().lay.down?.[TOP]).toEqual([0, 0, -1]);
+    undoModel();
     undoModel();
     expect(now().lay.on).toBe(false);
     redoModel();
