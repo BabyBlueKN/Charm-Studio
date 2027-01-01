@@ -183,7 +183,7 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off, with l
   await id(page, 'print-order-normal').click();
   await laid(page);
   await known(page);
-  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(3, { timeout: 90_000 });
+  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(4, { timeout: 90_000 });
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await whole(page, '1440');
   await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
