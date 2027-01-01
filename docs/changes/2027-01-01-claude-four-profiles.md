@@ -17,5 +17,5 @@
 - First values, estimated in the app. Not sliced yet and not printed.
 
 ### Hanging skin with the four profiles
-- 2027-01-01, claude/four-profiles: the three parts of a real print that came out in loops at 0.2 mm layers, with 75, 77 and 66 mm2 of hanging skin, have 21.7, 5.9 and 15.3 mm2 by the layers of Balanced (Speed 32.0, 11.4, 27.6; Quality 4.0, 3.4, 11.1; Ultra 4.0, 3.4, 11.0). One would fall below the 8 mm2 from which it is said. So the check before saving judges every part as if its layers were at least half a nozzle thick, 0.2 mm, until a print shows that fine layers hold such places: all four profiles name the same three parts, and none of the four that came out well.
-- `figureProfiles.test.ts` has a hem that all four name; without the change none does. `one-check.spec.ts` stays as it was.
+- 2027-01-01, claude/four-profiles: three parts of a real print came out in loops, with even layers of 0.2 mm. By their own finer layers the four profiles would call them better, and one of them good. So the check before saving judges every part as if its layers were at least half a nozzle thick, 0.2 mm; thicker ones count as they are. All four profiles name the same three parts, and none of the four that came out well. This may be loosened once a print with thin layers shows a clean underside.
+- `figureProfiles.test.ts` has a wide hem, a narrow one and a flat chin that all four name; without the change none of the three is named in any profile. `one-check.spec.ts` stays as it was.
