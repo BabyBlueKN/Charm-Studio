@@ -1,7 +1,7 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cutObject, FLAT_BACK_CLEANUP, joinsIn, type cleanSplit, loadEngine, MeshError, neighboursOf, SEAM_CLEANUP, type Engine, type TriMesh } from '@charm-studio/mesh';
+import { cutObject, FLAT_BACK_CLEANUP, joinsIn, packChoice, unpackChoice, type cleanSplit, loadEngine, MeshError, neighboursOf, SEAM_CLEANUP, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import { cleanAsk, CLEANUP, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
@@ -22,6 +22,8 @@ const evened: unknown[] = [], jumps: unknown[] = [];
 const lines: { givenMm?: number; curtainMm?: number; given?: unknown }[] = [];
 /** What each live cut was asked for besides its sizes. */
 const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number; looseAlong?: boolean; againAlong?: boolean }[] = [];
+/** What each cut was told that earlier ones had chosen and left behind. */
+const behinds: (ReadonlySet<number> | undefined)[] = [];
 /** Each time the limit for lost skin was worked out from the size of the model. */
 const limits: number[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
@@ -39,7 +41,8 @@ vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, lostSkinMost: (...a: Parameters<typeof m.lostSkinMost>) => { const most = m.lostSkinMost(...a); limits.push(most); return most; }, evenSeam: (...a: Parameters<typeof m.evenSeam>) => { lines.push({ givenMm: a[2].givenMm, curtainMm: a[2].givenCurtainMm, given: a[5] }); return m.evenSeam(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
   cleanSplit: (...a: Parameters<typeof cleanSplit>) => { if (!cleanSplitMade) throw new MeshError('cut-failed', 'not here'); return real.mesh.cleanSplit(...a); },
-  cutPull: (e: Engine, m: Mesh, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; pegWorth: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: { aside?: object }; join?: object; flat?: { smooth?: boolean } }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => {
+  cutPull: (e: Engine, m: Mesh, on: Uint8Array, sizes: { behind?: ReadonlySet<number>; own?: boolean; givesMm3: number; pegWorth: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; comesOff?: { aside?: object }; join?: object; flat?: { smooth?: boolean } }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => {
+    behinds.push(sizes.behind);
     if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm, looseAlong, againAlong }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm, looseAlong, againAlong }))(sizes as never)); return live(e, m, on, sizes, _o, along, _f, fits, ...more); }
     calls.push({ looks: !!sizes.comesOff, aside: !!sizes.comesOff?.aside, joins: !!sizes.join, flat: !!sizes.flat, smooth: !!sizes.flat?.smooth, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, worth: sizes.pegWorth, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined });
     if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(e, m, on, film as never, _o as never, along); }
@@ -74,6 +77,31 @@ it('every line that something came loose along gets its try with small pieces go
   calls.length = 0;
   await expect(cut('along')).rejects.toThrow();
   expect(calls.map((c) => [c.along, c.own])).toEqual([[false, false], [false, false], [true, false], [true, false]]);
+}, 120_000);
+
+it('tells a cut which skin the ones before it had chosen and left on the piece, and nothing else', async () => {
+  let first: { m: Mesh; on: Uint8Array } | undefined;
+  // The part comes off without the outermost triangles of what was chosen.
+  live = (e, m, on) => {
+    const near = neighboursOf((m as Mesh).indices, (m as Mesh).positions.length / 3), less = (on as Uint8Array).slice();
+    near.forEach((o, k) => { if (o < 0 || !(on as Uint8Array)[o]) less[Math.floor(k / 3)] = 0; });
+    first ??= { m: m as Mesh, on: on as Uint8Array };
+    return { ...cutObject(e as Engine, m as Mesh, less), way: [0, 0, 1], wrongMm2: 0, pegs: [], places: [] };
+  };
+  behinds.length = 0;
+  const r = await cut(false).finally(() => { live = null; }), rest = r.parts.find((p) => !p.chosen)!, { m, on } = first!;
+  expect(behinds.every((b) => b === undefined)).toBe(true);
+  // Something else of the rest: what lies lowest.
+  const low = (t: number): number => Math.min(...[0, 1, 2].map((c) => m.positions[3 * m.indices[3 * t + c]! + 2]!)), least = Array.from(on.keys()).reduce((a, t) => Math.min(a, low(t)), Infinity), other = packChoice(m, Uint8Array.from(on, (v, t) => Number(!v && low(t) < least + 3)));
+  const next = async (cleanup: number): Promise<ReadonlySet<number> | undefined> => { behinds.length = 0; why = 'held'; await api.cutOut(rest.key, other, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, 'last').catch(() => null); return behinds[0]; };
+  const asked = unpackChoice({ source: Int32Array.from({ length: 1 + m.source.reduce((a, b) => Math.max(a, b), 0) }, (_, t) => t) } as Mesh, ask.object as string), chosen = new Set(Array.from(asked.keys()).filter((t) => asked[t])), behind = (await next(CLEANUP))!;
+  expect(behind.size).toBeGreaterThan(0);
+  expect([...behind].filter((s) => !chosen.has(s))).toEqual([]);
+  expect(behind.size).toBeLessThan(chosen.size);
+  expect(behinds.length).toBeGreaterThan(0);
+  // A split kept with an earlier one is made again without it.
+  expect(await next(38)).toBeUndefined();
+  expect(behinds.length).toBeGreaterThan(0);
 }, 120_000);
 
 it('a split kept with cleanup 16 is made again with the tries of then', async () => {
