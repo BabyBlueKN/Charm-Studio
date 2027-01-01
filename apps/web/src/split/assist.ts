@@ -10,7 +10,7 @@ import type { Sight } from '@charm-studio/render';
 import { ASSIST_LIMITS, ASSIST_PATH, parseAssist, type AssistReply, type AssistStep } from '../ai/assistContract';
 import { connect, post, useHelper } from '../ai/pairing';
 import { hardIn } from './hardParts';
-import { askModel, fixPlan, flatCut, planJoin, quiet, setPlanItem, shownObjects, tickPlan, useModel, viewOfModel, type PlanItem, type PlanState } from './model';
+import { askModel, fixPlan, flatCut, planJoin, quiet, setPlanItem, shownObjects, stopSplitting, stopStep, tickPlan, useModel, viewOfModel, type PlanItem, type PlanState } from './model';
 import type { PlanLook } from './planFixJob';
 import { quickShown } from './quick';
 import { partName } from './walk';
@@ -23,19 +23,21 @@ export type FaultKind = 'patch' | 'loose' | 'thin' | 'catches' | 'lost';
 /** `id`: the part it is told at, null for the body. */
 export interface Fault { kind: FaultKind; id: string | null; words: string; /** Of a patch: where it belongs, and a triangle of it. */ give?: Bit; at?: { at: Vec3; way: Vec3; radiusMm: number } }
 export interface Measured { faults: Fault[]; /** Edge across plain skin, all of it and by part. */ plainMm: number; plain: ReadonlyMap<string, number>; areaMm2: ReadonlyMap<string, number> }
-/** What the program planned, and which part each was joined with since: one that was worth it and is gone without that is a loss. */
-export interface Origin { items: readonly PlanItem[]; joined: ReadonlyMap<string, string> }
+/** What the program planned, which part each was joined with since, and the color of the body: one that was worth it and is gone without going to its own color is a loss. */
+export interface Origin { items: readonly PlanItem[]; joined: ReadonlyMap<string, string>; body?: readonly number[] | null }
 
-const near = (a: PlanItem, b: PlanItem): boolean => Math.hypot(...a.rgb.map((v, k) => v - b.rgb[k]!)) <= D.sameColour;
+const near = (a: readonly number[], b: readonly number[]): boolean => Math.hypot(...a.map((v, k) => v - b[k]!)) <= D.sameColour;
 /** Parts that were worth it and are not cut any more, but for those that went to a part of the same color. */
-export function lostOf(items: readonly PlanItem[], { items: was, joined }: Origin): PlanItem[] {
+export function lostOf(items: readonly PlanItem[], { items: was, joined, body }: Origin): PlanItem[] {
   const on = new Set(items.filter((i) => i.on && i.object).map((i) => i.id)), by = new Map([...was, ...items].map((i) => [i.id, i]));
   return was.filter((i) => {
     if (!i.on || !i.chosen || on.has(i.id)) return false;
     let to = joined.get(i.id);
     for (let n = 0; to !== undefined && !on.has(to) && n < joined.size; n++) to = joined.get(to);
     const at = to === undefined ? undefined : by.get(to);
-    return !(at && on.has(at.id) && near(i, at));
+    // Left on a body of its color nothing is lost, unless it was cut off to save support.
+    if (to === undefined) return !(body && i.why === 'colours' && near(i.rgb, body));
+    return !(at && on.has(at.id) && near(i.rgb, at.rgb));
   });
 }
 export function faultsOf(items: readonly PlanItem[], look: PlanLook, catches: readonly (number | null)[], seams: readonly number[], origin: Origin): Measured {
@@ -67,7 +69,7 @@ export function worse(now: Measured, was: Measured): string | null {
 
 export interface Change { id: number; words: string; why: string; /** The parts before it. */ before: PlanItem[]; did: Doing }
 export interface Report { of: string; agent: string; base: PlanItem[]; /** The parts as the last step left them: changed since by hand, the lines are only to read. */ end: PlanItem[]; changes: Change[]; takenBack: string[]; left: string[]; faults: [number, number]; rounds: number; seconds: number; used: { read: number; written: number } | null; /** Why it ended before it was done. */ cut?: string }
-interface Running { round: number; doing: string; since: number; stopping?: true }
+interface Running { round: number; doing: string; since: number; stopping?: true; /** Of the cut parts (`assistCut.ts`). */ after?: true }
 const KEY = 'charm.split.assist', CASES = 'charm.split.assist.cases';
 const store = (() => { try { return globalThis.localStorage; } catch { return null; } })();
 export const useAssist = create<{ on: boolean; running: Running | null; report: Report | null; /** Why it did not start. */ why: string | null }>(() => ({ on: store?.getItem(KEY) === '1', running: null, report: null, why: null }));
@@ -93,7 +95,7 @@ export type Doing =
   | { step: 'rename'; id: string; name: string } | { step: 'connector'; id: string; connector: PlanItem['connector'] };
 const quoted = (i: PlanItem | undefined): string => `“${partName(i)}”`;
 const JOINS: Record<string, string> = { auto: 'an automatic connector', peg: 'a peg', pin: 'a round pin', taper: 'a taper', none: 'no connector' };
-function wordsOf(d: Doing, items: readonly PlanItem[]): string {
+export function wordsOf(d: Doing, items: readonly PlanItem[]): string {
   const of = (id: string | null): string => (id === null ? 'the body' : quoted(items.find((i) => i.id === id)));
   switch (d.step) {
     case 'join': return d.to === null ? `${of(d.id)} stays on the body.` : `${of(d.id)} and ${of(d.to)} are one part.`;
@@ -124,9 +126,9 @@ export function readStep(s: AssistStep, items: readonly PlanItem[], ids: readonl
       { const at = seen.part < 0 ? null : items[seen.part]!.id; return at === to ? 'The place is in that part already.' : { step: 'give', ...ray, to: to!, seen: at }; }
   }
 }
-const planNow = (): PlanState | null => useModel.getState().plan;
+export const planNow = (): PlanState | null => useModel.getState().plan;
 /** Carries a step out on the plan. Returns why it did not work, or null; `into` is where an added part is told. */
-async function carryOut(d: Doing, into: (made: string) => void = () => undefined): Promise<string | null> {
+export async function carryOut(d: Doing, into: (made: string) => void = () => undefined): Promise<string | null> {
   const plan = planNow();
   if (!plan) return 'The plan was closed.';
   const before = plan.items, at = (id: string | null): number => (id === null ? -1 : plan.items.findIndex((i) => i.id === id)), missing = 'The part is not there any more.';
@@ -177,10 +179,10 @@ async function carryOut(d: Doing, into: (made: string) => void = () => undefined
 
 /* ------------------------------------------------------------------ pictures and list */
 
-const SIDES: [string, Vec3][] = [['FRONT', [0, -1, 0]], ['BACK', [0, 1, 0]], ['LEFT', [-1, 0, 0]], ['RIGHT', [1, 0, 0]], ['TOP', [0, -0.001, 1]], ['BOTTOM', [0, -0.001, -1]]];
+export const SIDES: [string, Vec3][] = [['FRONT', [0, -1, 0]], ['BACK', [0, 1, 0]], ['LEFT', [-1, 0, 0]], ['RIGHT', [1, 0, 0]], ['TOP', [0, -0.001, 1]], ['BOTTOM', [0, -0.001, -1]]];
 /** The strip with the title over each picture, as a share of a half. */
 const STRIP = 0.06;
-interface Shot { title: string; sight: Sight }
+export interface Shot { title: string; sight: Sight }
 const imageOf = (url: string): Promise<HTMLImageElement> => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error('A picture could not be made.')); i.src = url; });
 /** Where a point of a picture of ours is on the model, in either half. */
 export function inHalf(x: number, y: number): { x: number; y: number } | null {
@@ -202,22 +204,30 @@ export function labelPlaces(cells: readonly (number | null)[], n: number): Map<n
   });
   return new Map([...out].map(([p, { at }]) => [p, at]));
 }
-async function picture(shot: Shot, number: number, plan: PlanState): Promise<string> {
-  const view = viewOfModel.view!, px = D.picturePx, strip = Math.round(STRIP * px), n = D.labels, objects = shownObjects(plan);
-  // The quick preview of a plan shows its pieces in tints or in their own colors, as the person chose: both are needed here, and it is put back.
-  const quick = quickShown(useModel.getState()), colours = (single: boolean, marks: boolean): string => { if (quick) view.setSingleColours(single); return view.look(shot.sight, px, marks); };
+type Ray = { id: string; from: Vec3; way: Vec3 };
+/** What a picture is of. `single`: how the parts are colored now, when they can have tints of their own; `numbers`: of what each ray meets, from 0. */
+export interface Scene { right: string; single: boolean | null; numbers: (rays: Ray[]) => Promise<(number | null)[]> }
+const ofPlan = (plan: PlanState): Scene => ({
+  // The quick preview of a plan shows its pieces in tints or in their own colors, as the person chose.
+  right: 'the plan', single: quickShown(useModel.getState())?.colours ?? null,
+  numbers: async (rays) => (await askModel((a) => a.assistSeen(plan.part, shownObjects(plan), rays.map(({ from, way }) => ({ from, way }))))).map((s) => s?.part ?? null),
+});
+export async function picture(shot: Shot, number: number, { right, single, numbers }: Scene): Promise<string> {
+  const view = viewOfModel.view!, px = D.picturePx, strip = Math.round(STRIP * px), n = D.labels;
+  // Both are needed here, and it is put back.
+  const colours = (tints: boolean, marks: boolean): string => { if (single !== null) view.setSingleColours(tints); return view.look(shot.sight, px, marks); };
   const urls = [colours(false, false), colours(true, true)] as const;
-  if (quick) view.setSingleColours(quick.colours);
+  if (single !== null) view.setSingleColours(single);
   const [own, tinted] = await Promise.all([imageOf(urls[0]), imageOf(urls[1])]);
-  const rays = Array.from({ length: n * n }, (_, c) => view.pointIn(shot.sight, ((c % n) + 0.5) / n, (Math.floor(c / n) + 0.5) / n)), hits = rays.flatMap((r, c) => (r ? [{ c, from: r.from, way: r.way }] : []));
-  const seen = await askModel((a) => a.assistSeen(plan.part, objects, hits.map(({ from, way }) => ({ from, way })))), cells = new Array<number | null>(n * n).fill(null);
-  hits.forEach(({ c }, k) => { cells[c] = seen[k]?.part ?? null; });
+  const hits = view.pointsIn(shot.sight, n).flatMap((r, c) => (r ? [{ c, r }] : []));
+  const seen = await numbers(hits.map(({ r }) => r)), cells = new Array<number | null>(n * n).fill(null);
+  hits.forEach(({ c }, k) => { cells[c] = seen[k] ?? null; });
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!;
   canvas.width = 2 * px; canvas.height = px + strip;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
   g.drawImage(own, 0, strip); g.drawImage(tinted, px, strip);
   g.fillStyle = '#111111'; g.textBaseline = 'middle'; g.font = `bold ${Math.round(0.6 * strip)}px sans-serif`;
-  g.fillText(`Picture ${number}: ${shot.title}, own colors`, 10, strip / 2); g.fillText(`${shot.title}, the plan`, px + 10, strip / 2);
+  g.fillText(`Picture ${number}: ${shot.title}, own colors`, 10, strip / 2); g.fillText(`${shot.title}, ${right}`, px + 10, strip / 2);
   g.textAlign = 'center'; g.font = `bold ${Math.round(px / 28)}px sans-serif`; g.lineWidth = px / 140; g.strokeStyle = '#ffffff';
   for (const [part, c] of labelPlaces(cells, n)) {
     const x = px + (((c % n) + 0.5) / n) * px, y = strip + ((Math.floor(c / n) + 0.5) / n) * px;
@@ -235,33 +245,43 @@ function shots(measured: Measured): Shot[] {
   return [...sides, ...close].slice(0, ASSIST_LIMITS.pictures);
 }
 const hex = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-function factsOf(plan: PlanState, m: Measured, told: { round: number; kept: string[]; takenBack: string[] }): string {
+/** `cut`: what was measured on the cut parts, by the `id` of the part. */
+export function factsOf(plan: PlanState, m: Measured, told: { round: number; kept: string[]; takenBack: string[] }, cut?: readonly { id: string | null; words: string }[]): string {
   const all = useModel.getState().pegs.all, numberOf = (id: string | null): number => (id === null ? 0 : plan.items.findIndex((i) => i.id === id) + 1);
   return JSON.stringify({
     parts: plan.items.map((i, k) => ({
       part: k + 1, name: i.name, taken: i.on && !!i.object, color: hex(i.rgb), ...(m.areaMm2.has(i.id) && { areaCm2: Number((m.areaMm2.get(i.id)! / 100).toFixed(2)) }), connector: planJoin(i, all), cut: flatCut(i) ? 'flat' : 'along its edge, tapered',
       ...((m.plain.get(i.id) ?? 0) >= D.seam.tellMm && { seamAcrossPlainSkinMm: Math.round(m.plain.get(i.id)!) }), worthIt: i.chosen, ...(i.locked && { locked: true }),
     })),
-    faultsFoundByTheProgram: m.faults.map((f) => ({ part: numberOf(f.id), fault: f.words })), round: told.round, ...(told.round > 1 && { keptSoFar: told.kept, takenBack: told.takenBack }),
+    faultsFoundByTheProgram: (cut ?? m.faults).map((f) => ({ part: numberOf(f.id), fault: f.words })), round: told.round, ...(told.round > 1 && { keptSoFar: told.kept, takenBack: told.takenBack }),
   });
 }
 
 /* ------------------------------------------------------------------ the run */
 
-class Ended extends Error {}
-const measure = async (plan: PlanState, origin: Origin): Promise<Measured> => {
+/** The rays of the points in an answer, as long as the pictures can be looked at again. A picture with the parts apart has no points of the model as it was. */
+export const raysOf = (steps: readonly AssistStep[], list: readonly Shot[]): ({ from: Vec3; way: Vec3 } | null)[] => steps.map((s) => {
+  const sight = list[(s.picture ?? 0) - 1]?.sight, at = s.x === undefined ? null : inHalf(s.x, s.y!), r = sight && !sight.apart && at ? viewOfModel.view!.pointIn(sight, at.x, at.y) : null;
+  return r && { from: r.from, way: r.way };
+});
+export const seenAt = (plan: PlanState, rays: readonly ({ from: Vec3; way: Vec3 } | null)[]): Promise<({ triangle: number; part: number } | null)[]> => askModel((a) => a.assistSeen(plan.part, shownObjects(plan), rays.map((r) => r ?? { from: [0, 0, 1e6], way: [0, 0, 1] })));
+
+export class Ended extends Error {}
+/** The color most of the body has. */
+export const bodyOf = (plan: PlanState): Promise<number[] | null> => askModel((a) => a.assistBody(plan.part, shownObjects(plan)));
+export const measure = async (plan: PlanState, origin: Origin): Promise<Measured> => {
   const objects = shownObjects(plan), [look, hard, seams] = await Promise.all([askModel((a) => a.planLook(plan.part, objects)), askModel((a) => a.planHard(plan.part, objects)), askModel((a) => a.assistSeams(plan.part, objects))]);
   return faultsOf(plan.items, look, hard, seams, origin);
 };
-const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+export const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 /** One question and its answer. `going`: throws when it is to end. */
-async function question(agent: string, facts: string, pictures: string[], going: () => void): Promise<AssistReply & { used: Report['used'] }> {
+export async function question(agent: string, facts: string, pictures: string[], going: () => void, after = false): Promise<AssistReply & { used: Report['used'] }> {
   const send = async (data: object): Promise<Record<string, unknown>> => {
     const r = await post(ASSIST_PATH, data), body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
     if (!r.ok) throw new Ended(typeof body['reason'] === 'string' ? body['reason'] : `${agent} could not be reached.`);
     return body;
   };
-  const { job } = await send({ action: 'start', agent, facts, pictures });
+  const { job } = await send({ action: 'start', agent, facts, pictures, after });
   try {
     for (;;) {
       await wait(700);
@@ -295,10 +315,18 @@ function asOneStep(back: PlanItem[][] | undefined, base: PlanItem[]): void {
   useModel.setState({ plan: { ...rest, back: [...(back ?? []), base].slice(-splitterDefaults.planFix.undoMost) } });
 }
 let stopped = false;
+export const isStopped = (): boolean => stopped;
+export const begin = (): void => { stopped = false; };
+/** Signs in when that was not done yet. Why it cannot run, or null. */
+export async function ready(): Promise<string | null> {
+  if (!useHelper.getState().paired || !useHelper.getState().agents.length) { await connect(); while (useHelper.getState().checking) await wait(100); }
+  return whyNot(useHelper.getState()) ?? (viewOfModel.view ? null : 'This browser shows no 3D view, so there are no pictures to send.');
+}
 export function stopAssist(): void {
   const { running } = get();
   if (!running) return;
   stopped = true;
+  if (running.after) { stopStep(); stopSplitting(); }
   set({ running: { ...running, stopping: true } });
 }
 /** After the program has planned: when the box is ticked. */
@@ -329,8 +357,7 @@ export async function assistPlan(): Promise<void> {
     going();
   };
   try {
-    if (!useHelper.getState().paired || !useHelper.getState().agents.length) { await connect(); while (useHelper.getState().checking) await wait(100); }
-    const no = whyNot(useHelper.getState()) ?? (viewOfModel.view ? null : 'This browser shows no 3D view, so there are no pictures to send.');
+    const no = await ready();
     if (no) return set({ why: no });
     agent = useHelper.getState().agent;
     await quiet();
@@ -339,7 +366,7 @@ export async function assistPlan(): Promise<void> {
     ({ items: base, back, part } = start);
     expected = base;
     say('Measuring the plan…');
-    const origin: Origin = { items: base, joined };
+    const origin: Origin = { items: base, joined, body: await bodyOf(start) };
     first = now = await measure(start, origin);
     // What the app knows how to mend it mends itself, so that the assistant looks at what is left.
     const bits = first.faults.flatMap((f) => (f.give ? [f.give] : []));
@@ -362,7 +389,7 @@ export async function assistPlan(): Promise<void> {
       say('Taking pictures…', round);
       await wait(80); // the view draws what changed first
       const plan = planNow()!, ids = plan.items.map((i) => i.id), list = shots(now), images: string[] = [];
-      for (const [k, s] of list.entries()) { going(); images.push(await picture(s, k + 1, plan)); }
+      for (const [k, s] of list.entries()) { going(); images.push(await picture(s, k + 1, ofPlan(plan))); }
       going();
       say(`${agent} is looking at the plan…`);
       const reply = await question(agent, factsOf(plan, now, { round, kept: changes.map((c) => c.words), takenBack }), images, going);
@@ -370,13 +397,12 @@ export async function assistPlan(): Promise<void> {
       left = reply.left;
       if (reply.used) { spent.read += reply.used.read; spent.written += reply.used.written; }
       // What the points show is found before anything changes: the pictures are of this plan.
-      const rays = reply.steps.map((s) => { const sight = list[(s.picture ?? 0) - 1]?.sight, at = s.x === undefined ? null : inHalf(s.x, s.y!); return sight && at ? viewOfModel.view!.pointIn(sight, at.x, at.y) : null; });
-      const seen = await askModel((a) => a.assistSeen(plan.part, shownObjects(plan), rays.map((r) => (r ? { from: r.from, way: r.way } : { from: [0, 0, 1e6], way: [0, 0, 1] }))));
+      const rays = raysOf(reply.steps, list), seen = await seenAt(plan, rays);
       let held = 0;
       for (const [k, s] of reply.steps.entries()) {
         going();
         say(`Trying step ${k + 1} of ${reply.steps.length}…`);
-        const before = planNow()!.items, ray = rays[k], did = readStep(s, plan.items, ids, ray ? { from: ray.from, way: ray.way } : null, seen[k] ?? null);
+        const before = planNow()!.items, did = readStep(s, plan.items, ids, rays[k]!, seen[k] ?? null);
         if (typeof did === 'string') { takenBack.push(`${s.step}: ${did}`); continue; }
         const words = wordsOf(did, before), missed = await carryOut(did, (made) => { if (did.step === 'add') did.made = made; });
         const then = planNow();
@@ -425,24 +451,30 @@ export function undoAssist(): void {
   tickPlan(r.base);
   set({ report: { ...r, changes: [], end: planNow()!.items } });
 }
+/** Makes changes again on the plan as it is now, without the one that is `gone`. `lost`: the words of those that cannot be made any more. */
+export async function makeAgain(changes: readonly Change[], gone: Doing): Promise<{ kept: Change[]; lost: string[] }> {
+  const kept: Change[] = [], lost: string[] = [], same = new Map<string, string>(), again = <T extends string | null>(v: T): T => (v === null ? v : (same.get(v) ?? v) as T);
+  for (const c of changes) {
+    const d = c.did, before = planNow()!.items;
+    const did: Doing = d.step === 'add' ? { ...d } : d.step === 'give' ? { ...d, to: again(d.to), seen: again(d.seen) } : d.step === 'join' ? { ...d, id: again(d.id), to: again(d.to) } : d.step === 'patches' ? d : { ...d, id: again(d.id) };
+    const needs = gone.step === 'add' && gone.made !== undefined && JSON.stringify(did).includes(`"${gone.made}"`);
+    const no = needs ? 'It belonged to that part.' : await carryOut(did, (made) => { if (d.step === 'add' && did.step === 'add') { if (d.made) same.set(d.made, made); did.made = made; } });
+    if (no) lost.push(c.words); else kept.push({ ...c, before, did });
+  }
+  return { kept, lost };
+}
 /** One change taken back; those after it are made again on the plan without it. */
 export async function undoChange(id: number): Promise<void> {
   const { report: r } = get(), at = r?.changes.findIndex((c) => c.id === id) ?? -1;
   if (!r || at < 0 || get().running || !canTakeBack(r, planNow())) return;
-  const { back } = planNow()!, kept = r.changes.slice(0, at), lost: string[] = [], same = new Map<string, string>();
-  const again = <T extends string | null>(v: T): T => (v === null ? v : (same.get(v) ?? v) as T);
+  const { back } = planNow()!, kept = r.changes.slice(0, at), lost: string[] = [];
   set({ running: { round: 0, doing: 'Taking it back…', since: Date.now() } });
   try {
     tickPlan(r.changes[at]!.before);
     await quiet();
-    const gone = r.changes[at]!.did;
-    for (const c of r.changes.slice(at + 1)) {
-      const d = c.did, before = planNow()!.items;
-      const did: Doing = d.step === 'add' ? { ...d } : d.step === 'give' ? { ...d, to: again(d.to), seen: again(d.seen) } : d.step === 'join' ? { ...d, id: again(d.id), to: again(d.to) } : d.step === 'patches' ? d : { ...d, id: again(d.id) };
-      const needs = gone.step === 'add' && gone.made !== undefined && JSON.stringify(did).includes(`"${gone.made}"`);
-      const no = needs ? 'It belonged to that part.' : await carryOut(did, (made) => { if (d.step === 'add' && did.step === 'add') { if (d.made) same.set(d.made, made); did.made = made; } });
-      if (no) lost.push(c.words); else kept.push({ ...c, before, did });
-    }
+    const more = await makeAgain(r.changes.slice(at + 1), r.changes[at]!.did);
+    kept.push(...more.kept);
+    lost.push(...more.lost);
     asOneStep(back, r.end);
     set({ report: { ...r, changes: kept, end: planNow()!.items, takenBack: [...r.takenBack, ...lost.map((w) => `${w} Went along with the one you took back.`)] } });
   } finally { set({ running: null }); }

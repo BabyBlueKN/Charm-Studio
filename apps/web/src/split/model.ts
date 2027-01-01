@@ -2429,18 +2429,23 @@ export const dropAt = ({ now, past, future }: Pick<ModelState, 'now' | 'past' | 
 };
 /** Takes a part away: it is not shown, saved or printed any more. Undo brings it back, with its name. */
 export async function deletePart(key: string, name: string): Promise<void> {
-  if (correcting()) return;
-  const s = get(), me = session;
-  if (s.busy || s.quick || s.now.parts.length < 2 || !s.now.parts.some((p) => p.key === key)) return;
+  await deleteParts([key], name);
+}
+/** Check all the parts and their connectors before publishing one change to the split. */
+export async function deleteParts(keys: string[], name?: string): Promise<boolean> {
+  const s = get(), me = session, first = keys[0];
+  if (!first || correcting() || s.busy || s.quick || s.now.parts.length <= keys.length || new Set(keys).size !== keys.length || keys.some((k) => !s.now.parts.some((p) => p.key === k)) || refused(keys)) return false;
   cutting = me;
   set({ busy: 'Deleting the part…', problem: null });
   try {
-    await make({ part: key, drop: true }, 0);
-    if (me !== session) return;
-    done(key);
-    toast(`“${name}” is deleted. Undo brings it back.`, 'success');
+    await make(keys, 0);
+    if (me !== session) return false;
+    done(first, false, keys);
+    if (name) toast(`“${name}” is deleted. Undo brings it back.`, 'success');
+    return true;
   } catch (e) {
     if (me === session) fail(e);
+    return false;
   } finally {
     if (cutting === me) cutting = -1;
   }
@@ -3244,7 +3249,9 @@ export async function evenModel(share: number): Promise<boolean> {
     if (cutting === me) cutting = -1;
   }
 }
-async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][], request?: HandRequest): Promise<PlaceData[] | null> {
+async function makeStep(input: CutStep | string[], of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][], request?: HandRequest): Promise<PlaceData[] | null> {
+  let step: CutStep = Array.isArray(input) ? { part: input[0]!, drop: true } : input;
+  const drops = Array.isArray(input) ? input : 'drop' in step ? [step.part] : [];
   const me = session, from = get().now, last = from.cuts.at(-1), goesOn = 'touch' in step && !!last && 'touch' in last && last.part === step.part, old = goesOn ? from.parts[0] : from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   if (remaking !== me) spareLocked([step.part, ...('rejoin' in step ? step.rejoin.gone : [])]);
@@ -3493,7 +3500,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   // What stays where it was is the same part, with the connector it had.
   const { sits } = old;
   if (sits && !('rejoin' in step)) made = made.map((p) => (!p.sits && (made.length === 1 || p.way === old.way) ? { ...p, sits } : p));
-  if (remaking !== me) await sparesLocked(from, made, also, 'rejoin' in step ? step.rejoin.gone : 'drop' in step ? [step.part] : []);
+  if (remaking !== me) await sparesLocked(from, made, also, 'rejoin' in step ? step.rejoin.gone : drops);
   if (me !== session) return null;
   if (preview && made.length > 1) {
     // Give a running preview one debounce interval after the cut is ready.
@@ -3512,7 +3519,9 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
   stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes), ...(!again && cuttingPlan() && begun?.session === me && from.cuts.length > begun.cuts && { withLast: true as const }) };
-  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...((from.seats || seats) && { seats: [...(from.seats ?? []), ...(seats ?? [])] }), ...(health && { health }) };
+  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : drops.length > 1 ? new Set(drops) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...((from.seats || seats) && { seats: [...(from.seats ?? []), ...(seats ?? [])] }), ...(health && { health }) };
+  // Keep ordinary drop steps in saved designs. Replay them as one Undo step.
+  for (const part of drops.slice(1)) now.cuts.push({ part, drop: true, made: madeOf([]), withLast: true });
   if (preview && made.length > 1 && !s.joined) {
     withoutPlaces.add(now);
     toast('The cut went through without the old connector positions. Check the new joints.', 'warning');
@@ -3635,12 +3644,12 @@ const beforeCut = new WeakMap<Shown, { name: string; children: string[]; neighbo
 /** A cut by the user is made: it takes the place of cuts that could not be made again. `busyStill`: the work goes on, so the model stays busy
  * and nothing else can change it in between. */
 
-function done(part: string, busyStill = false): void {
+function done(part: string, busyStill = false, dropped?: string[]): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
   const same = 'rejoin' in last ? [part] : 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'sculpt' in last || 'even' in last || 'free' in last || 'shift' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
   // Touched up again it is called by how many places were (`0.1`, `0.2`): not a part of the one before.
-  const again = 'touch' in last ? now.parts[0]!.key : null, onto = (k: string): string => again ?? `${k}.1`, changed = again !== null ? [again] : [part, ...same];
+  const again = 'touch' in last ? now.parts[0]!.key : null, onto = (k: string): string => again ?? `${k}.1`, changed = dropped ?? (again !== null ? [again] : [part, ...same]);
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const fromBefore = (k: string): boolean => k === again || changed.some((c) => k.startsWith(`${c}.`));
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !fromBefore(k)));
@@ -4075,7 +4084,7 @@ async function sparesLocked(from: Shown, made: readonly ModelPart[], also: Reado
   if (!changed.length && !hurt.length) return;
   // They took names of parts that Redo may still hold.
   await ask((a) => a.forget(after)).catch(() => undefined);
-  if (!cuttingPlan()) set({ future: [] });
+  if (after.length && !cuttingPlan()) set({ future: [] });
   throw changed.length ? new PartLocked(changed, lockedWords.self(namesOf(changed))) : new PartLocked(hurt, (after.length ? lockedWords.joint : lockedWords.ball)(namesOf(hurt)));
 }
 /** A part is locked no more: its connectors may be laid out anew. */
@@ -4231,7 +4240,7 @@ function place(): Promise<void> {
         inner: r.built.map((b, i) => ({ id: `built ${i}`, between: between[b.joint]!, on: keys[b.on]!, shape: loose(b.shape) })),
         holes: r.holes.map((h) => ({ between: between[h.joint]!, into: keys[h.into]!, shape: loose(h.shape) })),
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
-        magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, ...(r.walls[i] && { thin: { key: keys[r.walls[i].part]!, mm: r.walls[i].mm } }), seat: parts.some((k) => seated.includes(keys[k]!)) }])),
+        magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, ...(r.walls[i] && { thin: { key: keys[r.walls[i].part]!, mm: r.walls[i].mm, ...(r.walls[i].thinBefore && { thinBefore: true as const }) } }), seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
         joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), ...(j.roomy && { roomy: j.roomy }), ...(j.size && { size: { ...j.size, key: keys[j.size.part]! } }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm, sized, filament, drill, pivot, roomMm, growMm }) => ({ shape, widthMm, lengthMm, ...(drill && { drill: true as const, ...(growMm !== undefined && { growMm }), ...(roomMm !== undefined && { roomMm }) }), ...(pivot && { pivot: true as const, into: smallerOf(now.parts, between[i]!) }), ...(sized && { sized }), ...(filament && { filament: true as const }), ...(j.turns && { turns: true as const }), ...(j.blockedBy !== undefined && { blockedBy: keys[j.blockedBy]! }) })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! }, ...eyeOf(r.eyes, j.parts) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
@@ -4850,7 +4859,7 @@ export function nameFromCut(key: string, name: string): void {
   if (names) { set({ names }); keep(); }
 }
 function renamed(key: string, name: string): ModelState['names'] | null {
-  const clean = name.trim().slice(0, 80), names = { ...get().names };
+  const clean = name.trim(), names = { ...get().names };
   if ((names[key] ?? '') === clean) return null;
   if (clean) names[key] = clean;
   else delete names[key];
@@ -4874,7 +4883,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
 /** The view gives the picture for the list of models. */
-export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'showSpot' | 'around' | 'placeIn' | 'setSingleColours' | 'held' | 'seeing' | 'dotsShown' | 'setAim' | 'modelOnScreen' | 'looksBehind' | 'seesPlace'> | null } = { picture: null, view: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'pointsIn' | 'showSpot' | 'around' | 'placeIn' | 'setSingleColours' | 'held' | 'seeing' | 'dotsShown' | 'setAim' | 'modelOnScreen' | 'looksBehind' | 'seesPlace'> | null } = { picture: null, view: null };
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {

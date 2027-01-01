@@ -16,8 +16,9 @@ import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
-import { AssistPanel } from './AssistBox';
+import { AssistCutPanel, AssistPanel } from './AssistBox';
 import { useAssist } from './assist';
+import { assistCutIfOn } from './assistCut';
 import { alikeOf, type Alike } from './alike';
 import { openInPlan } from './cutTool';
 import { hardIn, leftOn, useHardParts } from './hardParts';
@@ -67,22 +68,23 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   // The line of a finished joint that is moved has its own place: `SeamPanel.tsx`.
-  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), assisting = useAssist((a) => !!a.running), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), assisting = useAssist((a) => !!a.running), looksAtCut = useAssist((a) => !!a.running?.after), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
-    <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={!!splitting || !!plan || !!line || unfinished(s)} help={helpLines('Looks at the shape and the colors and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
-      {splitting ? <><button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button><p className="hint">A large part can take a few minutes. Stop keeps the parts that are ready.</p></> : line ? (
+    <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={looksAtCut || !!splitting || !!plan || !!line || unfinished(s)} help={helpLines('Looks at the shape and the colors and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
+      {looksAtCut ? <AssistCutPanel /> : splitting ? <><button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button><p className="hint">A large part can take a few minutes. Stop keeps the parts that are ready.</p></> : line ? (
         <>
           <p className="hint" data-testid="plan-line-hint">{line.index < 0 ? <>Draw round what should be <strong>a part of its own</strong>.</> : <>Changing where <strong>{line.state.items[line.index]!.name || 'this part'}</strong> is cut off.</>} Nothing is cut yet.</p>
           {(line.edges ?? 1) > 1 && <button type="button" className="btn" disabled={!!busy || !!s.finding} data-testid="plan-line-next" onClick={() => { const { index, edge = 0, edges = 1 } = line; stopDots(); void editPlanLine(index, (edge + 1) % edges); }}>Another edge of it ({(line.edge ?? 0) + 1} of {line.edges})</button>}
           <DotsPanel />
         </>
       ) : plan ? (
-        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding || assisting} onCut={async () => void (await cutPlan())} />
+        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding || assisting} onCut={async () => { const cut = await cutPlan(); if (cut && !cut.stopped) await assistCutIfOn(); }} />
       ) : (
         <>
+          <AssistCutPanel />
           <ReadyFirst />
           <PrinterField testId="auto-printer" />
           <WhichParts disabled={!!busy || s.choosing} />

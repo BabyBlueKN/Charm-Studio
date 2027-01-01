@@ -32,6 +32,13 @@ const volume = ({ positions: p, indices: x }: { positions: ArrayLike<number>; in
 const printed = (shapes: readonly Shape[]): Shape[] => shapes.filter((s) => !isHelper(s));
 
 describe('holes that a slicer would cut', () => {
+  it('cuts both closed holes and names the open helper once', () => {
+    const shapes = file([box(2, [3, 3, -1], [8, 8, 4]), box(3, [9, 9, 0], [11, 11, 5], '', true), box(4, [12, 12, -1], [16, 16, 11])]);
+    const bad = shapes.filter(isHelper)[1]!;
+    const r = withCuts(engine, shapes.map((s) => s === bad ? { ...s, name: 'Open box' } : s));
+    expect(volume(printed(r.shapes)[0]!)).toBeCloseTo(3740, 2);
+    expect(r.open).toEqual(['Open box']);
+  });
   it('are cut out of the part of their object, and of no other', () => {
     // One goes 4 mm into the block from below, one goes through it.
     const shapes = file([box(2, [3, 3, -1], [8, 8, 4]), box(3, [12, 12, -1], [16, 16, 11])]);
