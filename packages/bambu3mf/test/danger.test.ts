@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { dangerDefaults as D } from '@charm-studio/defaults';
 import { byDanger, inAir, passesOf } from '../src/danger';
+import { petalBowl } from './petalBowl';
 
 type M = { positions: number[]; indices: number[] };
 const box = (x: number, y: number, z: number, w: number, d: number, h: number): M => ({ positions: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [x + (k & 1 ? w : 0), y + (k & 2 ? d : 0), z + (k & 4 ? h : 0)]), indices: [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5] });
@@ -24,6 +25,17 @@ describe('what starts in the air', () => {
   it('does not count a leg that stands on the plate, nor the underside of an arm that grows out of the part', () => {
     expect(inAir([box(0, 0, 0, 6, 6, 20), box(0, 0, 20, 30, 6, 4), box(26, 2, 0, 2, 2, 20)], D)).toMatchObject({ count: 0, leg: null });
     expect(inAir([box(0, 0, 0, 6, 6, 20), box(0, 0, 10, 30, 6, 4)], D).count).toBe(0);
+  });
+  it('names all six wide petals of a bowl, however soon they join it, and never a small end', () => {
+    // As in a real bowl: they hang 0.9 mm or less, and were not named at all.
+    for (const dropMm of [0.6, 0.7, 0.9, 1.5]) {
+      const { leg } = inAir([petalBowl({ dropMm })], D);
+      expect(leg, `${dropMm} mm`).toMatchObject({ of: 6 });
+      expect(Math.abs(leg!.atMm - (10 - dropMm)), `${dropMm} mm`).toBeLessThan(0.6);
+    }
+    expect(inAir([petalBowl({ dropMm: 0.7 })], { ...D, wideMm2: Infinity }).leg, 'by its height alone').toBeNull();
+    // An arm with a stub of 2 by 2 mm below it, 0.7 mm long.
+    expect(inAir([box(0, 0, 0, 6, 6, 20), box(0, 0, 20, 30, 6, 4), box(26, 2, 19.3, 2, 2, 1)], D)).toMatchObject({ count: 1, leg: null });
   });
 });
 describe('how often the nozzle comes back', () => {
