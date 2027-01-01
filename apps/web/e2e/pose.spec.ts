@@ -249,7 +249,7 @@ test('a bent leg leaves the figure on the plate, and one Undo takes both back', 
   expect((await stands()).z).toBe(before.z);
 });
 
-test('an arm that has grown together with the skirt is said, and the tool that frees it opens', async ({ page }) => {
+test('an arm that has grown together with the skirt is said, moves with the skirt pulled along, and the tool that frees it opens', async ({ page }) => {
   test.setTimeout(120_000);
   await figure(page, true);
   const before = await shape(page);
@@ -261,6 +261,16 @@ test('an arm that has grown together with the skirt is said, and the tool that f
   expect(Math.hypot(ring[0] - hx, ring[1] - hy)).toBeLessThan(45);
   await snap(page, '8-grown');
   expect((await shape(page)).positions).toBe(before.positions);
+  // It moves all the same and takes the skirt along there; nothing is said while it is moved.
+  await expect(id(page, 'pose-why')).toContainText('pulled along');
+  await id(page, 'pose-end').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await shape(page)).positions !== before.positions).toBe(true);
+  await expect(id(page, 'pose-says')).toContainText(/Moved \d+\.\d mm/);
+  await expect(id(page, 'pose-why')).toHaveCount(0);
+  await snap(page, '8-pulled');
+  await id(page, 'pose-back').click();
+  await expect.poll(async () => (await shape(page)).positions === before.positions).toBe(true);
   await id(page, 'pose-free').click();
   await expect(id(page, 'free-says').or(id(page, 'free-go')).first()).toBeVisible({ timeout: 60_000 });
   await snap(page, '9-free');

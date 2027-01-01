@@ -78,6 +78,23 @@ describe('what goes along', () => {
     expect(by.limb).toBe(true);
     expect(by.at[1]).toBeLessThan(-26);
   });
+  it('an arm that has grown to the skirt moves all the same and pulls the skirt along there; the rest stays', () => {
+    const stuck = poseFigure(engine, 1.2, true), [from, to] = [clicked(stuck, PLACES.shoulder), clicked(stuck, PLACES.hand)], pose = Pose.held(stuck, from, to, sizes)!, turn: Vec3 = [0, -20 * DEG, 0];
+    expect(pose.allowed(turn).turn).toEqual(turn);
+    const { positions: after, stopped } = pose.free(turn, null), far = (v: number): number => Math.hypot(...where(v, after).map((c, d) => c - where(v, stuck.positions)[d]!)), all = [...Array(after.length / 3).keys()], near = (at: Vec3, mm: number): number[] => all.filter((v) => Math.hypot(...where(v, stuck.positions).map((c, d) => c - at[d]!)) < mm);
+    expect(stopped).toBe(false);
+    expect(deep(after, stuck)).toEqual([]);
+    expect(Math.min(...near([25, 0, 33], 2.5).map(far))).toBeGreaterThan(4);
+    // The skirt beside the bar goes some of the way; its other side, the head and the other arm do not move.
+    const pulled = near([13, 0, 33], 2).map(far);
+    expect(Math.max(...pulled)).toBeGreaterThan(1);
+    for (const v of all) { const q = where(v, stuck.positions); if (q[0] < -6 || q[2] > 80) expect(where(v, after)).toEqual(q); }
+  }, 60_000);
+  it('a limb without room to move is refused also then, and two clicks on a wide thing do not make it a limb', () => {
+    const joined = poseFigure(engine, 1.2, 'hands'), [from, to] = [clicked(joined, PLACES.shoulder), clicked(joined, [17.5, -4, 54])];
+    expect(Pose.held(joined, from, clicked(joined, PLACES.hands), { ...sizes, held: { ...sizes.held, room: 5 } })).toBeNull();
+    expect(whatHolds(joined, from, to, sizes)?.limb ?? false).toBe(false);
+  }, 60_000);
   it('painting takes a place out of it, softly, and gives it back', () => {
     const pose = take('neck', 'crown'), crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 96), turn: Vec3 = [0, 0, 1], softMm = pose.reach(turn, null), was = pose.bent(turn, softMm);
     pose.paint(crown, -1);
@@ -280,7 +297,7 @@ describe('a shoulder and a hip', () => {
       for (let v = 0; v < after.length / 3; v++) { const q = where(v, mesh.positions); if (q[2] > 19.99) expect(where(v, after)).toEqual(q); }
       expect(deep(after, mesh)).toEqual([]);
     }
-  });
+  }, 30_000);
   it('a tail that curls turns whole, and the flat back it comes out of stays', () => {
     const M = engine.Manifold, ball = (at: Vec3, r: number) => M.sphere(r, 48).translate(at), on = (i: number): Vec3 => { const a = (-150 + 24 * i) * DEG; return [0, 27 + 11 * Math.cos(a), 26 + 11 * Math.sin(a)]; };
     // A shell with a flat back, and a tail that comes out of it and goes round.

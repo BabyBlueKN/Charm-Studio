@@ -940,8 +940,8 @@ export function whatHolds(mesh: TriMesh, start: PosePlace, end: PosePlace, sizes
     gone = mm;
     if (round(i)) { last = i; missed = 0; } else missed++;
   }
-  // Longer than a hand and still as narrow: another limb, such as the other arm, and the two are one where it was clicked.
-  const limb = missed < 3 || way.farOf(path[last]!) > sizes.root.hand * ring.halfMm;
+  // Longer than a hand and still as narrow: another limb, such as the other arm, and the two are one where it was clicked. A ring as wide as the way between the clicks is not that of a limb: it goes round a whole head of hair with a curl on it.
+  const limb = long(sub(end.at, ring.centre)) > 2 * ring.halfMm && (missed < 3 || way.farOf(path[last]!) > sizes.root.hand * ring.halfMm);
   const from = way.farOf(path[last]!) + 0.5 * ring.halfMm, other = path.slice(last).filter((v) => { const mm = way.farOf(v); return mm > from && mm < from + ring.halfMm; }).map((v) => beside.get(v)!);
   return { at: limb ? end.at : pointAt(path[last]!), halfMm: ring.halfMm, limb, other };
 }
