@@ -227,6 +227,25 @@ describe('parts that may come off', () => {
     const [m, parts] = tower(3, (z) => (z < 30 ? [rect(53, 50, 56, 53, { kind: 'support' })] : z > 30.3 ? [rect(52, 50, 54, 53)] : []));
     expect(kinds(look(m, parts))).toContain('falls');
   });
+  /** The thin tower with a fin beside it and four tines 0.6 mm wide across the gap. Those in `cut` end in the gap. */
+  const onFin = (cut: readonly number[], holds = true): Fault[] => {
+    const tops = [10, 20, 30, 40], [m, [part]] = tower(3, (z) => [...(z < 45 ? [rect(53.7, 51, 62, 52)] : []), ...tops.flatMap((t, i) => (z > t - 0.41 && z < t + 0.01 ? [rect(cut.includes(i) ? 53.6 : 52.4, 51.2, 54.6, 51.8)] : []))]);
+    return look(m, [{ ...part!, tines: { layerMm: 0.2, wideMm: 0.6, holds, list: tops.map((topMm) => ({ from: [3.7, 1.5], at: [3, 1.5], topMm, layers: 2 })) } }]);
+  };
+  it('on fins whose tines are all printed it stands, unless the fins do not hold it by the sums', () => {
+    expect(kinds(onFin([]))).not.toContain('falls');
+    expect(kinds(onFin([]))).not.toContain('tine');
+    expect(kinds(onFin([], false))).toContain('falls');
+  });
+  it('a tine that ends in the gap is told with its place, and with half of them gone the fins count for nothing', () => {
+    const one = onFin([1]);
+    expect(one.find((f) => f.kind === 'tine')).toMatchObject({ part: { name: 'Tower' }, much: 1, of: 4, places: [{ at: [expect.closeTo(53.35), expect.closeTo(51.5), expect.closeTo(20, 0)] }] });
+    expect(one.find((f) => f.kind === 'tine')!.bad).toBeUndefined();
+    expect(kinds(one)).not.toContain('falls');
+    const two = onFin([1, 2]);
+    expect(two.find((f) => f.kind === 'tine')).toMatchObject({ much: 2, of: 4, bad: true });
+    expect(kinds(two)).toContain('falls');
+  });
   it('one that hardly touches the plate, and one that touches it enough', () => {
     const on = (w: number): Made => ({ layers: 60, at: (z) => [z <= HIGH + 0.01 ? rect(60 - w / 2, 60 - w / 2, 60 + w / 2, 60 + w / 2) : z < 1.5 ? rect(60 - w / 2 - z * 4, 60 - w / 2 - z * 4, 60 + w / 2 + z * 4, 60 + w / 2 + z * 4) : rect(50, 50, 70, 70)] });
     expect(kinds(look(on(2)))).toContain('bare');

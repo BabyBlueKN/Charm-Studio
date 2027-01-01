@@ -586,6 +586,19 @@ export function sizeSource(o: FileSize): { from: 'file' | 'as-mm' | 'usual'; /**
   const unit = likelyUnit(o);
   return { from: unit === null ? 'usual' : unit === o.unitMm ? 'file' : 'as-mm', saysMm: highOf(o) * o.unitMm };
 }
+/** Where a file lies, in its own numbers, standing on Z. */
+export interface FileBox { low: Vec3; high: Vec3 }
+/**
+ * Millimetres for each unit of files that do not say theirs (STL, OBJ) and were added together, for each that is too small to be judged alone; null for the others. The parts of one figure have one unit: a
+ * mouth of 3 mm beside a head of 40 mm is 3 mm high. So they count in millimetres as soon as one of them, or all of them where they lie, has a size one can believe; else all of them together get the usual size.
+ */
+export function unitsTogether(files: readonly FileBox[]): (number | null)[] {
+  if (files.length < 2) return files.map(() => null);
+  const sizeOf = ({ low, high }: FileBox): Vec3 => high.map((v, i) => v - low[i]!) as Vec3, sure = (b: FileBox): boolean => likelyUnit({ size: sizeOf(b), up: 'z', unitMm: 1 }) !== null;
+  const all: FileBox = { low: [0, 1, 2].map((i) => Math.min(...files.map((f) => f.low[i]!))) as Vec3, high: [0, 1, 2].map((i) => Math.max(...files.map((f) => f.high[i]!))) as Vec3 };
+  const { shortestMm, usualMm } = splitterDefaults.height, unit = files.some(sure) || sure(all) ? 1 : usualMm / Math.max(...sizeOf(all));
+  return files.map((f) => (!sure(f) && f.high[2] > f.low[2] && Math.max(...sizeOf(f)) < shortestMm ? unit : null));
+}
 /** Whether the height in a file can be the one it is to be printed at. If not, the person is asked before connectors are chosen. */
 export const heightLikely = (o: FileSize): boolean => { const { from, saysMm } = sizeSource(o), [least, most] = splitterDefaults.likelyHeightMm; return from === 'file' && saysMm >= least && saysMm <= most; };
 /** The steps of a split made anew at the size it has: connectors are chosen again. Null when one of them hangs on the triangles it was made on. */

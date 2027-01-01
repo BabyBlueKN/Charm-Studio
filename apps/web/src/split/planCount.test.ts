@@ -127,6 +127,21 @@ it('a large piece that came loose and was not planned has a name and is told', a
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 2']);
   expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.stringContaining('A large piece that was not planned came loose: it is named “Loose piece”.'), 'warning', 10000]);
 });
+it.each(['along its edge', 'flat'])('a planned part that another one was cut out of %s keeps its name, and is no loose piece', async (how) => {
+  // As a pack on the lower half of a figure: cut off with that half, and then out of it.
+  const off = (o: string): boolean => cut.includes(o), half = (key: string) => [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null }];
+  workerForTest({
+    ...worker,
+    locate: async (object: string, keys: string[]) => (object !== 'Part 1' ? (off(object) ? null : keys.at(-1)!) : off(object) ? keys.find((k) => k === '0.1.1') ?? null : keys.find((k) => k === '0.1') ?? null),
+    limbPlace: async () => ({ at: { centre: [0, 0, 0], areaMm2: 9, reachMm: 2 }, of: 1 }),
+    cut: async (key: string) => { cut.push('Part 1'); return { parts: half(key), blocked: false, along: false }; },
+  } as never);
+  if (how === 'flat') useModel.setState({ plan: { ...plan(), items: plan().items.map((i) => (i.name === 'Part 1' ? { ...i, kind: 'limb', seam: 'flat', plane: { normal: [0, 1, 0], point: [0, 5, 5] } } as unknown as PlanItem : i)) } });
+  await cutPlan();
+  expect(cut).toEqual(['Part 0', 'Part 1', 'Part 2']);
+  expect(s().now.parts.map((p) => `${p.key} ${s().names[p.key]}`).sort()).toEqual(['0.1.1 Part 1', '0.1.2 Part 0', '0.2.1 Part 2', '0.2.2 Body']);
+  expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.not.stringContaining('loose'), 'success', 10000]);
+});
 it('the last part on a piece that came loose takes all of it, and no scrap is left over', async () => {
   // The first cut lets a piece come loose with the other two parts on it; the last of them is most of what is left of it.
   alsoLoose = { 'Part 0': 1400 };

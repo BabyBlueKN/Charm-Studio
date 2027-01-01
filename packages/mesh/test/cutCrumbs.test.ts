@@ -43,3 +43,14 @@ it('leaves out a crumb beside the one large piece that was chosen, but no claw o
   // Three claws, alike in size.
   expect(cutCrumbs([cube(3.5, 12, true), cube(3, 12, true), cube(2.2, 12, true), cube(40, 12)], sizes)).toEqual([false, false, false, false]);
 });
+
+it('leaves out a thread or a flake with next to nothing in it, however long and whatever is on it, from cleanup 39', () => {
+  const thread = { ...cube(1, 12), volumeMm3: 0.001 }, at = thread.mesh.positions.map((v, i) => (i % 3 ? v / 100 : v * 9)), long = { ...thread, mesh: { ...thread.mesh, positions: at } };
+  for (const chosen of [false, true]) {
+    const parts = [cube(40, 12), cube(20, 12, true), { ...long, chosen }];
+    expect(cutCrumbs(parts, D.cutCrumbs)).toEqual([false, false, false]);
+    expect(cutCrumbs(parts, { ...D.cutCrumbs, ...D.nothingCrumb })).toEqual([false, false, true]);
+    // A lash as long as that has enough in it to be printed.
+    expect(cutCrumbs([parts[0]!, parts[1]!, { ...long, chosen, volumeMm3: 0.5 }], { ...D.cutCrumbs, ...D.nothingCrumb })).toEqual([false, false, false]);
+  }
+});

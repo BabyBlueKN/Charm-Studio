@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
+import { doneWords, helpedBy, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact, wantsOurs } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -20,6 +20,11 @@ describe('Position for me in words', () => {
     // On its edge with an old foot it is still told that its fins are missing.
     expect(helpedBy('fins', has({ asked: true, foot: true }))).toBe('short');
     expect(helpedBy('fins', has({ asked: true, fins: true, foot: true }))).toBe('fins');
+    // A column that stands: it would fall, and its fins hold it.
+    const column = helpedBy('falls', has({ asked: true, fins: true }));
+    expect(lightOf({ stands: 'falls', why: 'top', seenMm2: 0 }, column)).toEqual({ light: 'yellow', word: 'On fins' });
+    expect(troubleWords(lying({ stands: 'falls', why: 'top' }), len, null, column)).toMatch(/^It is tall on little\. Thin fins .*Not proven by a print\.$/);
+    expect(helpedBy('falls', has({ asked: true }))).toBeNull();
     expect([helpedBy('fins', has({ ours: true, fins: true })), helpedBy('held', has({ contact: true, asked: true })), helpedBy('fins', has({}))]).toEqual(['ours', 'contact', null]);
   });
   it('has a word beside each color, and a helped part is never red', () => {
@@ -72,6 +77,16 @@ describe('Position for me in words', () => {
     expect((['fins', 'foot'] as const).map((stands) => troubleWords(lying({ seenMm2: 885 }), len, lying({ stands })))).toEqual(['fins', 'foot'].map((w) => `What hangs comes out rough. As it lay before it comes out cleaner, but ${w === 'fins' ? 'stands only on fins' : 'needs a foot'}.`));
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
+  });
+  it('says small spots in words, and offers help for them without calling the part bad', () => {
+    const two = lying({ air: air(2), spotsMm2: 54 });
+    expect(troubleWords(two, len)).toBe('2 small pieces begin in the air, 54 mm² in all: a little rough there, but it stands well.');
+    expect(troubleWords(lying({ air: air(1), spotsMm2: 10 }), len)).toBe('One small piece begins in the air, 10 mm² wide: a little rough there, but it stands well.');
+    expect(troubleWords({ ...two, seenMm2: 140 }, len)).toMatch(/stands well\. What hangs comes out rough/);
+    expect([lightOf(two, null), lightOf(two, 'ours'), lightOf({ ...two, seenMm2: 140 }, null)]).toEqual([{ light: 'yellow', word: 'Small spots hang' }, { light: 'yellow', word: 'On our support' }, { light: 'yellow', word: 'Rough below' }]);
+    // Our support under one that would need a foot or fins, or whose fins are too short, counts first.
+    expect([lightOf(lying({ stands: 'foot', why: 'top' }), 'ours'), lightOf(lying({ stands: 'fins' }), 'ours')].map((l) => l.word)).toEqual(['On our support', 'On our support']);
+    expect([wantsContact(two), wantsOurs(two), wantsOurs(lying()), wantsOurs(lying({ stands: 'held' }))]).toEqual([true, true, false, true]);
   });
   it('says what a tilt gives and what it stands on, and calls it not proven', () => {
     const say = (face: [number, number], all: [number, number], way: 'back' | 'forward' = 'back') => tiltWords({ deg: 25, way, now: { face: face[0], all: all[0] }, then: { face: face[1], all: all[1] } });

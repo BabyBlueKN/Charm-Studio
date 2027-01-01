@@ -53,6 +53,23 @@ describe('a part that comes straight off', () => {
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
 
+  it('a sliver of skin that an earlier cut left at the top pulls no needle up through the part', () => {
+    // A bodice on a skirt, its top a face of the cut that took the head off: one triangle of that face kept its skin, and was not chosen.
+    const { Manifold: M } = engine, q = M.cylinder(20, 16, 10, 64).translate([0, 0, -20]).add(M.cylinder(16, 10, 12, 64).translate([0, 0, -0.01])).refineToLength(1).getMesh(), bare = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const top = pick(bare, ([, , z]) => z > 15.98), sliver = top.findIndex((v, t) => !!v && Math.hypot(...middle(bare, t).slice(0, 2)) < 2), at = middle(bare, sliver);
+    const mm2 = triangleArea(bare.positions, bare.indices, sliver), m = { ...bare, source: Int32Array.from(top, (v, t) => (v && t !== sliver ? -1 : t)) }, bodice = Uint8Array.from(pick(bare, ([, , z]) => z > 0), (v, t) => Number(!!v && t !== sliver));
+    // As large as one triangle here; on figures it is far less.
+    const reach = (cut: PullCut): number => Math.max(...cut.parts.filter((p) => !p.chosen).flatMap(({ mesh: { positions: p } }) => Array.from(p).filter((_, i) => i % 3 === 2)));
+    expect(at[2]).toBeCloseTo(15.99);
+    expect(reach(cutPull(engine, m, bodice, sizes))).toBeGreaterThan(14);
+    const cut = cutPull(engine, m, bodice, { ...sizes, straySkinMm2: 1.01 * mm2 });
+    // As without any sliver.
+    expect(reach(cut)).toBeCloseTo(reach(cutPull(engine, m, Uint8Array.from(bodice, (v, t) => Number(!!v || t === sliver)), sizes)), 3);
+    sound(cut);
+    // What is larger than that was left on purpose.
+    expect(cutPull(engine, m, bodice, { ...sizes, straySkinMm2: 0.99 * mm2 })).toEqual(cutPull(engine, m, bodice, sizes));
+  });
+
   it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
     // A ball with a cap, the edge of which goes up and down three times.
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));

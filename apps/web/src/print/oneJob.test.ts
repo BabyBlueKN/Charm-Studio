@@ -12,6 +12,7 @@ import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
 import { shownPart, type FigureLook } from '../export/shownPart';
 import type { PrintJob } from '../split/model';
 import { whyWords } from './HoldCheck';
+import { lookParts } from './plates';
 import { platesOf, wayOf } from './useSplitPlates';
 
 it('takes the places of the purge pieces along, in the order of the parts', () => {
@@ -31,6 +32,10 @@ it('names the parts of a share by their place among all parts', () => {
   const shape = { positions: new Float32Array([0, 0, 2]), normals: new Float32Array(3), indices: new Uint32Array(0), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
   const look = { ok: true, issues: [], plates: [[1]], parts: [{ name: 'B', plate: 0, by: [1, 2, 0], shape, tint: '#ffffff' }], blocks: [], posts: [], feet: [], holds: [], cradles: [], tiny: [], given: [1] } as unknown as FigureLook & { ok: true };
   expect(platesOf(look, { keys: ['a', 'b'], hexes: ['#ffffff'], places: {}, widthMm: 256, depthMm: 256, only: [1] }).plates[0]!.parts).toMatchObject([{ id: '1', name: 'B', at: [1, 2, -2] }]);
+  // The tines of the fins it stands on go all the way to the check of its layers, and a part without fins has none.
+  const tines = { layerMm: 0.2, wideMm: 0.6, holds: true, list: [{ from: [3, 1], at: [2, 1], topMm: 4, layers: 2 }] }, of = (l: FigureLook & { ok: true }) => lookParts(platesOf(l, { keys: ['a'], hexes: ['#ffffff'], places: {}, widthMm: 256, depthMm: 256 }).plates[0]!, { widthMm: 256, depthMm: 256 })[0]!;
+  expect(of({ ...look, tines: [tines] } as unknown as FigureLook & { ok: true })).toMatchObject({ tines, by: [129, 130, -2] });
+  expect(of(look).tines).toBeUndefined();
 });
 it('shows each plate, its purge pieces and its posts in the colors of the file, where not every filament is used', () => {
   const basic = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 5).map((c) => slotFor(basic, c)), hexes = filaments.map((f) => f.hex);

@@ -26,6 +26,8 @@ export interface PullSizes {
   fineMm: number;
   /** Skin that no one sees on the whole model counts as `hiddenShare` when a way is looked for, as what lies behind a face of a cut does. */
   unseenLess?: true;
+  /** From cleanup 39: a spot of the other side with at most this much skin, mm2, goes with what lies round it, and so does the hidden face that went with it. Missing: it stays as it was chosen. */
+  straySkinMm2?: number;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */

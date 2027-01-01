@@ -4,6 +4,7 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { belowDefaults as B, holdDefaults, splitterDefaults } from '@charm-studio/defaults';
+import type { OwnValues } from '@charm-studio/printopt';
 import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
 import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
@@ -208,6 +209,16 @@ describe('the closed lid in the file', () => {
     expect(lidPart).toContain('key="top_shell_layers" value="3"');
     expect(object.split('<part ')[1]).not.toContain('ironing_type');
     expect(config).not.toContain('own_cradle');
+  });
+  it('says how thick its closed top is at the support itself: as the rest of the print, until a print has shown better', () => {
+    const files = (own: OwnValues, all: OwnValues = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], own: all, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), own: { own_cradle: '1', ...own } }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return unzipSync(r.bytes); };
+    const top = (z: ReturnType<typeof files>): string | undefined => /key="top_shell_thickness" value="([^"]*)"/.exec(strFromU8(z['Metadata/model_settings.config']!).split('<part ').find((p) => p.includes('value="table, support"'))!)?.[1];
+    const usual = files({}), profile = [(JSON.parse(strFromU8(usual['Metadata/project_settings.config']!)) as Record<string, string | string[]>).top_shell_thickness].flat()[0];
+    expect(B.lid.topMm).toBeNull();
+    expect(Number(profile)).toBeGreaterThan(0);
+    expect(top(usual)).toBe(profile);
+    // Solid layers that were chosen, for the part or for all, count alone: their thickness is off, for the support too.
+    expect([top(files({ top_shell_layers: '4' })), top(files({}, { top_shell_layers: '4' }))]).toEqual(['0', '0']);
   });
   it('says so where it was asked for and nothing can stand', () => {
     const cube = boxes([[0, 0, 0], [20, 20, 20]]), r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'cube', filament: 1, positions: Float64Array.from(cube.positions), indices: Uint32Array.from(cube.indices), own: { own_cradle: '1' } }] });
