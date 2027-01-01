@@ -128,3 +128,17 @@ it.each([[4, 'part'], [4, 'body'], [3, 'part'], [5, 'part']] as const)('follows 
   // The seam goes into every corner of the figure.
   for (const part of a.parts) { const tree = new TriTree(part.mesh.positions, part.mesh.indices); for (const q of few) expect(tree.nearest(...q)).toBeLessThan(0.15); }
 });
+
+it('cuts a thin top off along the edges of the model itself, whichever way round the line is given', () => {
+  // A rod of 24 sides in rings of 1 mm, its ends in triangles from one corner: one way round, a skin without thickness was left at the line, and the cut refused.
+  const n = 24, at = (i: number, z: number): Vec3 => [10 * Math.cos((2 * Math.PI * (i % n)) / n), 10 * Math.sin((2 * Math.PI * (i % n)) / n), z], v = (r: number, i: number): number => r * n + (i % n), p: number[] = [], x: number[] = [];
+  for (let z = 0; z <= 24; z++) for (let i = 0; i < n; i++) p.push(...at(i, z));
+  for (let i = 1; i + 1 < n; i++) x.push(v(0, 0), v(0, i + 1), v(0, i), v(24, 0), v(24, i), v(24, i + 1));
+  for (let r = 0; r < 24; r++) for (let i = 0; i < n; i++) x.push(v(r, i), v(r, i + 1), v(r + 1, i + 1), v(r, i), v(r + 1, i + 1), v(r + 1, i));
+  const model = connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) }), whole = volume(model);
+  for (const back of [false, true]) {
+    const cut = cutTaper(engine, model, Array.from({ length: n }, (_, i) => at(back ? n - i : i, 22).map((q) => +q.toFixed(3)) as unknown as Vec3), [0, 0, 1], 'part', SHAPE, SIZES), [part, body] = cut.parts;
+    expect([cut.deepMm, cut.gates.passed, checkMesh(engine, part.mesh).ready, checkMesh(engine, body.mesh).ready]).toEqual([2, true, true, true]);
+    expect((part.volumeMm3 + body.volumeMm3) / whole).toBeGreaterThan(0.98);
+  }
+});

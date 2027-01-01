@@ -38,12 +38,13 @@
  * further across than the plug's gaps). A foot that would not come free the way the piece comes off is not taken.
  */
 import type { Manifold } from 'manifold-3d';
+import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planeOf } from './seam';
-import { connect, volume } from './topology';
+import { connect, edges, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -694,6 +695,12 @@ function floorRing(tool: Tool): Vec3[] {
 
 interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
 
+/** Without its shells that have no thickness. */
+function withoutFilms(m: Local): Local {
+  const all = edges(m.indices), flat = new Set(findBodies(m, all).flat), keep = flat.size ? Array.from(m.source.keys()).filter((t) => !flat.has(all.shell[t]!)) : null;
+  return keep ? { ...m, indices: Uint32Array.from(keep.flatMap((t) => [m.indices[3 * t]!, m.indices[3 * t + 1]!, m.indices[3 * t + 2]!])), source: Int32Array.from(keep, (t) => m.source[t]!) } : m;
+}
+
 /**
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
  * side the skin at the loop faces, or the smaller one when either would do. The floor lies across the plane the loop is nearest to;
@@ -841,10 +848,18 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const others = bodies.filter((b) => b !== home).map((b) => b.part);
     // First as the two fit exactly, which is checked like any cut; then the recess is made deeper and wider than the piece.
     const finish = (tried: Tried, share = 1): { gates: GateReport; recess: Local | null; room: boolean } => {
-      const gates = checkCut(model, [tried.piece, concat([read(tried.rest, originalId), ...others])], null, false);
+      let after = read(tried.rest, originalId), gates = checkCut(model, [tried.piece, concat([after, ...others])], null, false);
+      // Along the edges of the model itself the rounding of its points can close a few triangles in on themselves: shells without thickness, loose from all else
+      // (found 2027-01-01, a click on a thin top). They are taken away, and all is checked again.
+      const films = !gates.passed && gates.flatShells > 0 && gates.failed.length === 1;
+      if (films) {
+        tried.piece = withoutFilms(tried.piece);
+        after = withoutFilms(after);
+        gates = checkCut(model, [tried.piece, concat([after, ...others])], null, false);
+      }
       if (!gates.passed) return { gates, recess: null, room: false };
       const plug = tried.tool.room(share), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
-      const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null;
+      const made = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null, recess = made && films ? withoutFilms(made) : made;
       return { gates, recess: recess && (!room || checkMesh(engine, recess).ready) ? recess : null, room: !!room };
     };
     let done = finish(best);
