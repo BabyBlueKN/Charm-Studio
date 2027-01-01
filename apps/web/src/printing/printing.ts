@@ -33,6 +33,7 @@ import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrin
 import type { BambuExportResult, BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
+import { notTheOriginal } from './savedName';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import type { ExportJob } from '../export/worker';
@@ -584,7 +585,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
     }
-    const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf');
+    const file = notTheOriginal(safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf'));
     // The bytes are kept with the file only.
     const { summary, issues, plates, turns, pieces } = r;
     return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }), ...jobFor(p, r) }], of: p, told: () => {

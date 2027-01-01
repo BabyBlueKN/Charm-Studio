@@ -14,7 +14,7 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** It has print settings of its own, which are not used here. */ settings?: true; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -48,11 +48,19 @@ const set = useSheet.setState, get = useSheet.getState;
 const MODEL = /\.(3mf|stl|obj|glb|wcad|json)$/i, DESIGN = /\.(wcad|json)$/i, BESIDE = /\.(mtl|png|jpe?g|webp)$/i;
 const ONE: SheetChoice = { copies: 1, done: false };
 export const choiceOf = (choices: Sheet['choices'], id: string): SheetChoice => choices[id] ?? ONE;
+/** What the parts of a file are called, in their order: of several with one name those that measure otherwise have their size behind it. */
+export function namesIn({ parts }: Pick<SheetFile, 'parts'>): string[] {
+  const long = (p: SheetPartSaid): string => `${Math.round(Math.max(...p.sizeMm))} mm`, whole = (p: SheetPartSaid): string => `${[...p.sizeMm].sort((a, b) => b - a).map((v) => Math.round(v)).join(' × ')} mm`;
+  return parts.map((p) => {
+    const alike = parts.filter((q) => q.name === p.name), sizes = new Set(alike.map(whole)).size;
+    return sizes < 2 ? p.name : `${p.name}, ${new Set(alike.map(long)).size === sizes ? long(p) : whole(p)}`;
+  });
+}
 /** What each part is called away from the list, by its id: with its file where parts of several files have the same name. */
 export function partNames(files: Sheet['files']): ReadonlyMap<string, string> {
   const inFiles = new Map<string, Set<string>>();
   for (const f of files) for (const p of f.parts) inFiles.set(p.name, (inFiles.get(p.name) ?? new Set()).add(f.id));
-  return new Map(files.flatMap((f) => f.parts.map((p) => [p.id, inFiles.get(p.name)!.size > 1 ? `${p.name} (${f.name.replace(MODEL, '')})` : p.name] as const)));
+  return new Map(files.flatMap((f) => { const names = namesIn(f); return f.parts.map((p, i) => [p.id, inFiles.get(p.name)!.size > 1 ? `${names[i]!} (${f.name.replace(MODEL, '')})` : names[i]!] as const); }));
 }
 export const itemName = (names: ReadonlyMap<string, string>, { id, copy }: Pick<SheetItem, 'id' | 'copy'>): string => { const name = names.get(id) ?? 'A part'; return copy > 1 ? `${name} ${copy}` : name; };
 export const itemKey = (i: Pick<SheetItem, 'id' | 'copy'>): string => `${i.id} ${i.copy}`;
@@ -74,7 +82,7 @@ let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
 type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
-const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.left && { left: a.left }), parts: a.parts }] }));
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.settings && { settings: true as const }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 interface Reading { name: string; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */

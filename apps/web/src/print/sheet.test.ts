@@ -4,7 +4,7 @@ import type { SheetJob } from '../export/worker';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, partNames, rearrange, runNames, setHeight, setHow, setOwns, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
+const { addFiles, addHeld, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setHeight, setHow, setOwns, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -37,6 +37,10 @@ describe('the list of parts from several files', () => {
     const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));
     const names = partNames(files);
     expect([...names.values()]).toEqual(['arm (Robot)', 'head', 'arm (House)', 'arm (House)', 'door']);
+    // Two with one name that measure otherwise have their size behind it; twice the same one does not.
+    const sized = (...list: [number, number, number][]) => namesIn({ parts: list.map((sizeMm, i) => ({ ...part(`c ${i}`), name: 'Column', sizeMm })) });
+    expect(sized([12, 12, 31.2], [71, 12, 12], [12, 12, 31.1])).toEqual(['Column, 31 mm', 'Column, 71 mm', 'Column, 31 mm']);
+    expect(sized([12, 20, 31], [12, 14, 31])).toEqual(['Column, 31 × 20 × 12 mm', 'Column, 31 × 14 × 12 mm']);
     expect([itemName(names, { id: 'a 0', copy: 1 }), itemName(names, { id: 'b 2', copy: 3 })]).toEqual(['arm (Robot)', 'door 3']);
   });
   it('sorts what is dropped: shapes, what belongs to an OBJ, and the rest', () => {

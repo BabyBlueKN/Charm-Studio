@@ -15,7 +15,7 @@ import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
  * `size`: of all parts as they stand, in the units of the file. `unitMm`: what one of them is by the kind of the file, null when it does not say.
  * `unit`: what one is taken as, the size the 3D Splitter gives the same file. `guess`: that is not the size in the file. `fixed`: the file has true sizes.
  */
-export interface Preview { size: [number, number, number]; unitMm: number | null; unit: number; guess: boolean; fixed: boolean; ignored: boolean; /** What of the shapes is missing, in whole sentences. */ leftOut?: string[]; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
+export interface Preview { size: [number, number, number]; unitMm: number | null; unit: number; guess: boolean; fixed: boolean; ignored: boolean; /** What of the shapes is missing, in whole sentences. */ leftOut?: string[]; repairs: number; /** What they are called, each name once. */ mended: string[]; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
 /** What the user chose. `settings`: use the print settings of the file, with the code that was turned on by its id. */
 export interface Choice { unit: number; fix: boolean; settings: { code: string[] } | null }
 export type Reply = { preview: Preview } | { project: Project } | { error: string } | { checked: string };
@@ -87,6 +87,7 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
 async function inspect() {
   const engine = await loadEngine(wasmUrl);
   let broken = 0, repairs = 0;
+  const mended = new Set<string>();
   repaired = original.map(shape => {
     try {
       const mesh = connect(shape);
@@ -95,13 +96,14 @@ async function inspect() {
       const fixed = repair(engine, mesh, issues.some(i => i.kind === 'duplicates'), shape);
       if (fixed.indices.length && !checkMesh(engine, fixed).issues.length) {
         repairs++;
+        mended.add(shape.name);
         return fixed;
       }
     } catch { /* Keep the file's triangles if Manifold cannot make a solid. */ }
     broken++;
     return shape;
   });
-  return { broken, repairs };
+  return { broken, repairs, mended: [...mended] };
 }
 
 let owned: OwnedFilament[] = [];
@@ -118,7 +120,7 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
   // The size the 3D Splitter gives the same file. Something without a height keeps its numbers.
   const unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, glb = /\.glb$/i.test(name);
   pending = shapes.reduce((sum,s) => sum+s.indices.length,0) > 900000;
-  const health = pending ? { repairs: 0, broken: 0 } : await inspect();
+  const health = pending ? { repairs: 0, broken: 0, mended: [] } : await inspect();
   send({ preview: { size, unitMm: !said ? 1 : glb ? said.unitMm : null, unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', fixed: !said, ignored, ...(leftOut.length && { leftOut }), count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
 }
 
@@ -135,10 +137,10 @@ async function place({ unit, fix, settings }: Choice) {
   }
   send({ project });
   if (pending) {
-    const { broken, repairs } = await inspect();
+    const { broken, repairs, mended } = await inspect();
     pending = false;
     if (repairs) {
-      send({ preview: { size: bounds(original).size, unitMm: 1, unit, guess: false, count: shapes.length, fixed: true, ignored: false, repairs, broken, pending, followup: true } });
+      send({ preview: { size: bounds(original).size, unitMm: 1, unit, guess: false, count: shapes.length, fixed: true, ignored: false, repairs, mended, broken, pending, followup: true } });
       return;
     }
     send({ checked: broken ? 'The original mesh has faults and may not print well.' : 'The mesh check found no open or crossing surfaces.' });
