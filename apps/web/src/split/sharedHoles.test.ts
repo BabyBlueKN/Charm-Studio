@@ -58,7 +58,7 @@ async function block(layout = 11, choice: unknown = { mode: 'on', count: 3, widt
   };
   await open({ version: 2, checked: 1, tallMm: 40, turns: 0, names: { '0.1': 'Top block' },
     cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 20] }, at: null }],
-    pegs: { on: true, layout, gapMm: 0.15, joints: choice ? { '0.1|0.2': choice } : {} } });
+    pegs: { on: true, layout, gapMm: 0.15, magnets: { layout: 1, roomMm: 0.1 }, joints: choice ? { '0.1|0.2': choice } : {} } });
   const centers = () => [...state().joined!.positions!.values()].flat().map((p) => p.at.join()).sort();
   const original = centers();
 
@@ -92,6 +92,10 @@ it.each([16, 11])('moves shared pegs with the face at three heights in layout %i
     // At 28 mm some holes would leave too little wall.
     expect(pegs).toHaveLength(height === 28 ? (layout === 11 ? 1 : 0) : 3);
     for (const p of pegs) expect(p.at[2]).toBeCloseTo(height / 2);
+    if (height === 36 && layout === 16) for (const p of pegs) {
+      expect(p.widthMm).toBe(4);
+      expect(27 - Math.abs(p.at[1]) - p.widthMm / 2 - 0.15 - 0.4).toBeGreaterThanOrEqual(1.2);
+    }
     if (height === 28) expect(run.said.join(' ')).toContain('no longer fit');
   }
 }, 60000);
@@ -104,6 +108,38 @@ it('reopens a kept split with shared places beyond the adjustment range', async 
   const choice = saved.pegs!.joints!['0.1.1|0.2']!;
   if (!('shared' in choice)) throw new Error('Missing saved holes');
   expect(choice.shared!.map((p) => p.at[2])).toEqual([400, 400, 400]);
+});
+
+const magnetic = { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 2 } };
+it('names only the child left without a magnet', async () => {
+  const { cut, state } = await block(16, { ...magnetic, hold: 'one' });
+  await cut(12);
+  const joined = state().joined!.magnets;
+  expect(joined.map((m) => m.pairs.length).sort()).toEqual([0, 1]);
+  const empty = joined.find((m) => !m.pairs.length)!;
+  const child = state().now.parts.find((p) => p.key !== '0.2' && empty.between.includes(p.key))!;
+  const warnings = run.said.filter((s) => s.includes('has no connector'));
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain('Part ' + child.number + ' has no connector');
+});
+
+it('moves two shared magnets inward after a small reduction', async () => {
+  const { cut, state, open } = await block(16, { ...magnetic, hold: 'two' });
+  await cut(5);
+  const pairs = () => state().joined!.magnets.flatMap((m) => m.pairs);
+  expect(pairs()).toHaveLength(2);
+  await resizeSplit(36);
+  await quiet();
+  expect(pairs()).toHaveLength(2);
+  expect(state().joined!.magnets.every((m) => m.moved)).toBe(true);
+  for (const p of pairs()) {
+    expect(p.pockets[0].at).toEqual(p.pockets[1].at);
+    expect(p.pockets[0].diameterMm).toBeCloseTo(5.2);
+  }
+  const moved = pairs();
+  await vi.waitFor(() => expect(readRecipe(run.kept)?.tallMm).toBe(36), { timeout: 5000 });
+  await open(readRecipe(run.kept));
+  expect(pairs()).toEqual(moved);
 });
 
 it('names the empty piece when the other part is locked', async () => {
@@ -135,6 +171,7 @@ it('cuts even when the old peg worker fails', async () => {
     await cut(5);
     expect(state().now.parts).toHaveLength(3);
     expect(run.said.join(' ')).toContain('old connector positions');
+    expect(state().pegs.joints!['0.1.1|0.2']).toMatchObject({ count: 3 });
   } finally { make.mockRestore(); }
 }, 60000);
 

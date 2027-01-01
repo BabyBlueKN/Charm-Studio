@@ -65,6 +65,13 @@ describe('loose pegs across a second cut', () => {
     };
     return { original, cut, a: a!, b: b!, receiver: volume(before.parts[1]!) };
   }
+  it('keeps a manual count of three after a second preview fails', async () => {
+    const { original } = await fixture();
+    const initial = { on: true, gapMm: sizes.gapMm, joints: { 'a|b': loose } };
+    const once = goOn(initial, new Map([['a', ['a.1', 'a.2']]]), new Set(['a', 'b']), new Map([['a|b', original]]));
+    const twice = goOn(once, new Map([['a.1', ['a.1.1', 'a.1.2']]]), new Set(['a.1', 'a.2', 'b']), undefined, undefined, true);
+    expect(twice.joints!['a.1.1|b']).toEqual(loose);
+  });
   it('keeps three positions across both children while old independent choices still make six pegs', async () => {
     const { original, cut, receiver } = await fixture(), made = await cut(10);
     expect(volume(made.parts[2]!)).toBeCloseTo(receiver, 4);

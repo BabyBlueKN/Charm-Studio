@@ -58,8 +58,8 @@ describe('a peg that is part of a part, or a loose one', () => {
     expect(jointOf(block(), tilt(L.uprightDeg - 2)).joint.posts).toHaveLength(1);
   });
   it('is as large as the joint has room for: 5 mm, 3 mm, or a piece of filament', () => {
-    // Its hole with 1.2 mm round it: 7.7 mm for the large one, 5.7 mm for the small one, 4.4 mm for filament.
-    for (const [wide, widthMm] of [[8, 5], [7.4, 3], [6, 3], [5.4, 1.75], [4.6, 1.75]] as const) {
+    // The opening with 1.2 mm around it needs 8.5 mm for the large one, 6.5 mm for the small one, 4.4 mm for filament.
+    for (const [wide, widthMm] of [[8.6, 5], [8, 3], [7.4, 3], [6.6, 3], [6, 1.75], [5.4, 1.75], [4.6, 1.75]] as const) {
       const given = bar(wide, wide), { joint, parts } = jointOf(given, standing), [p] = joint.pegs;
       expect(p, `${wide} mm`).toMatchObject({ widthMm });
       expect(Math.hypot(p!.at[0], p!.at[1])).toBeLessThan(0.1);

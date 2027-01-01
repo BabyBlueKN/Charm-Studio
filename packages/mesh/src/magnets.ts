@@ -64,6 +64,7 @@ export interface MagnetJoint {
   centre: Vec3;
   magnet: Magnet;
   pairs: MagnetPair[];
+  moved?: true;
   /** What keeps the parts from turning on each other: nothing with a single magnet. */
   hold: 'two' | 'peg' | 'pin' | 'one' | null;
   why: NoMagnet | null;
@@ -133,12 +134,13 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
     const common = (a: Manifold, b: Manifold): number => { const m = a.intersect(b), v = m.volume(); m.delete(); return v; };
     // The pockets of locked parts first, just as they were made (`keptJoints.ts`).
     for (const m of kept) {
+      if (m.parts.some((i) => i < 0)) continue;
       for (const { part, at, way, diameterMm, depthMm } of m.pairs.flatMap((p) => p.pockets)) if (part >= 0) {
         const solid = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2, -sizes.flatMm - 0.5, depthMm));
         pockets[part]!.push(solid);
         taken[part]!.push(meshOf(solid));
       }
-      if (m.parts.every((i) => i >= 0)) joints.push(m);
+      joints.push(m);
     }
     // A split laid out before (layout 13 and older) is made again just as it was.
     if (pegs && (layout ?? PEG_LAYOUT) >= BESIDE_FROM) for (const { into, solid } of keptBlocks(engine, own, beside, pegs)) if (into >= 0) {
@@ -157,23 +159,49 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
 
       if (ask.sharedPairs) {
         const pairs: MagnetPair[] = [];
-        for (const saved of ask.sharedPairs) {
-          // Part numbers change, but each pocket still points into its own half.
-          const mapped = saved.pockets.map((p): Pocket => ({ ...p, part: pair[dot(p.way, joint.way) > 0 ? 1 : 0] })) as MagnetPair['pockets'];
-          if (!mapped.every(({ at, way, part, diameterMm, depthMm }) => {
-            const room = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2 + wallMm, sizes.flatMm + SKIN_MM, depthMm + wallMm));
-            return bodies(part).bodies.reduce((s, q) => s + common(q.solid(), room), 0) >= room.volume() * (1 - 1e-4)
+        const retry: MagnetPair[] = [];
+        const fits = (mapped: MagnetPair['pockets'], wall: number, start: number): boolean =>
+          mapped.every(({ at, way, part, diameterMm, depthMm }) => {
+            const room = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2 + wall, start, depthMm + wall));
+            return bodies(part).bodies.reduce((s, q) => s + common(q.solid(), room), 0) >= room.volume() - 0.003
               && ![...pockets[part]!, ...blocks[part]!].some((q) => common(q, room) > 1e-6);
-          })) continue;
+          });
+        const put = (saved: MagnetPair, mapped: MagnetPair['pockets']): void => {
           for (const { at, way, part, diameterMm, depthMm } of mapped) {
             const solid = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2, -sizes.flatMm - 0.5, depthMm));
             pockets[part]!.push(solid);
             taken[part]!.push(meshOf(solid));
           }
           pairs.push({ ...saved, pockets: mapped });
+        };
+        for (const saved of ask.sharedPairs) {
+          // Part numbers change, but each pocket still points into its own half.
+          const mapped = saved.pockets.map((p): Pocket => ({ ...p, part: pair[dot(p.way, joint.way) > 0 ? 1 : 0] })) as MagnetPair['pockets'];
+          if (fits(mapped, wallMm, sizes.flatMm + SKIN_MM)) put(saved, mapped);
+          // Only this child owns the original opening. Never duplicate a pair
+          // across a cut or rescue a pocket that was split down the middle.
+          else if (ask.sharedPairs.length === 2 && fits(mapped, 0, 0)) retry.push({ ...saved, pockets: mapped });
+        }
+        let moved = false;
+        for (const saved of retry) {
+          const toward = along(joint.centre, saved.pockets[0].at, -1);
+          const across = along(toward, joint.way, -dot(toward, joint.way));
+          const distance = Math.hypot(...across);
+          for (let n = 1; n <= TRIES && distance > 0; n++) {
+            const step = Math.min(1, wallMm * n / TRIES / distance);
+            const shifted = saved.pockets.map((p) => ({
+              ...p, at: along(p.at, across, step), magnetAt: along(p.magnetAt, across, step),
+            })) as MagnetPair['pockets'];
+            if (fits(shifted, wallMm, 0)) {
+              put(saved, shifted);
+              moved = true;
+              break;
+            }
+            if (step === 1) break;
+          }
         }
         if (!pairs.length) none('cut-near', 'No original magnet pocket fits on this part.');
-        else joints.push({ parts: pair, centre: joint.centre, magnet, pairs, hold: pairs.length === 2 ? 'two' : 'one', why: null, text: '' });
+        else joints.push({ parts: pair, centre: joint.centre, magnet, pairs, hold: pairs.length === 2 ? 'two' : 'one', why: null, ...(moved && { moved: true }), text: moved ? 'The magnets moved inward to keep the wall intact.' : '' });
         continue;
       }
       /** The exact check: all of the wall is there, in both parts, and no other pocket is in it. */

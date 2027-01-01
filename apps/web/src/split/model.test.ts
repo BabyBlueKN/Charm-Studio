@@ -875,6 +875,7 @@ describe('the height that connectors go by', () => {
     vi.useFakeTimers();
     said.length = 0;
     workerForTest({
+      noPegs: async () => undefined,
       settle: async (k: number) => { said.push(`settle ${k}`); return data('0'); },
       cut: async () => ({ parts: null, places: [{ id: 0 }], at: null, movedMm: 0 }),
       check: async () => ({ ready: true }), rough: async () => ({ places: [], triangles: [], roughMm: [] }),

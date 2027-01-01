@@ -490,13 +490,22 @@ describe('Draw dots, with a worker that takes its time', () => {
       expect(useModel.getState().dots?.closed).toBe(true);
     } finally { hidePart('0'); }
   });
+  it('snaps past a single dot on the rim of the view', async () => {
+    const was = viewOfModel.view;
+    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x < 3 || (x === 3 && y < 1) } as never;
+    try {
+      closeDots();
+      await dotsDone();
+      expect(ys()).toEqual([1, 1, 1, 1, 1]);
+    } finally { viewOfModel.view = was; }
+  });
   it.each([false, true])('rejects a newly hidden segment even with a jump elsewhere (%s)', async (jump) => {
     if (jump) {
       goBehind(3, true);
       await dotsDone();
     }
     const was = viewOfModel.view;
-    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x !== 1.5 || y < 1 } as never;
+    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [x, y]: Vec3) => x < 1.25 || x > 2.75 || y < 1 } as never;
     try {
       closeDots();
       await dotsDone();

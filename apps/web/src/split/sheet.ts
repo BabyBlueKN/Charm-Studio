@@ -4,7 +4,7 @@
  */
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { magnetsToBuy } from '@charm-studio/mesh';
+import { magnetsToBuy, samePegKind } from '@charm-studio/mesh';
 import { innermost, PartPictures, type PartShape, type PictureAsk, type PicturePlace } from '@charm-studio/render';
 import { assemble, pegList, type AssemblyPart, type Joining, type LoosePeg, type Meeting, type PartThen } from './assembly';
 import { gluedThrough, gluedWords, onlyTouch, type JointMagnets, type ShownMagnet } from './magnets';
@@ -100,7 +100,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
       await breath();
     }
     const pegs = pegList(stepShots.map((q) => q.joins)).map((kind) => {
-      const { id, between: [a, b] } = input.pegs.find(({ peg }) => sameSize(peg, kind))!, along = stepShots.flatMap((q) => q.joins).find((j) => [j, ...j.also].some((o) => (o.part === a && o.onto === b) || (o.part === b && o.onto === a)))!.out;
+      const { id, between: [a, b] } = input.pegs.find(({ peg }) => samePegKind(peg, kind))!, along = stepShots.flatMap((q) => q.joins).find((j) => [j, ...j.also].some((o) => (o.part === a && o.onto === b) || (o.part === b && o.onto === a)))!.out;
       // From the side, and a little from its end.
       const across = add([0.35, -1, 0.5], along, -dot([0.35, -1, 0.5], along));
       return { ...kind, src: jpeg(pictures.take({ show: [{ id }], way: unit(add(unit(across), along, 0.45)), width: 224, height: 224, margin: [24, 24] }).canvas) };
@@ -116,7 +116,6 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
   }
 }
 
-const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && !!a.drill === !!b.drill && !!a.pivot === !!b.pivot && Math.abs((a.roomMm ?? 0) - (b.roomMm ?? 0)) < 0.005 && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
 /** What to buy, and for each joint with magnets the two faces, a little from the side where that hides nothing. Null without magnets. */
 async function magnetsShown(input: SheetInput, pictures: PartPictures, then: ReadonlyMap<string, PartThen>, name: (key: string) => string, px: (n: number) => number): Promise<SheetMagnets | null> {
   const made = input.magnets.filter((m) => m.pairs.length), side = Math.max(200, px(360));

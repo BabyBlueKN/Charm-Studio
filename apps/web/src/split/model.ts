@@ -1682,7 +1682,7 @@ function lostView(before: Vec3[], after: Vec3[], visible: (q: Vec3) => boolean):
     return [a[0] + t * v[0], a[1] + t * v[1], a[2] + t * v[2]];
   };
   let i = n;
-  return after.some((q) => {
+  const hidden = (q: Vec3): boolean => {
     while (i < 2 * n && distance(q, before[(i + 1) % n]!) < distance(q, before[i % n]!)) i++;
     if (visible(q)) return false;
     const a = near(i - 1, q), b = near(i, q);
@@ -1694,7 +1694,26 @@ function lostView(before: Vec3[], after: Vec3[], visible: (q: Vec3) => boolean):
       return visible(center.map((v, k) => v + t * tangent[k]!) as Vec3);
     }
     return visible(distance(q, a) < distance(q, b) ? a : b);
-  });
+  };
+  // Measure consecutive newly hidden line, including a run across the closing point.
+  let run = 0, start = 0, first = true;
+  for (const [k, a] of after.entries()) {
+    const b = after[(k + 1) % after.length]!, length = distance(a, b);
+    const steps = Math.ceil(length / 0.25);
+    for (let j = 0; j < steps; j++) {
+      const t = (j + 0.5) / steps;
+      const q = a.map((v, axis) => v + t * (b[axis]! - v)) as Vec3;
+      if (hidden(q)) {
+        run += length / steps;
+        if (run >= 1) return true;
+      } else {
+        if (first) start = run;
+        first = false;
+        run = 0;
+      }
+    }
+  }
+  return start + run >= 1;
 }
 /** The dots become this closed loop, with Snap to edges made tidy first: one step, so that undo gives the line back as it was drawn. */
 async function tidied(next: DotLoop, from?: DotLoop): Promise<void> {
@@ -1730,10 +1749,7 @@ async function tidied(next: DotLoop, from?: DotLoop): Promise<void> {
     if (me !== session || current?.points !== was.points || current.part !== was.part) return;
     if (current.snap && !get().hidden.includes(part)) {
       let seam = tidy;
-      const dotHidden = points.length === next.points.length
-        ? points.some((q, i) => !visible(q) && visible(next.points[i]!))
-        : lostView(next.points, points, visible);
-      if (drawn && (dotHidden || lostView(line(drawn), moved, visible))) {
+      if (drawn && lostView(line(drawn), moved, visible)) {
         points = next.points;
         seam = drawn;
         toast('Moving this line to the edge would hide part of it. The line follows your dots.', 'info');
@@ -3403,7 +3419,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     beforeCut.set(now, {
       name: partNamed(s, old),
       children: made.map((p) => p.key),
-      neighbors: s.joined.joints.flatMap((j) => j.pegs && j.between.includes(step.part) ? j.between.filter((k) => k !== step.part) : []),
+      neighbors: [
+        ...s.joined.joints.filter((j) => j.pegs),
+        ...s.joined.magnets.filter((m) => m.pairs.length),
+      ].flatMap(({ between }) => between.includes(step.part) ? between.filter((k) => k !== step.part) : []),
       magnets: s.joined.magnets.filter((m) => affected(m.between)),
       positions: new Map([...s.joined.positions].filter(([key]) => affected(key.split('|')))),
     });
@@ -4082,9 +4101,10 @@ function place(): Promise<void> {
       const previous = beforeCut.get(now);
       if (previous && pegs.on) {
         beforeCut.delete(now);
+        const magnetic = new Set(r.magnets.filter((m) => m.pairs.length).map((m) => jointKey(...names(m.parts))));
         for (const [i, j] of r.joints.entries()) {
           const pair = between[i]!, child = pair.find((k) => previous.children.includes(k)), neighbor = pair.find((k) => previous.neighbors.includes(k));
-          if (!child || !neighbor || j.pegs.length || j.posts || j.pins || j.taper || pegs.joints?.[jointKey(child, neighbor)]?.mode === 'off') continue;
+          if (!child || !neighbor || magnetic.has(jointKey(child, neighbor)) || j.pegs.length || j.posts || j.pins || j.taper || pegs.joints?.[jointKey(child, neighbor)]?.mode === 'off') continue;
           const name = (key: string): string => partNamed(get(), now.parts[keys.indexOf(key)]!);
           toast(`${name(child)} has no connector on the face next to ${name(neighbor)}.`, 'warning');
         }
@@ -4105,7 +4125,7 @@ function place(): Promise<void> {
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
         magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
-        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), ...(j.roomy && { roomy: j.roomy }), ...(j.size && { size: { ...j.size, key: keys[j.size.part]! } }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm, sized, filament, drill, pivot, roomMm }) => ({ shape, widthMm, lengthMm, ...(drill && { drill: true as const, ...(roomMm !== undefined && { roomMm }) }), ...(pivot && { pivot: true as const, into: smallerOf(now.parts, between[i]!) }), ...(sized && { sized }), ...(filament && { filament: true as const }), ...(j.turns && { turns: true as const }) })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! }, ...eyeOf(r.eyes, j.parts) })),
+        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), ...(j.roomy && { roomy: j.roomy }), ...(j.size && { size: { ...j.size, key: keys[j.size.part]! } }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm, sized, filament, drill, pivot, roomMm, growMm }) => ({ shape, widthMm, lengthMm, ...(drill && { drill: true as const, ...(growMm !== undefined && { growMm }), ...(roomMm !== undefined && { roomMm }) }), ...(pivot && { pivot: true as const, into: smallerOf(now.parts, between[i]!) }), ...(sized && { sized }), ...(filament && { filament: true as const }), ...(j.turns && { turns: true as const }), ...(j.blockedBy !== undefined && { blockedBy: keys[j.blockedBy]! }) })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! }, ...eyeOf(r.eyes, j.parts) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {

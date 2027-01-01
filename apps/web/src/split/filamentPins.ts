@@ -23,7 +23,7 @@ const inBit = (widthMm: number): string => { const { inches } = splitterDefaults
 export const bitWords = (widthMm: number): string => `Clean the holes with a ${mm(widthMm)} mm drill bit (nearest inch bit: ${inBit(widthMm)}).`;
 /** "2 round pins of 3 mm, each in two halves. Clean with a 3 mm drill bit."; the thickest first. Null: none. */
 export function drillLine(pegs: readonly LoosePeg[]): string | null {
-  const by = new Map<number, number>(), turning = pegs.filter((p) => p.drill && p.pivot).length;
+  const by = new Map<number, number>(), turning = pegs.filter((p) => p.drill && p.pivot && p.turns).length;
   for (const p of pegs) if (p.drill) by.set(p.widthMm, (by.get(p.widthMm) ?? 0) + 1);
   const all = [...by].sort(([a], [b]) => b - a);
   return all.length ? `${all.map(([w, n]) => `${n} round ${n === 1 ? 'pin' : 'pins'} of ${mm(w)} mm`).join(', ')}, each in two halves. ${turning ? `${turning === 1 ? 'One of them lets its part turn: glue it into that part' : `${turning} of them let their part turn: glue each into that part`} only. ` : ''}${all.length === 1 ? `Clean with a ${mm(all[0]![0])} mm drill bit` : `Clean each hole with the drill bit of its size: ${all.map(([w]) => `${mm(w)} mm`).join(', ')}`}.` : null;

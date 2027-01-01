@@ -122,6 +122,19 @@ describe('a locked part keeps its connectors', () => {
     made.parts.forEach((p, i) => expect(unlike(p, first.parts[i]!)).toBeLessThan(1e-3));
   });
 
+  it('protects a locked magnet from the opening and never cuts an orphan pocket', () => {
+    const [lower, upper] = cut(block(30, 30), 2, 0);
+    const first = connectParts(engine, [lower, upper], sizes, magnetDefaults, () => ({ magnet: { diameterMm: 5, thickMm: 2 }, hold: 'one' }));
+    const kept = JSON.parse(JSON.stringify(keepJoints([], first.magnets, 0, sizes.gapMm)));
+    expect(kept.magnets[0].pairs).toHaveLength(1);
+    const pieces = cut(upper, 2, 0.6);
+    expect(hurtJoints(engine, [upper], pieces, sizes, [kept])).toHaveLength(1);
+    const parts = [lower, ...pieces], now = keptNow(engine, parts, sizes, [{ part: 0, ...kept }]);
+    const made = connectParts(engine, parts, sizes, magnetDefaults, () => undefined, [], { closed: now.closed, joints: () => ({ mode: 'off' }) }, now.magnets);
+    expect(made.magnets).toHaveLength(0);
+    for (const [i, part] of parts.entries()) expect(unlike(part, made.parts[i]!)).toBeCloseTo(0, 5);
+  });
+
   it('keeps the pockets of its magnets', () => {
     const ask = () => ({ magnet: { diameterMm: 5, thickMm: 2 } }), [lower, upper] = cut(block(60, 30), 2, 0), first = connectParts(engine, [lower, upper], sizes, magnetDefaults, ask), kept = keepJoints(first.joints, first.magnets, 0, sizes.gapMm);
     expect(kept.magnets![0]!.pairs.length).toBe(2);

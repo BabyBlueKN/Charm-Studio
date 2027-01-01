@@ -36,7 +36,7 @@ describe('round pins in holes of drill sizes', () => {
     expect(printedOf([round(3)])).toHaveLength(1);
   });
   it('say of one that a part turns on that it is glued into that part only', () => {
-    expect(drillLine([round(3), { ...round(2), pivot: true, into: 'b' }])).toBe('1 round pin of 3 mm, 1 round pin of 2 mm, each in two halves. One of them lets its part turn: glue it into that part only. Clean each hole with the drill bit of its size: 3 mm, 2 mm.');
+    expect(drillLine([round(3), { ...round(2), pivot: true, turns: true, into: 'b' }])).toBe('1 round pin of 3 mm, 1 round pin of 2 mm, each in two halves. One of them lets its part turn: glue it into that part only. Clean each hole with the drill bit of its size: 3 mm, 2 mm.');
   });
   it('have words for the bit of a pocket for a magnet too', () => {
     expect(pocketWords(5, 0.1)).toBe('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');

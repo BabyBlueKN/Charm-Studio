@@ -36,6 +36,7 @@ export function insteadOf(pegs: number, why: NoPeg | null): Instead {
 }
 /** The line of a joint in the list. `pegs`: how many glued pegs it has, and `why` it has none. */
 export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): string {
+  if (m.moved) return m.text;
   const name = magnetName(m.magnet);
   if (!m.hold) return `No room for a ${name} magnet: ${insteadOf(pegs, why).line}`;
   return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'pin' ? ', and a round pin' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
@@ -142,6 +143,21 @@ export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly strin
     if (failed && split && !isEye(choice)) {
       const { shared: _, ...rest } = choice;
       if (isMagnet(rest)) delete rest.sharedPairs;
+      // A shared joint keeps positions instead of a count. Recover the nearest
+      // explicit choice if we have to lay it out again without those positions.
+      if (choice.shared && isHand(rest) && rest.count === undefined) {
+        const descends = (child: string, parent: string): boolean => child === parent || child.startsWith(parent + '.');
+        const ancestors = kept.filter(([k]) => {
+          const [x, y] = two(k);
+          return (descends(a, x) && descends(b, y)) || (descends(a, y) && descends(b, x));
+        }).sort(([x], [y]) => y.length - x.length);
+        for (const [, parent] of ancestors) {
+          if (isHand(parent) && parent.mode === rest.mode && parent.count !== undefined) {
+            rest.count = parent.count;
+            break;
+          }
+        }
+      }
       inherited = rest;
     } else if (split && isMagnet(choice)) {
       const sharedPairs = magnets.find((m) => jointKey(...m.between) === key)?.pairs;
