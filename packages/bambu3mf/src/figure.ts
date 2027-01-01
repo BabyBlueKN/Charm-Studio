@@ -11,7 +11,7 @@ import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
 import { asksHere, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
-import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type Joining, type Values } from './byColour';
+import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPart, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesByHand } from './handPlates';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid, type LidBrim } from './cradle';
@@ -730,7 +730,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     return { list, high: Math.max(high, lastTop(topsOfProfile(list, Number(list.split(';')[1]), high), high)) };
   };
   /** The plates of the parts of one filament, one colour after another. An object has one height of its layers and one kind of support: what was changed by hand for one part alone keeps that part an object by itself. */
-  const colours = (list: readonly FigurePart[]): { plates: ColourPlate[]; clashes?: Clash[] } | { plates: null; large: number[] } => {
+  const colours = (list: readonly FigurePart[]): { plates: ColourPlate[]; clashes?: Clash[]; /** The objects of parts that share a plate layer by layer. */ objects?: string[] } | { plates: null; large: number[] } => {
     const one = list.flatMap((_, i) => (usedBy[i]!.length === 1 ? [i] : [])), everywhere: Values = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.process.settings, ...plan.globalSettings }, first = (v: string | string[] | undefined): string => String([v ?? ''].flat()[0]);
     // What only says again what counts for all is no difference.
     const whole = (o: (typeof plan.objects)[number]): string => JSON.stringify([Object.entries(o.settings).filter(([k, v]) => !SETTLED.has(k) && printSetting(k)?.scope !== 'part' && first(v) !== first(everywhere[k])).sort(([a], [b]) => (a < b ? -1 : 1)), o.ranges]), planned = (i: number): (typeof plan.objects)[number] => plan.objects.find((o) => o.id === boxes[i]!.id)!, brimOn = (i: number): string => first(planned(i).settings.brim_type ?? everywhere.brim_type) || 'auto_brim';
@@ -753,7 +753,11 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const highOf = (of: readonly number[]): number => { const key = [...of].sort((a, b) => a - b).join(); if (!known.has(key)) known.set(key, layered(of.map((k) => one[k]!), (i) => tall[i]!).high); return known.get(key)!; };
     const groups = platemates(one.map((i, k) => ({ filament: items[k]!.filament, heightMm: items[k]!.heightMm, longMm: Math.max(...sizesOf(list[i]!.positions)), from: list[i]!.from })), arrange, arrangeDefaults);
     // What stays is told from the middle of the plate.
-    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some((s) => s?.by) ? platesByHand(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : withoutClash(platesApart(items, groups, space, room, loaded, byColourDefaults, highOf));
+    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), lay = (items: ColourPart[]): ReturnType<typeof platesAround> => (stays.some((s) => s?.by) ? platesByHand(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults, groups, highOf) : withoutClash(platesApart(items, groups, space, room, loaded, byColourDefaults, highOf)));
+    const r = lay(items);
+    // In one filament nothing is gained by objects that go one after another. Where the room for the print head costs a further plate, all of them go up together, unless an order was chosen.
+    const objects = new Set(items.map((t) => t.object)).size > 1 && used.length === 1 && one.length === list.length && r.plates && r.plates.length > 1 && !list.some((p) => p.own?.print_turn) ? items.map((t) => t.object) : null, together = objects && lay(items.map((t) => ({ ...t, object: '' })));
+    if (together?.plates && together.plates.length < r.plates!.length) return { plates: together.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: one[m.part]! })))), ...(together.clashes.length && { clashes: together.clashes.map((c) => ({ ...c, parts: [one[c.parts[0]]!, one[c.parts[1]]!] as [number, number] })) }), objects: objects! };
     return r.plates ? { plates: r.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: one[m.part]! })))), ...(r.clashes.length && { clashes: r.clashes.map((c) => ({ ...c, parts: [one[c.parts[0]]!, one[c.parts[1]]!] as [number, number] })) }) } : { plates: null, large: r.large.map((k) => one[k]!) };
   };
   const tooLarge = (names: readonly string[]): FigureResult => fail(`${names.join(', ')} ${names.length === 1 ? 'does' : 'do'} not fit on the plate of the ${model.name}. Cut ${names.length === 1 ? 'it' : 'them'} smaller first.`);
@@ -828,7 +832,8 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const at = new Map(boxes.map((b, i) => [b.id, i])), turnOf = (ids: readonly string[]): number | null => { const all = ids.flatMap((id) => (plateTurn?.(at.get(id)!, plateOf.get(id)!) ?? Number(parts[at.get(id)!]!.own?.print_turn)) || []); return all.length ? Math.min(...all) : null; };
     /** Those of a plate in the order that was chosen, where they are printed one after another. */
     const inOrder = <T,>(list: readonly T[], of: (one: T) => readonly string[], not: ReadonlySet<number>): readonly T[] => (list.some((o) => turnOf(of(o)) !== null) ? plates.flatMap((_, k) => { const here = list.filter((o) => plateOf.get(of(o)[0]!) === k); return laid.turns.has(k) && !not.has(k) ? byTurns(here, (o) => turnOf(of(o))) : here; }) : list);
-    const groups = laid.joined ?? [];
+    // Parts that share a plate layer by layer are still the objects they would be one after another.
+    const apiece = planned?.plates ? planned.objects : undefined, groups = (laid.joined ?? []).flatMap((g) => (apiece ? [...new Set(g.map((id) => apiece[at.get(id)!]!))].map((o) => g.filter((id) => apiece[at.get(id)!] === o)) : [g]));
     const layering = new Map(boxes.flatMap(({ id }, i) => (profiles.has(id) ? [[i, profiles.get(id)!] as const] : [])));
     for (const group of groups) {
       const lead = group[0]!;
@@ -843,7 +848,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       const id = g[0]!, own = g.map((k) => at.get(k)!);
       const { lo, hi } = boundsOf(g.flatMap((k) => [meshes.get(k)!, ...(extra.get(k) ?? []).filter(isPrinted).map((e) => e.mesh)]));
       const brim = Math.max(...own.map((i) => brimOf(turned[i]!)));
-      return { plate: plateOf.get(id)!, parts: own, x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: layered(own, (i) => highOf(boxes[i]!.id)).high };
+      return { plate: plateOf.get(id)!, parts: own, x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: layered(own, (i) => highOf(boxes[i]!.id)).high, ...(apiece && { together: true as const }) };
     };
     const placed = new Map(groups.map((g) => [g, stand(g)]));
     const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
