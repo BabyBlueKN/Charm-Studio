@@ -46,7 +46,7 @@ export interface PoseState {
   brush: PoseBrush | null;
   brushMm: number;
   painted: boolean;
-  /** Loose pieces beside the limb that stay although they may belong to it. */
+  /** Loose pieces beside the limb that stay although they may belong to it, and that no stroke of the brush has touched. */
   left: LeftPieces | null;
 }
 const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, pulls: false, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false, left: null };
@@ -331,7 +331,7 @@ function goBack(was: Was): void {
     if (!r.follow) return;
     behind = false;
     followPosed(viewportRef.current, r.follow);
-    set({ painted: r.some });
+    set({ painted: r.some, left: r.left });
   });
 }
 export function paintAt(ev: { clientX: number; clientY: number }): void {
@@ -360,7 +360,7 @@ export function paintDone(clear = false): void {
     paint = r.paint; stroked = false;
     followPosed(viewportRef.current, r.follow);
     takeSkin(r, soft);
-    if (mine === opened) set({ painted: r.some });
+    if (mine === opened) set({ painted: r.some, left: r.left });
     if (as.turn.some((v) => v !== 0)) return letGo(as);
     const was = wasNow();
     if (was) keep({ ...was, paint });

@@ -28,7 +28,7 @@ Pieces of their own in the same mesh go by what they lie on (`packages/mesh/src/
 - A small thing does not carry a large one, and does not hold it back. The apple in a hand goes with the hand; the head whose chin it touches does not. Large means larger than the limb.
 - One that is larger than the limb and stands on the plate stays, such as a skirt or a second figure.
 - One that touches nothing but hangs in the air no further off than half the limb's width, and does not stand on the plate, goes with the limb: a thing in a hand.
-- When the app is not sure, the piece stays and one line names it with its color: for example hair in one piece with a braid that reaches down to the dress. What lies on it is named with it. **Take it along** takes it along like a stroke of the brush; Undo takes that back.
+- When the app is not sure, the piece stays and one line names it with its color: for example hair in one piece with a braid that reaches down to the dress. What lies on it is named with it. **Take it along** takes it along like a stroke of the brush; Undo takes that back. The line goes once something is painted on that piece itself. More than five pieces are not counted in the line.
 
 A piece that is swallowed whole by a hand counts as a collision too, though no skins cross then. Every piece is looked at, in four places each; a place is inside only when closed skin lies above it and below it, so a cape over it does not count.
 

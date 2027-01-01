@@ -297,10 +297,15 @@ it('a loose piece that stands beside the head stays and is named; one press take
   takeAlong();
   await vi.waitFor(() => expect(state().painted).toBe(true));
   await idle();
+  expect(state().left).toBeNull();
   expect(Math.hypot(...at().map((c, d) => c - was[d]!))).toBeGreaterThan(5);
   docStore.undo();
   await vi.waitFor(() => expect(state().painted).toBe(false));
   expect(at()).toEqual(was);
+  // A stroke somewhere else does not hide that it stays.
+  expect(state().left).toEqual({ count: 1, hex: null });
+  await stroke([0, -4, 95]);
+  expect(state().left).toEqual({ count: 1, hex: null });
 });
 
 /** Where the card draws each point: the sums of packages/render/src/posedPart.ts, one by one. */

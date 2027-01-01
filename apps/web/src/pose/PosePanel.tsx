@@ -63,7 +63,7 @@ function Posing() {
         </div>
       )}
       {step === 'start' && !(s.why === 'grown' && s.held?.limb) && <button type="button" className="btn" data-testid="pose-hands" onClick={startHands}><Hand aria-hidden /> Part two hands</button>}
-      {step === 'move' && s.left && !s.painted && (
+      {step === 'move' && s.left && (
         <div className="notice" role="status" data-testid="pose-left">
           <p>{leftWords(s.left)}</p>
           <button type="button" className="btn btn-small" data-testid="pose-take" onClick={takeAlong}><Plus aria-hidden /> {s.left.count === 1 ? 'Take it along' : 'Take them along'}</button>

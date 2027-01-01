@@ -15,8 +15,11 @@ function named(held: HeldBy | null): string {
 }
 const wordOf = (hex: string | null): string | null => hex && colourWord([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]).toLowerCase();
 
+/** More than a handful are crumbs: their number helps nobody. */
+const FEW = 5;
 /** Loose pieces beside the limb that stay although they may belong to it. */
 export function leftWords({ count, hex }: LeftPieces): string {
   const word = wordOf(hex);
+  if (count > FEW) return 'Some loose pieces beside it stay where they are.';
   return count === 1 ? `A loose ${word ? `${word} ` : ''}piece beside it stays where it is.` : `${count} loose pieces beside it stay where they are.`;
 }
