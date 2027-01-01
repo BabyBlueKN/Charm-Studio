@@ -48,6 +48,21 @@ async function files(): Promise<Record<string, string>> {
 }
 const cut = async (part: string, z: number): Promise<void> => { await cutWith(flat(part, z), 1, null); await quiet(); };
 
+it.each([5, 6])('restores the tilted foot from a version %i kept split without browser choices', async (version) => {
+  const { ownOf, setOwn, splitSubject } = await import('../printing/ownPrint');
+  const subject = splitSubject('kept'), id = 'tilted' + version;
+  setOwn(subject, { all: {}, parts: {} });
+  const down = { [head]: [0, 0.6, -0.8] };
+  const recipe = { ...fresh, version, lay: { on: true, stay: [], down }, tiltFeet: [head] };
+  await open({ ...fresh, cuts: [], splits: [{ id, name: 'Tilt', recipe }] });
+  expect(await wakeSplit(id)).toBe(true);
+  expect(ownOf(subject).parts[head]?.tilt_foot).toBeUndefined();
+  expect(await takeSplit(id)).toBe(true);
+  expect(s().lay.down).toEqual(down);
+  expect(ownOf(subject).parts[head]?.tilt_foot).toBe('1');
+  setOwn(subject, { all: {}, parts: {} });
+});
+
 const saved = async (): Promise<void> => { await vi.waitFor(() => expect(s().keeping).toBe(false)); };
 /** The body cut low, kept, and then cut high. */
 async function two(): Promise<{ low: Record<string, string>; high: Record<string, string> }> {

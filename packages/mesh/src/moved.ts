@@ -35,7 +35,9 @@ export function surfaceMovement(before: TriMesh, after: TriMesh): number {
     if (j === old.length) return Math.sqrt(squared);
   }
   const [gone, fresh] = others(before, after);
-  let most = 0, sampled = 0, splits = 50000;
+  let most = 0, sampled = 0, splits = 0;
+  const patches: (() => void)[] = [];
+  // Sample both directions before refining either one so a large move on the second side counts immediately.
   function measure(from: TriMesh, changed: number[], to: TriMesh, target: number[]): void {
     if (!changed.length) return;
     // Unchanged faces have zero distance. Using only the opposite patch can only increase the bound.
@@ -57,9 +59,10 @@ export function surfaceMovement(before: TriMesh, after: TriMesh): number {
       const i = 3 * x[3 * t]!, j = 3 * x[3 * t + 1]!, k = 3 * x[3 * t + 2]!;
       const upper = Math.sqrt(Math.max(toTriangle(p, i, j, k, ...a), toTriangle(p, i, j, k, ...b), toTriangle(p, i, j, k, ...c)));
       if (upper <= most) return;
-      if (!depth || !splits || upper <= sampled + 0.002) { most = upper; return; }
+      // After the original budget, keep refining loose bounds to within 0.05 mm of the sample.
+      if (!depth || splits >= 200000 || upper <= sampled + (splits < 50000 ? 0.002 : 0.05)) { most = upper; return; }
       const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
-      splits--;
+      splits++;
       cover(a, ab, ca, depth - 1);
       cover(ab, b, bc, depth - 1);
       cover(ca, bc, c, depth - 1);
@@ -68,11 +71,14 @@ export function surfaceMovement(before: TriMesh, after: TriMesh): number {
     for (const t of changed) {
       const a = point(3 * t), b = point(3 * t + 1), c = point(3 * t + 2);
       sampled = Math.max(sampled, tree.nearest(...a), tree.nearest(...b), tree.nearest(...c));
-      cover(a, b, c, 14);
     }
+    patches.push(() => {
+      for (const t of changed) cover(point(3 * t), point(3 * t + 1), point(3 * t + 2), 14);
+    });
   }
   measure(before, gone, after, fresh);
   measure(after, fresh, before, gone);
+  for (const patch of patches) patch();
   return most;
 }
 
