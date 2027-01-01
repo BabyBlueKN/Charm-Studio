@@ -85,7 +85,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for a little more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
-  follow_layers: { label: 'Variable layer height', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colors that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: { ...YES, '2': 'Automatic' } },
+  follow_layers: { label: 'Variable layer height', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colors keep even layers where a tower or a purge piece stands beside them.', slicer: 'the tool Variable layer height', names: { ...YES, '2': 'Automatic' } },
   free_edge: { label: 'Edges that fit', help: 'The first layer comes out a little wide. Where a hidden edge on the plate goes into a joint, it is set back a little.', slicer: 'the list of objects, a negative part inside its part', names: { '0': 'As drawn', '1': 'Set back' } },
   care_places: { label: 'Weak places', help: 'Thin places get more walls, as they break first. Where a part is slim it prints slower, as it sways there.', slicer: 'shapes named "walls" and "slower" inside the part', names: { '0': 'As the rest', '1': 'With care' } },
   follow_fine: { label: 'Finer or faster', help: 'How fine the layers are that follow the shape.', slicer: 'the tool Variable layer height', names: { '50': 'the middle' } },
@@ -105,18 +105,20 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 
 /* ------------------------------------------------------------------ rows */
 
-/** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
 /** What a figure's parts print with by themselves, once the plates are known: a thin one has more walls than the rest. */
 export function withThin(base: SettingsNow | null, parts: readonly Pick<PlatePart, 'id' | 'thin'>[], keyOf: (id: string) => string | undefined): SettingsNow | null {
   const all = base?.all.wall_loops;
   if (!base || !all) return base;
   return { ...base, parts: { ...base.parts, ...Object.fromEntries(parts.flatMap(({ id, thin }) => { const key = keyOf(id); return key === undefined || thin === undefined ? [] : [[key, { ...base.parts[key], wall_loops: String(Number(all) + (thin ? figureStrengthDefaults.thin.more : 0)) }]]; })) } };
 }
+/** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
 export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
   if (part === null) return base?.all[key] ?? null;
   const level = fillLevel(own.all);
   if (key === 'fill_places') return level ?? 'even';
   if (key === 'sparse_infill_density' && level) return written(key, fillPlaceDefaults.levels[level].base);
+  // A height of its own keeps its layers even.
+  if (key === 'follow_layers' && own.parts[part]?.layer_height) return '0';
   return own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null;
 };
 const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;

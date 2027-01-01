@@ -65,8 +65,10 @@ const names = (of: readonly Named[]): string => listed(of.map((p) => p.name));
 export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
 /** How tall a loose piece gets is what breaks it off: one of 5 mm on a thin post did, in a real print. */
 const grows = ({ stand }: HeldPart): string => { const { aloneMm, of = 1 } = stand!.leg!; return aloneMm >= checkDefaults.growsMm ? ` ${of > 1 ? 'One' : 'It'} grows ${high(aloneMm)} by itself.` : ''; };
-/** Enough of its skin hangs out over nothing to spoil it: no piece of it starts in the air, but its lines sag in loops, as on a figure that every one of these questions had called good. */
-export const hangsOver = ({ stand }: Pick<HeldPart, 'stand'>): boolean => (stand?.hangs?.mm2 ?? 0) >= hangDefaults.saidMm2;
+/** Enough of its skin hangs out over nothing to spoil it: no piece of it starts in the air, but its lines sag in loops, as on a figure that every one of these questions had called good. A ledge that stands out too far is said at any size. */
+export const hangsOver = ({ stand }: Pick<HeldPart, 'stand'>): boolean => (stand?.hangs?.mm2 ?? 0) >= hangDefaults.saidMm2 || stand?.hangs?.ledgeMm !== undefined;
+/** How high it begins: the ledge, where that is all there is to say. */
+const hangsAt = ({ stand }: Pick<HeldPart, 'stand'>): number => { const { mm2, atMm, ledgeMm } = stand!.hangs!; return mm2 >= hangDefaults.saidMm2 ? atMm : ledgeMm!; };
 /** So small a foot came off a plate where its brim did not touch it. */
 export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
 const row = (key: string, of: readonly Named[], line: string, fix?: CheckFix): CheckRow[] => (of.length ? [{ key, parts: of.map((p) => p.key), line, ...(fix && { fix }) }] : []);
@@ -96,7 +98,7 @@ export function answersOf(a: Asked): Answer[] {
     a.risky.some((p) => byFoot(p) && stopsSave(p)) ? { ...held, light: 'stop' } : held,
     answer('air', [
       ...helped('air', bare, (of) => `${!one(of) ? `Pieces of ${names(of)} begin in the air` : `${(of[0]!.stand!.leg!.of ?? 1) > 1 ? `${of[0]!.stand!.leg!.of} pieces of ${names(of)} begin` : `A piece of ${names(of)} begins`} in the air, ${high(of[0]!.stand!.leg!.atMm)} up`}${a.support === 'own' ? ', where our support does not reach' : ''}.${one(of) ? grows(of[0]!) : ''}`),
-      ...helped('hang', hang, (of) => `The underside of ${names(of)} hangs over nothing${one(of) ? `, ${high(of[0]!.stand!.hangs!.atMm)} up` : ''}${a.support === 'own' ? ', where our support does not reach' : ''}. It comes out in loops there.`),
+      ...helped('hang', hang, (of) => `The underside of ${names(of)} hangs over nothing${one(of) ? `, ${high(hangsAt(of[0]!))} up` : ''}${a.support === 'own' ? ', where our support does not reach' : ''}. It comes out in loops there.`),
       // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
       ...helped('only', only, (of) => `Only Bambu Studio’s support holds ${names(of)}.`),
       ...helped('slim', slim, (of) => `${names(of)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...of.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`),
