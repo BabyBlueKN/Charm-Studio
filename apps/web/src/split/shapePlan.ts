@@ -268,9 +268,10 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     q.worth = cut ? (ear ? 0.5 : 1.1) * cut.apart : / eye$|^Mouth$/.test(q.name) ? 1 : / eyebrow$/.test(q.name) ? 0.01 : mm2 < many.leastMm2 ? 0.02 : first + (1 - first) * Math.min(1, mm2 / full);
     if (q.name === 'Mouth' && mm2 < many.leastMm2 && i !== openMouth?.id) q.worth = 0.02;
     if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
-    // What has a color of its own in the face, and an ear in the hair, goes before a fold in something of one color when there are too many parts.
+    // An ear in the hair goes before a fold in something of one color when there are too many parts. Where there are ears, so does what has a color of its
+    // own in the face: a small mouth would give way to them. Nowhere else: two earrings would take the place of one of the arms.
     const [on, l] = longest(q);
-    if (ears.has(i) || (!cut && q.small && q.worth >= sizes.natural && on === face && l > sizes.painted.border * round(q))) q.worth = 1;
+    if (ears.has(i) || (ears.size && !cut && q.small && q.worth >= sizes.natural && on === face && l > sizes.painted.border * round(q))) q.worth = 1;
   });
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);
