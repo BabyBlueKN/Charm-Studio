@@ -24,6 +24,8 @@ import { asPainted, bareOf, greenSeen, shapeIdOf, type OnBare, type PartMarks } 
 import { asksSupport, hangs, type Marks, type PaintedShape } from './supportPaint';
 import { turnKey, costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
 import { readShapes } from '../state/readShapes';
+import { cutsIn, withCuts } from './cutOuts';
+import { engine } from './engine';
 import { defaultRecipe, sizeSource } from '../split/recipe';
 import { figuresOf, shownPart, type FigureLook, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
 
@@ -246,8 +248,11 @@ const api = {
   /** Reads a file into the list, each part under `id` and its number. `others`: files beside it that hold its colours. */
   async sheetAdd({ id, file, others, triangles }: { id: string; file: File; others: readonly File[]; /** How many more there is room for. */ triangles: number }): Promise<SheetAdded> {
     if (file.size > MODEL_LIMITS.bytes || others.reduce((n, f) => n + f.size, file.size) > MODEL_LIMITS.bytes) throw new Error(`${file.name} is larger than ${MODEL_LIMITS.bytes / 1e6} MB.`);
-    const { shapes, ignored, leftOut, file: said, slicer, solid } = await readShapes(file.name, new Uint8Array(await file.arrayBuffer()), others);
-    if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
+    const { shapes: read, ignored, leftOut, file: said, slicer, solid } = await readShapes(file.name, new Uint8Array(await file.arrayBuffer()), others);
+    if (read.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
+    // Holes that the slicer would cut are cut here, so that they are in the picture, the layers and the joints too.
+    const { shapes, open } = cutsIn(read) ? withCuts(await engine(), read) : { shapes: read, open: [] };
+    leftOut.push(...open.map((name) => `“${name}” has a hole in this file that cannot be cut here, as its surface is not closed. To print with the hole, open this file by itself with Open.`));
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
     return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(slicer && { settings: true as const }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
