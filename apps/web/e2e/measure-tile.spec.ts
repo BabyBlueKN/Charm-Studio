@@ -138,6 +138,13 @@ test('Arm or leg: a ring under the pointer says how thick it is there, and a cli
   // Away from the model it goes, unless it was kept.
   await page.mouse.move(...await at(80));
   await expect(thick).toHaveCount(0);
+  // Chosen anew it reads the part again: one move of the pointer meanwhile is answered as soon as that is done, without another.
+  await desk.getByRole('button', { name: 'Distance' }).click();
+  await expect(desk).toContainText('Click the first place');
+  const [x, y] = await at(20);
+  await desk.getByRole('button', { name: 'Arm or leg' }).press('Enter');
+  await page.mouse.move(x, y);
+  await expect(thick).toHaveText(/^≈ (7\.9\d|8) mm$/);
   await page.mouse.click(...await at(20));
   await expect(desk).toContainText('1 kept');
   await page.mouse.click(...await at(28));

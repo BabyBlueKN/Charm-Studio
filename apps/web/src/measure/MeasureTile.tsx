@@ -69,7 +69,7 @@ function Panel() {
     const worker = new Worker(new URL('./inspect.worker.ts', import.meta.url), { type: 'module' });
     const api = Comlink.wrap<Inspect>(worker);
     const original = vp.onPick, hover = vp.onHover;
-    let alive = true, ready = false, picking = false, first: Spot | undefined;
+    let alive = true, ready = false, picking = false, first: Spot | undefined, follow = () => { };
     setReading(null);
     setMap(null);
     setOver(null);
@@ -89,9 +89,12 @@ function Panel() {
       const solids = ids.length ? await kernel.exportMeshes(project, ids) : [];
       if (!alive) return;
       const count = await api.load(Comlink.transfer(solids, solids.flatMap(m => [m.positions.buffer, m.indices.buffer])), files);
+      if (round && count) await api.rings();
       if (!alive) return;
       ready = count > 0;
       setBusy('');
+      // The pointer may rest on a place since before it was ready.
+      follow();
       if (!ready) setError('Add a visible solid or open a model first.');
     }
     const loading = load().catch(fail);
@@ -108,8 +111,9 @@ function Panel() {
       vp.onHover = hit => {
         next = hit && !hit.inner ? { id: hit.id, point: hit.point } : null;
         if (!next) setOver(null);
-        if (!asking) void ask().catch(fail);
+        follow();
       };
+      follow = () => { if (!asking) void ask().catch(fail); };
       const ask = async () => {
         asking = true;
         try {
