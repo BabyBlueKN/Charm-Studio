@@ -108,6 +108,20 @@ describe('the way that is found', () => {
     expect(best).toBe(now);
     expect(now).toMatchObject({ stands: 'stands', air: [], ceilingMm2: 0, outMm: 0, seenMm2: 0 });
   });
+  it('leaves a skirt on its wide flat hem, though a narrow strip hangs under the skirt over it', () => {
+    const skirt = box(40, 30, 30).add(box(40, 2, 10, [0, 30, 20])).add(box(15, 1, 1, [5, 31, 19])).add(box(1, 1, 1, [5, 30, 19])).add(box(20, 15, 8, [10, 7, 30])), { now, best, turned } = positionOf(shape(skirt));
+    expect(turned).toBe(false);
+    expect(best.down).toEqual(DOWN);
+    expect(now.footMm2).toBeGreaterThan(1100);
+    expect(now.stands).toBe('stands');
+  });
+  it('leaves a skirt upright whose whole underside bulges a little: what has to stand under it carries it', () => {
+    // 60 mm wide and 55 high; the middle of its underside is 3 mm lower than the hem, so no joined foot has room.
+    const skirt = engine.Manifold.cylinder(3, 1.5, 30, 96).add(engine.Manifold.cylinder(42, 30, 12, 96).translate([0, 0, 3])).add(engine.Manifold.sphere(12, 64).translate([0, 0, 43])), { now, best, turned } = positionOf(shape(skirt));
+    expect(now.stands).toBe('held');
+    expect(turned).toBe(false);
+    expect(best.down).toEqual(DOWN);
+  });
   it('turns a tail off its tip, and tells how it stood', () => {
     const { Manifold: M } = engine, tail = shape(M.hull([M.cylinder(1, 1, 1, 24), M.cylinder(1, 5, 5, 24).translate([0, 0, 25])]).add(M.cylinder(20, 5, 12, 48).translate([0, 0, 25])));
     const { now, best, turned } = positionOf(tail);

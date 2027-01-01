@@ -77,17 +77,22 @@ function footedMm2({ positions, indices }: Pick<Shape, 'positions' | 'indices'>)
   const room = Math.min(1, ((1 + CELLS) * areaOf(sectionAt([part, foot], z, g))) / open);
   return { usual: widened(standsMm2, FOOT.outMm) * room, made: widened(standsMm2, outMm) * room };
 }
+/** How large a part is `bellyMm` above its lowest point, mm2. */
+const bellyOf = (part: Pick<Shape, 'positions' | 'indices'>): number => { const { lo, hi } = boundsOf([part]), cell = holdDefaults.cellMm; return sectionAt([part], lo[2]! + P.bellyMm, gridOf(lo, hi, cell, cell)).reduce((n, v) => n + Number(v > 0), 0) * cell ** 2; };
 /** What `safetyOf` leaves alone, and still needs a foot: a low part on a tip, but for a button or an eye that is as wide as it is low, and any part so many times as high as its foot is wide, for which a brim alone is little. */
 const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => {
   const tip = footMm2 < S.tipMm2;
   return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
-/** `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). */
-export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number): Stands {
+/**
+ * `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). `belly`: what of it is no higher than `bellyMm`, mm2. A broad underside that bulges a little leaves a
+ * joined foot no room, but support has to stand under all of it anyway, and that carries it: then it needs support and does not fall.
+ */
+export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number, belly?: () => number): Stands {
   const under = air > 0 || ceilingMm2 > P.hangMm2 || outMm > P.outMm, risk = said ?? slim(lies);
   if (!risk) return under ? 'held' : 'stands';
   // On a tip, and pieces of it begin elsewhere: a foot does not reach those. So stood two of the hairs that failed.
-  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0) || (footed && tooTall(risk, footed()))) return 'falls';
+  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0) || (footed && tooTall(risk, footed()))) return risk.footHelps && risk.footMm2 >= S.tipMm2 && ceilingMm2 > P.hangMm2 && belly && !pushedOver(risk.heightMm, belly()) ? 'held' : 'falls';
   return under ? 'held' : 'foot';
 }
 /**
@@ -121,7 +126,7 @@ export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, 
 }
 /** The first layer and the others, mm, as the part is printed. */
 export interface FinLayers { firstMm: number; layerMm: number }
-const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg } as const;
+const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg, farMm: P.outMm } as const;
 /**
  * Looks at one part from any side. `canFin`: thin fins of ours may hold it on its edge, made for those layers. `outOf`: how far a ceiling sticks out, asked of the part itself, for a coarser copy: its little steps seem to
  * stick out 4 mm where the part does 1 mm.
@@ -152,9 +157,9 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
     const lay = layDown(positions, seen.down), [wide, deep, high] = lay.size, asLaid = laid(positions, lay), flat = { positions: restFlat({ positions: asLaid, indices }, hidden, restFlatDefaults), indices }, over = flat.positions === asLaid ? null : ceilings(flat, P.hangDeg, OUT)([0, 0, -1]), q = over ? { ...seen, ceilingMm2: over.mm2, outMm: over.outMm } : seen, risk = riskAs(flat), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, { fins: hoped, ...rest } = q, l = { ...rest, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
     // Fins are for one that would fall only for being tall on little: nothing of it begins in the air and no ceiling hangs. Asked last, as it takes longest.
     let withFoot: ReturnType<typeof footedMm2> | null = null;
-    const measured = (): ReturnType<typeof footedMm2> => (withFoot ??= footedMm2(flat)), footed = (): number => measured().usual, may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm, footed);
+    const measured = (): ReturnType<typeof footedMm2> => (withFoot ??= footedMm2(flat)), footed = (): number => measured().usual, belly = (): number => bellyOf(flat), may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm, footed, belly);
     if (than && !better(may && first === 'falls' ? { ...l, stands: 'fins', fins: hoped } : { ...l, stands: first }, than)) return null;
-    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = first === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm, footed), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
+    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = first === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm, footed, belly), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
     if (asked && !fins) failed++;
     if (fins) leastMm3 = leastMm3 ? Math.min(leastMm3, finCost(fins)) : finCost(fins);
     const said: Lying = fins ? { ...l, air, stands: 'fins', fins } : { ...l, air, stands, ...(few && { spotsMm2: few }), ...(wideFootHolds({ ...l, stands }, air.length, () => measured().made) && { wideFoot: true as const }) };
