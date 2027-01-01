@@ -9,6 +9,8 @@ const LEAST = 3;
 const TIMES = 2;
 /** The names that `nameParts` gives by color and place. One given by a person says more, and keeps its line. */
 const BY_PLACE = /^(White|Black|Gray|Red|Pink|Brown|Beige|Orange|Yellow|Green|Turquoise|Blue|Purple), (left|right|top|bottom|back|front)( \d+)?$/;
+/** Whether a part is called after its color and place alone, so that nobody looks for it by its name. */
+export const byPlace = (name: string): boolean => BY_PLACE.test(name);
 
 type Item = Pick<PlanItem, 'id' | 'name' | 'kind' | 'given' | 'locked' | 'group' | 'drawn' | 'own' | 'band'>;
 /** `apart`: those that need a line of their own, as they may come out rough. A size that is not known yet stands in no one's way, so that the list does not move once they come. */

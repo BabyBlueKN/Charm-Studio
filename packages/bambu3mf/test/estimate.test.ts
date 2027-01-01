@@ -4,7 +4,7 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { box } from '../src/purge';
 import { buildFigureProject, type FigurePart } from '../src';
-import { estimatePlates, type EstimateFilament } from '../src/estimate';
+import { estimatePlates, solidCost, type EstimateFilament } from '../src/estimate';
 import type { ObjectInput, PlateInput } from '../src/writer';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
@@ -60,6 +60,27 @@ describe('what each filament gives', () => {
       expect((e.binGrams - one.binGrams) / n).toBeLessThan(0.065);
     }
     expect(a1.binGrams).toBeGreaterThan(4 * three.binGrams);
+  });
+  it('builds the tower up to a change high up, wider the higher it is', () => {
+    // A column 20 mm wide with another color on top, sliced: the tower took 1.2, 10.8 and 25.8 g for a change at 10, 100 and 200 mm.
+    const tower = (at: number): number => {
+      const objects = [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: (([low, top]) => ({ positions: Float32Array.from([...Array.from(low!.positions), ...Array.from(top!.positions)]), indices: Uint32Array.from([...Array.from(low!.indices), ...Array.from(top!.indices, (i) => i + low!.positions.length / 3)]), paint: Uint8Array.from([...Array<number>(12).fill(1), ...Array<number>(12).fill(2)]) }))([box(0, 0, 0, 20, 20, at), box(0, 0, at, 20, 20, at + 10)]) }] as unknown as ObjectInput[];
+      const of = (on: string) => estimatePlates({ objects, plates: [{ objects: [0] } as unknown as PlateInput], settings: { handle_hotend_as_extruder: ['1'], enable_prime_tower: on, layer_height: '0.2', prime_tower_infill_gap: '150%' }, filaments: ['#000000', '#FFFFFF'].map((hex) => ({ hex, gramsPerCm3: 1.24, flow: 21, coolSeconds: 4, primeMm3: 30 })) as unknown as EstimateFilament[] })[0]!;
+      expect(of('1').changes).toBe(1);
+      expect(of('1').seconds - of('0').seconds).toBeGreaterThan(0.4 * 5 * at);
+      return of('1').grams - of('0').grams;
+    };
+    for (const [at, g] of [[10, 1.2], [100, 10.8], [200, 25.8]] as const) { expect(tower(at)).toBeGreaterThan(0.75 * g); expect(tower(at)).toBeLessThan(1.15 * g); }
+  });
+  it('counts the colors a purge piece needs, and what of it is higher than its part', () => {
+    const solid = (b: ReturnType<typeof box>) => ({ positions: Float32Array.from(b.positions), indices: Uint32Array.from(b.indices) }), of = (high: number, own = 10) => estimatePlates({ objects: [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: solid(box(0, 0, 0, 20, 20, own)), extra: [1, 2].map((filament) => ({ mesh: solid(box(30 * filament, 0, 0, 30 * filament + 10, 20, high)), filament, settings: {} })) } as unknown as ObjectInput], plates: [{ objects: [0], printSequence: 'by object' } as unknown as PlateInput], settings: { handle_hotend_as_extruder: ['1'], enable_prime_tower: '0', layer_height: '0.2' }, filaments: ['#000000', '#FFFFFF'].map((hex) => ({ hex, gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 30 })) as unknown as EstimateFilament[] })[0]!;
+    // The part has one color; its piece two on every layer.
+    expect(of(10).changes).toBe(50);
+    expect(of(15).changes).toBe(75);
+    // Half as much again of the piece, but for its floor and roof.
+    expect(of(15).binGrams).toBeGreaterThan(1.25 * of(10).binGrams);
+    expect(of(15).grams - of(15).binGrams).toBeCloseTo(of(10).grams - of(10).binGrams, 6);
+    expect(Math.max(...of(15).causes.map((c) => c.ofMm))).toBeCloseTo(10, 6);
   });
   it('flushes less than the file says by what an A1 pulls back before it cuts, and just that on two nozzles', () => {
     // Read from the G-code: 620 mm3 in the file came out as 577, 900 as 858 and 255 as 212.
@@ -147,5 +168,120 @@ describe('what each filament gives', () => {
     expect(of([[a, '8']]) - bare).toBeCloseTo((all - bare) / 2, 6);
     // A quarter of one half is free of it.
     expect(of([[a, '8003']]) - bare).toBeCloseTo(((all - bare) * 7) / 8, 6);
+  });
+  /** Plain shapes with settings of their own, without a tower or anything to wait for. */
+  const plain = (shapes: { boxes: ReturnType<typeof box>[]; settings?: Record<string, string> }[], settings: Record<string, string | string[]> = {}, more: object = {}, inks = 1) => {
+    const objects = shapes.map(({ boxes, settings: own = {} }) => {
+      const positions: number[] = [], indices: number[] = [];
+      for (const b of boxes) { const n = positions.length / 3; positions.push(...Array.from(b.positions)); indices.push(...Array.from(b.indices, (i) => i + n)); }
+      return { mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, name: '', filament: 1, settings: own, ranges: [] } as unknown as ObjectInput;
+    });
+    const list = Array.from({ length: inks }, (_, i) => ({ hex: i ? '#ffffff' : '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 }) as unknown as EstimateFilament);
+    return estimatePlates({ objects, plates: [{ objects: objects.map((_, i) => i), ...more } as unknown as PlateInput], filaments: list, settings: { enable_prime_tower: '0', layer_height: '0.2', ...settings } })[0]!;
+  };
+  it('counts smoothing of the top, at the speed and spacing of the profile', () => {
+    const flat = [{ boxes: [box(0, 0, 0, 40, 30, 2)] }], none = plain(flat), slow = plain(flat, { ironing_type: 'top', ironing_speed: '15' }).seconds - none.seconds, fast = plain(flat, { ironing_type: 'top', ironing_speed: '30' }).seconds - none.seconds;
+    expect(plain(flat, { ironing_type: 'no ironing' }).seconds).toBe(none.seconds);
+    expect(fast).toBeGreaterThan(60);
+    expect(slow / fast).toBeCloseTo(2, 5);
+    expect(plain(flat, { ironing_type: 'top', ironing_spacing: '0.3' }).seconds - none.seconds).toBeCloseTo(fast / 2, 5);
+    // Just the topmost of two steps.
+    const steps = [{ boxes: [box(0, 0, 0, 40, 30, 2), box(0, 0, 2, 10, 30, 4)] }], all = plain(steps, { ironing_type: 'top' }).seconds, last = plain(steps, { ironing_type: 'topmost' }).seconds;
+    expect(last).toBeGreaterThan(plain(steps).seconds);
+    expect(all).toBeGreaterThan(last + 60);
+  });
+  it('has no second wall in a blade that is too narrow for one', () => {
+    const more = (wide: number, maker: string): number => { const blade = [{ boxes: [box(0, 0, 0, 60, wide, 20)] }], of = (loops: string): number => plain(blade, { wall_loops: loops, wall_generator: maker, sparse_infill_density: '0%', top_shell_layers: '0', bottom_shell_layers: '0' }).grams; return of('2') / of('1'); };
+    for (const maker of ['classic', 'arachne']) {
+      expect(more(6, maker)).toBeGreaterThan(1.7);
+      expect(more(1, maker)).toBeLessThan(1.3);
+    }
+  });
+  it('takes longer between lines when the head goes slower or round the walls', () => {
+    const posts = [{ boxes: Array.from({ length: 9 }, (_, i) => box(12 * (i % 3), 12 * Math.floor(i / 3), 0, 12 * (i % 3) + 6, 12 * Math.floor(i / 3) + 6, 20)) }], usual = { travel_speed: '700', travel_acceleration: '10000' }, now = plain(posts, usual).seconds;
+    expect(plain(posts).seconds).toBeCloseTo(now, 6);
+    expect(plain(posts, { ...usual, travel_speed: '100' }).seconds).toBeGreaterThan(now + 15);
+    expect(plain(posts, { ...usual, travel_acceleration: '2000' }).seconds).toBeGreaterThan(now + 15);
+    expect(plain(posts, { ...usual, reduce_crossing_wall: '1' }).seconds).toBeGreaterThan(now + 15);
+  });
+  it('goes round the walls only on the way to another island: not within one part, and not to the first of a layer', () => {
+    const more = (objects: Parameters<typeof plain>[0]): number => plain(objects, { reduce_crossing_wall: '1' }).seconds - plain(objects, { reduce_crossing_wall: '0' }).seconds;
+    const row = (n: number, size = 20): Parameters<typeof plain>[0] => [{ boxes: Array.from({ length: n }, (_, i) => box(30 * i, 0, 0, 30 * i + size, size, 20)) }];
+    expect(more(row(1))).toBeCloseTo(0, 6);
+    const two = more(row(2));
+    expect(two).toBeGreaterThan(5);
+    // One way more for each island more, whatever its size.
+    expect(more(row(3))).toBeCloseTo(2 * two, 3);
+    expect(more(row(3, 12))).toBeCloseTo(2 * two, 3);
+    // Three objects with one island each, printed together, go the same ways as one with three.
+    expect(more(row(3)[0]!.boxes.map((b) => ({ boxes: [b] })))).toBeCloseTo(2 * two, 3);
+  });
+  it('goes to the filament that touches the part and back on every such layer, and once a layer when all support is of it', () => {
+    // A table: its top is held up from the plate.
+    const table = [{ boxes: [box(0, 0, 0, 10, 10, 10), box(0, 0, 10, 40, 40, 14)] }], on = { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_top_layers: '3' }, two = { nozzle_diameter: ['0.4', '0.4'], print_extruder_id: ['1', '2'] }, turns = { printSequence: 'by object', filamentMapMode: 'Manual', filamentMaps: [1, 2] };
+    const touch = plain(table, { ...on, ...two, support_interface_filament: '2' }, turns, 2), all = plain(table, { ...on, ...two, support_interface_filament: '2', support_filament: '2' }, turns, 2);
+    expect(touch.changes).toBeGreaterThanOrEqual(5);
+    expect(touch.changes).toBeLessThanOrEqual(6);
+    expect(all.changes).toBeGreaterThan(40);
+    expect(all.changes).toBeLessThan(55);
+    // Its grams go to the filament it is printed with, and a nozzle that speeds up slowly takes longer for it.
+    expect(all.each[1]!).toBeGreaterThan(3 * touch.each[1]!);
+    expect(all.grams).toBeCloseTo(touch.grams, 6);
+    const slow = plain(table, { ...on, ...two, support_filament: '2', default_acceleration: ['4000', '1000'] }, turns, 2).seconds, even = plain(table, { ...on, ...two, support_filament: '2', default_acceleration: ['4000', '4000'] }, turns, 2).seconds;
+    expect(slow).toBeGreaterThan(even + 30);
+  });
+  it('counts a brim once where the rings of two feet meet', () => {
+    const grams = (gap: number, brim: string) => plain([{ boxes: [box(0, 0, 0, 10, 10, 5), box(10 + gap, 0, 0, 20 + gap, 10, 5)], settings: { brim_type: brim, brim_width: '5' } }]).grams, ring = (gap: number) => (grams(gap, 'outer_only') - grams(gap, 'no_brim')) / (0.2 * 0.00124);
+    const one = 4 * 10 * 5 + Math.PI * 25;
+    // Bambu Studio lays 0.82 to 0.92 of the plain area on eight sliced plates, as only whole lines fit.
+    const fits = (is: number, area: number) => { expect(is / area).toBeGreaterThan(0.85); expect(is / area).toBeLessThan(1); };
+    fits(ring(20), 2 * one);
+    // Two mm apart: a strip of 2 mm between them, and one ring round both.
+    fits(ring(2), 2 * 10 + 2 * (22 + 10) * 5 + Math.PI * 25);
+  });
+  it('lays an outer brim round the outside of a hollow foot alone, and one for both sides in its hole too', () => {
+    // A frame 70 mm wide with a wall of 1.2 mm, closed or with a door in one side.
+    const frame = (door: number) => [box(0, 0, 0, 70, 1.2, 5), box(0, 68.8, 0, 70, 70, 5), box(0, 1.2, 0, 1.2, 68.8, 5), ...(door ? [box(68.8, 1.2, 0, 70, 35 - door / 2, 5), box(68.8, 35 + door / 2, 0, 70, 68.8, 5)] : [box(68.8, 1.2, 0, 70, 68.8, 5)])];
+    const grams = (door: number, brim: string) => plain([{ boxes: frame(door), settings: { brim_type: brim, brim_width: '5' } }]).grams, ring = (door: number, brim: string) => (grams(door, brim) - grams(door, 'no_brim')) / (0.2 * 0.00124);
+    const outside = 4 * 70 * 5 + Math.PI * 25, inside = 67.6 ** 2 - 57.6 ** 2, fits = (is: number, area: number) => { expect(is / area).toBeGreaterThan(0.85); expect(is / area).toBeLessThan(1.02); };
+    fits(ring(0, 'outer_only'), outside);
+    fits(ring(0, 'outer_and_inner'), outside + inside);
+    // Through a door the inside is outside too.
+    fits(ring(20, 'outer_only'), outside + inside);
+  });
+  it('gives no support to what hangs over by next to nothing, unless the file asks for it', () => {
+    const shape = (mm: number) => [{ boxes: [box(0, 0, 0, 10, 10, 20), box(10, 4, 10, 10 + mm, 4 + mm, 12)] }], grams = (mm: number, on: object) => plain(shape(mm), { support_type: 'tree(auto)', support_threshold_angle: '30', ...on }).grams;
+    const more = (mm: number, on: object = {}) => grams(mm, { enable_support: '1', ...on }) - grams(mm, { enable_support: '0' });
+    expect(more(1.2)).toBeCloseTo(0, 9);
+    expect(more(1.2, { support_remove_small_overhang: '0' })).toBeGreaterThan(0.001);
+    expect(more(4)).toBeGreaterThan(0.01);
+  });
+  it('sees walls that run along x where two shapes reach into each other', () => {
+    const whole = plain([{ boxes: [box(0, 0, 0, 30, 20, 20)] }]), two = plain([{ boxes: [box(0, 0, 0, 20, 20, 20), box(10, 0, 0, 30, 20, 20)] }]);
+    expect(two.grams / whole.grams).toBeCloseTo(1, 2);
+    expect(two.seconds / whole.seconds).toBeCloseTo(1, 1);
+  });
+  it('says of one solid what it adds to a plate, the same way', () => {
+    const under = box(30, 0, 0, 50, 20, 8), of = (own: Record<string, string>) => { const { positions, indices } = under; return solidCost({ mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, settings: own } as unknown as ObjectInput, { layer_height: '0.2' }, { hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament); };
+    const table = box(0, 0, 0, 20, 20, 8), alone = plain([{ boxes: [table] }]), both = plain([{ boxes: [table] }, { boxes: [under] }]);
+    expect(of({}).grams).toBeCloseTo(both.grams - alone.grams, 6);
+    expect(of({}).seconds).toBeCloseTo(both.seconds - alone.seconds, 4);
+    expect(of({ ironing_type: 'top' }).seconds).toBeGreaterThan(of({}).seconds + 20);
+    expect(of({ wall_loops: '1', sparse_infill_density: '10%' }).grams).toBeLessThan(of({}).grams);
+  });
+  it('takes the usual layers when a list of heights does not end at the top or has another first layer, as Bambu Studio does', () => {
+    const { positions, indices } = box(0, 0, 0, 20, 20, 8), of = (layers?: string) => solidCost({ mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, settings: {}, ...(layers && { layers }) } as unknown as ObjectInput, { layer_height: '0.2', initial_layer_print_height: '0.2' }, { hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament).seconds;
+    const list = (end: number) => `0;0.2;0.2;0.2;0.24;0.08;${end};0.08`;
+    expect(of(list(8))).toBeGreaterThan(of() * 1.5);
+    for (const other of [list(5), list(7.998), list(8.002), list(8).replace('0;0.2;0.2;0.2', '0;0.25;0.25;0.25')]) expect(of(other)).toBeCloseTo(of(), 6);
+  });
+  it('takes the list that ends at the top of a post or a purge piece, which may be a little above the part', () => {
+    const solid = (b: ReturnType<typeof box>) => ({ positions: Float32Array.from(b.positions), indices: Uint32Array.from(b.indices) }), of = (end?: number, kind?: string) => estimatePlates({ objects: [{ name: 'a', filament: 1, settings: {}, ranges: [], mesh: solid(box(0, 0, 0, 20, 20, 8)), extra: [{ name: 'post', filament: 1, settings: {}, mesh: solid(box(30, 0, 0, 34, 4, 8.12)), ...(kind && { kind }) }], ...(end && { layers: `0;0.2;0.2;0.2;0.24;0.08;${end};0.08` }) }] as unknown as ObjectInput[], plates: [{ objects: [0] } as unknown as PlateInput], settings: { enable_prime_tower: '0', layer_height: '0.2', initial_layer_print_height: '0.2' }, filaments: [{ hex: '#000000', gramsPerCm3: 1.24, flow: 21, coolSeconds: 0, primeMm3: 0 }] as unknown as EstimateFilament[] })[0]!.seconds;
+    expect(of(8.12)).toBeGreaterThan(of() * 1.15);
+    expect(of(8.12, 'normal_part')).toBeCloseTo(of(8.12), 6);
+    // Now it ends below the top of the object, and Bambu Studio drops it.
+    expect(of(8)).toBeCloseTo(of(), 6);
+    // What only changes the settings somewhere is not printed and does not count.
+    expect(of(8, 'modifier_part')).toBeGreaterThan(of(undefined, 'modifier_part') * 1.15);
   });
 });

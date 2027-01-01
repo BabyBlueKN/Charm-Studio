@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alikeOf } from './alike';
+import { alikeOf, byPlace } from './alike';
 
 const box = (mm: number) => ({ min: [0, 0, 0] as [number, number, number], max: [mm, mm / 2, mm / 3] as [number, number, number] });
 const item = (id: string, name: string, more = {}) => ({ id, name, kind: 'colour' as const, given: name, ...more });
@@ -23,4 +23,9 @@ describe('parts of a plan that look alike', () => {
     // Not measured yet: the line is there from the start.
     expect(alikeOf(flowers, {})[0]!.at).toEqual([0, 2, 3]);
   });
+});
+
+it('a part called after its color and place has no name to look for, one with a name has', () => {
+  for (const n of ['Yellow, left', 'Yellow, left 3', 'Pink, back 12']) expect(byPlace(n)).toBe(true);
+  for (const n of ['Head', 'Body', 'Left arm', 'Yellow bow', 'Hair, left']) expect(byPlace(n)).toBe(false);
 });
