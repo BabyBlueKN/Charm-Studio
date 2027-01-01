@@ -888,7 +888,7 @@ export const splitterDefaults = {
    * narrow, as that of a hair band (`strip` of `PullSizes` in packages/mesh/src/pull.ts), and keeps that cut where no more than `share` of that skin is left there.
    * On a real band the flat back was in lumps, and 12 mm2 of the band stayed on the hair, 3 with this. NOT TESTED in print.
    */
-  pullStrip: { leastMm2: 5, share: 0.5, times: 4, sharp: { sharpMm: 0.02, skinMm: 1, jumpMm: 0.03, seamFineMm: 0.3 } },
+  pullStrip: { leastMm2: 5, share: 0.6, times: 4, sharp: { sharpMm: 0.02, skinMm: 1, jumpMm: 0.03, seamFineMm: 0.3 } },
   /**
    * From cleanup 36 a planned part with a flat back that leaves more than `leastMm2` of what shows on the wrong side or bare is also cut along its next ways, and then along the
    * best of them, if that is better, leaned by `leanBy` (rise over run) to each side; the best is kept where it leaves no more than `share` of that. On a real bodice the way with the flat back
