@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { StrategyKind } from '@charm-studio/document';
 import { changeOwn, ownOf } from '../printing/ownPrint';
 import { stepModel, useModel } from '../split/model';
-import { chooseOrder, chooseSplitWay, useOrder, useSplitWay, type Order } from '../split/plates';
+import { BALANCED, chooseOrder, chooseSplitWay, useOrder, useSplitWay, type Order } from '../split/plates';
 import type { DoneRow } from './LessChanging';
 import { ORDER_NAMES, type OrderId } from './PrintOrders';
 
@@ -31,7 +31,7 @@ export function takeTurn(subject: string, name: string, several: boolean, turn: 
 /** Balanced layers, thin where a slope that shows is gentle: the switch "Layers follow the shape". */
 export function takeFine(subject: string): void {
   note(subject, { fine: { strategy: useSplitWay.getState().strategy, follow: ownOf(subject).all.follow_layers ?? null } });
-  chooseSplitWay({ strategy: 'balanced' });
+  chooseSplitWay({ strategy: BALANCED });
   changeOwn(subject, null, 'follow_layers', '1');
 }
 /** What still stands of it. `row`: the order that is chosen now. */
@@ -42,6 +42,6 @@ export function useLessDone(subject: string, row: OrderId): { changes: DoneRow[]
       ...(order && order.to === row ? [{ id: 'order', text: `Now: ${ORDER_NAMES[order.to].toLowerCase()}.`, undo: () => { chooseOrder(order.from); drop(subject, 'order'); } }] : []),
       ...(turn && turn.past === past ? [{ id: 'turn', text: `${turn.name} ${turn.several ? 'lie' : 'lies'} another way up.`, undo: () => { stepModel('past'); drop(subject, 'turn'); } }] : []),
     ],
-    fine: fine && strategy === 'balanced' && follow === '1' ? [{ id: 'fine', text: 'Fine layers only on slopes that show.', undo: () => { chooseSplitWay({ strategy: fine.strategy }); changeOwn(subject, null, 'follow_layers', fine.follow); drop(subject, 'fine'); } }] : [],
+    fine: fine && strategy === BALANCED && follow === '1' ? [{ id: 'fine', text: 'Fine layers only on slopes that show.', undo: () => { chooseSplitWay({ strategy: fine.strategy }); changeOwn(subject, null, 'follow_layers', fine.follow); drop(subject, 'fine'); } }] : [],
   };
 }

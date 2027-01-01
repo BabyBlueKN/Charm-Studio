@@ -109,8 +109,8 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
     plateTurn: (i, plate) => Number(hows?.[turnKey(items[r.items[i]!]!, r.file, plate)]?.own?.print_turn) || undefined,
     arrange: r.arrange, estimate: true, ...(brief && { layoutOnly: true, measured: true }) });
   if (want === 'cost') return { runs: [], ...costOf(parts, ask, job.printerId, build, before), parts };
-  const plan = layRuns(parts, ask, job.printerId, build, before);
-  return { ...plan, ...(want === 'file' && { runs: plan.runs.map((r) => ({ ...r, result: build(r, false) })) }), parts };
+  // For a file each of them is made once, with all that goes into it: laying them out first took as long again.
+  return { ...layRuns(parts, ask, job.printerId, build, before, want === 'file' ? (r) => build(r, false) : undefined), parts };
 }
 /** Turned the way `turnedPoints` does it, with the solid places round its threads. */
 function turnedPart(p: LookPart, turn: Turn): Pick<LookPart, 'positions' | 'solid'> {
