@@ -44,4 +44,16 @@ describe('the least strength of models printed from Edit', () => {
     const d = design(true), { of } = d.plan();
     for (const id of d.set) expect(of(id)).toMatchObject(STANDARD_PART_SETTINGS);
   });
+  it('holds for a model beside a cookie set, in every quality, and changes nothing of the set', () => {
+    for (const q of ['fine', 'fast', 'ultra'] as const) {
+      app.usePrinting.setState({ exportQuality: q });
+      const d = design(true), { plan, of } = d.plan();
+      for (const [k, v] of Object.entries({ ...least, wall_loops: 3 })) expect(numbers(of(d.body))[k], `${q} body ${k}`).toBeGreaterThanOrEqual(v);
+      for (const [k, v] of Object.entries({ ...least, wall_loops: 4 })) expect(numbers(of(d.leg))[k], `${q} leg ${k}`).toBeGreaterThanOrEqual(v);
+      expect(plan.globalSettings.wall_loops, q).toBeUndefined();
+      for (const id of d.set) expect(of(id), q).toMatchObject(STANDARD_PART_SETTINGS);
+      const fewer = d.plan({ all: { wall_loops: '2' }, parts: {} });
+      expect(numbers(fewer.of(d.body)).wall_loops, q).toBe(2);
+    }
+  });
 });

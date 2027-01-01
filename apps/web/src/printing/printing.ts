@@ -281,10 +281,14 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
   const shared = orderFor(p, order) || own.all.enable_prime_tower === '0' ? [] : sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const mp = checkSetup(cat, p.printing.printer).preset, heights = ownLayers(own, mp);
   const q = usePrinting.getState().exportQuality;
+  // No model so weak that a hand crushes it, also beside cookie parts. What has a standard of its own keeps that.
+  const strong = (r: PlanResult): PlanResult => {
+    const { meshes } = useApp.getState();
+    return r.ok ? { ...r, plan: strongModels(r.plan, own.all, (id) => hasFixedPrintPart(p, id), (id) => { const m = meshes.get(results.get(id)?.meshKey ?? ''); return !!m && isThin(m); }) } : r;
+  };
   if (!requiresGeometryOnly(p) || q === 'shapes') {
-    const r = planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights), { meshes } = useApp.getState();
-    // No model so weak that a hand crushes it. What has a standard of its own keeps that.
-    return withPartSupports(r.ok && !requiresGeometryOnly(p) ? { ...r, plan: strongModels(r.plan, own.all, (id) => hasFixedPrintPart(p, id), (id) => { const m = meshes.get(results.get(id)?.meshKey ?? ''); return !!m && isThin(m); }) } : r, p);
+    const r = planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights);
+    return withPartSupports(requiresGeometryOnly(p) ? r : strong(r), p);
   }
   // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
@@ -296,7 +300,7 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
     const cutters = p.rootIds.filter((id) => { const n = p.nodes[id]!; return n.kind === 'cutter' && n.settings.standard !== 'legacy'; });
     if (process) plan = withPetgLimit(withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids)), p);
   }
-  plan = withPartSupports(plan, p);
+  plan = withPartSupports(strong(plan), p);
   const handles = new Set(plateHandlesOf(p));
   if (!handles.size || mp?.nozzleMm !== handlePrintDefaults.nozzleMm) return plan;
   const recipe = planPrint(cat, p.printing.printer, features, 'custom', { structuralLayerMm: handlePrintDefaults.normalLayerMm, precisionLayerMm: handlePrintDefaults.fineLayerMm });
