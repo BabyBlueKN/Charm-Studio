@@ -49,15 +49,17 @@ describe('what goes along', () => {
     for (const v of eyes) expect(Math.hypot(...where(v, after).map((c, d) => c - where(eyes[0]!, after)[d]!))).toBeCloseTo(Math.hypot(...where(v).map((c, d) => c - where(eyes[0]!)[d]!)), 3);
   });
   /** The figure with more pieces in the same mesh: each a ball, or the figure again beside it. */
-  const withMore = (...more: ({ at: Vec3; r: number } | { bar: [Vec3, Vec3]; r: number } | { beside: number })[]): PoseFigure => {
-    const p = [...figure.positions], x = [...figure.indices];
+  type Thing = { at: Vec3; r: number } | { bar: [Vec3, Vec3]; r: number } | { beside: number };
+  const worn = (base: PoseFigure, ...more: Thing[]): PoseFigure => {
+    const p = [...base.positions], x = [...base.indices];
     for (const m of more) {
-      const M = engine.Manifold, g = 'at' in m ? M.sphere(m.r, 24).translate(m.at).getMesh() : 'bar' in m ? M.hull(m.bar.map((q) => M.sphere(m.r, 24).translate(q))).getMesh() : null, n = p.length / 3, q = g ? g.vertProperties : figure.positions;
+      const M = engine.Manifold, g = 'at' in m ? M.sphere(m.r, 24).translate(m.at).getMesh() : 'bar' in m ? M.hull(m.bar.map((q) => M.sphere(m.r, 24).translate(q))).getMesh() : null, n = p.length / 3, q = g ? g.vertProperties : base.positions;
       for (let i = 0; i < q.length; i++) p.push(q[i]! + ('beside' in m && i % 3 === 0 ? m.beside : 0));
-      for (const v of g ? g.triVerts : figure.indices) x.push(v + n);
+      for (const v of g ? g.triVerts : base.indices) x.push(v + n);
     }
     return { positions: Float32Array.from(p), indices: Uint32Array.from(x), colours: [] };
   };
+  const withMore = (...more: Thing[]): PoseFigure => worn(figure, ...more);
   const ends = (mesh: PoseFigure, from: number): Vec3[] => Array.from({ length: mesh.positions.length / 3 - from }, (_, i) => where(from + i, mesh.positions));
   it('a second figure in the same file stays where it is; a button goes along, and what lies on the button as well', () => {
     const n = figure.positions.length / 3, two = withMore({ beside: 80 }), turn: Vec3 = [0, -1, 0], { after } = bend(take('shoulder', 'hand', two), turn, null, two);
@@ -157,6 +159,38 @@ describe('what goes along', () => {
     expect(by.limb).toBe(true);
     expect(by.at[1]).toBeLessThan(-26);
   });
+  it('an arm that has grown to the skirt moves all the same and pulls the skirt along there; the rest stays', () => {
+    const stuck = poseFigure(engine, 1.2, true), [from, to] = [clicked(stuck, PLACES.shoulder), clicked(stuck, PLACES.hand)], pose = Pose.held(stuck, from, to, sizes)!, turn: Vec3 = [0, -20 * DEG, 0];
+    pose.allowed(turn).turn.forEach((c, d) => expect(c).toBeCloseTo(turn[d]!, 9));
+    const { positions: after, stopped } = pose.free(turn, null), far = (v: number): number => Math.hypot(...where(v, after).map((c, d) => c - where(v, stuck.positions)[d]!)), all = [...Array(after.length / 3).keys()], near = (at: Vec3, mm: number): number[] => all.filter((v) => Math.hypot(...where(v, stuck.positions).map((c, d) => c - at[d]!)) < mm);
+    expect(stopped).toBe(false);
+    expect(deep(after, stuck)).toEqual([]);
+    expect(Math.min(...near([25, 0, 33], 2.5).map(far))).toBeGreaterThan(4);
+    // The skirt beside the bar goes some of the way; its other side, the head and the other arm do not move.
+    const pulled = near([12.5, 3.6, 33], 1.5).map(far);
+    expect(Math.max(...pulled)).toBeGreaterThan(1);
+    for (const v of all) { const q = where(v, stuck.positions); if (q[0] < -6 || q[2] > 80) expect(where(v, after)).toEqual(q); }
+  }, 60_000);
+  it('a button on the hand of such an arm goes along, and one on the other side of the skirt stays', () => {
+    const stuck = poseFigure(engine, 2, true), from = clicked(stuck, PLACES.shoulder), to = clicked(stuck, PLACES.hand), n = stuck.positions.length / 3, side = [...Array(n).keys()].map((v) => where(v, stuck.positions)).filter((q) => q[2] < 12 && q[2] > 8).reduce((a, b) => (b[0] < a[0] ? b : a));
+    const mesh = worn(stuck, { at: to.at, r: 1.5 }, { at: side, r: 1.5 }), pose = Pose.held(mesh, from, to, sizes)!, turn: Vec3 = [0, -10 * DEG, 0], after = pose.bent(turn, pose.reach(turn, null)), far = (v: number): number => Math.hypot(...where(v, after).map((c, d) => c - where(v, mesh.positions)[d]!));
+    expect(far(n)).toBeGreaterThan(2);
+    expect(far(mesh.positions.length / 3 - 1)).toBe(0);
+    expect(pose.left).toEqual([]);
+  }, 60_000);
+  it('it does not matter much where at the shoulder of such an arm the click is', () => {
+    const stuck = poseFigure(engine, 2, true), hand = clicked(stuck, PLACES.hand);
+    for (const at of [[17, -2.5, 58], [14, -3, 58], [17, -3, 61], [20, -3, 54], [14, -3, 50]] as Vec3[]) expect(Pose.held(stuck, clicked(stuck, at), hand, sizes), at.join()).not.toBeNull();
+    // Where no short ring lies well across the way to the end, as on a curl that winds, one further off it does.
+    const wound = { ...sizes.held, along: 0.999 };
+    expect(Pose.held(stuck, clicked(stuck, PLACES.shoulder), hand, { ...sizes, held: wound })).not.toBeNull();
+    expect(Pose.held(stuck, clicked(stuck, PLACES.shoulder), hand, { ...sizes, held: { ...wound, aslant: 0.999 } })).toBeNull();
+  }, 60_000);
+  it('a limb without room to move is refused also then, and two clicks on a wide thing do not make it a limb', () => {
+    const joined = poseFigure(engine, 1.2, 'hands'), [from, to] = [clicked(joined, PLACES.shoulder), clicked(joined, [17.5, -4, 54])];
+    expect(Pose.held(joined, from, clicked(joined, PLACES.hands), { ...sizes, held: { ...sizes.held, room: 5 } })).toBeNull();
+    expect(whatHolds(joined, from, to, sizes)?.limb ?? false).toBe(false);
+  }, 60_000);
   it('painting takes a place out of it, softly, and gives it back', () => {
     const pose = take('neck', 'crown'), crown = [...figure.colours.keys()].filter((v) => where(v)[2] > 96), turn: Vec3 = [0, 0, 1], softMm = pose.reach(turn, null), was = pose.bent(turn, softMm);
     pose.paint(crown, -1);
@@ -291,7 +325,7 @@ describe('a shoulder and a hip', () => {
     expect(stops[0]!).toBeLessThan(-usual - 5 * DEG);
     pose.settle(null);
     expect(pose.allowed([0, -130 * DEG, 0]).turn[1]).toBe(usual);
-  }, 30_000);
+  });
   it('turned about its own length a limb keeps its lift: the turn stops, and on the way back the lift is still there', () => {
     const pose = take('shoulder', 'hand'), lift = (turn: Vec3): number => Math.hypot(...pose.parts(turn).bend) / DEG;
     for (const start of [[0, -58 * DEG, 0], [-30 * DEG, 0, 0], [0, 0, 0]] as Vec3[]) for (const to of [120, -120]) {
