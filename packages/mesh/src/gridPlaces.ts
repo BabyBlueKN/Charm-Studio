@@ -53,6 +53,8 @@ const TALL_MM = 100;
 const MOST_BINS = 500, LEAST_BIN = 0.5, LEVELS = 170;
 /** A triangle looks along a way when its normal has this much of it. */
 const LEVEL = 0.9;
+/** The face ends where its skin looks down by more than this: under the chin. */
+const UNDER_CHIN = 0.6;
 /** Two eyes lie across the way they look: the cosine between that and the line from one to the other is at most this. */
 const ACROSS = 0.35;
 
@@ -117,8 +119,12 @@ export function lookFor(mesh: Local, paint: HealPaint | null, sizes: GridPlaceSi
       let far = 0;
       for (let t = 0; t < n; t++) if (found.eyes.includes(of[t]!)) far = Math.max(far, from(t));
       far *= sizes.faceTimes;
-      // The skin round the eyes, and what is small and lies on the front of it: brows, lips, the white of the eyes.
-      for (let t = 0; t < n; t++) if (from(t) <= far) { if (kind[t] === skin) face[t] = 1; else if (patches[of[t]!]!.mm2 <= sizes.eyes.mostMm2 && ways[3 * t]! * front[0] + ways[3 * t + 1]! * front[1] > 0) face[t] = 2; }
+      // From the eyes over the skin and what is small on it, as far as under the chin: the neck is no face.
+      const small = (t: number): boolean => patches[of[t]!]!.mm2 <= sizes.eyes.mostMm2, on: number[] = [], met = new Uint8Array(n);
+      for (let t = 0; t < n; t++) if (found.eyes.includes(of[t]!)) { met[t] = 1; on.push(t); }
+      for (const t of on) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || met[o] || (kind[o] === skin ? ways[3 * o + 2]! < -UNDER_CHIN : !small(o)) || from(o) > far) continue; met[o] = 1; on.push(o); }
+      // What is small and lies on the front of it: brows, lips, the white of the eyes.
+      for (const t of on) if (kind[t] === skin) face[t] = 1; else if (ways[3 * t]! * front[0] + ways[3 * t + 1]! * front[1] > 0) face[t] = 2;
     }
   }
   for (let t = 0; t < n; t++) {

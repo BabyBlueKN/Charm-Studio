@@ -87,6 +87,14 @@ describe('what a cut costs', () => {
     expect(inEye).toBe(SIZES.feature);
     expect(inEye > cheek && cheek > hand && hand > cloth && cloth > back).toBe(true);
   });
+  it('little under the chin: the neck is no face', () => {
+    // A head of skin, 40 mm deep and high, on a neck of skin; the eyes on the front of it.
+    const m = meshOf(block(40, 40, 40, [0, 0, 60]).add(block(16, 16, 61, [12, 12, 0])).refine(40)), eye = ([x, y, z]: Vec3): boolean => y < 0.01 && Math.min(Math.hypot(x - 10, z - 80), Math.hypot(x - 30, z - 80)) < 4;
+    const { cost, face } = lookFor(m, painted(m, (q) => (eye(q) ? 1 : 0)), SIZES), at = (test: (q: Vec3) => boolean): number[] => { const list: number[] = []; for (let t = 0; t < face.length; t++) if (test(middle(m, t))) list.push(t); return list; };
+    const chin = at(([x, y, z]) => y < 0.01 && z > 61 && z < 64 && x > 15 && x < 25), neck = at(([, y, z]) => z < 59 && z > 50 && y < 13);
+    expect([chin.length > 0 && chin.every((t) => face[t] === 1), neck.length > 0 && neck.every((t) => face[t] === 0)]).toEqual([true, true]);
+    expect(Math.max(...neck.map((t) => cost[t]!))).toBeLessThan(Math.min(...chin.map((t) => cost[t]!)));
+  });
   it('less where a color ends, and in a model without colors by its shape alone', () => {
     const m = meshOf(block(40, 40, 100).refine(50)), { cost, face } = lookFor(m, painted(m, (q) => (q[2] > 51 ? 0 : 3)), SIZES), bare = lookFor(m, null, SIZES);
     const row = (c: Float32Array, z: number): number => { const list = Array.from(c).filter((_, t) => { const q = middle(m, t); return q[1] < 0.01 && Math.abs(q[2] - z) < 1; }); return Math.min(...list); };
