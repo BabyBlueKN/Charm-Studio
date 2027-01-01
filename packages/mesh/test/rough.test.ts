@@ -133,9 +133,12 @@ describe('Rough places', () => {
     };
     findRough(cones(500)); // warm
     const time = (m: TriMesh): number => {
-      const from = performance.now();
-      expect(findRough(m)).toEqual([]);
-      return performance.now() - from;
+      // Average several scans because the thread clock can tick in large steps.
+      const scans = 5, from = process.threadCpuUsage();
+      const results = Array.from({ length: scans }, () => findRough(m));
+      const { user, system } = process.threadCpuUsage(from);
+      for (const result of results) expect(result).toEqual([]);
+      return (user + system) / (1000 * scans);
     };
     const small = time(cones(4000)), large = time(cones(16_000));
     expect(large).toBeLessThan(1000);
