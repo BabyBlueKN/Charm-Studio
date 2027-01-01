@@ -176,6 +176,8 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 export const isEye = (o: JointChoice | null | undefined): o is EyeChoice => o?.mode === 'eye';
 /** A peg, pins, a taper or none. */
 export const isHand = (o: JointChoice | null | undefined): o is HandChoice => !!o && !isMagnet(o) && !isEye(o);
+/** Something was chosen for this joint. Not where only the places of its pegs are kept, as after a cut through one of its parts: that is still the automatic choice. */
+export const chosenHere = (o: JointChoice | null | undefined): boolean => !!o && Object.keys(o).some((k) => k !== 'shared');
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */

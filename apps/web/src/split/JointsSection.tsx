@@ -21,7 +21,7 @@ import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, sav
 import { tapered } from './clean';
 import { EyeSection, eyeLine } from './EyeSection';
 import { otherEye } from './otherEye';
-import { flatBetween, isEye, isHand, isMagnet, layoutOf, LOOSE_LAYOUT, slantedCuts, type JoinKind } from './recipe';
+import { chosenHere, flatBetween, isEye, isHand, isMagnet, layoutOf, LOOSE_LAYOUT, slantedCuts, type JoinKind } from './recipe';
 import { whyHeld } from './heldWords';
 import { Tap } from '../ui/Tap';
 
@@ -47,7 +47,7 @@ function kindOfAll(s: ModelState, joints: readonly Joint[], /** Magnets were cho
   if (!s.pegs.on) return s.now.parts.every((p) => p.flats) ? 'taper' : 'none';
   if (magnets && joints.some((j) => isMagnet(s.pegs.joints?.[jointKey(...j.between)]))) return 'magnet';
   // Where a peg is too thick for the joint the app takes a piece of filament by itself; where that was chosen for all, some have no room for it.
-  const all = s.pegs.all ?? 'peg', own = (j: Joint): boolean => !s.pegs.joints?.[jointKey(...j.between)], as = (j: Joint): JoinKind | 'magnet' => (own(j) && ((all === 'peg' && hasFilament(j)) || ((all === 'filament' || all === 'dowel') && !j.pegs)) ? all : kindNow(s, j));
+  const all = s.pegs.all ?? 'peg', own = (j: Joint): boolean => !chosenHere(s.pegs.joints?.[jointKey(...j.between)]), as = (j: Joint): JoinKind | 'magnet' => (own(j) && ((all === 'peg' && hasFilament(j)) || ((all === 'filament' || all === 'dowel') && !j.pegs)) ? all : kindNow(s, j));
   const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated' && j.why !== 'small').map(as));
   return kinds.size > 1 ? null : kinds.size ? [...kinds][0]! : s.pegs.joints ? null : (s.pegs.all ?? 'peg');
 }
@@ -138,7 +138,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
             <li key={key} className={open ? 'on' : ''}>
               <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
                 <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name, s.now.parts)}{hand ? ' · set for this joint' : ''}</small>
+                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name, s.now.parts)}{chosenHere(hand) ? ' · set for this joint' : ''}</small>
               </button>
               {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
             </li>
