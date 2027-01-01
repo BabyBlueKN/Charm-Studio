@@ -422,6 +422,20 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(cutOff).toEqual(['0', '0.2']);
     expect(now().names).toEqual({ '0.1': 'Arm', '0.2.1': 'Sleeve', '0.2.2': 'Body' });
   });
+  it.each([['Head', 'Skin'], ['Flower', 'Skin']])('leaves a part that came off its name when the rest of its color is asked for after it, if it is all of both (%s)', async (first) => {
+    open();
+    const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      // All skin of the color is on the head that came off before: nothing is left to cut.
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async (object: string, key: string) => object !== 'Flower' && key === '0.1', home: async () => '0.1',
+      rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }),
+    } as never);
+    const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
+    useModel.setState({ plan: { ...now().plan!, items: [first, 'Skin'].map((name) => ({ ...one(name), id: name })) } });
+    await cutPlan();
+    expect(now().names).toEqual({ '0.1': first === 'Head' ? 'Head' : 'Skin', '0.2': 'Body' });
+  });
   it('names the connector that Automatic gives: a taper to an eye, a peg to a natural part (CX-68)', () => {
     const item = { ...head, connector: 'auto', plane: undefined, edge: undefined, kind: 'colour' } as PlanItem;
     expect(planJoin({ ...item, suggested: 'seat' })).toBe('taper');

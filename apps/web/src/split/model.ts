@@ -6342,9 +6342,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           const home = await ask((a) => a.home(item.object, among));
           if (gone()) return null;
           if (!home || home === at) {
-            if (item.name) nameFromCut(at, item.name);
-            made.push(at);
-            logged({ id: item.id, at, pieces: [at], left: [] });
+            // A piece that is all of an earlier part too keeps the name of that: the head stays one when the rest of its color is asked for. Where one cut took two parts off in one piece, the last of them names it.
+            const first = log.find((q) => q.pieces.includes(at)), own = first && first.id !== item.id ? items.find((i) => i.id === first.id) : undefined;
+            const had = !!own && !!get().names[at] && (await ask((a) => a.isAll(own.object, at, false)));
+            if (gone()) return null;
+            if (item.name && !had) nameFromCut(at, item.name);
+            if (!had) made.push(at);
+            logged({ id: item.id, at, pieces: had ? [] : [at], left: [] });
             continue;
           }
           at = home;
