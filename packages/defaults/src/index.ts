@@ -455,9 +455,10 @@ export const splitterDefaults = {
    * From cleanup 35 a crumb whose skin shows is joined to the part it lies on (packages/mesh/src/crumbsBack.ts, where each is explained): thrown away it
    * left bare patches of up to 25 mm2 on figures 80 to 110 mm tall. Skin under `seenMm2` is a dot of 0.6 mm. So is a lump of any size with no more
    * skin than `skinShare` of its surface, where a part is cut along its own edge (`lumpsBack`): one of 1038 mm3 with 4 % came loose as a part. And so is
-   * a leftover of up to `leftMm3`, whatever skin it has: chips of 6.6 and 11.5 mm3 became parts, and the smallest part that was asked for had 19.6. NOT TESTED in print.
+   * a leftover of up to `leftMm3`, whatever skin it has: chips of 6.6 and 11.5 mm3 became parts, and the smallest part that was asked for had 19.6.
+   * `closeMm`: the lump of 1038 mm3 shared 747 mm2 of face with the hair, and together they were closed only with points so near made one; volume and skin stayed as they were. NOT TESTED in print.
    */
-  crumbsBack: { seenMm2: 0.3, heldShare: 0.3, skinShare: 0.15, leftMm3: 15 },
+  crumbsBack: { seenMm2: 0.3, heldShare: 0.3, skinShare: 0.15, leftMm3: 15, closeMm: 0.01 },
   /**
    * A part of a plan stays on when its finished cut leaves more skin that shows on neither part than `bareMm2`, or puts more on the wrong one than
    * `wrongMm2` (all patches of `cutCheck`): on a figure of the usual height, as the square of the height on others, or as `bareShare` and `wrongShare`

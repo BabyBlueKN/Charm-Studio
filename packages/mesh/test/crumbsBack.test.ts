@@ -76,3 +76,17 @@ it('a piece with skin of its own stays a part, and so does a lump that hangs on 
   const { pieces: [lump, above, below] } = cut([[1, 0, 9, 18, 18, 5], [-1, -1, 10, 22, 22, 11]]), away = { ...lump!, chosen: false, mesh: { ...lump!.mesh, positions: lump!.mesh.positions.map((v) => v - 40) } };
   expect(lumpsBack(engine, [{ ...above!, chosen: true }, below!, away], skin, D.crumbsBack, sizes)).toBeNull();
 });
+it('closes a lump and its part where rounding leaves films between their faces', () => {
+  // The middle of a ball and its two halves, each with finer triangles of its own, as the cuts of a figure leave them.
+  const M = engine.Manifold, parts = withSolids((own) => {
+    const m = own(M.sphere(10, 16)).getMesh(), indices = Uint32Array.from(m.triVerts), tags: Parameters<typeof solidOf>[3] = [], ball = solidOf(engine, own, { positions: Float32Array.from(m.vertProperties), indices, source: Int32Array.from({ length: indices.length / 3 }, (_, t) => t) }, tags);
+    const middle = own(own(M.sphere(7, 20)).translate([0, 0, 1])), half = own(own(own(M.cube([40, 40, 40], true)).translate([0, 0, 20])).rotate([0, 11, 0])), shell = own(ball.subtract(middle));
+    return [own(shell.intersect(half)).refine(2), own(shell.subtract(half)).refine(3), own(ball.intersect(middle)).refine(5)].map((p, i) => ({ mesh: readTagged(own(p), tags), volumeMm3: p.volume(), chosen: i === 0 }));
+  });
+  const sizes = { ...D.cutCrumbs, ...D.hiddenCrumb }, all = (list: readonly { volumeMm3: number }[]): number => list.reduce((sum, p) => sum + p.volumeMm3, 0);
+  expect(lumpsBack(engine, parts, skin, { ...D.crumbsBack, closeMm: 0 }, sizes)).toBeNull();
+  const made = lumpsBack(engine, parts, skin, D.crumbsBack, sizes)!;
+  expect(made).toHaveLength(2);
+  expect(made.every((p) => sealed(p.mesh))).toBe(true);
+  expect(all(made)).toBeCloseTo(all(parts), 1);
+});

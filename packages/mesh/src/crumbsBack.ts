@@ -15,6 +15,8 @@ export interface CrumbsBackSizes {
   seenMm2: number;
   /** It hangs on a part only where they have so much face in common, as a share of the skin of it that shows: a speck on a point would break off. */
   heldShare: number;
+  /** Where the two joined are no closed solid, points nearer than this, mm, become one: where faces lie on each other rounding leaves films between them. */
+  closeMm: number;
 }
 
 const areaOf = ({ positions, indices }: Local): number => { let mm2 = 0; for (let t = 0; t < indices.length / 3; t++) mm2 += triangleArea(positions, indices, t); return mm2; };
@@ -28,7 +30,7 @@ export function crumbsBack<P extends Part>(engine: Engine, parts: readonly P[], 
   let any = false;
   const list = crumbs.map((crumb) => ({ crumb, seen: seenMm2(crumb.mesh) })).filter(({ seen }) => seen >= sizes.seenMm2).sort((a, b) => b.crumb.volumeMm3 - a.crumb.volumeMm3);
   for (const { crumb, seen } of list) {
-    const joined = now.map((part) => (near(part.mesh, crumb.mesh) ? together(engine, part, crumb) : null)), best = joined.reduce((b, q, i) => (q && q.faceMm2 > (joined[b]?.faceMm2 ?? 0) ? i : b), -1), made = joined[best];
+    const joined = now.map((part) => (near(part.mesh, crumb.mesh) ? together(engine, part, crumb, sizes.closeMm) : null)), best = joined.reduce((b, q, i) => (q && q.faceMm2 > (joined[b]?.faceMm2 ?? 0) ? i : b), -1), made = joined[best];
     if (!made || made.faceMm2 < sizes.heldShare * seen) continue;
     now[best] = made.part;
     any = true;
@@ -44,18 +46,21 @@ function near(a: Local, b: Local): boolean {
 }
 
 /** Both as one closed solid, and the face they had in common, mm2; null when they are none. */
-function together<P extends Part>(engine: Engine, part: P, crumb: P): { part: P; faceMm2: number } | null {
+function together<P extends Part>(engine: Engine, part: P, crumb: P, closeMm: number): { part: P; faceMm2: number } | null {
   return withSolids((own) => {
     // Every triangle by its number in the two of them, so that all that is known of it can be handed on.
     const n = part.mesh.source.length, numbered = (m: Local, from: number): Local => ({ ...m, source: Int32Array.from(m.source, (_, t) => from + t) });
     const tags: Parameters<typeof solidOf>[3] = [], solid = own(engine.Manifold.union([solidOf(engine, own, numbered(part.mesh, 0), tags), solidOf(engine, own, numbered(crumb.mesh, n), tags)]));
-    const made = readTagged(solid, tags), was = (of: 'source' | 'shown') => (t: number): number => (t < 0 ? -1 : t < n ? (part.mesh[of] ?? part.mesh.source)[t]! : (crumb.mesh[of] ?? crumb.mesh.source)[t - n]!);
-    // One more shell than the part had: it only lies against it, or left a hollow between them.
-    if (!made.indices.length || edges(made.indices).shells > edges(part.mesh.indices).shells) return null;
-    const mesh = { ...made, source: made.source.map(was('source')), ...((part.mesh.shown || crumb.mesh.shown) && { shown: made.source.map(was('shown')) }) };
-    const [closed] = closedParts(part.mesh, [{ mesh }]) ?? [];
-    if (!closed) return null;
-    return { part: { ...part, mesh: closed.mesh, volumeMm3: solid.volume() }, faceMm2: (areaOf(part.mesh) + areaOf(crumb.mesh) - areaOf(closed.mesh)) / 2 };
+    const was = (of: 'source' | 'shown') => (t: number): number => (t < 0 ? -1 : t < n ? (part.mesh[of] ?? part.mesh.source)[t]! : (crumb.mesh[of] ?? crumb.mesh.source)[t - n]!);
+    for (const from of [solid, null]) {
+      const whole = from ?? own(solid.simplify(closeMm)), made = readTagged(whole, tags);
+      // One more shell than the part had: it only lies against it, or left a hollow between them.
+      if (!made.indices.length || edges(made.indices).shells > edges(part.mesh.indices).shells) return null;
+      const mesh = { ...made, source: made.source.map(was('source')), ...((part.mesh.shown || crumb.mesh.shown) && { shown: made.source.map(was('shown')) }) };
+      const [closed] = closedParts(part.mesh, [{ mesh }]) ?? [];
+      if (closed) return { part: { ...part, mesh: closed.mesh, volumeMm3: whole.volume() }, faceMm2: (areaOf(part.mesh) + areaOf(crumb.mesh) - areaOf(closed.mesh)) / 2 };
+    }
+    return null;
   });
 }
 
