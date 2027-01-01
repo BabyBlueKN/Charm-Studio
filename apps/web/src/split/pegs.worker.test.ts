@@ -7,6 +7,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutAtPlane, cutInlay, keepJoints, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PegWorkerApi } from './pegs.worker';
+import { pegsAt } from './newSize';
+import { goOn } from './magnets';
+import { isHand, jointKey, readOverride } from './recipe';
 
 let api!: PegWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: PegWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -29,6 +32,90 @@ beforeAll(async () => {
 
 const print = (list: readonly Mesh[]): string => { const h = createHash('sha256'); for (const p of list) h.update(Buffer.from(p.positions.slice().buffer)).update(Buffer.from(p.indices.slice().buffer)).update(Buffer.from(p.source.slice().buffer)); return h.digest('hex').slice(0, 16); };
 const solid = (): null[] => parts.map(() => null);
+
+describe('loose pegs across a second cut', () => {
+  const sizes = splitterDefaults.pegs, loose = { mode: 'on', count: 3, loose: true, widthMm: 6, depthMm: 4, gapMm: 0.22 } as const;
+  const split = (part: Mesh, normal: Vec3, point: Vec3): Mesh[] => cutAtPlane(engine, part, { normal, point }).parts.map(({ mesh }) => {
+    const m = mesh as Mesh;
+    return { ...m, source: m.source.map((s) => s < 0 ? -1 : part.source[s]!) };
+  });
+  async function fixture(mode: 'on' | 'filament' | 'dowel' = 'on') {
+    const box = engine.Manifold.cube([120, 60, 40], true), g = box.getMesh();
+    const whole = connect({ positions: Float32Array.from(g.vertProperties), indices: g.triVerts });
+    box.delete();
+    const [a, b] = split({ ...whole, source: Int32Array.from({ length: whole.indices.length / 3 }, (_, i) => i) }, [0, 0, 1], [0, 0, 0]);
+    const choice = mode === 'on' ? loose : { mode };
+    const before = await api.make([a!, b!], sizes, [null, null], [], { joints: [[0, 1, choice]] });
+    const original = before.joints[0]!.pegs;
+    if (mode === 'on') expect(original).toHaveLength(3);
+    expect(original.length).toBeGreaterThan(0);
+    const next = ['0.1.1', '0.1.2'], key = '0.1|0.2';
+    const after = goOn({ on: true, gapMm: sizes.gapMm, joints: { [key]: choice } }, new Map([['0.1', next]]), new Set(['0.1', '0.2']), new Map([[key, original]]));
+    const cut = async (x: number, legacy = false) => {
+      const children = split(a!, [1, 0, 0], [x, 0, 0]);
+      const inherited = (i: number) => {
+        if (legacy) return choice;
+        const hand = readOverride(JSON.parse(JSON.stringify(after.joints![jointKey(next[i]!, '0.2')])));
+        if (!isHand(hand)) throw new Error('The shared joint did not reopen.');
+        const { on: _, ...settings } = hand;
+        expect(settings.count).toBeUndefined();
+        return settings;
+      };
+      return api.make([...children, b!], sizes, [null, null, null], [], { layout: legacy ? 11 : 16, joints: [[0, 1, { mode: 'off' }], [0, 2, inherited(0)], [1, 2, inherited(1)]] });
+    };
+    return { original, cut, a: a!, b: b!, receiver: volume(before.parts[1]!) };
+  }
+  it('keeps three positions across both children while old independent choices still make six pegs', async () => {
+    const { original, cut, receiver } = await fixture(), made = await cut(10);
+    expect(volume(made.parts[2]!)).toBeCloseTo(receiver, 4);
+    expect((await cut(10, true)).shapes).toHaveLength(6);
+    expect(made.shapes).toHaveLength(3);
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at.join()))).toEqual(expect.arrayContaining(original.map((p) => p.at.join())));
+    expect(made.holes).toHaveLength(6);
+    expect(made.holes.filter((h) => h.into === 2)).toHaveLength(3);
+    made.joints.forEach((j, i) => {
+      for (const part of j.parts) expect(made.holes.filter((h) => h.joint === i && h.into === part)).toHaveLength(j.pegs.length);
+    });
+  });
+  it.each(['dowel', 'filament'] as const)('keeps %s holes across the cut', async (mode) => {
+    const { original, cut } = await fixture(mode), made = await cut(10);
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at.join())).sort()).toEqual(original.map((p) => p.at.join()).sort());
+  });
+  it('keeps the two magnet pairs and their markings when the face is split', async () => {
+    const { a, b } = await fixture();
+    const choice = { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 2 }, hold: 'two' } as const;
+    const before = await api.make([a, b], sizes, [null, null], [], { joints: [[0, 1, choice]] });
+    const pairs = before.magnets[0]!.pairs;
+    expect(pairs).toHaveLength(2);
+    const inherited = readOverride(JSON.parse(JSON.stringify({ ...choice, sharedPairs: pairs })));
+    if (inherited?.mode !== 'magnet') throw new Error('The magnet positions did not reopen.');
+    const scaled = readOverride(pegsAt({ on: true, gapMm: 0.15, joints: { pair: inherited } }, 20).joints!.pair);
+    if (scaled?.mode !== 'magnet') throw new Error('The resized pockets did not reopen.');
+    for (const [i, pair] of pairs.entries()) for (const [j, pocket] of pair.pockets.entries()) {
+      const next = scaled.sharedPairs![i]!.pockets[j]!;
+      expect(next.at).toEqual(pocket.at.map((v) => v * 20));
+      expect(next.depthMm).toBe(pocket.depthMm);
+      expect(next.diameterMm).toBe(pocket.diameterMm);
+      expect(next.magnetAt[2]).toBeCloseTo(pocket.magnetAt[2]);
+    }
+    const children = split(a, [1, 0, 0], [10, 0, 0]);
+    const after = await api.make([...children, b], sizes, [null, null, null], [], { joints: [[0, 1, { mode: 'off' }], [0, 2, inherited], [1, 2, inherited]] });
+    const marks = (list: typeof pairs) => list.flatMap((p) => p.pockets.map((q) => q.at.join() + q.mark)).sort();
+    expect(marks(after.magnets.flatMap((m) => m.pairs))).toEqual(marks(pairs));
+  });
+  it('leaves out a hole when the new wall would be too thin', async () => {
+    const { original, cut } = await fixture();
+    const first = original[0]!, x = first.at[0], made = await cut(x - Math.sign(x || 1) * (first.widthMm / 2 + 0.4));
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at.join()))).not.toContain(first.at.join());
+  });
+  it('drops intersected holes on both sides', async () => {
+    const { original, cut } = await fixture(), x = original[0]!.at[0], made = await cut(x);
+    const keep = original.filter((p) => Math.abs(p.at[0] - x) > 5);
+    expect(made.shapes).toHaveLength(keep.length);
+    expect(made.holes).toHaveLength(2 * keep.length);
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at.join()))).toEqual(expect.arrayContaining(keep.map((p) => p.at.join())));
+  });
+});
 
 describe('a split saved before there were magnets', () => {
   it('is finished exactly as before', async () => {

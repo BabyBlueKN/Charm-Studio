@@ -17,6 +17,8 @@ import { onPhone, thisDevice } from '../state/thisDevice';
 import { tabOfDesign, useTabs } from '../state/tabs';
 import { copyName, plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
+import { KeptModels, useKeptModels } from '../split/OpenModel';
+import { roomForModel } from './openFiles';
 import { useOpenProject } from './Welcome';
 import { Tap } from './Tap';
 
@@ -72,6 +74,7 @@ function MyDesigns() {
   const cards = useDesigns(turn), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
   // Closing a tab here makes its design one that can be deleted.
   useTabs((s) => s.tabs);
+  const models = useKeptModels();
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   /** Choosing several to print together: their ids in the order they were chosen; null when not choosing. */
@@ -119,7 +122,7 @@ function MyDesigns() {
             {!chosen && <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>}
             {input}
           </div>
-          {cards && !cards.length && <div className="designs-none" data-testid="designs-none"><p>You have no designs yet. Everything you make will show up here.</p><button type="button" className="btn btn-primary" data-testid="designs-start" onClick={closePages}>Start your first one</button></div>}
+          {cards && !cards.length && models && !models.length && <div className="designs-none" data-testid="designs-none"><p>You have no designs yet. Everything you make will show up here.</p><button type="button" className="btn btn-primary" data-testid="designs-start" onClick={closePages}>Start your first one</button></div>}
           {!!cards?.length && !shown.length && <p className="designs-none">No design has “{find.trim()}” in its name.</p>}
           <ul className="designs-grid" data-testid="designs-list">
             {shown.map((c) => (
@@ -140,6 +143,7 @@ function MyDesigns() {
               </li>
             ))}
           </ul>
+          {!chosen && <KeptModels before={() => { closePages(); roomForModel(); }} />}
         </div>
         {chosen && (
           <div className="modal-actions finish-actions">
