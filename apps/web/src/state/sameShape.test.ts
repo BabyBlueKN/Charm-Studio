@@ -124,6 +124,19 @@ describe('what the 3D Editor changed', () => {
     expect(changeOf(put(p, 'a', { positions: packed(many(0.5)) }), sent, true)).toBe('other');
     expect(JSON.stringify(stored()).length).toBeLessThan(1200);
   });
+  it('a size or a turn that is put back by hand changes nothing, with the cuts as well', () => {
+    for (let k = 1; k <= 60; k++) {
+      const by = 1 + k / 37, deg = 3.7 * k, start = design(mesh('a', 0, 40.3), mesh('b', 30, 17.9));
+      const p = put(start.p, 'b', { transform: { ...start.p.nodes.b!.transform, rotation: [k, 2 * k, 11] } }), sent = ['a', 'b'].map((id) => sentOf(`0.${id}`, p.nodes[id]!, p));
+      const sized = (from: Project, f: number): Project => ['a', 'b'].reduce((q, id) => { const n = q.nodes[id] as MeshNode, [u, v, w] = n.transform.position; return put(q, id, { positions: scaledPositions(n, [f, f, f]), transform: { ...n.transform, position: [u * f, v * f, w * f] } }); }, from);
+      const there = sized(p, by), back = sized(there, 1 / by);
+      expect(changeOf(there, sent, true)).toHaveProperty('pose');
+      expect(changeOf(back, sent, true)).toBe('none');
+      expect(changeOf(back, JSON.parse(JSON.stringify(sent)) as Sent[], true)).toBe('none');
+      const [x, y, z] = p.nodes.b!.transform.rotation, turned = put(p, 'b', { transform: { ...p.nodes.b!.transform, rotation: [x + deg - deg + 1e-7, y, z + 360] } });
+      expect(changeOf(turned, sent, true)).toBe('none');
+    }
+  });
   it('a link from before goes by the size once, and by every point from then on', () => {
     const { p, sent } = design(mesh('a', 0)), old = [{ ...structuredClone(sent[0]!), geometry: undefined }];
     const at = (x: number): Project => put(p, 'a', { positions: packed(Float32Array.from([0, 0, 0, 20, 0, 0, x, 30, 0, 0, 0, 40])) });

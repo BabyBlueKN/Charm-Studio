@@ -84,7 +84,7 @@ function turnOf(n: SceneNode, was: Sent): Pose {
   const by = now.map((v, k) => (was.size[k]! > 0 ? v / was.size[k]! : 1)), r = rowsOf(n.transform.rotation as Vec3), old = rowsOf(was.turn);
   return times(r.map((v, i) => v * by[i % 3]!), old.map((_, i) => old[3 * (i % 3) + Math.floor(i / 3)]!));
 }
-const SAME: Pose = [1, 0, 0, 0, 1, 0, 0, 0, 1], near = (a: Pose, b: Pose): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 1e-12);
+const SAME: Pose = [1, 0, 0, 0, 1, 0, 0, 0, 1], near = (a: Pose, b: Pose, by = 1e-12): boolean => a.every((v, i) => Math.abs(v - b[i]!) < by);
 const limitMm = 0.01;
 
 /** Check the proposed whole change in local coordinates, including any error in the part's placement. */
@@ -138,16 +138,21 @@ export function changeOf(project: Project, sent: readonly Sent[], apart: boolean
     }
     if (markOf(n, project) !== was.mark) return 'other';
   }
-  const list = nodes as SceneNode[];
-  const pose = turnOf(list[0]!, sent[0]!);
-  const same = near(pose, SAME);
+  const list = nodes as SceneNode[], pose = turnOf(list[0]!, sent[0]!);
+  // A size or a turn that was put back leaves tiny rests in the numbers: what counts is where the points are.
+  if (near(pose, SAME, 2e-5) && fits(list, sent, SAME, apart)) return 'none';
+  return !near(pose, SAME) && fits(list, sent, pose, apart) ? { pose } : 'other';
+}
+/** Whether each part is where the whole change takes it. */
+function fits(list: readonly SceneNode[], sent: readonly Sent[], pose: Pose, apart: boolean): boolean {
+  const same = pose === SAME;
   const [a, b] = [sent[0]!.at, list[0]!.transform.position];
   for (const [i, n] of list.entries()) {
     const was = sent[i]!, d = was.at.map((v, k) => v - a[k]!);
     const offset = [0, 1, 2].map((k) => apart && same ? 0 : pose[3 * k]! * d[0]! + pose[3 * k + 1]! * d[1]! + pose[3 * k + 2]! * d[2]! - (n.transform.position[k]! - b[k]!)) as Vec3;
-    if (n.kind === 'mesh' ? !follows(n, was, pose, offset) : !same || Math.hypot(...offset) > limitMm) return 'other';
+    if (n.kind === 'mesh' ? !follows(n, was, pose, offset) : !same || Math.hypot(...offset) > limitMm) return false;
   }
-  return same ? 'none' : { pose };
+  return true;
 }
 
 /** Whether the parts can be replaced with nothing lost that was done to them in the 3D Editor: else its design has to stay. Where they were put and what they are called goes along (`placesOf`). */
