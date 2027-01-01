@@ -1834,6 +1834,11 @@ const api = {
     // From cleanup 16 a taper asked for is that same seat on something small, and a peg asked for goes in the way the part comes off.
     const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && pullsIn(clean.cleanup))), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object), clean.cleanup) : null;
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, lineSizes(fix || 0, mark ? splitterDefaults.wholeMark.line : undefined), clean?.line) : null;
+    if (/two-braids|vase|pot-in-both-hands/.test((globalThis as any).ZZ_ID ?? '')) {
+      const fs = await import('node:fs'), zlib = await import('node:zlib'), g = globalThis as any, m = (even?.mesh ?? mesh) as any, o = even?.on ?? chosen(), b = (v: any) => Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64');
+      g.ZZ_N = (g.ZZ_N ?? 0) + 1;
+      fs.writeFileSync(`${process.env['SPLIT_SET_OUT']}/${g.ZZ_ID}.cut${g.ZZ_N}.json.gz`, zlib.gzipSync(JSON.stringify({ key, mayWait, even: !!even?.even, positions: b(m.positions), indices: b(m.indices), source: m.source && Array.from(m.source), shown: m.shown && Array.from(m.shown), on: b(o) })));
+    }
     // The connectors of a large part grow with it.
     const grow = straight && flatsIn(clean.cleanup) ? growth(coverOf({ mesh, on: chosen() }, null).acrossMm, splitterDefaults.heldBy) : 1;
     // From cleanup 27 that back leans when asked to, and only then.

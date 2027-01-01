@@ -142,6 +142,17 @@ it.each(['along its edge', 'flat'])('a planned part that another one was cut out
   expect(s().now.parts.map((p) => `${p.key} ${s().names[p.key]}`).sort()).toEqual(['0.1.1 Part 1', '0.1.2 Part 0', '0.2.1 Part 2', '0.2.2 Body']);
   expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.not.stringContaining('loose'), 'success', 10000]);
 });
+it('a planned part that comes off in several pieces gives each of them its name, and says so', async () => {
+  // As a collar that the neck parts: what came loose of the rest beside another part is none of them.
+  const clean = { filled: false, connectors: [], why: 'apart' };
+  workerForTest({ ...worker, cutOut: async (key: string, object: string) => { cut.push(object); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null, clean }, ...(object === 'Part 1' ? [{ ...data(`${key}.3`), volumeMm3: 1400, chosen: true, out: null, clean }] : []), { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null, clean }, ...(object === 'Part 2' ? [{ ...data(`${key}.4`), volumeMm3: 1200, chosen: false, out: null, clean }] : [])], blocked: false }; } } as never);
+  await cutPlan();
+  expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 1 (2)', 'Part 2']);
+  const [said, kind] = vi.mocked(toast).mock.calls.at(-1)!;
+  expect(said).toContain('Part 1 came off in 2 pieces.');
+  expect(said).toContain('A large piece that was not planned came loose: it is named “Loose piece”.');
+  expect(kind).toBe('warning');
+});
 it('the last part on a piece that came loose takes all of it, and no scrap is left over', async () => {
   // The first cut lets a piece come loose with the other two parts on it; the last of them is most of what is left of it.
   alsoLoose = { 'Part 0': 1400 };
