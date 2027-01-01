@@ -14,10 +14,12 @@ export const helpedBy = (stands: Lying['stands'], has: { ours: boolean; contact:
   has.ours ? 'ours' : has.contact ? 'contact' : stands === 'fins' && has.fins ? 'fins' : stands === 'fins' && has.asked ? 'short' : has.foot ? 'foot' : null;
 /** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
 export const wantsContact = ({ stands, seenMm2, spotsMm2 }: Pick<Lying, 'stands' | 'seenMm2' | 'spotsMm2'>): boolean => stands === 'held' || !!spotsMm2 || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
+/** Whether a joined foot is offered: a usual one, or one made wider. */
+export const wantsFoot = ({ stands, wideFoot }: Pick<Lying, 'stands' | 'wideFoot'>): boolean => stands === 'foot' || !!wideFoot;
 /** Whether support of ours is offered: not where only skin hangs. */
 export const wantsOurs = ({ stands, spotsMm2 }: Pick<Lying, 'stands' | 'spotsMm2'>): boolean => stands === 'held' || stands === 'falls' || !!spotsMm2;
 /** Never by color alone: each has its word. */
-export function lightOf({ stands, why, seenMm2, spotsMm2 }: Pick<Lying, 'stands' | 'why' | 'seenMm2' | 'spotsMm2'>, helped: Helped): { light: Light; word: string } {
+export function lightOf({ stands, why, seenMm2, spotsMm2, wideFoot }: Pick<Lying, 'stands' | 'why' | 'seenMm2' | 'spotsMm2' | 'wideFoot'>, helped: Helped): { light: Light; word: string } {
   if (helped === 'contact' && wantsContact({ stands, seenMm2, ...(spotsMm2 && { spotsMm2 }) })) return { light: 'yellow', word: 'On contact layers' };
   const rough = seenMm2 > positionDefaults.roughMm2 ? { light: 'yellow' as const, word: 'Rough below' } : null;
   if (helped === 'ours' && (stands !== 'stands' || spotsMm2)) return { light: 'yellow', word: 'On our support' };
@@ -27,6 +29,7 @@ export function lightOf({ stands, why, seenMm2, spotsMm2 }: Pick<Lying, 'stands'
   if (stands === 'fins') return { light: 'yellow', word: helped === 'fins' ? 'On fins' : 'Needs fins' };
   // A foot under a tip helps, but what it holds is still little.
   if (stands === 'foot') return helped !== 'foot' ? { light: 'yellow', word: 'Needs a foot' } : why === 'tip' ? { light: 'yellow', word: 'On little, with a foot' } : rough ?? { light: 'green', word: 'Good, with a foot' };
+  if (wideFoot) return { light: 'yellow', word: helped === 'foot' ? 'On a wide foot' : 'Needs a wide foot' };
   return stands === 'held' ? { light: 'yellow', word: 'Needs support' } : { light: 'red', word: 'May fall over' };
 }
 /** Which side of the figure is down. Its front looks to -Y. */
@@ -40,13 +43,14 @@ const mm2 = (v: number): string => (v < 1 ? 'less than 1 mm²' : `${Math.round(v
 export const lieWords = (l: Lying, len: (mm: number) => string): string => [`${sideWords(l.down)} on ${mm2(l.footMm2)}`, `${len(l.heightMm)} high`, ...(l.seenMm2 >= 1 ? [`${mm2(l.seenMm2)} of what you see hangs`] : [])].join(', ');
 const BEFORE: Record<Lying['stands'], string> = { stands: 'is less steady', foot: 'needs a foot', fins: 'stands only on fins', held: 'needs our support', falls: 'may fall over' };
 /** Why it does not print by itself, or not cleanly. Null: it does. `before`: as it lay before it would come out much cleaner, with support of ours. */
-export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, seenMm2, spotsMm2 }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'outMm' | 'heightMm' | 'seenMm2' | 'spotsMm2'>, len: (mm: number) => string, /** How it stood before, where it came out cleaner that way. */ before: Pick<Lying, 'stands'> | null = null, helped: Helped = null): string | null {
+export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, seenMm2, spotsMm2, wideFoot }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'outMm' | 'heightMm' | 'seenMm2' | 'spotsMm2' | 'wideFoot'>, len: (mm: number) => string, /** How it stood before, where it came out cleaner that way. */ before: Pick<Lying, 'stands'> | null = null, helped: Helped = null): string | null {
   const rough = before ? `What hangs comes out rough. As it lay before it comes out cleaner, but ${BEFORE[before.stands]}.` : seenMm2 > positionDefaults.roughMm2 ? 'What hangs comes out rough; no better side was found.' : null;
   if (stands === 'stands') return [spotsMm2 && `${air.length === 1 ? 'One small piece begins' : `${air.length} small pieces begin`} in the air, ${mm2(spotsMm2)} ${air.length === 1 ? 'wide' : 'in all'}: a little rough there, but it stands well.`, rough].filter(Boolean).join(' ') || null;
   if (stands === 'foot') return [helped !== 'foot' && (why === 'tip' ? 'It stands on little.' : 'It is top-heavy.'), rough].filter(Boolean).join(' ') || null;
   if (stands === 'fins' && helped === 'short') return ['It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.', rough].filter(Boolean).join(' ');
   if (stands === 'fins') return ['It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.', rough].filter(Boolean).join(' ');
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : ceilingMm2 <= positionDefaults.hangMm2 && outMm > positionDefaults.outMm ? `A piece of it sticks out ${len(outMm)} over nothing.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
+  if (wideFoot) return [helped === 'foot' ? 'It is tall on little, so its foot is made wider and thicker. Not proven by a print.' : `${len(heightMm)} is tall for what it stands on. A wide joined foot holds it by the sums; not proven by a print.`, rough].filter(Boolean).join(' ');
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }
 /** Of a figure that may be tilted: what that gives, and once it is, how it stands. As a share: how much hangs is counted by its layers here, not at one angle as in the line above it. */
