@@ -8,7 +8,7 @@ const air = (n: number): Lying['air'] => Array.from({ length: n }, () => ({ atMm
 
 describe('Position for me in words', () => {
   it('fins count only for a part on its edge: laid another way a joined foot is not hidden by an old choice of fins', () => {
-    const has = (h: Partial<Parameters<typeof helpedBy>[1]>) => ({ ours: false, contact: false, fins: false, asked: false, foot: false, ...h });
+    const has = (h: Partial<Parameters<typeof helpedBy>[1]>) => ({ ours: false, contact: false, fins: false, asked: false, foot: false, left: null, ...h });
     // `fin_hold` stays "auto" and `joined_foot` is 1.
     const foot = helpedBy('foot', has({ asked: true, foot: true }));
     expect(foot).toBe('foot');
@@ -50,6 +50,17 @@ describe('Position for me in words', () => {
     expect([on({ seenMm2: 140 }), on({ stands: 'held', air: air(2) })]).toEqual([{ light: 'yellow', word: 'On contact layers' }, { light: 'yellow', word: 'On contact layers' }]);
     expect([on({}).word, on({ stands: 'falls', why: 'neck' }).word]).toEqual(['Good', 'May fall over']);
     expect([lying(), lying({ seenMm2: 140 }), lying({ stands: 'held' }), lying({ stands: 'falls', seenMm2: 500 })].map(wantsContact)).toEqual([false, true, true, false]);
+  });
+  // Until 2027-01-01 a part that stood on smooth support was told "Needs support", with a button for the kind that is hard to take off.
+  it('knows the smooth support that the page makes by itself', () => {
+    const has = (left: number | null, h: Partial<Parameters<typeof helpedBy>[1]> = {}) => ({ ours: false, contact: false, fins: false, asked: false, foot: false, left, ...h });
+    expect([helpedBy('held', has(0)), helpedBy('stands', has(0)), helpedBy('held', has(171)), helpedBy('held', has(null))]).toEqual(['smooth', 'smooth', 'partly', null]);
+    // It holds no part that would tip over, and takes nothing from a foot.
+    expect([helpedBy('falls', has(0)), helpedBy('foot', has(0, { foot: true })), helpedBy('fins', has(0, { asked: true, fins: true }))]).toEqual([null, 'foot', 'fins']);
+    const held = lying({ stands: 'held', outMm: 10, seenMm2: 236 }), rough = lying({ seenMm2: 192 });
+    expect([lightOf(held, 'smooth'), lightOf(rough, 'smooth'), lightOf(held, 'partly')]).toEqual([{ light: 'green', word: 'Good, on smooth support' }, { light: 'green', word: 'Good, on smooth support' }, { light: 'yellow', word: 'On smooth support' }]);
+    expect(lightOf(lying(), 'smooth').word).toBe('Good');
+    expect(troubleWords(held, len, null, 'partly', 171.2)).toBe('Smooth support stands below what hangs. 171 mm² hang over the part itself, where none can stand, and may come out rough.');
   });
   it('names the side that is down as on the figure', () => {
     expect(([[0, 0, -1], [0, 0, 1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0.7, -0.7], [0.5, 0, 0.85]] as const).map((d) => sideWords(d))).toEqual(['Upright', 'Upside down', 'Lies on its back', 'Lies on its front', 'Lies on its side', 'Tilted', 'Tilted, upside down']);
@@ -98,10 +109,13 @@ describe('Position for me in words', () => {
   });
   it('says what was done', () => {
     const p = (turned: boolean, stands: Lying['stands'] = 'stands') => ({ turned, lies: { stands } });
-    expect(doneWords([p(true), p(false), p(true, 'foot')])).toBe('2 of 3 parts turned. 1 needs a look.');
-    expect(doneWords([p(false), p(false)])).toBe('No part had to be turned. All stand by themselves.');
-    expect(doneWords([p(true)])).toBe('Turned.');
-    expect(doneWords([p(false)])).toBe('It lies well already.');
-    expect(doneWords([p(false, 'falls')])).toBe('No other way is better.');
+    expect(doneWords([p(true), p(false), p(true, 'foot')], 1)).toBe('2 of 3 parts turned. 1 needs a look.');
+    expect(doneWords([p(false), p(false)], 0)).toBe('No part had to be turned. All stand by themselves.');
+    // One that stands but comes out rough is listed below too: the line counts it. One on smooth support is not listed, and does not stand by itself either.
+    expect(doneWords([p(false), p(false, 'held')], 2)).toBe('No part had to be turned. 2 need a look.');
+    expect(doneWords([p(false), p(false, 'held')], 0)).toBe('No part had to be turned.');
+    expect(doneWords([p(true)], 0)).toBe('Turned.');
+    expect(doneWords([p(false)], 0)).toBe('It lies well already.');
+    expect(doneWords([p(false, 'falls')], 1)).toBe('No other way is better.');
   });
 });

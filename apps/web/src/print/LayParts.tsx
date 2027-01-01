@@ -58,7 +58,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
       {problem && <Problem severity="warning" message={problem} testId="pose-problem" />}
       {!busy && list.length > 0 && (
         <>
-          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(list)}{list.some((p) => p.turned) && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={ways.undo}>Undo</button></>}</p>
+          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(list, look.length)}{list.some((p) => p.turned) && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={ways.undo}>Undo</button></>}</p>
           {look.length > 0 && <ul className="pose-list" data-testid="pose-look">{look.map(row)}</ul>}
           {good.length > 0 && (list.length === 1 ? <ul className="pose-list">{good.map(row)}</ul> : <details className="pose-more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}><summary data-testid="pose-good">{good.length === list.length ? 'Show how each lies' : `${good.length} good ${good.length === 1 ? 'part' : 'parts'}`}</summary>{open && <ul className="pose-list">{good.map(row)}</ul>}</details>)}
         </>
