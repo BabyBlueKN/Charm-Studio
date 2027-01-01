@@ -59,3 +59,18 @@ describe('mechanical parts', () => {
     for (const size of BOLT_SIZES) { const w = washerOf(size); expect(look(w, size)).toBeCloseTo((Math.PI * (w.outerMm ** 2 - w.innerMm ** 2) * w.highMm) / 4, 4); }
   });
 });
+
+it('2 keeps a flat head joined below a deep key', () => {
+  const s = buildMechanical({ ...boltOf('M8', 'flat'), lengthMm: 10, keyMm: 10, keyDeepMm: 6 });
+  expect(s.solids).toHaveLength(1);
+  expect(isSound(s)).toBe(true);
+  s.delete();
+});
+it('9 keeps a shallow dome key above the plate', () => {
+  look({ ...boltOf('M8', 'button'), lying: false, lengthMm: 4, keyMm: 8, keyDeepMm: 0.5 }, 'shallow');
+});
+it('10 keeps a tall dome within its width', () => {
+  const s = buildMechanical({ ...boltOf('M8', 'button'), lying: false, headHighMm: 12 });
+  expect(widest(s)).toBeLessThanOrEqual(7.00001);
+  s.delete();
+});

@@ -239,6 +239,8 @@
 .ready-more h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
 .ready-first { display: flex; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: var(--fs-md); line-height: 1.4; }
 .ready-first svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.ready-edges { display: grid; gap: var(--sp-2); }
+.ready-edges .ready-first { align-items: center; min-height: 36px; }
 .ready-first .btn { height: auto; min-height: 32px; margin-top: 6px; white-space: normal; }
 
 /* Four steps, each about as high as the window (W-69): the steps and the parts stay, only the step below them scrolls. */
@@ -533,3 +535,5 @@
 .seam-list small { display: block; color: var(--text-2); }
 .seam-points > .hint:empty { min-height: 1.4em; }
 .seam-points > .hint:focus { outline: none; }
+.designs-body section > h2 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
+.designs-body .split-cards { justify-content: start; }

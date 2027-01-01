@@ -17,7 +17,7 @@ import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
-import { howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
+import { canTurn, howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { saferWay, type Shape } from './saferWay';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
 import { asPainted, bareOf, greenSeen, shapeIdOf, type OnBare, type PartMarks } from './partMarks';
@@ -59,6 +59,8 @@ let held: { key: string; parts: readonly LookPart[]; /** As they came, without w
 let waiting: WaitingFigure<LookPart>[] = [];
 /** The list of parts from several files, each by its id. */
 const sheet = new Map<string, SheetPart>();
+/** How parts lay before "Position for me" was pressed first, and as they lie since. */
+const laidFrom = new Map<string, { was: SheetPart; now: SheetPart }>();
 /** One print of a part of the list. `stay`: where somebody put it. */
 export interface SheetItem { id: string; /** Its number, when there are several of it. */ copy: number; stay?: SheetStay }
 /** `filamentOf`: the filament of each colour, from 1. */
@@ -68,7 +70,7 @@ export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for th
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
-export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
+export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean; /** It was saved by a slicer, with print settings of its own. */ settings?: true; /** What of its shapes is missing, in whole sentences. */ leftOut?: string[]; /** It had solid plastic round threads, which does not come along from such a file. */ ringsLost?: true }
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 function ontoSheet(id: string, name: string, parts: readonly SheetPart[]): SheetPartSaid[] {
   if (!parts.length) throw new Error(`There is no part to print in ${name}.`);
@@ -135,7 +137,7 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.fits && { fits: r.fits }), ...(r.cares && { cares: r.cares }), ...(r.clashes && { clashes: r.clashes }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], ...(r.ownBrims && { ownBrims: r.ownBrims }), risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.fits && { fits: r.fits }), ...(r.cares && { cares: r.cares }), ...(r.clashes && { clashes: r.clashes }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'stays' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
@@ -242,7 +244,7 @@ const api = {
     if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
-    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
+    return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer, ...(slicer && { settings: true as const }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };
   },
   /** Puts the shapes of a saved design into the list, in mm and as they stand in it. */
   sheetShapes({ id, name, shapes, solid, triangles }: { id: string; name: string; shapes: Parameters<typeof partsOfShapes>[0]; /** Where it prints solid round a thread or an insert, as in a GLB file. */ solid: Parameters<typeof partsOfShapes>[4]; triangles: number }): SheetAdded {
@@ -286,6 +288,31 @@ const api = {
     const next = withPlaces(p, turned);
     sheet.set(id, next); known.clear();
     return saidOf(id, next);
+  },
+  /** A part as it lies, to look for its best side beside this worker. Null: it is not turned, or not there any more. */
+  sheetShape(id: string): Shape | null {
+    const p = sheet.get(id);
+    return p && canTurn(p) ? { positions: Float32Array.from(p.part.positions), indices: Uint32Array.from(p.part.indices), ...(p.part.hidden && { hidden: Uint8Array.from(p.part.hidden) }) } : null;
+  },
+  /** Lays parts with the given side on the plate: "Position for me". How each was before is kept for `sheetLaidBack`. */
+  sheetLay(downs: Readonly<Record<string, Vec3>>): SheetPartSaid[] {
+    known.clear();
+    return Object.entries(downs).flatMap(([id, down]) => {
+      const p = sheet.get(id), turned = p && turnedAway(p, down);
+      if (!turned) return [];
+      const next = withPlaces(p, turned), before = laidFrom.get(id);
+      sheet.set(id, next); laidFrom.set(id, { was: before?.now === p ? before.was : p, now: next });
+      return [saidOf(id, next)];
+    });
+  },
+  /** As they lay before, but for a part that was changed since. */
+  sheetLaidBack(ids: readonly string[]): SheetPartSaid[] {
+    return ids.flatMap((id) => {
+      const from = laidFrom.get(id);
+      if (!from || sheet.get(id) !== from.now) return [];
+      sheet.set(id, from.was); laidFrom.delete(id); known.clear();
+      return [saidOf(id, from.was)];
+    });
   },
   /** What speaks against a shape standing while it prints, as it lies. */
   safer: (m: Shape, from: [number, number, number]) => saferWay(m, from),
@@ -339,7 +366,7 @@ const api = {
     return keep && now?.part ? { marks: now.on.marks, of: shapeIdOf(now.part) } : null;
   },
   sheetDrop(ids: readonly string[]): void {
-    for (const id of ids) sheet.delete(id);
+    for (const id of ids) { sheet.delete(id); laidFrom.delete(id); }
   },
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {

@@ -7,7 +7,7 @@ import type { Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { keptBlocks, madeIsSkin, PEG_LAYOUT, pegParts, type PegJoint, type PegOptions, type PegOverride, type PegSizes } from './pegs';
+import { keptBlocks, madeIsSkin, PEG_LAYOUT, pegParts, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegSizes } from './pegs';
 import { nextDrill } from './roundPin';
 import { volume } from './topology';
 import { apartOf, boxOf, faceOf, furthest, roundOf, seenBefore, sideOf, SKIN_MM, type Joint, type Place, type Upto } from './jointFace';
@@ -37,7 +37,7 @@ export interface MagnetSizes {
  * What is asked for one joint. `hold`: 'two' magnets; one and a 'peg', or a round 'pin' in holes of a drill size; 'one' alone, which lets the parts turn; or the first of these that
  * fits (missing). All but 'one' go on to the next as well where they do not fit, and the joint says so.
  */
-export interface MagnetAsk { magnet: Magnet; hold?: 'two' | 'peg' | 'pin' | 'one' }
+export interface MagnetAsk { sharedPairs?: readonly MagnetPair[]; shared?: readonly Peg[]; magnet: Magnet; hold?: 'two' | 'peg' | 'pin' | 'one' }
 /** A pocket in one part. */
 export interface Pocket {
   part: number;
@@ -155,6 +155,27 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
       if (!joint) { none('apart', 'These two parts do not meet in a cut face, so there is no place for a magnet.'); continue; }
       if (!joint.flatEnough) { none('not-flat', 'These two parts do not meet in a flat face. A magnet needs one.'); continue; }
 
+      if (ask.sharedPairs) {
+        const pairs: MagnetPair[] = [];
+        for (const saved of ask.sharedPairs) {
+          // Part numbers change, but each pocket still points into its own half.
+          const mapped = saved.pockets.map((p): Pocket => ({ ...p, part: pair[dot(p.way, joint.way) > 0 ? 1 : 0] })) as MagnetPair['pockets'];
+          if (!mapped.every(({ at, way, part, diameterMm, depthMm }) => {
+            const room = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2 + wallMm, sizes.flatMm + SKIN_MM, depthMm + wallMm));
+            return bodies(part).bodies.reduce((s, q) => s + common(q.solid(), room), 0) >= room.volume() * (1 - 1e-4)
+              && ![...pockets[part]!, ...blocks[part]!].some((q) => common(q, room) > 1e-6);
+          })) continue;
+          for (const { at, way, part, diameterMm, depthMm } of mapped) {
+            const solid = own(roundOf(engine, at, way, sideOf(way), diameterMm / 2, -sizes.flatMm - 0.5, depthMm));
+            pockets[part]!.push(solid);
+            taken[part]!.push(meshOf(solid));
+          }
+          pairs.push({ ...saved, pockets: mapped });
+        }
+        if (!pairs.length) none('cut-near', 'No original magnet pocket fits on this part.');
+        else joints.push({ parts: pair, centre: joint.centre, magnet, pairs, hold: pairs.length === 2 ? 'two' : 'one', why: null, text: '' });
+        continue;
+      }
       /** The exact check: all of the wall is there, in both parts, and no other pocket is in it. */
       const whole = (m: Magnet, p: Place): boolean => {
         const { radius, depth } = pocketOf(m, sizes);
@@ -277,6 +298,8 @@ export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegS
   const of = <J extends { parts: [number, number] }>(list: readonly J[], a: number, b: number): J | undefined => list.find(({ parts: [x, y] }) => (x === a && y === b) || (x === b && y === a));
   const over = (a: number, b: number): PegOverride | undefined => {
     const j = of(made.joints, a, b);
+    const inherited = asks(a, b);
+    if (inherited?.sharedPairs) return inherited.shared?.length ? { mode: 'on', shared: inherited.shared } : { mode: 'off' };
     return j?.pairs.length ? j.peg ?? { mode: 'off' } : options.joints?.(a, b);
   };
   const done = pegParts(engine, made.parts, pegs, seated, { ...options, joints: over, pockets: made.joints.flatMap((j) => j.pairs.flatMap((p) => p.pockets)), held: [...(options.held ?? []), ...made.joints.filter((j) => j.pairs.length).map((j) => j.parts)] });
