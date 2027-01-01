@@ -13,8 +13,9 @@ const data = (key: string, volumeMm3 = 1000): PartData => ({ key, volumeMm3, min
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!;
 /** A head (0: face, 1: hair, 3: mouth) on a body with a shirt (2). What is on each part, and what its joints part off. */
 const NAMES = ['Face', 'Hair', 'Shirt', 'Mouth'], BODY = 4;
-let on: Record<string, number[]> = {}, tapers: { part: string; on: 'part' | 'body' }[] = [], usual: string[] = [], off: (part: string, side: 'part' | 'body') => number | null = () => 0;
-const joint = (members: number[], up: boolean) => ({ members, line: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], way: [0, 0, up ? 1 : -1], above: up, unevenMm: 1, wideMm: 10 });
+let on: Record<string, number[]> = {}, tapers: { part: string; on: 'part' | 'body' }[] = [], usual: string[] = [], off: (part: string, side: 'part' | 'body', clear: boolean) => number | null = () => 0;
+const CLEAR = [[0, 0, 1], [1, 0, 1], [0, 1, 1]];
+const joint = (members: number[], up: boolean) => ({ members, line: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], way: [0, 0, up ? 1 : -1], above: up, unevenMm: 1, wideMm: 10, ...(members.includes(2) && { clear: { line: CLEAR, way: [0, 0, 1] } }) });
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
@@ -29,7 +30,7 @@ beforeEach(() => {
     joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, small: has.filter((i) => i === 3) }; },
     taperCut: async (key: string, taper: TaperStep['taper']) => {
       tapers.push({ part: key, on: taper.on });
-      const mm = off(key, taper.on);
+      const mm = off(key, taper.on, taper.line[0]![2] === 1);
       if (mm === null) throw new Error('There is no room for it.');
       const has = on[key]!, goes = has.includes(0) && has.includes(2) ? [0, 1, 3] : has.includes(2) ? [2] : [0, 3];
       on[`${key}.1`] = has.filter((i) => goes.includes(i));
@@ -74,6 +75,13 @@ it('goes back to the first side where the other is worse or has no room', async 
   await cut();
   expect(s().now.cuts.find((c) => 'taper' in c && c.part === '0')).toMatchObject({ taper: { on: 'part' } });
   expect(s().now.cuts.filter((c) => c.part === '0')).toHaveLength(1);
+});
+
+it('goes out from under what hangs over a joint where neither side can follow the line itself', async () => {
+  off = (part, side, clear) => (part === '0.2' && !clear ? null : 0);
+  await cut();
+  expect(s().now.cuts.find((c) => 'taper' in c && c.part === '0.2')).toMatchObject({ taper: { on: 'part', line: CLEAR } });
+  expect(told()).not.toContain('No even taper');
 });
 
 it('cuts the usual way where no taper can be made, and says so', async () => {

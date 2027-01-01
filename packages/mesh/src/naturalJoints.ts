@@ -8,6 +8,7 @@
  */
 import { edgeLoop, type EdgeLoopSizes } from './edgeLoop';
 import { triangleArea } from './topology';
+import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 export interface NaturalJointSizes {
@@ -18,6 +19,8 @@ export interface NaturalJointSizes {
   leastMm: number;
   /** A line further off flat than this share of its width is not one a taper with a flat face belongs to. */
   mostUneven: number;
+  /** What hangs over the skin near a line, a cuff over a wrist: looked for within `stripMm` of the line and up to `reachMm` above it; where more than `mostShare` of that strip lies under something, it is no lip. */
+  lip: { stripMm: number; reachMm: number; mostShare: number };
 }
 export interface NaturalJoint {
   /** The things on the side that comes off: the smaller one. */
@@ -25,6 +28,8 @@ export interface NaturalJoint {
   line: Vec3[];
   /** The way those come off: square to the line on average. */
   way: Vec3;
+  /** The line out from under what hangs over that one (`outFromUnder`), for where no good cut follows the line itself. */
+  clear?: { line: Vec3[]; way: Vec3 };
   /** They lie higher than what stays. */
   above: boolean;
   /** From the lowest to the highest place of the line, mm, and how wide it is. */
@@ -60,6 +65,34 @@ function lies(line: readonly Vec3[]): { way: Vec3; area: number; unevenMm: numbe
   line.forEach((q, i) => { const r = line[(i + 1) % n]!, u = q.map((v, k) => v - c[k]!), w = r.map((v, k) => v - c[k]!); a[0] += (u[1]! * w[2]! - u[2]! * w[1]!) / 2; a[1] += (u[2]! * w[0]! - u[0]! * w[2]!) / 2; a[2] += (u[0]! * w[1]! - u[1]! * w[0]!) / 2; });
   const area = Math.hypot(...a), way = a.map((v) => v / (area || 1)) as Vec3, high = line.map((q) => q.reduce((s, v, k) => s + (v - c[k]!) * way[k]!, 0));
   return { way, area, unevenMm: Math.max(...high) - Math.min(...high) };
+}
+
+/**
+ * What is left of `on` without the skin near its edge that lies under a lip of the rest: a wrist goes into its cuff, and the cuff hangs over it. Coming
+ * off along `way`, the part would take the lip along or catch under it. Cut where the lip is seen to end, the strip under it stays behind, out of sight.
+ * Null where nothing hangs over it, or over so much that it is no lip.
+ */
+function outFromUnder({ positions: p, indices: x }: TriMesh, near: Int32Array, on: Uint8Array, way: Vec3, { lip }: Pick<NaturalJointSizes, 'lip'>): Uint8Array | null {
+  const middle = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+  // From the edge inward over the skin, as far as a lip hangs at most.
+  const far = new Map<number, number>();
+  let front: number[] = [];
+  for (let t = 0; t < on.length; t++) if (on[t] && [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !on[o]; })) { far.set(t, 0); front.push(t); }
+  while (front.length) {
+    const next: number[] = [];
+    for (const t of front) { const a = middle(t); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || !on[o]) continue; const b = middle(o), d = far.get(t)! + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d <= lip.stripMm && d < (far.get(o) ?? Infinity) - 1e-9) { far.set(o, d); next.push(o); } } }
+    front = next;
+  }
+  const tree = new TriTree(p, x), left = on.slice();
+  let hid = 0, all = 0, off = 0;
+  for (const t of far.keys()) {
+    const a = triangleArea(p, x, t), q = middle(t);
+    let over = false;
+    all += a;
+    tree.ray(q, way, (o, mm, side) => { if (side < 0 && mm > 1e-4 && !on[o]) over = true; }, lip.reachMm, () => over);
+    if (over) { left[t] = 0; hid += a; off++; }
+  }
+  return off && hid < lip.mostShare * all ? left : null;
 }
 
 /** `of`: the thing of each triangle, -1 for the face of an earlier cut. `small`: things that stay on what they lie on. */
@@ -101,7 +134,9 @@ export function naturalJoints(mesh: TriMesh, near: Int32Array, of: Int32Array, s
     if (!loop) continue;
     const { way, area, unevenMm } = lies(loop.points), wideMm = 2 * Math.sqrt(area / Math.PI);
     // The edge goes round with the area on its left, so that seen from outside it turns the way its skin looks.
-    if (unevenMm <= sizes.mostUneven * wideMm) out.push({ members, line: loop.points, way, above: level(members) > level(things.flatMap(its).filter((i) => !has.has(i))), unevenMm, wideMm });
+    if (unevenMm > sizes.mostUneven * wideMm) continue;
+    const clear = outFromUnder(mesh, near, mask, way, sizes), edge = clear && edgeLoop(mesh, clear, sizes.line, cut, cut, near), bare = edge && lies(edge.points);
+    out.push({ members, ...(bare && bare.area >= 0.5 * area && { clear: { line: edge.points, way: bare.way } }), line: loop.points, way, above: level(members) > level(things.flatMap(its).filter((i) => !has.has(i))), unevenMm, wideMm });
   }
   return out.sort((a, b) => a.unevenMm / a.wideMm - b.unevenMm / b.wideMm);
 }

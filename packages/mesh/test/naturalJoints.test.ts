@@ -1,7 +1,7 @@
 /** Where a figure comes apart, on a plain one made in code: the head at the collar before its face comes off its hair, each along one closed line. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { loadEngine, naturalJoints, withoutCrumbs, type NaturalJoint } from '../src/index';
+import { loadEngine, naturalJoints, neighboursOf, withoutCrumbs, type NaturalJoint, type TriMesh } from '../src/index';
 import { makeSimple, SIMPLE_PARTS, type SimpleFigure, type SimplePart } from './simpleFigure';
 
 let one: SimpleFigure, of: Int32Array;
@@ -46,3 +46,24 @@ it('gives a sliver on the wrong side of a seam to what lies round it, and leaves
   expect(mixed[t]).toBe(shirt);
   expect(mixed.includes(SIMPLE_PARTS.indexOf('mouth'))).toBe(true);
 });
+
+it('gives a second line out from under a lip that hangs over the joint, and none where nothing does', async () => {
+  const { Manifold } = await loadEngine(), fine = 0.7;
+  /** A post that stands in a pocket of a plate; the pocket is `under` mm wider below than at its mouth, which is 5 mm in radius. The post has the floor of the pocket. */
+  const plate = (under: number): { mesh: TriMesh; of: Int32Array } => {
+    const solid = Manifold.cylinder(6, 20, 20, 48).subtract(Manifold.cylinder(4.001, 5 + under, 5, 48).translate([0, 0, 2])).add(Manifold.cylinder(10, 3, 3, 32).translate([0, 0, 2])).refineToLength(fine), m = solid.getMesh(), p = new Float32Array((m.vertProperties.length / m.numProp) * 3);
+    for (let v = 0; v < p.length / 3; v++) for (let k = 0; k < 3; k++) p[3 * v + k] = m.vertProperties[m.numProp * v + k]!;
+    const x = Uint32Array.from(m.triVerts), of = new Int32Array(x.length / 3);
+    for (let t = 0; t < of.length; t++) { const c = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3), r = Math.hypot(c[0]!, c[1]!); of[t] = c[2]! > 6.01 || r < 3.02 || (Math.abs(c[2]! - 2) < 1e-3 && r < 5 + under) ? (c[2]! > 1 ? 1 : 0) : 0; }
+    return { mesh: { positions: p, indices: x }, of };
+  };
+  const round = (line: readonly (readonly number[])[]): number => line.reduce((s, q) => s + Math.hypot(q[0]!, q[1]!), 0) / line.length, joint = (under: number) => { const { mesh, of: its } = plate(under); return naturalJoints(mesh, neighboursOf(mesh.indices, mesh.positions.length / 3), its, [false, false], D.naturalJoints); };
+  const [hung] = joint(1.5), [open] = joint(0);
+  expect(hung!.members).toEqual([1]);
+  expect(round(hung!.line)).toBeCloseTo(6.5, 0);
+  // To the mouth of the pocket, to about one triangle.
+  expect(Math.abs(round(hung!.clear!.line) - 5)).toBeLessThan(fine);
+  expect(hung!.clear!.way[2]).toBeGreaterThan(0.99);
+  expect(open!.members).toEqual([1]);
+  expect(open!.clear).toBeUndefined();
+}, 60_000);

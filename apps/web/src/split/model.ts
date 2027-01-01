@@ -6181,13 +6181,14 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
    */
   const byJoints = async (): Promise<void> => {
     if (onto || !tapersAll(plan, all)) return;
-    const things = [...queue], tiny = new Set<PlanItem>();
+    const things = [...queue];
+    let tiny: number[] | null = null;
     const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
     const parts = first ? [first] : [];
     while (parts.length && !gone()) {
-      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], small: [] as number[] }; }), here = on.filter((i) => !small.includes(i));
+      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked, tiny)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], small: [] as number[] }; }), here = on.filter((i) => !small.includes(i));
       if (gone()) return;
-      for (const i of small) tiny.add(things[i]!);
+      tiny ??= small;
       // Cut free: what is left here is one thing. The body keeps no name.
       if (here.length < 2) {
         const item = things[here[0] ?? -1];
@@ -6197,7 +6198,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       for (const joint of joints) {
         if (counted() >= limit) return;
         set({ busy: `Cutting along joint ${get().now.parts.length - s.now.parts.length + 1}…` });
-        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, taper = { line: joint.line, way: joint.way, shape: taperShape(), sizes: taperSizes() };
+        const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = taperShape(), sizes = taperSizes();
+        let taper = { line: joint.line, way: joint.way, shape, sizes };
         /** How far its seam leaves the line, mm; null: refused. */
         const tried = async (side: 'part' | 'body'): Promise<number | null> => {
           try {
@@ -6221,6 +6223,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           } else off = other;
           if (off !== null && off > mostOffMm) { undo(); off = null; }
         }
+        // Where something hangs over the line, a cuff over a wrist: along where that is seen to end, and what lies under it stays.
+        if (off === null && joint.clear) {
+          taper = { ...joint.clear, shape, sizes };
+          off = await tried(one);
+          if (gone()) return;
+          if (off !== null && off > mostOffMm) { undo(); off = null; }
+        }
         if (off === null) { through = false; continue; }
         done(key, true);
         cuts++;
@@ -6230,7 +6239,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         break;
       }
     }
-    for (const i of queue) if (!tiny.has(i)) noTaper.push(i.name || 'a part');
+    for (const i of queue) if (!tiny?.includes(things.indexOf(i))) noTaper.push(i.name || 'a part');
   };
   /** The model as it was after the last part that is finished. */
   let safe: { state: Aside; log: number } | null = null, current: PlanItem | null = null;

@@ -3350,15 +3350,15 @@ const api = {
     return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
   },
   /** The joints this part comes apart at, the flattest first, by the things of the plan that are on it (`naturalJoints`); `members` and `on`: places in `objects`. What none of them has is the body. */
-  joints(key: string, objects: readonly string[]): { joints: NaturalJoint[]; on: number[]; /** Those too small for a joint of their own, a mouth: they stay on what they lie on. */ small: number[] } {
+  joints(key: string, objects: readonly string[], known: readonly number[] | null = null): { joints: NaturalJoint[]; on: number[]; /** Those too small for a joint of their own, a mouth: they stay on what they lie on. `known`: as told of the whole figure, since beside a face alone a mouth is not small. */ small: number[] } {
     const mesh = part(key), sizes = splitterDefaults.naturalJoints, body = objects.length, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), of = Int32Array.from(mesh.source, (s) => (s === -1 ? -1 : body));
     for (let i = body - 1; i >= 0; i--) unpackChoice(mesh, objects[i]!).forEach((v, t) => { if (v && of[t]! >= 0) of[t] = i; });
     const skin = objects.map(() => 0);
     let all = 0;
     of.forEach((i, t) => { if (i < 0) return; const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (i < body) skin[i]! += a; });
-    const small = skin.map((a) => a < sizes.smallShare * all);
+    const small = skin.map((a, i) => (known ? known.includes(i) : a > 0 && a < sizes.smallShare * all));
     withoutCrumbs(mesh, near, of, sizes.crumbMm2);
-    return { joints: naturalJoints(mesh, near, of, [...small, false], sizes), on: [...new Set(of)].filter((i) => i >= 0).sort((a, b) => a - b), small: small.flatMap((v, i) => (v ? [i] : [])) };
+    return { joints: naturalJoints(mesh, near, of, [...small, false], sizes), on: [...new Set(of)].filter((i) => i >= 0).sort((a, b) => a - b), small: known ? [...known] : small.flatMap((v, i) => (v ? [i] : [])) };
   },
   /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
   home(object: string, keys: string[]): string | null {
