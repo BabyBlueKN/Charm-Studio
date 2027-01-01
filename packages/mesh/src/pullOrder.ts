@@ -4,6 +4,7 @@
  * Here each order is thought through without cutting: for every part the way it would come off, and the skin that lands on the wrong part
  * further from its line than an eye forgives (`skinAstray`). Only the plan asks: a split that was kept has its order in its steps.
  */
+import { lostSkin } from './lostSkin';
 import { frameOf, pullWays, type PullSizes } from './pull';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
@@ -65,6 +66,15 @@ export function leftOver(mesh: TriMesh & { source: Int32Array }, on: Uint8Array,
   const shows = new Set<number>();
   seen().forEach((yes, t) => { if (yes) shows.add(mesh.source[t]!); });
   return sum(far.filter((q) => shows.has(q.from)));
+}
+
+/** Skin that a cut left on none of its parts (`lostSkin`), further than `nearMm` from the line round `on`, mm2, of what `seen` has: next to the line it is the room between the two. */
+export function bareSkin(mesh: TriMesh & { source: Int32Array }, on: Uint8Array, parts: readonly CutPart[], nearMm: number, seen: () => Uint8Array): number {
+  if (lostSkin(mesh, parts) <= 0) return 0;
+  const { positions: p, indices: x } = mesh, lost = new Map<number, number>(), beside = besideLine(mesh, neighboursOf(x, p.length / 3), on, null, nearMm);
+  lostSkin(mesh, parts, seen(), (s, mm2) => { lost.set(s, mm2); });
+  mesh.source.forEach((s, t) => { if (lost.has(s) && beside([0, 1, 2].map((c) => (p[3 * x[3 * t]! + c]! + p[3 * x[3 * t + 1]! + c]! + p[3 * x[3 * t + 2]! + c]!) / 3) as Vec3)) lost.delete(s); });
+  return [...lost.values()].reduce((sum, mm2) => sum + mm2, 0);
 }
 
 /** Skin that a straight cut leaves on the wrong part when `on` comes off along `way`. `gone`: triangles that are off already. `near`: the triangle over each edge. `seen`: what shows on the whole figure (`seenFrom`); all when it is not given. */

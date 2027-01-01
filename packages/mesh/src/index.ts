@@ -12,7 +12,7 @@ export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
 export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
-export { type PullSizes } from './pull';
+export { frameOf, type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
@@ -54,11 +54,12 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, patchesIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn } from './cleanSplit';
+export { crumbsBack, lumpsBack, type CrumbsBackSizes } from './crumbsBack';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, patchesIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn, piecesIn, backsIn, levelSeamIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
-export { cleanerOrder, frontAndBack, leftOver, pullOrders, skinAstray, type Astray, type PullOrderSizes } from './pullOrder';
+export { bareSkin, cleanerOrder, frontAndBack, leftOver, pullOrders, skinAstray, type Astray, type PullOrderSizes } from './pullOrder';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';
 export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
@@ -102,6 +103,7 @@ export { enhance, facetDeg, flatFaces, roundedMm, type Enhanced, type EnhanceSiz
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from './wholeMark';
+export { liesIn, type Lies } from './liesIn';
 export { caughtAt, checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, pocketSize, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';

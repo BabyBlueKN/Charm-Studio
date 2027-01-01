@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { bandBetween, byThread, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, stainOf, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -56,6 +56,56 @@ it('neck and shoulders stay on the face, with no seam under the chin, and are a 
   // As large as the face, with the arms on it, it would be a part.
   expect(stays(0.5)).toBe(false);
 }, 120_000);
+
+it('where the color of a band runs into that of the hair is no part, but goes with the band', () => {
+  const colours = [[250, 200, 70], [120, 180, 230], [250, 200, 175], [200, 190, 130], [60, 160, 60], [240, 195, 90]] as const, stain = D.shapeParts.stain;
+  const piece = (mm2: number, by: [number, number][], beside: number[] = []) => ({ mm2, by: new Map(by), beside: new Map(beside.map((k) => [k, 10])) });
+  // Hair, the band, the face, and the small piece beside them.
+  const at = (by: [number, number][], beside = [0, 2, 1]) => stainOf([piece(3000, [[0, 3000]]), piece(500, [[1, 500]]), piece(1000, [[2, 1000]]), piece(56, by, beside)], 3, colours, stain);
+  expect(at([[3, 24], [0, 16], [1, 16]])).toBe(1);
+  // One color of its own, though it lies between the two: a thing.
+  expect(at([[3, 50], [0, 6]])).toBe(-1);
+  // Many colors that are no mixture of the two, and one that is not beside both.
+  expect(at([[4, 27], [2, 15], [1, 14]])).toBe(-1);
+  expect(at([[3, 24], [0, 16], [1, 16]], [0])).toBe(-1);
+  // Next to nothing of the other color.
+  expect(at([[0, 27], [5, 27], [1, 2]])).toBe(-1);
+});
+
+it('hair in front of a band and hair behind it are two parts, and nothing else is', () => {
+  const piece = (mm2: number, from: number, beside: [number, number][]) => ({ mm2, from, beside: new Map(beside) });
+  // Face, hair behind, the band, and the hair in front that was cut from the hair behind.
+  const at = (line: number, along = 109, change: { mm2?: number; band?: number; hair?: boolean; body?: number; free?: boolean } = {}) =>
+    bandBetween([piece(8000, -1, []), piece(3161, -1, [[2, 137], [3, line]]), piece(change.band ?? 504, -1, [[1, 137], [3, along], [0, change.body ?? 30]]), piece(change.mm2 ?? 1490, 1, [[1, line], [2, along], ...(change.free ? [] : [[0, 139] as [number, number]])])], (i) => i === 1 || (i === 3 && change.hair !== false), 0, D.shapeParts.bandBetween, 130);
+  expect(at(21.8)).toEqual([3]);
+  // Parted by nothing but the band.
+  expect(at(0)).toEqual([3]);
+  // A band that only touches both, hair that is one round it.
+  expect(at(31, 31)).toEqual([]);
+  // A braid below its tie.
+  expect(at(0, 109, { free: true })).toEqual([]);
+  // A collar: it lies on the body more than on the hair.
+  expect(at(0, 109, { body: 200 })).toEqual([]);
+  // A lock, something larger than the hair in front, and what is no hair.
+  expect([at(21.8, 109, { mm2: 90, band: 50 }), at(21.8, 109, { band: 1600 }), at(21.8, 109, { hair: false })]).toEqual([[], [], []]);
+});
+
+it('a neck that hangs on an arm by a thread of skin is a part of its own, and nothing else is', () => {
+  // Pieces: the dress, the face, an arm, and a neck cut from the arm, with a line of so many mm between the last two.
+  const at = (line: number, change: Partial<{ mm2: number; colour: number; from: number }> = {}) => {
+    const piece = (mm2: number, colour: number, from: number, beside: [number, number][]) => ({ mm2, by: new Map([[colour, mm2]]), from, beside: new Map(beside) });
+    return byThread([piece(5000, 1, -1, []), piece(760, 7, -1, [[3, 18]]), piece(295, 7, 1, [[3, line]]), piece(change.mm2 ?? 280, change.colour ?? 7, change.from ?? 2, [[2, line], [1, 18]])], 1, D.shapeParts.skin.thread, 130);
+  };
+  expect(at(1.3)).toEqual([3]);
+  // A wrist or a neck is a line of many mm: such skin goes on.
+  expect(at(12)).toEqual([]);
+  expect(at(4)).toEqual([]);
+  // No line at all, a crumb, something of another colour, and what was cut from the face are as they were.
+  expect(at(0)).toEqual([]);
+  expect(at(1.3, { mm2: 100 })).toEqual([]);
+  expect(at(1.3, { colour: 4 })).toEqual([]);
+  expect(at(1.3, { from: 1 })).toEqual([]);
+});
 
 it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colors meet; a crumb and a patch of its own stay', async () => {
   // A rod along x: arm (skin) up to 20, the sleeve from there on, whose first 3 mm are skin too.
@@ -162,3 +212,19 @@ describe('changes by hand', () => {
     expect(partsOf(plan.mesh, f, rootsAt(f, f.most), plan.colours, plan.many)).toHaveLength(f.most);
   });
 });
+
+it('gloves that touch are one part, as bare hands are, and two only when more parts are asked for', async () => {
+  const bare = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3 }), rgb = Uint8Array.from(bare.rgb), { skin } = D.shapeParts;
+  bare.truth.forEach((v, t) => { if (DOLL_PARTS[v] === 'arms') rgb.set([245, 245, 250], 3 * t); });
+  const worth = (hands: number): number => {
+    const { figure } = planOf({ ...bare, rgb }, { ...D.shapeParts, skin: { ...skin, hands } }), much = figure.pieces.map(() => 0);
+    bare.truth.forEach((v, t) => { if (DOLL_PARTS[v] === 'arms') much[figure.of[t]!]! += triangleArea(bare.mesh.positions, bare.mesh.indices, t); });
+    // The two that most of the arms are in: the one is taken off the other.
+    const [a, b] = much.map((_, k) => k).sort((x, y) => much[y]! - much[x]!) as [number, number], [one, other] = figure.pieces[a]!.from === b ? [b, a] : [a, b];
+    expect(figure.pieces[other]!.from).toBe(one);
+    return figure.pieces[other]!.worth;
+  };
+  expect(worth(0.1)).toBe(0.1);
+  expect(worth(1)).toBeGreaterThan(0.1);
+  expect(worth(skin.hands)).toBeLessThan(D.shapeParts.natural);
+}, 120_000);
