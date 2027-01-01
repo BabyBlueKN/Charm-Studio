@@ -1,13 +1,13 @@
 /**
  * The kinds of support of ours that the second support test compares: a closed lid, a thin lid on thin walls, a wall with teeth and a wall with a gap.
- * NONE IS CHOSEN YET: `belowDefaults.kind` is null until the test is printed and rated, and the Print page goes on with the thin ribs (fan.ts).
- * Here are the rules that all four share, found in the sliced layers of that test, and the lid itself:
+ * THE CLOSED LID IS CHOSEN (`belowDefaults.kind`): that test is printed and rated, and the lid came off best and left the cleanest underside. The Print
+ * page makes it by itself (lidSupport.ts). Here are the rules that all four share, found in the sliced layers of that test, and the lid itself:
  * - Room. A support ends one empty layer below the part AND keeps `sideMm` from it sideways. Layers are steps: with room upward alone, below a skin that
  *   rose at about 20 degrees, the step of the support came within 0.14 mm of the step of the part one layer higher.
  * - Teeth. A tooth is a stretch of the wall itself, two lines wide from the foot up. The slicer left out a block of 0.8 by 0.6 mm on top of a wall, and of
  *   teeth one line wide and 1.4 mm long it printed all below a flat skin but one of four below a round one.
  * - No needles. A lid is nowhere narrower than `lid.thinMm`, and stands nowhere more than `lid.spikeMm` higher than a round piece that wide could.
- * How large things are: `belowDefaults` (packages/defaults). NOTHING HERE HAS BEEN PRINTED.
+ * How large things are, and what the print said of each kind: `belowDefaults` (packages/defaults).
  */
 import type { Mesh } from './writer';
 
@@ -123,13 +123,15 @@ export function carried(tops: ArrayLike<number>, wallTop: ArrayLike<number>, s: 
 
 export interface Lid { mesh: Mesh; mm2: number; mm3: number }
 /**
- * The lid as one closed body: a block from the plate up to `tops` or, with `thickMm`, a thin lid that thick. Every cell is a column; where two of them
+ * The lid as one closed body: a block from the plate up to `tops` or, with `thickMm`, a thin lid that thick, or, with `bottoms`, from there up in each
+ * cell (a thin lid on walls: 0 where a wall stands). Every cell is a column; where two of them
  * meet, only what one has more than the other is a wall, and the walls are cut where a neighbour's corner lies, so that every edge has its partner.
  */
-export function lidMesh(s: Skin, tops: ArrayLike<number>, thickMm?: number): Lid {
+export function lidMesh(s: Skin, tops: ArrayLike<number>, thickMm?: number, bottoms?: ArrayLike<number>): Lid {
   const { nx, ny, cellMm: c } = s, positions: number[] = [], indices: number[] = [], ids = new Map<string, number>();
   const has = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < nx && j < ny && tops[j * nx + i]! > 0;
-  const span = (i: number, j: number): [number, number] => { const t = tops[j * nx + i]!; return [thickMm === undefined ? 0 : Math.max(0, t - thickMm), t]; };
+  // Heights in steps of a ten-thousandth, the same everywhere: a height kept as a short number is not found again among the corners otherwise.
+  const step = (z: number): number => Math.round(z * 1e4) / 1e4, span = (i: number, j: number): [number, number] => { const t = step(tops[j * nx + i]!); return [bottoms ? step(Math.max(0, Math.min(t, bottoms[j * nx + i]!))) : thickMm === undefined ? 0 : step(Math.max(0, t - thickMm)), t]; };
   /** Corner i, j is the lower left one of cell i, j. */
   const at = (i: number, j: number, z: number): number => {
     const key = `${i} ${j} ${Math.round(z * 1e4)}`;
@@ -152,6 +154,7 @@ export function lidMesh(s: Skin, tops: ArrayLike<number>, thickMm?: number): Lid
   const wall = (a: readonly [number, number], b: readonly [number, number], z0: number, z1: number): void => {
     const L = between(a[0], a[1], z0, z1).map((z) => at(a[0], a[1], z)), R = between(b[0], b[1], z0, z1).map((z) => at(b[0], b[1], z));
     let l = 0, r = 0;
+    if (!L.length || !R.length) return;
     while (l < L.length - 1 || r < R.length - 1) {
       // Go up on the side whose next corner is lower.
       const left = r === R.length - 1 || (l < L.length - 1 && positions[3 * L[l + 1]! + 2]! <= positions[3 * R[r + 1]! + 2]!);

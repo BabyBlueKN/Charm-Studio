@@ -9,7 +9,7 @@ import { toggleInside, useInside } from './LookInside';
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
-  ArrowUpFromDot, TextCursorInput, ChevronsLeft, ChevronsRight, FolderOpen,
+  ArrowUpFromDot, PersonStanding, TextCursorInput, ChevronsLeft, ChevronsRight, FolderOpen,
 } from 'lucide-react';
 import { WayUpPanel, openWayUp } from './WayUpPanel';
 import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection, type PrimitiveKind } from '@charm-studio/document';
@@ -36,6 +36,7 @@ import { closeAddPanel, openAddPanel } from './Library';
 import { lineUpEntries, lookEntries, mirrorEntries, spaceEntries } from './partMenus';
 import { HoleIcon } from '../mechanical/HoleIcon';
 import { MechanicalTools } from '../mechanical/MechanicalTools';
+import { closePose, hasModel, startPose, usePose } from '../pose/pose';
 import { useHoles } from '../mechanical/holes';
 import { useGizmo } from './Toolbar';
 import { BASICS, useOpenProject } from './Welcome';
@@ -175,12 +176,16 @@ export function ViewTools() {
 function ChangeTools() {
   const { tip, key } = useKeyLabels();
   const { canEdit, mode, noResize, use } = useGizmo();
+  const posing = usePose((s) => !!s.step), model = useApp((s) => hasModel(s.project)), stamp = useHasStamp();
+  // One tool at a time: another one ends Pose.
+  const lit = (m: typeof mode): boolean => mode === m && !posing, choose = (m: typeof mode) => () => { closePose(); use(m); };
   return (
     <section className="rb-group rg-change" aria-label="Change">
       <div className="rb-tools">
-        <Tool icon={<Move />} word="Move" title={tip('Move', 'move')} keys={key('move')} on={mode === 'translate'} testId="tool-move" onClick={() => use('translate')} />
-        <Tool icon={<Rotate3d />} word="Rotate" title={tip('Rotate', 'rotate')} keys={key('rotate')} on={mode === 'rotate'} testId="tool-turn" onClick={() => use('rotate')} />
-        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} keys={key('resize')} why={noResize && 'Select a single unlocked shape. Groups cannot be resized yet; the size of an opened part is in the panel on the right'} on={mode === 'scale'} testId="tool-resize" onClick={() => use('scale')} />
+        <Tool icon={<Move />} word="Move" title={tip('Move', 'move')} keys={key('move')} on={lit('translate')} testId="tool-move" onClick={choose('translate')} />
+        <Tool icon={<Rotate3d />} word="Rotate" title={tip('Rotate', 'rotate')} keys={key('rotate')} on={lit('rotate')} testId="tool-turn" onClick={choose('rotate')} />
+        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} keys={key('resize')} why={noResize && 'Select a single unlocked shape. Groups cannot be resized yet; the size of an opened part is in the panel on the right'} on={lit('scale')} testId="tool-resize" onClick={choose('scale')} />
+        {!stamp && <Tool icon={<PersonStanding />} word="Pose" title="Pose: bend a leg, lift an arm, turn a head" why={!model && 'Open a 3D model first'} on={posing} testId="tool-pose" onClick={startPose} />}
         <Tool icon={<Trash />} word="Delete" title={tip('Delete', 'delete')} keys={key('delete')} why={!canEdit && 'Select an object first'} testId="delete" onClick={A.deleteSelection} />
       </div>
     </section>
