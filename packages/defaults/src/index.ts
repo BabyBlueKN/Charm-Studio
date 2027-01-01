@@ -633,6 +633,13 @@ export const splitterDefaults = {
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
   /**
+   * The joints of a planned figure (packages/mesh/src/naturalJoints.ts, where each number is explained; owner, 2026-12-31: a taper wherever it can
+   * be made). `crumbMm2`: skin of a thing in places smaller than this is no thing on a part, and `placeMm2`: a further place of one that is as large has a joint of its own. `smallShare`: of the skin of a part; less is too small for a
+   * flat face of its own, a mouth, and stays on what it lies on; where that is also less than `leftShare` of the thing, an earlier cut left it there. `mostOffMm`: a taper whose seam leaves its line by more
+   * is not kept, and up to `goodOffMm` the other side is not tried for a better one. Chosen on one plain figure, NOT TESTED on prints. `lip`: what hangs over a joint, a cuff over a wrist.
+  */
+  naturalJoints: { mostThings: 10, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, leastRingMm: 8, mostUneven: 0.45, lip: { stripMm: 2.5, reachMm: 4, mostShare: 0.9 }, crumbMm2: 3, placeMm2: 20, smallShare: 0.008, leftShare: 0.5, goodOffMm: 0.3, mostOffMm: 1.5 },
+  /**
    * A joint that tapers in from the seam itself and then is flat (packages/mesh/src/edgeTaper.ts; W-75; owner, 2026-12-28), along a drawn line and
    * for a straight cut; the rest of its numbers are those of `curveCut`. `deepMm`: the flat face behind the lowest place of the line;
    * `leanDeg`: the wall from upright, 45 prints without support; `mostIn`: never further in than this share of the way to the middle, so
