@@ -126,3 +126,17 @@ it('one place cleaned by hand takes the color round it, in the view and in the f
   // Taken back: as before.
   expect((await api.cleanParts(ask, []))!.about[low]!.left).toEqual(before.left);
 });
+
+it('a file without any colors prints in one filament, also after a cut', async () => {
+  const bare = ball().split('\n').map((l) => (l.startsWith('v ') ? l.split(' ').slice(0, 4).join(' ') : l)).join('\n');
+  await api.open('bare.obj', new TextEncoder().encode(bare).buffer as ArrayBuffer);
+  api.settle(1, 1);
+  await api.check();
+  const two = (await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 20.9] }, null)).parts!.map((p) => p.key), inks = (await api.inks(two, 6))!;
+  expect(inks).toEqual([{ hex: '#cccccc', share: 1, parts: Object.fromEntries(two.map((k) => [k, 1])) }]);
+  const made = await api.painted(two.map((key) => ({ key, name: key })) as never, false, 6, [1], ['#cccccc'], true, {}, null) as unknown as { filament: number; paint?: ArrayLike<number> }[];
+  expect(made.map((p) => [p.filament, p.paint])).toEqual([[1, undefined], [1, undefined]]);
+  // A color put on by hand goes over it.
+  const hand = { [two[0]!]: [{ key: two[0]!, paint: await api.paintPut(two[0]!, { tool: 'part' }, { productId: 'p', colour: 'Green', hex: '#00aa00' }, {}) as HandPaint }] };
+  expect((await api.inks(two, 6, hand))!.map((i) => [i.hex.slice(0, 7), i.parts[two[0]!]])).toEqual([['#cccccc', 0], [expect.any(String), 1]]);
+});

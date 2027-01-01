@@ -6,7 +6,7 @@ import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelCol
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { sheetDefaults, contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
 import { placesLaid, placesNow, placesOn } from './solid';
@@ -536,7 +536,9 @@ async function cutterOf(key: string): Promise<Cutter> {
 let palettes: { of: Mesh; by: Map<number, Palette> } | null = null;
 async function paletteNow(most: number): Promise<Palette | null> {
   const rgb = await (triangleColours ??= coloursByTriangle());
-  if (!rgb || !placed) return null;
+  if (!placed || (!rgb && (look || missing))) return null;
+  // A file without any colours prints in one filament, as in the list of several files. One whose picture is missing waits for it.
+  if (!rgb) { const c = parseInt(sheetDefaults.noColour.slice(1), 16); return { colours: [{ rgb: [c >> 16, (c >> 8) & 255, c & 255], share: 1 }], of: new Uint8Array(file!.indices.length / 3) }; }
   if (palettes?.of !== placed) palettes = { of: placed as Mesh, by: new Map() };
   let p = palettes.by.get(most);
   if (!p) palettes.by.set(most, (p = paletteOf(placed, rgb, most, undefined, splitterDefaults.filaments.paint.whites, splitterDefaults.filaments.paint.details)));
@@ -2199,7 +2201,7 @@ const api = {
   },
   noRooms(): void { rooming?.end(); },
 
-  /** The few colours of the model, and how much of each part has them. Null when the file has no colours. What was put on by hand comes last, by its own names (`handInks`). */
+  /** The few colours of the model, and how much of each part has them. One plain colour for a file without any, and null while its picture is missing. What was put on by hand comes last, by its own names (`handInks`). */
   async inks(keys: string[], most: number, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<Ink[] | null> {
     const shown = await partPaint.over(clean), put = Object.keys(hand).length ? handInks(hand) : [];
     if (put.length) {
@@ -2209,9 +2211,9 @@ const api = {
       return [...palette.colours.map((c) => hexOf(c.rgb)), ...put.map((i) => i.id)].map((hex, i) => ({ hex, share: of.reduce((n, o) => n + o.mm2[i]!, 0) / all, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]!.shares[i]!])) }))
         .filter((ink, i) => (i < palette.colours.length ? wears.some((w) => w.has(i)) : Object.values(ink.parts).some((v) => v > 0)));
     }
-    const rgb = await (triangleColours ??= coloursByTriangle());
-    if (!rgb || !placed) return null;
-    const p = (await paletteNow(most))!, of = keys.map((k) => { const m = shown(k, part(k)); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); }), wears = keys.map((k, j) => coloursWorn(shown(k, part(k)), p, of[j]!, null, splitterDefaults.heal.goneShare));
+    const p = await paletteNow(most);
+    if (!p) return null;
+    const of = keys.map((k) => { const m = shown(k, part(k)); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); }), wears = keys.map((k, j) => coloursWorn(shown(k, part(k)), p, of[j]!, null, splitterDefaults.heal.goneShare));
     return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((_, i) => wears.some((w) => w.has(i)));

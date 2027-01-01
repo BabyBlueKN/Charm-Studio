@@ -97,7 +97,7 @@ export function FilamentSection() {
         <>
           <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="inks-start" onClick={() => setInks({ on: true })}><Palette aria-hidden /> Check the colors</button>
         </>
-      ) : found?.inks === null ? <p className="hint" data-testid="inks-none">This file has no colors. GLB files usually bring them along.</p> : (
+      ) : found?.inks === null ? <p className="hint" data-testid="inks-none">The colors of this model are missing. Open it again together with its picture files.</p> : (
         <>
           <p className={plan?.length && !missing ? 'inks-verdict good' : 'inks-verdict'} role="status" data-testid="inks-verdict">
             {found?.failed ?? catalogError ?? (!plan ? 'Looking at the colors…' : !owned.length ? `The model has ${plan.length} ${plan.length === 1 ? 'color' : 'colors'}. Add your filaments to see which you have.` : plan.length > 0 && !missing ? `You have a filament for ${plan.length === 1 ? 'its one color' : `all ${plan.length} colors`}.` : !plan.length ? 'No color is needed.' : plan.length === 1 ? 'Its one color is missing.' : `${missing} of ${plan.length} colors ${missing === 1 ? 'is' : 'are'} missing.`)}
