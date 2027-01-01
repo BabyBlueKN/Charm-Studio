@@ -88,7 +88,7 @@ export const STAYS = 'It cannot come off cleanly, so it stays on.';
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
-export const CLEANUP = 31;
+export const CLEANUP = 33;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -176,6 +176,8 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 export const isEye = (o: JointChoice | null | undefined): o is EyeChoice => o?.mode === 'eye';
 /** A peg, pins, a taper or none. */
 export const isHand = (o: JointChoice | null | undefined): o is HandChoice => !!o && !isMagnet(o) && !isEye(o);
+/** Something was chosen for this joint. Not where only the places of its pegs are kept, as after a cut through one of its parts: that is still the automatic choice. */
+export const chosenHere = (o: JointChoice | null | undefined): boolean => !!o && Object.keys(o).some((k) => k !== 'shared');
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */

@@ -132,7 +132,7 @@ export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly strin
   const automatic = Object.fromEntries([...placed].filter(([, list]) => list.length).map(([key]) => [key, {}]));
   if (!pegs.joints && !Object.keys(automatic).length) return pegs;
   const two = (key: string): [string, string] => key.split('|') as [string, string], from = (k: string): readonly string[] => pieces.get(k) ?? [k];
-  const kept = Object.entries({ ...automatic, ...pegs.joints } as Record<string, JointChoice>).filter(([key]) => !two(key).some((k) => [...pieces.keys()].some((p) => k.startsWith(`${p}.`)))), joints = Object.fromEntries(kept), { joints: _, ...rest } = pegs;
+  const kept = Object.entries({ ...automatic, ...pegs.joints } as Record<string, JointChoice>).filter(([key]) => !two(key).some((k) => [...pieces.keys()].some((p) => k.startsWith(`${p}.`)))), joints = Object.fromEntries(kept.filter(([key]) => pegs.joints?.[key])), { joints: _, ...rest } = pegs;
   for (const [key, choice] of kept) {
     const [a, b] = two(key);
     if (!before.has(a) || !before.has(b) || !(pieces.has(a) || pieces.has(b))) continue;
@@ -169,7 +169,8 @@ export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly strin
         inherited = { ...settings, shared };
       }
     }
-    for (const x of from(a)) for (const y of from(b)) joints[jointKey(x, y)] = inherited;
+    // An automatic joint without places to keep stays without a choice: an empty one would take the connector chosen for all from it.
+    if (Object.keys(inherited).length) for (const x of from(a)) for (const y of from(b)) joints[jointKey(x, y)] = inherited;
   }
   return { ...rest, ...(Object.keys(joints).length > 0 && { joints }) };
 }

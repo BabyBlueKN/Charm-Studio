@@ -12,6 +12,7 @@ import type { Local, Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import type { PegPlace } from './pegs';
+import { lumpsGained, type GainSizes } from './gained';
 import { findScars, repairPart } from './repair';
 import { Pairs } from './pairs';
 import { connect, edges, placesOf, pointsAt, triangleArea, volume, volumes, weld } from './topology';
@@ -23,6 +24,8 @@ export type ConnectorKind = 'auto' | 'plug' | 'bars' | 'peg' | 'none';
 export interface CleanSizes {
   /** Make the rest whole where an object sat, and take that from the object. */
   fill: boolean;
+  /** What the rest gains there is worked out from the skin round it alone (`gained.ts`), where that is shown to do. Missing: from the whole model, as splits kept before cleanup 33 were made. */
+  patch?: GainSizes;
   kind: ConnectorKind;
   /** Room between a connector and its hole, on each side and at its end, mm. */
   gapMm: number;
@@ -72,7 +75,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 31;
+export const CLEANUP = 33;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -168,6 +171,8 @@ export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 29;
 /** Cleanup 31 (2026-12-30): the rim of a shell stays thick where the flat face behind it lies near under its groove (`GrooveSizes.shallow`). Nothing in this file changes with it; the app asks for it. */
 export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 31;
+/** Cleanup 33 (2026-12-31): what the rest gains under a part is worked out from the skin round it alone (`CleanSizes.patch`): the same shape, but the library may divide it into other triangles. */
+export const patchesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 33;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
@@ -411,7 +416,11 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     const c = [0, 1, 2].map((k) => (m.positions[3 * m.indices[3 * t]! + k]! + m.positions[3 * m.indices[3 * t + 1]! + k]! + m.positions[3 * m.indices[3 * t + 2]! + k]!) / 3) as Vec3;
     return !before || before.nearest(...c, INSIDE_MM) === Infinity;
   };
-  const M = solid(whole), B0 = solid(parts[rest]!.mesh);
+  // The model as it was is only needed as a whole where a patch of it does not do.
+  let modelNow: Manifold | null = sizes.patch ? null : solid(whole);
+  const modelTag: Tag = modelNow ? tags.at(-1)! : { id: engine.Manifold.reserveIDs(1), source: whole.source };
+  if (!modelNow) tags.push(modelTag);
+  const model = (): Manifold => (modelNow ??= solidAs(engine, own, whole, modelTag.id)), [B0, restTag] = tagged(parts[rest]!.mesh);
   // A part that is left as it was cut keeps its place: nothing that the rest gains, and so no connector either, may lie in it.
   // It is not among the tags: what it leaves on another part is a face made here.
   const reserved = new Map([...leave].filter((i) => parts[i]?.chosen).map((i) => [i, solidOf(engine, own, parts[i]!.mesh, [])]));
@@ -427,7 +436,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
   // for a seat also when nothing is to be filled, and then not used.
   let base = B0, unfilled = 0;
   /** The rest made whole, each time as a whole: also where that lies outside the model by a hair. */
-  const mended: Manifold[] = [];
+  const mended: (() => Manifold)[] = [];
   if (sizes.fill || wantsSeat) {
     const mesh = parts[rest]!.mesh, places = findScars(mesh).flatMap((s, i) => {
       if (s.floor) return [];
@@ -441,13 +450,16 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     });
     let unmade = 0;
     const lumps: Manifold[] = [], gain = (places: number[]): void => {
-      const [all, from] = tagged(repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh);
-      fills.add(from);
-      let made = own(own(all.intersect(M)).subtract(B0));
-      mended.push(all);
+      const healed = repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh, from: Tag = { id: engine.Manifold.reserveIDs(1), source: healed.source };
+      let all: Manifold | null = null;
+      const mend = (): Manifold => (all ??= solidAs(engine, own, healed, from.id));
       // Where a part that is left as cut sat, the rest stays open: that part still fills the place.
-      for (const r of reserved.values()) if (meet(made.boundingBox(), r.boundingBox())) made = own(made.subtract(r));
-      for (const l of made.decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) lumps.push(l);
+      const open = (made: Manifold): Manifold => [...reserved.values()].reduce((m, r) => (meet(m.boundingBox(), r.boundingBox()) ? own(m.subtract(r)) : m), made);
+      tags.push(from);
+      fills.add(from);
+      const few = sizes.patch && lumpsGained(engine, own, { whole: { mesh: healed, id: from.id }, model: { mesh: whole, id: modelTag.id }, rest: { mesh, id: restTag.id } }, FILM_MM, sizes.patch, open);
+      mended.push(mend);
+      for (const l of few || open(own(own(mend().intersect(model())).subtract(B0))).decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) lumps.push(l);
     };
     if (places.length) {
       try {
@@ -494,7 +506,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     // solid any more. Then it is cut clear of the rest made whole instead, which passes that skin at a slant. Nothing else may change by it.
     const closed = (m: Manifold): boolean => sealed(stitched(read(m, o.tag)));
     if (fine && mended.length && !closed(left[0]!) && closed(o.was)) {
-      const clear = bodiesOf(own, own(mended.reduce((m, r) => own(m.subtract(r)), o.was).subtract(base))).sort((a, b) => b.volume() - a.volume());
+      const clear = bodiesOf(own, own(mended.reduce((m, r) => own(m.subtract(r())), o.was).subtract(base))).sort((a, b) => b.volume() - a.volume());
       if (clearKeeps(o.volume, left.map((l) => l.volume()), clear.map((l) => l.volume())) && closed(clear[0]!)) left = clear;
     }
     o.now = left[0]!;
@@ -721,7 +733,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       const slabs: Manifold[] = [], cleared: Manifold[] = [];
       if (reach > 0) {
         const wedge = slantOf(engine, own, mesh, inside, [u, v, w], plug, reach, high - low + 1, sizes.gapMm, sizes.ledgeMm), over = block(ring, low - reach - 2 * sizes.gapMm - 0.5, high);
-        if (!wedge || own(own(own(wedge.rest.intersect(over)).translate(w.map((q) => -sizes.behindMm * q) as Vec3)).subtract(M)).volume() > 0.02) continue;
+        if (!wedge || own(own(own(wedge.rest.intersect(over)).translate(w.map((q) => -sizes.behindMm * q) as Vec3)).subtract(model())).volume() > 0.02) continue;
         const column = own(base.intersect(without(over)));
         slabs.push(own(column.intersect(wedge.object)));
         cleared.push(own(column.intersect(wedge.rest)));
@@ -1796,6 +1808,10 @@ function withoutFilms(mesh: Local): Local {
 export function solidOf(engine: Engine, own: Own, m: Local, tags: Tag[]): Manifold {
   const id = engine.Manifold.reserveIDs(1);
   tags.push({ id, source: m.source });
+  return solidAs(engine, own, m, id);
+}
+/** The same with a number that it has already. */
+function solidAs(engine: Engine, own: Own, m: Local, id: number): Manifold {
   return own(new engine.Manifold(new engine.Mesh64({
     numProp: 3, vertProperties: Float64Array.from(m.positions), triVerts: m.indices, runIndex: new Uint32Array([0, m.indices.length]), runOriginalID: new Uint32Array([id]),
     faceID: Uint32Array.from({ length: m.indices.length / 3 }, (_, t) => t), // keeps every triangle recognisable

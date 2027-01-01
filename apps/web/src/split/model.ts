@@ -416,7 +416,7 @@ export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
 /** Grows with every change in the library, so that a list of it can be read again. */
 export const useLibraryVersion = create<{ version: number }>(() => ({ version: 0 }));
-const listChanged = (): void => useLibraryVersion.setState((s) => ({ version: s.version + 1 }));
+export const listChanged = (): void => useLibraryVersion.setState((s) => ({ version: s.version + 1 }));
 const get = useModel.getState, set = useModel.setState;
 
 /** The model is what the user sees and what keys and undo are for. */
@@ -2766,9 +2766,9 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
         place: { id: 0, positions, indices, centre, areaMm2, reachMm } });
     };
     // By a length of seam, never by its one farthest place. `fallbacks` says how the cut was made: nobody can act on that, so it stays in the report.
-    const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line';
-    if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam.');
-    else if (r.p95 && r.p95.mm > spreadMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
+    const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line', on = (at: { part: number }): string => { const p = current(at.part); return p ? ' on ' + partNamed(s, p) : ''; };
+    if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam' + on(r.off) + '.');
+    else if (r.p95 && r.p95.mm > spreadMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places' + on(r.p95) + '.');
     for (const patch of r.patches) if (patch.mm2 >= patchMm2) {
       const from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
       const what = from && to ? 'A bit of ' + partNamed(s, from) + ' stayed on ' + partNamed(s, to) : 'A bit stayed on the wrong part';
@@ -3438,7 +3438,8 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   seamsNow = joinSeams(seamsNow, seams);
   if (seamWords(seams)) said = `${said ?? 'Cut.'} ${seamWords(seams)}`;
   // Only when it was asked for now, not when a kept model is opened.
-  if (said && isCutting() && recutting !== session) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
+  // A plan says how far it is, and at its end what came out: only what went wrong is told in between.
+  if (said && isCutting() && recutting !== session && (warn || !cuttingPlan())) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
   return null;
 }
 
