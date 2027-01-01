@@ -2,7 +2,8 @@
 
 ### Print time and part placement
 
-Print now samples each part up to its own top and uses the first layer's fill speed and line widths. Before splitting a color across plates, it tries both rectangle orientations in gaps between parts. Spacing and print order are unchanged.
+The time for plates with tall thin parts is closer to the slicer.
+A color goes on one plate more often, as its parts are also tried turned. The room between parts and the order stay the same.
 
 ## Test results
 
