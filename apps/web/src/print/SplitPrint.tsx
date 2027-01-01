@@ -78,6 +78,7 @@ import { finsWanted, layAll, saidNow, useLayAll } from './layAll';
 import { answersOf, type CheckFix } from './checkRules';
 import { OneCheck } from './OneCheck';
 import { PartWay, PartWays } from './PartWays';
+import { helpedBy } from './layWords';
 import { PositionForMe } from './PositionForMe';
 import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
@@ -374,7 +375,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         </div>
       )}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} finsIn={finsIn} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : holding.some((h) => h.key === key && h.hold.has.fins) ? 'fins' : (changes.parts[key]?.fin_hold ?? '0') !== '0' && laid.sure && !plates.working ? 'short' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
+      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} finsIn={finsIn} helped={(key, stands) => helpedBy(stands, { ours: oursNow(key), contact: !!letting && !!contactNo, fins: holding.some((h) => h.key === key && !!h.hold.has.fins), asked: (changes.parts[key]?.fin_hold ?? '0') !== '0' && laid.sure && !plates.working, foot: changes.parts[key]?.joined_foot === '1' })} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <FileLine model />

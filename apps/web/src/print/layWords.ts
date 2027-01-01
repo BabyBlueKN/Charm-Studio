@@ -6,6 +6,12 @@ import type { Hanging, TiltOffer } from '../export/tilted';
 export type Light = 'green' | 'yellow' | 'red';
 /** What was added to a part since: a joined foot, thin fins of ours beside it (`short`: they were asked for, but with the layers of this print they would not hold it, so none are made), support of ours, or support of Bambu Studio whose top layers are made to come off. */
 export type Helped = 'foot' | 'fins' | 'short' | 'ours' | 'contact' | null;
+/**
+ * Which of them counts for a part that lies so. Fins are for one that stands on its edge: laid another way it may have a joined foot, and what was once chosen about fins says nothing
+ * then. `fins`: they are made; `asked`: they were asked for, and the plates are drawn.
+ */
+export const helpedBy = (stands: Lying['stands'], has: { ours: boolean; contact: boolean; fins: boolean; asked: boolean; foot: boolean }): Helped =>
+  has.ours ? 'ours' : has.contact ? 'contact' : stands === 'fins' && has.fins ? 'fins' : stands === 'fins' && has.asked ? 'short' : has.foot ? 'foot' : null;
 /** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
 export const wantsContact = ({ stands, seenMm2 }: Pick<Lying, 'stands' | 'seenMm2'>): boolean => stands === 'held' || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
 /** Never by color alone: each has its word. */
@@ -32,13 +38,13 @@ const mm2 = (v: number): string => (v < 1 ? 'less than 1 mm²' : `${Math.round(v
 export const lieWords = (l: Lying, len: (mm: number) => string): string => [`${sideWords(l.down)} on ${mm2(l.footMm2)}`, `${len(l.heightMm)} high`, ...(l.seenMm2 >= 1 ? [`${mm2(l.seenMm2)} of what you see hangs`] : [])].join(', ');
 const BEFORE: Record<Lying['stands'], string> = { stands: 'is less steady', foot: 'needs a foot', fins: 'stands only on fins', held: 'needs our support', falls: 'may fall over' };
 /** Why it does not print by itself, or not cleanly. Null: it does. `before`: as it lay before it would come out much cleaner, with support of ours. */
-export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'heightMm' | 'seenMm2'>, len: (mm: number) => string, /** How it stood before, where it came out cleaner that way. */ before: Pick<Lying, 'stands'> | null = null, helped: Helped = null): string | null {
+export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'outMm' | 'heightMm' | 'seenMm2'>, len: (mm: number) => string, /** How it stood before, where it came out cleaner that way. */ before: Pick<Lying, 'stands'> | null = null, helped: Helped = null): string | null {
   const rough = before ? `What hangs comes out rough. As it lay before it comes out cleaner, but ${BEFORE[before.stands]}.` : seenMm2 > positionDefaults.roughMm2 ? 'What hangs comes out rough; no better side was found.' : null;
   if (stands === 'stands') return rough;
   if (stands === 'foot') return [helped !== 'foot' && (why === 'tip' ? 'It stands on little.' : 'It is top-heavy.'), rough].filter(Boolean).join(' ') || null;
   if (stands === 'fins' && helped === 'short') return ['It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.', rough].filter(Boolean).join(' ');
   if (stands === 'fins') return ['It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.', rough].filter(Boolean).join(' ');
-  if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
+  if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : ceilingMm2 <= positionDefaults.hangMm2 && outMm > positionDefaults.outMm ? `A piece of it sticks out ${len(outMm)} over nothing.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }
 /** Of a figure that may be tilted: what that gives, and once it is, how it stands. As a share: how much hangs is counted by its layers here, not at one angle as in the line above it. */

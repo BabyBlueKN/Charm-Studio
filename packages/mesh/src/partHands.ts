@@ -182,8 +182,8 @@ function lent<M extends TriMesh & { source: Int32Array }>(mesh: M): M {
 
 export interface TwoHands { mesh: TriMesh & { /** The triangle each came from, or `madeLike` the one it looks like. */ source: Int32Array }; /** How far each arm was turned aside, degrees. */ deg: number; /** There was no room, so an arm or a hand reaches into something now. */ touches: boolean; /** An arm that is a piece of its own, such as a glove, was turned: its seam does not fit any more. */ seam: boolean }
 /** `others`: the parts beside it, in the same coordinates. All of it: the hand `good` made whole, the arms turned apart as little as it takes, and its mirror image on the other arm. */
-export function partTwoHands(engine: Engine, mesh: TriMesh, found: Omit<FoundHands, 'good'>, good: 1 | 2, sizes: PartHandsSizes, open: OpenSizes, pose: PoseSizes, others: readonly TriMesh[] = [], tick: () => void = () => undefined): TwoHands {
-  const { rest, hand, from, to } = partHands(engine, mesh, found, good, sizes, tick), mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, open, pose, others, tick), centre = arms.to(to.centre);
+export function partTwoHands(engine: Engine, mesh: TriMesh, found: Omit<FoundHands, 'good'>, good: 1 | 2, sizes: PartHandsSizes, open: OpenSizes, pose: PoseSizes, others: readonly TriMesh[] = [], tick: () => void = () => undefined, up: Vec3 = [0, 0, 1]): TwoHands {
+  const { rest, hand, from, to } = partHands(engine, mesh, found, good, sizes, tick), mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, open, pose, others, tick, up), centre = arms.to(to.centre);
   const whole = giveHand(engine, { positions: arms.positions, indices: rest.indices }, hand, from, { ...to, centre, up: sub(arms.to(plus(to.centre, to.up)), centre) }, sizes, (v) => arms.to(mirror(v)), tick);
   // The copy looks like the place of the hand that it shows.
   const source = whole.source.map((t) => { if (t >= 0) return rest.source[t]!; const like = t === -1 ? -1 : hand.source[likeOf(t)]!; return like < 0 ? -1 : madeLike(like); });
