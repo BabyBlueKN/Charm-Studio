@@ -121,7 +121,7 @@ test('sliced figures go when the contact is switched on or off, layers that foll
     return path.endsWith('/1') ? r.fulfill({ body: Buffer.from(sampleCode()), contentType: 'application/octet-stream' }) : r.fulfill({ json: { state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] } });
   });
   await open(page, [WHITE, PETG]);
-  const pick = id(page, 'print-contact'), note = id(page, 'print-quality-balanced-note'), slice = async () => {
+  const pick = id(page, 'print-contact'), note = id(page, 'print-quality-figure-balanced-note'), slice = async () => {
     await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
     await id(page, 'layers-show').click();
     await expect(page.locator('[data-testid=layers-stage][data-old=false]')).toHaveCount(1, { timeout: 90_000 });
@@ -131,9 +131,8 @@ test('sliced figures go when the contact is switched on or off, layers that foll
   await slice();
   await pick.selectOption({ index: 1 });
   await expect(note).toContainText('≈', { timeout: 90_000 });
-  await id(page, 'how-layers-1').click();
+  await expect(id(page, 'how-layers-1')).toHaveAttribute('aria-checked', 'true');
   await expect(id(page, 'how-even')).toHaveText('With contact layers all layers stay even.');
-  await id(page, 'how-layers-0').click();
   await expect(note).toContainText('≈', { timeout: 90_000 });
   await slice();
   await pick.selectOption('');
@@ -182,7 +181,7 @@ test('on an H3C: support for PLA for the layers a part lies on, offered beside a
   await id(page, 'how-above').locator('summary').click();
   await id(page, 'how-above-add').click();
   await laid(page);
-  await expect(id(page, 'how-even')).toHaveCount(0);
+  await expect(id(page, 'how-even')).toHaveText('With contact layers the layers do not follow the shape.');
   expect((await saved(page)).layers).toMatch(/;0\.08$/m);
   // It does not go along to a printer whose filaments share a nozzle.
   await id(page, 'print-printer').first().selectOption('N2S');

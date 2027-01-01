@@ -41,15 +41,15 @@ function unnamed(c: Config): string[] {
 const OWN = { sparse_infill_density: '20%', brim_type: 'no_brim', enable_prime_tower: '0', initial_layer_print_height: '0.24' };
 describe('a file names every value that is not the profile’s own', () => {
   // One nozzle, two nozzles, and a tool for each filament.
-  for (const printerId of ['N2S', 'N1', 'O1D', 'N6', 'N10']) for (const strategy of ['quick', 'light', 'balanced', 'max-detail'] as const) it(`${printerId}, ${strategy}`, () => {
+  for (const printerId of ['N2S', 'N1', 'O1D', 'N6', 'N10']) for (const strategy of ['figure-speed', 'figure-balanced', 'figure-quality', 'figure-ultra', 'balanced'] as const) it(`${printerId}, ${strategy}`, () => {
     for (const how of [{}, { byColour: true }, { inTurn: true }]) for (const own of [{}, OWN]) expect(unnamed(file({ printerId, strategy, own, ...how }).config), JSON.stringify([how, own])).toEqual([]);
   });
   it('finds one that is missing', () => {
-    const { config } = file({ strategy: 'quick' });
+    const { config } = file({ strategy: 'figure-speed' });
     expect(unnamed({ ...config, different_settings_to_system: ['', '', '', ''] }).map((s) => s.split(':')[0])).toEqual(expect.arrayContaining(['process wall_loops', 'process default_acceleration', 'filament 1 slow_down_layer_time']));
     expect(unnamed({ ...config, z_hop: ['0.1'] })).toHaveLength(1);
   });
   it('says at the plate itself that it prints by object', () => {
-    for (const strategy of ['quick', 'balanced'] as const) expect(file({ strategy, byColour: true }).model).toMatch(/<plate>[^]*key="print_sequence" value="by object"[^]*<\/plate>/);
+    for (const strategy of ['figure-speed', 'figure-balanced'] as const) expect(file({ strategy, byColour: true }).model).toMatch(/<plate>[^]*key="print_sequence" value="by object"[^]*<\/plate>/);
   });
 });
