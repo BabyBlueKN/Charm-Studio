@@ -2308,7 +2308,7 @@ export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
  * Several files on shared plates (apps/web/src/print/sheet.ts). A part keeps its painting when it has at most `colours`; one with more, such as a photo on a model, prints in the colour
  * it has most of. Volumes of an object of a 3MF that are nearer than `touchMm` belong together. The rest are limits, for files that others made. Lead choices.
  */
-export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', mostParts: 300, mostTriangles: 6e6, mostCopies: 50 } as const;
+export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', mostParts: 300, mostTriangles: 6e6, mostCopies: 50, /** A slicer's file as a whole, times its own size. */ sizes: [0.1, 10] } as const;
 /**
  * Support painted on a part (apps/web/src/export/supportPaint.ts). `leastMm`: how fine the edge of a painted place is. `brushMm`: how wide the brush is at first, `rangeMm` its slider.
  * `apartShare`: places of a stroke, in half widths of the brush. `undo`: steps back. `hangDeg`: what hangs over more gets support

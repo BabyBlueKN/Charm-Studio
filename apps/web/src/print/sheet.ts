@@ -14,7 +14,7 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string; /** So many times as large as in the file, all of its parts alike. */ size: number; /** How tall the finished figure is as designed, mm, where a person said it: the file does not know. */ tallMm?: number }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -83,7 +83,7 @@ let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** What was read, with what the page adds to it for a design: what is left out, and how its parts print. */
 type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
-const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken } }), ...(a.left && { left: a.left }), parts: a.parts }] }));
+const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...((a.hows || s.fileSupport) && { hows: { ...s.hows, ...a.hows, ...(s.fileSupport && none(a.hows ?? {}, a.parts.map((p) => p.id))) } }), ...(s.fileSupport && { fileSupport: [...s.fileSupport, ...a.parts.map((p) => p.id)] }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.notTaken !== undefined && { maker: { on: false, notTaken: a.notTaken, size: 1 } }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 interface Reading { name: string; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
@@ -215,6 +215,18 @@ export async function setHeight(id: string, heightMm: number): Promise<void> {
   changed(list);
   set((s) => ({ files: s.files.map((q) => (q.id === id ? { ...q, heightMm, guess: false } : q)) }));
 }
+/** All parts of a slicer's file so many times as large as its designer made them: one ratio, so that what fits together still does. */
+export async function setSize(id: string, size: number): Promise<void> {
+  const f = get().files.find((q) => q.id === id), [least, most] = sheetDefaults.sizes;
+  if (!f?.maker || !Number.isFinite(size) || !(size > 0)) return;
+  const to = Math.min(most, Math.max(least, size));
+  if (Math.abs(to - f.maker.size) < 1e-9) return;
+  const list = await sheetScaleInWorker(f.parts.map((p) => p.id), to / f.maker.size);
+  changed(list);
+  set((s) => ({ files: s.files.map((q) => (q.id === id ? { ...q, maker: { ...q.maker!, size: to } } : q)) }));
+}
+/** How tall the finished figure is as designed: from then on its size can be given as a height. Null: not known. */
+export const setDesigned = (id: string, tallMm: number | null): void => set((s) => ({ files: s.files.map((q) => { if (q.id !== id || !q.maker) return q; const { tallMm: _, ...maker } = q.maker; return { ...q, maker: { ...maker, ...(tallMm && tallMm > 0 && { tallMm }) } }; }) }));
 export async function turnPart(id: string, flat: boolean): Promise<void> { const p = await sheetTurnInWorker(id, flat); if (p) changed([p]); }
 /** Turned so that it stands while it prints, or as it was. False: no way is better. */
 export async function turnAway(id: string, on: boolean): Promise<boolean> { const p = await sheetAwayInWorker(id, on); if (p) changed([p]); return !!p; }

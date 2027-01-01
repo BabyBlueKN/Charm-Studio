@@ -9,7 +9,7 @@ import { Group } from './parts';
 import { BROUGHT_KEYS, withoutKeys } from '@charm-studio/printopt';
 import { broughtWords, howWords, lastHow, WALLS } from './partHow';
 import { SheetDesigns } from './SheetDesigns';
-import { asMade, addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
+import { asMade, addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setDesigned, setHeight, setHow, setSize, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -49,7 +49,24 @@ const mm = (v: number): string => (v >= 100 ? String(Math.round(v)) : String(Mat
 /** A number that counts when one leaves the field or presses Enter. */
 function NumberField({ label, quiet, disabled, value, most, unit, testId, onSet }: { label: string; /** Only for those who hear the page. */ quiet?: boolean; disabled?: boolean; value: number; most: number; unit?: string; testId: string; onSet: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null), done = (): void => { const v = Number(text); if (text !== null && v > 0 && v <= most && v !== value) onSet(v); setText(null); };
-  return <label className="sheet-number">{!quiet && <span>{label}</span>}<input type="number" {...(quiet && { 'aria-label': label })} min={0} max={most} step="any" disabled={disabled} value={text ?? mm(value)} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />{unit && <span>{unit}</span>}</label>;
+  return <label className="sheet-number">{!quiet && <span>{label}</span>}<input type="number" {...(quiet && { 'aria-label': label })} min={0} max={most} step="any" disabled={disabled} value={text ?? (value > 0 ? mm(value) : '')} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />{unit && <span>{unit}</span>}</label>;
+}
+
+/** One size for all of a slicer's file. Its parts lie apart on the plates, so how tall they are together only a person can say. */
+function FileSize({ file: { id, name, maker }, disabled }: { file: SheetFile; disabled: boolean }) {
+  const { size, tallMm = 0 } = maker!;
+  return (
+    <div className="sheet-line sheet-size">
+      <NumberField label="Size" disabled={disabled} value={size * 100} most={sheetDefaults.sizes[1] * 100} unit="%" testId="sheet-size" onSet={(v) => void setSize(id, v / 100)} />
+      <details className="sheet-how" data-testid="sheet-by-height">
+        <summary>Set by height</summary>
+        <div className="sheet-line" role="group" aria-label={`Height of ${name}, put together`}>
+          <NumberField label="As designed" disabled={disabled} value={tallMm} most={1000} unit="mm" testId="sheet-designed" onSet={(v) => setDesigned(id, v)} />
+          <NumberField label="Yours" disabled={disabled || !tallMm} value={tallMm * size} most={1000} unit="mm" testId="sheet-yours" onSet={(v) => void setSize(id, v / tallMm)} />
+        </div>
+      </details>
+    </div>
+  );
 }
 
 /** How one part prints: support right at it, the rest under More. */
@@ -120,6 +137,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       'Hold keeps a part in its place when you arrange the rest again.',
       'Layer height, filling, support and walls can be chosen for one part: click it on the plate, or click its name.',
       'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
+      '“Size” makes all parts of a 3MF file larger or smaller by the same ratio, so they still fit together. “Set by height” works it out from how tall the finished figure is as designed.',
       '“Print as its designer set it” keeps the layers, walls, filling, brims and support that are saved in a 3MF file, for each part. Speeds come from the printer you choose.',
       'Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
@@ -129,6 +147,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
+          {f.maker && <FileSize file={f} disabled={disabled} />}
           {f.maker && <label className="check"><input type="checkbox" checked={f.maker.on} disabled={disabled} data-testid="sheet-as-made" onChange={(e) => asMade(f.id, e.target.checked)} /> Print as its designer set it</label>}
           {f.maker?.notTaken && <p className="print-hint" data-testid="sheet-not-taken">{f.maker.notTaken}</p>}
           {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}

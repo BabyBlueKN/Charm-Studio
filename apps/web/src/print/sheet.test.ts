@@ -4,7 +4,7 @@ import type { SheetJob } from '../export/worker';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setHeight, setHow, setOwns, setSupport, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
+const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setDesigned, setHeight, setHow, setOwns, setSize, setSupport, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -97,6 +97,22 @@ describe('the list of parts from several files', () => {
       expect([how(0, 0), how(0, 1), how(1, 1)?.support]).toEqual([undefined, { support: 'none' }, 'none']);
       loseFile(now().files[1]!.id);
       expect([now().support, how(0, 0)]).toEqual([true, undefined]);
+    });
+    it('makes all of its parts larger or smaller by one ratio, also by the height of the finished figure', async () => {
+      made();
+      await addFiles([file('one.3mf')]);
+      const { id, parts } = now().files[0]!, ids = parts.map((p) => p.id), sizes = () => vi.mocked(sheetScaleInWorker).mock.calls.filter(([of]) => of[0] === ids[0]).map(([of, by]) => [of.length, by]);
+      vi.mocked(sheetScaleInWorker).mockResolvedValue([...parts]);
+      await setSize(id, 0.5);
+      setDesigned(id, 144);
+      expect(now().files[0]!.maker).toMatchObject({ on: true, size: 0.5, tallMm: 144 });
+      // From the file's own size, not from what it was made before.
+      await setSize(id, 120 / 144);
+      await setSize(id, 120 / 144);
+      await setSize(id, 0);
+      expect(sizes()).toEqual([[2, 0.5], [2, expect.closeTo(120 / 144 / 0.5, 9)]]);
+      expect(now().files[0]!.maker!.size).toBeCloseTo(0.8333, 3);
+      vi.mocked(sheetScaleInWorker).mockReset();
     });
     it('keeps what a person chose for a part of it', async () => {
       made();
