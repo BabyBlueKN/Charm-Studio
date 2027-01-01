@@ -91,7 +91,7 @@ it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mo
   const then = await countedAsThen(() => split('mouth', 11));
   expect(then.told).toBe('2 parts, seat, 9856900d7b596ea0');
   // The skin behind the lip stays there on purpose. The report says how it was cut, and the list tells no fault of it.
-  expect(connectorLine(off.clean!)).toMatch(/^Taper/);
+  expect(connectorLine(off.clean!)).toMatch(/^Slides in/);
   expect(mouth.data.cutCheck?.fallbacks.join()).toContain('angled back');
   const { off: strayed, patches, missingMm2, slivers } = mouth.data.cutCheck!, { patchMm2 } = splitterDefaults.cutCheck;
   expect(strayed).toBeNull();
