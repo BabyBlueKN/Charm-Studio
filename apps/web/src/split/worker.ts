@@ -101,7 +101,7 @@ export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loo
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { cutCheck?: CutReport; key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
-export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
+export interface PlaceData extends Spot { edgePlaces?: number; sampled?: boolean; id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
 export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
@@ -1675,7 +1675,7 @@ const api = {
     const mesh = part(key), { positions: q, indices: x } = mesh;
     if (kind === 'edges') {
       const { edgeShare, mostEdges } = splitterDefaults.check, { min, max } = bounds(q), tall = max[2] - min[2];
-      return faultyEdges(mesh, edgeShare * tall, mostEdges).map((face, id) => placeOf({ id, centre: [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < face.positions.length; i += 3) s += face.positions[i]!; return (3 * s) / face.positions.length; }) as Vec3, areaMm2: 0, face }));
+      return faultyEdges(mesh, edgeShare * tall, mostEdges).map((face, id) => ({ edgePlaces: face.places, sampled: face.sampled, ...placeOf({ id, centre: [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < face.positions.length; i += 3) s += face.positions[i]!; return (3 * s) / face.positions.length; }) as Vec3, areaMm2: 0, face }) }));
     }
     return placesAround(mesh, (key === '0' ? found.get(kind) : checked.get(mesh)?.issues.find((i) => i.kind === kind)?.at) ?? [], aroundMm).map((triangles, id) => {
       const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
