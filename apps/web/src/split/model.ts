@@ -43,7 +43,7 @@ import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow
 import { taperShape, taperSizes, flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
-import { axisOf } from '@charm-studio/mesh';
+import { axisOf, type NaturalJoint } from '@charm-studio/mesh';
 import type { EyeJoint, FoldSizes, Held, JointTest, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, Peg, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
@@ -5140,6 +5140,13 @@ export function planJoin(i: PlanItem, all?: PegChoice['all']): JoinKind {
 }
 /** Whether it is known before the cut: a natural part gets a peg the way it comes off where there is room, else a taper or none. */
 export const joinKnown = (i: PlanItem): boolean => i.connector !== 'auto' || flatCut(i) || i.suggested === 'seat';
+/** A part of the plan for which nobody chose how it is cut or joined. */
+const untouched = (i: PlanItem, gaps: FitGaps | undefined): boolean => i.kind === 'colour' && !i.plane && !i.band && !i.hand && !i.edge && !i.bent && !i.stand && !i.end && !i.slant && !i.locked && (i.connector === 'auto' || i.connector === 'taper') && !tunedAlone(i, gaps);
+/** Such a plan comes apart along its joints, the flattest first, each with a taper (owner, 2026-12-31: a taper wherever it can be made): by shape and color, with no connector for all and nothing chosen for one part, and few enough parts to weigh every joint. */
+export function tapersAll(plan: PlanState, all?: PegChoice['all']): boolean {
+  const on = plan.items.filter((i) => i.on);
+  return !!(plan.levels || plan.byShape) && !all && !plan.plug && on.length > 1 && on.length < splitterDefaults.naturalJoints.mostThings && on.every((i) => !!i.object && untouched(i, planGaps(plan)));
+}
 /** The part that gets the pins or the taper of a planned cut: a shell its own, else the body, so that the smaller part lies flat to print. */
 export const ownPins = isShell;
 /** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
@@ -6064,7 +6071,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // Cut again, it is a step of `recutPlan`, which puts back what was there before and stores the end of it.
   const mine = recutting !== me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on', cutSoFar: { ready: Object.fromEntries((onto?.cut.steps ?? []).map((q) => [q.id, q.pieces])), of: (onto?.cut.steps.length ?? 0) + items.length, shown: onto ? null : shownOf(plan) } });
-  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [], noTaper: string[] = [];
   let pegged = false, smoothed = 0, uneven = 0;
   seamsNow = undefined;
   const all = s.pegs.all;
@@ -6173,14 +6180,14 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
    * collar before its face comes off its hair. Only what nobody chose anything else for. What is refused, and small things, go on as before.
    */
   const byJoints = async (): Promise<void> => {
-    const free = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && !i.band && !i.hand && !i.edge && !i.bent && !i.stand && !i.end && !i.slant && !i.locked && (i.connector === 'auto' || i.connector === 'taper') && !Object.keys(i.tune ?? {}).length;
-    const things = queue.filter((i) => i.object && free(i));
-    if (!(plan.levels || plan.byShape) || onto || all || plan.plug || things.length < 2 || queue.some((i) => !free(i))) return;
+    if (onto || !tapersAll(plan, all)) return;
+    const things = [...queue], tiny = new Set<PlanItem>();
     const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
     const parts = first ? [first] : [];
     while (parts.length && !gone()) {
-      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked)), here = on.filter((i) => !small.includes(i));
+      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked)).catch((e: unknown) => { if (gone() || stops(e)) throw e; return { joints: [] as NaturalJoint[], on: [] as number[], small: [] as number[] }; }), here = on.filter((i) => !small.includes(i));
       if (gone()) return;
+      for (const i of small) tiny.add(things[i]!);
       // Cut free: what is left here is one thing. The body keeps no name.
       if (here.length < 2) {
         const item = things[here[0] ?? -1];
@@ -6223,6 +6230,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         break;
       }
     }
+    for (const i of queue) if (!tiny.has(i)) noTaper.push(i.name || 'a part');
   };
   /** The model as it was after the last part that is finished. */
   let safe: { state: Aside; log: number } | null = null, current: PlanItem | null = null;
@@ -6274,7 +6282,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         fail(why);
         set((n) => ({ problem: `${n.problem ?? words(why)} ${stay}` }));
       }
-    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || torn.length) toast(`${onto ? `The cut is finished: ${parts} parts` : `Cut into ${parts} parts`}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
+    } else if (!quiet || skipped.length || over.length || stayed.length || strays.length || torn.length) toast(`${onto ? `The cut is finished: ${parts} parts` : `Cut into ${parts} parts`}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${noTaper.length ? ` No even taper could be made for ${noTaper.join(', ')}: cut the usual way.` : ''}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayedWords(stayed)}${strays.length ? ` ${strays.length === 1 ? 'A large piece that was not planned came loose: it is named “Loose piece”.' : `${strays.length} large pieces that were not planned came loose: they are named “Loose piece”.`} Glue it to the part beside it, or undo and choose fewer parts.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || torn.length || big.length || strays.length ? 'warning' : 'success', 10000);
     if (!why || why instanceof StopNow) checkAfterPlan(cutOff);
     return cut;
   };
