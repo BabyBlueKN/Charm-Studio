@@ -40,7 +40,7 @@ import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { isLong } from '@charm-studio/persistence';
-import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, solidZones, type Project, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, joinDesigns, NotNow, onSide, restOnFace, sidesOf, solidZones, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { designName, keepBeforeLeaving, openedDesign, readDesign, tellOlder } from './designs';
@@ -64,6 +64,7 @@ function run(label: string, fn: () => void): void {
   try {
     fn();
   } catch (e) {
+    if (e instanceof NotNow) return;
     toast(didNotWork(label, e), 'error');
   }
 }
