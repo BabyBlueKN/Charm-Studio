@@ -62,6 +62,9 @@ export interface LimbLoopSizes extends LimbEdgeSizes {
   rootOtherMm2: number;
   rootSpare: number;
   rootPlanes: number;
+  /** A foot fitted plane by plane is taken when it has at most this share of the wrong skin; skin of the root counts this many times that of others in it. */
+  rootBetter: number;
+  rootDear: number;
 }
 
 export interface LimbLoop {
@@ -160,7 +163,7 @@ export function wholeTail(mesh: TriMesh, paint: Uint8Array, limb: Pick<Limb, 'tr
 }
 
 /** The root of a limb beyond its edge, and points round it: the root lies inside what they span. Null when it has none. */
-function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift' | 'rootPlanes' | 'rootOtherMm2' | 'rootSpare'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
+function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift' | 'rootPlanes' | 'rootOtherMm2' | 'rootSpare' | 'rootBetter' | 'rootDear'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
   const { positions: p, indices: x } = mesh, n = x.length / 3, skin = rootSkin(mesh, paint, limb, taken, sizes.rootMost, near);
   if (!skin) return null;
   const { triangles, areaMm2, list: todo } = skin;
@@ -201,13 +204,14 @@ function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8
   for (const t of todo) { const c = mid(t), a = triangleArea(p, x, t) / areaMm2; for (let k = 0; k < 3; k++) middle[k]! += a * c[k]!; }
   // Skin near the root that is not the limb's: only that can lie inside.
   let reach = 0;
-  for (const q of cut) reach = Math.max(reach, Math.hypot(q[0] - middle[0], q[1] - middle[1], q[2] - middle[2]));
+  for (const q of points) reach = Math.max(reach, Math.hypot(q[0] - middle[0], q[1] - middle[1], q[2] - middle[2]));
   const others: number[] = [];
   for (let t = 0; t < n; t++) if (!triangles[t] && !taken[t] && paint[t] !== 255) { const c = mid(t); if (Math.hypot(c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]) <= reach) others.push(t); }
+  const insideOf = (q: readonly Vec3[]): ((c: Vec3) => boolean) => { const most = ways.map((d) => Math.max(...q.map((v) => at(v, d)))); return (c) => ways.every((d, i) => at(c, d) <= most[i]!); };
   let foot = cut;
   const tried = new Set<number>();
   for (let pass = 0; pass < sizes.rootPlanes; pass++) {
-    const most = ways.map((d) => Math.max(...foot.map((q) => at(q, d)))), inside = (c: Vec3): boolean => ways.every((d, i) => at(c, d) <= most[i]!);
+    const inside = insideOf(foot);
     const groups = new Map<number, { area: number; sum: Vec3; list: number[] }>();
     for (const t of others) {
       if (tried.has(paint[t]!)) continue;
@@ -231,7 +235,27 @@ function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8
     if (!less) break;
     foot = less;
   }
-  return { triangles, areaMm2, points: foot };
+  // That plane runs askew where the root ends against several things at once (the belly in front of it, the rim of a shell beside it),
+  // and a strip of the root then stays on the body in its own color, to be seen. So the foot is also fitted from all that the points
+  // span: plane by plane, each time the one that leaves out the most skin of others for the least of the root. It is taken when it
+  // leaves no more of the root on the body and takes no more of others along, and both together are less by `rootBetter` at least.
+  const size = (list: readonly number[]): number => list.reduce((sum, t) => sum + triangleArea(p, x, t), 0);
+  const astray = (q: readonly Vec3[]): { left: number[]; taken: number[] } => { const inside = insideOf(q); return { left: todo.filter((t) => !inside(mid(t))), taken: others.filter((t) => inside(mid(t))) }; };
+  let fitted: readonly Vec3[] = points, now = astray(fitted);
+  for (let pass = 0; pass < sizes.rootPlanes; pass++) {
+    const out = new Set(now.left), along = [...now.taken.map((t) => [t, 1] as const), ...todo.filter((t) => !out.has(t)).map((t) => [t, -sizes.rootDear] as const)].map(([t, sign]) => ({ c: mid(t), worth: sign * triangleArea(p, x, t) }));
+    let gain = sizes.rootOtherMm2, d: Vec3 | null = null, stop = 0;
+    for (const w of ways) {
+      let sum = 0;
+      for (const q of along.map(({ c, worth }) => ({ h: at(c, w), worth })).sort((a, b) => b.h - a.h)) { sum += q.worth; if (sum > gain) [gain, d, stop] = [sum, w, q.h]; }
+    }
+    const less = d && footAbove(fitted, d.map((v) => -v) as Vec3, -stop + 1e-4);
+    if (!less) break;
+    fitted = less;
+    now = astray(fitted);
+  }
+  const was = astray(foot), [left, along, leftWas, alongWas] = [size(now.left), size(now.taken), size(was.left), size(was.taken)];
+  return { triangles, areaMm2, points: left <= leftWas && along <= alongWas && left + along <= sizes.rootBetter * (leftWas + alongWas) ? [...fitted] : foot };
 }
 
 export interface LimbEdge {

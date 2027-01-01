@@ -567,8 +567,10 @@ export const splitterDefaults = {
    * before that skin when that costs at most `rootSpare` of the root's own skin; at most `rootPlanes` such planes. (On that turtle
    * one plane, before the yellow of the belly; a plane before the white rim over the root would cost 27 % of the root, and the
    * foot would no longer come off: the tail still takes 86 mm2 of the rim with it at 150 mm.) NOT TESTED in print.
+   * A foot fitted plane by plane, skin of the root counted `rootDear` times, takes the place of that one when it leaves no more of the root and takes no more of others, and both together are at most `rootBetter` of it:
+   * on that turtle 7.5 mm2 of the root stay on the body where it was 82, a stub under the belly to be seen from the front, and 31 of others come along where it was 57. NOT TESTED in print.
    */
-  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6 },
+  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6, rootBetter: 0.6, rootDear: 2 },
   /**
    * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
    * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying

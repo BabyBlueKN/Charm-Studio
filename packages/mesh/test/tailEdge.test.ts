@@ -332,6 +332,21 @@ describe('a tail of the color of the body that comes out from under the rim of a
     expect(small.foot).toEqual(kept.foot);
   }, 120_000);
 
+  it('ends the foot along the line of color where the plane through all of its ends would run askew and leave a strip of the root', () => {
+    // The body lies flat on the top of the root in front, and behind it a rim comes down over more than half of its height: the root ends at two heights.
+    const M = engine.Manifold, at = (c: Vec3) => M.sphere(THICK, 32).translate(c), block = (y0: number, y1: number, z: number) => M.cube([40, y1 - y0, 60]).translate([-20, y0, z]);
+    const solid = M.union([block(-30, -2, 11), block(-2, 9, 4), M.hull([at([0, -12, 7]), at([0, 10, 7])]), M.hull([at([0, 10, 7]), at([0, 52, -32])])]).refineToLength(1.2), m = solid.getMesh();
+    const flat = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }), n = flat.indices.length / 3, mesh: Model = { ...flat, source: Int32Array.from({ length: n }, (_, t) => t) };
+    const paint = Uint8Array.from({ length: n }, (_, t) => { const c = middle(flat, t); return Math.max(rod(CAP, BEND, THICK)(c), rod(BEND, FAR, THICK)(c)) > -0.3 ? TAILC : c[1] > -2.01 ? SHELL : BODY; });
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), tail = findLimbs(mesh, { ...D.limbs, front: [0, -1, 0] }).find((l) => l.kind === 'tail')!;
+    const askew = limbLoop(mesh, paint, tail, { ...LIMB_LOOP, rootBetter: 0 }, near)!, found = limbLoop(mesh, paint, tail, LIMB_LOOP, near)!;
+    expect(found.rootMm2).toBeCloseTo(askew.rootMm2, 6);
+    /** How much of the root lies outside what the points span, mm2. */
+    const left = (foot: Vec3[]): number => { const hull = engine.Manifold.hull(foot.map((q) => [...q] as Vec3)); let a = 0; found.root!.forEach((v, t) => { if (!v) return; const dice = engine.Manifold.cube([0.02, 0.02, 0.02], true).translate(middle(mesh, t)), both = dice.intersect(hull); if (both.volume() === 0) a += triangleArea(mesh.positions, mesh.indices, t); dice.delete(); both.delete(); }); hull.delete(); return a; };
+    expect(left(askew.foot!)).toBeGreaterThan(20);
+    expect(left(found.foot!)).toBeLessThan(5);
+  }, 120_000);
+
   describe('a piece cut along a loop with a foot', () => {
     // A block with a round post on it; the post is cut off along the line where it stands on the block. Under it a part of the block
     // is its root: a square column down through the block to its underside, where its end shows.
