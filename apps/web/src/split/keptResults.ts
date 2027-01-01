@@ -83,6 +83,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   loopCut: { from: ([k]) => [k as string] },
   bandCut: { from: ([k]) => [k as string] },
   outlineCut: { from: ([k]) => [k as string] },
+  gridCut: { from: ([k]) => [k as string] },
   taperCut: { from: ([k]) => [k as string] },
   base: { from: ([k]) => [k as string] },
   rejoin: { from: ([k, whole, gaps]) => [k as string, whole as string, ...(gaps as string[][]).flat()], whole: (r) => !!r.part },

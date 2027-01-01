@@ -19,7 +19,7 @@ export interface HandJoint {
   not?: string;
 }
 export const under = (key: string, of: string): boolean => key === of || key.startsWith(`${of}.`);
-const isCut = (s: CutStep): boolean => 'plane' in s || 'object' in s || 'seam' in s || 'loop' in s || 'outline' in s || 'taper' in s || 'divide' in s || 'band' in s;
+const isCut = (s: CutStep): boolean => 'plane' in s || 'object' in s || 'seam' in s || 'loop' in s || 'outline' in s || 'taper' in s || 'divide' in s || 'band' in s || 'grid' in s;
 /** Made by the cut of a plan itself, to even its seams: that is done anew after a cut. */
 const ofItself = (s: CutStep): boolean => 'smooth' in s && !!s.smooth.triangles && !s.smooth.fresh;
 const CHANGED = 'One of the two parts was changed after the cut, and that would be lost. Undo the change first.', ACROSS = 'A later cut goes across this seam. Undo that one first.', OTHER = 'This kind of cut has no seam to drag.', LOCKED = 'It is locked. Unlock it to move its seam.';
@@ -49,7 +49,7 @@ export function handJoints(steps: readonly CutStep[], touch: readonly (readonly 
   const found = touch.flatMap(([a, b]) => { const c = cuts.filter((q) => { const x = side(q, a), y = side(q, b); return x && y && x !== y; }); return c.length === 1 ? [{ cut: c[0]!, two: [a, b] as [string, string], sides: [side(c[0]!, a)!, side(c[0]!, b)!] as [string, string] }] : []; });
   return found.map((j): HandJoint => {
     const { cut, two, sides } = j, root = joined.filter((w) => under(cut.at, w)).sort((a, b) => a.length - b.length)[0] ?? cut.at, stays: Stays[] = [];
-    let not: string | undefined = 'divide' in cut.step || 'band' in cut.step ? OTHER : two.some(locked) ? LOCKED : undefined;
+    let not: string | undefined = 'divide' in cut.step || 'band' in cut.step || 'grid' in cut.step ? OTHER : two.some(locked) ? LOCKED : undefined;
     const pair = [...sides].sort().join();
     if (found.some((o) => o !== j && o.cut === cut && [...o.sides].sort().join() === pair)) not ??= ACROSS;
     if (changed.some((c) => c.n > cut.n && two.some((k) => under(k, c.at)))) not ??= CHANGED;

@@ -1942,6 +1942,29 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });
 
+test('Cut into a grid: shown first, then cut into pieces that slide together, one step to undo', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await side(page, 'cut', 'model-cut');
+  await page.getByTestId('model-grid').click();
+  await expect(page.getByTestId('grid-fit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('grid-size')).toContainText('fits this printer in one piece');
+  await expect(page.getByTestId('grid-go')).toBeDisabled();
+  await page.getByTestId('grid-x').fill('2');
+  await page.getByTestId('grid-x').press('Enter');
+  await expect(page.getByTestId('grid-size')).toContainText('Up to 2 pieces');
+  await expect(page.getByTestId('grid-fit')).toHaveAttribute('aria-pressed', 'false');
+  await shot(page, 'grid');
+  await fits(page);
+  await page.getByTestId('grid-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId('grid-go')).toHaveCount(0);
+  await shot(page, 'grid-cut');
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+});
+
 test('a split by color is reviewed before it is made: a color left on the body, two colors joined as one part', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');

@@ -3,7 +3,7 @@ import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Bandage, Blend, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Bandage, Blend, Spline, Box, Download, Eye, EyeOff, Grid2x2, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut, type PartItem, type PlannedCut } from '@charm-studio/render';
@@ -16,7 +16,7 @@ import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragBack, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, setGrid, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, pegWayOf, type ModelPart, holdAsked,
 } from './model';
@@ -62,6 +62,7 @@ import { ModelCube, ModelSixViews } from './SixViews';
 import { useHiddenParts } from './hiddenParts';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
+import { GridPanel } from './GridPanel';
 import { HideOthers } from './HideOthers';
 import { CleanColoursBox, cleanShapes, CleanWorking, OneColour, PartDots } from './PartColours';
 import { useClean } from './cleanParts';
@@ -278,7 +279,7 @@ function View() {
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   // Choosing parts of a plan does not take the keyboard away from the list.
   useEffect(() => view.current?.setChoosing(clicking || picksParts || heightOn, clicking || heightOn), [clicking, picksParts, heightOn]);
-  useEffect(() => view.current?.setLooping(!!around || !!dividing || !!plan?.line, !!dividing || !!plan?.line, LINE_MOST, !!plan?.line), [around, dividing, plan?.line]);
+  useEffect(() => view.current?.setLooping(!!around || (!!dividing && !dividing.grid) || !!plan?.line, (!!dividing && !dividing.grid) || !!plan?.line, LINE_MOST, !!plan?.line), [around, dividing, plan?.line]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
   // The line of a planned cut may lie on the far side.
   useEffect(() => {
@@ -654,7 +655,7 @@ function CutSection() {
   const ends = part && plane ? reach(part, plane.normal) : null, long = ends ? ends[1] - ends[0] : 0, at = plane && ends ? dot(plane.point, plane.normal) - ends[0] : 0;
   const several = (places?.length ?? 0) > 1, chosen = places ? places.length - kept.length : 0;
   return (
-    <Section kind="shape" icon={Scissors} title="Cut straight" id="model-cut" one="cut" defaultOpen={false} force={!!plane || drawing || !!dividing || (!!s.dots && !s.dots.plan)} help={helpLines('Choose which way to cut, or draw a line across the model.', 'Draw dots: a cut line around the part, dot by dot.', 'Divide in two: draw a line, and both parts get a connector.')}>
+    <Section kind="shape" icon={Scissors} title="Cut straight" id="model-cut" one="cut" defaultOpen={false} force={!!plane || drawing || !!dividing || (!!s.dots && !s.dots.plan)} help={helpLines('Choose which way to cut, or draw a line across the model.', 'Draw dots: a cut line around the part, dot by dot.', 'Divide in two: draw a line, and both parts get a connector.', 'Cut into a grid: for a part larger than your printer, in pieces that slide into each other.')}>
       {!part ? <p className="hint"><Tap>Click the part you want to cut.</Tap></p> : (
         <>
           {s.now.parts.length > 1 && <p className="hint">Cutting <strong>{partNamed(s, part)}</strong></p>}
@@ -663,10 +664,12 @@ function CutSection() {
             {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
             <button type="button" aria-pressed={!!s.dots && !s.dots.plan} className={s.dots && !s.dots.plan ? 'on' : ''} disabled={blocked || !!s.dots?.plan} data-testid="model-cut-dots" onClick={s.dots ? stopDots : startDots}><Spline aria-hidden /> Draw dots</button>
-            <button type="button" aria-pressed={!!dividing} className={dividing ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing ? null : 'peg')}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
+            <button type="button" aria-pressed={!!dividing && !dividing.grid} className={dividing && !dividing.grid ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing && !dividing.grid ? null : 'peg')}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
+            <button type="button" aria-pressed={!!dividing?.grid} className={dividing?.grid ? 'on' : ''} disabled={blocked} data-testid="model-grid" onClick={() => (dividing?.grid ? startDivide(null) : setGrid([1, 1, 1], true))}><Grid2x2 aria-hidden /> Cut into a grid</button>
           </div>
           {s.dots && !s.dots.plan && <DotsPanel />}
-          {dividing && (
+          {dividing?.grid && <GridPanel part={part} grid={dividing.grid} blocked={blocked} />}
+          {dividing && !dividing.grid && (
             <>
               <p className="hint" data-testid="divide-hint">Draw a line across the part, from outside to outside. <HelpMark name="How does Divide in two work?">Hold the mouse button and draw where the part should come apart. The cut goes straight in, the way you look at the model. A round pin or a taper needs a straight line. Without a mouse: cut it straight with the buttons above.</HelpMark>{dividing.kind !== 'none' && ' This fit has not been print-tested yet.'}</p>
               {dividing.missed && <p className="hint" role="status" data-testid="divide-missed">That line does not cross the part. Start outside it, draw across it and end outside it again.</p>}

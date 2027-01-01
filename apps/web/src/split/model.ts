@@ -42,7 +42,7 @@ import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow
 import { flatBetween, FLAT_NOW, knownNumbers, leftNumbers, type FlatFirst, deletedOf, touchSizes, type FreeStep, type ShiftStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep, isEye, isHand } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
-import { axisOf } from '@charm-studio/mesh';
+import { axisOf, type GridCounts } from '@charm-studio/mesh';
 import type { EyeJoint, FoldSizes, Held, JointTest, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
@@ -58,7 +58,7 @@ export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg, type PartThen } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
 import { testedGap, type FitGaps } from '../state/joinLists';
-import type { Tune } from './recipe';
+import { gridAsk, type Tune } from './recipe';
 import { BODY, partOfPiece } from './quickPieces';
 import type { SheetInput } from './sheet';
 import { cutList } from './filamentPins';
@@ -68,7 +68,7 @@ import type { HadPart } from './shapeLevels';
 import { colourWord } from './figure';
 import type { ByColour } from './groupJob';
 import { lastId, planToSave, type SavedPlan } from './savedPlan';
-import type { CutReport, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
+import type { CutReport, GridCutData, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
 import type { Body, CheckColors, DotPlace, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
@@ -230,7 +230,7 @@ export interface ModelState {
   /** A kept list of parts that cannot be shown: stored again as it was, until there is another. */
   planAside: NonNullable<Recipe['planAside']> | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
-  dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
+  dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean; /** No line: a grid of so many pieces (`gridCut`), as many as the printer needs while `fits`. */ grid?: { counts: GridCounts; fits: boolean } } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
   marking: MeshIssueKind | ReadyButton | 'parts' | null;
   /** What the check before printing found (CX-49), for the parts as they were then: see `triedNow`. */
@@ -2036,6 +2036,7 @@ useModel.subscribe((s, was) => {
 });
 
 export function togglePlace(id: number): void {
+  if (get().dividing?.grid) return; // a grid is cut as a whole
   const { kept, places, busy, spots, selected, around, marking } = get();
   if (marking === 'parts') return showFault(id);
   if (marking) return;
@@ -2512,6 +2513,50 @@ export async function divideAlong(key: string, eye: Vec3, ways: Vec3[]): Promise
     const smaller = get().now.parts.filter((p) => !was.has(p.key)).reduce<ModelPart | null>((a, b) => (!a || b.volumeMm3 < a.volumeMm3 ? b : a), null);
     if (smaller) holdWith(smaller.key, was, choiceFor(kind));
     if (kind !== 'none' && !get().pegs.on) pegsSince(s.now);
+    keep();
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
+/** Which pieces of the grid cut last meet, and what holds them. */
+let gridJoints: GridCutData['joints'] = [];
+/** Starts setting up a grid for the selected part, or changes how many pieces it has: shown on the model, nothing is cut. */
+export function setGrid(counts: GridCounts, fits: boolean): void {
+  if (correcting() || isCutting()) return;
+  asked++;
+  set({ ...IDLE, dividing: { kind: 'none', grid: { counts, fits } } });
+  clearTimeout(looking);
+  if (counts.some((n) => n > 1)) looking = window.setTimeout(() => void lookAtGrid(), splitterDefaults.lookAfterMs);
+}
+async function lookAtGrid(): Promise<void> {
+  const me = session, { dividing, selected, busy, health } = get(), grid = dividing?.grid;
+  if (!grid || !selected || busy || !health?.ready) return;
+  const now = (): boolean => me === session && get().dividing?.grid === grid && get().selected === selected && !get().busy;
+  try {
+    const places = await ask((a) => a.gridPlaces(selected, grid.counts));
+    if (now()) set({ places });
+  } catch (e) {
+    if (now()) set({ problem: words(e) });
+  }
+}
+/** Cuts the selected part into the grid that is shown, for this printer. One step to undo. */
+export async function cutGrid(plate: PlateSize): Promise<void> {
+  const s = get(), me = session, grid = s.dividing?.grid;
+  if (!grid || !s.selected || s.busy || grid.counts.every((n) => n === 1)) return;
+  clearTimeout(looking);
+  cutting = me;
+  set({ busy: 'Cutting…', problem: null });
+  try {
+    await make({ part: s.selected, grid: gridAsk(grid.counts, plate) }, 0);
+    if (me !== session) return;
+    done(s.selected);
+    // A rail holds its two pieces, which go together from above: a peg out of the side would be in the way of that, and one in its end would weaken it.
+    const railed = new Set(gridJoints.filter((j) => j.rails).flatMap((j) => j.parts)), off = gridJoints.filter((j) => j.foot || (!j.level && j.parts.some((k) => railed.has(k))));
+    if (off.length) holdJoints(Object.fromEntries(off.map((j) => [jointKey(...j.parts), { mode: 'off' as const }])));
+    if (off.length < gridJoints.length && !get().pegs.on) pegsSince(s.now);
     keep();
   } catch (e) {
     if (me === session) fail(e);
@@ -3073,7 +3118,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     if (!desk?.api.handInput || !isCutting() || get().splitting || cuttingPlan() || remaking === me || 'divide' in step) return ask(job);
     return runHand(desk, () => newDesk('hand-cut'), step.part, 'Preparing the cut', (api, say) => {
       onStage = (stage, attempt) => say(handStage(stage, attempt));
-      say('object' in step ? 'Working out where to cut' : 'plane' in step ? 'Cutting through the part' : 'Cutting along the line');
+      say('object' in step ? 'Working out where to cut' : 'plane' in step || 'grid' in step ? 'Cutting through the part' : 'Cutting along the line');
       return job(api);
     }, request).catch((e: unknown) => {
       // A trap in the cutter of this cut cannot damage the open model. No other way is tried then: it would take as long and end the same.
@@ -3247,6 +3292,17 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // The middle moves out the way it looks, the ring stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? old.way : (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3), ++next));
     said = 'Cut the band off as a ring. What it was round goes through it.';
+  } else if ('grid' in step) {
+    const r = await cutAsk((a) => a.gridCut(step.part, step.grid, fix)), { counts } = step.grid;
+    if (me !== session) return null;
+    ({ seams } = r);
+    stored = step;
+    // Each goes out of the middle of the grid by its place in it.
+    made = r.parts.map((d) => partOf(d, old.way.map((w, k) => w + go * (d.cell[k]! - (counts[k]! - 1) / 2)) as Vec3, ++next));
+    gridJoints = r.joints;
+    const flat = r.joints.filter((j) => !j.level && !j.rails).length, slid = r.joints.filter((j) => j.rails).length;
+    said = `${made.length} pieces. ${slid ? 'Put them together in the order of their numbers, each down from above.' : 'No piece had room for a rail.'}${flat && slid ? ` ${flat} ${flat === 1 ? 'joint has' : 'joints have'} no room for a rail and ${flat === 1 ? 'stays' : 'stay'} flat, for glue.` : ''}`;
+    warn = flat > 0;
   } else if ('loop' in step) {
     const r = await cutAsk((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix, !!step.loop.shell)), n = r.plane.normal;
     if (me !== session) return null;

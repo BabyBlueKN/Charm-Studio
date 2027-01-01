@@ -37,6 +37,7 @@ import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
+import { boxOf, gridCut, planesFor, type GridCounts } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
@@ -57,7 +58,7 @@ import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, ty
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coloursWorn, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
-import type { TouchSizes } from './recipe';
+import type { GridStep, TouchSizes } from './recipe';
 import { fitOf, redOn, type MarksFit, type OnBare, type PartMarks } from '../export/partMarks';
 import { marksOnto } from '../export/marksOnto';
 import type { Marks } from '../export/supportPaint';
@@ -104,6 +105,8 @@ export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
+/** `joints`: which pieces meet, and how many rails hold them; `level`: one stands on the other. `joined`: small bits that went with the piece beside them. */
+export interface GridCutData extends CutData { parts: (PartData & { side: 0; cell: GridCounts })[]; joints: { parts: [string, string]; rails: number; level: boolean; foot?: true }[]; joined: number }
 export interface CutData {
   cutCheck?: CutReport;
   /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
@@ -2444,6 +2447,25 @@ const api = {
     // `way` is how the middle looks: the ring comes off the other way.
     const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.side === 1 })), fix, { way: r.way.map((q) => -q) as Vec3 });
     return Comlink.transfer({ cutCheck: measured(part(key), made, physical, { line: points }), seams, seats, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: { normal: r.way, point: points[0]! }, down: r.way.map((q) => -q) as Vec3, floorMm2: 0, depthMm: 0, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+  },
+  /** Where a grid would cut a part: each plane as one place or more, to look at. */
+  gridPlaces(key: string, counts: GridCounts): PlaceData[] {
+    const mesh = part(key);
+    return planesFor(boxOf(mesh), counts).flatMap((list, k) => list.flatMap((at) => outlines(mesh, [0, 1, 2].map((q) => Number(q === k)) as Vec3, at))).map((p, id) => placeOf({ ...p, id }));
+  },
+  /**
+   * Cuts a part larger than the plate into a grid of pieces that slide into each other (`gridCut` in packages/mesh). The new parts are named
+   * as after any cut, in the order in which they are put together: from the bottom up, each down onto the ones before it.
+   */
+  async gridCut(key: string, { sizes, ...asks }: GridStep['grid'], fix = 0): Promise<GridCutData> {
+    const engine = await ready(), r = gridCut(engine, part(key), asks, sizes);
+    dropCutter();
+    const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh);
+      return { ...dataOf(name), side: 0 as const, cell: p.cell };
+    });
+    return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */

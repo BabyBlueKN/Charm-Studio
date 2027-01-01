@@ -10,7 +10,7 @@ import { loadEngine, packChoice, type HealMark, type TriMesh, type Vec3 } from '
 import { ResultLibrary, sumOf } from '@charm-studio/persistence';
 import { HandStopped, runHand, stopHandCut, type CutDesk } from './handCut';
 import type { Desk, Mesh } from './keptResults';
-import { CLEANUP, outlineSizes, PEG_LAYOUT, touchSizes, type CutStep } from './recipe';
+import { CLEANUP, gridAsk, outlineSizes, PEG_LAYOUT, touchSizes, type CutStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
@@ -106,6 +106,7 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, CLEANUP) },
   { what: 'a cut along a line with a taper, by the splitting tools', does: 'outlineCut', made: (api) => api.outlineCut('0', taper(), CLEANUP) },
   { what: 'a band cut off as a ring', does: 'bandCut', made: (api) => api.bandCut('0', ring(180), [0, 0, 1], CLEANUP) },
+  { what: 'a grid', does: 'gridCut', made: (api) => api.gridCut('0', gridAsk([2, 1, 2], { widthMm: 256, depthMm: 256, heightMm: 250 }), CLEANUP) },
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },
