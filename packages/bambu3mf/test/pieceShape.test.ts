@@ -77,6 +77,14 @@ it('a pot is open above and closed below, a stand has its slot', () => {
 
 describe('on the plates', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
+  it('keeps the plain tower when the castle is too tall', () => {
+    const parts = [two('A', 20, 253)], options = { keepAlone: true, layoutOnly: false };
+    expect(make(parts, options).plates).toHaveLength(1);
+    const r = make(parts, { ...options, shape: 'castle' });
+    expect(r.plates).toHaveLength(1);
+    expect(r.issues.filter((i) => i.message.includes('plain tower'))).toHaveLength(1);
+    expect(JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']!))).toMatchObject({ enable_prime_tower: '1' });
+  });
   const two = (name: string, deep: number, h = 45): FigurePart => ({ ...part([[[0, 0, 0, 15, deep, h], 1], [[15, 0, 0, 30, deep, h], 2]]), name });
   const make = (parts: FigurePart[], more: object = {}) => { const r = buildFigureProject({ title: 'Shapes', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, inTurn: true, layoutOnly: true, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
   it('is what was chosen where there is room', () => {

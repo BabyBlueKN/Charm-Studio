@@ -4,6 +4,7 @@
  * others, 2005). The share goes in `SKIN_STEPS` steps. The best fit is linear in the turned edges, so what each step adds to a point is worked out
  * once, and any turn after that is a sum of a few turned vectors: quick enough for the graphics card at every move of the pointer.
  */
+import { evenSolve } from './evenSolve';
 import type { TriMesh, Vec3 } from './types';
 
 /** The turn of 1/5, 2/5 ... of the way: at a right angle a chord between two steps is 1 % short. */
@@ -49,26 +50,10 @@ export function softSkin({ positions: p, indices: x }: TriMesh, share: Float32Ar
     if (c >= 0) { whole[c]! += w; for (let d = 0; d < K; d++) b[K * c + d]! -= w * own[d]!; }
     if (a >= 0 && c >= 0) { links.push(a, c); pull.push(w); } else if (a >= 0) { from(j, other); for (let d = 0; d < K; d++) b[K * a + d]! += w * other[d]!; } else { from(i, other); for (let d = 0; d < K; d++) b[K * c + d]! += w * other[d]!; }
   }
-  // Conjugate gradients, all steps side by side, from where each point would be by its share alone.
-  const q = new Float64Array(K * m), r = b, way = new Float64Array(K * m), push = new Float64Array(K * m), link = Uint32Array.from(links), weight = Float64Array.from(pull);
+  // All steps side by side, from where each point would be by its share alone.
+  const q = new Float64Array(K * m);
   points.forEach((v, i) => { from(v, own); q.set(own, K * i); });
-  const times = (of: Float64Array): void => {
-    for (let i = 0; i < m; i++) for (let d = 0, k = K * i; d < K; d++, k++) push[k] = whole[i]! * of[k]!;
-    for (let e = 0; e < weight.length; e++) { const w = weight[e]!; for (let d = 0, k = K * link[2 * e]!, l = K * link[2 * e + 1]!; d < K; d++, k++, l++) { push[k]! -= w * of[l]!; push[l]! -= w * of[k]!; } }
-  };
-  times(q);
-  const size = new Float64Array(K), first = new Float64Array(K), along = new Float64Array(K), next = new Float64Array(K);
-  for (let i = 0; i < m; i++) for (let d = 0, k = K * i; d < K; d++, k++) { r[k]! -= push[k]!; way[k] = r[k]! / whole[i]!; size[d]! += r[k]! * way[k]!; }
-  first.set(size);
-  for (let go = 0; go < 3000 && size.some((s, d) => s > 1e-8 * first[d]! && s > 1e-12); go++) {
-    times(way);
-    along.fill(0); next.fill(0);
-    for (let k = 0; k < way.length;) for (let d = 0; d < K; d++, k++) along[d]! += way[k]! * push[k]!;
-    for (let d = 0; d < K; d++) along[d] = along[d]! > 0 ? size[d]! / along[d]! : 0;
-    for (let i = 0; i < m; i++) for (let d = 0, k = K * i; d < K; d++, k++) { q[k]! += along[d]! * way[k]!; r[k]! -= along[d]! * push[k]!; next[d]! += (r[k]! * r[k]!) / whole[i]!; }
-    for (let i = 0; i < m; i++) for (let d = 0, k = K * i; d < K; d++, k++) way[k] = r[k]! / whole[i]! + (size[d]! > 0 ? next[d]! / size[d]! : 0) * way[k]!;
-    size.set(next);
-  }
+  evenSolve(whole, links, pull, b, q, K);
   return { points: Uint32Array.from(points), parts: Float32Array.from(q) };
 }
 

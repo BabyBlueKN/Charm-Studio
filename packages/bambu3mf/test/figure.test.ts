@@ -102,7 +102,7 @@ describe('a figure as a Bambu Studio project', () => {
     const r = make([{ ...block('Arm', 20, 1), brimMm: 5 }, block('Body', 20, 1)]);
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
     const objects = strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1);
-    expect(objects.map((o) => ['brim_type', 'brim_width'].map((k) => new RegExp(`key="${k}" value="([^"]+)"`).exec(o)?.[1]))).toEqual([['outer_only', '5'], [undefined, undefined]]);
+    expect(objects.map((o) => ['brim_type', 'brim_width'].map((k) => new RegExp(`key="${k}" value="([^"]+)"`).exec(o)?.[1]))).toEqual([['outer_only', '5'], ['no_brim', undefined]]);
     // It fits the plate alone, but not with its brim.
     expect(make([block('Wide', 252, 1)]).ok).toBe(true);
     expect(make([{ ...block('Wide', 252, 1), brimMm: 5 }]).ok).toBe(false);

@@ -1,7 +1,8 @@
 /** Which slot of the AMS holds which filament, and what hangs outside, for each plate: the same numbers as in the saved file (W-65). */
 import { useMemo, type ReactNode } from 'react';
 import type { Spool } from '@charm-studio/catalog';
-import { loadLists, slotsOf, type PlateLoad } from '@charm-studio/bambu3mf/load';
+import { usePrinting } from '../printing/printing';
+import { loadListsFor, slotsOf, type PlateLoad } from '@charm-studio/bambu3mf/load';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { shortSpool } from './words';
@@ -43,7 +44,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   /** Below the lists. */
   children?: ReactNode;
 }) {
-  const model = useModelOf(printer), lists = useMemo(() => loadLists(plates, slotsOf(model)), [plates, model]), beyond = Math.max(...slotsOf(model));
+  const model = useModelOf(printer), catalog = usePrinting((s) => s.catalog), lists = useMemo(() => loadListsFor(plates, model, catalog, filaments), [plates, model, catalog, filaments]), beyond = Math.max(...slotsOf(model));
   // What is in the printer now, when it is known: then its own slots take the place of the numbers of the file.
   const { rolls, from, mine } = useThere(printer, outside), subject = useSubjectHere(), done = useSaid((s) => doneOf(from === 'person' ? s.done : null, mine, subject));
   const { still, gone } = useMemo(() => (rolls ? stillToLoad(lists, filaments, rolls, done) : { still: lists, gone: [] }), [lists, filaments, rolls, done]), plan = useMemo(() => rolls && planLoads(still, filaments, rolls), [still, filaments, rolls]);
@@ -90,7 +91,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
     <Group title={rolls ? 'Load these filaments' : 'What goes where'} testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
       rolls ? `These are the slots of your ${printer} and what ${from === 'printer' ? 'it says' : 'you said'} is in them. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the ${model?.tools ? 'slots' : 'AMS'} of your ${printer} like this before you print. ${model?.tools ? 'Bambu Studio numbers the filaments of a file one after another: before you press Print there, check that each one gets the slot that is named here.' : 'The numbers are those that Bambu Studio shows for this file.'}`,
       outside && !mainNozzle && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
-      !!model?.tools && `Each slot has a tool of its own, so nothing is flushed at a change of color. A little goes onto a small tower each time.${model.tools.flexibleOnly.length ? ` Slot ${model.tools.flexibleOnly.join(' and ')} is left out: the tool that comes with it takes only thick, soft TPU.` : ''}`,
+      !!model?.tools && `Each slot has a tool of its own, so nothing is flushed at a change of color. A little goes onto a small tower each time.${model.tools.flexibleOnly.length ? ` Slot ${model.tools.flexibleOnly.join(' and ')} takes only thick TPU.` : ''}`,
       twoNozzles && 'Bambu Studio chooses the nozzles for this file when it slices.',
     )}</HelpMark>}>{all}</Group>
   );

@@ -134,6 +134,14 @@ it('each piece of a planned part that lies in several places is named after it, 
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Part 0', 'Part 1', 'Part 1, piece 2', 'Part 2']);
   expect(vi.mocked(toast).mock.calls.at(-1)?.[0] ?? '').not.toContain('came loose');
 });
+it('pieces of one planned part keep no other part from being cut, however few parts are allowed', async () => {
+  useModel.setState({ plan: { ...plan(), most: 4 } });
+  alsoAsked = { 'Part 0': 1400, 'Part 1': 1300 };
+  await cutPlan();
+  expect(cut).toEqual(['Part 0', 'Part 1', 'Part 2']);
+  expect(s().now.parts).toHaveLength(6);
+  expect(vi.mocked(toast).mock.calls.at(-1)?.[0] ?? '').not.toContain('Not cut');
+});
 it('the last part on a piece that came loose takes all of it, and no scrap is left over', async () => {
   // The first cut lets a piece come loose with the other two parts on it; the last of them is most of what is left of it.
   alsoLoose = { 'Part 0': 1400 };

@@ -316,6 +316,27 @@ describe('what the second review found', () => {
     await go(w, 'editor');
     expect([half, first, second, never].map((id) => doc(w).nodes[id!]?.visible)).toEqual([false, false, true, false]);
   });
+  it('a half that got room for the other in Edit goes to the 3D Splitter so, beside that one', async () => {
+    const w = await openWindow();
+    await toy(w);
+    await cut(w, 0.5);
+    const halves = await inSplitter(w);
+    await go(w, 'editor');
+    const [a, b] = doc(w).rootIds as [string, string], n = (id: string): Mesh => doc(w).nodes[id] as Mesh;
+    // The other one was moved 4 mm into it.
+    const down = n(b).transform.position[2] > n(a).transform.position[2] ? -4 : 4;
+    w.doc.commands.setTransform(w.app.docStore, b, { ...n(b).transform, position: [n(b).transform.position[0], n(b).transform.position[1], n(b).transform.position[2] + down] });
+    const { mat4 } = await import('@charm-studio/core'), { worldMatrix } = await import('@charm-studio/document'), { roomWork } = await import('./joinWork'), { loadEngine } = await import('@charm-studio/mesh');
+    const part = (id: string) => ({ name: n(id).name, hole: false, skin: { positions: n(id).positions, indices: n(id).indices }, painted: { color: n(id).color, filamentId: n(id).filamentId }, at: id === a ? null : [...mat4.multiply(mat4.invertRigid(worldMatrix(doc(w), a)), worldMatrix(doc(w), b))] });
+    const made = roomWork(await loadEngine(), [part(a), part(b)], null);
+    if ('refused' in made) throw new Error(made.why);
+    w.doc.commands.reshapeModel(w.app.docStore, a, made, 'Make room');
+    const shown = inEditor(doc(w));
+    expect(halves.volume - shown.volume).toBeGreaterThan(1000);
+    await go(w, 'splitter', true);
+    const there = await inSplitter(w);
+    expect([there.triangles, Math.round(there.volume)]).toEqual([shown.triangles, Math.round(shown.volume)]);
+  });
   it('a hole beside the model stays', async () => {
     const w = await openWindow();
     await toy(w);
