@@ -412,7 +412,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   console.log('stamp', JSON.stringify(stamp.bounds), 'cutter', JSON.stringify(cutter.bounds), 'clearance', cutter.info?.clearanceMm);
 
   // 16–17. Preview and the standard parts: stamp and R23.5 cutter (17 mm), both exact solids.
-  await page.getByText('Cookie preview').click();
+  await page.getByText('Hide the cookie').click();
   expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   expect(height(cutter)).toBeCloseTo(17, 4);
   expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
