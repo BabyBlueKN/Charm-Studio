@@ -22,8 +22,8 @@ export function shareOf(ids, part) {
 const CUTS = { taper: 'tapered', straight: 'straight', flat: 'flat', follows: 'no floor' };
 const mm = (v) => (v === null ? '-' : v.toFixed(1)), names = (list) => (list.length ? list.join(', ') : '-');
 /** What of a result is counted. Ways of cutting, flat sides and seams only for the parts that are right; closed for all. */
-export function countsOf({ wanted, right, parts, body }) {
-  const good = parts.filter((p) => p.want && p.got), made = [...parts.filter((p) => p.got), ...(body ? [body] : [])], seams = good.map((p) => p.seamMm).filter((v) => v !== null).sort((a, b) => a - b), asked = good.filter((p) => p.wantsFlat), laid = made.filter((p) => p.supportMm3 !== null);
+export function countsOf({ wanted, right, parts, body, also = [] }) {
+  const good = parts.filter((p) => p.want && p.got), made = [...parts.filter((p) => p.got), ...also, ...(body ? [body] : [])], seams = good.map((p) => p.seamMm).filter((v) => v !== null).sort((a, b) => a - b), asked = good.filter((p) => p.wantsFlat), laid = made.filter((p) => p.supportMm3 !== null);
   return {
     wanted, right, missing: parts.filter((p) => !p.got).map((p) => p.want), extra: parts.filter((p) => !p.want).map((p) => p.got),
     seam: seams.length ? seams[seams.length >> 1] : null, worst: seams.length ? seams.at(-1) : null,

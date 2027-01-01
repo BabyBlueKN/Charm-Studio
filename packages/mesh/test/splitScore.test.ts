@@ -24,7 +24,8 @@ it('counts what is right, missing and too many', () => {
   expect([fewer.right, fewer.parts.map((p) => [p.want, p.got])]).toEqual([1, [['Post', 'Red'], ['Nose', null]]]);
   const more = scoreSplit({ parts: parts.slice(0, 1) }, made, [skinOf('Part 1', 'body'), skinOf('Red', 'post'), skinOf('Yellow', 'nose')]);
   expect(more.parts.map((p) => [p.want, p.got])).toEqual([['Post', 'Red'], [null, 'Yellow']]);
-  expect(scoreSplit({ parts: parts.slice(0, 1), either: parts.slice(1) }, made, [skinOf('Part 1', 'body'), skinOf('Red', 'post'), skinOf('Yellow', 'nose')]).parts).toHaveLength(1);
+  const may = scoreSplit({ parts: parts.slice(0, 1), either: parts.slice(1) }, made, [skinOf('Part 1', 'body'), skinOf('Red', 'post'), skinOf('Yellow', 'nose')]);
+  expect([may.parts.length, may.also.map((p) => p.got)]).toEqual([1, ['Yellow']]);
 });
 
 it('measures how far a seam lies off', () => {

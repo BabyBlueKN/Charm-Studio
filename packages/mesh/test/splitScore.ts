@@ -26,7 +26,7 @@ export interface PartScore {
   flatMm2: number; flat: boolean; wantsFlat: boolean;
   openEdges: number; supportMm3: number | null;
 }
-export interface SplitScore { wanted: number; right: number; parts: PartScore[]; /** The body, by the same measures. */ body: PartScore | null; /** Skin that no part has any more, share. */ lost: number }
+export interface SplitScore { wanted: number; right: number; parts: PartScore[]; /** The body, by the same measures. */ body: PartScore | null; /** Parts that are right as well, whether they are there or not. */ also: PartScore[]; /** Skin that no part has any more, share. */ lost: number }
 
 export const SCORE = {
   /** A part is right when it has at least this share of the skin that was wanted, and is made of that to at least this share. */
@@ -165,7 +165,7 @@ export function scoreSplit(figure: { parts: readonly Want[]; either?: readonly W
     return f ? score(f.k, is, w, f.alike) : { want: w.name, got: null, alike: Math.max(0, ...fits(is, i, false).map((q) => q.alike)), seamMm: null, cut: null, flatMm2: 0, flat: false, wantsFlat: !!w.flat, openEdges: 0, supportMm3: null };
   });
   // What may be there or not: a part that is made of it, whole or not, is not too many.
-  const may = names.map((_, q) => either.some((w) => w.in[q])), allowed = shares(may);
-  parts.forEach((_, k) => { if (!taken.has(k) && allowed.with[k]! < SCORE.pure * has[k]!) list.push(score(k, null, null, 0)); });
-  return { wanted: wants.length, right: found.size, parts: list, body: body < 0 ? null : score(body, null, null, 0), lost: lost / (all || 1) };
+  const may = names.map((_, q) => either.some((w) => w.in[q])), allowed = shares(may), also: PartScore[] = [];
+  parts.forEach((_, k) => { if (!taken.has(k)) (allowed.with[k]! < SCORE.pure * has[k]! ? list : also).push(score(k, null, null, 0)); });
+  return { wanted: wants.length, right: found.size, parts: list, body: body < 0 ? null : score(body, null, null, 0), also, lost: lost / (all || 1) };
 }
