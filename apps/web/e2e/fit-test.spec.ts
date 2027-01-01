@@ -82,7 +82,7 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'fit-save').click()]);
   expect(file.suggestedFilename()).toBe('Fit test PLA Tough+ 0.4 mm.3mf');
   const inside = unzipSync(readFileSync(await file.path())), words = Object.entries(inside).filter(([n]) => /\.(config|model)$/.test(n)).map(([, b]) => new TextDecoder().decode(b)).join('\n');
-  for (const name of ['Holes', 'Peg', 'Round pin', 'Taper']) expect(words).toContain(`"${name}"`);
+  for (const name of ['Holes', 'Peg', 'Round pin', 'Slides in']) expect(words).toContain(`"${name}"`);
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 20_000 });
   await id(page, 'fit-pin-0.20').click();
   await expect(id(page, 'fit-pin-0.20')).toHaveAttribute('aria-pressed', 'true');

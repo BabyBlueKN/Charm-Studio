@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mat4, type Vec3 } from '@charm-studio/core';
-import { transformToMatrix } from '@charm-studio/document';
+import { commands, transformToMatrix, type Transform } from '@charm-studio/document';
+import type { Lying } from '../export/position';
 
-vi.mock('../printing/printing', () => ({ runPrinting: vi.fn() }));
-vi.mock('../state/app', () => ({ docStore: {}, kernel: {}, resultsAreCurrent: () => true, useApp: { getState: () => ({}) } }));
+interface Node { id: string; locked: boolean; transform: Transform }
+const app = vi.hoisted(() => ({ project: { nodes: {} as Record<string, Node> }, results: new Map<string, { meshKey: string }>() }));
+vi.mock('../printing/printing', () => ({ runPrinting: async (_: string, act: () => void) => { act(); return true; } }));
+vi.mock('../state/app', () => ({ docStore: {}, kernel: {}, resultsAreCurrent: () => true, useApp: { getState: () => app } }));
 vi.mock('../split/model', () => ({ LANES: 1 }));
-vi.mock('./designShapes', () => ({ designParts: () => ({ nodes: [], left: [] }) }));
-const { laidTransform } = await import('./designLay');
+vi.mock('./designShapes', () => ({ designParts: () => ({ nodes: Object.values(app.project.nodes), left: [] }) }));
+const { designLaid, laidTransform, layDesignBack, useDesignLay } = await import('./designLay');
 
 describe('a part of a design that is laid on another side', () => {
   it('stands on the plate with that side, over the middle it had', () => {
@@ -18,5 +21,24 @@ describe('a part of a design that is laid on another side', () => {
     expect(z).toEqual([0, 4]);
     expect([(x![0]! + x![1]!) / 2, (y![0]! + y![1]!) / 2]).toEqual([52, -10]);
     expect(x![1]! - x![0]!).toBeCloseTo(30, 3);
+  });
+});
+
+describe('Undo for a design that was laid', () => {
+  it('leaves what is locked since as it lies, and can still lay it back once it is free', async () => {
+    const at = (x: number): Transform => ({ position: [x, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] }), lies = { down: [0, 0, -1], stands: 'stands' } as unknown as Lying, part = (key: string) => ({ key, turned: true, cleaner: false, was: lies, lies });
+    const set = vi.spyOn(commands, 'setTransforms').mockImplementation((_, all) => { for (const { id, transform } of all) { const n = app.project.nodes[id]!; if (n.locked) throw new Error('locked'); app.project = { nodes: { ...app.project.nodes, [id]: { ...n, transform } } }; } });
+    const laid = (): string[] => designLaid(useDesignLay.getState(), app.project as never, app.results as never).map((p) => p.key), x = (id: string): number => app.project.nodes[id]!.transform.position[0];
+    app.project = { nodes: { a: { id: 'a', locked: false, transform: at(1) }, b: { id: 'b', locked: true, transform: at(2) } } };
+    app.results = new Map([['a', { meshKey: 'a' }], ['b', { meshKey: 'b' }]]);
+    useDesignLay.setState({ parts: [part('a'), part('b')], from: { a: at(10), b: at(20) }, of: Object.fromEntries(['a', 'b'].map((k) => [k, { transform: app.project.nodes[k]!.transform, mesh: k }])) });
+    await layDesignBack();
+    expect([x('a'), x('b')]).toEqual([10, 2]);
+    expect(laid()).toEqual(['b']);
+    app.project = { nodes: { ...app.project.nodes, b: { ...app.project.nodes.b!, locked: false } } };
+    await layDesignBack();
+    expect([x('a'), x('b')]).toEqual([10, 20]);
+    expect(laid()).toEqual([]);
+    set.mockRestore();
   });
 });

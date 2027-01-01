@@ -30,7 +30,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
 const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
-const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan, pickNamed, namesOfPart, otherParts } = await import('./cutTool');
+const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan, pickNamed, namesOfPart, otherParts, toolKnife, knifeMissed, knifeOn, setKnife, cancelTool, undoTool } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -336,7 +336,7 @@ describe('Straight cut', () => {
       goOn();
       await until(() => tool().join?.kind !== 'taper' && canGoOn(tool(), model()));
       expect([tool().step, model().now.parts.length]).toEqual(['check', 1]);
-      expect(run.said.at(-1)).toMatch(/^A taper has no room here, so nothing was cut yet\. .*press Cut again\.$/);
+      expect(run.said.at(-1)).toMatch(/^A side that slides in has no room here, so nothing was cut yet\. .*press Cut again\.$/);
       goOn();
       await until(() => tool().step === 'done');
       expect(model().now.parts).toHaveLength(2);
@@ -783,4 +783,57 @@ describe('choose by name on every part there is', () => {
     expect(await all()).toEqual(first === lower.key ? here : there);
     closeTool();
   }, 180_000);
+});
+
+describe('one stroke across a limb', () => {
+  /** From the front, over the arm to the right of the picture, `to` mm above or below its middle. */
+  const stroke = (from: number, to: number, x = 42) => { const mid = 11 + model().now.parts[0]!.min[2] + 28, eye: Vec3 = [x, -200, mid]; return toolKnife(eye, Array.from({ length: 9 }, (_, i): Vec3 => [0, 200, from + ((to - from) * i) / 8])); };
+  it('gives the whole closed line, which is checked and cut as any other, in one step to undo', async () => {
+    await open();
+    openTool('draw');
+    // Dots are still what it starts with, and a stroke is nothing then.
+    expect([knifeOn(tool(), model()), stroke(20, -20), knifeMissed()]).toEqual([false, false, false]);
+    setKnife(true);
+    expect(knifeMissed()).toBe(true);
+    expect(tool().problem?.text).toContain('all the way across');
+    expect(stroke(20, 0)).toBe(true);
+    await until(() => !tool().working && !!tool().problem);
+    expect([tool().problem!.text, tool().step, model().dots!.points]).toEqual([expect.stringContaining('begin beside the part'), 'choose', []]);
+    stroke(20, -20);
+    await until(() => tool().step === 'check');
+    await still();
+    const { points, closed } = model().dots!, span = (k: number): number => Math.max(...points.map((p) => p[k]!)) - Math.min(...points.map((p) => p[k]!));
+    expect(closed).toBe(true);
+    // Straight in the way it is looked at, and all round the arm, which is 16 mm thick.
+    expect(span(0)).toBeLessThan(0.6);
+    expect(span(1)).toBeGreaterThan(14);
+    cancelTool();
+    await until(() => tool().step === 'choose');
+    undoTool();
+    await until(() => model().dots!.closed);
+    undoTool();
+    await until(() => !model().dots!.points.length);
+    // The next one is a stroke again.
+    await until(() => knifeOn(tool(), model()));
+    stroke(20, -20);
+    await until(() => tool().step === 'check');
+    await still();
+    goOn();
+    await until(() => tool().step === 'done');
+    expect(model().now.parts).toHaveLength(2);
+    undoModel();
+    await until(() => model().now.parts.length === 1);
+    closeTool();
+  }, 120_000);
+  it('a stroke that was still looked for when the tool was closed puts nothing down', async () => {
+    await open();
+    openTool('draw');
+    setKnife(true);
+    stroke(20, -20);
+    closeTool();
+    await quiet();
+    await new Promise((r) => setTimeout(r, 300));
+    expect([model().dots, tool().kind]).toEqual([null, null]);
+    setKnife(false);
+  }, 60_000);
 });

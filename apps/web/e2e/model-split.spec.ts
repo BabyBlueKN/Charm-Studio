@@ -283,6 +283,16 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   // Checked as it opened: the hole is listed and shown on the model, and hidden again.
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
+  // All faulty edges at once, at the top: their number, where they are, and the repair.
+  await expect(page.getByTestId('edges-count')).toHaveText(/^\d+ faulty edges$/);
+  await page.getByTestId('edges-show').click();
+  await expect(page.getByTestId('check-shown')).toHaveText('Shown in red on the model: 1 place, seen through it.');
+  await shot(page, 'edges');
+  await page.getByTestId('edges-mend').click();
+  await expect(page.getByTestId('edges')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('ready-report')).toContainText('Filled 1 hole');
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('edges')).toBeVisible();
   await more(page);
   await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
   await page.getByTestId('check-show').first().click();
@@ -976,7 +986,7 @@ test.describe('in both looks', () => {
     await expect(first).toContainText(/round pins?/);
     // A taper: four sliders at once, shown through the model, and a reset for each.
     await page.getByTestId('join-one-taper').click();
-    await expect(first).toContainText(/taper, .* high/);
+    await expect(first).toContainText(/slides in, .* high/);
     for (const l of [WIDE, SMALL]) {
       await look(page, l);
       await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
@@ -986,7 +996,7 @@ test.describe('in both looks', () => {
     const height0 = await page.getByTestId('joint-taper-heightMm').inputValue();
     await page.getByTestId('joint-taper-heightMm').fill('3');
     await page.getByTestId('joint-taper-heightMm').press('Enter');
-    await expect(first).toContainText(/taper, 3(\.0)? mm high/);
+    await expect(first).toContainText(/slides in, 3(\.0)? mm high/);
     await page.getByTestId('joint-taper-heightMm-reset').click();
     await expect(page.getByTestId('joint-taper-heightMm')).toHaveValue(height0);
     await page.getByTestId('apart').fill('100');
@@ -998,7 +1008,7 @@ test.describe('in both looks', () => {
     await toSplit(page);
     await page.getByRole('button', { name: /My ring/ }).first().click();
     await side(page, 'join', 'model-pegs');
-    await expect(first).toContainText(/taper, .*set for this joint/, { timeout: 60_000 });
+    await expect(first).toContainText(/slides in, .*set for this joint/, { timeout: 60_000 });
     // None here, then back to what the Splitter chooses.
     await first.click();
     await page.getByTestId('join-one-none').click();
@@ -1101,7 +1111,6 @@ test.describe('in both looks', () => {
     const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
     await page.getByTestId('spools-open').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();
-    await page.getByTestId('stock-add').click();
     await page.getByTestId('add-hand').click();
     const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
     await page.getByTestId('filament-search').fill(product);
@@ -1942,6 +1951,48 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });
 
+test('Cut into a grid: shown first, a cut dragged in the picture with the sizes beside it, then cut in one step to undo', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await side(page, 'cut', 'model-cut');
+  await page.getByTestId('model-grid').click();
+  await expect(page.getByTestId('grid-fit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('grid-size')).toContainText('fits this printer in one piece');
+  await expect(page.getByTestId('grid-go')).toBeDisabled();
+  await page.getByTestId('grid-x').fill('2');
+  await page.getByTestId('grid-x').press('Enter');
+  await expect(page.getByTestId('grid-size')).toContainText('Up to 2 pieces');
+  await expect(page.getByTestId('grid-fit')).toHaveAttribute('aria-pressed', 'false');
+  // The cut lies in the middle of the view: it is taken hold of there, and goes along the part.
+  const view = (await page.getByTestId('parts-view').boundingBox())!, at = [view.x + view.width / 2, view.y + view.height / 2] as const, canvas = page.getByTestId('parts-view').locator('canvas');
+  await expect(page.getByTestId('grid-drag')).toBeVisible();
+  await expect(page.getByTestId('grid-beside')).toHaveCount(0);
+  await expect(page.getByTestId('grid-go')).toBeEnabled();
+  // The red face stands in the middle, turned a little to the side.
+  await page.mouse.click(...at);
+  await expect(page.getByTestId('grid-beside')).toHaveText(/^Left \d+ mm · Right \d+ mm$/);
+  const was = Number(await page.getByTestId('grid-at').inputValue());
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await page.mouse.move(at[0] + 40, at[1], { steps: 5 });
+  await expect(canvas).toHaveAttribute('data-notes', /^\d+ mm \| \d+ mm$/);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs(Number(await page.getByTestId('grid-at').inputValue()) - was)).toBeGreaterThan(1);
+  await shot(page, 'grid');
+  await fits(page);
+  // Back to where it shows least.
+  await page.getByTestId('grid-again').click();
+  await expect(page.getByTestId('grid-again')).toHaveCount(0);
+  await expect(page.getByTestId('grid-go')).toBeEnabled();
+  await page.getByTestId('grid-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId('grid-go')).toHaveCount(0);
+  await shot(page, 'grid-cut');
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+});
+
 test('a split by color is reviewed before it is made: a color left on the body, two colors joined as one part', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
@@ -2041,7 +2092,7 @@ test.describe('in both looks', () => {
     await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-dowel').click();
     await page.getByTestId('join-all-pin').click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a side that slides in at 1 joint/);
     if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('model-part').first().click();
     await side(page, 'cut', 'model-cut');
@@ -2493,7 +2544,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
   await expect(page.getByTestId('model-part')).toHaveCount(3);
-  await expect(page.getByTestId('model-parts').getByText(/Taper/)).toHaveCount(2);
+  await expect(page.getByTestId('model-parts').getByText(/Slides in/)).toHaveCount(2);
   const parts = await page.getByTestId('model-part').allInnerTexts();
   await expect(page.getByTestId('model-kept')).toBeVisible();
   await reloadForLibrary(page);
@@ -2647,7 +2698,7 @@ test.describe('in both looks', () => {
     await expect(page.getByTestId('pegs-found')).toContainText(/loose peg/, { timeout: 60_000 });
     await page.getByTestId('peg-joint').first().click();
     await page.getByTestId('peg-way-built').click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved .* Pegs, pins or a taper in \d joints?/, { timeout: 60_000 });
+    await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved .* Pegs, pins or a side that slides in at \d joints?/, { timeout: 60_000 });
     const evil = 'Top <b onclick="x()">& "half"</b>';
     await page.getByRole('button', { name: /^Change the name of/ }).first().click();
     await page.getByLabel('Name of the part').fill(evil);

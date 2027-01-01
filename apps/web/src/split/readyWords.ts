@@ -9,7 +9,7 @@ export type NearShells = 'join' | 'apart';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(shells?: NearShells): ReadySizes {
   const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten, filaments } = splitterDefaults;
-  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves }, shadows: { ...colourLines.shadows }, ownShade: { ...colourLines.ownShade }, details: { ...colourLines.details }, hold: { ...colourLines.hold } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom };
+  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves }, shadows: { ...colourLines.shadows }, ownShade: { ...colourLines.ownShade }, details: { ...colourLines.details }, hold: { ...colourLines.hold } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom, numbers: 1 };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -135,6 +135,9 @@ export const CANNOT_WORDS = {
   'near-shells': 'Two open surfaces nearly touch here. Are they one surface with a crack, or two pieces?',
   other: 'This model could not be repaired here.',
 } as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
+
+/** How many edges of the model have a fault. */
+export const faultyEdgeCount = (health: { issues: readonly { kind: MeshIssueKind; count: number }[] } | null): number => (health?.issues ?? []).reduce((n, i) => (i.kind === 'open' || i.kind === 'non-manifold' || i.kind === 'flipped' ? n + i.count : n), 0);
 
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {

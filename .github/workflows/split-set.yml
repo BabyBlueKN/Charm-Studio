@@ -1,0 +1,72 @@
+# The automatic split on made-up figures: a measurement, not a test. docs/development/SPLIT_TEST_SET.md
+# Runs when a change could give other parts, and by hand: gh workflow run split-set.yml --ref <branch>
+name: Split test set
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packages/mesh/src/autoSplit.ts'
+      - 'packages/mesh/src/manyColours.ts'
+      - 'packages/mesh/src/partPlan.ts'
+      - 'packages/mesh/src/shapeParts.ts'
+      - 'packages/mesh/src/faceParts.ts'
+      - 'packages/mesh/src/oneBody.ts'
+      - 'apps/web/src/split/shapePlan.ts'
+      - 'packages/mesh/test/figures.ts'
+      - 'packages/mesh/test/solids.ts'
+      - 'packages/mesh/test/splitScore.ts'
+      - 'apps/web/src/split/splitSet.run.ts'
+      - 'tools/split-set.mjs'
+      - 'vitest.split-set.config.ts'
+      - '.github/workflows/split-set.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: split-set-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  split:
+    name: Split ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: node tools/split-set.mjs run ${{ matrix.part }}
+        env:
+          SPLIT_SET_MESHES: 1
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: split-set-${{ strategy.job-index }}
+          path: split-set
+          retention-days: 14
+
+  # One table of all of them, in the summary of the run. Also when a part broke: the figures without a result are named.
+  table:
+    name: Table
+    needs: split
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: split-set-*
+          path: split-set
+          merge-multiple: true
+      - run: node tools/split-set.mjs table | tee -a "$GITHUB_STEP_SUMMARY"

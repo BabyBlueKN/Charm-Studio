@@ -100,9 +100,11 @@ describe('room in the browser for a split', () => {
     // Stopped while it runs: its worker is ended, nothing is made, and the model can still be used.
     api.settle(1, 0);
     const ended = job.ended;
-    job.make = () => new Promise(() => undefined);
+    let started!: () => void;
+    const working = new Promise<void>((resolve) => { started = resolve; });
+    job.make = () => new Promise(() => started());
     const running = api.lighten('0', ask);
-    await new Promise((r) => setTimeout(r, 50));
+    await working;
     api.noLighten();
     expect(await running).toBeNull();
     expect(job.ended).toBe(ended + 1);

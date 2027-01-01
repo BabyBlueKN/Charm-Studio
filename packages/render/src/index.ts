@@ -10,7 +10,7 @@ export { setHoleGhost, type HoleGhost } from './holeGhost';
 export { dimensionLines, dimensionGap, slideLabel, type ScreenBox, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';
-export type { SizeShown } from './sizeBox';
+export type { Note, SizeShown } from './sizeBox';
 export { MOST_BOXES, type PartPlaces, type PlaceColour } from './placeColours';
 export { PartsView, type ChosenShape, type CutAway, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type SeamShown, type Sight, type SkinMoved } from './partsView';
 export { LayersView, type LineColours, type LinesShown, type PlateLines } from './layersView';
@@ -21,4 +21,4 @@ export { innermost, PartPictures, type PictureAsk, type PictureItem, type Pictur
 export { colourGap, paintPieces, piecePath, shares, type PieceMask, type PieceTint } from './pieceTint';
 export { type PrintedFilament, type PrintedFinish, type PrintedPaint } from './printedLook';
 export { insideDirection, seenSpan, type InsideRange, type InsideSettings } from './lookInside';
-export { setPosed, turnPosed, followPosed, wearPosed, type PosedShape, type PosedSkin, type PosedTurn } from './posedPart';
+export { setPosed, turnPosed, followPosed, colourPosed, wearPosed, type PosedShape, type PosedSkin, type PosedTurn } from './posedPart';

@@ -9,7 +9,7 @@ function view(w: number, h: number, camera = new THREE.PerspectiveCamera(60, w /
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   const thing = { visible: true }, group = { group: thing };
-  return { camera, host: { clientWidth: w, clientHeight: h }, shown: new Map<string, unknown>(), places: { children: [] }, scene: { background: null }, rim: group, sheet: thing, ground: thing, choice: thing, seam: thing, lines: thing, plates: thing, see: { overlay: thing }, lit: group, sizes: group, faded: new Map(), numbers: [], pickTarget: null, behind: null as THREE.Plane | null, cut: null as THREE.Plane | null, draw: () => undefined, onScreen: own.onScreen, ray: own.ray };
+  return { camera, host: { clientWidth: w, clientHeight: h }, shown: new Map<string, unknown>(), places: { children: [] }, scene: { background: null }, rim: group, sheet: thing, ground: thing, choice: thing, seam: thing, lines: thing, plates: thing, see: { overlay: thing }, lit: group, sizes: group, notes: group, faded: new Map(), numbers: [], pickTarget: null, behind: null as THREE.Plane | null, cut: null as THREE.Plane | null, draw: () => undefined, onScreen: own.onScreen, ray: own.ray };
 }
 
 it('reads the very place the ray for the worker goes through, not half a pixel beside it (Codex, curves 7)', () => {

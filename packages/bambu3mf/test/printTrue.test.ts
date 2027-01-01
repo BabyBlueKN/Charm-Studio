@@ -24,18 +24,20 @@ describe('a brim that was asked for', () => {
       expect(brims(make([block('A', [20, 20, 10])], { byColour, own: asked }))).toEqual([{ type: 'outer_only', width: '5' }]);
       expect(brims(make([block('A', [20, 20, 10], { own: asked })], { byColour }))).toEqual([{ type: 'outer_only', width: '5' }]);
     }
-    expect(brims(make([block('A', [20, 20, 10], { own: asked }), block('B', [20, 20, 10])], {}))).toEqual([{ type: 'outer_only', width: '5' }]);
+    // Beside one without, by points that reach as far.
+    expect(brims(make([block('A', [20, 20, 10], { own: asked }), block('B', [20, 20, 10])], {}))).toEqual([{ type: 'brim_ears', width: '5' }]);
     // A width for all, a kind for one.
     expect(brims(make([block('A', [20, 20, 10], { own: asked })], { own: { brim_width: '7' } }))).toEqual([{ type: 'outer_only', width: '7' }]);
   });
-  it('keeps the widest override for parts grouped under the same brim type', () => {
+  it('keeps both widths when a part overrides the shared brim', () => {
     for (const brim_type of ['outer_only', 'outer_and_inner']) {
       const parts = [block('A', [24, 24, 8]), block('B', [24, 24, 8], { own: { brim_width: '10' } })];
-      expect(brims(make(parts, { own: { brim_type, brim_width: '6' } }))).toEqual([{ type: brim_type, width: '10' }]);
+      // Outside by points in one object; outside and in holes as two.
+      expect(brims(make(parts, { own: { brim_type, brim_width: '6' } }))).toEqual(brim_type === 'outer_only' ? [{ type: 'brim_ears', width: '6' }] : [{ type: brim_type, width: '6' }, { type: brim_type, width: '10' }]);
     }
   });
   it('of all parts is not made smaller by one with its own', () => {
-    expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'outer_only', width: '8' }]);
+    expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'brim_ears', width: '8' }]);
   });
 });
 
@@ -46,8 +48,8 @@ describe('a brim that was chosen for one part, beside others of its color', () =
     return brims(r).map((b, k) => `${objects[k]!} ${b.type ?? 'auto_brim'}${b.type === 'outer_only' ? ` ${b.width}` : ''}`).sort();
   }, tall = (name: string, own?: FigurePart['own']) => block(name, [40, 40, 60], own && { own }), ring = { brim_type: 'outer_only', brim_width: '8' };
   it('stays with that part: ears placed by hand, where nothing was chosen for the others', () => {
-    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')])).toEqual(['A brim_ears', 'B auto_brim']);
-    expect(file([tall('A', { brim_type: 'outer_and_inner' }), tall('B')])).toEqual(['A outer_and_inner', 'B auto_brim']);
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')])).toEqual(['A brim_ears', 'B no_brim']);
+    expect(file([tall('A', { brim_type: 'outer_and_inner' }), tall('B')])).toEqual(['A outer_and_inner', 'B no_brim']);
   });
   it('stays with it beside a ring for all: only where needed', () => {
     expect(file([tall('A', { brim_type: 'auto_brim' }), tall('B')], ring)).toEqual(['A auto_brim', 'B outer_only 8']);
@@ -61,11 +63,13 @@ describe('a brim that was chosen for one part, beside others of its color', () =
     expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B', { brim_type: 'brim_ears' })])).toEqual(['A+B brim_ears']);
     expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')], { brim_type: 'brim_ears' })).toEqual(['A+B brim_ears']);
     expect(file([tall('A', { brim_type: 'auto_brim' }), tall('B')])).toEqual(['A+B auto_brim']);
-    // A ring round one part goes round the others of the color too, as before, where nothing was chosen for them.
-    expect(file([tall('A', ring), tall('B')])).toEqual(['A+B outer_only 8']);
+    // A ring round one part goes round that one only, by points, and they stay one object.
+    expect(file([tall('A', ring), tall('B')])).toEqual(['A+B brim_ears']);
+    expect(file([tall('A', ring), tall('B', ring)])).toEqual(['A+B outer_only 8']);
+    expect(file([tall('A', { brim_type: 'no_brim' }), tall('B')], ring)).toEqual(['A+B brim_ears']);
   });
-  it('three kinds of one color are three objects, and "none" stays beside the ears', () => {
-    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B', ring), tall('C', { brim_type: 'no_brim' }), tall('D')])).toEqual(['A brim_ears', 'B+D outer_only 8', 'C no_brim']);
+  it('ears placed by hand are an object by themselves; a ring, "none" and nothing chosen are one', () => {
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B', ring), tall('C', { brim_type: 'no_brim' }), tall('D')])).toEqual(['A brim_ears', 'B+C+D brim_ears']);
     expect(file([tall('A', { brim_type: 'brim_ears' }), tall('C', { brim_type: 'no_brim' })])).toEqual(['A brim_ears', 'C no_brim']);
   });
 });
@@ -108,10 +112,12 @@ describe('two parts of one color', () => {
     expect(pair({ brim_type: 'no_brim' })).toEqual([1, 1]);
     expect(pair({ brim_type: 'auto_brim' })).toEqual([1, 1]);
     expect(pair({ ironing_type: 'no ironing' })).toEqual([1, 1]);
-    // A tall one may get one from Bambu Studio, and keeps that: the part that is to have none is an object by itself.
-    expect(make([block('A', [40, 40, 5], { own: { brim_type: 'no_brim' } }), block('B', [40, 40, 60])], { layoutOnly: true }).objects).toHaveLength(2);
-    // With a brim for all, one without it is another object.
-    expect(pair({ brim_type: 'no_brim' }, { own: { brim_type: 'outer_only', brim_width: '2' } })[1]).toBe(2);
+    // A tall one for which "where needed" was chosen may get one from Bambu Studio, and keeps that: the part that is to have none is an object by itself.
+    const none = block('A', [40, 40, 5], { own: { brim_type: 'no_brim' } });
+    expect(make([none, block('B', [40, 40, 60], { own: { brim_type: 'auto_brim' } })], { layoutOnly: true }).objects).toHaveLength(2);
+    expect(make([none, block('B', [40, 40, 60])], { layoutOnly: true }).objects).toHaveLength(1);
+    // With a brim for all, one without it stays in the object, and only the other gets the brim.
+    expect(pair({ brim_type: 'no_brim' }, { own: { brim_type: 'outer_only', brim_width: '2' } })[1]).toBe(1);
   });
 });
 

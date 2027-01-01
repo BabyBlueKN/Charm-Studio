@@ -1,5 +1,5 @@
 export * from './types';
-export { checkMesh, soundAs } from './check';
+export { checkMesh, faultyEdges, soundAs } from './check';
 export { crossings } from './crossings';
 export { roundingOf } from './bodies';
 export { engineBytes, loadEngine, type Engine } from './engine';
@@ -40,6 +40,7 @@ export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from 
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
+export { makeRoomIn, type MakeRoomSizes, type RoomIn } from './makeRoom';
 export { joinShapes, type Joined, type JoinShape, type JoinWay } from './joinShapes';
 export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type LeftPlace, type PatchFacts, type WantedPlace } from './cleanColours';
@@ -48,7 +49,7 @@ export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour, type SmallPatch } from './palette';
 export { detailOn, detailWidth, metAtCorners, type DetailSizes } from './smallDetails';
 export { coarser } from './coarser';
-export { airStarts, type AirStart, bandBack, bestWayUp, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
+export { airStarts, type AirStart, bandBack, bestWayUp, type Ceiling, ceilings, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
 export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
@@ -64,6 +65,7 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
+export { knifeLine, lineFace, type KnifeLine, type KnifeSizes } from './knife';
 export { edgeLeg, edgeMarks, edgesAhead, facing, snapLine, snapOpen, snapPlace, putDots, lineBetween, type WayBetween, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
 export { closedSeam, hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
@@ -71,6 +73,8 @@ export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline,
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
+export { boxOf, countsFor, countsOf, evenCuts, gridCut, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
+export { chooseCuts, faceBetween, lookFor, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
 export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
@@ -101,8 +105,8 @@ export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from '
 export { liesIn, type Lies } from './liesIn';
 export { caughtAt, checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
-export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
-export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
+export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, pocketSize, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
+export { checkPockets, thinWalls, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
 export { foldShadows, takenSkin, type ShadowSizes, type TakenShadow } from './foldShadow';
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
@@ -112,6 +116,7 @@ export { mend, type Mended, type MendFinding, type MendSizes } from './mend';
 export { flatFilled, type ThinPatchSizes } from './thinPatch';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
+export { numbersBack, ownNumbers, type OwnNumbers } from './ownNumbers';
 export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type RoundLimit } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
@@ -138,11 +143,15 @@ export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes }
 export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type PlateSizes, type Plates } from './plates';
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { goesOn, settleSeams, shapeSplit, strayBits, twoTones, type GoesOnSizes, type ShapeCut, type ShapeSizes, type ShapeSplit } from './shapeParts';
+export { areaSkin, areasWith, grooveAreas, tintAreas, wholeAreas, type GrooveAreas, type GrooveAreaSizes } from './grooveAreas';
 export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
 export { Pose, PoseJoint, POSE_STEPS, poseFacts, poseTable, shareAt, shortestTurn, thenTurned, triangleAt, turned, whatHolds, type JointFacts, type PoseFacts, type PoseHeld, type PosePlace, type PoseSizes, type PoseTable, type PoseWhy } from './bendPose';
+export { findHands, type FoundHands, type HandOf, type HandsWhy, type HandSkinSizes, type Wrist } from './handSkin';
+export { partTwoHands, type PartHandsSizes, type TwoHands } from './partHands';
+export type { OpenSizes } from './openArms';
 export { SKIN_STEPS, skinTurns, type SoftSkin } from './softSkin';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';

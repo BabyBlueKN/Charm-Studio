@@ -283,21 +283,26 @@ const CRUMB_MM2 = 0.04;
 /**
  * Where pieces of different depths touch, the shallower one steps back by the standard's gap, so
  * every piece has its own walls. Pieces further apart than that gap are returned as they are.
- * Returns the middle of every piece of which nothing is left.
+ * Keep the trimmed pieces for diagnostics, including when the draft is reused.
  */
-function stepBack(byHeight: Map<number, Region[]>): Vec2[] {
-  const order = [...byHeight.keys()].sort((a, b) => b - a), lost: Vec2[] = [];
+type Losses = { lost: { region: Region; level: number }[]; split: Vec2[]; opened: Vec2[] };
+function stepBack(byHeight: Map<number, Region[]>): Losses {
+  const order = [...byHeight.keys()].sort((a, b) => b - a), lost: Losses['lost'] = [], split: Vec2[] = [], opened: Vec2[] = [];
   for (let i = 1; i < order.length; i++) {
     const deeper = offset(order.slice(0, i).flatMap((h) => byHeight.get(h)!), stampDefaults.depthStepGapMm);
     byHeight.set(order[i]!, byHeight.get(order[i]!)!.flatMap((g) => {
       if (totalArea(intersection([g], deeper)) <= 1e-6) return [g];
       const left = difference([g], deeper).filter((x) => regionArea(x) > CRUMB_MM2);
-      if (!left.length) { const b = regionBounds(g); lost.push([(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2]); }
+      const b = regionBounds(g);
+      const center: Vec2 = [(b.min[0]+b.max[0])/2, (b.min[1]+b.max[1])/2];
+      if (!left.length) lost.push({ region: g, level: [...byHeight.keys()].indexOf(order[i]!) });
+      if (left.length > 1) split.push(center);
+      if (left.length && left.reduce((count, r) => count + r.holes.length, 0) < g.holes.length) opened.push(center);
       return left;
     }));
     byHeight.set(order[i]!, bridgePoints(byHeight.get(order[i]!)!));
   }
-  return lost;
+  return { lost, split, opened };
 }
 
 export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
@@ -305,6 +310,8 @@ export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: Stam
 }
 
 export interface StampBackingResult {
+  /** Finished face for a single depth, already needed to size the plate. */
+  mergedDetail: Region[];
   backing: Region[];
   widthMm: number;
   heightMm: number;
@@ -395,7 +402,11 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
     const before = backing;
     const isOld = (h: Ring) => before.some((g) => g.holes.some((o) => pointInRing(o[0]!, h) || pointInRing(h[0]!, o)));
     const addPad = (center: Vec2) => {
-      backing = connectBacking(union(backing, recessPad(room!, center))).backing.map((g) => ({ outer: g.outer, holes: g.holes.filter(isOld) }));
+      backing = connectBacking(union(backing, recessPad(room!, center))).backing.map((g) => ({ outer: g.outer, holes: g.holes.filter(h => {
+        if (isOld(h)) return true;
+        closed.push({ outer: [...h].reverse(), holes: [] });
+        return false;
+      }) }));
     };
     let grown = false;
     if (p.mount && !p.recess && p.mount.depthMm < p.backingMm) {
@@ -440,7 +451,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
   backing = simplify(backing, 0.001);
   const b = bounds(backing)!;
-  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), openings, issues };
+  return { mergedDetail: detail, backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), openings, issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */
@@ -463,7 +474,7 @@ interface DraftCache {
   // floors inside holes) depend on nesting, so they are always joined afresh.
   body?: { key: string; blocks: PolyFace[][] };
   relief?: Map<DraftResult, PolyFace[]>;
-  stepped?: { key: string; groups: Region[][]; lost: Vec2[] };
+  stepped?: { key: string; groups: Region[][]; losses: Losses };
   pieces: Map<string, DraftResult>;
   shared?: string;
   /**
@@ -492,8 +503,7 @@ function hash53(str: string): string {
 // An enclosing frame can occur in dozens of groups in the same edit.
 const selfCrossings = new WeakMap<DraftResult, Set<string>>();
 
-export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
-  const emboss = p.mode === 'emboss';
+function contactFace(detailIn: Region[], p: StampParams, cache?: DraftCache, preview = false) {
   const issues: Issue[] = [];
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
@@ -513,8 +523,12 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     const h = hs ? hs[sound.of[i]!]! : p.detailMm;
     byHeight.set(h, [...(byHeight.get(h) ?? []), g]);
   });
-  if (byHeight.size > 1) {
-    const sets = [...byHeight.values()];
+  const involved = (area: Region, depths: number[]) => [...new Set(mirrored.flatMap((g, i) => {
+    const index = sound.of[i]!;
+    return hs && depths.includes(hs[index]!) && totalArea(intersection([g], [area])) > 1e-6 ? [index] : [];
+  }))];
+  if (!preview && byHeight.size > 1) {
+    const sets = [...byHeight.values()], depths = [...byHeight.keys()];
     for (let a = 0; a < sets.length; a++)
       for (let b = a + 1; b < sets.length; b++)
         for (const g of intersection(sets[a]!, sets[b]!)) {
@@ -523,7 +537,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
           const bb = regionBounds(g);
           const x = (bb.min[0] + bb.max[0]) / 2, y = (bb.min[1] + bb.max[1]) / 2;
           const at = `(${(p.mirror ? -x : x).toFixed(1)}, ${y.toFixed(1)}) mm`;
-          issues.push({ severity: 'error', code: 'height-overlap', message: `Artwork pieces with different heights (${[...byHeight.keys()][a]} and ${[...byHeight.keys()][b]} mm) overlap near ${at}. Move them apart or give them the same height.` });
+          issues.push({ severity: 'error', code: 'height-overlap', pieces: involved(g, [depths[a]!, depths[b]!]), message: `Artwork pieces with different heights (${[...byHeight.keys()][a]} and ${[...byHeight.keys()][b]} mm) overlap near ${at}. Move them apart or give them the same height.` });
           break;
         }
   }
@@ -532,20 +546,44 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const levels = [...byHeight.keys()];
   const order = levels.map((_, i) => i).sort((a, b) => levels[b]! - levels[a]!);
   const stepKey = cache ? JSON.stringify([order, [...byHeight.values()]]) : '';
-  let lost: Vec2[] = [];
+  let losses: Losses = { lost: [], split: [], opened: [] };
   if (cache?.stepped?.key === stepKey) {
-    lost = cache.stepped.lost;
+    losses = cache.stepped.losses;
     const groups = cache.stepped.groups;
     levels.forEach((h, i) => byHeight.set(h, groups[i]!));
   } else {
     for (const [h, rs] of byHeight) byHeight.set(h, mergeOverlaps(rs));
-    if (byHeight.size > 1) lost = stepBack(byHeight);
-    if (cache) cache.stepped = { key: stepKey, groups: [...byHeight.values()], lost };
+    if (byHeight.size > 1) losses = stepBack(byHeight);
+    if (cache) cache.stepped = { key: stepKey, groups: [...byHeight.values()], losses };
   }
-  if (lost.length)
-    issues.push({ severity: 'warning', code: 'detail-lost', at: lost, message: `${lost.length === 1 ? 'One small piece of the picture is' : `${lost.length} small pieces of the picture are`} left out, near ${near(lost.map(onStamp))}: a piece of another depth stands so close that there is no room for ${lost.length === 1 ? 'it' : 'them'}. Move them apart, give them the same depth, or make the cookie bigger.` });
+  const { lost, split, opened } = losses;
+  if (split.length) issues.push({ severity: 'warning', code: 'detail-split', at: split, message: 'A piece of the picture breaks apart where another piece comes too close. Move them apart.' });
+  if (opened.length) issues.push({ severity: 'warning', code: 'detail-opening', at: opened, message: 'A hole in the picture loses its outline where another piece comes too close. Move them apart.' });
+  if (!preview) for (const { region: g, level } of lost) {
+    const b = regionBounds(g);
+    const center: Vec2 = [(b.min[0]+b.max[0])/2, (b.min[1]+b.max[1])/2];
+    const height = levels[level]!;
+    const own = involved(g, [height]);
+    const neighbors = mirrored.flatMap((r,i) => {
+      const index = sound.of[i]!;
+      return hs![index]! > height && totalArea(intersection([g], offset([r], stampDefaults.depthStepGapMm))) > 1e-6 ? [index] : [];
+    });
+    issues.push({ severity: 'warning', code: 'detail-lost', at: [center], pieces: [...new Set([...own, ...neighbors])],
+      message: `A small piece is left out near ${near([onStamp(center)])}. Move the pieces apart or give them the same depth.` });
+  }
   const detail: Region[] = [], heights: number[] = [];
   for (const [h, rs] of byHeight) for (const g of rs) { detail.push(g); heights.push(h); }
+  return { detail, heights, issues };
+}
+
+/** Same crowns and engraving floors as the solid, without drafting any walls. */
+export function stampContact(detailIn: Region[], p: StampParams, fit: StampBackingResult): Region[] {
+  return new Set(p.detailHeights).size > 1 ? contactFace(detailIn, p, undefined, true).detail : fit.mergedDetail;
+}
+
+export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
+  const emboss = p.mode === 'emboss';
+  const { detail, heights, issues } = contactFace(detailIn, p, cache);
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
   const profile = (h: number) => (emboss ? pocketProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? (p.evenFoot ? EVEN_ARC : 0.02)));
@@ -850,7 +888,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       code: 'draft-reduced',
       message: emboss
         ? `${reducedDraft.length} engraving${reducedDraft.length > 1 ? 's' : ''} had too little room around them for the full ${p.draftDeg}° draft${p.filletMm > 0 ? ' and floor fillet' : ''} while keeping a ${p.minFaceWallMm ?? 0.6} mm wall between engravings, so their walls are steeper there. The engraving floors are unchanged.`
-        : `${reducedDraft.length} detail${reducedDraft.length > 1 ? 's' : ''} had too little room around them for the full ${p.draftDeg}° draft${p.filletMm > 0 ? ' and root fillet' : ''}, so their walls are steeper there. The top faces are unchanged.`,
+        : `${reducedDraft.length} detail${reducedDraft.length > 1 ? 's' : ''} had too little room around them for the full ${p.draftDeg}° draft${p.filletMm > 0 ? ' and root fillet' : ''}, so their walls are steeper there.`,
     });
   return {
     solids,
