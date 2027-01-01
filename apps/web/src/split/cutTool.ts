@@ -907,29 +907,35 @@ const linesApart = (lines: readonly (readonly Vec3[])[]): boolean => lines.every
 async function taperEach(s: CutTool, since: number): Promise<Done | null> {
   const part = s.part!, areas = s.picked?.areas ?? [], lines = areas.flatMap(({ line }) => (line ? [line] : []));
   if (s.kind !== 'click' || !s.area?.hold || s.strokes.length || areas.length < 2 || lines.length < areas.length || !linesApart(lines)) return null;
-  const steps: TaperStep['taper'][] = [], { future } = model();
-  // All of them are tried before the first is cut. The last one tried is there for the cut already, so it goes first.
+  const tapers: TaperStep['taper'][] = [], { future } = model(), mine = asked;
   for (const { line, way } of areas) {
     const cut = await askModel((a) => a.cutLine(part, line!.map(rounded), way) as Promise<CutLine | CutLineFailed>);
-    if (!cut.ok) return null;
-    const taper: TaperStep['taper'] = { line: cut.level ?? cut.line ?? line!.map(rounded), way: cut.flat ? cut.plane.normal : cut.way, on: 'part', shape: taperShape(), sizes: taperSizes() }, r = await tryCut(part, { taper, either: true });
-    if (!toolOpen() || !r.ok || !r.taper) return null;
-    steps.push({ ...taper, on: r.taper.on });
+    if (!toolOpen() || mine !== asked || !cut.ok) return null;
+    tapers.push({ line: cut.level ?? cut.line ?? line!.map(rounded), way: cut.flat ? cut.plane.normal : cut.way, on: 'part', shape: taperShape(), sizes: taperSizes() });
   }
   let body = part, cuts = 0;
   const pieces: string[] = [], undone = (): void => { for (; cuts; cuts--) own(() => stepModel('past')); own(() => useModel.setState({ future })); };
+  /** On the part, or where that has no room on the body; each is tried where Stop ends it. */
+  const cutOne = async (taper: TaperStep['taper'], i: number): Promise<{ piece: string; body: string } | null> => {
+    for (const on of ['part', 'body'] as const) try {
+      const step = { ...taper, on }, r = await cutWith({ part: body, taper: step }, 0, null, { since, check: { taper: step }, ...(i > 0 && { also: true as const }), ...(i === tapers.length - 1 && { last: true as const }) });
+      return r && !('places' in r) ? r : null;
+    } catch (e) {
+      if (!(e instanceof RefusedCut)) throw e;
+    }
+    return null;
+  };
   try {
-    for (const [i, taper] of [...steps].reverse().entries()) {
-      const r = await cutWith({ part: body, taper }, 0, null, { since, check: { taper }, ...(i > 0 && { also: true as const }), ...(i === steps.length - 1 && { last: true as const }) });
+    for (const [i, taper] of tapers.entries()) {
+      const r = await cutOne(taper, i);
       if (!toolOpen()) return null;
-      if (!r || 'places' in r) { undone(); return null; }
+      if (!r) { undone(); return null; }
       cuts++;
-      pieces.unshift(r.piece);
+      pieces.push(r.piece);
       body = r.body;
     }
   } catch (e) {
     if (toolOpen()) undone();
-    if (e instanceof RefusedCut) return null;
     throw e;
   }
   for (const [i, { name }] of areas.entries()) if (name) nameFromCut(pieces[i]!, freeName(name, pieces[i]!));

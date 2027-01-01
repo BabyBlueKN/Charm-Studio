@@ -615,6 +615,29 @@ describe('The cut along a whole edge', () => {
     return () => { run.model['cutTry'] = was; };
   };
 
+  it('stops while the taper of the second of two arms is tried, with both on again and both clicks kept', async () => {
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'check' && canGoOn(tool(), model()));
+    const before = tool(), state = model(), was = run.model['cutTry']!;
+    let tries = 0;
+    run.model['cutTry'] = (...args: unknown[]) => (++tries === 2 ? new Promise<never>(() => undefined) : was(...args));
+    try {
+      goOn();
+      await until(() => tries === 2);
+      expect(model().now.parts).toHaveLength(2);
+      expect(stopHandCut()).toBe(true);
+      await until(() => canGoOn(tool(), model()));
+      expect([tries, tool().step, tool().points === before.points, tool().area === before.area, tool().problem]).toEqual([2, 'check', true, true, null]);
+      expect([model().now.parts.map((p) => p.key), model().past.length, model().busy]).toEqual([['0'], state.past.length, null]);
+    } finally { run.model['cutTry'] = was; }
+    closeTool();
+  }, 120_000);
+
   it('stops a whole edge cut without trying the next way or losing clicks', async () => {
     openTool('click');
     place(42);
@@ -622,6 +645,8 @@ describe('The cut along a whole edge', () => {
     place(-42);
     await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
     goOn();
+    // Without a connector both come off along their whole edge; with one each is tried with a taper first (below).
+    holdArea(false);
     const before = tool(), state = model(), cut = run.model['cutOut']!;
     const held = vi.fn((...args: unknown[]) => {
       (args[6] as (stage: string, n: number) => void)('shaping', 2);
@@ -639,8 +664,8 @@ describe('The cut along a whole edge', () => {
       expect(tool().points).toBe(before.points);
       expect(tool().area).toBe(before.area);
       expect(tool().problem).toBeNull();
-      holdArea(false);
-      expect(tool().area?.hold).toBe(false);
+      holdArea(true);
+      expect(tool().area?.hold).toBe(true);
     } finally { run.model['cutOut'] = cut; }
   }, 120_000);
 

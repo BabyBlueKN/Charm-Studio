@@ -61,10 +61,12 @@ export function taperShown(line: readonly Vec3[], way: Vec3, on: 'part' | 'body'
 }
 
 /** The wall behind the flat face is measured in steps of this much, mm, and in this many at most; a spot of less than so much, mm2, is a rounding and no thin place. */
-const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3;
+const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3, THROUGH_MM = 0.05, EDGE_MM = 1.5, RIM_MM = 0.3;
 /**
  * How much of the hollow side is left behind the flat face of a cut, mm, where that is thinnest; 0 where the joint goes through it, and no more than `enough`
- * is looked for. Square to the flat face: beside it the wall always runs out to nothing at the seam, as a taper does.
+ * is looked for. Square to the flat face: beside it the wall always runs out to nothing at the seam, as a taper does. Where the skin leans in under the edge of
+ * the flat face, it runs out a little further in: that is an edge and no thin wall while it is no wider than `EDGE_MM`, which Check before printing
+ * takes for an edge as well, nor than half the way to the middle of a small face. (The elbow of a figure had 0.1 mm there on 2 of its 190 mm2, and was refused for it at first.)
  */
 export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, floorGapMm }: CurveCut, enough: number): number {
   const { positions: p, indices: x, source } = raised.mesh, tree = new TriTree(hollow.mesh.positions, hollow.mesh.indices), down = normal.map((v) => -v) as Vec3, above = floorGapMm + 0.01, reach = above + floorGapMm + enough;
@@ -72,27 +74,38 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
   const floor = Array.from(source, (s, t) => (s < 0 && [0, 1, 2].every((k) => Math.abs(high(corner(t, k))) < 1e-3) ? t : -1)).filter((t) => t >= 0).map((t) => {
     const a = corner(t, 0), u = corner(t, 1).map((v, i) => v - a[i]!) as Vec3, w = corner(t, 2).map((v, i) => v - a[i]!) as Vec3;
     return { a, u, w, mm2: Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2 };
-  }), all = floor.reduce((s, f) => s + f.mm2, 0), each = Math.max(WALL_STEP_MM ** 2, all / WALL_STEPS), found: [number, number][] = [];
+  }), all = floor.reduce((s, f) => s + f.mm2, 0), each = Math.max(WALL_STEP_MM ** 2, all / WALL_STEPS), found: { mm: number; mm2: number; in: number }[] = [];
+  // The edge of the flat face: the sides that only one of its triangles has.
+  const sides = new Map<string, [Vec3, Vec3]>(), named = (q: Vec3): string => q.map((v) => Math.round(v * 1e4)).join();
+  for (const { a, u, w } of floor) {
+    const c = [a, a.map((v, i) => v + u[i]!) as Vec3, a.map((v, i) => v + w[i]!) as Vec3];
+    for (let i = 0; i < 3; i++) { const [q, o] = [c[i]!, c[(i + 1) % 3]!], back = `${named(o)}|${named(q)}`; if (!sides.delete(back)) sides.set(`${named(q)}|${named(o)}`, [q, o]); }
+  }
+  const edge = [...sides.values()], inside = (q: Vec3): number => edge.reduce((least, [a, b]) => Math.min(least, fromSide(q, a, b)), Infinity);
+  let middle = 0;
   // Points spread evenly over the area, whatever the triangles: one for every `each` of it, in a pattern without rows inside a large triangle.
   let over = each / 2, k = 0;
   for (const { a, u, w, mm2 } of floor) for (over += mm2; over >= each; over -= each) {
     k++;
     let s = (k * 0.7548776662466927) % 1, t = (k * 0.5698402909980532) % 1;
     if (s + t > 1) [s, t] = [1 - s, 1 - t];
-    const from = a.map((v, i) => v + s * u[i]! + t * w[i]! + 0.01 * normal[i]!) as Vec3, met: [number, number][] = [];
+    const at = a.map((v, i) => v + s * u[i]! + t * w[i]!) as Vec3, from = at.map((v, i) => v + 0.01 * normal[i]!) as Vec3, met: [number, number][] = [], far = inside(at);
+    middle = Math.max(middle, far);
     tree.ray(from, down, (_, mm, side) => { met.push([mm, side]); }, reach);
     met.sort((m, n) => m[0] - n[0]);
     // Into the hollow side just behind the flat face, and out of it again. Not met there: the joint has gone through it.
-    const [into, out] = met;
-    if (!into) found.push([0, each]);
-    else if (into[1] > 0) found.push([Math.max(0, into[0] - above), each]);
-    else if (into[0] > above + 0.01) found.push([0, each]);
-    else if (out && out[0] - into[0] < enough) found.push([out[0] - into[0], each]);
+    const [into, out] = met, left = !into ? 0 : into[1] > 0 ? Math.max(0, into[0] - above) : into[0] > above + 0.01 ? 0 : out ? out[0] - into[0] : enough;
+    if (left < enough) found.push({ mm: left, mm2: each, in: far });
   }
-  found.sort((m, n) => m[0] - n[0]);
+  // Gone through the skin counts nearer to the edge, but for the rim itself.
+  const edgeMm = Math.min(EDGE_MM, middle / 2), rimMm = Math.min(RIM_MM, edgeMm), walls = found.filter((f) => f.in > (f.mm < THROUGH_MM ? rimMm : edgeMm)).sort((m, n) => m.mm - n.mm);
   let mm2 = 0;
-  for (const [mm, of] of found) if ((mm2 += of) >= SPOT_MM2) return mm;
+  for (const f of walls) if ((mm2 += f.mm2) >= SPOT_MM2) return f.mm;
   return enough;
+}
+function fromSide(q: Vec3, a: Vec3, b: Vec3): number {
+  const u = b.map((v, i) => v - a[i]!), long = u.reduce((s, v) => s + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((s, v, i) => s + v * (q[i]! - a[i]!), 0) / long));
+  return Math.hypot(...u.map((v, i) => a[i]! + h * v - q[i]!));
 }
 
 /** Where a line turns by more than this at a point between two straight runs, it is a corner of the figure. */
@@ -106,20 +119,21 @@ function cornersOf(line: readonly Vec3[], longMm: number): number[] {
 /** Cuts `mesh` along `line`; `way`: the way the part inside the line comes off. The first of `parts` is that part, whichever has the raised side. */
 export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], way: Vec3, on: 'part' | 'body', shape: EdgeTaperShape, sizes: EdgeTaperSizes): TaperCut {
   const { less, leastDeepMm, around, wallMm, ...rest } = sizes, toward = on === 'part' ? way : (way.map((v) => -v) as Vec3);
-  let first: unknown = null, thin: unknown = null;
+  let first: unknown = null, thin: unknown = null, thinAs: number | null = null;
   // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
   // In even steps along the line first, as every cut before was made; then from corner to corner, where a step past a corner of a box left the two joined there.
   const corners = cornersOf(line, sizes.stepMm), ways: [GrooveSizes | null, readonly number[] | null][] = [[null, null], ...(corners.length ? [[null, corners] as [null, number[]]] : []), ...(around ? [[around, null] as [GrooveSizes, null]] : [])];
-  for (const [deepMm, groove, kept] of ways.flatMap(([g, c]) => deeps.map((d): [number, GrooveSizes | null, readonly number[] | null] => [d, g, c]))) {
-    // The line itself can be cut, and only a wall is missing: any other way it is the same wall.
-    if (thin && (groove || kept)) break;
+  for (const [as, deepMm, groove, kept] of ways.flatMap(([g, c], as) => deeps.map((d): [number, number, GrooveSizes | null, readonly number[] | null] => [as, d, g, c]))) {
+    // The line itself can be cut, and only a wall is missing: less deep it may be there, but any other way it is the same wall.
+    if (thinAs !== null && as !== thinAs) break;
     try {
       const cut = cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: shape.leanDeg, gapMm: shape.gapMm }, toward, true, groove, null, null, kept && { corners: kept });
       if (wallMm !== undefined) {
         const left = wallBehind(cut, wallMm);
         if (left < wallMm - 1e-3) {
-          throw (thin = new MeshError('cut-failed', left > 0.05 ? `The part is too thin behind this line: only ${left.toFixed(1)} mm would be left behind the joint, and it needs ${wallMm} mm.` : 'The part is too thin behind this line: the joint would come out on the other side.'));
+          thinAs = as;
+          throw (thin = new MeshError('cut-failed', left >= THROUGH_MM ? `The part is too thin behind this line: only ${left.toFixed(1)} mm would be left behind the joint, and it needs ${wallMm} mm.` : 'The part is too thin behind this line: the joint would come out on the other side.'));
         }
       }
       if (on === 'part') return { ...cut, deepMm };
