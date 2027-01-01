@@ -55,7 +55,7 @@ import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording
 import { takeTyped, wordsSettled, wordsUnderWay } from '../state/textEdit';
 import { designName } from '../state/designs';
 import { designSubject, fixedIds, ownOf } from './ownPrint';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, withThinLines, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -288,7 +288,7 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
   };
   if (!requiresGeometryOnly(p) || q === 'shapes') {
     const r = planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights);
-    return withPartSupports(requiresGeometryOnly(p) ? r : strong(r), p);
+    return withThinLines(withPartSupports(requiresGeometryOnly(p) ? r : strong(r), p), p);
   }
   // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
@@ -300,7 +300,7 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
     const cutters = p.rootIds.filter((id) => { const n = p.nodes[id]!; return n.kind === 'cutter' && n.settings.standard !== 'legacy'; });
     if (process) plan = withPetgLimit(withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids)), p);
   }
-  plan = withPartSupports(strong(plan), p);
+  plan = withThinLines(withPartSupports(strong(plan), p), p);
   const handles = new Set(plateHandlesOf(p));
   if (!handles.size || mp?.nozzleMm !== handlePrintDefaults.nozzleMm) return plan;
   const recipe = planPrint(cat, p.printing.printer, features, 'custom', { structuralLayerMm: handlePrintDefaults.normalLayerMm, precisionLayerMm: handlePrintDefaults.fineLayerMm });

@@ -8,7 +8,7 @@
  */
 import { sameSetting } from '@charm-studio/catalog';
 import { cutterPrintDefaults, handlePrintDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
+import { brimFixed, hasFixedPrintPart, subtreeIds, textsOf, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { FileValues, PartSupport } from '@charm-studio/document';
 import { printSetting, type PlanObject, type PlanRange, type PlanResult, type Settings } from '@charm-studio/printopt';
@@ -19,7 +19,7 @@ export const EXPORT_QUALITIES: readonly { id: ExportQuality; name: string; descr
   { id: 'fast', name: 'Fast', description: 'Thicker layers. Quickest to print; fine lines show their layers more.' },
   { id: 'fine', name: 'Fine detail', description: 'Thicker layers for the base and the walls, fine layers for the picture and the cutting edge.' },
   { id: 'ultra', name: 'Ultra fine detail', description: 'Thin layers everywhere, the finest picture. Takes much longer.' },
-  { id: 'shapes', name: 'Shapes only', description: 'No print settings: you choose them in Bambu Studio.' },
+  { id: 'shapes', name: 'Shapes only', description: 'No print settings: you choose them in Bambu Studio. Set Wall generator to Arachne there.' },
 ];
 
 /** Layer heights as a share of the nozzle: [walls and backing, picture and cutting edge]. Fine detail is the Intelligent recipe. */
@@ -54,6 +54,29 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
       objects: plan.plan.objects.map((o) => (COOKIE_ROLES.has(o.role) ? { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } } : o)),
     },
   };
+}
+
+/** Arachne: lines as wide as the shape asks for. Lines of one width leave thin strokes out or fill them with dabs. */
+const FOLLOWS = { wall_generator: 'arachne' } as const;
+/** Small text or artwork: a text, flat artwork, or something with text in it or put on it. Beside cookie parts, every part. */
+export const isDrawn = (project: Project, id: string): boolean =>
+  project.nodes[id]?.kind === 'profile' || subtreeIds(project, id).some((k) => { const n = project.nodes[k]!; return n.visible && (n.kind === 'text' || textsOf(n).length > 0); }) || project.rootIds.some((k) => project.nodes[k]!.visible && hasFixedPrintPart(project, k));
+
+/**
+ * Small text and artwork print with Arachne (owner, 2027-01-01). Beside cookie parts that holds for the whole file, so that loose
+ * shapes and opened models have it too and Bambu Studio shows it for the print. In other designs it goes on what `isDrawn` says. A file opened with its own settings keeps them.
+ */
+export function withThinLines(result: PlanResult, project: Project): PlanResult {
+  if (!result.ok) return result;
+  const { plan } = result;
+  if (plan.objects.some((o) => hasFixedPrintPart(project, o.id))) return { ...result, plan: { ...plan, globalSettings: { ...plan.globalSettings, ...FOLLOWS } } };
+  return { ...result, plan: { ...plan, objects: plan.objects.map((o) => (isDrawn(project, o.id) ? { ...o, settings: { ...o.settings, ...FOLLOWS } } : o)) } };
+}
+/** Where the plan prints with Arachne: everywhere, on some parts, or nowhere. */
+export function thinLinesIn(result: PlanResult | null): 'all' | 'some' | null {
+  if (!result?.ok) return null;
+  const { globalSettings, objects } = result.plan, all = globalSettings.wall_generator, n = objects.filter((o) => (o.settings.wall_generator ?? all) === FOLLOWS.wall_generator).length;
+  return n === 0 ? null : n === objects.length ? 'all' : 'some';
 }
 
 /** What another process than the one of the set does otherwise, as far as one part can have it: that goes on the part itself. */
