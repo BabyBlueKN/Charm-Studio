@@ -1451,11 +1451,11 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
 }
 
 /** Which crumbs a cut leaves out: a small one of what was chosen only from cleanup 25. */
-const crumbSizes = (cleanup: number | undefined): CutCrumbSizes => (joinsIn(cleanup) ? splitterDefaults.cutCrumbs : { ...splitterDefaults.cutCrumbs, chosenShare: 0 });
+const crumbSizes = (cleanup: number | undefined): CutCrumbSizes => ({ ...splitterDefaults.cutCrumbs, ...(!joinsIn(cleanup) && { chosenShare: 0 }), ...(hollowsIn(cleanup) && splitterDefaults.nothingCrumb) });
 /** The cut of an eye without the specks it leaves beside it, too small to be printed. One kept with an older cleanup keeps them, as they were counted then. */
 function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
   if (!cuffsIn(cleanup)) return cut;
-  const { speckMm } = splitterDefaults.cutCrumbs, sizes = crumbSizes(undefined), speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
+  const { speckMm } = splitterDefaults.cutCrumbs, sizes = { ...crumbSizes(cleanup), chosenShare: splitterDefaults.cutCrumbs.chosenShare }, speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
   return { ...cut, parts: cut.parts.filter((_, i) => !speck[i]) };
 }
 

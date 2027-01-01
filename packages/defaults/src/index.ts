@@ -467,6 +467,8 @@ export const splitterDefaults = {
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
   /** From cleanup 28, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
+  /** From cleanup 39, a flake or a thread, longer than a crumb but with less in it than a quarter of a millimeter of one printed line, mm3 (`CutCrumbSizes.nothingMm3`). NOT TESTED in print. */
+  nothingCrumb: { nothingMm3: 0.02 },
   /**
    * From cleanup 28, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
    * are about as good, and no longer makes up for skin on the wrong part. With 0.05 a face with arms went up past the chest and left

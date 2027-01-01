@@ -173,7 +173,7 @@ export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? C
 export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 31;
 /** Cleanup 33 (2026-12-31): what the rest gains under a part is worked out from the skin round it alone (`CleanSizes.patch`): the same shape, but the library may divide it into other triangles. */
 export const patchesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 33;
-/** Cleanup 39 (2027-01-01): what stands out and has an edge at both ends, a leg without its foot, is not cut as a pocket (`OutSizes.hollow`). Nothing in this file changes with it; the app asks for it. 34 to 38 belong to other changes. */
+/** Cleanup 39 (2027-01-01): what stands out and has an edge at both ends, a leg without its foot, is not cut as a pocket (`OutSizes.hollow`), and a flake or a thread of a cut is no part (`CutCrumbSizes.nothingMm3`). Nothing in this file changes with it; the app asks for it. 34 to 38 belong to other changes. */
 export const hollowsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 39;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
