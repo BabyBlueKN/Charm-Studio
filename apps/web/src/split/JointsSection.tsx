@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react';
 import { flatBackWords } from './clean';
 import { useFilamentRoom } from './filamentRoom';
 import { ChevronDown, Download, Eye, Puzzle, RotateCw, Ruler } from 'lucide-react';
+import { byPlace } from './alike';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { cutLine, drillLine, noFilamentWords, printedOf } from './filamentPins';
 import { NEW_PEG_SHAPES, type PegShape } from '@charm-studio/mesh';
@@ -144,9 +145,9 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
       </li>
     );
   };
-  // In a long list, joints held in the same way have one line that opens; one chosen by hand keeps its own.
+  // In a long list, joints of pieces without a name of their own that are held in the same way have one line that opens. Head and Body keeps its line, and so does one chosen by hand.
   const kinds = new Map<string, Joint[]>();
-  if (listed.length > LONG_LIST) for (const j of listed) if (!chosenHere(pegs.joints?.[jointKey(...j.between)])) { const said = lineNow(j); kinds.set(said, [...(kinds.get(said) ?? []), j]); }
+  if (listed.length > LONG_LIST) for (const j of listed) if (j.between.some((p) => byPlace(name(p))) && !chosenHere(pegs.joints?.[jointKey(...j.between)])) { const said = lineNow(j); kinds.set(said, [...(kinds.get(said) ?? []), j]); }
   const lines = (j: Joint) => {
     const said = lineNow(j), alike = kinds.get(said);
     if (!alike || alike.length < 3 || !alike.includes(j)) return row(j);
