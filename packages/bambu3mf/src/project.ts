@@ -11,7 +11,7 @@ import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
-import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
+import { addedBy, estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
 import { brimOfSettings, fitsHeight, isPrinted, startAt } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
@@ -120,7 +120,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** With the estimate: what each support of ours adds to its plate, by the part it is for (`PartInput.helps`). */ added?: ReadonlyMap<number, { seconds: number; grams: number }>; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -528,7 +528,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   });
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name, ...(inp.note && { note: inp.note }) });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
-  const estimate = inp.estimate && estimatePlates(forEstimate, works);
+  const estimate = inp.estimate && estimatePlates(forEstimate, works), added = estimate ? addedBy(forEstimate, works!, estimate) : null;
   const solid = objects.reduce((n, o) => n + (o.extra ?? []).filter((e) => e.name === SOLID_NAME).length, 0);
   return {
     ok: true,
@@ -547,5 +547,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     },
     ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate) }),
+    ...(added?.size && { added }),
   };
 }
