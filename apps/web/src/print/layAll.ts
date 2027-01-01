@@ -28,11 +28,11 @@ export function layBack(key: string): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, turned: false, cleaner: false, lies: p.was } : p)) } });
 }
 
-/** A figure tilted as it was offered, or upright again. Its foot is a choice for that part (`tilt_foot`), which the page keeps. */
+/** A figure tilted as it was offered, or upright again. Its foot belongs to the same step. */
 export function tiltIt(key: string, on: boolean): void {
   const said = saidNow(useLayAll.getState(), useModel.getState()), part = said?.parts.find((p) => p.key === key);
   if (!said || !part?.tilt) return;
-  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down });
+  setPartsDown({ [key]: on ? part.tilt.down : part.lies.down }, false, { key, value: on ? '1' : null });
   const { now, lay } = useModel.getState();
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
 }

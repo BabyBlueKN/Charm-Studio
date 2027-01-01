@@ -31,7 +31,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
         {light !== 'green' && (
-          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner)}{' '}
+          <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helped(p.key) === 'foot')}{' '}
             {foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => foot(p.key)}>Add a joined foot</button>}{foot && ' '}
             {p.cleaner && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-back" onClick={() => ways.back(p.key)}>Lay it back</button>}{p.cleaner && ' '}
             {ours && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-ours" onClick={ours}>Our support</button>}
