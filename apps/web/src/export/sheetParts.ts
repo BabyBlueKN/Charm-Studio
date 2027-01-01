@@ -110,7 +110,7 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
       const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`), file = from && slicer && howInFile(slicer, from.object, from.part);
       const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
       const lies = turnedTo(stood, corner, !asIs), here = placesNow(placesOn(places, mesh), mesh, { positions: lies });
-      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file }), ...(many && { many: true as const }) });
+      out.push({ name, part: { name, filament: 1, positions: lies, indices: corner, ...(paint && { paint }), ...(here.length && { solid: here }), ...(of.some((s) => s.drawn) && { drawn: true as const }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(file && { file }), ...(many && { many: true as const }) });
     }
   }
   return out;

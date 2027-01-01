@@ -8,7 +8,7 @@
  */
 import { sameSetting } from '@charm-studio/catalog';
 import { cutterPrintDefaults, handlePrintDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { brimFixed, hasFixedPrintPart, subtreeIds, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
+import { brimFixed, hasFixedPrintPart, subtreeIds, textsOf, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { FileValues, PartSupport } from '@charm-studio/document';
 import { printSetting, type PlanObject, type PlanRange, type PlanResult, type Settings } from '@charm-studio/printopt';
@@ -58,19 +58,19 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
 
 /** Arachne: lines as wide as the shape asks for. Lines of one width leave thin strokes out or fill them with dabs. */
 const FOLLOWS = { wall_generator: 'arachne' } as const;
-const DRAWN = new Set(['text', 'detail']);
+/** Small text or artwork: a text, flat artwork, or something with text in it or put on it. Beside cookie parts, every part. */
+export const isDrawn = (project: Project, id: string): boolean =>
+  project.nodes[id]?.kind === 'profile' || subtreeIds(project, id).some((k) => { const n = project.nodes[k]!; return n.visible && (n.kind === 'text' || textsOf(n).length > 0); }) || project.rootIds.some((k) => project.nodes[k]!.visible && hasFixedPrintPart(project, k));
 
 /**
  * Small text and artwork print with Arachne (owner, 2027-01-01). Beside cookie parts that holds for the whole file, so that loose
- * shapes and opened models have it too and Bambu Studio shows it for the print. In other designs it goes on text, on flat artwork
- * and on what has text in it. A file opened with its own settings keeps them.
+ * shapes and opened models have it too and Bambu Studio shows it for the print. In other designs it goes on what `isDrawn` says. A file opened with its own settings keeps them.
  */
 export function withThinLines(result: PlanResult, project: Project): PlanResult {
   if (!result.ok) return result;
   const { plan } = result;
   if (plan.objects.some((o) => hasFixedPrintPart(project, o.id))) return { ...result, plan: { ...plan, globalSettings: { ...plan.globalSettings, ...FOLLOWS } } };
-  const drawn = (o: PlanObject): boolean => DRAWN.has(o.role) || subtreeIds(project, o.id).some((id) => { const n = project.nodes[id]!; return n.kind === 'text' && n.visible; });
-  return { ...result, plan: { ...plan, objects: plan.objects.map((o) => (drawn(o) ? { ...o, settings: { ...o.settings, ...FOLLOWS } } : o)) } };
+  return { ...result, plan: { ...plan, objects: plan.objects.map((o) => (isDrawn(project, o.id) ? { ...o, settings: { ...o.settings, ...FOLLOWS } } : o)) } };
 }
 /** Where the plan prints with Arachne: everywhere, on some parts, or nowhere. */
 export function thinLinesIn(result: PlanResult | null): 'all' | 'some' | null {

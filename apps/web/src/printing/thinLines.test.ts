@@ -11,7 +11,8 @@ import { commands, createProject, DocumentStore, type Project } from '@charm-stu
 import { buildBambuProject, type PartMesh } from '@charm-studio/bambu3mf';
 import type { NodeResult } from '@charm-studio/kernel';
 import type { PlanResult } from '@charm-studio/printopt';
-import { EXPORT_QUALITIES, thinLinesIn } from './exportQuality';
+import { partsOfShapes } from '../export/sheetParts';
+import { EXPORT_QUALITIES, isDrawn, thinLinesIn } from './exportQuality';
 
 vi.stubGlobal('Worker', class { postMessage(): void { /* nothing runs */ } addEventListener(): void { /* nothing runs */ } terminate(): void { /* nothing runs */ } });
 let app: typeof import('./printing');
@@ -54,6 +55,12 @@ describe('walls that follow thin lines', () => {
     const { plan } = r as Extract<PlanResult, { ok: true }>;
     expect(thinLinesIn({ ok: true, plan: { ...plan, objects: plan.objects.filter((o) => o.id === 'mesh') } })).toBeNull();
     expect(thinLinesIn(null)).toBeNull();
+  });
+  it('are known for a model with text put on it, and go along to the print list', () => {
+    const { p } = design(false), lettered = { ...p, nodes: { ...p.nodes, mesh: { ...p.nodes.mesh!, texts: { list: [{ text: {} }] } } } } as unknown as Project;
+    expect([isDrawn(p, 'mesh'), isDrawn(lettered, 'mesh'), isDrawn(lettered, 'primitive')]).toEqual([false, true, false]);
+    const shape = { name: 'A', positions: Float32Array.from([0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9]), indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3]) };
+    expect(partsOfShapes([{ ...shape, drawn: true }, { ...shape, name: 'B' }], 1, true).map((q) => q.part.drawn)).toEqual([true, undefined]);
   });
   it('stand in the saved file as a changed setting, so that Bambu Studio keeps them', () => {
     const { p, results, plan } = planned(true, 'fine'), g = plateGeometry(printerById(cat, 'N2S')!, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio);
