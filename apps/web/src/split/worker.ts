@@ -69,7 +69,7 @@ import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
-import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
+import { fittedTo, knifeLine, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planHard } from './planHardJob';
@@ -2367,6 +2367,13 @@ const api = {
     // Only the new leg: those before it do not change.
     const was = places[dots.length - 1], put = was ? [was, there ? at : null] : [...dots.map((_, i) => places[i]), there ? at : null], led = wayOn(skin, own.marks), [a, b] = putDots(skin, own.marks, was ? [last, at] : [...dots, at], splitterDefaults.snap, led, (i) => put[i]).slice(-2);
     return Float32Array.from(lineBetween(skin, own.marks, a!, b!, splitterDefaults.snap, led).points.flat());
+  },
+  /** One stroke across a limb (`knife.ts`): dots on the whole closed line round it, and how many other places the stroke crossed. `snap`: along the groove or the border of colours beside it. */
+  async knife(key: string, eye: Vec3, ways: Vec3[], snap: boolean): Promise<{ dots: Vec3[]; others: number }> {
+    const { skin, marks } = snap ? await edgesOf(key) : { skin: seamSkinOf(key, false), marks: null }, D = splitterDefaults, sizes = { ...SEAM_SIZES, ...D.seam };
+    const { points, onEdge, others } = knifeLine(part(key), skin, eye, ways, D.knife, marks && ((q) => liesOnEdge(skin, marks, q, D.snap))), { dots } = placeDots(skin, points, D.snap.dots, sizes);
+    // Near an edge all the way it is led along that as any line drawn by hand; with none there it stays as straight as it was drawn.
+    return { dots: onEdge >= D.knife.leastShare ? (await api.tidyLoop(key, dots)).dots : dots, others };
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = [], places: (Vec3 | null)[] = []): Promise<TidyLoop> {

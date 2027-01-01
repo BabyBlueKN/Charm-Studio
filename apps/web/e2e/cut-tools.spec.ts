@@ -244,6 +244,69 @@ test('around an arm by dots: the first dot closes it, Escape goes back step by s
   await expect(id(page, 'peg-joint')).toHaveCount(1);
 });
 
+test('one stroke across an arm: the whole line round it, the face goes along while a dot is pulled, Undo gives the stroke again', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-draw').click();
+  await look(page, 'front');
+  const stroke = async (a: readonly [number, number], b: readonly [number, number]) => { const from = await spot(page, ...a), to = await spot(page, ...b); await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 12 }); await page.mouse.up(); };
+  await id(page, 'tool-how-stroke').click();
+  await expect(id(page, 'tool-dots')).toHaveText('Press beside it, draw across and let go.');
+  await shot(page, 'S-stroke');
+  await sound(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await sound(page, true);
+  await shot(page, 'S-stroke-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await look(page, 'front');
+  // Too short, beside the model, and not all the way: each says what to do, and nothing is there yet.
+  await stroke([0.7, 0.45], [0.7, 0.455]);
+  await expect(id(page, 'tool-problem')).toContainText('Draw all the way across');
+  await stroke([0.95, 0.1], [0.95, 0.2]);
+  await expect(id(page, 'tool-problem')).toContainText('missed the model');
+  await stroke([0.7, 0.36], [0.7, 0.45]);
+  await expect(id(page, 'tool-problem')).toContainText('begin beside the part');
+  await stroke([0.7, 0.36], [0.71, 0.54]);
+  await checked(page);
+  await expect(id(page, 'tool-problem')).toHaveCount(0);
+  const made = (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!, x = made.points.map((p) => p[0]!), y = made.points.map((p) => p[1]!);
+  expect(made).toMatchObject({ closed: true, back: true });
+  // On the arm, and all round it: 16 mm deep.
+  expect(Math.max(...y) - Math.min(...y)).toBeGreaterThan(14);
+  expect(Math.max(...x) - Math.min(...x)).toBeLessThan(5);
+  await shot(page, 'S-line');
+  // While a dot is held the face is that of the line as it is then.
+  // The view goes to the cut for a moment.
+  let stood = '';
+  await expect.poll(async () => { const was = stood; stood = JSON.stringify((await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!.dots); return stood === was; }, { intervals: [500] }).toBe(true);
+  const box = (await id(page, 'parts-view').boundingBox())!, { at } = await dotWith(page, 'grab');
+  await page.mouse.move(box.x + at[0], box.y + at[1]);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: string[]; __charmStudio: { splitter: { seeing(): { focus: { shapes: string[] } | null } } } }, look = (): void => { w.seen.push((w.__charmStudio.splitter.seeing().focus?.shapes ?? []).map((s) => s.split(' ')[0]).join()); requestAnimationFrame(look); };
+    w.seen = [];
+    look();
+  });
+  await page.mouse.move(box.x + at[0] + 16, box.y + at[1], { steps: 8 });
+  // As soon as it rests the whole cut is shown again, so what was seen meanwhile is asked.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toContain('face');
+  await shot(page, 'S-pulled');
+  await page.mouse.up();
+  await checked(page);
+  await expect.poll(() => shapes(page)).toEqual(['face', 'plug']);
+  await id(page, 'tool-undo').click();
+  await expect.poll(async () => (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points).toEqual(made.points);
+  await checked(page);
+  await id(page, 'tool-undo').click();
+  await expect(id(page, 'tool-how-stroke')).toHaveAttribute('aria-checked', 'true');
+  await stroke([0.71, 0.36], [0.71, 0.54]);
+  await checked(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  expect(await parts(page)).toBe(2);
+});
+
 test('Snap to edges: rough dots become a tidy line when it closes, undo gives them back, and off leaves them alone', async ({ page }) => {
   await openToy(page);
   await id(page, 'tool-draw').click();
