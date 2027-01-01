@@ -1979,7 +1979,7 @@ export const printingDefaults = {
 } as const;
 
 /**
- * "Speed" for the parts of a figure (`planPrint`, 'figure-speed'): of the printer's own profiles the one whose lines are done first, with settings that save time
+ * "Speed" for the parts of a figure (`planPrint`, 'figure-speed'): the printer's standard profile with settings that save time
  * and do not make it weaker. Each was measured alone on a sliced plate of seven parts on the A1, 2026-12-31 (97 min before): quicker starts 5 min, walls of
  * changing width 4 min, a lower lift 1 min. Until 2027-01-01 it also saved 22 min with a filling that only holds up the tops and with fewer solid layers: a figure
  * printed so was crushed by hand, so that is gone (`figureStrengthDefaults`). Not for cookie cutters: those have their standard.
@@ -1994,8 +1994,6 @@ export const quickPrintDefaults = {
   liftMm: 0.2,
   /** Kinds of PLA that print a small layer in so many seconds: Bambu Lab's own settings say so for most of its printers, and 6 for the A1. All others keep the time of their profile. */
   cool: { seconds: 4, products: ['Bambu PLA Basic', 'Bambu PLA Matte'] as readonly string[] },
-  /** How much of the way of the nozzle each kind of line is, for choosing a profile: measured in the G-code of a plate of eight parts with three walls and 15 % filling, 2027-01-01. */
-  lines: { outer_wall_speed: 0.19, inner_wall_speed: 0.33, internal_solid_infill_speed: 0.18, sparse_infill_speed: 0.29, top_surface_speed: 0.01 } as Readonly<Record<string, number>>,
 } as const;
 
 /**
@@ -2020,10 +2018,11 @@ export const littleSavedShare = 0.1;
  * up the tops was crushed by hand; the same plate weighed 16.8 g so, and 35.2 g with this least, both sliced). First values, NOT PROVEN by a print.
  * - `wallMm`: three walls with a 0.4 mm nozzle, six with one of 0.2 mm.
  * - `patterns`: fillings that stand behind the whole wall; any other gives way to `pattern`, unless a person chose it.
+ * - `bottomMm`: as much as three layers of 0.2 mm, also where the layers are thin.
  * - `thin`: a part that is no thicker all over, as an arm, a leg or a peg, gets so many walls more.
  */
 export const figureStrengthDefaults = {
-  wallMm: 1.2, fillPercent: 15, pattern: 'gyroid', patterns: ['gyroid', 'grid', 'cubic', 'triangles', 'honeycomb', 'zig-zag', 'concentric'], topLayers: 5, topMm: 1, bottomLayers: 3, thin: { mm: 10, more: 1 },
+  wallMm: 1.2, fillPercent: 15, pattern: 'gyroid', patterns: ['gyroid', 'grid', 'cubic', 'triangles', 'honeycomb', 'zig-zag', 'concentric'], topLayers: 5, topMm: 1, bottomLayers: 3, bottomMm: 0.6, thin: { mm: 10, more: 1 },
 } as const;
 
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */

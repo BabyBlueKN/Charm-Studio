@@ -1,11 +1,11 @@
-/** Speed for the parts of a figure: the quickest of the printer's own profiles, with settings that save time inside. Cookie cutters keep "Maximum Speed". Made-up shapes only. */
+/** Speed for the parts of a figure: the printer's standard profile with settings that save time inside. Cookie cutters keep "Maximum Speed". Made-up shapes only. */
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { makeSetup, slotFor, type ProcessPreset } from '@charm-studio/catalog';
+import { makeSetup, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { quickPrintDefaults } from '@charm-studio/defaults';
-import { planPrint, quickestOf } from '@charm-studio/printopt';
+import { planPrint } from '@charm-studio/printopt';
 import { buildFigureProject, planFigure, type FigureInput } from '../src';
 
 const slot = (name: string) => { const p = catalog.filaments.find((f) => f.name === name)!; return slotFor(p, p.colours[0]!); };
@@ -23,11 +23,6 @@ const planOf = (printerId: string, strategy: FigureInput['strategy'], own = {}) 
 const printers = catalog.printers.filter((p) => p.presets.some((m) => m.nozzleMm === 0.4));
 
 describe('Speed for figures', () => {
-  it('goes by the time of the lines, not by the thickest layer', () => {
-    const like = (name: string, layerHeightMm: number, mmS: number): ProcessPreset => ({ name, layerHeightMm, printerPresets: [], settings: { outer_wall_speed: String(mmS), inner_wall_speed: String(mmS), sparse_infill_speed: String(mmS), internal_solid_infill_speed: String(mmS), top_surface_speed: String(mmS) } }) as unknown as ProcessPreset;
-    expect(quickestOf([like('thin', 0.2, 300), like('thick', 0.28, 150)]).name).toBe('thin');
-    expect(quickestOf([like('thin', 0.2, 300), like('thick', 0.28, 250)]).name).toBe('thick');
-  });
   it('is quicker than Balanced, that than Quality, and Ultra is the slowest, on every printer, and all are as heavy', () => {
     for (const p of printers) {
       const all = (['figure-speed', 'figure-balanced', 'figure-quality', 'figure-ultra'] as const).map((strategy) => takes({ printerId: p.id, strategy }));

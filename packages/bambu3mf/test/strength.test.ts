@@ -29,7 +29,7 @@ describe('how strong a figure is at least', () => {
       expect(is('sparse_infill_density'), at).toBeGreaterThanOrEqual(15);
       expect(['gyroid', 'grid', 'cubic'], at).toContain(first(v.sparse_infill_pattern));
       expect(['', 'enabled'], at).toContain(first(v.ensure_vertical_shell_thickness));
-      expect([is('top_shell_layers') >= 5, is('top_shell_thickness') >= 1, is('bottom_shell_layers') >= 3], at).toEqual([true, true, true]);
+      expect([is('top_shell_layers') >= 5, is('top_shell_thickness') >= 1, is('bottom_shell_layers') >= 3, is('bottom_shell_thickness') >= 0.6], at).toEqual([true, true, true, true]);
       seen++;
     }
     expect(seen).toBeGreaterThan(50);

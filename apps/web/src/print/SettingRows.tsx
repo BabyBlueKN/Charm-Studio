@@ -102,18 +102,20 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 
 /* ------------------------------------------------------------------ rows */
 
-/** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
 /** What a figure's parts print with by themselves, once the plates are known: a thin one has more walls than the rest. */
 export function withThin(base: SettingsNow | null, parts: readonly Pick<PlatePart, 'id' | 'thin'>[], keyOf: (id: string) => string | undefined): SettingsNow | null {
   const all = base?.all.wall_loops;
   if (!base || !all) return base;
   return { ...base, parts: { ...base.parts, ...Object.fromEntries(parts.flatMap(({ id, thin }) => { const key = keyOf(id); return key === undefined || thin === undefined ? [] : [[key, { ...base.parts[key], wall_loops: String(Number(all) + (thin ? figureStrengthDefaults.thin.more : 0)) }]]; })) } };
 }
+/** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
 export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
   if (part === null) return base?.all[key] ?? null;
   const level = fillLevel(own.all);
   if (key === 'fill_places') return level ?? 'even';
   if (key === 'sparse_infill_density' && level) return written(key, fillPlaceDefaults.levels[level].base);
+  // A height of its own keeps its layers even.
+  if (key === 'follow_layers' && own.parts[part]?.layer_height) return '0';
   return own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null;
 };
 const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;
