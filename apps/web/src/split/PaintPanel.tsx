@@ -139,7 +139,7 @@ export function PaintPanel() {
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
   const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colors could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length && found.inks !== null ? 'This file has no colors.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colors…')) : null;
   // A file without colors that nobody painted yet: the areas can still be found.
-  const bare = !plan && !s.info?.coloured && !hasHand(paint);
+  const bare = !s.info?.coloured && !hasHand(paint);
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
   const waits = h.waiting > 0 || h.ending;

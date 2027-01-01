@@ -88,7 +88,7 @@ test('several files at once: one project, a part on another plate, held there, c
   await id(page, 'sheet-copies').fill('3');
   await id(page, 'sheet-copies').press('Enter');
   await row(page, 'Blue box').getByTestId('sheet-print').uncheck();
-  await expect(row(page, 'Blue box')).toContainText('printed already');
+  await expect(row(page, 'Blue box')).toContainText('not printed');
   const some = await names(page);
   expect(some).toHaveLength(4);
   expect(some.some((n) => n.includes('Blue box'))).toBe(false);
