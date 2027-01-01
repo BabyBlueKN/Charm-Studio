@@ -100,6 +100,21 @@ describe('plates printed one color after another', () => {
 describe('planning the plates', () => {
   const area = { wideMm: 250, deepMm: 250, highMm: 250 }, room = { aroundMm: 70, underRodMm: 25, underLidMm: 120 }, rect = (w: number, d: number): number[] => [0, 0, w, 0, w, d, 0, d];
   const part = (object: string, w: number, d: number, heightMm: number): ColourPart => ({ object, filament: 1, outline: rect(w, d), heightMm, brimMm: 0 }), plan = (list: ColourPart[]) => colourPlates(list, area, room, () => true, byColourDefaults).plates!;
+  it('fits four rectangles around a square with the full gap', () => {
+    const sizes = [...Array.from({ length: 4 }, () => [150, 80]), [56, 56]];
+    const plates = plan(sizes.map(([w, d]) => part('a', w!, d!, 2)));
+    expect(plates).toHaveLength(1);
+    const placed = plates[0]!.flat();
+    expect(placed.map((p) => p.part)).toEqual([0, 1, 2, 3, 4]);
+    const boxes = placed.map(({ part, spin, x, y }) => {
+      const [w, d] = sizes[part]!;
+      return { x, y, right: x + (spin ? d! : w!), back: y + (spin ? w! : d!) };
+    });
+    for (const [i, a] of boxes.entries()) {
+      expect(Math.min(a.x, a.y, area.wideMm - a.right, area.deepMm - a.back)).toBeGreaterThanOrEqual(0);
+      for (const b of boxes.slice(i + 1)) expect(Math.max(a.x - b.right, b.x - a.right, a.y - b.back, b.y - a.back)).toBeGreaterThanOrEqual(byColourDefaults.gapMm);
+    }
+  });
   it('turns a long part where that saves a plate', () => {
     // Side by side only when both stand narrow.
     const p = plan([part('a', 160, 30, 10), part('b', 30, 160, 10), part('c', 160, 40, 10)]);

@@ -122,6 +122,39 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
           add(Math.max(...put.map((q) => q.x1)), Math.max(...put.map((q) => q.y1)), put.map(({ part, spin, x, y }) => ({ part, spin, x, y })));
         }
       }
+      // Before splitting a color, try both orientations at each opening.
+      // Scan from the front, including holes below parts already placed.
+      if (!found.length) {
+        const items = list.map((i) => ({ i, across: least(i, (s) => s.d), along: least(i, (s) => s.w) }))
+          .sort((a, b) => b.across.w * b.across.d - a.across.w * a.across.d);
+        type Box = ColourPlace & { right: number; back: number };
+        const placed: Box[] = [];
+        for (const { i, across, along } of items) {
+          let next: Box | undefined;
+          const rows = [...new Set([0, ...placed.map((p) => p.back + apart)])].sort((a, b) => a - b);
+          for (const y of rows) {
+            for (const { w, d, spin } of [across, along]) {
+              if (y + d > deep + E) continue;
+              let x = 0;
+              // In left-to-right order, skip every box blocking this opening.
+              for (const p of placed) {
+                if (x + w + apart <= p.x + E) break;
+                if (y + d + apart > p.y + E && y < p.back + apart - E) x = Math.max(x, p.right + apart);
+              }
+              if (x + w > wide + E) continue;
+              // At the same corner favor the closer fit against either edge.
+              const slack = Math.min(wide - x - w, deep - y - d);
+              if (!next || x < next.x - E || (x <= next.x + E && slack < Math.min(wide - next.right, deep - next.back) - E))
+                next = { part: i, spin, x, y, right: x + w, back: y + d };
+            }
+            if (next) break;
+          }
+          if (!next) break;
+          placed.push(next);
+          placed.sort((a, b) => a.x - b.x);
+        }
+        if (placed.length === list.length) add(Math.max(...placed.map((p) => p.right)), Math.max(...placed.map((p) => p.back)), placed.map(({ part, spin, x, y }) => ({ part, spin, x, y })));
+      }
     }
     const kept = best(found, r.keep);
     known.set(key, kept);

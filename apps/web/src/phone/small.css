@@ -208,6 +208,8 @@
 
 .app.app.on-phone .print-tab :is(button, select, summary, input:not([type='checkbox'], [type='radio'], [type='range'])) { min-height: 44px; }
 .app.app.on-phone .gen-body :is(label, input[type='range']) { min-height: 44px; }
+/* Room for 0.16 in the larger letters of a phone. */
+.on-phone .print-set-row { --field-w: calc(var(--fs-sm) * 5.4 + 16px); }
 .on-phone .print-tab .print-fit { display: block; width: fit-content; }
 /* A tool that is open: the model above, what it asks below. */
 .on-phone > .model-split.tool-open { grid-template: auto minmax(0, 55fr) minmax(0, 45fr) / minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); }
@@ -271,7 +273,7 @@
 .app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .handle-select, .edit-view .tb-btn) { min-height: 44px; }
 .app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }
 .app.app.on-phone .chat-area :is(.icon-btn, .link-btn, .btn) { min-width: 44px; min-height: 44px; }
-.on-phone :is(:is(.field, .print-row, .cut-slide) input[type='range'], .cut-slider) { height: 44px; }
+.on-phone :is(:is(.field, .print-row, .cut-slide, .how-fine) input[type='range'], .cut-slider) { height: 44px; }
 .app.app.on-phone :is(.icon-btn, .one-check .link-btn) { min-width: 44px; }
 .on-phone .help-mark { width: 44px; height: 44px; min-height: 0; margin: -8px 0 -8px -8px; }
 

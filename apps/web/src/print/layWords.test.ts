@@ -82,7 +82,8 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 12, outMm: 10 }), len)).toBe('A piece of it sticks out 10 mm over nothing.');
-    expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
+    expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it would hold it. Not proven by a print.');
+    expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len, null, 'fins')).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
     expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len, null, 'short')).toBe('It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.');
     // How it lay before is named as it was: also where it stood on fins, or on a foot.
     expect((['fins', 'foot'] as const).map((stands) => troubleWords(lying({ seenMm2: 885 }), len, lying({ stands })))).toEqual(['fins', 'foot'].map((w) => `What hangs comes out rough. As it lay before it comes out cleaner, but ${w === 'fins' ? 'stands only on fins' : 'needs a foot'}.`));
