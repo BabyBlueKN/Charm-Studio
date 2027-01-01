@@ -4,7 +4,7 @@
  */
 import { madeWithCut } from './clean';
 import { magnetDefaults } from '@charm-studio/defaults';
-import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
+import { magnetName, magnetsToBuy, type Peg, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
 import { isEye, isHand, isMagnet, isOlder, jointKey, knownNumbers, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
@@ -127,13 +127,33 @@ export function withJoints(pegs: PegChoice, change: Readonly<Record<string, Join
  * Two of them that do not meet have no joint, and what is kept for them does nothing. `before`: the parts there were. What was chosen for the
  * parts of a step that was taken back is let go.
  */
-export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly string[]>, before: ReadonlySet<string>): PegChoice {
-  if (!pegs.joints) return pegs;
+export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly string[]>, before: ReadonlySet<string>, placed: ReadonlyMap<string, readonly Peg[]> = new Map(), magnets: readonly JointMagnets[] = [], failed = false): PegChoice {
+  const automatic = Object.fromEntries([...placed].filter(([, list]) => list.length).map(([key]) => [key, {}]));
+  if (!pegs.joints && !Object.keys(automatic).length) return pegs;
   const two = (key: string): [string, string] => key.split('|') as [string, string], from = (k: string): readonly string[] => pieces.get(k) ?? [k];
-  const kept = Object.entries(pegs.joints).filter(([key]) => !two(key).some((k) => [...pieces.keys()].some((p) => k.startsWith(`${p}.`)))), joints = Object.fromEntries(kept), { joints: _, ...rest } = pegs;
+  const kept = Object.entries({ ...automatic, ...pegs.joints } as Record<string, JointChoice>).filter(([key]) => !two(key).some((k) => [...pieces.keys()].some((p) => k.startsWith(`${p}.`)))), joints = Object.fromEntries(kept), { joints: _, ...rest } = pegs;
   for (const [key, choice] of kept) {
     const [a, b] = two(key);
-    if (before.has(a) && before.has(b) && (pieces.has(a) || pieces.has(b))) for (const x of from(a)) for (const y of from(b)) joints[jointKey(x, y)] = choice;
+    if (!before.has(a) || !before.has(b) || !(pieces.has(a) || pieces.has(b))) continue;
+    // Only a new split inherits positions. Older recipes already contain the
+    // individual choices and never need to infer ancestry from equal counts.
+    const split = from(a).length > 1 || from(b).length > 1;
+    let inherited = choice;
+    if (failed && split && !isEye(choice)) {
+      const { shared: _, ...rest } = choice;
+      if (isMagnet(rest)) delete rest.sharedPairs;
+      inherited = rest;
+    } else if (split && isMagnet(choice)) {
+      const sharedPairs = magnets.find((m) => jointKey(...m.between) === key)?.pairs;
+      if (sharedPairs) inherited = { ...choice, sharedPairs, shared: placed.get(key) ?? [] };
+    } else if (split && isHand(choice) && choice.mode !== 'off' && choice.mode !== 'pin' && choice.mode !== 'taper') {
+      const shared = placed.get(key) ?? choice.shared;
+      if (shared && (shared.length || choice.shared)) {
+        const { count: _, ...settings } = choice;
+        inherited = { ...settings, shared };
+      }
+    }
+    for (const x of from(a)) for (const y of from(b)) joints[jointKey(x, y)] = inherited;
   }
   return { ...rest, ...(Object.keys(joints).length > 0 && { joints }) };
 }
