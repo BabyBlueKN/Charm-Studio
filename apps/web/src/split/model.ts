@@ -6234,6 +6234,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
+  /** What a try was refused for while the model was the same: asked once more the answer is the same, and on a large part each one takes minutes. */
+  const refused = new Map<string, Error>();
   const tooMany = (item: PlanItem): boolean => {
     // A cut that shatters the figure is taken back all the same.
     if (counted() <= limit && get().now.parts.length <= 2 * limit) {
@@ -6648,12 +6650,19 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           later(item, n);
           continue;
         }
-        for (const step of tries) {
+        for (const [t, step] of tries.entries()) {
+          let tried = '';
           try {
             mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             forColour = !!item.area && item.connector === 'auto';
             planned = item.connector === 'auto';
+            tried = JSON.stringify([item.id, t, mayWait, cuts, at, get().now.parts.map((p) => p.key)]);
+            const same = refused.get(tried);
+            if (same) {
+              mayWait = forColour = planned = false;
+              throw same;
+            }
             await cutNow(step, 0).finally(() => { mayWait = forColour = planned = false; });
             if (gone()) return null;
             done(at, true);
@@ -6664,6 +6673,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
             if (gone()) return null;
             if (stops(e)) throw e;
             last = e;
+            if (e instanceof Error && [STAYS, ROUND, THIN, BARE].some((why) => e.message.includes(why))) refused.set(tried, e);
             if (e instanceof Error && e.message.includes(STAYS)) {
               stays = 'tiny';
               break;

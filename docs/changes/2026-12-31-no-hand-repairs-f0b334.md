@@ -14,11 +14,12 @@
 - The plan takes a neck and an arm apart where only a thread of hidden skin joins them (`byThread`, `shapeParts.skin.thread`), so the arm is a part with its own name.
 - A planned part whose area lies in several places comes off in as many pieces. Each of them is now named after the part ("Skirt, piece 2"); "Loose piece" stays for what nobody planned. They count as one part, so that they keep no other part from being cut.
 - When cuts are weighed against each other, skin of a triangle that the line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`). Added up, two mistakes in one triangle canceled out.
+- What was refused once is not cut again while nothing else came off, and the try without a connector takes the way the part comes off from the try before it (`refused` in `model.ts`, `pulledLast` in `worker.ts`). On a large part each of these took minutes.
 - Splits kept with cleanup 34 or before are cut as they were.
 
 ## Test results
 
 ### Fewer places to mend by hand (2026-12-31)
 
-- New tests: `packages/mesh/test/liesIn.test.ts` (3), `packages/mesh/test/crumbsBack.test.ts` (6), two in `lostSkin.test.ts`, four in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and three in `worker.seams.test.ts`, one in `planCount.test.ts`, one in `worker.mouth.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
+- New tests: `packages/mesh/test/liesIn.test.ts` (3), `packages/mesh/test/crumbsBack.test.ts` (6), two in `lostSkin.test.ts`, four in `shapePlan.test.ts`, one each in `flatBack.test.ts`, `manyNames.test.ts`, `model.test.ts` and three in `worker.seams.test.ts`, one in `planCount.test.ts`, one in `worker.mouth.test.ts`, and for what was refused once, one in `model.test.ts` and one in `worker.alarms.test.ts`. `worker.flat.test.ts` tests the raised back, and the seat for splits kept before.
 - NOT TESTED in print.
