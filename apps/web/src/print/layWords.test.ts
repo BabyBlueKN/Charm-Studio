@@ -21,6 +21,9 @@ describe('Position for me in words', () => {
     expect(say('fins')).toEqual({ light: 'yellow', word: 'Needs fins' });
     expect(say('fins', 'fins')).toEqual({ light: 'yellow', word: 'On fins' });
     expect(say('fins', 'foot')).toEqual({ light: 'yellow', word: 'Needs fins' });
+    // They were asked for, but with these layers the sums say no: then it stands alone, and is not called held.
+    expect(say('fins', 'short')).toEqual({ light: 'red', word: 'May fall over' });
+    expect(say('stands', 'short')).toEqual({ light: 'green', word: 'Good' });
   });
   it('says of contact layers what they are for, and does not call it good', () => {
     const on = (l: Partial<Lying>) => lightOf(lying(l), 'contact');
@@ -43,11 +46,14 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ seenMm2: 885 }), len, lying({ stands: 'held' }))).toBe('What hangs comes out rough. As it lay before it comes out cleaner, but needs our support.');
     expect(troubleWords(lying({ seenMm2: 885 }), len, lying({ stands: 'falls' }))).toBe('What hangs comes out rough. As it lay before it comes out cleaner, but may fall over.');
     // With a foot joined to it that is no trouble any more.
-    expect(troubleWords(lying({ stands: 'foot', why: 'top', seenMm2: 140 }), len, null, true)).toBe('What hangs comes out rough; no better side was found.');
+    expect(troubleWords(lying({ stands: 'foot', why: 'top', seenMm2: 140 }), len, null, 'foot')).toBe('What hangs comes out rough; no better side was found.');
     expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
     expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
+    expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len, null, 'short')).toBe('It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.');
+    // How it lay before is named as it was: also where it stood on fins, or on a foot.
+    expect((['fins', 'foot'] as const).map((stands) => troubleWords(lying({ seenMm2: 885 }), len, lying({ stands })))).toEqual(['fins', 'foot'].map((w) => `What hangs comes out rough. As it lay before it comes out cleaner, but ${w === 'fins' ? 'stands only on fins' : 'needs a foot'}.`));
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
   });

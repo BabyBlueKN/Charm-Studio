@@ -69,6 +69,7 @@ import { SecondNozzle } from './SecondNozzle';
 import { TinyFile, TinyNote } from './TinyFile';
 import { canFine, TwoPrinters, useSharing } from './TwoPrinters';
 import { HoldTouch } from './HoldTouch';
+import type { FinLayers } from '../export/position';
 import type { TiltLayers } from '../export/tilted';
 import { fineMm } from './fineStart';
 import { howChanged, HowParts, useHow } from './HowParts';
@@ -299,8 +300,10 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     clash: how.orders.some((o) => o.clashes.length > 0) || (canPut && !!moving.wrong),
     layers: seen && { seen: [...seen.plates].flatMap(([key, plate]) => looksOf(plate, support === 'own').map((row) => ({ row, plate, key }))), whole: !!drawn?.plates.every((p) => seen.plates.has(p.key)) },
   });
+  /** The layers its fins would be made for: whether they hold is asked with these. */
+  const finsIn = (key: string): FinLayers | null => { const layerMm = Number(valueOf(host, 'layer_height', key)), firstMm = Number(valueOf(host, 'initial_layer_print_height')) || layerMm; return layerMm > 0 ? { firstMm, layerMm } : null; };
   /** Lays parts for the best print. One that is laid on its edge in the trust that thin fins hold it gets them with it: without them that side would be the wrong one. */
-  const layFor = (ask: Parameters<typeof layAll>[0]): void => void layAll(ask).then((ok) => { if (ok) for (const key of finsWanted(ask.keys)) waysOut.fins(key)?.(); });
+  const layFor = (ask: Parameters<typeof layAll>[0]): void => void layAll({ ...ask, finsIn }).then((ok) => { if (ok) for (const key of finsWanted(ask.keys)) waysOut.fins(key)?.(); });
   const putRight = (fix: CheckFix, keys: readonly string[]): void => {
     if (fix === 'lay') return layFor({ keys, whole: false });
     if (fix === 'cut') return waysOut.cut(keys[0]!);
@@ -371,7 +374,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         </div>
       )}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : holding.some((h) => h.key === key && h.hold.has.fins) ? 'fins' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
+      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} finsIn={finsIn} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : holding.some((h) => h.key === key && h.hold.has.fins) ? 'fins' : (changes.parts[key]?.fin_hold ?? '0') !== '0' && laid.sure && !plates.working ? 'short' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <FileLine model />
