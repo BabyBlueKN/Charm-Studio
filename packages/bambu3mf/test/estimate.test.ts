@@ -26,6 +26,17 @@ function made(count: number, printerId: string) {
 }
 
 describe('what each filament gives', () => {
+  it.each([['N2S', 2919], ['N6', 2215]] as const)('times the base and post on shared layers on %s', (printerId, sliced) => {
+    // Bambu Studio 02.09.02.65, PLA Basic. Only the first 15 of 275 layers contain the base.
+    const parts = [[80, 70, 3], [5, 5, 55]].map(([w, d, h], i) => ({
+      ...box(0, 0, 0, w!, d!, h!), name: String(i), filament: 1, support: false,
+      ...(i && { own: { brim_type: 'no_brim' } }),
+    }));
+    const r = buildFigureProject({ title: 'Base and post', catalog: cat, presets: bambuPresets, printerId, filaments, parts, byColour: true, mainNozzle: true, nozzleMm: 0.4, layoutOnly: true, estimate: true });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    expect(r.plates).toEqual([[1]]);
+    expect(Math.abs(r.estimate![0]!.seconds / sliced - 1)).toBeLessThan(0.15);
+  });
   it('adds up to the whole, with what is thrown away, in the order of the filaments', () => {
     const one = made(1, 'N2S'), three = made(3, 'N2S');
     expect(one.needs.map((n) => n.of.colourName)).toEqual([filaments[0]!.colourName]);

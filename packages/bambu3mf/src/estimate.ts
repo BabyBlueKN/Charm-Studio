@@ -340,7 +340,13 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   const topRim = new Float64Array(n), inSteps = new Float64Array(n), smoothed = new Float64Array(n);
   const crossed = new Float64Array(n);
   for (const [a, b] of seams(mesh, filament)) { const lo = Math.min(p[a + 2]!, p[b + 2]!), hi = Math.max(p[a + 2]!, p[b + 2]!); for (let k = under(lo); k < n && mid[k]! < hi; k++) if (mid[k]! > lo) crossed[k]!++; }
-  const jerk = layers[0]!.of('machine_max_jerk_x', 9), joined = new Joined(n, layers[0]!.of('resolution', 0.012), layers[0]!.of('enable_arc_fitting', 1) !== 0, layers[0]!.of('outer_wall_line_width', 0.42) + layers[0]!.of('inner_wall_line_width', 0.45));
+  // Sample only up to this mesh's last layer. Above it, a taller neighbor
+  // would give the top surface an empty outline and very short fill lines.
+  let high = 0;
+  for (let i = 2; i < p.length; i += 3) high = Math.max(high, p[i]!);
+  let occupied = n;
+  while (occupied > 1 && mid[occupied - 1]! >= high) occupied--;
+  const jerk = layers[0]!.of('machine_max_jerk_x', 9), joined = new Joined(occupied, layers[0]!.of('resolution', 0.012), layers[0]!.of('enable_arc_fitting', 1) !== 0, layers[0]!.of('outer_wall_line_width', 0.42) + layers[0]!.of('inner_wall_line_width', 0.45));
   /** Faces that support holds up; `meets`: corners of the same place lead to one of them. */
   const held: { at: number; mm2: number; w: Holds; z: number; k0: number; k1: number }[] = [], meets = support ? Array.from({ length: p.length / 3 }, (_, i) => i) : [];
   const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0;
@@ -386,7 +392,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       }
       if (m !== 2) continue;
       const long = Math.hypot(x1 - x0, y1 - y0);
-      joined.add(k, x0, y0, x1, y1, long);
+      if (k < occupied) joined.add(k, x0, y0, x1, y1, long);
       twice[k]! += x0 * y1 - x1 * y0;
       around[k]! += long;
       inkAround[f]![k]! += long;
@@ -450,7 +456,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     paces.set(at, known);
     return lost;
   };
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; k < occupied; k++) {
     const { h, of } = layers[k]!, line = around[k]! * left[k]!.edge, A = (area[k] = Math.max(0, (twice[k]! / 2) * left[k]!.area));
     if (!line) continue;
     for (const s of hangs) s[k]! *= left[k]!.edge;
@@ -477,9 +483,10 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     for (const side of two ? ([0, 1] as const) : ([0] as const)) {
       const flow = flowOf(filaments[main - 1], side), of = (key: string, or: number): number => layers[k]!.of(key, or, side === 1), accel = Math.min(machineAccel, of('default_acceleration', 6000));
       let lost = 0;
-      const lay = (mm2: number, w: number, speed: number, a: number, loses: (v: number, a: number) => number): number => {
+      const lay = (mm2: number, w: number, speed: number, a: number, loses: (v: number, a: number) => number, infill = false): number => {
         if (mm2 <= 0) return 0;
-        const v = Math.min(start ? of(w === 0 ? 'initial_layer_infill_speed' : 'initial_layer_speed', 50) : speed, flow / (filled(w, h) * h)), mm = mm2 / filled(w, h);
+        if (start) w = of(infill ? 'initial_layer_infill_line_width' : 'initial_layer_line_width', w) || w;
+        const v = Math.min(start ? of(infill ? 'initial_layer_infill_speed' : 'initial_layer_speed', 50) : speed, flow / (filled(w, h) * h)), mm = mm2 / filled(w, h);
         if (!side) laid += mm;
         lost += mm * loses(v, start ? of('initial_layer_acceleration', 500) : a);
         return mm / v;
@@ -501,10 +508,10 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       // A narrow strip of it is broken about as often as the outline turns.
       path = Math.max(E.leastPathMm, thinMm / Math.max(2, seen.halfTurns));
       if (!side) paths = thinMm / path;
-      const solids = lay(air, iw, of('bridge_speed', 50), accel, rows(chord, iw)) + lay(thin, iw, v * shareOf(layers[k]!, 'vertical_shell_speed', side === 1), accel, short) + lay(firm - thin, iw, v, accel, rows(chord, iw));
+      const solids = lay(air, iw, of('bridge_speed', 50), accel, rows(chord, iw)) + lay(thin, iw, v * shareOf(layers[k]!, 'vertical_shell_speed', side === 1), accel, short, true) + lay(firm - thin, iw, v, accel, rows(chord, iw), true);
       // The top is gone over once more, in lines close beside each other.
       const ironed = irons ? (filledShare * smoothed[k]!) / of('ironing_spacing', 0.15) / of('ironing_speed', 30) : 0;
-      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(topLines ? top / filled(iwTop, h) / topLines : chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
+      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(topLines ? top / filled(iwTop, h) / topLines : chord, iw), true) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
       starts[side][k] = lost;
     }
     between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths + E.steps.lineSeconds * topLines + (irons ? E.steps.smoothSeconds * filledShare * inSteps[k]! : 0);
