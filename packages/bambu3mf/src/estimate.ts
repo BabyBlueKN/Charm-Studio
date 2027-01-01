@@ -7,6 +7,7 @@
 import { isPrinted } from './finalJob';
 import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
+import { levelSteps } from './levelSteps';
 import { boundsOf, farFrom, gridOf, outsideOf, sectionAt } from './hold';
 import { toolTower } from './toolTower';
 import { gyroid, paced, piecesOf, stretch, type Piece } from './pace';
@@ -307,20 +308,49 @@ function lineOf({ runs }: Seen, share: number): number {
   return runs.length ? want / runs.length : 0;
 }
 
+/** How fast an outer wall goes that reaches `step` of a line beyond the one below: the slicer slows down evenly from one of its speeds to the next, and from three quarters of a line on it stays at the last. */
+function wallSpeed(of: (key: string, or: number) => number, step: number): number {
+  const wall = of('outer_wall_speed', 200), at = (key: string, or: number): number => { const v = of(key, or); return v > 0 ? v : wall; }, [a, b, c] = [at('overhang_2_4_speed', 50), at('overhang_3_4_speed', 30), at('overhang_4_4_speed', 10)];
+  const [from, to, share] = step < 0.25 ? [at('overhang_1_4_speed', 0), a, (step - 0.1) / 0.15] : step < 0.5 ? [a, b, 4 * step - 1] : step < 0.75 ? [b, c, 4 * step - 2] : [c, c, 0];
+  return from + (to - from) * share;
+}
+/** Solid layers under a top or over a bottom. None means none, however thick they should be. */
+const shellsOf = (of: Of, side: 'top' | 'bottom', or: number, h: number): number => { const least = of(`${side}_shell_layers`, or); return least ? Math.max(least, Math.ceil(of(`${side}_shell_thickness`, 0) / h - 1e-6)) : 0; };
+/** Wall that hangs is counted by how far: from a tenth of a line to three quarters in so many kinds, and what hangs further. */
+const HANGS = 13, hangsAs = (step: number): number => Math.min(HANGS, Math.floor(((step - 0.1) * HANGS) / 0.65)), hangsBy = (i: number): number => (i === HANGS ? 1 : 0.1 + ((i + 0.5) * 0.65) / HANGS);
+
 type Holds = typeof E.support.level | typeof E.support.touching | typeof E.support.curved;
 /** One mesh of an object, cut at the middle of every layer. */
 function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
-  const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), narrow = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
+  const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), hangs = Array.from({ length: HANGS + 1 }, () => new Float64Array(n)), solid = new Float64Array(n), narrow = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
   let supportMm3 = 0, supportMm2 = 0, supportEvenMm3 = 0;
-  const heldAt = new Float64Array(n), bridge = new Float64Array(n), slightly = new Float64Array(n);
+  const heldAt = new Float64Array(n), bridge = new Float64Array(n);
+  /** The rim of what is filled as a top, how long the narrow steps among it are, and how much of it gets smoothed. */
+  const topRim = new Float64Array(n), inSteps = new Float64Array(n), smoothed = new Float64Array(n);
   const crossed = new Float64Array(n);
   for (const [a, b] of seams(mesh, filament)) { const lo = Math.min(p[a + 2]!, p[b + 2]!), hi = Math.max(p[a + 2]!, p[b + 2]!); for (let k = under(lo); k < n && mid[k]! < hi; k++) if (mid[k]! > lo) crossed[k]!++; }
   const jerk = layers[0]!.of('machine_max_jerk_x', 9), joined = new Joined(n, layers[0]!.of('resolution', 0.012), layers[0]!.of('enable_arc_fitting', 1) !== 0, layers[0]!.of('outer_wall_line_width', 0.42) + layers[0]!.of('inner_wall_line_width', 0.45));
   /** Faces that support holds up; `meets`: corners of the same place lead to one of them. */
   const held: { at: number; mm2: number; w: Holds; z: number; k0: number; k1: number }[] = [], meets = support ? Array.from({ length: p.length / 3 }, (_, i) => i) : [];
   const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0;
+  // Level places by their rim: a surface of many narrow steps is filled with very short lines, each with a way to it, or not at all.
+  const asStep = new Uint8Array(t.length / 3);
+  for (const { z, mm2, down, up, cell, faces } of levelSteps(mesh)) {
+    const kz = Math.min(n - 1, under(z)), { h, of } = layers[kz]!, w = of('outer_wall_line_width', 0.42), inwards = Math.max(1, of('wall_loops', 2)) * w, walls = inwards * down, shells = shellsOf(of, 'top', 5, h);
+    for (const i of faces) asStep[i] = 1;
+    // Steps made of squares: their rim goes round every corner, and each is one square wide or several. Only where one is wider than its wall is it filled, a little way under what goes on above it as well.
+    const rim = (down + up) / (cell ? 4 / Math.PI : 1), wide = rim ? (2 * mm2) / rim : 0, least = cell ? Math.ceil(w / cell - 1e-6) * cell : w, edge = (rim / 2) * (cell ? Math.max(0, Math.min(1, 1 - (least - wide) / cell)) : Number(wide > least));
+    const skin = shells ? Math.max(mm2 - walls, E.steps.wideMm * edge) : 0;
+    topSkin[kz]! += skin;
+    topRim[kz]! += Math.min(rim, (2 * skin) / E.steps.wideMm);
+    if (shells) smoothed[kz]! += Math.max(E.steps.smoothMm * edge, skin - E.steps.edgeMm * rim);
+    if (shells && wide < E.steps.wideMm) inSteps[kz]! += edge;
+    // Where the part goes on up beside it, its walls are not under the step in every layer.
+    const beside = up > E.steps.beside * down, on = beside ? Math.max(0, mm2 - walls / shells) : mm2;
+    for (let s = 0; s < shells && s <= kz; s++) { solid[kz - s]! += on; if (s === shells - 1) bridge[kz - s]! += on; if (beside && wide * shells - inwards < E.narrowMm) narrow[kz - s]! += on; }
+  }
   for (let q = 0; q < t.length; q += 3) {
     const a = 3 * t[q]!, b = 3 * t[q + 1]!, c = 3 * t[q + 2]!, za = p[a + 2]!, zb = p[b + 2]!, zc = p[c + 2]!, lo = Math.min(za, zb, zc), hi = Math.max(za, zb, zc), f = paint?.[q / 3] || filament;
     from[0] = (p[b + 1]! - p[a + 1]!) * (zc - za) - (zb - za) * (p[c + 1]! - p[a + 1]!);
@@ -351,16 +381,15 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       twice[k]! += x0 * y1 - x1 * y0;
       around[k]! += long;
       inkAround[f]![k]! += long;
-      if (over && step > 0.1 && step <= 0.25) slightly[k]! += long;
-      if (over && step > 0.25) slow[step > 0.75 ? 2 : step > 0.5 ? 1 : 0]![k]! += long;
+      if (over && step > 0.1) hangs[hangsAs(step)]![k]! += long;
     }
     // Skin that the walls do not cover needs solid layers under it, or over it when it looks down.
     if (step === Infinity || step > 0.1) {
-      const up = from[2] > 0, thick = l0.of(`${up ? 'top' : 'bottom'}_shell_thickness`, 0), least = l0.of(`${up ? 'top' : 'bottom'}_shell_layers`, up ? 5 : 3), kz = Math.min(n - 1, up ? under((lo + hi) / 2) : under((lo + hi) / 2 + 1e-5)), shells = Math.max(least, Math.ceil(thick / layers[kz]!.h - 1e-6));
+      const up = from[2] > 0, kz = Math.min(n - 1, up ? under((lo + hi) / 2) : under((lo + hi) / 2 + 1e-5)), shells = shellsOf(l0.of, up ? 'top' : 'bottom', up ? 5 : 3, layers[kz]!.h), counted = asStep[q / 3] === 1;
       // On a slope each layer is solid as far as `shells` layers reach beyond each other, less its walls.
       const bare = step === Infinity ? 1 : Math.max(0, 1 - (E.slopeWalls * loops) / step / Math.max(1, shells));
-      if (up) topSkin[kz]! += step === Infinity ? flat : flat * Math.max(0, 1 - loops / step);
-      for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { if (step > 3 && (up ? s === shells - 1 : s === 0 && lo > 0.05)) bridge[k]! += flat * bare; solid[k]! += flat * bare; if (step !== Infinity) { if ((step * shells - loops) * w < E.narrowMm) narrow[k]! += flat * bare; } if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
+      if (up && !counted && shells) { topSkin[kz]! += flat * Math.max(0, 1 - loops / step); if (step > loops) topRim[kz]! += flat / (step * w); }
+      for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { if (!counted) { if (step > 3 && (up ? s === shells - 1 : s === 0 && lo > 0.05)) bridge[k]! += flat * bare; solid[k]! += flat * bare; if (step !== Infinity && (step * shells - loops) * w < E.narrowMm) narrow[k]! += flat * bare; } if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
     if (support && over) {
       // A place painted with support that is steeper than the limit gets the wide and nearly empty kind too: a slope of 36 degrees, sliced on 2026-12-29.
@@ -415,9 +444,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   for (let k = 0; k < n; k++) {
     const { h, of } = layers[k]!, line = around[k]! * left[k]!.edge, A = (area[k] = Math.max(0, (twice[k]! / 2) * left[k]!.area));
     if (!line) continue;
-    for (const s of [...slow, slightly]) s[k]! *= left[k]!.edge;
+    for (const s of hangs) s[k]! *= left[k]!.edge;
     // Strips of one filament that only carry melt into one, without walls between them.
-    const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, loops = of('wall_loops', 2), varied = layers[k]!.of.text('wall_generator') === 'arachne', wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), fo = filled(wo, h), fi = filled(wi, h), turn = strip ? 0 : 2 * Math.PI * left[k]!.turns, room = strip ? { outer: 1, inner: 1, gap: 0 } : roomFor(left[k]!, line, wo, fo, fi, loops, varied), outer = Math.min(A, Math.max(P / 2, P - (turn * wo) / 2) * fo * room.outer), round = Math.min(A - outer, room.inner * Math.max(0, loops - 1) * Math.max(P / 2, P - turn * (wo / 2 + (fi * loops) / 2)) * fi);
+    const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, loops = of('wall_loops', 2), varied = layers[k]!.of.text('wall_generator') === 'arachne', wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), fo = filled(wo, h), fi = filled(wi, h), turn = strip ? 0 : 2 * Math.PI * left[k]!.turns, room = strip || loops === 1 ? { outer: 1, inner: 1, gap: 0 } : roomFor(left[k]!, line, wo, fo, fi, loops, varied), outer = Math.min(A, Math.max(P / 2, P - (turn * wo) / 2) * fo * room.outer), round = Math.min(A - outer, room.inner * Math.max(0, loops - 1) * Math.max(P / 2, P - turn * (wo / 2 + (fi * loops) / 2)) * fi);
     // Where two colours meet, each has walls of its own, from the skin to the middle of the part.
     const meet = crossed[k]! * ((2 * A) / line), inner = Math.min(A - outer, round + E.meetShare * 2 * meet * (fo + Math.max(0, loops - 1) * fi)), thinly = Math.min(A - outer - inner, A * room.gap), inside = A - outer - inner - thinly;
     const full = of('sparse_infill_density', 15) / 100, bed = start ? inside : 0, close = full && inside < of('minimum_sparse_infill_area', 15) ? inside : Math.max(bed, Math.min(inside, solid[k]!)), top = Math.min(close, topSkin[k]!), rest = inside > close ? (inside - close) * full + E.fillIntoWalls * wi * P : 0;
@@ -433,6 +462,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     /** Lines there and back, each `long`, with a short one from each to the next. */
     const rows = (long: number, next: number) => (v: number, a: number): number => (stretch(long, v, a, jerk) - long / v + (next > 0 ? stretch(next, v, a, jerk) - next / v : 0)) / long, outline = (v: number, a: number): number => bends(seen.all, v, a), walls = (v: number, a: number): number => bends(seen.loops, v, a), short = (v: number, a: number): number => walls(v, a) + (stretch(path, v, a, jerk) - path / v) / path;
     let path: number = E.leastPathMm, paths = 0, laid = 0;
+    const late = hangs.reduce((mm, s) => mm + s[k]!, 0), smooth = layers[k]!.of.text('ironing_type'), irons = smooth === 'top' || smooth === 'solid' || (smooth === 'topmost' && k === n - 1);
+    /** So much of each top is filled; its lines, longest as wide as the part, shorter in narrow steps. */
+    const filledShare = topSkin[k]! ? top / topSkin[k]! : 0, iwTop = layers[k]!.of('internal_solid_infill_line_width', 0.42), topLines = Math.max(top / chord, (filledShare * topRim[k]!) / Math.PI) / filled(iwTop, h);
     for (const side of two ? ([0, 1] as const) : ([0] as const)) {
       const flow = flowOf(filaments[main - 1], side), of = (key: string, or: number): number => layers[k]!.of(key, or, side === 1), accel = Math.min(machineAccel, of('default_acceleration', 6000));
       let lost = 0;
@@ -443,8 +475,8 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
         lost += mm * loses(v, start ? of('initial_layer_acceleration', 500) : a);
         return mm / v;
       };
-      const tilted = of('overhang_1_4_speed', 0) > 0 ? slightly[k]! : 0, late = slow[0]![k]! + slow[1]![k]! + slow[2]![k]! + tilted, share = P ? Math.max(0, 1 - late / P) : 1, vo = of('outer_wall_speed', 200), over = (i: 0 | 1 | 2, key: string, or: number): number => { const v = of(key, or); return slow[i]![k]! / (v > 0 ? v : vo); };
-      const wall = lay(outer * share, wo, vo, of('outer_wall_acceleration', accel) || accel, outline) + (start ? 0 : over(0, 'overhang_2_4_speed', 50) + over(1, 'overhang_3_4_speed', 30) + over(2, 'overhang_4_4_speed', 10) * E.airShare + (tilted ? tilted / of('overhang_1_4_speed', 60) : 0));
+      const share = P ? Math.max(0, 1 - late / P) : 1, hung = start || !late ? 0 : hangs.reduce((sum, s, i) => (s[k] ? sum + s[k]! / wallSpeed(of, hangsBy(i)) : sum), 0);
+      const wall = lay(outer * share, wo, of('outer_wall_speed', 200), of('outer_wall_acceleration', accel) || accel, outline) + hung;
       const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
       const pattern = layers[k]!.of.text('sparse_infill_pattern'), links = rest > 0 ? (E.fillIntoWalls * P * wi) / rest : 0;
       // The lines of a gyroid bend all the way; all others are taken as straight from wall to wall, and from one to the next they follow the wall with all its bends.
@@ -460,13 +492,13 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (!side) paths = thinMm / path;
       const solids = lay(air, iw, of('bridge_speed', 50), accel, rows(chord, iw)) + lay(thin, iw, v * shareOf(layers[k]!, 'vertical_shell_speed', side === 1), accel, short) + lay(firm - thin, iw, v, accel, rows(chord, iw));
       // The top is gone over once more, in lines close beside each other.
-      const smooth = layers[k]!.of.text('ironing_type'), ironed = top && (smooth === 'top' || smooth === 'solid' || (smooth === 'topmost' && k === n - 1)) ? (E.ironedShare * top) / of('ironing_spacing', 0.15) / of('ironing_speed', 30) : 0;
-      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
+      const ironed = irons ? (filledShare * smoothed[k]!) / of('ironing_spacing', 0.15) / of('ironing_speed', 30) : 0;
+      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(topLines ? top / filled(iwTop, h) / topLines : chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
       starts[side][k] = lost;
     }
-    between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths;
+    between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths + E.steps.lineSeconds * topLines + (irons ? E.steps.smoothSeconds * filledShare * inSteps[k]! : 0);
     if (!strip) detour[k] = detourOne * seen.pieces;
-    long[k] = laid + slow[0]![k]! + slow[1]![k]! + slow[2]![k]!;
+    long[k] = laid + late;
     sparseMm3[k] = Math.max(0, inside - close) * h;
     mm3[k] = (outer + inner + thinly + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.

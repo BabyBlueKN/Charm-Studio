@@ -190,6 +190,34 @@ describe('what each filament gives', () => {
     expect(last).toBeGreaterThan(plain(steps).seconds);
     expect(all).toBeGreaterThan(last + 60);
   });
+  it('closes no top where the file asks for none, however thick tops should be', () => {
+    const flat = [{ boxes: [box(0, 0, 0, 40, 30, 10)] }], of = (layers: string, thick: string): number => plain(flat, { top_shell_layers: layers, top_shell_thickness: thick, sparse_infill_density: '10%' }).grams;
+    expect(of('0', '1')).toBe(of('0', '0'));
+    expect(of('2', '1')).toBeGreaterThan(of('2', '0') + 0.5);
+  });
+  it('fills a step only where it is wider than its wall', () => {
+    // Forty steps 0.2 mm high, as in the support the app makes: what smoothing adds is the top that is filled.
+    const stairs = (wide: number) => {
+      const count = 40, positions: number[] = [], indices: number[] = [], face = (a: number, b: number, c: number, d: number): void => { indices.push(a, b, c, a, c, d); };
+      // At each place along x: on the plate, as high as the step before, as high as the next one; on both sides.
+      for (let i = 0; i <= count; i++) for (const y of [0, 40]) for (const z of [0, 0.2 * i, 0.2 * (i + 1)]) positions.push(i * wide, y, z);
+      for (let i = 0; i < count; i++) { const a = 6 * i, b = a + 6; face(a + 2, b + 1, b + 4, a + 5); face(a, a + 3, b + 3, b); face(a, b, b + 1, a + 2); face(b + 3, a + 3, a + 5, b + 4); face(a + 1, a + 2, a + 5, a + 4); }
+      face(6 * count, 6 * count + 3, 6 * count + 4, 6 * count + 1);
+      return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+    };
+    const more = (width: number): number => { const shape = [{ boxes: [stairs(width)] }], at = { wall_loops: '1', layer_height: '0.2' }; return plain(shape, { ...at, ironing_type: 'top' }).seconds - plain(shape, at).seconds; };
+    expect(more(0.35)).toBe(0);
+    expect(more(0.5)).toBeGreaterThan(60);
+  });
+  it('slows down evenly where a wall leans out, and stays at the last speed from three quarters of a line on', () => {
+    // A square funnel on a short stem: each side leans out by so much of a line on every layer.
+    const funnel = (share: number) => { const h = 4, r = 10 + (share * 0.42 * h) / 0.2; return { positions: Float32Array.from([[10, 0], [10, 1], [r, 1 + h]].flatMap(([d, z]) => [-d!, -d!, z!, d!, -d!, z!, d!, d!, z!, -d!, d!, z!])), indices: Uint32Array.from([0, 2, 1, 0, 3, 2, 8, 9, 10, 8, 10, 11, ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => { const j = i - (i % 4) + ((i + 1) % 4); return [i, j, 4 + j, i, 4 + j, 4 + i]; })]) }; };
+    const slowed = (share: number): number => { const shape = [{ boxes: [funnel(share)] }], of = (last: string): number => plain(shape, { wall_loops: '1', overhang_4_4_speed: last }).seconds; return of('10') - of('30'); };
+    // Under half a line the last speed counts for nothing, at three quarters for all of it.
+    expect(slowed(0.45)).toBe(0);
+    expect(slowed(0.6)).toBeGreaterThan(10);
+    expect(slowed(0.8)).toBeGreaterThan(5 * slowed(0.6));
+  });
   it('has no second wall in a blade that is too narrow for one', () => {
     const more = (wide: number, maker: string): number => { const blade = [{ boxes: [box(0, 0, 0, 60, wide, 20)] }], of = (loops: string): number => plain(blade, { wall_loops: loops, wall_generator: maker, sparse_infill_density: '0%', top_shell_layers: '0', bottom_shell_layers: '0' }).grams; return of('2') / of('1'); };
     for (const maker of ['classic', 'arachne']) {
