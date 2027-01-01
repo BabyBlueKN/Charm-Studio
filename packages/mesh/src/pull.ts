@@ -30,6 +30,8 @@ export interface PullSizes {
   straySkinMm2?: number;
   /** And one with up to so much skin, mm2, when that is at most this share of it: the rest of it is the hidden face of a cut. */
   strayHidden?: { share: number; mostMm2: number };
+  /** But none this close to the other skin of its own side, mm: no needle is longer than that. */
+  strayNearMm?: number;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */

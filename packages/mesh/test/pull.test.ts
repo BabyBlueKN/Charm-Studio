@@ -81,6 +81,13 @@ describe('a part that comes straight off', () => {
       expect(cut(0.2, 0.1)).toBeGreaterThan(14);
     });
 
+    it('one close to the skin of its own side stays there', () => {
+      // The skin of the skirt is 22 mm away from the spot.
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, skin, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (strayNearMm: number): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * skin(spot), strayNearMm }));
+      expect(cut(18)).toBeLessThan(12);
+      expect(cut(26)).toBeGreaterThan(14);
+    });
+
     it('a hollow inside the part, which touches no other skin, goes with the part', () => {
       const { Manifold: M } = engine, q = M.cylinder(10, 16, 10, 48).translate([0, 0, -10]).add(M.cylinder(16, 10, 12, 48).translate([0, 0, -0.01])).refineToLength(1.5).subtract(M.cube([5, 5, 0.6], true).translate([0, 0, 14])).getMesh(), bare = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
       const hollow = pick(bare, ([x, y, z]) => Math.abs(x) < 3 && Math.abs(y) < 3 && Math.abs(z - 14) < 0.5), m = { ...bare, source: Int32Array.from(hollow, (v, t) => (v ? -1 : t)) }, on = Uint8Array.from(pick(bare, ([, , z]) => z > 0), (v, t) => Number(!!v && !hollow[t]));
