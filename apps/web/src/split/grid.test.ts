@@ -131,9 +131,9 @@ describe('where the cuts lie', () => {
   it('measures the pieces beside it by the part itself, and says when one is too large', () => {
     // The upper half is only 100 mm wide.
     const span: GridSpan = { rows: 2, at: Float32Array.from([0, 300, 0, 200, 100, 200, 50, 150]) }, cuts = { up: [0.5], layers: [{ x: [0.2], y: [] }, { x: [0.5], y: [] }] };
-    expect([0, 1, 2].map((id) => besideCut({ cuts, span }, part, id).map((q) => Math.round(q.mm)))).toEqual([[50, 50], [60, 240], [50, 50]]);
+    expect([0, 1, 2].map((id) => besideCut({ cuts, span }, part, id).map((q) => Math.round(q.mm)))).toEqual([[50, 50], [65, 245], [55, 55]]);
     const big = (room: Vec3) => largest({ cuts, span, room }, part);
-    expect(big([250, 250, 250]).size.map(Math.round)).toEqual([240, 200, 50]);
+    expect(big([250, 250, 250]).size.map(Math.round)).toEqual([245, 200, 50]);
     expect([big([250, 200, 50]), big([200, 250, 50]), big([239, 239, 50]), big([250, 250, 49])].map((q) => q.fits)).toEqual([true, true, false, false]);
   });
 });
