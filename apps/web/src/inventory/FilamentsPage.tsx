@@ -18,7 +18,7 @@ import { decodeText } from './csv';
 import { FILAMENTS, gramsLeft, usableGrams, NEW_FILAMENT, enteredLeft, type Filament } from './filaments';
 import { FromPicture, picturesIn } from './FromPicture';
 import { readGiven, type Given, type Reading } from './given';
-import { canChoose, noColour, rowOf, type Ref } from './known';
+import { canChoose, noColour, rowOf, slotColor, type Ref } from './known';
 import { tell, useInventory, type View } from './open';
 import { Heads, kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
@@ -115,10 +115,10 @@ export function FilamentsPage() {
       <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalog</button></div>
       {cat && vendors !== 'idle' ? null : <p className="hint" role="status">Loading the filaments…</p>}
       {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={async (slot) => {
-        const p = cat.filaments.find((f) => f.id === slot.productId), c = p?.colours.find((x) => x.name === slot.colourName);
-        if (!p || !c) { toast('Choose a color.', 'warning'); return false; }
+        const match = slotColor(cat, slot);
+        if (!match) { toast('Choose a color.', 'warning'); return false; }
         useOwned.setState({ mine: true });
-        const r = await addRows([rowOf(p, c)]);
+        const r = await addRows([rowOf(match.product, match.color)]);
         kept(r);
         return !r.why;
       }} />}
