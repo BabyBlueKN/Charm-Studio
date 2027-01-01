@@ -55,3 +55,29 @@ it('is less deep where there is no room for more, and refuses where no flat face
   const rod = meshOf(engine.Manifold.cylinder(20, 0.8, 0.8, 32));
   expect(() => cutTaper(engine, rod, ring((a) => [0.8 * Math.cos(a), 0.8 * Math.sin(a), 10]), [0, 0, 1], 'part', SHAPE, SIZES)).toThrow();
 });
+
+// A lock of hair beside the neck holds head and shoulders together outside the line (owner, 2026-12-31: "A taper has no room here").
+it.each(['part', 'body'] as const)('goes outward through the groove where something beside the line holds the two together, the raised side on the %s', (on) => {
+  const C = (h: number, r: number, z: number): Manifold => engine.Manifold.cylinder(h, r, r, 96).translate([0, 0, z]), lock = engine.Manifold.cube([0.8, 3, 4], true).translate([8.9, 0, 1.5]);
+  const model = meshOf(C(20, 14, -20).add(C(20, 8, -1)).add(C(20, 14, 3)).add(lock)), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]), around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean };
+  // Cuts from before, which have no way round it, are refused as they were.
+  expect(() => cutTaper(engine, model, line, [0, 0, 1], on, SHAPE, SIZES)).toThrow(/does not come free/);
+  const cut = cutTaper(engine, model, line, [0, 0, 1], on, SHAPE, { ...SIZES, around });
+  expect(cut.gates.passed).toBe(true);
+  expect(cut.deepMm).toBe(D.deepMm);
+  // Two parts in one piece each, as tall as they should be, with nothing between them but the room of the taper.
+  const high = (m: TriMesh): number[] => Array.from(m.positions).filter((_, i) => i % 3 === 2), [head, body] = cut.parts;
+  for (const q of [head, body]) { const c = checkMesh(engine, q.mesh); expect([c.ready, c.shells]).toEqual([true, 1]); }
+  expect(Math.max(...high(head.mesh))).toBeCloseTo(23, 2);
+  expect(Math.min(...high(body.mesh))).toBeCloseTo(-20, 2);
+  expect(volume(model) - head.volumeMm3 - body.volumeMm3).toBeLessThan(0.03 * volume(model));
+  expect(volume(model) - head.volumeMm3 - body.volumeMm3).toBeGreaterThan(0);
+});
+
+it('stays on the line beside a notch, less deep, and does not go outward there', () => {
+  const post = engine.Manifold.cylinder(40, 8, 8, 96, true), model = meshOf(post.subtract(engine.Manifold.cube([2, 3, 1.5], true).translate([7.1, 0, -0.85]))), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]);
+  const around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean }, was = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES), now = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, { ...SIZES, around });
+  expect(was.deepMm).toBeLessThan(D.deepMm);
+  expect([now.deepMm, now.seamOffMm]).toEqual([was.deepMm, was.seamOffMm]);
+  expect(now.seamOffMm).toBeLessThan(0.05);
+});

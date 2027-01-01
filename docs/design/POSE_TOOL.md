@@ -22,7 +22,15 @@ The app looks for the narrowest ring round the limb near the first click that pa
 
 **The shoulder and the hip.** From the ring by the click the app follows the limb towards the body. Where it widens into the body is its root. A click within about one and a half half-widths of the root, or on the body beside it, means the root: the whole arm turns at the shoulder. A click further down means the elbow or the knee and bends there, so both are possible. No colors are used for this. A click on the hand or the foot itself means the wrist or the ankle, not a cap of the fingers or the toes.
 
-Pieces of their own in the same mesh, such as eyes and buttons, go with the skin they lie on. A piece belongs to the figure when it, or another piece it lies on, is closer than a quarter of half the limb's width; anything further away, such as a second figure in the file, stays. A piece that is swallowed whole by a hand counts as a collision too, though no skins cross then.
+Pieces of their own in the same mesh go by what they lie on (`packages/mesh/src/loosePieces.ts`), not by where most of them lies. The skins are compared in small cubes, which gives how much of each piece lies on the limb, on what stays, and on each other piece. All pieces are weighed together, so their order does not matter; then each one goes or stays as a whole:
+
+- One goes along when most of what it lies on goes: an eye, a button, a flower in the hair, and a braid that hangs from the head.
+- A small thing does not carry a large one, and does not hold it back. The apple in a hand goes with the hand; the head whose chin it touches does not. Large means larger than the limb.
+- One that is larger than the limb and stands on the plate stays, such as a skirt or a second figure.
+- One that touches nothing but hangs in the air no further off than half the limb's width, and does not stand on the plate, goes with the limb: a thing in a hand.
+- When the app is not sure, the piece stays and one line names it with its color: for example hair in one piece with a braid that reaches down to the dress. What lies on it is named with it. **Take it along** takes it along like a stroke of the brush; Undo takes that back. The line goes once something is painted on that piece itself. More than five pieces are not counted in the line.
+
+A piece that is swallowed whole by a hand counts as a collision too, though no skins cross then. Every piece is looked at, in four places each; a place is inside only when closed skin lies above it and below it, so a cape over it does not count.
 
 ## While the exact shape is made
 
@@ -84,6 +92,7 @@ When the model was split before, the panel says so. The split itself is safe: go
 - Cloth does not swing: a sleeve goes along with the arm as far as it is joined to it.
 - Nothing is said about how the new pose prints. That is for Print, as with any other model.
 - Computer sizes only.
+- Finished parts put together in one file lie only about 0.15 mm apart. There a limb stopped after 0 to 9 degrees on the six figures tried, probably because nearly every turn closes that room at once (not measured further). Pose the figure first and split it afterwards.
 
 ## Where the ideas are from
 

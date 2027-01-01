@@ -14,6 +14,8 @@ import type { PartMesh } from './project';
 export interface ColourRules {
   /** Between two parts of one colour, mm. Their brims may run into each other there. */
   gapMm: number;
+  /** So far a brim stays away from a part of its color that gets none, mm: else it would lie against that one too. */
+  clearMm: number;
   /** Parts are turned in steps of so many degrees. */
   stepDeg: number;
   /** How many widths of a colour are tried, and how many outlines of it are kept. */
@@ -95,7 +97,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   const outlinesOf = ({ parts: list }: Colour): Outline[] => {
     const key = [...list].sort((a, b) => a - b).join(), had = known.get(key);
     if (had) return had;
-    const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), apart = Math.max(r.gapMm, brim), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
+    const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), apart = Math.max(r.gapMm, brim && list.some((i) => !parts[i]!.brimMm) ? brim + r.clearMm : brim), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
     const add = (w: number, d: number, at: ColourPlace[]): void => { if (w <= wide + E && d <= deep + E) found.push({ w: w + 2 * brim, d: d + 2 * brim, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim, y: a.y + y + brim }))) }); };
     if (list.some((i) => parts[i]!.heightMm > area.highMm + E)) { known.set(key, []); return []; }
     if (list.length === 1) for (const s of sizes[list[0]!]!) add(s.w, s.d, [{ part: list[0]!, spin: s.spin, x: 0, y: 0 }]);
@@ -205,7 +207,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   }) };
 }
 
-/** What differs between the parts of an object and is settled for all of it: the widest brim, no gap to it, support where one of them needs it, and no first layer drawn in where one stands on little. */
+/** What differs between the parts of an object and is settled for all of it: the brim (the widest, or by points where not all get one), no gap to it, support where one of them needs it, and no first layer drawn in where one stands on little. */
 export const SETTLED: ReadonlySet<string> = new Set(['enable_support', 'brim_type', 'brim_width', 'brim_object_gap', 'elefant_foot_compensation']);
 /** A brim that was given to a part, round it or in its holes. */
 export const RING = /^(outer|inner)_only$/;
@@ -216,20 +218,25 @@ export interface Joining { name: string; filament: number; mesh: PartMesh; setti
 /** Marks each triangle so that the slicer puts no support there. */
 const noSupport = (mesh: PartMesh): PartMesh => ({ ...mesh, marks: new Map([...(mesh.marks ?? []), ['paint_supports', new Map(Array.from({ length: mesh.indices.length / 3 }, (_, t) => [t, '8']))]]) });
 
-/** The parts of one colour as one object: the first is its mesh, the others are volumes of it. `ofPart`: whether a setting can be given to a single volume. */
-export function joinedColour(list: readonly Joining[], ofPart: (key: string) => boolean, inheritedWidth = 0): { mesh: PartMesh; extra: PartInput[]; settings: Values; partSettings: Values } {
+/** The parts of one colour as one object: the first is its mesh, the others are volumes of it. `ofPart`: whether a setting can be given to a single volume. `flat`: a wide part of this material holds without a brim; of others one that nobody gave "none" keeps the ring that goes round the whole object. */
+export function joinedColour(list: readonly Joining[], ofPart: (key: string) => boolean, inheritedWidth = 0, inheritedBrim = '', flat = true): { mesh: PartMesh; extra: PartInput[]; settings: Values; partSettings: Values; /** Only these get a brim, this wide: by points, as a ring would go round the others too. */ brims?: Map<Joining, { mm: number; side: 'outside' | 'inside' }> } {
   const keys = [...new Set(list.flatMap((p) => Object.keys(p.settings)))], same = (k: string): boolean => list.every((p) => JSON.stringify(p.settings[k]) === JSON.stringify(list[0]!.settings[k]));
   const settings: Values = {}, own = keys.filter((k) => !same(k) && !SETTLED.has(k) && ofPart(k)), of = (p: Joining): Values => Object.fromEntries(own.flatMap((k) => (p.settings[k] === undefined ? [] : [[k, p.settings[k]!]])));
   for (const k of keys) if (same(k)) settings[k] = list[0]!.settings[k]!;
-  const ringed = list.filter((p) => RING.test(String(p.settings.brim_type)));
-  if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map((p) => Number(p.settings.brim_width ?? inheritedWidth)))), brim_object_gap: '0' });
+  const ringed = list.filter((p) => RING.test(String(p.settings.brim_type))), wideOf = (p: Joining): number => Number(p.settings.brim_width ?? inheritedWidth);
+  // With a ring for some of them only, chosen for a part or for all, or round one and in the holes of another, it goes by points to where each is to have it.
+  const kindOf = (p: Joining): string => String(p.settings.brim_type ?? inheritedBrim), rings = list.filter((p) => RING.test(kindOf(p)));
+  const whole = !flat && list.some((p) => !RING.test(kindOf(p)) && kindOf(p) !== 'no_brim');
+  const brims = !whole && rings.length && (rings.length < list.length || rings.some((p) => kindOf(p) !== kindOf(rings[0]!))) ? new Map(rings.map((p): [Joining, { mm: number; side: 'outside' | 'inside' }] => [p, { mm: wideOf(p), side: kindOf(p) === 'inner_only' ? 'inside' : 'outside' }])) : undefined;
+  if (brims) { Object.assign(settings, { brim_type: 'brim_ears', brim_object_gap: '0' }); delete settings.brim_width; }
+  else if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map(wideOf))), brim_object_gap: '0' });
   // Of the others none needs one: then "none", chosen for one of them, is what all of them get.
   else if (list.some((p) => p.settings.brim_type === 'no_brim')) settings.brim_type = 'no_brim';
-  else if (!same('brim_width')) settings.brim_width = String(Math.max(...list.map((p) => Number(p.settings.brim_width ?? inheritedWidth))));
+  else if (!same('brim_width')) settings.brim_width = String(Math.max(...list.map(wideOf)));
   if (list.some((p) => p.settings.elefant_foot_compensation === '0')) settings.elefant_foot_compensation = '0';
   const off = (p: Joining): boolean => p.settings.enable_support === '0', some = list.some(off) && !list.every(off), meshOf = (p: Joining): PartMesh => (some && off(p) ? noSupport(p.mesh) : p.mesh);
   return {
-    mesh: meshOf(list[0]!), settings, partSettings: of(list[0]!),
+    mesh: meshOf(list[0]!), settings, partSettings: of(list[0]!), ...(brims && { brims }),
     extra: list.flatMap((p, k) => [...(k ? [{ name: p.name, filament: p.filament, settings: of(p), mesh: meshOf(p), own: true as const }] : []), ...(some && off(p) ? p.extra.map((e) => (!isPrinted(e) ? e : { ...e, mesh: noSupport(e.mesh as PartMesh) })) : p.extra)]),
   };
 }
