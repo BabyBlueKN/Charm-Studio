@@ -67,6 +67,47 @@ describe('the list of parts from several files', () => {
       asMade(now().files[1]!.id, false);
       expect(now().support).toBe(true);
     });
+    it('gives no support of one file to another that is unticked, and ticks it again as it was', async () => {
+      made();
+      await addFiles([file('one.3mf')]);
+      vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [{ ...part(`${id} 0`), file: bare }], heightMm: 20, guess: false, ignored: true, notTaken: '' }));
+      await addFiles([file('two.3mf')]);
+      const id = now().files[1]!.id, as = { own: { layer_height: '0.12' }, support: 'none' };
+      expect(how(1, 0)).toEqual(as);
+      asMade(id, false);
+      expect([now().support, how(1, 0)]).toEqual([true, { support: 'none' }]);
+      asMade(id, true);
+      expect(how(1, 0)).toEqual(as);
+      // One that asks itself has its support back.
+      const first = now().files[0]!.id;
+      made();
+      await addFiles([file('three.3mf')]);
+      asMade(first, false);
+      expect([how(0, 0), how(0, 1)]).toEqual([{ support: 'none' }, { support: 'none' }]);
+      asMade(first, true);
+      expect([how(0, 0)!.support, how(0, 1)!.support]).toEqual([undefined, 'none']);
+    });
+    it('gives all parts the support that a person turns on, but for where none was chosen', async () => {
+      await addFiles([file('one.stl')]);
+      made();
+      await addFiles([file('two.3mf')]);
+      setHow(now().files[0]!.parts[1]!.id, { support: 'none' });
+      setSupport(false);
+      setSupport(true);
+      expect([how(0, 0), how(0, 1), how(1, 1)?.support]).toEqual([undefined, { support: 'none' }, 'none']);
+      loseFile(now().files[1]!.id);
+      expect([now().support, how(0, 0)]).toEqual([true, undefined]);
+    });
+    it('keeps what a person chose for a part of it', async () => {
+      made();
+      await addFiles([file('one.3mf')]);
+      const { id, parts } = now().files[0]!;
+      changeOwns(parts[0]!.id, 'sparse_infill_density', '40%');
+      asMade(id, false);
+      expect(how(0, 0)).toEqual({ own: { sparse_infill_density: '40%' } });
+      asMade(id, true);
+      expect(how(0, 0)).toEqual({ walls: 4, own: { layer_height: '0.12', brim_type: 'outer_only', sparse_infill_density: '40%' } });
+    });
   });
   it('names the file of a part only where two files have one of that name', () => {
     const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));
