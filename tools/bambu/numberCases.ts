@@ -86,3 +86,18 @@ export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResul
   if (!r.ok) throw new Error(`${c.id}: ${r.issues.map((i) => i.message).join(' ')}`);
   return r;
 }
+
+/** Parts that get our smooth support by themselves: what it adds to the plate is the file with it less the file without it. */
+export const SUPPORT_CASES: readonly { id: string; what: string; printerId: string; part: () => FigurePart }[] = [
+  { id: 'a1-disk', what: 'A1, a wide disk on a stem', printerId: 'N2S', part: () => of('disk', [[5, 0], [5, 13], [17, 13], [17, 17]]) },
+  { id: 'a1-hem', what: 'A1, a narrow hem round a pillar', printerId: 'N2S', part: () => of('hem', [[10, 0], [10, 12], [11.5, 12], [11.5, 14], [10, 14], [10, 18]]) },
+  { id: 'a1-wings', what: 'A1, a level wing on each side', printerId: 'N2S', part: wings },
+  { id: 'a1-bowl', what: 'A1, a shallow bowl', printerId: 'N2S', part: () => of('bowl', shallow) },
+  { id: 'x2d-wings', what: 'X2D, a level wing on each side', printerId: 'N6', part: wings },
+];
+/** One of them as a print file, with the support or without it. */
+export const supportCase = ({ id, printerId, part }: (typeof SUPPORT_CASES)[number], on: boolean, layoutOnly = false): Extract<FigureResult, { ok: true }> => {
+  const r = buildFigureProject({ title: id, catalog, presets, printerId, filaments: [slots[0]!], parts: [{ ...part(), noSlicer: true, ...(!on && { own: { own_cradle: '0' } }) }], estimate: true, ...(layoutOnly && { layoutOnly }) });
+  if (!r.ok) throw new Error(r.issues.map((i) => i.message).join(' '));
+  return r;
+};
