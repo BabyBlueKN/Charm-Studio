@@ -58,7 +58,7 @@ test('a taper that comes to a point too soon is refused with the reason, and kee
   await ready(page);
   await type(page, 'joint-taper-coverShare', '10');
   await type(page, 'joint-taper-taperDeg', '30');
-  await expect(page.getByTestId('joint-none')).toHaveText('Nothing here: leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size.');
+  await expect(page.getByTestId('joint-none')).toHaveText('Nothing here: leaning in this much, its side comes to a point too soon. Choose less Slant or a larger Size.');
   await expect(page.getByTestId('joint-taper-taperDeg')).toHaveValue('30');
   await shot(page, 'taper-sharp');
   await fits(page);

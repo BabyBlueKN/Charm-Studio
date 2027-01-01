@@ -3,7 +3,7 @@ import type { ConnectorChoice } from './recipe';
 import type { PartClean, Seams } from './worker';
 
 /** The words for what a cut made: a plug and a seat are both a taper on the screen (owner, 2026-12-23: too many kinds). */
-export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Taper', bars: 'Raised bars', peg: 'Peg', seat: 'Taper', none: 'None' };
+export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Best for this part', plug: 'Slides in', bars: 'Raised bars', peg: 'Peg', seat: 'Slides in', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'made without one', unsafe: 'it could not be made safely', apart: 'its cut face is flat. Glue it, or add holes for 1, 2 or 3 loose pegs under Connectors' } as const;
 const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
 /**
@@ -115,7 +115,7 @@ export function groupWords(notes: { nested: number; merged: number; whole: numbe
   return nested + merged + limited;
 }
 
-const CONNECTOR_WORDS = { plug: 'a taper', bars: 'raised bars', peg: 'a peg', seat: 'a taper' } as const;
+const CONNECTOR_WORDS = { plug: 'a back that slides in', bars: 'raised bars', peg: 'a peg', seat: 'a back that slides in' } as const;
 /**
  * What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. `unfilled`: how
  * many objects lie in the surface, and `seated`: how many of those got a flat seat. Both count the same thing: each piece by itself,
@@ -128,7 +128,7 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
   if (one && objects[0]?.connectors.some((k) => k.places)) return `Split off.${filled ? ' The hidden sides are filled.' : ''} A peg will hold it: see Join.`;
   const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))], pegs = joined.map((o) => placedPegs(o!)), first = pegs[0] ?? 0;
   const got = !connect ? '' : !joined.length ? (one ? `the object got no connector: ${NO_CONNECTOR[objects[0]?.why ?? 'small']}` : 'no object got a connector') : one
-    ? `the object got ${first ? `${first === 1 ? 'a peg' : `${first} pegs`} to hold it in place` : `${CONNECTOR_WORDS[kinds[0]!]} to stand on`}`
+    ? `the object got ${first ? `${first === 1 ? 'a peg' : `${first} pegs`} to hold it in place` : `${CONNECTOR_WORDS[kinds[0]!]}${kinds[0] === 'plug' || kinds[0] === 'seat' ? '' : ' to stand on'}`}`
     : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector${pegs.some((n) => n) ? '' : ' to stand on'}`;
   const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
   // An object in the surface that got a seat was not left as cut. "It" only when it is the one thing that came off.
