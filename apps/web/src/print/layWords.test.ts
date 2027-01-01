@@ -17,6 +17,10 @@ describe('Position for me in words', () => {
     expect(say('held', 'foot').light).toBe('yellow');
     expect(say('falls', 'foot').light).toBe('red');
     expect(say('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
+    // On its edge for fins: they hold by the sums only, so it is never called good.
+    expect(say('fins')).toEqual({ light: 'yellow', word: 'Needs fins' });
+    expect(say('fins', 'fins')).toEqual({ light: 'yellow', word: 'On fins' });
+    expect(say('fins', 'foot')).toEqual({ light: 'yellow', word: 'Needs fins' });
   });
   it('says of contact layers what they are for, and does not call it good', () => {
     const on = (l: Partial<Lying>) => lightOf(lying(l), 'contact');
@@ -40,6 +44,7 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');
+    expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
   });

@@ -73,7 +73,7 @@ import type { TiltLayers } from '../export/tilted';
 import { fineMm } from './fineStart';
 import { howChanged, HowParts, useHow } from './HowParts';
 import { laidNow, sharedOrderWords } from './laidNow';
-import { layAll, saidNow, useLayAll } from './layAll';
+import { finsWanted, layAll, saidNow, useLayAll } from './layAll';
 import { answersOf, type CheckFix } from './checkRules';
 import { OneCheck } from './OneCheck';
 import { PartWay, PartWays } from './PartWays';
@@ -285,7 +285,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const risky = printer && !plates.problem && !plates.working && laid.sure ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = redder[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [];
   /** Support of ours was chosen for this part, and holds it. */
   const oursNow = (key: string): boolean => { const said = laid.parts.find((p) => p.key === key)?.cradle; return !!said?.asked && !said.lid && said.can; };
-  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = laid.parts.find((p) => p.key === key)?.cradle; return hollowOffered(said) ? () => changeOwn(subject, key, 'own_cradle', '5') : null; } };
+  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, fins: (key: string) => ((changes.parts[key]?.fin_hold ?? '0') !== '0' ? null : () => changeOwn(subject, key, 'fin_hold', 'auto')), ours: (key: string) => { const said = laid.parts.find((p) => p.key === key)?.cradle; return hollowOffered(said) ? () => changeOwn(subject, key, 'own_cradle', '5') : null; } };
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   // What cannot stand while it prints says itself what became of parts like it, so no part is named by two warnings of that kind.
   const shaky = risky.filter((p) => !holdSaysIt(p.risk, holding.find((h) => h.key === p.key)?.hold)).map((p): ShakyPart => ({ ...p, before: saidBefore(holding.find((h) => h.key === p.key)!, hereOf(p.key), supportOf(p.key)) }));
@@ -300,7 +300,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     layers: seen && { seen: [...seen.plates].flatMap(([key, plate]) => looksOf(plate, support === 'own').map((row) => ({ row, plate, key }))), whole: !!drawn?.plates.every((p) => seen.plates.has(p.key)) },
   });
   const putRight = (fix: CheckFix, keys: readonly string[]): void => {
-    if (fix === 'lay') return void layAll({ keys, whole: false });
+    if (fix === 'lay') return void layAll({ keys, whole: false }).then((ok) => { if (ok) for (const key of finsWanted(keys)) waysOut.fins(key)?.(); });
     if (fix === 'cut') return waysOut.cut(keys[0]!);
     if (fix === 'ours') { for (const key of keys) waysOut.ours(key)?.(); return; }
     for (const key of keys) { changeOwn(subject, key, 'brim_type', 'outer_only'); changeOwn(subject, key, 'brim_width', String(holdDefaults.brimMm)); }
@@ -367,7 +367,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         </div>
       )}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} onTilt={(key, on) => changeOwn(subject, key, 'tilt_foot', on ? '1' : null)} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
+      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} onTilt={(key, on) => changeOwn(subject, key, 'tilt_foot', on ? '1' : null)} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : holding.some((h) => h.key === key && h.hold.has.fins) ? 'fins' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <FileLine model />

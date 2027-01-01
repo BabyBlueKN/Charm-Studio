@@ -22,7 +22,7 @@ import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim'
 import { ownBrim, bodiesIn, brimAgainst, type OwnBrim } from './ownBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
 import { tiltFootFor, type TiltFoot } from './tiltFoot';
-import { finsFor, type FinHold } from './fin';
+import { finsAlone, finsFor, type FinHold } from './fin';
 import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
 import { safetyOf, type Risk } from './safe';
@@ -317,19 +317,25 @@ function footUnder(p: FigurePart, how: Printed): FigurePart {
 const FOOT = ', foot', onOwnFoot = (p: FigurePart): boolean => p.own?.tilt_foot === '1' && !!p.with?.some((w) => w.name === `${p.name}${FOOT}`);
 
 const finHolds = new WeakMap<object, Map<string, FinHold | null>>();
-/** The fins that hold a part which is tall on little (`fin_hold`: 1 on the side that is seen least, 2 on the other), worked out once for each shape; null where none were chosen or fewer than two find the part. */
+/** The fins that hold a part which is tall on little (`fin_hold`: 1 on the side that is seen least, 2 on the other, `auto` as 1 but only where `finned` says so), worked out once for each shape; null where none were chosen or fewer than two find the part. */
 function finsOf(p: FigurePart, { layerMm, firstMm }: Printed): FinHold | null {
   const side = p.own?.fin_hold;
-  if ((side !== '1' && side !== '2') || p.beside) return null;
+  if ((side !== '1' && side !== '2' && side !== 'auto') || p.beside) return null;
   const key = [side, layerMm, firstMm, p.hidden ? 1 : 0].join(), known = finHolds.get(p.positions) ?? new Map<string, FinHold | null>();
   finHolds.set(p.positions, known);
-  if (!known.has(key)) known.set(key, finsFor(p, p.hidden ?? null, { firstMm, layerMm }, finHoldDefaults, side === '2' ? -1 : 1));
+  // By itself only for a thin part on its edge that they hold, also above a thin neck of it.
+  const made = (): FinHold | null => (side === 'auto' ? finsAlone(p, p.hidden ?? null, { firstMm, layerMm }, finHoldDefaults, riskNow(p, { brimMm: 0, foot: false })?.neck?.atMm) : finsFor(p, p.hidden ?? null, { firstMm, layerMm }, finHoldDefaults, side === '2' ? -1 : 1));
+  if (!known.has(key)) known.set(key, made());
   return known.get(key) ?? null;
 }
 const FIN = ', fin';
-/** It stands with thin fins beside it, joined to it by their tines (`fin_hold`): one piece with the part in the file. Not where other support of ours is made already. `onFins`: by the sums they hold it. */
+/**
+ * It stands with thin fins beside it, joined to it by their tines (`fin_hold`): one piece with the part in the file. Not where other support of ours is made already. `onFins`: by the sums they hold it.
+ * With `auto` only a thin part on its edge that does not stand by itself gets them, and only when they hold it by the sums: laid flat again it has none.
+ */
 function finned(p: FigurePart, how: Printed): FigurePart {
   if (p.with?.some((w) => !w.loose)) return p;
+  if (p.own?.fin_hold === 'auto' && standOf(p).need === 'ok' && riskNow(p, { brimMm: 0, foot: false }) === null) return p;
   const hold = finsOf(p, how);
   if (!hold) return p;
   // No brim by itself: the fins are the hold, and a brim would have to be cut off the edge it stands on. No settings of their own: with any, the slicer draws them apart from the part,
@@ -579,7 +585,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   // A foot that nothing could stand on is left out, and the part is then said not to hold.
   const footed = parts.map((p): FigurePart => { const foot = p.own?.joined_foot === '1' && !p.foot ? joinedFoot(p, holdDefaults) : null; return foot ? { ...p, foot } : p; });
   // With everything that is printed with it, and room for its brim beside the next part.
-  const hasOf = (p: FigurePart): Hold['has'] => ({ brimMm: brimOf(p) || p.ownBrimMm || (p.small ? p.brimMm ?? 0 : 0), foot: !!p.foot || !!p.onFins, ...(p.small && { small: p.small }) });
+  const hasOf = (p: FigurePart): Hold['has'] => ({ brimMm: brimOf(p) || p.ownBrimMm || (p.small ? p.brimMm ?? 0 : 0), foot: !!p.foot || !!p.onFins, ...(p.small && { small: p.small }), ...(p.onFins && { fins: true as const }) });
   const boxOfAll = (p: FigurePart, i: number): PartFootprint => finalBox(`part-${i + 1}`, p, brimOf(p), model.extruders.map((_, e) => e)), boxes = footed.map(boxOfAll);
   const limit = clearArea(geometry, boxes[0]!.extruders).heightMm;
   for (const [i, b] of boxes.entries()) {
@@ -831,7 +837,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       catalog, presets, vendorPresets: vendorPresets ?? null, plan: objectPlan, geometry, plateOf, ...(volumeNames.size && { volumeNames }), meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), ...(note && { note }), chooseOutside: true, ...(mainNozzle ? { mainNozzleOnly: true } : { mainOnly: mainOf }),
     });
     if (!result.ok) return result;
-    const holds = fitted.map(judged).map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), hasOf(p), holdDefaults, p.support !== false && !p.with)), risks = places ? fitted.map((p) => riskNow(p, hasOf(p))) : null;
+    const holds = fitted.map(judged).map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), hasOf(p), holdDefaults, p.support !== false && !p.with)), risks = places ? fitted.map((p, i) => { const risk = riskNow(p, hasOf(p)); return risk && (p.own?.fin_hold ?? '0') === '0' && finned({ ...p, own: { ...p.own, fin_hold: 'auto' } }, own[i]!.how).onFins ? { ...risk, finsHelp: true as const } : risk; }) : null;
     // On a plate that is printed one after another, only the parts of one object go up together.
     const passes = passesOf(boxes.map(({ id }, i) => ({ group: `${plateOf.get(id)} ${turns.has(plateOf.get(id)!) ? joined.findIndex((g) => g.includes(id)) + 1 || id : ''}`, heightMm: holds[i]!.heightMm, layers: layersOf(i) })));
     // Each cause by its part, as they were given.

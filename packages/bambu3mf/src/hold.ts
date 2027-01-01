@@ -40,7 +40,7 @@ export interface Hold {
   /** What it needs by the rule. */
   need: HoldNeed;
   /** What it has in the file. */
-  has: { brimMm: number; foot: boolean; /** The brim came by itself, as the foot is small (`smallBrim`). */ small?: 'outside' | 'inside' };
+  has: { brimMm: number; foot: boolean; /** The brim came by itself, as the foot is small (`smallBrim`). */ small?: 'outside' | 'inside'; /** Thin fins of ours hold it (`fin_hold`); `foot` is true with them. */ fins?: true };
   /** It has what it needs. */
   fine: boolean;
 }

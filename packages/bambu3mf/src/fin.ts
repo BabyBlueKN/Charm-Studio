@@ -145,6 +145,8 @@ export function finFor(part: Mesh, at: FinAt, layers: { firstMm: number; layerMm
 
 export interface FinHoldRules {
   fin: FinRules;
+  /** A thin part on its edge: seen from above no wider than this share of its length and of its height (`onEdge`). */
+  plate: number;
   /** How many fins: at least, and at most. */
   least: number; most: number;
   /** Places are tried every so far along the long way of the part, no nearer to its ends than `endMm`. */
@@ -164,11 +166,13 @@ export interface FinHold {
   along: [number, number];
   /** How many times as wide the feet were made. */
   grown: number;
+  /** How high above the part's lowest point the tines reach: the least of the fins. */
+  toMm: number;
   footMm2: number; mm3: number; tines: number; touchMm2: number;
 }
 
 /** The long way of a part seen from above: along the side of its outline that it is narrowest across. `mid`: the middle of that narrow width. */
-function longWay(part: Mesh): { t: [number, number]; n: [number, number]; from: number; to: number; mid: number } {
+function longWay(part: Mesh): { t: [number, number]; n: [number, number]; wide: number; from: number; to: number; mid: number } {
   const p = part.positions, points: [number, number][] = [];
   for (let i = 0; i < p.length; i += 3) points.push([p[i]!, p[i + 1]!]);
   const hull = hullOf(points);
@@ -182,6 +186,23 @@ function longWay(part: Mesh): { t: [number, number]; n: [number, number]; from: 
     if (hi - lo < best.wide - 1e-9) best = { t, n, wide: hi - lo, from, to, mid: (lo + hi) / 2 };
   }
   return best;
+}
+
+/** Whether a part is thin and stands on its edge, like a bowl or a plate: only such a one gets fins by itself. As it lies, its lowest point on the plate. */
+export function onEdge(part: Mesh, r: Pick<FinHoldRules, 'plate'>): boolean {
+  if (!part.positions.length) return false;
+  const { lo, hi } = boundsOf([part]), way = longWay(part);
+  return way.wide <= r.plate * Math.min(way.to - way.from, hi[2]! - lo[2]!);
+}
+
+/**
+ * The fins that may come by themselves: for a thin part on its edge (`onEdge`) which they hold by the sums. `neckMm`: how high a thin neck of it is; on its edge a thin part is one
+ * from the first layer, and the fins hold what is above a neck only when their tines reach above it. Null: it is no such part, or they would not hold it.
+ */
+export function finsAlone(part: Mesh, hidden: ArrayLike<number> | null, layers: { firstMm: number; layerMm: number }, r: FinHoldRules, neckMm = 0, side: 1 | -1 = 1): FinHold | null {
+  if (!onEdge(part, r)) return null;
+  const hold = finsFor(part, hidden, layers, r, side);
+  return hold && hold.holds >= 1 && hold.toMm > neckMm ? hold : null;
 }
 
 /**
@@ -219,7 +240,7 @@ export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { 
     for (let count = r.least; count <= r.most; count++) for (const grown of r.grow) {
       const rules: FinRules = { ...r.fin, base: { ...r.fin.base, wideMm: r.fin.base.wideMm * grown, overMm: r.fin.base.overMm * grown } }, made = standing(part, found, count, rules.base.wideMm + r.betweenMm, layers, rules, r, lo, tall);
       if (!made) break;
-      const hold: FinHold = { ...made, along: way.t, grown };
+      const hold: FinHold = { ...made, along: way.t, grown, toMm: Math.min(...made.fins.map((f) => f.tines[f.tines.length - 1]!.at[2])) - lo[2]! };
       if (!best || hold.holds > best.holds) best = hold;
       if (hold.holds >= 1) return hold;
     }
@@ -230,7 +251,7 @@ export function finsFor(part: Mesh, hidden: ArrayLike<number> | null, layers: { 
 }
 
 /** `count` fins of those found, as far apart as they can be, with feet that keep clear of the part and of each other; and how well they hold it. Null: there is no room for so many. */
-function standing(part: Mesh, found: readonly { s: number; at: FinAt; tines: number }[], count: number, apart: number, layers: { firstMm: number; layerMm: number }, rules: FinRules, r: FinHoldRules, lo: readonly number[], tall: number): Omit<FinHold, 'along' | 'grown'> | null {
+function standing(part: Mesh, found: readonly { s: number; at: FinAt; tines: number }[], count: number, apart: number, layers: { firstMm: number; layerMm: number }, rules: FinRules, r: FinHoldRules, lo: readonly number[], tall: number): Omit<FinHold, 'along' | 'grown' | 'toMm'> | null {
   if (!found.length || count < 1) return null;
   const first = found[0]!.s, last = found[found.length - 1]!.s;
   if (count > 1 && last - first < (count - 1) * apart - 1e-9) return null;

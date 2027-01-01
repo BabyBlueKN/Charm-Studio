@@ -37,6 +37,9 @@ export function tiltIt(key: string, on: boolean): void {
   useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, tilt: { ...part.tilt!, on } } : p)) } });
 }
 
+/** Of those parts, the ones that were laid on their edge in the trust that thin fins hold them: they get their fins with it. */
+export const finsWanted = (keys: readonly string[]): string[] => (useLayAll.getState().said?.parts ?? []).filter((p) => keys.includes(p.key) && p.lies.stands === 'fins').map((p) => p.key);
+
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
 export function stopLaying(): void { run++; end(); useLayAll.setState({ busy: null }); }

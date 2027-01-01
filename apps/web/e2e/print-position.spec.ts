@@ -1,5 +1,5 @@
 /** "Position for me" at the top of Print (owner, 2026-12-29): one press lays every part, one Undo takes it back, and what a person laid by hand stays until it is asked for too. */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
@@ -106,11 +106,12 @@ function doll(): string {
   }
   return [...v, ...f].join('\n');
 }
-/** What the file says of its parts. */
-async function parts(page: Page): Promise<string> {
+/** What the file says of its parts. `keep`: the file itself is kept under that name, to be sliced, only when pictures are asked for. */
+async function parts(page: Page, keep?: string): Promise<string> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
-  return strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), bytes = readFileSync((await d.path())!);
+  if (SHOTS && keep) writeFileSync(`${SHOTS}/${keep}.3mf`, bytes);
+  return strFromU8(unzipSync(bytes)['Metadata/model_settings.config']!);
 }
 test('a whole figure whose chin hangs is offered a tilt with a wide foot under it, and one press stands it up again', async ({ page }) => {
   test.setTimeout(400_000);
@@ -147,4 +148,126 @@ test('a whole figure whose chin hangs is offered a tilt with a wide foot under i
   await expect(tilt).toBeVisible();
   await expect(line).toContainText('Upright');
   expect(await parts(page)).not.toMatch(/value="[^"]+, foot"/);
+});
+/** A shallow bowl in one color, made up: 87 mm across, 15 deep, its wall 2 mm, lying with its rim down like a dome, so that its whole inside hangs. Up is Y in the file. `onEdge`: standing on its rim in the file.
+ * `knob`: a round knob 6 mm across hangs 8 mm down from the middle of its inside, so that lying it begins in the air.
+ */
+function bowl(onEdge = false, knob = false): string {
+  const R = 43.5, deep = 15, thick = 2, round = 96, rings = 24, profile: [number, number][] = [], v: string[] = [], f: string[] = [];
+  for (let j = 0; j <= rings; j++) { const r = (R * j) / rings; profile.push([r, deep * (1 - (r / R) ** 2)]); }
+  for (let j = rings; j >= 0; j--) { const r = (R * j) / rings; if (!knob || r > 3) profile.push([r, deep * (1 - (r / R) ** 2) - thick]); }
+  if (knob) profile.push([3, deep * (1 - (3 / R) ** 2) - thick], [3, deep - thick - 8], [0, deep - thick - 8]);
+  const m = profile.length, at = (i: number, j: number): number => 1 + (i % round) * m + j;
+  for (let i = 0; i < round; i++) { const w = (2 * Math.PI * i) / round; for (const [r, y] of profile) { const p = [r * Math.cos(w), y, r * Math.sin(w)]; v.push(`v ${(onEdge ? [p[0]!, R - p[2]!, p[1]!] : p).map((q) => q.toFixed(4)).join(' ')} 0.95 0.95 0.95`); } }
+  // Not the two pieces of the outline that lie on the axis; its skin looks outward.
+  for (let i = 0; i < round; i++) for (let j = 0; j + 1 < m; j++) {
+    if (profile[j]![0] || profile[j + 1]![0]) f.push(`f ${at(i, j)} ${at(i + 1, j + 1)} ${at(i, j + 1)}`);
+    if (profile[j]![0]) f.push(`f ${at(i, j)} ${at(i + 1, j)} ${at(i + 1, j + 1)}`);
+  }
+  return [...v, ...f].join('\n');
+}
+test('a thin bowl is stood on its edge and gets thin fins that hold it by itself; laid back it has none', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'bowl.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(bowl()) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('17');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  expect(await parts(page)).not.toContain(', fin 1"');
+  await shot(page, 'bowl-lying');
+  await press(page, 'pose-all');
+  const line = id(page, 'pose-part');
+  // On its edge, which is tall on little: only with the fins is that the better side, so they come with it.
+  await expect(line).toHaveAttribute('data-stands', 'fins');
+  await expect(line).toContainText('On fins', { timeout: 90_000 });
+  await expect(line).toContainText('Not proven by a print.');
+  await expect(id(page, 'pose-fins')).toHaveCount(0);
+  await shot(page, 'bowl-on-fins');
+  // The checks of the page agree: it stands and holds, on its fins.
+  await id(page, 'check-open').click();
+  const lights = await id(page, 'check-line').evaluateAll((all) => all.map((li) => `${li.getAttribute('data-check')}: ${li.getAttribute('data-light')}: ${(li.textContent ?? '').trim().slice(0, 160)}`));
+  if (SHOTS) writeFileSync(`${SHOTS}/bowl-checks.txt`, lights.join('\n'));
+  for (const check of ['stands', 'held']) await expect(page.locator(`[data-check="${check}"]`)).toHaveAttribute('data-light', 'good');
+  await shot(page, 'bowl-checks');
+  await id(page, 'check-open').click();
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const file = await parts(page, 'bowl-on-fins');
+  expect(file).toMatch(/value="[^"]+, fin 1"/);
+  expect(file).toMatch(/value="[^"]+, fin 2"/);
+  expect(file).toContain('key="brim_type" value="no_brim"');
+  expect(file).not.toContain('fin_hold');
+  // One Undo lays it back; the choice stays "When it needs them", and lying it needs none.
+  await id(page, 'pose-undo').click();
+  await laid(page);
+  expect(await parts(page)).not.toContain(', fin 1"');
+});
+test('a thin bowl that comes standing on its edge is offered fins where it is said to fall over', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'bowl.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(bowl(true)) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('87');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  // As it came it stands on its edge with nothing to hold it. Where that is said, fins are offered first: turning it would lay it down, with its whole inside over nothing.
+  await expect(id(page, 'check-all')).toHaveText('1 of 8 checks needs a look', { timeout: 90_000 });
+  await id(page, 'check-more').click();
+  const fins = id(page, 'stand-fins');
+  await expect(fins).toHaveText('Add fins');
+  await expect(id(page, 'stand-turn')).toBeVisible();
+  await shot(page, 'bowl-edge-before');
+  await fins.click();
+  await laid(page);
+  await expect(id(page, 'check-all')).not.toHaveText('1 of 8 checks needs a look', { timeout: 90_000 });
+  await expect(fins).toHaveCount(0);
+  await shot(page, 'bowl-edge-after');
+  const file = await parts(page);
+  expect(file).toMatch(/value="[^"]+, fin 1"/);
+  expect(file).toMatch(/value="[^"]+, fin 2"/);
+  expect(file).toContain('key="brim_type" value="no_brim"');
+});
+test('"Find a better side" stands a thin bowl on its edge and gives it its fins by itself', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'bowl.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(bowl(false, true)) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('17');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  // Lying, the app holds its inside with smooth support of its own. Without that, the knob inside it begins in the air: a check says so and offers to find a better side.
+  const fix = id(page, 'check-fix').filter({ hasText: 'Find a better side' });
+  await id(page, 'own-support-row').getByRole('checkbox').uncheck();
+  await laid(page);
+  await expect(id(page, 'check-all')).toHaveText(/needs? a look/, { timeout: 90_000 });
+  if (SHOTS) writeFileSync(`${SHOTS}/bowl-knob-before.txt`, await id(page, 'check-list').innerText());
+  if (!(await fix.count())) await id(page, 'check-more').first().click();
+  await expect(fix).toBeVisible();
+  await shot(page, 'bowl-knob-before');
+  await fix.click();
+  await expect(id(page, 'pose-said')).toBeVisible({ timeout: 120_000 });
+  await laid(page);
+  // On its edge nothing of it begins in the air, and the fins it is laid for come with it.
+  const line = id(page, 'pose-part');
+  await expect(line).toHaveAttribute('data-stands', 'fins');
+  await expect(line).toContainText('On fins', { timeout: 90_000 });
+  await expect(fix).toHaveCount(0);
+  await shot(page, 'bowl-knob-after');
+  const file = await parts(page, 'bowl-knob-on-fins');
+  expect(file).toMatch(/value="[^"]+, fin 1"/);
+  expect(file).toMatch(/value="[^"]+, fin 2"/);
 });

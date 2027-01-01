@@ -2,19 +2,20 @@
  * "Position for me" (owner, 2026-12-29: each part with the best chance to print and the best finished surface): the best way up for one part, judged in this order.
  * First that it prints by itself: on no tip, without a thin neck under a heavy top, not too tall for its foot, with nothing that begins in the air and no wide ceiling over nothing. Then the cost, which is
  * mostly how rough the seen skin gets (`leansOut`, measured on an A1) and how much of it hangs, then what hangs at all, and the height. The support of the slicer is never counted.
+ * A thin part, such as a bowl, may stand on its edge although that is tall on little: thin fins of ours beside it then hold it (packages/bambu3mf/src/fin.ts), if they do by the sums.
  */
-import type { Risk } from '@charm-studio/bambu3mf';
-import { holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { finsAlone, type Risk } from '@charm-studio/bambu3mf';
+import { finDefaults, finHoldDefaults, holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { airStarts, bandBack, coarser, hangsOver, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
 
 /**
  * How a part prints that way. `stands`: by itself. `foot`: with a brim and a joined foot. `held`: pieces of it begin in the air, or a wide ceiling hangs over nothing: those need something under them.
- * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it.
+ * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it. `fins`: it would fall, but it is a thin part on its edge, and thin fins of ours beside it hold it.
  */
-export type Stands = 'stands' | 'foot' | 'held' | 'falls';
-/** How well it prints: by itself or with a foot, on a tip with a foot, with something under it, not. One that is only top-heavy and lies low and wide does with support of ours as well as one of which pieces begin in the air. */
-const rank = (l: Pick<Lying, 'stands' | 'why' | 'low'>): number => (l.stands === 'falls' ? (l.low && l.why === 'top' ? 2 : 3) : l.stands === 'held' ? 2 : l.why === 'tip' ? 1 : 0);
+export type Stands = 'stands' | 'foot' | 'fins' | 'held' | 'falls';
+/** How well it prints: by itself or with a foot, on a tip with a foot or on fins, with something under it, not. One that is only top-heavy and lies low and wide does with support of ours as well as one of which pieces begin in the air. */
+const rank = (l: Pick<Lying, 'stands' | 'why' | 'low'>): number => (l.stands === 'falls' ? (l.low && l.why === 'top' ? 2 : 3) : l.stands === 'held' ? 2 : l.stands === 'fins' || l.why === 'tip' ? 1 : 0);
 export interface Lying {
   down: Vec3;
   stands: Stands;
@@ -33,6 +34,8 @@ export interface Lying {
   hiddenMm2: number;
   /** All but `stands` together, to compare ways that print as well. */
   costMm3: number;
+  /** With `fins`: how many hold it, and the plastic they take. */
+  fins?: { count: number; mm3: number };
 }
 /** `best` is `now` when no other way is better by enough. `cleaner`: it prints by itself like `best`, but as it lay, with support of ours, it would come out much cleaner. */
 export interface Position { now: Lying; best: Lying; turned: boolean; cleaner: boolean; looked: number }
@@ -57,8 +60,8 @@ export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footM
   if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0)) return 'falls';
   return under ? 'held' : 'foot';
 }
-/** What a way costs, with what it takes to cut a joined foot off again. */
-const worth = (l: Pick<Lying, 'stands' | 'costMm3'>): number => l.costMm3 + (l.stands === 'foot' ? P.footMm3 : 0);
+/** What a way costs, with what it takes to cut a joined foot off again, or with the plastic of its fins. */
+const worth = (l: Pick<Lying, 'stands' | 'costMm3' | 'fins'>): number => l.costMm3 + (l.stands === 'foot' ? P.footMm3 : l.stands === 'fins' ? l.fins?.mm3 ?? 0 : 0);
 export function better(a: Lying, b: Lying): boolean {
   const prints = rank(a) - rank(b);
   return prints ? prints < 0 : worth(a) < worth(b);
@@ -69,22 +72,45 @@ export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 &
 export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
   && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
+/**
+ * The fins that would hold a part as it lies, if it is a thin part on its edge and they hold it by the sums (`finsFor`). With the usual layers, as those of the print are not known here.
+ * `neckMm`: how high a thin neck of it is. On its edge a thin part is one all the way up; the fins hold what is above a neck only when their tines reach above it.
+ */
+export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, hidden: ArrayLike<number> | null, neckMm = 0): Lying['fins'] | null {
+  const hold = finsAlone(flat, hidden, finDefaults.hold.layers, finHoldDefaults, neckMm);
+  return hold && { count: hold.fins.length, mm3: hold.mm3 };
+}
 /** Looks at one part from any side. */
 function looks(shape: Shape) {
   const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg);
-  /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. */
+  // The way on which it is lowest: across that it is thin, if it is a thin part at all.
+  const thin = all.reduce((a, w) => (w.heightMm < a.heightMm ? w : a), all[0]!), edgy = (w: Pick<WayUp, 'down' | 'heightMm'>): boolean => !!thin && ((lean) => lean <= finDefaults.hold.leanBy && thin.heightMm + lean * w.heightMm <= finHoldDefaults.plate * w.heightMm)(Math.abs(w.down[0] * thin.down[0] + w.down[1] * thin.down[1] + w.down[2] * thin.down[2]));
+  // What was learned of fins for this part: on how many ways they did not do, and the least plastic they took.
+  let failed = 0, leastMm3 = 0;
+  /** A way that was taken to be held by fins, by what is known since: not at all after `tries` that failed, and with the plastic such fins take. */
+  const hope = (q: Lying): Lying => {
+    if (q.stands !== 'fins' || q.fins?.count) return q;
+    if (failed >= finDefaults.hold.tries) { const { fins: _, ...rest } = q; return { ...rest, stands: 'falls' }; }
+    return leastMm3 ? { ...q, fins: { count: 0, mm3: leastMm3 } } : q;
+  };
+  /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. A thin part on its edge is taken to be held by fins, which the long look then asks. */
   const quick = (way: WayUp): Lying => {
-    const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
-    return { down, stands: standsAs(null, lies, 0, ceilingMm2), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
+    const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) }, as = standsAs(null, lies, 0, ceilingMm2), fins = as === 'falls' && ceilingMm2 <= P.hangMm2 && edgy(way);
+    return { down, stands: fins ? 'fins' : as, ...(fins && { fins: { count: 0, mm3: 0 } }), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
   };
   /** Null: it is not better than `than`, which is known half way for many. */
   const look = (q: Lying, than: Lying | null): Lying | null => {
-    const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, risk = riskAs({ positions: laid(positions, lay), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
-    if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2) }, than)) return null;
-    const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2) };
+    const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, flat = { positions: laid(positions, lay), indices }, risk = riskAs(flat), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, { fins: hoped, ...rest } = q, l = { ...rest, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
+    // Fins are for one that would fall only for being tall on little: nothing of it begins in the air and no ceiling hangs. Asked last, as it takes longest.
+    const may = !!hoped && q.ceilingMm2 <= P.hangMm2, first = standsAs(risk, lies, 0, q.ceilingMm2);
+    if (than && !better(may && first === 'falls' ? { ...l, stands: 'fins', fins: hoped } : { ...l, stands: first }, than)) return null;
+    const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), stands = standsAs(risk, lies, air.length, q.ceilingMm2), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm) : null;
+    if (asked && !fins) failed++;
+    if (fins) leastMm3 = leastMm3 ? Math.min(leastMm3, fins.mm3) : fins.mm3;
+    const said: Lying = fins ? { ...l, air, stands: 'fins', fins } : { ...l, air, stands };
     return than && !better(said, than) ? null : said;
   };
-  return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look };
+  return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look: (q: Lying, than: Lying | null) => look(hope(q), than), hope };
 }
 const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a) ? 1 : 0);
 
@@ -92,7 +118,7 @@ const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a
 export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = []): Position {
   const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape);
   // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
-  const large = indices.length / 3 > P.coarse.from, { all, quick, look } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null))) : whole;
+  const large = indices.length / 3 > P.coarse.from, { all, quick, look, hope } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null))) : whole;
   const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
   const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));
@@ -101,7 +127,7 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
   for (const q of [...first, ...[...round, ...close].sort(byWorth)]) {
     if (looked > P.tries) break;
     // Not even with the best answer would it be better.
-    if (!better(q, best)) continue;
+    if (!better(hope(q), best)) continue;
     looked++;
     const l = look(q, best);
     if (l) { best = l; found.unshift(l); }

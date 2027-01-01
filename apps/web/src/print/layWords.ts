@@ -4,8 +4,8 @@ import type { Lying } from '../export/position';
 import type { Hanging, TiltOffer } from '../export/tilted';
 
 export type Light = 'green' | 'yellow' | 'red';
-/** What was added to a part since: a joined foot, support of ours, or support of Bambu Studio whose top layers are made to come off. */
-export type Helped = 'foot' | 'ours' | 'contact' | null;
+/** What was added to a part since: a joined foot, thin fins of ours beside it, support of ours, or support of Bambu Studio whose top layers are made to come off. */
+export type Helped = 'foot' | 'fins' | 'ours' | 'contact' | null;
 /** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
 export const wantsContact = ({ stands, seenMm2 }: Pick<Lying, 'stands' | 'seenMm2'>): boolean => stands === 'held' || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
 /** Never by color alone: each has its word. */
@@ -14,6 +14,8 @@ export function lightOf({ stands, why, seenMm2 }: Pick<Lying, 'stands' | 'why' |
   const rough = seenMm2 > positionDefaults.roughMm2 ? { light: 'yellow' as const, word: 'Rough below' } : null;
   if (stands === 'stands') return rough ?? { light: 'green', word: 'Good' };
   if (helped === 'ours') return { light: 'yellow', word: 'On our support' };
+  // They hold by the sums only: no print has shown it.
+  if (stands === 'fins') return { light: 'yellow', word: helped === 'fins' ? 'On fins' : 'Needs fins' };
   // A foot under a tip helps, but what it holds is still little.
   if (stands === 'foot') return helped !== 'foot' ? { light: 'yellow', word: 'Needs a foot' } : why === 'tip' ? { light: 'yellow', word: 'On little, with a foot' } : rough ?? { light: 'green', word: 'Good, with a foot' };
   return stands === 'held' ? { light: 'yellow', word: 'Needs support' } : { light: 'red', word: 'May fall over' };
@@ -32,6 +34,7 @@ export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }
   const rough = before ? 'What hangs comes out rough. As it lay before it comes out cleaner, but needs our support.' : seenMm2 > positionDefaults.roughMm2 ? 'What hangs comes out rough; no better side was found.' : null;
   if (stands === 'stands') return rough;
   if (stands === 'foot') return [why === 'tip' ? 'It stands on little.' : 'It is top-heavy.', rough].filter(Boolean).join(' ');
+  if (stands === 'fins') return ['It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.', rough].filter(Boolean).join(' ');
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
 }

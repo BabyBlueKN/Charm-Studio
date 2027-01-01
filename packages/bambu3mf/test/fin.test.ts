@@ -4,7 +4,7 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { finDefaults as F, finHoldDefaults as H } from '@charm-studio/defaults';
-import { buildFigureProject, finFor, finsFor, type Fin, type FinAt, type FigurePart } from '../src';
+import { buildFigureProject, finFor, finsAlone, finsFor, onEdge, type Fin, type FinAt, type FigurePart } from '../src';
 
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
 const INDICES = Uint32Array.from(quads.flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!]));
@@ -35,6 +35,13 @@ function bowl(wide = 87, deep = 15, thick = 2, round = 96, rings = 24) {
   for (let q = 0; q < indices.length; q += 3) { const [a, b, c] = [3 * indices[q]!, 3 * indices[q + 1]!, 3 * indices[q + 2]!]; six += positions[a]! * (positions[b + 1]! * positions[c + 2]! - positions[b + 2]! * positions[c + 1]!) - positions[a + 1]! * (positions[b]! * positions[c + 2]! - positions[b + 2]! * positions[c]!) + positions[a + 2]! * (positions[b]! * positions[c + 1]! - positions[b + 1]! * positions[c]!); }
   if (six < 0) for (let q = 0; q < indices.length; q += 3) [indices[q + 1], indices[q + 2]] = [indices[q + 2]!, indices[q + 1]!];
   return { positions: Float64Array.from(positions), indices: Uint32Array.from(indices), inside: Uint8Array.from(inside) };
+}
+/** The same shape laid down: turned a quarter about x, its lowest point on the plate. */
+function lying<T extends { positions: Float64Array }>(m: T): T {
+  const p = Float64Array.from(m.positions); let low = Infinity;
+  for (let i = 0; i < p.length; i += 3) { const y = p[i + 1]!, z = p[i + 2]!; p[i + 1] = -z; p[i + 2] = y; low = Math.min(low, y); }
+  for (let i = 2; i < p.length; i += 3) p[i]! -= low;
+  return { ...m, positions: p };
 }
 
 /** Every corner of the fin as: along `out` from `at`, across, and up. */
@@ -174,6 +181,28 @@ describe('fins that hold a part which is tall on little', () => {
     expect(weak.holds).toBeLessThan(1);
     expect(weak.grown).toBe(H.grow[H.grow.length - 1]);
   });
+  it('know a thin part on its edge from one that lies, and from a post', () => {
+    expect(onEdge(bowl(), H)).toBe(true);
+    expect(onEdge(board(40, 2, 60), H)).toBe(true);
+    expect(onEdge(lying(bowl()), H)).toBe(false);
+    expect(onEdge(post(), H)).toBe(false);
+    // Thin, but no taller than it is thick.
+    expect(onEdge(board(40, 2, 3), H)).toBe(false);
+    expect(onEdge({ positions: new Float64Array(0), indices: new Uint32Array(0) }, H)).toBe(false);
+  });
+  it('come by themselves only for a thin part on its edge that they hold, also above a thin neck of it', () => {
+    const alone = finsAlone(bowl(), null, LAYERS, H)!;
+    expect(alone.fins).toHaveLength(2);
+    expect(alone.holds).toBeGreaterThanOrEqual(1);
+    // The tines reach to about 0.8 of its height: a neck below that is held, one above is not.
+    expect(alone.toMm).toBeGreaterThan(58);
+    expect(finsAlone(bowl(), null, LAYERS, H, 3)).not.toBeNull();
+    expect(finsAlone(bowl(), null, LAYERS, H, 80)).toBeNull();
+    expect(finsAlone(lying(bowl()), null, LAYERS, H)).toBeNull();
+    expect(finsAlone(post(), null, LAYERS, H)).toBeNull();
+    // They would not hold it.
+    expect(finsAlone(board(40, 2, 120), null, LAYERS, { ...H, gripMPa: H.gripMPa / 1000 })).toBeNull();
+  });
   it('are not made where two have no room', () => {
     // A post has one place on a side.
     expect(finsFor(post(), null, LAYERS, H)).toBeNull();
@@ -191,7 +220,26 @@ describe('fins in the print file', () => {
     expect(bare.risks![0]).not.toBeNull();
     const r = made({ fin_hold: '1' });
     expect(r.holds![0]!.fine).toBe(true);
+    expect(r.holds![0]!.has.fins).toBe(true);
     expect(r.risks![0]).toBeNull();
+    expect(bare.holds![0]!.has.fins).toBeUndefined();
+    // Of the bowl without fins the builder says that they would help; not of one that has them, not of one that lies, not of a post.
+    expect(bare.risks![0]!.finsHelp).toBe(true);
+    expect(made(undefined, true, { positions: lying(bowl()).positions }).risks![0]?.finsHelp).toBeUndefined();
+    const tall = made(undefined, true, post(6, 80)).risks![0]!;
+    expect(tall).not.toBeNull();
+    expect(tall.finsHelp).toBeUndefined();
+  });
+  it('come by themselves only where a thin part on its edge needs them', () => {
+    const fins = (own: FigurePart['own'], more: Partial<FigurePart> = {}) => { const files = unzipSync(made(own, false, more).bytes); return Object.keys(files).filter((n) => n.startsWith('3D/Objects/')).map((n) => strFromU8(files[n]!)).join(); };
+    // On its edge: the same fins as when they were chosen.
+    expect(fins({ fin_hold: 'auto' })).toBe(fins({ fin_hold: '1' }));
+    expect(made({ fin_hold: 'auto' }).holds![0]!.has.fins).toBe(true);
+    // Laid down again, as after an Undo: none, and the file is the one without the choice.
+    const flat = { positions: lying(bowl()).positions };
+    expect(config({ fin_hold: 'auto' }, flat)).not.toContain('Bowl, fin');
+    expect(fins({ fin_hold: 'auto' }, flat)).toBe(fins(undefined, flat));
+    expect(config({ fin_hold: 'auto' }, flat)).not.toContain('fin_hold');
   });
   it('stand in the object of the part, in its filament, with no brim unless one was chosen', () => {
     const text = config({ fin_hold: '1' });

@@ -8,24 +8,24 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { listed, ShowPart } from './HoldCheck';
 import type { TiltLayers } from '../export/tilted';
-import { layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll, type LaidPart } from './layAll';
+import { finsWanted, layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll, type LaidPart } from './layAll';
 import { doneWords, lieWords, lightOf, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
 import type { WaysOut } from './StandCheck';
 
-const WORST = ['falls', 'held', 'foot', 'stands'] as const;
+const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
 
 export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilting, onTilt, disabled }: {
   /** Those that are printed. */ parts: readonly string[];
   /** The one that was clicked on the plate. */ picked: string | null;
   /** Its id on the plates, to show it there. */ idOf: (key: string) => string;
-  ways: Pick<WaysOut, 'foot' | 'ours' | 'cut'>; helped: (key: string) => Helped; /** Layers under it that are made to come off, of that roll. Null: none at home, or not for this printer. */ contact: { name: string; use: () => void } | null; /** The layers of a figure that is printed whole, for which a tilt is offered; null for parts. */ tilting: TiltLayers | null; /** Its wide foot comes and goes with the tilt. */ onTilt: (key: string, on: boolean) => void; disabled: boolean;
+  ways: Pick<WaysOut, 'foot' | 'fins' | 'ours' | 'cut'>; helped: (key: string) => Helped; /** Layers under it that are made to come off, of that roll. Null: none at home, or not for this printer. */ contact: { name: string; use: () => void } | null; /** The layers of a figure that is printed whole, for which a tilt is offered; null for parts. */ tilting: TiltLayers | null; /** Its wide foot comes and goes with the tilt. */ onTilt: (key: string, on: boolean) => void; disabled: boolean;
 }) {
   const s = useModel(), L = useLengths(), state = useLayAll(), show = useContext(ShowPart), [open, setOpen] = useState(false), { busy } = state, said = saidNow(state, s), nameOf = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'A part'; };
   useEffect(() => stopLaying, []);
-  const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also, tilting }); };
+  const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also, tilting }).then((ok) => { if (ok) for (const key of finsWanted(keys)) ways.fins?.(key)?.(); }); };
   const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helped(p.key)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helped(p.key) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => { onTilt(p.key, on); tiltIt(p.key, on); };
+    const { light, word } = lightOf(p.lies, helped(p.key)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helped(p.key) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, fins = stands === 'fins' && helped(p.key) !== 'fins' ? ways.fins?.(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => { onTilt(p.key, on); tiltIt(p.key, on); };
     if (tilt?.on) return (
       <li key={p.key} data-testid="pose-part" data-light="yellow" data-stands="tilted">
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>Tilted</em><span>{tiltWords(tilt).now}</span></button>
@@ -37,7 +37,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilt
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
         {why && (
           <p className="pose-why">{why}{' '}
-            {stands === 'foot' && ways.foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{p.cleaner && ' '}
+            {stands === 'foot' && ways.foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{fins && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-fins" onClick={fins}>Add fins</button>}{p.cleaner && ' '}
             {p.cleaner && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-back" onClick={() => layBack(p.key)}>Lay it back</button>}
             {wants && !onIt && contact && <><button type="button" className="link-btn" disabled={disabled} data-testid="pose-contact" onClick={contact.use}>Hold it with {contact.name}</button>{' '}</>}
             {ours && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-ours" onClick={ours}>Our support</button>}{ours && ways.cut && ' '}
@@ -61,7 +61,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilt
           contact ? 'The support of Bambu Studio is not counted, and never switched on by itself. Where no side helps, support with top layers that are made to come off is offered.' : 'The support of Bambu Studio is not counted and not switched on.',
           'Parts that you laid by hand stay as they are.',
           ...(tilting ? ['A whole figure may do better tilted, as its chin then leans out less. That is only offered, and only where it stands on a wide foot that is made with it.'] : []),
-          `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. Rough below: it prints, but what you see hangs over nothing in places. Needs support: something of it hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,
+          `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. On fins: a thin part stands on its edge, held by thin fins beside it. Rough below: it prints, but what you see hangs over nothing in places. Needs support: something of it hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,
           'All of this is worked out, not proven by a print.',
         )}</HelpMark>
       </div>

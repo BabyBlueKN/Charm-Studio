@@ -13,7 +13,7 @@ vi.mock('../split/model', () => ({
   setPartsDown: (down: unknown, found: boolean) => { run.laid.push([down, found]); run.state = { ...run.state, lay: { on: true, down } }; },
 }));
 vi.stubGlobal('Worker', class { onerror = null; terminate(): void { run.ended++; } });
-const { layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll } = await import('./layAll');
+const { finsWanted, layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll } = await import('./layAll');
 
 const lying = (down: Vec3, stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 50, heightMm: 10, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0 });
 const stays = (): Position => { const now = lying([0, 0, -1]); return { now, best: now, turned: false, cleaner: false, looked: 1 }; }, turns = (down: Vec3): Position => ({ now: lying([0, 0, -1], 'falls'), best: lying(down), turned: true, cleaner: true, looked: 3 });
@@ -98,4 +98,13 @@ describe('laying all parts', () => {
     expect(useLayAll.getState()).toMatchObject({ busy: null, said: null, problem: 'No room left.' });
     expect(run.laid).toEqual([]);
   });
+});
+
+it('names the parts that were laid on their edge for fins, of those that were asked for', async () => {
+  run.answer = (key: string) => (key === 'b' || key === 'c' ? { now: lying([0, 0, -1], 'held'), best: { ...lying([1, 0, 0], 'fins'), fins: { count: 2, mm3: 2000 } }, turned: true, cleaner: false, looked: 2 } : stays());
+  expect(finsWanted(ALL)).toEqual([]);
+  expect(await layAll({ keys: ALL, whole: true })).toBe(true);
+  expect(finsWanted(ALL)).toEqual(['b', 'c']);
+  expect(finsWanted(['c'])).toEqual(['c']);
+  expect(finsWanted(['a'])).toEqual([]);
 });
