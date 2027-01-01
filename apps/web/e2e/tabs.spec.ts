@@ -177,6 +177,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await addShape(page, 'box');
+    // A shape is only added where one stays until it is there: on a slow computer the first tab was left before.
+    await expect.poll(() => page.evaluate(() => window.__charmStudio!.docStore!.project.rootIds.length)).toBe(1);
     const bad: string[] = [];
     for (const font of ['', 'Verdana']) {
       if (font) await page.addStyleTag({ content: `.toolbar *, .tool-rail *, .flowbar * { font-family: ${font}, 'DejaVu Sans', sans-serif !important; }` });

@@ -45,8 +45,8 @@ export interface Asked {
   /** Parts with stripes or spots too thin for their color: named there too. */
   tiny: readonly string[];
   support: 'none' | 'own' | 'studio';
-  /** What helps where no side is better: whether our own support reaches that part; it can be cut too. Without, as for parts of several files, neither can be done here. */
-  ways?: { ours: (key: string) => boolean };
+  /** What helps where no side is better: whether our own support reaches that part; it can be cut too. Without, neither can be done here. */
+  ways?: { ours: (key: string) => boolean; /** It cannot be cut from here. */ cut?: false };
   /** Position for me found no better side for it as it lies. */
   laid: (key: string) => boolean;
   /** Parts are in each other's way, or the print head would hit one: said by the button, which waits until it is put right. */
@@ -61,7 +61,7 @@ const some = (n: number, one: string, more: string): string => `${n} ${n === 1 ?
 const high = (v: number): string => (v < 1 ? 'less than 1 mm' : `${Math.round(v)} mm`);
 type Named = Pick<HeldPart, 'key' | 'name'>;
 const names = (of: readonly Named[]): string => listed(of.map((p) => p.name));
-/** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`. */
+/** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`, unless they are wide. */
 export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
 /** So small a foot came off a plate where its brim did not touch it. */
 export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
@@ -80,7 +80,7 @@ export function answersOf(a: Asked): Answer[] {
   /** Another side for all of them first. Where none is better, one line for each part, as what helps is not the same. */
   const helped = (key: string, of: readonly HeldPart[], line: (of: readonly HeldPart[]) => string): CheckRow[] => {
     if (!a.ways || of.some((p) => !a.laid(p.key))) return row(key, of, line(of), of.some((p) => !a.laid(p.key)) ? 'lay' : undefined);
-    return of.flatMap((p) => row(`${key} ${p.key}`, [p], line([p]), a.ways!.ours(p.key) ? 'ours' : 'cut').map((r) => (r.fix === 'ours' ? { ...r, also: 'cut' as const } : r)));
+    return of.flatMap((p) => row(`${key} ${p.key}`, [p], line([p]), a.ways!.ours(p.key) ? 'ours' : a.ways!.cut === false ? undefined : 'cut').map((r) => (r.fix === 'ours' && a.ways!.cut !== false ? { ...r, also: 'cut' as const } : r)));
   };
   const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length;
   const cool = layers('cool');
@@ -89,7 +89,7 @@ export function answersOf(a: Asked): Answer[] {
     stop ? { ...stands, light: 'stop' } : stands,
     a.risky.some((p) => byFoot(p) && stopsSave(p)) ? { ...held, light: 'stop' } : held,
     answer('air', [
-      ...helped('air', bare, (of) => `${one(of) ? `A piece of ${names(of)} begins in the air, ${high(of[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(of)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
+      ...helped('air', bare, (of) => `${!one(of) ? `Pieces of ${names(of)} begin in the air` : `${(of[0]!.stand!.leg!.of ?? 1) > 1 ? `${of[0]!.stand!.leg!.of} pieces of ${names(of)} begin` : `A piece of ${names(of)} begins`} in the air, ${high(of[0]!.stand!.leg!.atMm)} up`}${a.support === 'own' ? ', where our support does not reach' : ''}.`),
       // Someone chose the slicer's support. Whether it reaches there is seen in the layers.
       ...helped('only', only, (of) => `Only Bambu Studio’s support holds ${names(of)}.`),
       ...helped('slim', slim, (of) => `${names(of)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...of.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`),

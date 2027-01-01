@@ -9,7 +9,7 @@ import { Group } from './parts';
 import { BROUGHT_KEYS, withoutKeys } from '@charm-studio/printopt';
 import { broughtWords, howWords, lastHow, WALLS } from './partHow';
 import { SheetDesigns } from './SheetDesigns';
-import { addFiles, choiceOf, choose, loseFile, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
+import { addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -86,15 +86,15 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
   const { files, choices, reading, problems } = sheet, all = files.flatMap((f) => f.parts), out = all.filter((p) => choiceOf(choices, p.id).done).length, on = useRef<HTMLDivElement>(null);
   // One that was clicked on its plate may be far down in the list.
   useEffect(() => { if (open !== null) on.current?.closest('li')?.scrollIntoView({ block: 'nearest' }); }, [open]);
-  const row = (f: SheetFile, p: SheetPartSaid): ReactNode => {
+  const row = (f: SheetFile, p: SheetPartSaid, name: string): ReactNode => {
     const { copies, done } = choiceOf(choices, p.id), at = placeOf(p.id), here = open === p.id, hand = !p.painted && !done, how = howWords(sheet.hows[p.id] ?? {});
     return (
       <li key={p.id} className={here ? 'on' : ''} data-testid="sheet-part">
         <div className="sheet-line" draggable={hand} onDragStart={(e) => { e.dataTransfer.setData(PART_MIME, p.id); e.dataTransfer.effectAllowed = 'move'; }}>
-          <input type="checkbox" checked={!done} aria-label={`Print ${p.name}`} disabled={disabled} data-testid="sheet-print" onChange={(e) => choose(p.id, { done: !e.target.checked })} />
+          <input type="checkbox" checked={!done} aria-label={`Print ${name}`} disabled={disabled} data-testid="sheet-print" onChange={(e) => choose(p.id, { done: !e.target.checked })} />
           <span className="print-dots" aria-hidden>{p.hexes.slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
-          <button type="button" className="sheet-name" aria-expanded={here} data-testid="sheet-name" onClick={() => onOpen(here ? null : p.id)}>{p.name}</button>
-          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held', how && 'own settings', p.support && 'painted support', tall.has(p.id) && 'tall for its foot'].filter(Boolean).join(', ')}</span>
+          <button type="button" className="sheet-name" aria-expanded={here} data-testid="sheet-name" onClick={() => onOpen(here ? null : p.id)}>{name}</button>
+          <span className="sheet-at">{done ? 'not printed' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held', how && 'own settings', p.support && 'painted support', tall.has(p.id) && 'tall for its foot'].filter(Boolean).join(', ')}</span>
         </div>
         {here && !done && (
           <div className="sheet-more" ref={on} data-testid="sheet-more">
@@ -114,7 +114,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
   };
   return (
     <Group title={`Parts to print: ${all.length - out}${out ? ` of ${all.length}` : ''}`} testId="sheet-list" help={<HelpMark name="How do I arrange the parts?" testId="sheet-help">{helpLines(
-      'Add several files at once, or drop them on this page. “My designs” adds what you saved here, without opening it. Untick a part that is printed already.',
+      'Add several files at once, or drop them on this page. “My designs” adds what you saved here, without opening it. Untick a part that is not to be printed, or is printed already.',
       'Drag a part on the plate to move it, or drag its name to another plate. “All plates” shows them beside each other, to drag parts between them. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
       'Layer height, filling, support and walls can be chosen for one part: click it on the plate, or click its name.',
@@ -127,9 +127,10 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
+          {f.settings && <p className="print-hint" data-testid="sheet-settings-left">Its print settings and painted support are not used here. To print with them, open the file in {EDITOR_NAME}.</p>}
           {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}
           {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}
-          <ul>{f.parts.map((p) => row(f, p))}</ul>
+          <ul>{namesIn(f).map((name, i) => row(f, f.parts[i]!, name))}</ul>
         </section>
       ))}
     </Group>
