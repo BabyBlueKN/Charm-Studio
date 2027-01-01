@@ -349,7 +349,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
       planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.reduce((a, b) => (now().now.parts.find((p) => p.key === b)!.volumeMm3 > now().now.parts.find((p) => p.key === a)!.volumeMm3 ? b : a)),
-      isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      joints: async () => ({ joints: [], on: [], things: { small: [], mm2: [] } }), isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
       cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false), sized(`${key}.3`, 9, false)], blocked: false }),
     } as never);
     const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;

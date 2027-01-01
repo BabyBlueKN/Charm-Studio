@@ -436,7 +436,7 @@ export const splitterDefaults = {
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
    * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
-  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
+  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1, /** Of the height of the figure: hands are no higher than this, shoes end below it, a shirt is higher. */ clothes: { hands: 0.15, shoes: 0.15, shirt: 0.2 } },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
@@ -503,7 +503,7 @@ export const splitterDefaults = {
       innerRadius: 0.97, // The arm must narrow by at least 3% below the band.
       grooveGain: 0.02, // Required increase in mean groove strength to move a seam.
     },
-    paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
+    paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, faceShare: 0.2, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyEnds: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
   /**
    * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
    * Chosen on the made-up doll and two figures. NOT TESTED in print.
@@ -518,7 +518,7 @@ export const splitterDefaults = {
     on: true,
     weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, smallMouth: { openMm: 1.2, rimMm: 0.3, lineMm: 0.3 }, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
     goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
-    face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
+    face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number], blind: [0.55, 0.2] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
     every: { thinMm: 0.84, coreShare: 0.1, holdMm: 5, holdMm2: 10, hiddenMm2: 40, shade: { deg: 12, grey: 14, light: 40, wideMm: 2 }, speckMm2: 2, goesOn: 0.2, worth: [0.5, 300] as readonly [number, number] },
     shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
@@ -633,6 +633,13 @@ export const splitterDefaults = {
    * that most of the cut is flat; the room is on the taper and the flat faces lie nearly on each other, as with `jointRoom.flatBack`.
    * `less`: shares of the depth tried where it has no room. `range`: the ends of its sliders. NOT TESTED in print.
    */
+  /**
+   * The joints of a planned figure (packages/mesh/src/naturalJoints.ts, where each number is explained; owner, 2026-12-31: a taper wherever it can
+   * be made). `crumbMm2`: skin of a thing in places smaller than this is no thing on a part, and `placeMm2`: a further place of one that is as large has a joint of its own. `smallShare`: of the skin of a part; less is too small for a
+   * flat face of its own, a mouth, and stays on what it lies on; where that is also less than `leftShare` of the thing, an earlier cut left it there. `mostOffMm`: a taper whose seam leaves its line by more
+   * is not kept, and up to `goodOffMm` the other side is not tried for a better one. Chosen on one plain figure, NOT TESTED on prints.
+   */
+  naturalJoints: { mostThings: 10, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, leastRingMm: 8, mostUneven: 0.45, lip: { stripMm: 2.5, reachMm: 4, mostShare: 0.9 }, crumbMm2: 3, placeMm2: 20, smallShare: 0.008, leftShare: 0.5, goodOffMm: 0.3, mostOffMm: 1.5 },
   taperCut: { deepMm: 2, leanDeg: 45, gapMm: 0.2, flatGapMm: 0.1, mostIn: 0.35, leastFloorMm2: 2, leastDeepMm: 0.8, less: [1, 0.75, 0.5] as readonly number[], range: { deepMm: [0.8, 15] as const, leanDeg: [5, 60] as const, gapMm: [0.05, 0.5] as const } },
   /**
    * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).

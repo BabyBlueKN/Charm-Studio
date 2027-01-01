@@ -173,7 +173,8 @@ function nameByShape(names: string[], facts: readonly Placed[], parts: readonly 
   // At the height of the eyes on both sides of the face: ears, and what hangs on them.
   for (const i of free()) {
     const q = facts[i]!;
-    if (!parts[i]!.beside.has(face) || Math.abs(q.x - f.x) < 0.3 * wide || q.top > f.top || q.z < f.low || q.area > 0.25 * f.area) continue;
+    // An ear may come out of the hair with none of the face beside it.
+    if (!(parts[i]!.beside.has(face) || (!large(i) && parts[i]!.colour === skin && near(i, /^Hair$/))) || Math.abs(q.x - f.x) < 0.3 * wide || q.top > f.top || q.z < f.low || q.area > 0.25 * f.area) continue;
     if (parts[i]!.colour === skin) names[i] = `${side(i)} ear`;
     else if (!large(i) && q.top < f.z + 0.1 * (f.top - f.low)) names[i] = `${side(i)} earring`;
   }
