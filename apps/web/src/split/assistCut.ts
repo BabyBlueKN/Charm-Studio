@@ -208,9 +208,10 @@ export async function assistCut(): Promise<void> {
     if (!(e instanceof Ended)) console.warn('AI assist:', e);
     leavePlan();
   } finally {
-    // The parts have to be those it left: with others there, what it changed is not known any more.
-    if (first && (rounds || cut) && !planNow()) useAssistCut.setState({ report: { agent, changes, takenBack, left, faults: [first.length, now.length], rounds, seconds: Math.round((Date.now() - since) / 1000), used: spent.read + spent.written ? spent : null, base: base ?? [], end: parts(), steps, ...(cut && { cut }) } });
-    else if (cut) useAssistCut.setState({ why: cut });
+    // What it says is of the parts it left. Changed by hand meanwhile, they are others: then only why it ended is told, and nothing of it can be undone line by line.
+    const mine = parts() === expected;
+    if (first && (rounds || cut) && !planNow()) useAssistCut.setState({ report: { agent, changes, takenBack, left, faults: [first.length, now.length], rounds, seconds: Math.round((Date.now() - since) / 1000), used: spent.read + spent.written ? spent : null, base: base ?? [], end: expected, steps, ...(cut && { cut }) } });
+    if (cut && (!first || !mine || planNow())) useAssistCut.setState({ why: cut });
     set({ running: null });
   }
 }

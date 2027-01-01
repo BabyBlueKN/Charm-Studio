@@ -61,7 +61,7 @@ export function assistBridge(pairing: string, local: (req: IncomingMessage) => b
         if (!codex) throw new Say('Codex is not installed on this computer.');
         await Promise.all([writeFile(join(dir, 'schema.json'), JSON.stringify(assistSchema)), ...images.map((name, i) => writeFile(join(dir, name), pictures[i]!))]);
         if (job.stopped) return;
-        const r = await askCodex(codex, { dir, images, schema: 'schema.json', prompt, timeoutMs, running: (child) => { job.child = child; } });
+        const r = await askCodex(codex, { dir, images, schema: 'schema.json', prompt, timeoutMs, running: (child) => { job.child = child; if (job.stopped) child?.kill(); } });
         if (r.code !== 0) throw new Say(trouble(r.err));
         got = r;
       }

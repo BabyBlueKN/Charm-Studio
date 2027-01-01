@@ -49,7 +49,7 @@ export const AREAS = {
   designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['projects-safe', 'designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers', 'fingers'] },
   settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'panel-heights', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
   assistant: { files: [/src\/ai\//, /apps\/web\/(assistServer|assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'ai-assist', 'six-views', 'simple-start', 'inventory-assistant'] },
-  splitAssist: { files: [/split\/([aA]ssist(Box|Job|Cut)?\.)/, /defaults\/src\/assist/], specs: ['ai-assist'] },
+  splitAssist: { files: [/split\/([aA]ssist(Box|Job|Cut|Run)?\.)/, /defaults\/src\/assist/], specs: ['ai-assist'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },
   stickers: { files: [/src\/stickers\//, /^tools\/sticker/], specs: ['stickers', 'sticker-border'] },
 };

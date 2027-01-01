@@ -14,4 +14,5 @@
 ### 2026-12-31 · AI assist before the cut (branch `claude/ai-assist`)
 
 - Unit: `src/ai/assist.test.ts` (8) checks the strict reading of answers and the helper with made-up Claude and Codex programs: no tools, no keys passed on, folders deleted, one question at a time, stop, refusals. `src/split/assist.test.ts` (8) checks what makes a plan worse, points and numbers in the pictures, and the seam across plain skin.
+- Unit: `src/split/assistRun.test.ts` (4) runs it with a made-up model and assistant: stopped while a worse step is measured, that step is taken back and told; a step that could not be measured does not stay; a change by hand in between stays, and the list is then only to read.
 - Browser: `ai-assist.spec.ts` (2) with a made-up assistant on a made-up doll: changes, a worse step taken back and told, single and full undo, stop, and no sign-in.

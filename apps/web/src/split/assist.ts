@@ -347,6 +347,15 @@ export async function assistPlan(): Promise<void> {
     if (expected && plan.items !== expected) throw new Ended('The plan was changed meanwhile, so it stopped.');
     if (Date.now() > until) throw new Ended(`The ${D.minutes} minutes were over.`);
   };
+  /** Back to the parts before a step, also when it is to end now: first this, then `going`. Not when somebody changed them meanwhile, whose change it would take. */
+  const takeBack = async (to: PlanItem[]): Promise<void> => {
+    if (planNow()?.items === expected) {
+      tickPlan(to);
+      expected = planNow()!.items;
+      await quiet();
+    }
+    going();
+  };
   try {
     const no = await ready();
     if (no) return set({ why: no });
@@ -367,16 +376,12 @@ export async function assistPlan(): Promise<void> {
       if (!then) throw new Ended('The plan was closed.');
       if (then.items !== base) {
         expected = then.items;
-        const after = await measure(then, origin);
+        // What could not be measured does not stay either.
+        const after = await measure(then, origin).catch(async (e: unknown) => { await takeBack(base!); throw e; });
         if (!missed && after.faults.length < first.faults.length && !worse(after, first)) {
           now = after;
           changes.push({ id: 1, words: wordsOf(did, base), why: 'The app did this itself, before it asked.', before: base, did });
-        } else {
-          going();
-          tickPlan(base);
-          expected = planNow()!.items;
-          await quiet();
-        }
+        } else await takeBack(base);
       }
     }
     for (let round = 1; round <= D.rounds; round++) {
@@ -406,14 +411,11 @@ export async function assistPlan(): Promise<void> {
         expected = then.items;
         if (did.step === 'join' && did.to !== null) joined.set(did.id, did.to);
         if (did.step !== 'rename' && did.step !== 'connector') {
-          const after = await measure(then, origin), bad = missed ?? worse(after, now);
+          const after = await measure(then, origin).catch(async (e: unknown) => { await takeBack(before); throw e; }), bad = missed ?? worse(after, now);
           if (bad) {
-            going();
             joined.delete('id' in did ? did.id : '');
-            tickPlan(before);
-            expected = planNow()!.items;
-            await quiet();
             takenBack.push(`${words} Taken back: ${bad}`);
+            await takeBack(before);
             continue;
           }
           now = after;
@@ -430,7 +432,7 @@ export async function assistPlan(): Promise<void> {
     const plan = planNow();
     if (base && plan && plan.part === part && first && now) {
       if (plan.items === expected) asOneStep(back, base);
-      const report: Report = { of: part, agent, base, end: plan.items, changes, takenBack, left, faults: [first.faults.length, now.faults.length], rounds, seconds: Math.round((Date.now() - since) / 1000), used: spent.read + spent.written ? spent : null, ...(cut && { cut }) };
+      const report: Report = { of: part, agent, base, end: expected ?? plan.items, changes, takenBack, left, faults: [first.faults.length, now.faults.length], rounds, seconds: Math.round((Date.now() - since) / 1000), used: spent.read + spent.written ? spent : null, ...(cut && { cut }) };
       set({ report });
       if (rounds) keepCase(report, first, now);
     } else if (cut) set({ why: cut });
