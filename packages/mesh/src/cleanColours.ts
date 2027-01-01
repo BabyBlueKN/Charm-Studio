@@ -6,14 +6,12 @@
  * 1. Beside a cut, what shows the colour of the part that lay there, or a mix of that with the part's own, takes the part's own colour
  *    nearby. It has to lie along the cut or be a small speck near it: a button in that colour, or an eyebrow that a cut only meets, stays.
  * 2. Where two colours of a part meet, a thin rim that is a mix of the two goes to the one or the other.
- * 3. A part on which nothing else is left but one colour with its light and shade gets that one colour everywhere. On a part that has a second colour as
- *    well, a gem in the hair, the light and shade of a strong main colour takes that colour too: else every dark fold is printed in another filament.
+ * 3. A part on which nothing else is left but one colour with its light and shade gets that one colour everywhere.
  *
  * Every colour given is one the part has already. What nothing of this explains stays as it was painted.
  */
 import type { Local } from './cut';
 import { paletteOf } from './palette';
-import { groovesOf } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
@@ -61,10 +59,6 @@ export interface CleanColourSizes {
   shade: number; shadeLight: number; shadeMm: number; shadeShare: number;
   /** Wider ones are shade only when the colour changes at their border by less than this share of the whole difference. */
   step: number;
-  /** Light and shade of a main colour at least this strong (Lab a and b) is told by its hue, within `hueDeg`: a shadow painted on yellow is brown. On skin, white and other pale colours it is not: blush and a brow are meant. */
-  strong: number; hueDeg: number;
-  /** A darker one that is large enough to be a colour of its own is a shadow when it is no wider than `shadeMm` and at least `share` of it lies `leastMm` or more in a groove (`groovesOf`): a belt or a button on the smooth skin stays. */
-  fold: { grooveMm: number; aroundMm: number; leastMm: number; share: number };
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
   same: number;
   /** The colour lent to a triangle is the calm one of its own kind in cells of this size, mm. */
@@ -404,19 +398,9 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     for (const r of raised) if (r.owned) own.add(r.patch.label);
   }
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
-  const hue = (k: number): number => Math.atan2(lab[3 * k + 2]!, lab[3 * k + 1]!), strong = chroma(main) >= D.strong;
-  /** The main colour, only darker or lighter: what is pale has no hue that could be told. */
-  const toneOf = (k: number): boolean => { const turn = Math.abs(hue(k) - hue(main)); return strong && chroma(k) >= D.strong && Math.min(turn, 2 * Math.PI - turn) <= (Math.PI / 180) * D.hueDeg; };
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
     return (wide(p) <= D.shadeMm && p.area < D.shadeShare * all) || stepOf(p) <= D.step * far(p.rgb, colours[main]!);
-  };
-  let deep: Float32Array | null = null;
-  /** A shadow painted into a fold of the main colour. */
-  const inFold = (p: Patch): boolean => {
-    if (!toneOf(p.label) || lab[3 * p.label]! >= lab[3 * main]! || wide(p) > D.shadeMm) return false;
-    const { indices: x } = s.mesh, low = (deep ??= groovesOf(s.mesh, D.fold).deep);
-    return p.list.reduce((q, i) => q + ([0, 1, 2].some((k) => low[x[3 * s.of[i]! + k]!]! >= D.fold.leastMm) ? s.area[i]! : 0), 0) >= D.fold.share * p.area;
   };
   // What is left apart from the main colour.
   const left = patchesOf(s, now, D.besideMm), kept = new Set<number>([main, ...own]), dots = new Map<number, number>();
@@ -424,17 +408,10 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     if (p.label === main) continue;
     const w = wide(p);
     if (shaded(p)) continue;
-    const large = p.area >= D.leastMm2 && w >= D.leastMm, dot = !large && p.area >= D.dotMm2 && w >= D.dotMm;
-    if ((large || dot) && !own.has(p.label) && inFold(p)) continue;
-    if (large) kept.add(p.label);
-    else if (dot) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
+    if (p.area >= D.leastMm2 && w >= D.leastMm) kept.add(p.label);
+    else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
-  if (strong && kept.size > 1) for (const p of left) {
-    if (p.label === main || own.has(p.label)) continue;
-    // With its hue, a line too thin to be printed is shade as well, and so is what runs over into it softly. Dots can be a pattern.
-    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p) <= D.step * far(p.rgb, colours[main]!)))) for (const i of p.list) now[i] = main;
-  }
   if (kept.size === 1) {
     // A shine on a part of one colour: all its light tones together. It stays, and only it.
     const bright = Uint8Array.from(now, (k) => (light(colours[k]!) > light(colours[main]!) + D.shine && far(colours[k]!, colours[main]!) >= 2 * D.differs ? 1 : 0));
