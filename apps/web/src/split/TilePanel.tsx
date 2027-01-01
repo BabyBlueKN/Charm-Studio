@@ -1,12 +1,10 @@
 /** What is around the steps of a 3D model since they are tiles of the 3D Editor (W-82): the head of the open one, what brings a tile by itself, and Paint while nothing can be painted. */
 import { useEffect } from 'react';
 import { ClipsHelp } from '../clips/ClipsHelp';
-import { goToTab } from '../ui/AppTabs';
 import { canPaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
 import { useModel } from './model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
-import { Tap } from '../ui/Tap';
 
 /** What was going on when a jump was last looked at. It outlives the model's place on screen: what is still chosen on the way back from Edit or Print does not take over from the tile that was pressed. */
 const seen: Partial<Record<SideStep, unknown>> = {};
@@ -54,18 +52,14 @@ export function toPaint(): void {
   if (useInks.getState().panel) goToStep(before);
 }
 
-/** Opens the painting as soon as the model is there and rests; says why when it has no colours. */
+/** Opens the painting as soon as the model is there and rests; says why when it cannot be painted. */
 export function PaintWait() {
-  const on = useSide((s) => s.step === 'paint' && !s.wish), painting = useInks((i) => i.panel), may = useModel((s) => canPaint(s)), rests = useModel((s) => s.phase === 'open' && !s.busy), coloured = useModel((s) => !!s.info?.coloured), cuts = useModel((s) => s.now.cuts.length > 0);
+  const on = useSide((s) => s.step === 'paint' && !s.wish), painting = useInks((i) => i.panel), may = useModel((s) => canPaint(s)), rests = useModel((s) => s.phase === 'open' && !s.busy);
   useEffect(() => {
     if (!on || painting || !may || !rests) return;
     toPaint();
   }, [on, painting, may, rests]);
   if (may || !rests) return <p className="hint">One moment…</p>;
-  if (!coloured) return <>
-    <p className="hint" data-testid="paint-why"><Tap>This file has no colors of its own to paint over. Give each part its filament in Edit: click the part, then choose under Color.</Tap></p>
-    <button type="button" className="btn btn-main" data-testid="paint-edit" onClick={() => goToTab('editor')}>{cuts ? 'Go to Edit with the parts' : 'Go to Edit'}</button>
-  </>;
   return <>
     <p className="hint" data-testid="paint-why">Repair the model first, then it can be painted.</p>
     <button type="button" className="btn btn-main" onClick={() => goToStep('ready')}>Go to Prepare</button>

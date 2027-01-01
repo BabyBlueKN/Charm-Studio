@@ -158,7 +158,7 @@ export const splitterDefaults = {
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
-  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1, /** A faulty edge is drawn as a red rod this thick, half its width as a share of the height of the model, and no more than so many at once: of more, evenly many are left out. */ edgeShare: 0.004, mostEdges: 20000 },
   /**
    * A part that a cut left with nothing built in and that would catch along the way of the cut is tried aside of it as well: in rings of `deg` degrees round
    * that way, in steps of `apartDeg`, with the limits of `partsCheck`. One that rubs less by more than `lessMm2` goes before a nearer one: a sixth of what counts as catching. Only from cleanup 26. Found on one real figure (9 degrees; 6 was free too, but rubbed three times as much). NOT TESTED in print.
@@ -521,6 +521,17 @@ export const splitterDefaults = {
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
     every: { thinMm: 0.84, coreShare: 0.1, holdMm: 5, holdMm2: 10, hiddenMm2: 40, shade: { deg: 12, grey: 14, light: 40, wideMm: 2 }, speckMm2: 2, goesOn: 0.2, worth: [0.5, 300] as readonly [number, number] },
     shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
+  },
+  /**
+   * Give each area its own color (packages/mesh/src/grooveAreas.ts, apps/web/src/split/grooveDesk.ts): the areas of a plain figure between its grooves, by the
+   * same way as `shapeParts.shape`, but with areas as small as an eye, and flat ones too (`closes`): a belly plate is no thing that stands out by itself.
+   * `usualMm`: so large and sure an area has to be to be there from the start (`GrooveAreaSizes`), and no more than `usualMost`; the others come with "Areas". Chosen on made-up figures and one private one. `rest`: as `shapeParts.goesOn`. `evenMm`: how far a border may move to become smooth, with the ends of its slider. `filaments`: so many different ones at most, each at least
+   * `differs` (CIEDE2000) from the others; from those at home when at least `leastOwn` of them are. `body`: about the color of the largest area.
+   */
+  grooveColours: {
+    sizes: { groove: [0.15, 0.6] as readonly [number, number], usualMm: 2, rest: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 }, evenFold: 0.6,
+      shape: { patches: 20000, foldCost: 8, rays: 8, raysDeg: 45, bend: [30, 90] as readonly [number, number], thickTimes: 3, standsOut: 1, closes: [-1, 0] as readonly [number, number], fullMm2: 30, leastMm2: 3, least: 0.15, most: 120, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 1.5, seamFold: 0.95 } },
+    usualMost: 40, evenMm: 1, evenRangeMm: [0, 4] as readonly [number, number], evenStepMm: 0.5, filaments: 24, differs: 9, leastOwn: 8, body: '#d9d2c5',
   },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and

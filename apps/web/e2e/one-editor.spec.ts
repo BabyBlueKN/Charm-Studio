@@ -12,6 +12,8 @@ const open = (page: Page, name: string) => expect(id(page, `tile-${name}`)).toHa
 const stored = (page: Page, values: Record<string, string>) => page.addInitScript((v) => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); for (const [k, x] of Object.entries(v)) localStorage.setItem(k, x); } }, values);
 const STL = 'solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 0 20 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 0 20\nvertex 20 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 20 0\nvertex 0 0 20\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 20 0 0\nvertex 0 0 20\nvertex 0 20 0\nendloop\nendfacet\nendsolid a';
 const stl = { name: 'Corner.stl', mimeType: 'model/stl', buffer: Buffer.from(STL) };
+/** The same corner with its fourth side: nothing to repair. */
+const corners = [[0, 0, 0], [20, 0, 0], [0, 20, 0], [0, 0, 20]], whole = { name: 'Whole.stl', mimeType: 'model/stl', buffer: Buffer.from(`solid a\n${[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]].map((f) => `facet normal 0 0 0\nouter loop\n${f.map((k) => `vertex ${corners[k]!.join(' ')}\n`).join('')}endloop\nendfacet\n`).join('')}endsolid a\n`) };
 
 test('there is one tab, and what was stored as "splitter" opens in it at a tile for models', async ({ page }) => {
   await stored(page, { 'charm-studio:mode': 'splitter' });
@@ -273,7 +275,7 @@ test('tiles that have nothing to do with exact shapes say so, and Split cuts the
   await expect(page.locator('.tree-row')).toHaveCount(1);
 });
 
-test('Paint opens the filaments from Edit in one click, and says why when a file has no colors', async ({ page }) => {
+test('Paint opens the filaments from Edit in one click, and offers to color a file without colors', async ({ page }) => {
   await openToy(page, 3);
   await tile(page, 'edit');
   await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
@@ -283,7 +285,13 @@ test('Paint opens the filaments from Edit in one click, and says why when a file
   await id(page, 'welcome-open-input').setInputFiles(stl);
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await tile(page, 'paint');
-  await expect(id(page, 'paint-why')).toBeVisible();
+  await expect(id(page, 'paint-why')).toContainText('Repair the model first');
+  await id(page, 'doc-new').click();
+  await id(page, 'welcome-open-input').setInputFiles(whole);
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await tile(page, 'paint');
+  await expect(id(page, 'paint-why')).toContainText('This file has no colors yet');
+  await expect(id(page, 'groove-go')).toBeEnabled();
 });
 
 test('the keys go from tile to tile, and a cutting tool has the whole window', async ({ page }) => {
