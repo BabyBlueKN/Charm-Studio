@@ -2259,10 +2259,11 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  *   their back; the hairs that failed cost 0.9 to 1.2 times as much on the sides found for them, or stand by themselves there.
  * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
  * - `footMm3`: a joined foot is cut off again by hand and may leave a mark, so it counts as much as 60 mm2 of seen skin that is touched.
+ * - `touchShare`: what touches the plate is told instead of how wide the part is just above it, where it is less than this share of that.
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, touchShare: 0.7, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only

@@ -108,6 +108,27 @@ describe('the way that is found', () => {
     expect(best).toBe(now);
     expect(now).toMatchObject({ stands: 'stands', air: [], ceilingMm2: 0, outMm: 0, seenMm2: 0 });
   });
+  it('takes the side that needs no support where it costs about the same, and tells that it did', () => {
+    // A shelf 5 mm long and 2 mm wide, too small to speak against the side it lies on, yet support of ours would stand below it.
+    const { now, best, turned } = positionOf(shape(box(22, 20, 24).add(box(6, 2, 3, [21, 9, 10]))));
+    expect(now).toMatchObject({ stands: 'stands', propped: true });
+    expect(turned).toBe(true);
+    expect(best.stands).toBe('stands');
+    expect(best.propped).toBeUndefined();
+    expect(best.down[0]).toBeCloseTo(-1, 3);
+    // Not for a side that is clearly worse, nor for one that also needs support.
+    const was = lying({ propped: true, costMm3: 1000 });
+    expect(worthTurning(lying({ costMm3: 1100 }), was)).toBe(true);
+    expect(worthTurning(lying({ costMm3: 1400 }), was)).toBe(false);
+    expect(worthTurning(lying({ costMm3: 990, propped: true }), was)).toBe(false);
+    expect(worthTurning(lying({ stands: 'held', costMm3: 900 }), was)).toBe(false);
+  });
+  it('tells what of a ball touches the plate apart from how wide it is just above', () => {
+    const { now } = positionOf(shape(engine.Manifold.sphere(12, 64)));
+    expect(now.footMm2).toBeGreaterThan(35);
+    expect(now.touchMm2).toBeGreaterThan(2);
+    expect(now.touchMm2).toBeLessThan(10);
+  });
   it('turns a tail off its tip, and tells how it stood', () => {
     const { Manifold: M } = engine, tail = shape(M.hull([M.cylinder(1, 1, 1, 24), M.cylinder(1, 5, 5, 24).translate([0, 0, 25])]).add(M.cylinder(20, 5, 12, 48).translate([0, 0, 25])));
     const { now, best, turned } = positionOf(tail);

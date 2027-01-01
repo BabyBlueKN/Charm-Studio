@@ -218,6 +218,21 @@ describe('parts that may come off', () => {
     expect(f.find((q) => q.kind === 'falls')).toMatchObject({ part: { name: 'Tower' } });
     expect(kinds(look(...tower(25)))).toEqual([]);
   });
+  /** The thin tower, 4 mm wide, with something of ours 18 mm wide and 0.6 mm high round or beside it that is one with its object. */
+  const onOurs = (holds: boolean, at: [number, number] = [43, 43]): Fault[] => {
+    const [m, [part]] = tower(4, (z) => (z < 0.61 ? [rect(at[0], at[1], at[0] + 18, at[1] + 18)] : [])), { positions, indices } = box('Foot', 18, 18, 0.6, [0, 0, 0]);
+    return look(m, [{ ...part!, own: { positions, indices, by: [at[0], at[1], 0], ...(holds && { holds: indices.length }) } }]);
+  };
+  it('a joined foot holds it, and support of ours that only stands by it does not', () => {
+    expect(kinds(onOurs(true))).not.toContain('falls');
+    expect(kinds(onOurs(true))).not.toContain('wobbles');
+    expect(kinds(onOurs(false, [54.5, 43]))).toContain('falls');
+  });
+  it('says what the part itself stands on, not with its brim', () => {
+    const [m, parts] = tower(4, (z) => (z <= HIGH + 0.01 ? [rect(47, 47, 57, 57, { kind: 'brim' })] : [])), f = look(m, parts).find((q) => q.kind === 'wobbles' || q.kind === 'falls');
+    expect(f!.much).toBeGreaterThan(13);
+    expect(f!.much).toBeLessThan(19);
+  });
   it('support that carries it from low down is trusted', () => {
     const [m, parts] = tower(3, (z) => (z <= 1.01 ? [rect(52, 50, 60, 53, { kind: 'support' })] : []));
     // Its first layers are wider and lie on the support.
