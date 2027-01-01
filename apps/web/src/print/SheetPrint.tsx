@@ -30,6 +30,11 @@ import { GoesWhere } from './GoesWhere';
 import { keepHows } from './partHow';
 import { savePlatesPicture } from './platesPicture';
 import { InOrder } from './InOrder';
+import { LayParts } from './LayParts';
+import { OwnSupport } from './OwnSupport';
+import { LeftNozzle, PrinterRows } from './PrinterRows';
+import { laySheet, laySheetBack, sheetLaid, stopSheetLay, useSheetLay } from './sheetLay';
+import { saveContactPiece } from './contactFile';
 import type { HeldPart } from './HoldCheck';
 import { OneCheck } from './OneCheck';
 import { answersOf, type CheckFix } from './checkRules';
@@ -39,7 +44,7 @@ import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './s
 import { SupportStage } from './SupportStage';
 import { SheetDesigns } from './SheetDesigns';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { choiceOf, giveSpool, holdParts, itemKey, itemName, openSheet, painted, partNames, rearrange, runNames, setHow, setSupport, SHEET, smallApart, stay, takeFewest, turnAway, turnPart, undoArrange, useSheet } from './sheet';
+import { changeOwns, choiceOf, giveSpool, holdParts, itemKey, itemName, openSheet, painted, partNames, rearrange, runNames, setHow, setSupport, SHEET, smallApart, stay, takeFewest, turnAway, undoArrange, useSheet } from './sheet';
 import { clashWords } from './clashWords';
 import { useSheetHow } from './useSheetHow';
 import { drawnOf, FEWEST, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
@@ -51,7 +56,8 @@ const SUBJECT = SHEET, FILE = 'Several files.3mf';
 export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | null; failed: boolean; /** Where one came from. */ back: string }) {
   const sheet = useSheet(), printer = useSplitPrinter((s) => s.id), owned = useOwned((o) => o.list);
   const [open, setOpen] = useState<string | null>(null), [colour, setColour] = useState<string | null>(null), [saving, setSaving] = useState(false), [saved, setSaved] = useState<{ of: readonly unknown[]; text: string } | null>(null), [over, drop] = useFileDrop();
-  const { held, full } = sheet;
+  const { held, full } = sheet, lay = useSheetLay();
+  useEffect(() => stopSheetLay, []);
   const p = useSheetPlates(catalog, held), { items, seenItems, seen, ready, shown, plateAt } = p, second = sheet.other && sheet.other !== printer ? sheet.other : null, { sides } = p;
   /** The part whose support is painted, and whether two ways are compared. */
   const [paint, setPaint] = useState<string | null>(null), [compare, setCompare] = useState(false);
@@ -97,7 +103,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((q) => q.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((q) => !COMMON_PRINTERS.includes(q.id)) ?? [])].map(({ id, name }) => ({ id, name })), name = catalog && printer ? printerById(catalog, printer)?.name : undefined;
   const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room' && c.why !== 'left'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), fewest = sheet.arrange === 'plates' ? sheet.before?.fewest ?? null : null, smalls = printing.filter((q) => Math.max(...q.sizeMm) <= arrangeDefaults.smallMm).length, byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
   /** What the plates are for: the printers that have something to do, and the nozzle where it is not the chosen one. */
-  const of = ready ? seen!.runs : [], printersOf = [...new Set(of.map((r) => r.printerId))], on = printersOf.length ? `${printersOf.map((id) => printerById(catalog!, id)?.name ?? id).join(' and ')}${of.length === 1 && of[0]!.nozzleMm && of[0]!.nozzleMm !== p.job?.nozzleMm ? `, ${of[0]!.nozzleMm} mm nozzle` : ''}` : name ?? null;
+  const of = ready ? seen!.runs : [], printersOf = [...new Set(of.map((r) => r.printerId))], nozzles = [...new Set(of.map((r) => r.nozzleMm ?? p.way.nozzleMm))], on = printersOf.length ? `${printersOf.map((id) => printerById(catalog!, id)?.name ?? id).join(' and ')}${nozzles.length === 1 ? `, ${nozzles[0]} mm nozzle` : ''}` : name ? `${name}, ${p.way.nozzleMm} mm nozzle` : null;
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each color.' : !ready ? 'Laying out the plates…' : work ? 'Finish painting the support first.' : blocked ? 'Change the print order first: the printer would hit a part that is done.' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
   const make = async (): Promise<Made | null> => {
     const { job, of } = p;
@@ -121,11 +127,14 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   // Stricter where a tip fell in the test of the limits.
   const tipMm2 = tipLimitFor(catalog, printer, p.to.spools.map((q) => q.productId));
   const risky = worstFirst(lying.flatMap(({ risk, ...q }): ShakyPart[] => (risk ? [{ key: q.key, part: q.part, name: q.name, risk: riskHere(risk, q.hold, tipMm2), stand: q.stand }] : [])));
+  /** Our own support: what is said of it for each part, where one can be made, and the parts that have it. */
+  const smooth = new Map((ready ? seen!.runs : []).flatMap(({ look, items: of }) => (look.ok ? look.cradles.flatMap((said, k) => { const item = seenItems[of[k]!]; return item ? [[item.id, said] as const] : []; }) : []))), oursOn = (id: string): boolean => ['1', '6'].includes(sheet.hows[id]?.own?.own_cradle ?? ''), ours = (id: string): (() => void) | null => (smooth.get(id)?.can && !oursOn(id) ? () => changeOwns(id, 'own_cradle', '1') : null);
+  const laid = useMemo(() => sheetLaid(lay, sheet.files), [lay, sheet.files]), /** Copies lie alike: with one of them held, none is turned. */ free = called.filter(({ id }) => !keysOf(id).some((k) => held.has(k))).map(({ id, name }) => ({ key: id, name }));
   const kept = useLayers((l) => l.kept), sliced = kept && sameOf(p.of, kept.of) ? kept : null, answers = answersOf({
-    parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: (id) => parts.get(id)?.flat !== false, clash: wrong.length > 0, alone: true,
+    parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: (id) => laid.some((q) => q.key === id) || lay.still.includes(id), ways: { ours: (id) => !!ours(id), cut: false }, clash: wrong.length > 0, alone: true,
     layers: sliced && { seen: [...sliced.plates].flatMap(([key, plate]) => looksOf(plate).map((row) => ({ row, plate, key }))), whole: !!shown?.plates.every((q) => sliced.plates.has(q.key)) },
   });
-  const putRight = (fix: CheckFix, ids: readonly string[]): void => { for (const id of ids) if (fix === 'lay') void turnPart(id, true); else setHow(id, { foot: true }); };
+  const putRight = (fix: CheckFix, ids: readonly string[]): void => { if (fix === 'lay') return void laySheet(ids); for (const id of ids) if (fix === 'ours') ours(id)?.(); else setHow(id, { foot: true }); };
   const spools = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const whose = (hex: string): string => { const of = [...parts.values()].filter((q) => q.hexes.includes(hex)); return of.length > 1 ? `${nameOf(of[0]!.id)} and ${of.length - 1} more` : of[0] ? nameOf(of[0].id) : 'A part'; };
   if (!sheet.files.length) return (
@@ -148,6 +157,9 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
         saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null, risky: risky.filter(stopsSave).map(shakyWords), warn: ready && lying.length > 0 && <OneCheck answers={answers} idOf={(id) => lying.find((q) => q.key === id)?.part ?? ''} onFix={putRight} disabled={saving || !!work} subject={SUBJECT} told={{ stands: risky.some((q) => !markOnly(q)) && <InOrder shaky={risky.filter((q) => !markOnly(q))} ways={{ turn: (id) => turnAway(id, true), foot: (id) => setHow(id, { foot: true }), ours: () => null, cut: null }} disabled={saving || !!work} /> }} /> }}>
         {(p.problem || clashes.length > 0) && <div className="print-problems" data-testid="print-problems">{p.problem && <Problem severity="error" message={p.problem} />}{clashes.map((c) => <Problem key={`${c.why} ${c.parts.join()}`} severity={c.why === 'room' ? 'warning' : 'error'} message={clashWords(c, nameAt)} />)}{wrong.length > 0 && <button type="button" className="btn" data-testid="sheet-fix" onClick={arrange}>Arrange again</button>}</div>}
         {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
+        {printer && catalog && <LeftNozzle catalog={catalog} printer={printer} way={p.way} disabled={saving} />}
+        {printer && printing.length > 0 && <LayParts parts={free} picked={open} idOf={(id) => String(seenItems.findIndex((i) => i.id === id))} state={{ busy: lay.busy, problem: lay.problem, said: laid.length ? laid : null }} helped={(id) => (oursOn(id) ? 'ours' : sheet.hows[id]?.foot ? 'foot' : null)} stays="Parts that you hold in their place stay as they are, with all their copies."
+          ways={{ lay: (keys) => void laySheet(keys), stop: stopSheetLay, undo: () => void laySheetBack(free.map((p) => p.key), true), back: (id) => void laySheetBack([id], false), foot: (id) => setHow(id, { foot: true }), ours }} disabled={saving || !!work || !!sheet.reading} />}
         <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} sides={second && !small ? [printer!, second].map((id) => shortPrinter(catalog, id)) : null} plateNames={sides.length > 1 || sides[0]?.name ? shown?.plates.map((q) => q.name) ?? null : null} disabled={saving || !!work} onSend={(id, k) => take({ sent: { ...sheet.sent, [id]: k } })} onPaint={setPaint} tall={new Set(risky.filter(markOnly).map((q) => q.key))}
           prints={each.part !== null && h.base && <><HowRows brief h={h} how={how} parts={called} layers={each.layers} whyEven={null} />{(how.view !== 'colors' || h.own.parts[each.part]) && <ShowOn brief how={how} />}<HowCost h={h} before={each.before} after={each.after} /></>} more={each.part !== null && h.base && <div className="sheet-prints"><EdgeRow h={h} how={how} part={each.part} /><CareRow h={h} how={how} part={each.part} better={false} /></div>} />
         {items.length > 1 && p.job ? (
@@ -166,7 +178,8 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
           })}</ul>
         </Group>
         <Pick<'studio' | 'none'> label="Support" value={sheet.support ? 'studio' : 'none'} options={[{ id: 'none', name: 'None' }, { id: 'studio', name: 'From Bambu Studio' }]} disabled={saving} testId="print-support" onChoose={(v) => setSupport(v === 'studio')} />
-        {printer && field}
+        {printer && !p.problem && <OwnSupport parts={called.flatMap(({ id, name }) => { const said = smooth.get(id); return said ? [{ key: id, name, said, on: oursOn(id), ribs: false }] : []; })} better={null} disabled={saving || !!work} onSet={(ids, on) => { for (const id of ids) changeOwns(id, 'own_cradle', on ? '1' : null); }} onKind={(id, legs) => changeOwns(id, 'own_cradle', legs ? '6' : '1')} onRibs={null} onTest={() => void saveContactPiece(catalog!, printer).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'))} />}
+        {printer && catalog && <PrinterRows catalog={catalog} printer={printer} way={p.way} disabled={saving}>{field}</PrinterRows>}
         {ready && shown && (
           <details className="sheet-printer" data-testid="sheet-at-printer">
             <summary>At the printer</summary>

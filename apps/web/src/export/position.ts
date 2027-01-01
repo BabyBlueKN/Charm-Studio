@@ -20,7 +20,7 @@ export interface Lying {
   stands: Stands;
   /** Why it would not stand by itself. */
   why: Risk['why'] | null;
-  /** The pieces that begin in the air and grow by themselves for longer than `airMm`, the longest first. */
+  /** The pieces that begin in the air and grow by themselves for longer than `airMm`, or join sooner and are as wide as `wideMm2`; the longest first. */
   air: readonly Pick<AirStart, 'atMm' | 'aloneMm' | 'point'>[];
   /** The largest ceiling over nothing, mm2. */
   ceilingMm2: number;
@@ -71,7 +71,7 @@ export const worthTurning = (best: Lying, was: Lying): boolean => best !== was &
 
 /** Looks at one part from any side. */
 function looks(shape: Shape) {
-  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg);
+  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = hangsOver(mesh, P.hangDeg);
   /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. */
   const quick = (way: WayUp): Lying => {
     const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };

@@ -7,8 +7,8 @@ import type { Mesh } from './writer';
 import { boundsOf, gridOf, sectionAt } from './hold';
 
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
-export interface DangerRules { /** Looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side. */ stepMm: number; cellMm: number; mostCells: number; /** Shorter than this a leg is only a rounded end, mm. */ leastMm: number }
-export interface Leg { /** Where it starts, above the plate. */ atMm: number; /** How far it grows by itself. */ aloneMm: number; /** Its height against its width. */ slim: number }
+export interface DangerRules { /** Looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side. */ stepMm: number; cellMm: number; mostCells: number; /** Shorter than this a leg is only a rounded end, mm: unless it is as wide as `wideMm2` before it joins the rest, such as a petal that hangs a little. */ leastMm: number; wideMm2: number }
+export interface Leg { /** Where it starts, above the plate. */ atMm: number; /** How far it grows by itself. */ aloneMm: number; /** Its height against its width. */ slim: number; /** So many such pieces there are, where that is more than one. */ of?: number }
 export interface InAir { /** So many places start in the air, and how large they are together where they start. */ count: number; mm2: number; /** The slimmest that grows by itself. */ leg: Leg | null; /** Share of the part that is not over what it stands on, 0 to 1. */ beside: number }
 
 /** The corners of what lies outermost, all the way round. */
@@ -34,7 +34,7 @@ export function inAir(all: readonly Shape[], r: DangerRules): InAir {
     }
     return at;
   });
-  interface Body { at: number; start: number; cells: number; end: number | null; top: number }
+  interface Body { at: number; start: number; /** The most in one layer. */ wide: number; cells: number; end: number | null; top: number }
   const up: number[] = [], bodies: Body[] = [], root = (k: number): number => { let i = k; while (up[i] !== i) i = up[i]!; return i; };
   let was: Int32Array | null = null, hull: [number, number][] = [], sum = 0, off = 0;
   for (let k = 0; k < count; k++) {
@@ -59,16 +59,17 @@ export function inAir(all: readonly Shape[], r: DangerRules): InAir {
       // The largest goes on; the others end where they join it.
       const joined = [...under].sort((a, b) => bodies[b]!.cells - bodies[a]!.cells);
       let id = joined[0];
-      if (id === undefined) { id = up.length; up.push(id); bodies.push({ at: z, start: list.length, cells: 0, end: null, top: z }); }
+      if (id === undefined) { id = up.length; up.push(id); bodies.push({ at: z, start: list.length, wide: 0, cells: 0, end: null, top: z }); }
       for (const o of joined.slice(1)) { bodies[o]!.end = z; up[o] = id; }
       bodies[id]!.cells += list.length + joined.slice(1).reduce((n, o) => n + bodies[o]!.cells, 0);
       bodies[id]!.top = z;
+      bodies[id]!.wide = Math.max(bodies[id]!.wide, list.length);
       for (const j of list) of[j] = id;
     }
     was = of;
   }
-  const mm2 = g.cell ** 2, air = bodies.filter((b) => b.at > zOf(0)), legs = air.flatMap((b): Leg[] => { const aloneMm = (b.end ?? b.top) - b.at; return aloneMm >= r.leastMm ? [{ atMm: b.at, aloneMm, slim: aloneMm / Math.sqrt((b.cells * mm2 * step) / aloneMm) }] : []; });
-  return { count: air.length, mm2: air.reduce((n, b) => n + b.start, 0) * mm2, leg: legs.length ? legs.reduce((a, b) => (b.slim > a.slim ? b : a)) : null, beside: sum ? off / sum : 0 };
+  const mm2 = g.cell ** 2, air = bodies.filter((b) => b.at > zOf(0)), legs = air.flatMap((b): Leg[] => { const aloneMm = (b.end ?? b.top) - b.at; return aloneMm >= r.leastMm || b.wide * mm2 >= r.wideMm2 ? [{ atMm: b.at, aloneMm, slim: aloneMm / Math.sqrt((b.cells * mm2 * step) / (aloneMm || step)) }] : []; });
+  return { count: air.length, mm2: air.reduce((n, b) => n + b.start, 0) * mm2, leg: legs.length ? { ...legs.reduce((a, b) => (b.slim > a.slim ? b : a)), ...(legs.length > 1 && { of: legs.length }) } : null, beside: sum ? off / sum : 0 };
 }
 
 /** What is measured of a part for how it stands while it prints: for the order of danger, and kept with a saved file, so that prints can show later what counts. No limit comes from it. */
