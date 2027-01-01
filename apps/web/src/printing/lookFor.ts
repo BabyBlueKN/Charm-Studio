@@ -98,7 +98,7 @@ function same(a: Box, b: Box): number {
 }
 
 /** Bits of trouble, put together where they are near each other. */
-interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number; /** A whole piece of a layer. */ piece?: true; /** So far it grows by itself, mm. */ tall?: number }
+interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number; /** A whole piece of a layer. */ piece?: true; /** So far it grows by itself, mm. */ tall?: number; /** Joined to the rest, but its edge stands out further than a ledge may. */ out?: true }
 function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, sum = (a: number, b: number): number => a + b): void {
   const near = (s: Spot): boolean => s.part === next.part && Math.abs(next.layer - s.last) <= nearLayers && s.box.x0 - nearMm <= next.box.x1 && next.box.x0 - nearMm <= s.box.x1 && s.box.y0 - nearMm <= next.box.y1 && next.box.y0 - nearMm <= s.box.y1;
   let into: Spot | null = null;
@@ -110,11 +110,13 @@ function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, s
       into = s;
       s.much = sum(s.much, next.much);
       s.last = Math.max(s.last, next.layer);
+      if (next.out) s.out = true;
       grow(s.box, next.box.x0, next.box.y0);
       grow(s.box, next.box.x1, next.box.y1);
     } else {
       // It joins two.
       into.much = sum(into.much, s.much);
+      if (s.out) into.out = true;
       if (s.layer < into.layer) [into.layer, into.z] = [s.layer, s.z];
       grow(into.box, s.box.x0, s.box.y0);
       grow(into.box, s.box.x1, s.box.y1);
@@ -170,12 +172,15 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   /* ---------------------------------------------------------- the map */
   // Lower than this no support fits under it, and it comes to rest on the plate.
   const nearPlate = set.supportGapMm + (1 + S.slackLayers) * set.layerMm;
-  const line = set.lineMm, reach = S.reachLines * line, cell = Math.max(line / 2, Math.sqrt(((all.x1 - all.x0 + 4) * (all.y1 - all.y0 + 4)) / MOST_CELLS)), pad = Math.ceil(reach / cell) + 1;
+  const line = set.lineMm, reach = S.reachLines * line, cell = Math.max(line / 2, Math.sqrt(((all.x1 - all.x0 + 4) * (all.y1 - all.y0 + 4)) / MOST_CELLS)), pad = Math.ceil(Math.max(reach, S.roughOut * line - reach) / cell) + 1;
   const ox = all.x0 - pad * cell, oy = all.y0 - pad * cell, wide = Math.ceil((all.x1 - all.x0) / cell) + 2 * pad + 1, deep = Math.ceil((all.y1 - all.y0) / cell) + 2 * pad + 1;
   const top = new Float32Array(wide * deep).fill(-1e6), soft = new Float32Array(wide * deep).fill(-1e6), under = new Float32Array(wide * deep).fill(-1e6), beside = new Int32Array(wide * deep).fill(-1);
   /** The squares within reach of one. */
   const ring: number[] = [];
   for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= reach) ring.push(b * wide + a);
+  /** Those within which a ledge still holds on to what is below, whose own lines are stamped `reach` wide already. */
+  const wider: number[] = [];
+  for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= S.roughOut * line - reach) wider.push(b * wide + a);
   /** Those right under it: there a part leaves no room for support. */
   const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
@@ -237,9 +242,11 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (kind[r.line] !== OUTER && kind[r.line] !== OVERHANG) continue;
       const long = (r.to - r.from + 1) * cell, ends = r.from > r.first && r.to < r.last, a = ends ? r.from - 1 : r.from, b = ends ? r.to + 1 : r.to, m = (r.from + r.to) >> 1;
       if (long < S.roughLines * line || (ends && long >= S.roughBridge * line && long <= S.roughStraight * Math.hypot(sx[a]! - sx[b]!, sy[a]! - sy[b]!)) || cutBelow(part[r.line]!, sx[m]!, sy[m]!, l.z - l.heightMm)) continue;
-      const box = none();
-      for (let i = r.from; i <= r.to; i++) grow(box, sx[i]!, sy[i]!);
-      gather(rough, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: (long * width[r.line]!) / 1000 }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
+      const box = none(), floor = l.z - l.heightMm - S.slackLayers * set.layerMm;
+      // A ring that lies over nothing all the way round begins there by itself: that is a piece, and told as one.
+      let out = 0;
+      for (let i = r.from; i <= r.to; i++) { grow(box, sx[i]!, sy[i]!); if (out < S.roughLines * line && (r.from > r.first || r.to < r.last)) { const c = cellAt(sx[i]!, sy[i]!); if (!wider.some((q) => top[c + q]! >= floor)) out += cell; } }
+      gather(rough, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: (long * width[r.line]!) / 1000, ...(out >= S.roughLines * line && { out: true as const }) }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
     }
 
     // Support under it: what it lies on.
@@ -335,7 +342,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('stem', weak.map((w): Spot => ({ part: w.part, layer: w.layer, last: w.layer, z: w.z, box: w.box, much: w.slim, tall: w.tall })), (l) => l[0]!.much, true);
   // What is told already as in the air is not told again, where that is most of it.
   const told = (r: Spot): number => hangs.reduce((n, s) => (s.part === r.part && s.last >= r.layer - 1 && s.layer <= r.last + 1 && s.box.x0 <= r.box.x1 && r.box.x0 <= s.box.x1 && s.box.y0 <= r.box.y1 && r.box.y0 <= s.box.y1 ? n + s.much * line : n), 0);
-  put('rough', rough.filter((s) => s.much >= S.roughMm2 && told(s) < s.much / 2), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  put('rough', rough.filter((s) => (s.out || s.much >= S.roughMm2) && told(s) < s.much / 2), (l) => l.reduce((sum, s) => sum + s.much, 0));
   put('perch', perch, (l) => l.at(-1)!.much, true);
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, cutBelow, S), (l) => l.reduce((sum, s) => sum + s.much, 0));

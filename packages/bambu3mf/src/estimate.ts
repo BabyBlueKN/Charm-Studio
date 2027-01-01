@@ -639,10 +639,11 @@ const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.lengt
 /** Seconds of a layer: the lines, what is lost getting up to speed, and the moves between. */
 interface Took { s: number; a: number; b: number; /** Length of the lines, mm. */ mm: number; /** For support. */ held: number; /** Of `b`, one way round the walls to an island, which the first one does not need. */ one: number }
 /** `uses`: the filaments of each layer, as bits, those of the purge piece too. `high`: how high the part itself is, mm: its piece can be higher. */
-type Works = readonly { part: Work; piece: Work | null; uses: Uint32Array; high: number }[];
+interface Made { part: Work; piece: Work | null; uses: Uint32Array; high: number; /** For each support of ours in it: the part it is for, and the object as it would be without that support. */ bare?: { helps: number; rest: Made }[] }
+type Works = readonly Made[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1;
-  return objects.map((o): Works[number] => {
+  return objects.map((o): Made => {
     const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter(isPrinted), others = volumes.filter((e) => e.own);
     const topOf = (all: readonly { mesh: { positions: ArrayLike<number> } }[]): number => { let z = 0; for (const { mesh: { positions: q } } of all) for (let i = 2; i < q.length; i += 3) z = Math.max(z, q[i]!); return z; }, partHigh = topOf([o, ...others]), high = topOf([o, ...volumes]);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
@@ -677,13 +678,21 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
         });
       }
     }
-    part.brimMm2 = brimOf(reader(o.settings, settings), [o, ...volumes].map(({ mesh }) => mesh), o.ears);
+    const ringOf = (all: readonly { mesh: Mesh }[]): number => brimOf(reader(o.settings, settings), all.map(({ mesh }) => mesh), o.ears);
+    part.brimMm2 = ringOf([o, ...volumes]);
     // Purge pieces are many small blocks; together they are one more part of the object.
-    const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
-    if (!extra.length) return { part, piece: null, uses: part.uses, high: partHigh };
-    const uses = part.uses.map((u, k) => extra.reduce((n, w) => n | w.uses[k]!, u)), sum = extra[0]!;
-    for (const w of extra.slice(1)) joinTo(sum, w);
-    return { part, piece: sum, uses, high: partHigh };
+    const beside = volumes.filter((e) => !e.own), extra = beside.map((e) => of(e, false)), made = (from: Work, all: readonly Work[]): Made => {
+      if (!all.length) return { part: from, piece: null, uses: from.uses, high: partHigh };
+      const uses = from.uses.map((u, k) => all.reduce((n, w) => n | w.uses[k]!, u)), sum = all[0]!;
+      for (const w of all.slice(1)) joinTo(sum, w);
+      return { part: from, piece: sum, uses, high: partHigh };
+    };
+    // Before they are joined, as that adds all to the first one.
+    const bare = [...new Set(beside.flatMap((e) => (e.helps === undefined ? [] : [e.helps])))].map((helps) => {
+      const [first, ...others] = extra.filter((_, i) => beside[i]!.helps !== helps);
+      return { helps, rest: made({ ...part, brimMm2: part.brimMm2 && ringOf([o, ...volumes.filter((e) => e.helps !== helps)]) }, first ? [structuredClone(first), ...others] : []) };
+    });
+    return { ...made(part, extra), ...(bare.length && { bare }) };
   });
 }
 /** The highest layer with something that is held up, -1 for none. */
@@ -738,6 +747,21 @@ export function outsideFilaments(plates: readonly PlateInput[], filaments: reado
 export function solidCost(solid: Pick<ObjectInput, 'mesh' | 'settings'>, settings: EstimateInput['settings'], filament: EstimateFilament): { seconds: number; grams: number } {
   const [e] = estimatePlates({ objects: [{ name: '', filament: 1, ranges: [], ...solid } as unknown as ObjectInput], plates: [{ name: '', objects: [0] } as unknown as PlateInput], settings: { ...settings, enable_support: '0', enable_prime_tower: '0' }, filaments: [filament] });
   return { seconds: Math.max(0, e!.seconds - E.readySeconds[Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1 ? 'two' : 'one']), grams: e!.grams };
+}
+/**
+ * What each support of ours adds to its plate, by the part it is for: the plate with it less the plate without it. Not what it would take alone: a small layer waits to cool in any
+ * case, and support is often printed in that time. Against 24 pairs of slices with and without it (made-up shapes, A1 and X2D): 0.91 to 1.31 times the grams and 0.68 to 1.19 times the
+ * time, least for thin round ones; worked out from its size alone (`lidCost`) it was up to 2.6 times the time, and as little as 0.62 of the grams.
+ */
+export function addedBy(input: EstimateInput, works: Works, whole: readonly PlateEstimate[]): Map<number, { seconds: number; grams: number }> {
+  const out = new Map<number, { seconds: number; grams: number }>();
+  input.plates.forEach((plate, k) => {
+    for (const i of plate.objects) for (const { helps, rest } of works[i]?.bare ?? []) {
+      const [e] = estimatePlates({ ...input, plates: [plate] }, works.map((w, n) => (n === i ? rest : w))), was = out.get(helps);
+      out.set(helps, { seconds: Math.max(0, whole[k]!.seconds - e!.seconds) + (was?.seconds ?? 0), grams: Math.max(0, whole[k]!.grams - e!.grams) + (was?.grams ?? 0) });
+    }
+  });
+  return out;
 }
 export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput, works: Works = worksOf({ objects, settings, filaments })): PlateEstimate[] {
   const project = reader(settings), count = filaments.length, gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);

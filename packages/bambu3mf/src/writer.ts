@@ -70,6 +70,8 @@ export interface PartInput {
   kind?: string;
   /** It touches its part nowhere and holds nothing up, as the smooth support: whether the part can stand is judged without it. Only the checks ask. */
   loose?: boolean;
+  /** The part it is made for, by its place among the parts: what it adds to the plate is said by it (`addedBy` in estimate.ts). Support of ours, and the brim that only the support has. */
+  helps?: number;
   /** A brim of ours, one layer round the foot (`ownBrim.ts`): it holds as a brim does, not as a foot. */
   brim?: true;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
