@@ -80,6 +80,8 @@ export interface Ordered {
   feet?: PostBlock[];
   /** How each part holds on the plate, in the order they were given. */
   holds?: Hold[];
+  /** For each part, whether its brim is drawn by us as part of the shape (`ownBrim.ts`): the slicer then prints no brim for it, and none is looked for in the sliced file. */
+  ownBrims?: boolean[];
   /** What speaks against each part standing while it prints, in the same order; the slicer's support is not counted. Only with `layoutOnly`. */
   risks?: (Risk | null)[];
   /** How each part stands, measured for the order of danger. With `layoutOnly` only for those that `holds` or `risks` say something of; null: not measured. */
@@ -154,10 +156,11 @@ export function wholeOf(p: Pick<OrderPart, 'positions' | 'indices' | 'paint' | '
   if (p.paint) for (let t = 0; t < n; t++) if (p.paint[t]) all.paint[t] = p.paint[t]!;
   return { ...all, positions: Float64Array.from([p, ...p.with.map((w) => w.mesh)].flatMap((m) => Array.from(m.positions))) };
 }
-/** The filaments a part is printed with, counted from 1. */
+/** The filaments a part is printed with, counted from 1: its own, and those of the shapes that come with it. */
 export function filamentsIn(p: OrderPart): number[] {
-  const used = new Set<number>(), n = p.indices.length / 3;
-  for (let t = 0; t < n; t++) used.add(p.paint?.[t] || p.filament);
+  const used = new Set<number>(), of = ({ indices, paint }: PartMesh, filament: number): void => { for (let t = 0; t < indices.length / 3; t++) { const f = paint?.[t] || filament; if (f) used.add(f); } };
+  of(p, p.filament);
+  for (const e of [...(p.with ?? []), ...(p.foot ? [p.foot.part] : []), ...(p.post?.parts ?? [])]) if (!e.kind || e.kind === 'normal_part' || e.kind === 'modifier_part') of(e.mesh, e.filament);
   return [...used].sort((a, b) => a - b);
 }
 export function boxOf(id: string, positions: ArrayLike<number>, extruders: number[]): PartFootprint {
@@ -292,12 +295,12 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   const many = groups.get('several'), sides = many && !inTurn ? [false, true].map((on) => many.filter((i) => usedBy[i]!.includes(away ?? 0) === on)).filter((l) => l.length > 0) : [], apart = sides.flatMap((l) => (loads ? byLoad(l, usedBy, loads) : [l]));
   if (apart.length > 1) { groups.delete('several'); apart.forEach((list, k) => groups.set(`several ${k}`, list)); }
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
-  const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
+  const painted = (p: Pick<PartMesh, 'paint'>) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
   /** The part where it was laid, and its post with it. */
   const lay = (i: number, plate: number, by: readonly [number, number, number?]): void => {
     const p = parts[i]!, { id } = boxes[i]!, to = (v: number, k: number): number => v + (by[k] ?? 0);
     meshes.set(id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => to(v, j % 3)), ...painted(p), ...(p.marks && { marks: p.marks }) });
-    const besides = (all: readonly PartInput[]): PartInput[] => all.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => to(v, j % 3)) } }));
+    const besides = (all: readonly PartInput[]): PartInput[] => all.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => to(v, j % 3)), ...painted(e.mesh) } }));
     const aids = [...(p.with ?? []), ...(p.foot ? [p.foot.part] : [])];
     if (aids.length) {
       extra.set(id, besides(aids));

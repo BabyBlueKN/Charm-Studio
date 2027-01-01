@@ -2,7 +2,7 @@
  * A support that is to let go by itself: thin walls, one line wide, that spread from one stem like the ribs of a fan and stop one EMPTY layer below the part. All of it lies
  * under the lowest face of the part, seen from the plate, so it never closes round anything and comes out sideways, along its ribs. Where something has to hold, a few
  * small points cross the empty layer, in one row along the way it is pulled, so that they break one after the other. A tab beside the part is there to grip.
- * How large things are: `fanDefaults`. NOTHING HERE HAS BEEN PRINTED.
+ * How large things are: `fanDefaults`. Ribs like these were printed once (see there): no longer made by themselves, only where someone asks for them.
  */
 import { boundsOf } from './hold';
 import { RedArea } from './redArea';

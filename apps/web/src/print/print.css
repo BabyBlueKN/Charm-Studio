@@ -251,7 +251,9 @@
 @media (pointer: coarse) { .print-fit { min-height: 44px; } }
 
 /* Several files on shared plates (W-83 a). */
-.print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
+.print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--sp-2); min-height: 0; padding: var(--sp-5); overflow: auto; }
+.print-start > section { width: 100%; text-align: center; }
+.print-start > section > h2 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
 .print-start > .print-nothing { padding: 0; }
 .sheet-page { display: contents; }
 .sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'], .print-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
@@ -276,7 +278,7 @@
 .sheet-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 var(--sp-2) var(--sp-2) 22px; }
 .sheet-more .print-hint { flex-basis: 100%; padding-top: 0; }
 .sheet-number { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
-.sheet-number > input { width: 4.6em; min-height: 32px; }
+.sheet-number > input { width: 5.4em; min-height: 32px; }
 .sheet-number > select { min-height: 32px; }
 .print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
 

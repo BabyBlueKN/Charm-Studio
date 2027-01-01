@@ -86,7 +86,7 @@ export const lyingAt = (p: BoltPart): number => D.print.lyingAt * p.wideMm;
 /** Height of the dome of a low head at this distance from its middle: part of a ball, as wide and as high as the head. */
 export function domeAt(p: BoltPart, r: number): number {
   const w = p.headMm / 2, R = (w * w + p.headHighMm ** 2) / (2 * p.headHighMm);
-  return R - Math.sqrt(R * R - r * r);
+  return R - Math.sqrt(Math.max(0, R * R - r * r));
 }
 /** Heights and widths along a bolt that stands on its head, for the solid and for its size alike. `from` to `end - tip` is the thread; over it a short plain tip as thin as its core, whose rim slopes. `under`: so far over 0 a dome begins, whose middle the key took away. */
 export function boltMeasures(p: BoltPart): { t: ThreadShape; plainMm: number; head: number; from: number; end: number; tip: number; slope: number; rod: boolean; under: number } {
@@ -100,6 +100,63 @@ export function gripHollows(wideMm: number): { many: number; r: number; at: numb
   return { many: Math.max(6, Math.round((Math.PI * wideMm) / 6)), r, at: wideMm / 2 + 0.35 * r };
 }
 
+/** Keep the entered dimensions in old files. Resolve unsafe cuts the same way in the editor and both geometry paths. */
+export function fitMechanical(p: MechanicalPart): { part: MechanicalPart; note?: string } {
+  const changes: string[] = [];
+  const up = (x: number): number => Math.ceil(x * 1000 - 1e-8) / 1000;
+  const down = (x: number): number => -up(-x);
+  if (p.type === 'nut' && p.shape === 'thumb') {
+    const outer = threadShape(p.wideMm, p.pitchMm, p.roomMm).outer;
+    // The entrance flares on both faces. Leave the usual half millimeter at the thread.
+    const need = outer + Math.max(0.5, 0.05 + Math.min(p.pitchMm / 4, p.highMm / 10) + 0.01);
+    const inside = (width: number): number => {
+      const g = gripHollows(width);
+      return g.at - g.r;
+    };
+    if (inside(p.acrossMm) >= need) return { part: p };
+    let lo = p.acrossMm;
+    let hi: number = D.limits.acrossMm[1];
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (inside(mid) < need) lo = mid;
+      else hi = mid;
+    }
+    const acrossMm = up(hi);
+    return { part: { ...p, acrossMm }, note: 'Used a ' + acrossMm + ' mm nut to leave a wall around the thread.' };
+  }
+  if (p.type !== 'bolt' || p.head === 'none' || !p.keyMm) return { part: p };
+  const wall = D.print.keyWallMm, root = Math.sqrt(3);
+  let { headHighMm, keyMm, keyDeepMm } = p;
+  const { headMm, lengthMm } = p;
+  const radius = headMm / 2, flat = p.head === 'flat';
+  // Width and length belong to validation. A lying bolt may open onto its flat side.
+  if (p.head === 'button') headHighMm = Math.min(radius, Math.max(headHighMm, 0.5 + wall));
+  const floor = Math.min(wall, headHighMm / 2);
+  const shallow = Math.min(0.5, headHighMm - floor);
+  const slope = flat ? (radius - p.wideMm / 2) / headHighMm : 0;
+  const rim = radius - (p.head === 'socket' ? 0.4 : 0);
+  const maxKey = root * (rim - wall - slope * shallow);
+  keyMm = Math.min(keyMm, down(maxKey));
+  const limit = slope > 0 ? (radius - keyMm / root - wall) / slope : Infinity;
+  // A narrow key may extend into a flat bolt if even the root of the thread surrounds it.
+  const core = threadShape(p.wideMm, p.pitchMm, -p.roomMm).inner;
+  const through = flat && keyMm / root + wall <= core;
+  const depth = through ? Math.min(headHighMm + lengthMm / 2, lengthMm - Math.min(0.8 * p.pitchMm, (lengthMm - headHighMm) / 4) - wall) : headHighMm - floor;
+  keyDeepMm = Math.min(keyDeepMm, down(Math.min(depth, limit < headHighMm ? limit : Infinity)));
+  if (p.head === 'button') {
+    // All six corners must enter the dome before the floor of the key opening.
+    const dome = { ...p, headHighMm };
+    const R = (radius ** 2 + headHighMm ** 2) / (2 * headHighMm);
+    const height = headHighMm - wall - 0.011;
+    keyMm = Math.min(keyMm, down(root * Math.sqrt(height * (2 * R - height))));
+    keyDeepMm = Math.max(0.5, keyDeepMm, up(domeAt(dome, keyMm / root) + 0.01));
+  }
+  if (headHighMm !== p.headHighMm) changes.push('head height ' + headHighMm);
+  if (keyMm !== p.keyMm) changes.push('key width ' + keyMm);
+  if (keyDeepMm !== p.keyDeepMm) changes.push('key depth ' + keyDeepMm);
+  return changes.length ? { part: { ...p, headHighMm, keyMm, keyDeepMm }, note: 'Used ' + changes.join(' mm and ') + (p.head === 'button' && p.headHighMm > radius ? ' mm to keep the dome within its width.' : ' mm to keep the key opening inside the head.') } : { part: p };
+}
+
 const TAU = 2 * Math.PI, ROUND = 720;
 /** The corners of a hexagon, two flat sides across X: a lying bolt stands on one of them. */
 const hexRing = (flats: number): [number, number][] => Array.from({ length: 6 }, (_, i) => [(flats / Math.sqrt(3)) * Math.cos((TAU * (i + 0.5)) / 6), (flats / Math.sqrt(3)) * Math.sin((TAU * (i + 0.5)) / 6)]);
@@ -107,7 +164,8 @@ const hexRing = (flats: number): [number, number][] => Array.from({ length: 6 },
  * Points that reach as far out as the part does on every side, to 0.0001 mm: its size in any position follows from them at once, where
  * asking the solid takes seconds for a thread.
  */
-export function mechPoints(p: MechanicalPart): Vec3[] {
+export function mechPoints(raw: MechanicalPart): Vec3[] {
+  const p = fitMechanical(raw).part;
   if (p.type === 'gear') return gearPoints(p);
   if (isFitting(p)) return fittingPoints(p);
   const lying = p.type === 'bolt' && p.lying, low = lying ? lyingAt(p) : Infinity, out: Vec3[] = [];

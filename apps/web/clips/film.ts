@@ -33,6 +33,9 @@ export class Film {
   /** Where a share of the picture is on the page. */
   private on = ([x, y]: Spot): Spot => [this.area.x + x * this.area.width, this.area.y + y * this.area.height];
 
+  /** The share of the picture that a place on the page is. */
+  share = ([x, y]: Spot): Spot => [(x - this.area.x) / this.area.width, (y - this.area.y) / this.area.height];
+
   async shoot(ms = STEP): Promise<void> {
     await this.page.clock.runFor(Math.max(1, Math.round(ms) - FRAME));
     // What a worker answers comes in its own time. The app draws again at its next frame, also after a small picture for the list of models, which is taken from another side.

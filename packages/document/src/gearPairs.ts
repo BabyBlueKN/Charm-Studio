@@ -1,9 +1,9 @@
 /** Two gears that run together (W-86, docs/design/MECHANICAL.md): where the second stands, how many teeth push at a time, and what fits when they do not. */
 import { gearDefaults as G } from '@charm-studio/defaults';
-import { gearGap, gearMeasures, gearOf, gearTop, inv, outward, rolled, teethOf, validateGear, withTeeth, type GearForm, type GearMeasures, type GearPart } from './gears';
+import { gearGap, gearMeasures, gearOf, gearTop, minHubMm, inv, outward, rolled, teethOf, validateGear, withTeeth, type GearForm, type GearMeasures, type GearPart } from './gears';
 
 /** How far apart their shafts are (for a bar: from the shaft to its rolling line), and how many teeth push at a time. */
-export interface GearPair { apartMm: number; overlap: number }
+export interface GearPair { apartMm: number; overlap: number; a?: GearPart; b?: GearPart; note?: string }
 
 /** What of a gear is filled, across the shaft: a place there, and how far from the outline it may be. */
 function filled(p: GearPart, g: GearMeasures): (x: number, y: number) => boolean {
@@ -42,7 +42,13 @@ function clash(a: GearPart, b: GearPart, apart: number): boolean {
 }
 /** The second gear is for the first, and the first may be any: how they run, or in words why they do not. */
 export function gearPair(a: GearPart, b: GearPart): GearPair | string {
-  if (a.form !== 'wheel') return b.form === 'wheel' ? gearPair(b, a) : 'One of the two must be a wheel.';
+  if (a.form !== 'wheel') {
+    if (b.form !== 'wheel') return 'One of the two must be a wheel.';
+    const pair = gearPair(b, a);
+    if (typeof pair === 'string' || !pair.a) return pair;
+    const { a: wheel, ...rest } = pair;
+    return { ...rest, b: wheel };
+  }
   if (Math.abs(a.moduleMm - b.moduleMm) > 1e-6 || a.angleDeg !== b.angleDeg) return 'Both need the same tooth size.';
   if (a.slant !== b.slant || (a.slant !== 'straight' && (a.slantDeg !== b.slantDeg || a.lean !== (b.form === 'wheel' ? -b.lean : b.lean)))) return 'Their teeth lean differently.';
   // The place where arrows turn round is in the middle of each.
@@ -65,7 +71,39 @@ export function gearPair(a: GearPart, b: GearPart): GearPair | string {
   if (clash(a, b, apartMm)) return RUN_INTO;
   /** What slanted teeth have on top, along the shaft: as far as both reach. */
   const more = (Math.sin(g.beta) * Math.min(a.wideMm, b.wideMm)) / (Math.PI * n) / (a.slant === 'arrow' ? 2 : 1), overlap = Math.max(0, off - Math.max(on, from)) / (Math.PI * g.m * Math.cos(g.alpha)) + more;
-  return overlap < G.overlap.least ? 'With so few teeth, one lets go before the next takes hold.' : { apartMm, overlap };
+  return overlap < G.overlap.least ? 'With so few teeth, one lets go before the next takes hold.' : clearCollars(a, b, apartMm, overlap);
+}
+
+// Bottoms are level. Keep the pitch distance so the teeth still mesh.
+function clearCollars(a: GearPart, b: GearPart, apartMm: number, overlap: number): GearPair | string {
+  const pair: GearPair = { apartMm, overlap };
+  const gap = G.print.collarGapMm;
+  const trim = (p: GearPart, other: GearPart): number => {
+    if (p.form !== 'wheel' || !p.hubHighMm) return 0;
+    if (p.wideMm >= other.wideMm) return p.hubMm;
+    const tip = gearMeasures(other).tip;
+    const room = other.form === 'ring' ? tip - apartMm : apartMm - tip;
+    return Math.min(p.hubMm, 2 * (room - gap));
+  };
+  let x = trim(a, b), y = trim(b, a);
+  if (x > 0 && y > 0 && Math.max(a.wideMm, b.wideMm) < Math.min(a.wideMm + a.hubHighMm, b.wideMm + b.hubHighMm)) {
+    const excess = Math.max(0, (x + y) / 2 + gap - apartMm);
+    // Split the reduction evenly until one collar reaches its minimum wall.
+    const take = excess === 0 ? 0 : Math.max(2 * excess - (y - minHubMm(b)), Math.min(excess, x - minHubMm(a)));
+    x -= take;
+    y -= 2 * excess - take;
+  }
+  const sizes: number[] = [];
+  for (const [side, p, width] of [['a', a, x], ['b', b, y]] as const) {
+    if (p.form !== 'wheel' || !p.hubHighMm || width >= p.hubMm) continue;
+    const hubMm = Math.min(width, Math.max(minHubMm(p), Math.floor(width * 1000 + 1e-8) / 1000));
+    const next = { ...p, hubMm };
+    if (validateGear(next)) return 'The collar needs more room around the shaft.';
+    pair[side] = next;
+    sizes.push(hubMm);
+  }
+  if (sizes.length) pair.note = 'Used ' + [...new Set(sizes)].join(' and ') + ' mm collars so the gears clear each other.';
+  return pair;
 }
 const RUN_INTO = 'The teeth of these two would run into each other.';
 
@@ -73,6 +111,7 @@ const RUN_INTO = 'The teeth of these two would run into each other.';
 export function pairPlace(a: GearPart, b: GearPart): { x: number; y: number; turnDeg: number } | string {
   const p = gearPair(a, b);
   if (typeof p === 'string') return p;
+  if (p.note) return p.note;
   if (a.form === 'rack') return { x: 0, y: p.apartMm, turnDeg: -90 };
   if (a.form === 'ring') return { x: p.apartMm, y: 0, turnDeg: 0 };
   return b.form === 'ring' ? { x: -p.apartMm, y: 0, turnDeg: 0 } : { x: p.apartMm, y: 0, turnDeg: b.form === 'rack' ? 90 : 180 + 180 / b.teeth };

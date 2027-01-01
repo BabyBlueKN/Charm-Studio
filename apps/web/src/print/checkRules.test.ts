@@ -5,7 +5,7 @@ import type { HeldPart } from './HoldCheck';
 import type { LookKind, LookRow } from './looks';
 import type { ShakyPart } from './standWords';
 
-type Leg = { atMm: number; aloneMm: number; slim: number };
+type Leg = { atMm: number; aloneMm: number; slim: number; of?: number };
 const part = (key: string, { area = 200, brim = 0, fine = true, leg = null as Leg | null } = {}): HeldPart => ({
   key, part: key, name: `Part ${key}`, feet: true, hold: { areaMm2: area, heightMm: 30, places: 1, lever: 1, need: fine ? 'ok' : 'foot', has: { brimMm: brim, foot: false }, fine },
   stand: { count: leg ? 1 : 0, mm2: leg ? 2 : 0, leg, beside: 0, lever: 1, passes: 0 },
@@ -60,11 +60,15 @@ describe('the one check before saving', () => {
   it('offers another side first for what begins in the air, then our own support or a cut, and never the slicer’s support', () => {
     const parts = [part('a', { leg: LEG }), part('b')], air = (more: Partial<Asked>) => { const { light, says, rows } = of(ask({ parts, ...more }), 'air'); return [light, says, ...rows.map((r) => [r.line, r.fix, r.parts])]; };
     expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);
-    // Parts of several files: neither can be done there.
+    expect(air({ parts: [part('a', { leg: { ...LEG, of: 6 } })] })).toEqual(['look', '1 part does', ['6 pieces of Part a begin in the air, 12 mm up.', 'lay', ['a']]]);
+    // Where neither can be done.
     expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', undefined, ['a']]]);
     const ways = (ours: boolean) => ({ laid: () => true, ways: { ours: () => ours } });
     expect(of(ask({ parts, ...ways(true) }), 'air').rows).toMatchObject([{ fix: 'ours', also: 'cut', parts: ['a'] }]);
     expect(of(ask({ parts, ...ways(false) }), 'air').rows).toMatchObject([{ fix: 'cut', parts: ['a'] }]);
+    // Parts of several files: our support, but no cut.
+    const here = (ours: boolean) => of(ask({ parts, laid: () => true, ways: { ours: () => ours, cut: false } }), 'air').rows.map((r) => [r.fix, r.also]);
+    expect([here(true), here(false)]).toEqual([[['ours', undefined]], [[undefined, undefined]]]);
     // One line for each, as what helps one does not help the other.
     expect(of(ask({ parts: [parts[0]!, part('c', { leg: LEG })], laid: () => true, ways: { ours: (key) => key === 'c' } }), 'air').rows.map((r) => [r.parts, r.fix])).toEqual([[['a'], 'cut'], [['c'], 'ours']]);
     expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach.', undefined, ['a']]]);
