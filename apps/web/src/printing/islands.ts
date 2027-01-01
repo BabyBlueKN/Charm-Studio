@@ -6,6 +6,7 @@
  * that what stands holds at two ends.
  */
 import type { SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import type { Stems } from './stems';
 
 export interface Island {
   /** Its place among the parts of the file. */
@@ -41,12 +42,12 @@ function spans(firm: readonly number[], piece: readonly number[], wide: number):
   return ends.some((a, i) => ends.slice(i + 1).some((b) => { const ax = a.x - mx, ay = a.y - my, bx = b.x - mx, by = b.y - my; return ax * bx + ay * by < -0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by); }));
 }
 
-/** `isPart`: lines of a part. `isSupport`: of the slicer's support. `isBrim`: of its brim, which lies on the plate and carries like it. `gapMm`: what may be left open above support. `most`: squares at most. */
-export function islandsOf(p: SlicedPlate, isPart: (kind: number) => boolean, isSupport: (kind: number) => boolean, isBrim: (kind: number) => boolean, all: Island['box'], S: IslandSizes, slackMm: number, most: number): Island[] {
+/** `isPart`: lines of a part. `isSupport`: of the slicer's support. `isBrim`: of its brim, which lies on the plate and carries like it. `gapMm`: what may be left open above support. `most`: squares at most. `follow`: is told of every piece of every layer too. */
+export function islandsOf(p: SlicedPlate, isPart: (kind: number) => boolean, isSupport: (kind: number) => boolean, isBrim: (kind: number) => boolean, all: Island['box'], S: IslandSizes, slackMm: number, most: number, follow?: (size: number, mm2: number) => Stems): Island[] {
   const pad = 1, cell = Math.max(0.36 * p.set.lineMm, Math.sqrt(((all.x1 - all.x0 + 2 * pad) * (all.y1 - all.y0 + 2 * pad)) / most)), wide = Math.ceil((all.x1 - all.x0 + 2 * pad) / cell) + 1, deep = Math.ceil((all.y1 - all.y0 + 2 * pad) / cell) + 1;
   const ox = all.x0 - pad, oy = all.y0 - pad, size = wide * deep, gap = p.set.supportGapMm + 1.5 * p.set.layerMm;
   const top = new Float32Array(size).fill(-1e6), soft = new Float32Array(size).fill(-1e6), ring = new Float32Array(size).fill(-1e6), of = new Int32Array(size).fill(-1), now = new Int32Array(size).fill(-1), base = new Float32Array(size), seen = new Int32Array(size).fill(-1), whose = new Int32Array(size);
-  const found: (Island & { open: boolean })[] = [], sides = [1, -1, wide, -wide];
+  const found: (Island & { open: boolean })[] = [], sides = [1, -1, wide, -wide], stems = follow?.(size, cell * cell);
   p.layers.forEach((l, k) => {
     const cells: number[] = [], under: number[] = [], next: [number[], number][] = [];
     for (let i = l.from; i < l.to; i++) {
@@ -69,25 +70,26 @@ export function islandsOf(p: SlicedPlate, isPart: (kind: number) => boolean, isS
       const piece = [first], from = new Map<number, number>(), box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       seen[first] = k;
       let on = 0, held = 0, plate = false;
-      const firm: number[] = [];
+      const firm: number[] = [], lies: number[] = [];
       for (let j = 0; j < piece.length; j++) {
         const c = piece[j]!, x = c % wide, y = (c - x) / wide, z0 = base[c]!, d = z0 - top[c]!;
         // Only what lies on the plate itself needs nothing else.
         if (z0 <= slackMm || (l.z > ring[c]! && z0 - ring[c]! <= gap)) plate = true;
-        else if (d <= slackMm) { on++; if (of[c]! < 0 || !found[of[c]!]!.open) firm.push(c); from.set(of[c]!, (from.get(of[c]!) ?? 0) + 1); } else if (d <= gap || z0 - soft[c]! <= gap) held++;
+        else if (d <= slackMm) { on++; if (stems) lies.push(c); if (of[c]! < 0 || !found[of[c]!]!.open) firm.push(c); from.set(of[c]!, (from.get(of[c]!) ?? 0) + 1); } else if (d <= gap || z0 - soft[c]! <= gap) held++;
         if (x < box.x0) box.x0 = x;
         if (x > box.x1) box.x1 = x;
         if (y < box.y0) box.y0 = y;
         if (y > box.y1) box.y1 = y;
         for (const s of sides) if (now[c + s] === k && seen[c + s] !== k) { seen[c + s] = k; piece.push(c + s); }
       }
-      const mm2 = piece.length * cell * cell, alone = [...from.keys()].filter((i) => i >= 0 && found[i]!.open);
+      const mm2 = piece.length * cell * cell, around = { x0: ox + box.x0 * cell, y0: oy + box.y0 * cell, x1: ox + box.x1 * cell, y1: oy + box.y1 * cell }, alone = [...from.keys()].filter((i) => i >= 0 && found[i]!.open);
+      stems?.piece(whose[first]!, k, l.z - l.heightMm, piece, lies, held, plate || held > lies.length, around);
       let id = -1;
       if (plate) for (const i of alone) found[i]!.open = false;
       else if (on < S.islandOn * piece.length && !spans(firm, piece, wide)) {
         for (const i of alone) found[i]!.open = false;
         id = found.length;
-        found.push({ part: whose[first]!, layer: k, z: l.z, to: l.z, box: { x0: ox + box.x0 * cell, y0: oy + box.y0 * cell, x1: ox + box.x1 * cell, y1: oy + box.y1 * cell }, mm2, most: mm2, layers: 1, carried: held / piece.length, open: true });
+        found.push({ part: whose[first]!, layer: k, z: l.z, to: l.z, box: around, mm2, most: mm2, layers: 1, carried: held / piece.length, open: true });
       } else if (alone.length && !from.has(-1)) {
         // Only on pieces that stand alone themselves: the first of them goes on.
         id = alone[0]!;
@@ -100,6 +102,7 @@ export function islandsOf(p: SlicedPlate, isPart: (kind: number) => boolean, isS
       next.push([piece, id]);
     }
     for (const [piece, id] of next) for (const c of piece) of[c] = id;
+    stems?.layer(l.z);
     for (const c of cells) top[c] = l.z;
     for (const c of under) soft[c] = l.z;
   });

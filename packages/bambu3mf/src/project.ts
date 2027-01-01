@@ -33,6 +33,7 @@ export const TOWER_CLEARANCE_MM = 3;
 export { BAMBU_STUDIO_VERSION };
 
 export interface ExportIssue {
+  towerFallback?: true;
   severity: 'error' | 'warning' | 'info';
   message: string;
 }

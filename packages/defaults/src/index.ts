@@ -2222,9 +2222,9 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
  * there had 1 to 10.4 mm2, and on a plate that came out the smallest had 19. `slimLeg`: a piece that starts on support alone and is so many times as high as it is wide may be knocked over; as
- * `positionDefaults.slimTimes`, A CAREFUL GUESS, NOT PROVEN BY A PRINT.
+ * `positionDefaults.slimTimes`, A CAREFUL GUESS, NOT PROVEN BY A PRINT. `growsMm`: from here on it is said how tall a piece grows by itself (one of 5 mm broke off in a real print, 2026-12-31).
  */
-export const checkDefaults = { looseMm2: 12, slimLeg: 5 } as const;
+export const checkDefaults = { looseMm2: 12, slimLeg: 5, growsMm: 2 } as const;
 
 /**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
@@ -2899,6 +2899,16 @@ export const lookDefaults = {
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,
+  /**
+   * A piece that grows by itself on something thin: to `stemHeavy` times what holds it, by `stemMm` at least, and `stemSlim` times as tall as a square of what holds it is wide.
+   * From ONE real print (0.2 mm nozzle, layers of 0.06 mm): a piece 5 mm tall on a post came off and was measured at 7; its twin on a broad foot stood, at 1.2. The limit between is a careful guess; from `stemBad` on it may spoil the print.
+   */
+  stemHeavy: 2, stemMm: 1, stemSlim: 4, stemBad: 6,
+  /**
+   * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
+   * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
+   */
+  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5,
   /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
   skinMm2: 30,
   skinPlaceMm2: 4,

@@ -55,7 +55,7 @@ function sizeOf({ shape }: PlatePart): { low: number; high: number; middle: [num
 interface PlateOrder { key: string; name: string; /** The objects by their places in the order of the plates. */ now: number[]; list: { id: string; high: number; parts: PlatePart[]; keys: string[] }[]; clashes: TurnClash[]; /** It was chosen, not the usual one. */ chosen: boolean }
 
 /** `keyOf`: the key of a part, by its id on the plates. */
-export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
+export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choice }: { /** The page keeps which part is chosen, such as in its list. */ choice?: readonly [string | null, (id: string | null) => void]; /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; orderKey?: (id: string, plate: PrintPlate) => string | undefined; keyOf: (id: string) => string | undefined }) {
   const [mine, setMine] = useState<string | null>(null), [part, setPart] = choice ?? [mine, setMine], [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [above, setAbove] = useState<number | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   /** One part prints and has nothing of its own: what is chosen is for it, and there is nothing to choose between. */
   const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density && !h.own.parts[single]?.layer_height;
@@ -113,7 +113,7 @@ export function useHow({ h, shown, keyOf, single, apart, choice }: { /** The pag
     const room = p.size?.room ?? shown?.room;
     if (!room || (p.objects?.length ?? 0) < 2) return [];
     const now = move?.plate === p.key ? move.order : p.objects!.map((_, i) => i), list = now.map((i) => p.objects![i]!), of = list.map((o) => o.ids.flatMap((id) => p.parts.find((q) => q.id === id) ?? []));
-    return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => keyOf(id) ?? []) })), chosen: p.parts.some((q) => h.own.parts[keyOf(q.id) ?? '']?.print_turn !== undefined) }];
+    return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => orderKey(id, p) ?? []) })), chosen: p.parts.some((q) => h.own.parts[orderKey(q.id, p) ?? '']?.print_turn !== undefined) }];
   });
   look.tags = (p) => {
     const o = orders.find((q) => q.key === p.key);

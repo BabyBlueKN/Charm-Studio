@@ -223,3 +223,14 @@ describe('the same job with other choices', () => {
     expect([on('b 0').own, on('b 0').hows]).toEqual([undefined, { 'b 0': { own: { follow_layers: '1' } } }]);
   });
 });
+
+it('forgets a filament only when its last file leaves', async () => {
+  await addFiles([file('a.stl'), file('b.stl')]);
+  const [a, b] = now().files, red = { productId: '1', colour: 'Red' };
+  useSheet.setState({ chosen: { '#FF0000': red } });
+  choose(b!.parts[0]!.id, { done: true });
+  loseFile(a!.id);
+  expect(now().chosen['#FF0000']).toEqual(red);
+  loseFile(b!.id);
+  expect(now().chosen).toEqual({});
+});

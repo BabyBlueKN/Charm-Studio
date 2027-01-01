@@ -170,7 +170,7 @@ export async function addHeld(ask: Omit<Parameters<typeof sheetHeldInWorker>[0],
   if (!a) return false;
   take(id, name, a);
   const hows = howsOf(a.parts, own, (p) => p.own);
-  set((s) => ({ on: true, problems: [], hows: { ...s.hows, ...hows }, chosen: { ...s.chosen, ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] ? [[h, spools[i]!]] : []))) } }));
+  set((s) => ({ on: true, problems: [], hows: { ...s.hows, ...hows }, chosen: { ...Object.fromEntries(ask.hexes.flatMap((h, i) => (spools[i] && a.parts.some((p) => p.hexes.includes(h)) ? [[h, spools[i]!]] : []))), ...s.chosen } }));
   return true;
 }
 /** What the page with several files calls itself where the layers are kept. */
@@ -179,7 +179,9 @@ export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));
   sheetDropInWorker([...gone]);
-  set((s) => ({ before: null, files: s.files.filter((q) => q.id !== id), sent: Object.fromEntries(Object.entries(s.sent).filter(([k]) => !gone.has(k))), choices: Object.fromEntries(Object.entries(s.choices).filter(([k]) => !gone.has(k))), hows: Object.fromEntries(Object.entries(s.hows).filter(([k]) => !gone.has(k))), stays: staysOf(s.stays, (k) => !gone.has(k)) }));
+  const files = get().files.filter((q) => q.id !== id);
+  const used = new Set(files.flatMap((q) => q.parts.flatMap((p) => p.hexes)));
+  set((s) => ({ before: null, files, chosen: Object.fromEntries(Object.entries(s.chosen).filter(([hex]) => used.has(hex))), sent: Object.fromEntries(Object.entries(s.sent).filter(([k]) => !gone.has(k))), choices: Object.fromEntries(Object.entries(s.choices).filter(([k]) => !gone.has(k))), hows: Object.fromEntries(Object.entries(s.hows).filter(([k]) => !gone.has(k.split('/')[0]!))), stays: staysOf(s.stays, (k) => !gone.has(k)) }));
 }
 export function choose(id: string, change: Partial<SheetChoice>): void {
   set((s) => {
