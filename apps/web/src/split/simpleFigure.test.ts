@@ -9,12 +9,13 @@ import { shapeFigure } from './shapePlan';
 let one: SimpleFigure;
 beforeAll(async () => { one = makeSimple(await loadEngine()); }, 120_000);
 
-const paintOf = (rgb: Uint8Array) => { const pal = paletteOf(one.mesh, rgb, D.filaments.most, D.manyColours.paletteOne); return { colours: pal.colours.map((c) => c.rgb), palette: withoutSpecks(one.mesh, pal.of, D.project.leastPatchMm2), own: (t: number): [number, number, number] => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!] }; };
-function planIn(colors: Colors) {
-  const { mesh, near } = one, { colours, palette, own } = paintOf(inColors(one, colors)), fine = figureParts(mesh, palette, colours, own, D.manyColours, near);
+const paintOf = (rgb: Uint8Array, fig = one) => { const pal = paletteOf(fig.mesh, rgb, D.filaments.most, D.manyColours.paletteOne); return { colours: pal.colours.map((c) => c.rgb), palette: withoutSpecks(fig.mesh, pal.of, D.project.leastPatchMm2), own: (t: number): [number, number, number] => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!] }; };
+/** The plan of a figure in these colors, of as many parts as asked for; without a number, as many as it has by nature. */
+function planIn(colors: Colors, fig = one, count?: number) {
+  const { mesh, near } = fig, { colours, palette, own } = paintOf(inColors(fig, colors), fig), fine = figureParts(mesh, palette, colours, own, D.manyColours, near);
   if (!fine) return null;
   const figure = shapeFigure(mesh, near, fine, colours, own, [0, -1, 0], D.shapeParts, D.manyColours);
-  return planAt({ figure, mesh, shown: mesh, shownOf: () => figure.of, colours, pack: (on) => packChoice(mesh, on), connector: () => 'peg', sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() }, figure.natural).items.map((i) => ({ name: i.name, on: unpackChoice(mesh, i.object) }));
+  return planAt({ figure, mesh, shown: mesh, shownOf: () => figure.of, colours, pack: (on) => packChoice(mesh, on), connector: () => 'peg', sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() }, count ?? figure.natural).items.map((i) => ({ name: i.name, on: unpackChoice(mesh, i.object) }));
 }
 const sum = (may: (t: number) => boolean): number => one.area.reduce((s, a, t) => s + (may(t) ? a : 0), 0);
 
@@ -45,3 +46,19 @@ it('a figure of one body color is none of several colors, upright, lying on its 
     expect(severalColours(turned, withoutShades(mesh, palette, colours, D.manyColours, own, near), D.manyColours, near), `${lying ? 'lying' : 'upright'}`).toBe(false);
   }
 });
+
+it('shoes of the color of the trousers come off alone, with nothing that was cut out of the trousers', async () => {
+  const fig = makeSimple(await loadEngine(), { tail: true }), shoes = SIMPLE_PARTS.indexOf('shoes'), legs = SIMPLE_PARTS.indexOf('trousers');
+  for (const count of [6, 8, 10]) {
+    const its = planIn(SIMPLE_LOOKS['hair, trousers and shoes alike']!, fig, count)!.filter((i) => /^(Shoes|Left foot|Right foot)$/.test(i.name)), on = fig.truth.map((_, t) => Number(its.some((i) => i.on[t])));
+    const mm2 = (k: number, all = false): number => fig.area.reduce((sum, a, t) => sum + (fig.truth[t] === k && (all || on[t]) ? a : 0), 0);
+    expect(its.length, `${count} parts`).toBeGreaterThan(0);
+    expect(mm2(shoes) / mm2(shoes, true), `${count} parts, the shoes`).toBeGreaterThan(0.85);
+    expect(mm2(legs) / (mm2(shoes) + mm2(legs)), `${count} parts, trousers in them`).toBeLessThan(0.1);
+    // In one place.
+    const start = on.indexOf(1), seen = new Uint8Array(on.length), list = [start];
+    seen[start] = 1;
+    for (const t of list) for (let k = 0; k < 3; k++) { const o = fig.near[3 * t + k]!; if (o >= 0 && on[o] && !seen[o]) { seen[o] = 1; list.push(o); } }
+    expect(list.length, `${count} parts, one place`).toBe(on.reduce((sum, v) => sum + v, 0));
+  }
+}, 120_000);

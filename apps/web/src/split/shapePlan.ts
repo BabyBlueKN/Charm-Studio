@@ -322,11 +322,13 @@ export function sleevesLast(order: readonly number[], names: readonly string[]):
 }
 
 /** Trousers and shoes of one color, told apart by their shape: the trousers stay as the body (piece 0), not a shoe. Nothing that ends below `ends` does. */
-function standsOnFeet({ positions: p, indices: x }: TriMesh, { of, cuts }: { of: Int32Array; cuts: readonly { from: number }[] }, first: number, ends: number): void {
+function standsOnFeet({ positions: p, indices: x }: TriMesh, { of, cuts }: { of: Int32Array; cuts: { from: number }[] }, first: number, ends: number): void {
   const its = [0, ...cuts.flatMap((c, i) => (c.from === 0 ? [first + i] : []))], top = new Map(its.map((i) => [i, -Infinity])), many = new Map<number, number>();
   of.forEach((i, t) => { if (top.has(i)) { top.set(i, Math.max(top.get(i)!, p[3 * x[3 * t]! + 2]!)); many.set(i, (many.get(i) ?? 0) + 1); } });
   const stands = its.filter((i) => top.get(i)! >= ends).sort((a, b) => many.get(b)! - many.get(a)!)[0];
   if (top.get(0)! >= ends || stands === undefined) return;
+  // What was cut out of the trousers is cut out of the body from now on, not out of the shoes that take their number.
+  for (const c of cuts) if (c.from === stands) c.from = 0;
   of.forEach((i, t) => { if (i === 0) of[t] = stands; else if (i === stands) of[t] = 0; });
 }
 
