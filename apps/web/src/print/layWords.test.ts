@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact } from './layWords';
+import { doneWords, lieWords, lightOf, sideWords, tiltWords, troubleWords, wantsContact, wantsOurs } from './layWords';
 import type { Lying } from '../export/position';
 
 const len = (mm: number): string => `${Math.round(mm)} mm`;
@@ -51,6 +51,14 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'fins', why: 'tip' }), len)).toBe('It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.');
     expect(troubleWords(lying({ stands: 'falls', why: 'neck' }), len)).toBe('On no side does it stand by itself: a thin neck carries it.');
     expect(troubleWords(lying({ stands: 'falls', why: 'top', heightMm: 97 }), len)).toBe('On no side does it stand by itself: 97 mm is too tall for its foot.');
+  });
+  it('says small spots in words, and offers help for them without calling the part bad', () => {
+    const two = lying({ air: air(2), spotsMm2: 54 });
+    expect(troubleWords(two, len)).toBe('2 small pieces begin in the air, 54 mm² in all: a little rough there, but it stands well.');
+    expect(troubleWords(lying({ air: air(1), spotsMm2: 10 }), len)).toBe('One small piece begins in the air, 10 mm² wide: a little rough there, but it stands well.');
+    expect(troubleWords({ ...two, seenMm2: 140 }, len)).toMatch(/stands well\. What hangs comes out rough/);
+    expect([lightOf(two, null), lightOf(two, 'ours'), lightOf({ ...two, seenMm2: 140 }, null)]).toEqual([{ light: 'yellow', word: 'Small spots hang' }, { light: 'yellow', word: 'On our support' }, { light: 'yellow', word: 'Rough below' }]);
+    expect([wantsContact(two), wantsOurs(two), wantsOurs(lying()), wantsOurs(lying({ stands: 'held' }))]).toEqual([true, true, false, true]);
   });
   it('says what a tilt gives and what it stands on, and calls it not proven', () => {
     const say = (face: [number, number], all: [number, number], way: 'back' | 'forward' = 'back') => tiltWords({ deg: 25, way, now: { face: face[0], all: all[0] }, then: { face: face[1], all: all[1] } });

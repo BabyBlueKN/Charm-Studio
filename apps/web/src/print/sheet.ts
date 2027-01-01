@@ -12,9 +12,10 @@ import type { PrintCost } from '../export/shownPart';
 import type { SheetAdded, SheetItem, SheetJob } from '../export/worker';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
+import { unitsTogether } from '../split/recipe';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** It has print settings of its own, which are not used here. */ settings?: true; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Its size was taken from the files it was added with. */ beside?: true; /** Something in it is not taken over. */ ignored: boolean; /** It has print settings of its own, which are not used here. */ settings?: true; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -84,12 +85,24 @@ const said = (e: unknown): string => (e instanceof Error ? e.message : String(e)
 type Read = SheetAdded & { left?: string; hows?: Sheet['hows']; /** The filaments it was made for. */ spools?: Sheet['chosen'] };
 const take = (id: string, name: string, a: Read): void => set((s) => ({ before: null, ...(a.hows && { hows: { ...s.hows, ...a.hows } }), ...(a.spools && { chosen: { ...a.spools, ...s.chosen } }), files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, ...(a.settings && { settings: true as const }), ...(a.left && { left: a.left }), parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
+interface Plain { id: string; heightMm: number; box: NonNullable<SheetAdded['box']> }
+/** Files that do not say their unit and came together have one: those too small to be judged alone get the size they have beside the others. Not one whose height was set meanwhile. */
+async function sizeTogether(files: readonly Plain[]): Promise<void> {
+  const units = unitsTogether(files.map((f) => f.box));
+  for (const [i, { id, heightMm, box }] of files.entries()) {
+    const high = units[i] ? units[i] * (box.high[2] - box.low[2]) : 0, is = get().files.find((f) => f.id === id);
+    if (!high || !is?.guess || is.heightMm !== heightMm) continue;
+    changed(await sheetScaleInWorker(is.parts.map((p) => p.id), high / heightMm));
+    set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, heightMm: high, beside: true as const } : f)) }));
+  }
+}
 interface Reading { name: string; read: (id: string) => Promise<Read> }
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
 function addAll(list: readonly Reading[], problems: readonly string[]): Promise<void> {
   set({ on: true, problems });
   const problem = (text: string): void => set((s) => ({ problems: [...s.problems, text] }));
   return (work = work.then(async () => {
+    const plain: Plain[] = [];
     for (const { name, read } of list) {
       const id = `file${++made}`;
       set({ reading: name });
@@ -98,12 +111,14 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
         const n = get().files.reduce((m, f) => m + f.parts.length, 0);
         if (n + a.parts.length > sheetDefaults.mostParts) { sheetDropInWorker(a.parts.map((p) => p.id)); throw new Error(`A list holds up to ${sheetDefaults.mostParts} parts.`); }
         take(id, name, a);
+        if (a.box) plain.push({ id, heightMm: a.heightMm, box: a.box });
         if (a.leftOut) problem(`${name}: ${a.leftOut.join(' ')}`);
         if (a.ringsLost) problem(`${name}: the solid plastic round its screw holes does not come along from a 3MF file. Add the model as a GLB file to keep it.`);
       } catch (e) {
         problem(`${name}: ${said(e)}`);
       }
     }
+    await sizeTogether(plain);
     set({ reading: null });
   }));
 }

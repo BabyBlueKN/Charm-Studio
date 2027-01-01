@@ -75,6 +75,21 @@ describe('the list of parts from several files', () => {
     expect(now()).toMatchObject({ files: [], choices: {}, stays: {} });
     expect(sheetDropInWorker).toHaveBeenLastCalledWith([a, b]);
   });
+  it('gives a small file without a unit the size it has beside those that came with it', async () => {
+    const add = (high: number, heightMm: number, guess: boolean) => vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [part(`${id} 0`)], heightMm, guess, ignored: false, box: { low: [0, 0, 0], high: [8, 2, high] } }));
+    vi.mocked(sheetScaleInWorker).mockClear().mockImplementation((ids) => Promise.resolve(ids.map((id) => part(id))));
+    add(3.2, 60, true); add(40, 40, false);
+    await addFiles([file('mouth.stl'), file('head.stl')]);
+    const [mouth, head] = now().files;
+    expect([mouth, head]).toMatchObject([{ heightMm: 3.2, guess: true, beside: true }, { heightMm: 40, guess: false }]);
+    expect(head!.beside).toBeUndefined();
+    expect(sheetScaleInWorker).toHaveBeenCalledExactlyOnceWith([`${mouth!.id} 0`], 3.2 / 60);
+    // By itself it is a guess, as before.
+    add(3.2, 60, true);
+    await addFiles([file('mouth.stl')]);
+    expect(now().files[2]).toMatchObject({ heightMm: 60, guess: true });
+    expect(sheetScaleInWorker).toHaveBeenCalledOnce();
+  });
   it('gives a file another height, and its parts then find a new place', async () => {
     await addFiles([file('one.stl')]);
     const f = now().files[0]!;
