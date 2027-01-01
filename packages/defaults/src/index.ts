@@ -2086,7 +2086,7 @@ export const printOptDefaults = {
  * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m); `even`: under level faces that another filament touches, where they
  * are long and straight. `touchMm2`: such a filament touches at one place for every so many mm2 held up and where the slicer leaves out small overhangs, not at places under `leastPlaceMm2` (0.6 to 2.3 times the layers that Bambu Studio had on nine plates with tree support;
  * with the plain grid kind on one plate only a sixth of them).
- * `ownLayers`: with variable layers the slicer gives support layers of its own beside those of the part, so its lines are so many times as long (1.2 to 1.4 on two figures).
+ * `own`: with variable layers the slicer gives support layers of its own beside those of the part, as thick in every profile: its lines are as long as with layers of `line` of the nozzle, and they are `apart` from each other, in nozzles (a made-up figure in four profiles, 2027-01-01: 582 layers, five of them shared with the part).
  * `brim`: the ring round a foot is looked at in squares of `cellMm`, at most `mostCells` across the part, `atMm` over the plate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
@@ -2096,8 +2096,8 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 to 8 only on that day. */
-  version: 9,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day, 5 until 2026-12-31, 6 to 8 only on that day, 9 until 2027-01-01. */
+  version: 10,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -2110,7 +2110,7 @@ export const printEstimateDefaults = {
   readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, lightning: { share: 0.15, mm: 4 }, partly: { slopes: 0.5 }, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   steps: { wideMm: 0.8, edgeMm: 0.42, smoothMm: 0.16, beside: 0.2, lineSeconds: 0.021, smoothSeconds: 0.042 },
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, own: { line: 0.35, apart: 0.4 } }, brim: { cellMm: 0.4, mostCells: 500, atMm: 0.1 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { walls: 0.5, seconds: 0.9 },
