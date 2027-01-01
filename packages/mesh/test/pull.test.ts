@@ -53,6 +53,18 @@ describe('a part that comes straight off', () => {
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
 
+  it('a speck of skin in the hidden face of a cut before does not pull the cut up to itself (cleanup 36)', () => {
+    // A tower on a plate; the top of the plate at one side is the face of a cut before, with one speck of the tower's color in it.
+    const m = joinedBoxes([[[-20, -10, 0], [20, 10, 6]], [[-15, -6, 6], [-3, 6, 26]]], 0.6), n = m.indices.length / 3, tower = pick(m, (c) => c[2] > 12), face = pick(m, (c) => c[2] > 5.99 && c[2] < 6.01 && c[0] > 2);
+    const speck = [...Array(n).keys()].reduce((a, t) => { const far = (q: number): number => { const c = middle(m, q); return Math.hypot(c[0] - 10, c[1], c[2] - 6); }; return far(t) < far(a) ? t : a; }, 0), on = tower.map((v, t) => Number(v || t === speck));
+    const old = { ...m, source: Int32Array.from({ length: n }, (_, t) => (face[t] && t !== speck ? -1 : t)) }, volume = (specksMm2?: number, chosen: Uint8Array = on): number => solidOf(cutPull(engine, old, chosen, { ...sizes, ...(specksMm2 && { specksMm2 }) }).parts.find((p) => p.chosen)!.mesh).volume();
+    expect(triangleArea(m.positions, m.indices, speck)).toBeLessThan(splitterDefaults.specksMm2);
+    const clean = volume(splitterDefaults.specksMm2), without = volume(splitterDefaults.specksMm2, tower);
+    expect(clean).toBeCloseTo(without, 3);
+    // A small cone over the speck, mm3, as tall as the cut lets it be.
+    expect(Math.abs(volume() - without)).toBeGreaterThan(0.1);
+  });
+
   it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
     // A ball with a cap, the edge of which goes up and down three times.
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));

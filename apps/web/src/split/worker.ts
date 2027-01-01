@@ -70,7 +70,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { crumbsBack, lumpsBack, undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { crumbsBack, lumpsBack, undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, frameOf, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planHard } from './planHardJob';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
@@ -1172,8 +1172,8 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     // A whole part by hand, from the cleanup that evens its seam: its sheet has squares of a size in mm, and the cut is weighed against others (`weighed`).
-    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
-    const once = (more: WayAsk & StripAsk, tried?: Set<number>): Made | null => {
+    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(backsIn(cleanup) && { specksMm2: splitterDefaults.specksMm2 }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
+    const once = (more: WayAsk & StripAsk & AlongAsk, tried?: Set<number>): Made | null => {
       // Another cut than the last one looked at may be the one that is taken.
       const looked = new Map<PullCut, PullCut['parts'] | null>();
       const cut = cutPull(engine, from.mesh, from.on, { ...sizes, ...more }, onStage, along, tried, seen ? (made) => { const its = kept(made); looked.set(made, its); return its !== null; } : undefined, apart), parts = looked.get(cut) ?? kept(cut);
@@ -1213,6 +1213,8 @@ function tooRagged({ mesh, on }: { mesh: Mesh; on: Uint8Array }, made: PullCut['
   return leftOver(mesh, on, made, { nearMm, enough }, () => inSight(mesh, splitterDefaults.pull.sight)) > enough;
 }
 type StripAsk = { strip?: Parameters<typeof cutPull>[3]['strip'] };
+/** A cut along this way alone (`along` of `PullSizes`). */
+type AlongAsk = { along?: Vec3 };
 /** A cut straight off with the parts that are kept of it. */
 interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
@@ -1254,25 +1256,38 @@ function stripInstead(made: Made, once: (more: StripAsk) => Made | null, from: {
   }
 }
 /**
- * A cut of a plan, or one along another of its ways (`splitterDefaults.pullCleaner`). Of ways about as clean the one with the most flat is taken, by a guess before anything is cut: where the finished
- * cut with its flat face leaves much of what shows on the wrong side, the next ways are cut too, and the first that leaves clearly less there and comes off is kept.
+ * A cut of a plan, or one along another way (`splitterDefaults.pullCleaner`). The way is taken by a guess before anything is cut, and of ways about as clean the one with the most flat. Where the
+ * finished cut with its flat face leaves much of what shows on the wrong side or bare, it is cut along the next ways too, and if one of them leaves less, along that one leaned a little each way.
+ * The best that comes off is kept if it leaves clearly less of it.
  */
-function cleanerWay(made: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, comes: (made: Made) => boolean, ways: number): Made {
-  const { leastMm2, share } = splitterDefaults.pullCleaner, wrong = ({ parts }: Made, seen: Uint8Array | null): number => wrongSkin(from.mesh, from.on, parts, seen, undefined, true);
+function cleanerWay(made: Made, once: (more: WayAsk & AlongAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, comes: (made: Made) => boolean, ways: number): Made {
+  const { leastMm2, share, leanBy } = splitterDefaults.pullCleaner;
   // Looking at what shows takes seconds: only where there is enough at all.
-  if (!made.cut.flat || wrong(made, null) <= leastMm2) return made;
-  const seen = shownFrom(from.mesh, splitterDefaults.pull.sight), was = wrong(made, seen), notWays = [made.cut.at];
+  if (!made.cut.flat || wrongSkin(from.mesh, from.on, made.parts, null, undefined, true) + lostSkin(from.mesh, made.parts) <= leastMm2) return made;
+  const seen = shownFrom(from.mesh, splitterDefaults.pull.sight), torn = ({ parts }: Made): number => wrongSkin(from.mesh, from.on, parts, seen, undefined, true) + lostSkin(from.mesh, parts, seen), was = torn(made);
   if (was <= leastMm2) return made;
-  for (let k = 1; k < ways; k++) try {
-    const other = once({ notWays: [...notWays] });
+  let best = { made, left: was };
+  // False when there is no such cut. One that is not better is not asked whether it comes off.
+  const tried = (more: WayAsk & AlongAsk): Made | null => {
+    try {
+      const other = once(more), left = other ? torn(other) : Infinity;
+      if (other && left < best.left && comes(other)) best = { made: other, left };
+      return other;
+    } catch (e) {
+      if (!(e instanceof MeshError) || isFatal(e)) throw e;
+      return null;
+    }
+  };
+  for (const notWays = [made.cut.at]; notWays.length < ways && best.left > leastMm2;) {
+    const other = tried({ notWays: [...notWays] });
     if (!other) break;
-    if (wrong(other, seen) <= share * was && comes(other)) return other;
     notWays.push(other.cut.at);
-  } catch (e) {
-    if (!(e instanceof MeshError) || isFatal(e)) throw e;
-    break;
   }
-  return made;
+  // Each takes as long as a cut: where the first was the best of them, leaning it has not helped either.
+  if (best.made === made) return made;
+  const [u, v, w] = frameOf(best.made.cut.way);
+  for (const [a, b] of [[leanBy, 0], [-leanBy, 0], [0, leanBy], [0, -leanBy]] as const) if (best.left > leastMm2) tried({ along: [0, 1, 2].map((k) => w[k]! + a * u[k]! + b * v[k]!) as Vec3 });
+  return best.left <= share * was ? best.made : made;
 }
 /** A cut of a plan with what was left out as a crumb and shows back on its parts (`more`), unless it does not come off so. */
 function withCrumbs(made: Made, more: PullCut['parts'] | null, comes: ((parts: PullCut['parts']) => boolean) | null): Made & { even: PullCut['parts'] } {

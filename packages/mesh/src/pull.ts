@@ -26,6 +26,10 @@ export interface PullSizes {
   fineMm: number;
   /** Skin that no one sees on the whole model counts as `hiddenShare` when a way is looked for, as what lies behind a face of a cut does. */
   unseenLess?: true;
+  /** Specks of skin up to so large, mm2, that lie in the hidden face of a cut before count as that face (from cleanup 36). Missing: as skin. */
+  specksMm2?: number;
+  /** Only this way is looked at, and none is searched for (`cleanerWay` in apps/web/src/split/worker.ts, from cleanup 36). */
+  along?: Vec3;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */
@@ -199,6 +203,7 @@ export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: 
   }
   type PullWayAt = Omit<PullWay, 'areaMm2'>;
   const rank = (list: Vec3[], most: number, cell: number): PullWayAt[] => list.map((way) => { const wrongMm2 = wrong(way, most, cell); return { way, wrongMm2, cost: wrongMm2 + lean(way) }; }).sort((a, b) => a.cost - b.cost);
+  if (sizes.along) return rank([unit(sizes.along)], sizes.fineTriangles, sizes.fineMm).filter((r) => r.wrongMm2 <= sizes.mostWrong * all).map((r) => ({ ...r, areaMm2: all }));
   const apart = Math.cos((sizes.apartDeg * Math.PI) / 180), first: Vec3[] = [];
   for (const { way } of rank(ways, sizes.roughTriangles, sizes.roughMm)) if (first.length < sizes.best && first.every((o) => dot(o, way) < apart)) first.push(way);
   const [one, ...others] = rank(first, sizes.fineTriangles, sizes.fineMm);

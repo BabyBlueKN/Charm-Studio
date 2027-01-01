@@ -191,6 +191,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   if (same.held) throw heldFast();
   if (!failed?.size && takesOf.every((takes) => same.apart[Number(takes)])) throw fallenApart();
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
+  if (seen && sizes.specksMm2) withoutSpecks(model, seen, sizes.specksMm2);
   if (seen) withHidden(model, mine, seen);
   // Looked at once, and only when something is in the way or it is to count.
   const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
@@ -711,6 +712,22 @@ function blocksRound(own: Own, q: Manifold, halvings = 5): Manifold[] {
   if (!halvings) return [];
   const long = [0, 1, 2].reduce((a, k) => (max[k]! - min[k]! > max[a]! - min[a]! ? k : a), 0), across: Vec3 = [Number(long === 0), Number(long === 1), Number(long === 2)];
   return q.splitByPlane(across, middle[long]!).map(own).flatMap((h) => (h.volume() > 0 ? blocksRound(own, h, halvings - 1) : []));
+}
+/** Specks of skin that lie in the hidden face of a cut before, up to `most` mm2, are no skin: one under a bodice pulled the cut up to itself and left a horn of 3 mm on the skirt. */
+function withoutSpecks({ positions, indices }: TriMesh, seen: Uint8Array, most: number): void {
+  if (!seen.includes(0)) return;
+  const near = neighboursOf(indices, positions.length / 3), known = new Uint8Array(seen.length);
+  for (let s = 0; s < seen.length; s++) {
+    if (!seen[s] || known[s]) continue;
+    const list = [s];
+    let mm2 = 0;
+    known[s] = 1;
+    for (const t of list) {
+      mm2 += triangleArea(positions, indices, t);
+      for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && seen[o] && !known[o]) { known[o] = 1; list.push(o); } }
+    }
+    if (mm2 <= most) for (const t of list) seen[t] = 0;
+  }
 }
 /** Hidden faces of cuts before go with the skin beside them: the floor of an eye's hole with the face, the inside of a head with the hair round it. Each triangle with the nearest skin, counted in triangles. */
 function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array): void {

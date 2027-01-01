@@ -10,15 +10,15 @@ import type { ModelWorkerApi } from './worker';
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
-const ways = vi.hoisted(() => ({ others: 'clean' as 'clean' | 'spoiled', asked: [] as (readonly number[] | 'first' | 'strip')[] }));
+const ways = vi.hoisted(() => ({ others: 'clean' as 'clean' | 'spoiled' | 'leaned', asked: [] as (readonly number[] | 'first' | 'strip' | 'leaned')[] }));
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
   return { ...real, cutPull: (...a: Parameters<typeof real.cutPull>) => {
-    const [engine, mesh, on, { notWays, ...sizes }, ...more] = a, { positions: p, indices: x } = mesh;
-    ways.asked.push(notWays ?? (sizes.strip ? 'strip' : 'first'));
-    // A tongue down the ball.
-    const at = (t: number, k: number): number => [0, 1, 2].reduce((sum, c) => sum + p[3 * x[3 * t + c]! + k]! / 3, 0), low = (t: number): boolean => at(t, 2) > 10.5 && at(t, 0) > 0 && Math.abs(at(t, 1)) < 2;
-    const r = real.cutPull(engine, mesh, notWays && ways.others === 'clean' ? on : on.map((v, t) => Number(v || low(t))), sizes, ...more);
+    const [engine, mesh, on, { notWays, along, ...sizes }, ...more] = a, { positions: p, indices: x } = mesh;
+    ways.asked.push(along ? 'leaned' : notWays ?? (sizes.strip ? 'strip' : 'first'));
+    // A tongue down the ball, a little narrower along the next ways where leaning one of them is to help.
+    const at = (t: number, k: number): number => [0, 1, 2].reduce((sum, c) => sum + p[3 * x[3 * t + c]! + k]! / 3, 0), low = (t: number): boolean => at(t, 2) > 10.5 && at(t, 0) > 0 && Math.abs(at(t, 1)) < (notWays && ways.others === 'leaned' ? 1.5 : 2);
+    const r = real.cutPull(engine, mesh, (notWays && ways.others === 'clean') || (along && ways.others === 'leaned') ? on : on.map((v, t) => Number(v || low(t))), sizes, ...more);
     // Each is one way further on than the last.
     return { ...r, at: notWays?.length ?? 0, flat: true as const };
   } };
@@ -51,7 +51,13 @@ it('takes the next way where the one with the flat back leaves much on the wrong
   expect(asked()).toEqual(['first']);
   ways.asked = [];
   expect(await split(CLEANUP)).toBeGreaterThan(EDGE);
-  expect(asked()).toEqual(['first', 'strip', [0]]);
+  expect(asked()).toEqual(['first', 'strip', [0], [0, 1], 'leaned']);
+}, 300_000);
+
+it('leans the best way where none of them is clean', async () => {
+  ways.others = 'leaned';
+  expect(await split(CLEANUP)).toBeGreaterThan(EDGE);
+  expect(asked()).toEqual(['first', 'strip', [0], [0, 1], 'leaned']);
 }, 300_000);
 
 it('keeps the first way when no other one is clearly cleaner', async () => {
