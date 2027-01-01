@@ -2514,6 +2514,27 @@ export const belowDefaults = {
 } as const;
 
 /**
+ * One layer of another material on the smooth support, under a flat underside (packages/bambu3mf/src/bedLayer.ts). The owner's rule from own prints
+ * (2026-12-31): PETG under PLA lets go cleanly only as a smooth, closed surface, ideally flat, smoothed over before the PLA is laid on it; small caps
+ * on tree tips stick and make it worse. NOT PRINTED BY THIS APP: every number is a first value until the test plate comes back.
+ * - `fromMm`: a level underside gets a bed from a circle this wide that fits in it in one piece (owner: "above 1cm square it should be fine").
+ * - `levelMm`, `stepMm`: level means no more than this between its lowest and highest place, and from one cell of the grid to the next.
+ *   NO SOURCE: small against a layer, so that a face that slopes by a degree over 10 mm is not taken.
+ * - `widerMm`: it reaches so far beyond the underside, as far as the support below it does (its `roundMm`).
+ * - `printers`: only where each filament has a tool of its own, by the id in the catalog (Bambu Lab H3C). Elsewhere a change of filament for one
+ *   layer costs a flush each way, and the owner wants no PETG there.
+ * - `under`: the material of the bed for the material of the part.
+ * - `print`: how the bed is printed: closed, one line round it, its top ironed. `below`: the support under it is not ironed there, so that the bed
+ *   has something to hold on to (read from slices: below a bed the top of the support is laid as plain closed lines, not as a top).
+ */
+export const bedLayerDefaults = {
+  fromMm: 10, levelMm: 0.05, stepMm: 0.01, widerMm: 0.8,
+  printers: ['N10'] as readonly string[],
+  under: { PLA: ['PETG'] } as Readonly<Record<string, readonly string[]>>,
+  print: { wall_loops: '1', sparse_infill_density: '100%', ironing_type: 'top' } as Record<string, string>,
+} as const;
+
+/**
  * One thin rib against tipping (packages/bambu3mf/src/leanRib.ts), after a video in which it left no marks. STARTING VALUES, NOTHING HERE HAS BEEN PRINTED.
  * - `leanMm`: a part leans where its weight lies so far from the middle of what it stands on. `upTo`: the rib reaches so much of its height.
  * - `apartMm`: in the video and the comments on it about 25 to 30 mm between the touches were enough; the first is at the top.
