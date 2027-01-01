@@ -2,7 +2,7 @@
  * The parts of a figure as a Bambu Studio project: laid on plates, with a filament for every colour. Parts printed with the same filaments lie
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
-import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { needsFlexibleTool, makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
@@ -428,11 +428,20 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   const withPosts = footed.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = withPosts.map(boxOfAll);
   // What one AMS holds, and what a roll outside adds, where it may be used: a colour of the parts that may come from there.
+  const special = model.tools?.flexibleOnly, thick = new Set(special?.length ? used.filter((f) => needsFlexibleTool(catalog, filaments[f - 1]!)) : []);
   const holds = slotsOf(model).length, second = outsideNozzle(model) !== null, main = parts.map((p, i) => mainOnlyOf(p, usedBy[i]!)), loads = (list: readonly number[]): boolean => {
     const all = [...new Set(list.flatMap((i) => usedBy[i]!))], kept = new Set(list.flatMap((i) => main[i]!)), below = list.some((i) => touched[i]);
     const outside = second && !mainNozzle && all.some((f) => !kept.has(f));
-    return all.length + (below ? 1 : 0) - (outside ? 1 : 0) <= holds;
+    return all.filter((f) => !thick.has(f)).length + (below && !thick.has(touch!) ? 1 : 0) - (outside ? 1 : 0) <= holds;
   };
+  if (inTurn) {
+    const over = parts.findIndex((_, i) => !loads([i]));
+    if (over >= 0) {
+      const count = usedBy[over]!.filter((f) => !thick.has(f)).length;
+      const capacity = holds + Number(second && !mainNozzle && usedBy[over]!.some((f) => !main[over]!.includes(f)));
+      return fail(`${parts[over]!.name} needs ${count} colors. The ${model.name} holds ${capacity}. Choose fewer colors.`);
+    }
+  }
   const room = headRoom(presets, plan.machinePreset.name);
   /**
    * The layers of parts that are one object, and how high it is with the last of them. An object has one set of layers: where one of its parts wants its own (`list`), the others come in

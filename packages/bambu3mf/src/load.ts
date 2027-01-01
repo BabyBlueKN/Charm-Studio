@@ -2,7 +2,7 @@
  * What goes where before a print (W-65): for each plate the slot of the AMS for each filament of the file, and the one that comes from a roll outside.
  * On a printer whose second nozzle is fed from outside (X2D) the AMS feeds the main nozzle, so one filament can be there without any flushing.
  */
-import type { PrinterModel } from '@charm-studio/catalog';
+import { needsFlexibleTool, type BambuCatalog, type PrinterModel } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 
 /** The nozzle that a roll outside feeds, counted from 0; null: the printer has none, or an AMS feeds both. */
@@ -18,6 +18,9 @@ export const slotsOf = (model: Pick<PrinterModel, 'tools'> | null | undefined): 
 export type Slots = number | readonly number[];
 export const slotList = (slots: Slots): readonly number[] => (typeof slots === 'number' ? Array.from({ length: slots }, (_, k) => k + 1) : slots);
 
+export const allSlotsOf = (model: PrinterModel | undefined): number[] =>
+  [...slotsOf(model), ...(model?.tools?.flexibleOnly ?? [])].sort((a, b) => a - b);
+
 export interface PlateLoad {
   /** The numbers of the filaments in the file, counted from 1. */
   filaments: readonly number[];
@@ -25,6 +28,7 @@ export interface PlateLoad {
   outside: number | null;
 }
 export interface LoadRow {
+  allowed?: readonly number[];
   /** Its number in the file: Bambu Studio shows the same. */
   filament: number;
   /** Counted from 1; null: the roll outside. `over`: there is no slot left for it. */
@@ -69,7 +73,23 @@ export function loadsOf(plates: readonly PlateLoad[], slots: Slots): LoadRow[][]
 export interface LoadList { /** Counted from 0. */ plates: number[]; rows: (LoadRow & { /** Only for these of the plates. */ on?: number[] })[] }
 /** As few lists as there can be: one for all plates when all rolls fit at once, else one for each different set. */
 export function loadLists(plates: readonly PlateLoad[], slots: Slots): LoadList[] {
-  const loads = loadsOf(plates, slots), out: LoadList[] = [], last = Math.max(0, ...slotList(slots)), place = (r: LoadRow): number => r.slot ?? (r.over ? last + 1 : last + 2);
+  return groupLoads(plates, slots, loadsOf(plates, slots));
+}
+
+/** Allocate each tool size separately so swaps between plates stay within that size. */
+export function loadListsFor(plates: readonly PlateLoad[], model: PrinterModel | undefined, catalog: BambuCatalog | null, rolls: readonly { name: string }[]): LoadList[] {
+  const regular = slotsOf(model), special = model?.tools?.flexibleOnly;
+  if (!special?.length) return loadLists(plates, regular);
+  const thick = rolls.map((r) => needsFlexibleTool(catalog, r));
+  const subset = (want: boolean) => plates.map((p) => ({ ...p, filaments: p.filaments.filter((f) => !!thick[f - 1] === want) }));
+  const thinRows = loadsOf(subset(false), regular), thickRows = loadsOf(subset(true), special);
+  const lists = groupLoads(plates, allSlotsOf(model), thinRows.map((rows, i) => [...rows, ...thickRows[i]!].sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity))));
+  for (const list of lists) for (const row of list.rows) row.allowed = thick[row.filament - 1] ? special : regular;
+  return lists;
+}
+
+function groupLoads(plates: readonly PlateLoad[], slots: Slots, loads: LoadRow[][]): LoadList[] {
+  const out: LoadList[] = [], last = Math.max(0, ...slotList(slots)), place = (r: LoadRow): number => r.slot ?? (r.over ? last + 1 : last + 2);
   const outside = new Set(plates.flatMap((p) => p.outside ?? []));
   if (outside.size <= 1 && !loads.flat().some((r) => r.over || (r.slot !== null && r.fresh))) {
     const rows = new Map<string, LoadList['rows'][number]>();

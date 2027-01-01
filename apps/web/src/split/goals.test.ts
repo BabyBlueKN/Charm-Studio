@@ -164,6 +164,52 @@ describe('all parts laid for a purpose', () => {
 
 describe('a side chosen to lie down, for fewer changes of color', () => {
   const ways = () => vi.waitFor(() => expect(waysNow(now())).not.toBeNull(), { timeout: 60_000 });
+  it('calls the fallback a purge block in the save summary', async () => {
+    const { keptWords } = await import('./model');
+    expect(keptWords('cup', { pieces: 1, purgeMm3: 1200 })).toContain('purge block');
+  });
+  it('Position for me keeps the other half upright when automatic positions were off', async () => {
+    await open({ on: false, auto: false, stay: [] });
+    const before = await files();
+    setPartsDown({ [LOW]: [1, 0, 0] }, true);
+    await ways();
+    const after = await files();
+    expect(after.Base).not.toBe(before.Base);
+    expect(after.Shell === before.Shell).toBe(true);
+    expect(laidByHand(now().lay, TOP)).toBe(false);
+    undoModel();
+    expect(now().lay.on).toBe(false);
+    redoModel();
+    await ways();
+    expect((await files()).Shell === before.Shell).toBe(true);
+  }, 200_000);
+  it('restores the tilt and foot together on undo, redo and reopen', async () => {
+    const { changeOwn, ownOf, splitSubject } = await import('../printing/ownPrint');
+    await open({ on: true, stay: [] });
+    const subject = splitSubject(now().id), side: [number, number, number] = [0, Math.sin(25 * Math.PI / 180), -Math.cos(25 * Math.PI / 180)];
+    const foot = () => ownOf(subject).parts[TOP]?.tilt_foot;
+    const turn = (on: boolean) => {
+      setPartsDown({ [TOP]: on ? side : [0, 0, -1] }, false, { key: TOP, value: on ? '1' : null });
+    };
+    turn(true);
+    turn(false);
+    undoModel();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([side, '1']);
+    redoModel();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([[0, 0, -1], undefined]);
+    undoModel();
+    await vi.waitFor(() => expect(keptLay()).toMatchObject({ down: { [TOP]: side } }));
+    changeOwn(subject, TOP, 'tilt_foot', null);
+    const saved = readRecipe(run.kept);
+    expect(saved).toMatchObject({ version: 5, tiltFeet: [TOP] });
+    expect(readRecipe({ ...saved, tiltFeet: [LOW] })).toBeNull();
+    expect(readRecipe({ ...saved, version: 4, tiltFeet: undefined })?.tiltFeet).toBeUndefined();
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: run.kept } as never);
+    await openKeptModel('kept');
+    await quiet();
+    expect([now().lay.down?.[TOP], foot()]).toEqual([side, '1']);
+    changeOwn(subject, TOP, 'tilt_foot', null);
+  }, 200_000);
   it('lays only that part so, with one step to undo and to do again, and is kept', async () => {
     await open({ on: true, stay: [], flat: true });
     await ways();

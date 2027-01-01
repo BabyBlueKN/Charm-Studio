@@ -365,7 +365,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         </div>
       )}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} onTilt={(key, on) => changeOwn(subject, key, 'tilt_foot', on ? '1' : null)} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
+      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <FileLine model />
@@ -403,7 +403,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {!sharing.on && painted && <WasteLine cost={costs[wayId(row, way.strategy)]} nameOf={(i) => (plates.held[i] ? nameOf(plates.held[i]) : i === plates.held.length ? 'the loose pegs' : 'another figure')} />}
         <LessChanging rows={[...[...turnRows, ...awayRows].sort((a, b) => b.saved.seconds - a.saved.seconds), ...orderRows]} most={Math.max(0, lessChangingDefaults.shown - fineRows.length)} done={[...lessDone.changes, ...awayDone]} disabled={off} />
         {several && inTurn && <PurgeChoice value={order} shape={shape} pieces={plates.working ? null : plates.shown?.plates.flatMap((p) => p.pieces ?? []) ?? null} costs={Object.fromEntries(SHAPE_WORDS.map((w) => [w.id, costs[shapeId(w.id)]]))} headMm={plates.shown?.headMm} disabled={fixed} onChoose={chooseOrder} />}
-        {offersUse && <TowerUse value={keep} costs={{ tower: costs[towerId(null)], ...Object.fromEntries(USEFUL_WORDS.map((w) => [w.id, costs[towerId(w.id)]])) }} stands={plates.working || !plates.shown ? null : plates.shown.plates.some((q) => q.pieces?.some((b) => b.piece === keep))} contact={!!contact && !alone} disabled={fixed} />}
+        {offersUse && <TowerUse value={keep} costs={{ tower: costs[towerId(null)], ...Object.fromEntries(USEFUL_WORDS.map((w) => [w.id, costs[towerId(w.id)]])) }} actual={plates.working || !plates.shown ? undefined : plates.shown.plates.flatMap((q) => q.pieces ?? [])[0]?.piece ?? null} contact={!!contact && !alone} disabled={fixed} />}
         {printer && painted && !!plan && neededOf(plan, left).length > 1 && <ChangeRows h={host} tower={(!several || !inTurn) && !keep} stops={stops} />}
         <Pick<Support> label="Support" value={support} options={[{ id: 'none', name: 'None' }, ...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours, hard to take off' }] : []), { id: 'studio', name: 'From Bambu Studio' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {printer && !plates.problem && support !== 'none' && <HardSupportBefore here={here} support={support === 'own' ? 'own' : contactNo ? 'contact' : 'studio'} />}

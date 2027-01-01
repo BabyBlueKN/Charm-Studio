@@ -2,9 +2,10 @@
  * The print order of parts that change filament: all together, one on each plate, or one after another with a purge piece next to each. Lays the
  * parts on plates for it. Used for the parts of a figure (`buildFigureProject`) and for the parts of a design (`buildOrderedProject`).
  */
+import { slotsOf, outsideNozzle } from './load';
 import type { CradleSaid } from './cradle';
 import type { TinyColour } from './tinyColour';
-import { arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
+import { needsFlexibleTool, arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, SolidZone } from '@charm-studio/document';
 import { movedZones } from './solidRound';
@@ -351,6 +352,23 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       // A piece that was put elsewhere leaves every part where it is, as long as the print head has its room; else all are laid anew.
       const { sizes, large, none, placed } = asUsual?.placed && !asUsual.none.length && staysClear(asUsual.placed, asUsual.sizes, wished, wide, deep, room.aroundMm) ? asUsual : onPlates(wished);
       if (none.length || !placed) return no('piece', none.map((s) => parts[s.i]!.name));
+      // Split only overloaded plates. Each subset keeps its order and head clearance.
+      if (loads) {
+        const at = new Map(sizes.map((s) => [s.id, s.i]));
+        const moves = new Map(placed.map((m) => [at.get(m.id)!, m]));
+        const onPlate = new Map<number, number[]>();
+        for (const [i, move] of moves) {
+          if (!onPlate.has(move.plate)) onPlate.set(move.plate, []);
+          onPlate.get(move.plate)!.push(i);
+        }
+        let next = Math.max(-1, ...onPlate.keys()) + 1;
+        for (const indices of onPlate.values()) {
+          for (const group of byLoad(indices, usedBy, loads).slice(1)) {
+            for (const i of group) moves.get(i)!.plate = next;
+            next++;
+          }
+        }
+      }
       // A part alone on its plate prints by layer anyway: Bambu Studio's own tower wastes less there, when it finds room.
       const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1;
       for (const m of placed) {
@@ -465,7 +483,14 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   const boxes = parts.map((p, i) => boxOf(ids[i]!, p.positions, reach(usedBy[i]!)));
   const D = splitterDefaults.purge;
   const layers = boxes.map((b) => layersOfPart(presets, plan, b)), room = headRoom(presets, plan.machinePreset.name);
-  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
+  const model = printerById(inp.catalog, project.printing.printer?.modelId ?? '');
+  const capacity = slotsOf(model).length + Number(outsideNozzle(model) !== null);
+  const special = model?.tools?.flexibleOnly;
+  const thick = (f: number) => !!special?.length && !!slots[f - 1] && needsFlexibleTool(inp.catalog, slots[f - 1]!);
+  const loads = (list: readonly number[]) => new Set(list.flatMap((i) => usedBy[i]!).filter((f) => !thick(f))).size <= capacity;
+  const over = usedBy.findIndex((_, i) => !loads([i]));
+  if (inTurn && over >= 0) return fail(`${parts[over]!.name} needs ${usedBy[over]!.filter((f) => !thick(f)).length} colors. The ${name} holds ${capacity}. Choose fewer colors.`);
+  const laid = layOut({ parts, boxes, usedBy, geometry, ...(inTurn && { loads }), numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
   if (!laid.ok) {
     const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
     if (laid.why === 'head') return fail(unknownClearance(name));

@@ -221,3 +221,9 @@ export function slotFor(product: FilamentProduct, colour: FilamentColour | null)
     extruder: 'auto',
   };
 }
+
+// Stock tools marked TPU in the machine profile. See docs/H3C_FACTS.md.
+export const flexibleDiameterMm = 2.85;
+export function needsFlexibleTool(catalog: BambuCatalog | null, roll: { name: string; productId?: string | null }): boolean {
+  return catalog?.filaments.find((p) => roll.productId ? p.id === roll.productId : p.name === roll.name)?.diameterMm === flexibleDiameterMm;
+}

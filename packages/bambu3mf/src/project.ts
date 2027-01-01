@@ -3,7 +3,7 @@
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { flexibleDiameterMm, needsFlexibleTool, colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
@@ -388,7 +388,12 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...touching(on), ...later(k)]).size < 2) continue;
+    const inks = new Set([...filamentsOf(on, joined), ...touching(on), ...later(k)]);
+    const special = model.tools?.flexibleOnly;
+    if (special?.length && [...inks].filter((n) => slots[n - 1] && needsFlexibleTool(catalog, slots[n - 1]!)).length > special.length) {
+      issues.push({ severity: 'error', message: `The ${model.name} takes only one ${flexibleDiameterMm} mm roll per plate. Use tool ${special.join(' or ')}.` });
+    }
+    if (inTurn?.has(k) || inks.size < 2) continue;
     // Without a tower every part may have its own layers.
     if (noTower) continue;
     if (file) {

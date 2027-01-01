@@ -56,10 +56,12 @@ export const placeRows = (rows: readonly (LoadRow & { on?: number[] })[], wanted
 /** With what is in the printer afterwards. */
 export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: readonly Wanted[], rolls: readonly Roll[], later: readonly Wanted[] = []): { rows: Placed[]; after: Roll[] } {
   const inside = rolls.filter((r) => r.ams !== null), used = new Set<Roll>(), found = new Map<number, Roll>();
+  const eligible = (row: LoadRow) => row.allowed ? inside.filter((r) => r.ams === 1 && row.allowed!.includes(r.slot)) : inside;
   /** A filament has one place in the AMS, also when it is on the list twice. */
-  for (const { filament, slot, over } of rows) {
+  for (const row of rows) {
+    const { filament, slot, over } = row;
     if ((slot === null && !over) || found.has(filament)) continue;
-    const w = wanted[filament - 1], r = w && inside.filter((q) => !used.has(q) && sameRoll(w, q)).sort((a, b) => colourDistance(w.hex.slice(0, 7), a.hex!) - colourDistance(w.hex.slice(0, 7), b.hex!))[0];
+    const w = wanted[filament - 1], r = w && eligible(row).filter((q) => !used.has(q) && sameRoll(w, q)).sort((a, b) => colourDistance(w.hex.slice(0, 7), a.hex!) - colourDistance(w.hex.slice(0, 7), b.hex!))[0];
     if (r) { used.add(r); found.set(filament, r); }
   }
   const put = new Map<number, Roll>(), after = new Map<Roll, Roll>(), kept = (r: Roll): boolean => later.some((w) => sameRoll(w, r));
@@ -70,7 +72,7 @@ export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: re
     return best && nearness(best.d) !== 'not close' ? { near: { roll: best.roll, at: slotName(best.roll, rolls), words: nearness(best.d) === 'very close' ? 'very close' : `a bit ${colourTurn(w.hex.slice(0, 7), best.roll.hex!)}` } } : {};
   };
   // Found before anything is put in, so that a roll that comes out is offered too.
-  const near = new Map(rows.map((r) => [r, found.has(r.filament) || (r.slot === null && !r.over) ? {} : nearOf(wanted[r.filament - 1], inside)]));
+  const near = new Map(rows.map((r) => [r, found.has(r.filament) || (r.slot === null && !r.over) ? {} : nearOf(wanted[r.filament - 1], eligible(r))]));
   const placed = rows.map((row): Placed => {
     const { filament, slot, over, on } = row, more = { filament, ...(on && { on }) };
     if (slot === null && !over) {
@@ -80,7 +82,7 @@ export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: re
     }
     const known = found.get(filament);
     if (known) return { ...more, at: slotName(known, rolls), there: true, out: null, roll: known };
-    const free = inside.filter((r) => !used.has(r)), loose = free.filter((r) => !kept(r)), own = (r: Roll): boolean => r.ams === 1 && r.slot === slot;
+    const free = eligible(row).filter((r) => !used.has(r)), loose = free.filter((r) => !kept(r)), own = (r: Roll): boolean => r.ams === 1 && r.slot === slot;
     const to = put.get(filament) ?? free.find((r) => !r.filled) ?? loose.find(own) ?? loose[0] ?? free.find(own) ?? free[0];
     if (!to) return { ...more, over: true, at: null, there: false, out: null, ...near.get(row) };
     used.add(to);

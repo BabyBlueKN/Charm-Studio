@@ -1,8 +1,8 @@
 /** "Load these filaments" on the Print page (W-85): what of a print is in the printer, what goes in and where, what comes out, and what is not at home. Said by the printer, or by the person where it is not heard. */
 import { useMemo, useRef } from 'react';
 import { Check } from 'lucide-react';
-import { findSpool, type PrinterModel } from '@charm-studio/catalog';
-import { slotsOf } from '@charm-studio/bambu3mf/load';
+import { needsFlexibleTool, findSpool, type PrinterModel } from '@charm-studio/catalog';
+import { allSlotsOf } from '@charm-studio/bambu3mf/load';
 import { useNeedsHere } from '../inventory/NeedLine';
 import { aboutGrams } from '../print/costs';
 import type { Loaded } from '../print/GoesWhere';
@@ -21,8 +21,8 @@ export const useModelOf = (printer: string): PrinterModel | undefined => usePrin
 /** What is in the printer now. `from`: who says so. `mine`: under what the person's word is kept, never the printer's name; null: there are several of this model, and it was not said which is meant. `outside`: the print takes a roll from outside. */
 export function useThere(printer: string, outside = false): { rolls: Roll[] | null; from: 'printer' | 'person' | null; mine: string | null } {
   const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = saidUnder(list, printer, which), said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog), model = useModelOf(printer);
-  const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat).filter((r) => r.ams === null || !model?.tools?.flexibleOnly.includes(r.slot)) : null), [live, cat, model]);
-  const rolls = useMemo(() => rollsSaid(said, slotsOf(model), outside), [said, model, outside]);
+  const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat) : null), [live, cat]);
+  const rolls = useMemo(() => rollsSaid(said, allSlotsOf(model), outside), [said, model, outside]);
   return heard ? { rolls: heard, from: 'printer', mine } : { rolls, from: rolls && 'person', mine };
 }
 
@@ -79,7 +79,7 @@ export function LoadedThese({ printer, slots, filaments, of, list }: { list: Loa
 const keyOf = (s: { name: string; colour: string }): string => `${s.name}|${s.colour}`;
 /** For a printer that is not heard: the person says what is in each slot. */
 export function SayLoaded({ printer, filaments, outside, from }: { printer: string; filaments: readonly Loaded[]; outside?: boolean | undefined; from: 'person' | null }) {
-  const cat = usePrinting((s) => s.catalog), owned = useOwned((s) => s.list), said = useSaid((s) => s.all[printer]), slots = slotsOf(useModelOf(printer)), last = Math.max(...slots);
+  const cat = usePrinting((s) => s.catalog), owned = useOwned((s) => s.list), said = useSaid((s) => s.all[printer]), model = useModelOf(printer), slots = allSlotsOf(model), last = Math.max(...slots);
   const here = filaments.map(({ name, colour, hex }) => ({ name, colour, hex: hex.slice(0, 7) })), mine = useMemo(() => (cat ? owned.flatMap((o) => { const s = findSpool(cat.filaments, o.productId, o.colour); return s ? [{ name: s.product, colour: s.colour, hex: s.hex }] : []; }) : []), [cat, owned]);
   const known = new Map([...said ?? [], ...mine, ...here].flatMap((s) => (s && s !== 'empty' ? [[keyOf(s), s] as const] : []))), inPrint = new Set(here.map(keyOf)), others = [...known].filter(([k]) => !inPrint.has(k)).sort(([a], [b]) => a.localeCompare(b));
   const option = ([k, s]: readonly [string, { name: string; colour: string }]) => <option key={k} value={k}>{shortSpool(s.name, s.colour)}</option>;
@@ -87,13 +87,14 @@ export function SayLoaded({ printer, filaments, outside, from }: { printer: stri
     <details className="say-loaded" data-testid="say-loaded">
       <summary>{from ? 'You said what is loaded. Change it' : 'Say what is in the printer'}</summary>
       {[...slots.map((s) => s - 1), ...(outside ? [last] : [])].map((k) => {
-        const s: SaidSlot = said?.[k] ?? null;
+        const s: SaidSlot = said?.[k] ?? null, special = model?.tools?.flexibleOnly;
+        const fits = ([, roll]: [string, { name: string }]) => !special?.length || special.includes(k + 1) === needsFlexibleTool(cat, roll);
         return (
           <label key={k}><span>{k < last ? `Slot ${k + 1}` : 'Roll outside'}</span>
             <select value={s === null ? '' : s === 'empty' ? 'empty' : keyOf(s)} data-testid="say-slot" onChange={(e) => sayLoaded(printer, k, e.target.value === 'empty' ? 'empty' : known.get(e.target.value) ?? null)}>
               <option value="">Not known</option><option value="empty">Empty</option>
-              <optgroup label="In this print">{[...known].filter(([key]) => inPrint.has(key)).map(option)}</optgroup>
-              {others.length > 0 && <optgroup label="My filaments">{others.map(option)}</optgroup>}
+              <optgroup label="In this print">{[...known].filter(fits).filter(([key]) => inPrint.has(key)).map(option)}</optgroup>
+              {others.length > 0 && <optgroup label="My filaments">{others.filter(fits).map(option)}</optgroup>}
             </select>
           </label>
         );

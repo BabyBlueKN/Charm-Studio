@@ -14,18 +14,18 @@ import type { WaysOut } from './StandCheck';
 
 const WORST = ['falls', 'held', 'foot', 'stands'] as const;
 
-export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilting, onTilt, disabled }: {
+export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilting, disabled }: {
   /** Those that are printed. */ parts: readonly string[];
   /** The one that was clicked on the plate. */ picked: string | null;
   /** Its id on the plates, to show it there. */ idOf: (key: string) => string;
-  ways: Pick<WaysOut, 'foot' | 'ours' | 'cut'>; helped: (key: string) => Helped; /** Layers under it that are made to come off, of that roll. Null: none at home, or not for this printer. */ contact: { name: string; use: () => void } | null; /** The layers of a figure that is printed whole, for which a tilt is offered; null for parts. */ tilting: TiltLayers | null; /** Its wide foot comes and goes with the tilt. */ onTilt: (key: string, on: boolean) => void; disabled: boolean;
+  ways: Pick<WaysOut, 'foot' | 'ours' | 'cut'>; helped: (key: string) => Helped; /** Layers under it that are made to come off, of that roll. Null: none at home, or not for this printer. */ contact: { name: string; use: () => void } | null; /** The layers of a figure that is printed whole, for which a tilt is offered; null for parts. */ tilting: TiltLayers | null; disabled: boolean;
 }) {
   const s = useModel(), L = useLengths(), state = useLayAll(), show = useContext(ShowPart), [open, setOpen] = useState(false), { busy } = state, said = saidNow(state, s), nameOf = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'A part'; };
   useEffect(() => stopLaying, []);
   const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also, tilting }); };
   const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helped(p.key)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helped(p.key) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => { onTilt(p.key, on); tiltIt(p.key, on); };
+    const { light, word } = lightOf(p.lies, helped(p.key)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helped(p.key) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => tiltIt(p.key, on);
     if (tilt?.on) return (
       <li key={p.key} data-testid="pose-part" data-light="yellow" data-stands="tilted">
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>Tilted</em><span>{tiltWords(tilt).now}</span></button>
