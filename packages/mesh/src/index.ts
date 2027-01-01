@@ -15,7 +15,7 @@ export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, 
 export { type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';
-export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
+export { choiceShape, chosenSkin, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFace, type TaperShape, type TaperSizes } from './builtIn';
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
@@ -73,7 +73,7 @@ export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
 export { boxOf, countsFor, countsOf, evenCuts, gridCut, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
-export { chooseCuts, faceBetween, lookFor, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
+export { chooseCuts, faceBetween, lookFor, railRoomMm, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
 export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';

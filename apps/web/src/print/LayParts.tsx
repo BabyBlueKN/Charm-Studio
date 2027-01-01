@@ -8,7 +8,7 @@ import { Problem } from '../ui/Problem';
 import { ShowPart } from './HoldCheck';
 import type { LaidPart } from './layAll';
 import type { LayState } from './layRun';
-import { doneWords, lieWords, lightOf, wantsFoot, wantsOurs, troubleWords, type Helped } from './layWords';
+import { doneWords, freedWords, lieWords, lightOf, wantsFoot, wantsOurs, troubleWords, type Helped } from './layWords';
 
 /** 'fins' never comes here: these pages give a part no fins, so no side is chosen that needs them (layRun.ts). */
 const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
@@ -30,6 +30,7 @@ export function LayParts({ parts, picked = null, idOf, state: { busy, said, prob
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
+        {freedWords(p, (mm) => L.len(mm, 0)) && <p className="pose-why" data-testid="pose-freed">{freedWords(p, (mm) => L.len(mm, 0))}</p>}
         {light !== 'green' && (
           <p className="pose-why">{troubleWords(p.lies, L.len, p.cleaner ? p.was : null, helpOf(p), left?.(p.key))}{' '}
             {foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => foot(p.key)}>Add a joined foot</button>}{foot && ' '}

@@ -21,6 +21,19 @@ export function byTurns<T>(usual: readonly T[], turnOf: (one: T) => number | nul
   return out.map((o) => o.one);
 }
 
+/** The lowest first, the tallest last. Of those that are equally high, all of one filament follow each other, and the one that was in use, or that comes next, lies beside its own: no change too many. */
+export function lowestFirst<T>(list: readonly T[], of: (one: T) => { high: number; filament: number }): T[] {
+  const left = list.map((one) => ({ one, ...of(one) })).sort((a, b) => a.high - b.high), groups: (typeof left)[] = [];
+  for (const o of left) { const g = groups.at(-1); if (g && o.high - g[0]!.high < E) g.push(o); else groups.push([o]); }
+  let last = -1;
+  return groups.flatMap((g, k) => {
+    const all = [...new Set(g.map((o) => o.filament))], first = all.includes(last) ? last : undefined, next = new Set(groups[k + 1]?.map((o) => o.filament)), end = [...all].reverse().find((f) => f !== first && next.has(f));
+    const order = [...(first === undefined ? [] : [first]), ...all.filter((f) => f !== first && f !== end), ...(end === undefined ? [] : [end])];
+    last = order.at(-1)!;
+    return order.flatMap((f) => g.filter((o) => o.filament === f).map((o) => o.one));
+  });
+}
+
 /** A height adds up from many layers: what is higher by less than this is not higher, mm. */
 const E = 1e-6;
 /** What the printer would run into in this order: for each object that is in the way, the first one that it is in the way of. */

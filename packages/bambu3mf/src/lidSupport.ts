@@ -21,6 +21,10 @@ export interface LidRules extends BelowRules {
   cellMm: number;
   /** A face nearer to flat than this hangs; lower than `fromMm` above the plate it needs nothing. */
   hangDeg: number; fromMm: number;
+  /** Where the part begins in the air and stays apart for this height, it hangs, however steep or low it is there. */
+  tipMm: number;
+  /** The lid reaches this far round such a place, so that one alone is no smaller than `lid.smallMm2`. */
+  tipRoundMm: number;
   /** Nothing stands nearer than this, seen from above, to what was painted against support. */
   redMm: number;
   /** Less than this that hangs is not worth a lid; a triangle counts as held with this share of it over the lid. */
@@ -66,10 +70,28 @@ export interface LidMade {
   drawn: Skin & { top: Float32Array };
 }
 
+/**
+ * The cells where the part begins in the air: from the lowest of them all that is joined to it within `tipMm` of height, where no way leads to anything lower.
+ * What the slicer prints there has nothing below it, also where it comes to a point that is too steep to count as hanging. Lower than `fromMm` no lid has room.
+ */
+export function tipsOf({ nx, lowest }: Pick<Skin, 'nx' | 'lowest'>, tipMm: number, fromMm: number): number[] {
+  const out: number[] = [], seen = new Int32Array(lowest.length).fill(-1), before = (a: number, b: number): boolean => lowest[a]! < lowest[b]! || (lowest[a] === lowest[b] && a < b), round = [-nx - 1, -nx, -nx + 1, -1, 1, nx - 1, nx, nx + 1];
+  for (let s = 0; s < lowest.length; s++) {
+    // The rim of the grid is empty, so each cell of the part has all its neighbors.
+    if (!Number.isFinite(lowest[s]!) || lowest[s]! < fromMm || round.some((d) => before(s + d, s))) continue;
+    const q = [s], most = lowest[s]! + tipMm;
+    seen[s] = s;
+    let low = false;
+    for (let h = 0; h < q.length && !low; h++) for (const d of round) { const t = q[h]! + d; if (seen[t] === s || !(lowest[t]! <= most)) continue; if (before(t, s)) { low = true; break; } seen[t] = s; q.push(t); }
+    if (!low) for (const t of q) out.push(t);
+  }
+  return out;
+}
+
 /** The underside of a part on a grid, with what of it hangs. */
-function skinOf({ positions: p, indices: t }: Mesh, wish: LidWish, r: LidRules): Skin & { lowest: Float32Array; hangs: Uint8Array; low: number; over: (q: number, each: (k: number, z: number) => void) => void } {
+function skinOf({ positions: p, indices: t }: Mesh, wish: LidWish, r: LidRules): Skin & { lowest: Float32Array; hangs: Uint8Array; tips: number[]; low: number; over: (q: number, each: (k: number, z: number) => void) => void } {
   const { lo, hi } = boundsOf([{ positions: p }]), c = r.cellMm, x0 = lo[0]! - 2 * c, y0 = lo[1]! - 2 * c, nx = Math.ceil((hi[0]! - x0) / c) + 3, ny = Math.ceil((hi[1]! - y0) / c) + 3, low = lo[2]!;
-  const lowest = new Float32Array(nx * ny).fill(Infinity), hangs = new Uint8Array(nx * ny), deep = -Math.cos((r.hangDeg * Math.PI) / 180);
+  const lowest = new Float32Array(nx * ny).fill(Infinity), hangs = new Uint8Array(nx * ny), asked = new Uint8Array(nx * ny), deep = -Math.cos((r.hangDeg * Math.PI) / 180);
   /** Calls for each cell that a triangle covers seen from above, with its height there above the plate. */
   const over = (q: number, each: (k: number, z: number) => void): void => {
     const a = 3 * t[3 * q]!, b = 3 * t[3 * q + 1]!, d = 3 * t[3 * q + 2]!, ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[d]! - ax, vy = p[d + 1]! - ay, vz = p[d + 2]! - az, n = ux * vy - uy * vx;
@@ -84,10 +106,12 @@ function skinOf({ positions: p, indices: t }: Mesh, wish: LidWish, r: LidRules):
     const a = 3 * t[3 * q]!, b = 3 * t[3 * q + 1]!, d = 3 * t[3 * q + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[d]! - p[a]!, vy = p[d + 1]! - p[a + 1]!, vz = p[d + 2]! - p[a + 2]!, n = ux * vy - uy * vx;
     // Seen from the plate only what looks down is lowest.
     if (n >= -1e-9) continue;
-    const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep && (wish.wanted?.(q) ?? true);
-    over(q, (k, z) => { if (z < lowest[k]! - 1e-6) { lowest[k] = z; hangs[k] = Number(hang && z > r.fromMm); } });
+    const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep, may = wish.wanted?.(q) ?? true;
+    over(q, (k, z) => { if (z < lowest[k]! - 1e-6) { lowest[k] = z; hangs[k] = Number(hang && may && z > r.fromMm); asked[k] = Number(may); } });
   }
-  return { x0, y0, nx, ny, cellMm: c, lowest, hangs, low, over };
+  const tips = tipsOf({ nx, lowest }, r.tipMm, r.lid.leastMm + wish.layerMm).filter((k) => asked[k]);
+  for (const k of tips) hangs[k] = 1;
+  return { x0, y0, nx, ny, cellMm: c, lowest, hangs, tips, low, over };
 }
 
 /** So many times finer than the cells the underside is looked at, and so little above the middle of a layer a face still counts as printed in it. */
@@ -200,7 +224,9 @@ export function lidFor(part: Mesh, wish: LidWish, r: LidRules): LidMade | null {
   const under = lowestOver(part, s, s.low), reach = r.sideMm + r.lineMm / 2, room = wish.tops ? roomInList(under, s, reach, wish.tops) : wish.vary ? ceiling({ ...s, lowest: under }, Math.max(wish.layerMm, wish.thickMm ?? 0) + 2 * NEAR, reach) : roomInLayers(under, s, reach, wish.layerMm, wish.firstMm);
   // Below the second layer the layers are not one height apart: nothing so low.
   const inLayers = { ...s, lowest: room }, rules = { ...r, gapMm: 0, sideMm: 0, lid: { ...r.lid, leastMm: Math.max(r.lid.leastMm, wish.firstMm + wish.layerMm / 2) } };
-  const tops = lidTops(inLayers, s.hangs, rules), cols = new Float32Array(n);
+  const need = Uint8Array.from(s.hangs), wider = Math.round((r.tipRoundMm - r.lid.roundMm) / c + 0.2);
+  for (const k of s.tips) if (s.hangs[k]) for (let b = -wider; b <= wider; b++) for (let a = -wider; a <= wider; a++) if (a * a + b * b <= wider * wider && need[k + b * nx + a] === 0) need[k + b * nx + a] = 1;
+  const tops = lidTops(inLayers, need, rules), cols = new Float32Array(n);
   for (let k = 0; k < n; k++) cols[k] = Math.max(0, tops[k]!);
   // Ties and feet keep half their width more from the part.
   const stood = steadied({ nx, ny, cellMm: c, top: cols, room: ceiling(inLayers, 0, r.stand.tie.thickMm / 2) }, r.stand), top = stood.top;

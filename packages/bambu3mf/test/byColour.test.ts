@@ -134,6 +134,15 @@ describe('planning the plates', () => {
     expect(p.flat(2).map((m) => m.part).sort()).toEqual([0, 1, 2, 3, 4, 5]);
   });
   it('says which part is too large', () => expect(colourPlates([part('a', 20, 20, 10), part('b', 300, 300, 10)], area, room, () => true, byColourDefaults)).toEqual({ plates: null, large: [1] }));
+  it('finds the places of a color again whose parts came together in another order', () => {
+    // A part that moves to another plate joins the end of its color there, and the outlines of that color may be known already in another order.
+    let seed = 1;
+    const next = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    for (let n = 0; n < 1500; n++) {
+      const list = Array.from({ length: 20 }, () => part('abcd'[Math.floor(next() * 4)]!, 15 + next() * 90, 15 + next() * 90, 5 + next() * 60)), r = colourPlates(list, area, room, () => true, byColourDefaults);
+      expect(r.plates!.flat(2).map((p) => p.part).sort((a, b) => a - b), `plate ${n}`).toEqual(list.map((_, i) => i));
+    }
+  }, 60_000);
   it('plans thirty parts in twelve colors in good time', () => {
     const list = Array.from({ length: 30 }, (_, i) => part(String(i % 12), 15 + ((i * 7) % 30), 12 + ((i * 5) % 25), 5 + ((i * 11) % 60))), t = performance.now(), p = colourPlates(list, area, room, (of) => new Set(of.map((i) => i % 12)).size <= 4, byColourDefaults).plates!;
     expect(p.length).toBeLessThanOrEqual(4);

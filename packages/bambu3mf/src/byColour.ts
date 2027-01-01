@@ -8,6 +8,8 @@
  */
 import { isPrinted } from './finalJob';
 import type { HeadRoom } from './purge';
+import { marginsAt, onPlate } from './sliceReach';
+import { lowestFirst } from './turns';
 import type { PartInput } from './writer';
 import type { PartMesh } from './project';
 
@@ -18,6 +20,8 @@ export interface ColourRules {
   clearMm: number;
   /** Parts are turned in steps of so many degrees. */
   stepDeg: number;
+  /** One that fits at none of these is turned in steps of so many. */
+  fineDeg: number;
   /** How many widths of a colour are tried, and how many outlines of it are kept. */
   widths: number;
   keep: number;
@@ -30,6 +34,8 @@ export interface ColourPart {
   filament: number;
   /** From above, with all that is printed with it but its brim: x and y by turns. */
   outline: readonly number[];
+  /** The same with the brim and the support that the slicer makes by itself (`sliceReach.ts`): what the print head needs its room from. Missing: nothing more. */
+  outer?: readonly number[];
   heightMm: number;
   brimMm: number;
 }
@@ -81,14 +87,17 @@ export type HighOf = (list: readonly number[]) => number;
 export function colourPlates(parts: readonly ColourPart[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): { plates: ColourPlate[] } | { plates: null; large: number[] } {
   const { wideMm: W, deepMm: D } = area, E = 1e-6;
   /** Each part turned in steps: how wide and deep it then is. */
-  const sizes = parts.map(({ outline }) => {
-    const hull = hullOf(outline);
-    return Array.from({ length: Math.round(180 / r.stepDeg) }, (_, k) => {
-      const spin = k * r.stepDeg, [c, s] = turnOf(spin);
+  const sizes = parts.map(({ outline, outer, brimMm }) => {
+    const hull = hullOf(outline), at = (spin: number) => {
+      const [c, s] = turnOf(spin);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [x, y] of hull) { const u = x * c - y * s, v = x * s + y * c; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
-      return { spin, w: x1 - x0, d: y1 - y0 };
-    });
+      return { spin, w: x1 - x0, d: y1 - y0, more: marginsAt(outline, outer, spin) };
+    }, steps = (deg: number) => Array.from({ length: Math.round(180 / deg) }, (_, k) => at(k * deg)), usual = steps(r.stepDeg), over = (s: { w: number; d: number }): number => Math.max(s.w + 2 * brimMm - W, s.d + 2 * brimMm - D);
+    if (usual.some((s) => over(s) <= E)) return usual;
+    // A long one that fits only between two of these steps is turned more finely.
+    const fine = steps(r.fineDeg).reduce((a, b) => (over(b) < over(a) ? b : a));
+    return over(fine) <= E ? [...usual, fine] : usual;
   });
   type Size = (typeof sizes)[number][number];
   const least = (i: number, of: (s: Size) => number): Size => sizes[i]!.reduce((a, b) => (of(b) < of(a) - 1e-3 ? b : a));
@@ -98,7 +107,13 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
     const key = [...list].sort((a, b) => a - b).join(), had = known.get(key);
     if (had) return had;
     const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), apart = Math.max(r.gapMm, brim && list.some((i) => !parts[i]!.brimMm) ? brim + r.clearMm : brim), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
-    const add = (w: number, d: number, at: ColourPlace[]): void => { if (w <= wide + E && d <= deep + E) found.push({ w: w + 2 * brim, d: d + 2 * brim, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim, y: a.y + y + brim }))) }); };
+    const add = (w: number, d: number, at: ColourPlace[]): void => {
+      if (w > wide + E || d > deep + E) return;
+      // Round all of it the brim, and where the slicer goes further by itself, that.
+      const of = at.map((a) => ({ a, s: sizes[a.part]!.find((q) => q.spin === a.spin)! })), beyond = (side: (q: (typeof of)[number]) => number): number => Math.max(0, ...of.map(side).map((v) => v - brim));
+      const [left, right] = onPlate(beyond(({ a, s }) => s.more.left - a.x), beyond(({ a, s }) => a.x + s.w + s.more.right - w), w + 2 * brim, W), [front, back] = onPlate(beyond(({ a, s }) => s.more.front - a.y), beyond(({ a, s }) => a.y + s.d + s.more.back - d), d + 2 * brim, D);
+      found.push({ w: w + 2 * brim + left + right, d: d + 2 * brim + front + back, put: (x, y, out) => void out.set(Math.min(...list), at.map((a) => ({ ...a, x: a.x + x + brim + left, y: a.y + y + brim + front }))) });
+    };
     if (list.some((i) => parts[i]!.heightMm > area.highMm + E)) { known.set(key, []); return []; }
     if (list.length === 1) for (const s of sizes[list[0]!]!) add(s.w, s.d, [{ part: list[0]!, spin: s.spin, x: 0, y: 0 }]);
     else {
@@ -185,6 +200,19 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
           if (p.d + gap + q.d <= D + E) found.push({ w: Math.max(p.w, q.w), d: p.d + gap + q.d, put: (x, y, out) => { p.put(x, y, out); q.put(x, y + p.d + gap, out); } });
         }
       }
+      // Neither beside nor behind each other: corner to corner, where the way between the corners is the room. The rod still passes over both.
+      if (!found.length && oneTall) for (let a = (m - 1) & m; a > 0; a = (a - 1) & m) {
+        const b = m ^ a;
+        if (a < b) continue;
+        for (const p of of.get(a)!) for (const q of of.get(b)!) {
+          const most = [W - p.w - q.w, D - p.d - q.d] as const;
+          if (most[0] < 0 || most[1] < 0 || Math.hypot(...most) < gap - E) continue;
+          for (const dx of [Math.min(gap, most[0]), Math.sqrt(Math.max(0, gap ** 2 - Math.min(gap, most[1]) ** 2))]) {
+            const dy = Math.sqrt(Math.max(0, gap ** 2 - dx ** 2));
+            found.push({ w: p.w + dx + q.w, d: p.d + dy + q.d, put: (x, y, out) => { p.put(x, y, out); q.put(x + p.w + dx, y + p.d + dy, out); } });
+          }
+        }
+      }
       const kept = best(found, r.keep);
       beside.set(key, kept);
       of.set(m, kept);
@@ -241,7 +269,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   return { plates: sets.sort((a, b) => first(a) - first(b)).map((set) => {
     const out = new Map<number, ColourPlace[]>(), o = together(set).reduce((a, b) => (Math.max(b.w / W, b.d / D) < Math.max(a.w / W, a.d / D) ? b : a));
     o.put((W - o.w) / 2, (D - o.d) / 2, out);
-    return [...set].sort((a, b) => a.high - b.high || a.parts[0]! - b.parts[0]!).map((c) => [...out.get(c.parts[0]!)!].sort((a, b) => a.part - b.part));
+    return lowestFirst([...set].sort((a, b) => a.parts[0]! - b.parts[0]!), (c) => ({ high: c.high, filament: parts[c.parts[0]!]!.filament })).map((c) => [...out.get(Math.min(...c.parts))!].sort((a, b) => a.part - b.part));
   }) };
 }
 

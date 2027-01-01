@@ -10,6 +10,7 @@
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
+import { filledAt, narrowAt } from '@charm-studio/bambu3mf/across';
 import { readTines, type DrawnTines, type TineSpot } from '@charm-studio/bambu3mf/fin-read';
 import { finDefaults, holdDefaults, lookDefaults, lookDrawnDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
@@ -67,7 +68,7 @@ export interface LookPart {
   /** The tines of the fins it stands on, from the same place as its corners: across it from its middle, `topMm` from the plate. */
   tines?: DrawnTines;
   /** Support of our own that is in the file with it, and its joined foot. */
-  own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number] };
+  own?: { positions: Float32Array; indices: Uint32Array; by: [number, number, number]; /** So many of the last `indices` hold the part, as its joined foot does; the rest only stands by it. */ holds?: number };
 }
 export interface Looked {
   faults: Fault[];
@@ -128,6 +129,7 @@ function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, s
 const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1) / 2, (s.box.y0 + s.box.y1) / 2, s.z], mm: Math.max(1, Math.hypot(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0) / 2) });
 
 /** A stretch of samples of this layer with nothing below. */
+interface Hanging { part: number; layer: number; z: number; wide: number; /** The height of the layer that tells. */ until: number; at: { x: number; y: number; arch: ReturnType<typeof narrowAt>; /** Further out than a ledge may. */ far: boolean }[] }
 interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
 
 /** `labels`: the names of the objects in the file. With them a part is known by its lines, never by its place: that only tells two of the same name apart. */
@@ -183,7 +185,14 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= S.roughOut * line - reach) wider.push(b * wide + a);
   /** Those right under it: there a part leaves no room for support. */
   const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
+  /** An opening so many squares wide on the map, whose lines are stamped `reach` wide and not half a line, is closed by a layer or two. */
+  const narrow = Math.floor((S.roughArchLines * line - 2 * (reach - line / 2)) / cell + 1e-6);
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
+  /** How high support of ours reaches: beside a part it is no other side of an opening, though it is one with the part in the file. Taken for one, 21 mm2 under a chin became 0.2. */
+  const oursTop = parts.some((q, i) => q.own && who.includes(i)) ? new Float32Array(wide * deep).fill(-1e6) : null;
+  if (oursTop) parts.forEach((q, i) => { if (q.own && who.includes(i)) topsOf(q.own, cell, (x, y, z) => { const c = cellAt(x, y); for (const s of ring) if (oursTop[c + s]! < z) oursTop[c + s] = z; }); });
+  /** The part itself is there, from so high on. */
+  const partAt = (floor: number) => (i: number, j: number): boolean => { if (i < 0 || j < 0 || i >= wide || j >= deep) return false; const c = j * wide + i; return top[c]! >= floor && !(oursTop && oursTop[c]! >= floor); };
 
   /* ---------------------------------------------------------- layer by layer */
   const air: Spot[] = [], rough: Spot[] = [], sags: Spot[] = [], cutBelow = hiddenBelow(parts, who, S), marks: Spot[] = [], short = S.fillingGaps * Math.min(S.bridgeMaxMm / S.fillingGaps, (2 * line) / Math.max(0.01, set.filled));
@@ -204,6 +213,18 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   const along = (i: number, each: (x: number, y: number) => void, end = false): void => {
     const x0 = xy[4 * i]!, y0 = xy[4 * i + 1]!, dx = xy[4 * i + 2]! - x0, dy = xy[4 * i + 3]! - y0, m = Math.max(1, Math.ceil(Math.hypot(dx, dy) / cell));
     for (let j = 0; j < m + (end ? 1 : 0); j++) each(x0 + (dx * j) / m, y0 + (dy * j) / m);
+  };
+
+  /** Skin that hangs, until it is known whether its opening closes: as the top of a round hole does, where a layer or two reach out from both sides and the next is laid across. */
+  const waiting: Hanging[] = [], settle = (z: number): void => {
+    while (waiting.length && waiting[0]!.until <= z) {
+      const { at, part: of, layer, z: from, wide: w } = waiting.shift()!, free = at.filter(({ x, y, arch }) => { const c = cellAt(x, y); return !arch || !filledAt(partAt(from - S.slackLayers * set.layerMm), c % wide, Math.floor(c / wide), arch); });
+      if (free.length * cell < S.roughLines * line) continue;
+      const box = none();
+      for (const { x, y } of free) grow(box, x, y);
+      // A ring that lies over nothing all the way round begins there by itself: that is a piece, and told as one.
+      gather(rough, { part: of, layer, last: layer, box, z: from, much: free.length * cell * w, ...(free.filter((q) => q.far).length * cell >= S.roughLines * line && { out: true as const }) }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
+    }
   };
 
   layers.forEach((l, k) => {
@@ -242,11 +263,10 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (kind[r.line] !== OUTER && kind[r.line] !== OVERHANG) continue;
       const long = (r.to - r.from + 1) * cell, ends = r.from > r.first && r.to < r.last, a = ends ? r.from - 1 : r.from, b = ends ? r.to + 1 : r.to, m = (r.from + r.to) >> 1;
       if (long < S.roughLines * line || (ends && long >= S.roughBridge * line && long <= S.roughStraight * Math.hypot(sx[a]! - sx[b]!, sy[a]! - sy[b]!)) || cutBelow(part[r.line]!, sx[m]!, sy[m]!, l.z - l.heightMm)) continue;
-      const box = none(), floor = l.z - l.heightMm - S.slackLayers * set.layerMm;
-      // A ring that lies over nothing all the way round begins there by itself: that is a piece, and told as one.
-      let out = 0;
-      for (let i = r.from; i <= r.to; i++) { grow(box, sx[i]!, sy[i]!); if (out < S.roughLines * line && (r.from > r.first || r.to < r.last)) { const c = cellAt(sx[i]!, sy[i]!); if (!wider.some((q) => top[c + q]! >= floor)) out += cell; } }
-      gather(rough, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: (long * width[r.line]!) / 1000, ...(out >= S.roughLines * line && { out: true as const }) }, S.roughNearMm, Math.ceil(S.roughNearMm / set.layerMm / 2));
+      const floor = l.z - l.heightMm - S.slackLayers * set.layerMm, on = partAt(floor);
+      const all: Hanging['at'] = [], some = r.from > r.first || r.to < r.last;
+      for (let i = r.from; i <= r.to; i++) { const c = cellAt(sx[i]!, sy[i]!), arch = narrowAt(on, c % wide, Math.floor(c / wide), narrow); all.push({ x: sx[i]!, y: sy[i]!, arch, far: some && !wider.some((q) => top[c + q]! >= floor) }); }
+      waiting.push({ part: part[r.line]!, layer: k, z: l.z, wide: width[r.line]! / 1000, until: l.z + (S.roughArchLayers - S.slackLayers) * set.layerMm, at: all });
     }
 
     // Support under it: what it lies on.
@@ -301,7 +321,9 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (what === SUPPORT || what === SUPPORT_TOP) along(i, (x, y) => stamp(soft, x, y, l.z), true);
       else along(i, (x, y) => { stamp(top, x, y, l.z); stamp(under, x, y, l.z, directly); }, true);
     }
+    settle(l.z);
   });
+  settle(Infinity);
 
   /* ---------------------------------------------------------- what it comes to */
   // Its own size where the page has it: in the file it may be one with support of ours, which is wider.
@@ -329,7 +351,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   const hangs = air.filter((s) => s.much >= S.airLines * line);
   for (const { part: k, layer, to, z, box, mm2, carried } of islands) {
     // On a larger part a speck that is part of it again after a few layers is a blemish at most.
-    if (!little(k) && to - z + set.layerMm <= S.aloneMm + 1e-3) continue;
+    if (!little(k) && to - z + set.layerMm <= (z - set.layerMm <= nearPlate ? S.lowMm : S.aloneMm) + 1e-3) continue;
     if (carried >= 0.5) { if (mm2 < S.perchMm2) perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); continue; }
     // A place that its lines have shown already is that piece, and not another one.
     const shown = hangs.filter((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1);
@@ -342,7 +364,9 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   put('stem', weak.map((w): Spot => ({ part: w.part, layer: w.layer, last: w.layer, z: w.z, box: w.box, much: w.slim, tall: w.tall })), (l) => l[0]!.much, true);
   // What is told already as in the air is not told again, where that is most of it.
   const told = (r: Spot): number => hangs.reduce((n, s) => (s.part === r.part && s.last >= r.layer - 1 && s.layer <= r.last + 1 && s.box.x0 <= r.box.x1 && r.box.x0 <= s.box.x1 && s.box.y0 <= r.box.y1 && r.box.y0 <= s.box.y1 ? n + s.much * line : n), 0);
-  put('rough', rough.filter((s) => (s.out || s.much >= S.roughMm2) && told(s) < s.much / 2), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  const hung = rough.filter((s) => (s.out || s.much >= S.roughMm2) && told(s) < s.much / 2), inAll = new Map<number, number>(), ofPage = (k: number): number => (who[k]! >= 0 ? who[k]! : -1 - k);
+  for (const s of hung) inAll.set(ofPage(s.part), (inAll.get(ofPage(s.part)) ?? 0) + s.much);
+  put('rough', hung.filter((s) => inAll.get(ofPage(s.part))! >= S.roughLeastMm2), (l) => l.reduce((sum, s) => sum + s.much, 0));
   put('perch', perch, (l) => l.at(-1)!.much, true);
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, cutBelow, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
@@ -366,6 +390,17 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   if (parts.some((q) => q.layers)) out.push(...layersOf(p, parts, who, boxes, isPart, called));
   out.push(...firstLayerOf(p, parts, who, called, lookDrawnDefaults), ...ownSupportOf(p, parts, lookDrawnDefaults));
   return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
+}
+
+/** Its surface from above, in steps of at most a square: each point with its height over the plate. */
+function topsOf({ positions: p, indices: t, by }: NonNullable<LookPart['own']>, cell: number, each: (x: number, y: number, z: number) => void): void {
+  for (let q = 0; q < t.length; q += 3) {
+    const [a, b, c] = [3 * t[q]!, 3 * t[q + 1]!, 3 * t[q + 2]!], ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!;
+    // What looks down has its own top above it.
+    if (ux * vy - uy * vx <= 0) continue;
+    const n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy)) / cell));
+    for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) each(p[a]! + (ux * i + vx * j) / n + by[0], p[a + 1]! + (uy * i + vy * j) / n + by[1], p[a + 2]! + ((p[b + 2]! - p[a + 2]!) * i + (p[c + 2]! - p[a + 2]!) * j) / n + by[2]);
+  }
 }
 
 /** Whether a hidden face that looks down lies here, at the underside of a layer. */
@@ -450,6 +485,14 @@ function layersOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
   return tops.flatMap((t, k) => { const q = parts[who[k]!], b = boxes[k]!, f = q && otherLayers(p, t, q, called(k), [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]); return f ? [f] : []; });
 }
 
+/** A part with what of ours holds it, as one shape: what lies in both counts once (`growthOf`). */
+function withFoot({ positions, indices, by, own }: LookPart): Pick<LookPart, 'positions' | 'indices'> {
+  if (!own?.holds) return { positions, indices };
+  const n = positions.length, off = own.by.map((v, k) => v - by[k]!), all = new Float32Array(n + own.positions.length);
+  all.set(positions);
+  for (let i = 0; i < own.positions.length; i++) all[n + i] = own.positions[i]! + off[i % 3]!;
+  return { positions: all, indices: Uint32Array.from([...indices, ...Array.from(own.indices.subarray(own.indices.length - own.holds), (i) => n / 3 + i)]) };
+}
 /** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */
 function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes, fins: ReadonlySet<number>): Fault[] {
   const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
@@ -488,14 +531,14 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
       if (share < holdDefaults.ringShare) out.push({ kind: 'ring', part: called(k), much: share, places: [touches] });
     }
     if (q && onPlate && high[k]! > 1 && !fins.has(i)) {
-      const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
-      const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
+      const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff, crumbMm: S.crumbMm };
+      const growth = growthOf(withFoot(q), sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
       // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
       if (now.verdict !== 'stands' && propped[k]! > Math.max(S.carriedMm, (now.atMm ?? 0) + 0.5)) {
         const from = Math.max(now.atMm ?? 0, 0), thin = now.why === 'bend', z = thin ? from : 0;
         let layer = last[k]!;
         if (thin) { layer = p.layers.findIndex((l) => l.z >= from); if (layer < 0) layer = last[k]!; }
-        out.push({ kind: now.verdict === 'falls' ? 'falls' : 'wobbles', part: called(k), much: now.foot.areaMm2, thin, brim: !has && judge(growth, sizes, [], propDefaults.sizes.brimCountsMm).verdict === 'stands', places: [thin ? { layer, at: [...middle(boxes[k]!), z], mm: 5 } : whole(k)] });
+        out.push({ kind: now.verdict === 'falls' ? 'falls' : 'wobbles', part: called(k), much: has ? judge(growth, sizes).foot.areaMm2 : now.foot.areaMm2, thin, brim: !has && judge(growth, sizes, [], propDefaults.sizes.brimCountsMm).verdict === 'stands', places: [thin ? { layer, at: [...middle(boxes[k]!), z], mm: 5 } : whole(k)] });
         continue;
       }
     }

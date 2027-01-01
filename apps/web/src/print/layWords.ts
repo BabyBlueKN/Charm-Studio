@@ -20,9 +20,11 @@ export const wantsFoot = ({ stands, wideFoot }: Pick<Lying, 'stands' | 'wideFoot
 /** Whether support of ours is offered: not where only skin hangs. */
 export const wantsOurs = ({ stands, spotsMm2 }: Pick<Lying, 'stands' | 'spotsMm2'>): boolean => stands === 'held' || stands === 'falls' || !!spotsMm2;
 /** Never by color alone: each has its word. */
-export function lightOf({ stands, why, seenMm2, spotsMm2, wideFoot }: Pick<Lying, 'stands' | 'why' | 'seenMm2' | 'spotsMm2' | 'wideFoot'>, helped: Helped): { light: Light; word: string } {
+export function lightOf({ stands, why, seenMm2, spotsMm2, wideFoot, propped }: Pick<Lying, 'stands' | 'why' | 'seenMm2' | 'spotsMm2' | 'wideFoot' | 'propped'>, helped: Helped): { light: Light; word: string } {
   if (helped === 'contact' && wantsContact({ stands, seenMm2, ...(spotsMm2 && { spotsMm2 }) })) return { light: 'yellow', word: 'On contact layers' };
   if ((helped === 'smooth' || helped === 'partly') && wantsContact({ stands, seenMm2, ...(spotsMm2 && { spotsMm2 }) })) return helped === 'smooth' ? { light: 'green', word: 'Good, on smooth support' } : { light: 'yellow', word: 'On smooth support' };
+  // Support of ours stands below it though it would print without: that is said too.
+  if (helped === 'smooth' && propped && stands === 'stands') return { light: 'green', word: 'Good, on smooth support' };
   const rough = seenMm2 > positionDefaults.roughMm2 ? { light: 'yellow' as const, word: 'Rough below' } : null;
   if (helped === 'ours' && (stands !== 'stands' || spotsMm2)) return { light: 'yellow', word: 'On our support' };
   if (stands === 'stands') return rough ?? (spotsMm2 ? { light: 'yellow', word: 'Small spots hang' } : { light: 'green', word: 'Good' });
@@ -42,7 +44,10 @@ export function sideWords([x, y, z]: readonly [number, number, number]): string 
   return Math.abs(z) < 0.5 ? `Lies ${side}` : z < 0 ? 'Tilted' : 'Tilted, upside down';
 }
 const mm2 = (v: number): string => (v < 1 ? 'less than 1 mm²' : `${Math.round(v)} mm²`);
-export const lieWords = (l: Lying, len: (mm: number) => string): string => [`${sideWords(l.down)} on ${mm2(l.footMm2)}`, `${len(l.heightMm)} high`, ...(l.seenMm2 >= 1 ? [`${mm2(l.seenMm2)} of what you see hangs`] : [])].join(', ');
+export const lieWords = (l: Lying, len: (mm: number) => string): string => [`${sideWords(l.down)} on ${mm2(l.touchMm2 ?? l.footMm2)}`, `${len(l.heightMm)} high`, ...(l.seenMm2 >= 1 ? [`${mm2(l.seenMm2)} of what you see hangs`] : [])].join(', ');
+/** Of a part that was turned so that no support has to stand below it: that, and what it costs, for a higher part takes longer. */
+export const freedWords = ({ turned, was, lies }: { turned: boolean; was: Pick<Lying, 'propped' | 'heightMm'>; lies: Pick<Lying, 'propped' | 'heightMm' | 'stands'> }, len: (mm: number) => string): string | null =>
+  !turned || !was.propped || lies.propped || (lies.stands !== 'stands' && lies.stands !== 'foot') ? null : `Turned so that it needs no support${lies.heightMm - was.heightMm >= 1 ? `; ${len(lies.heightMm - was.heightMm)} higher than before` : ''}.`;
 const BEFORE: Record<Lying['stands'], string> = { stands: 'is less steady', foot: 'needs a foot', fins: 'stands only on fins', held: 'needs our support', falls: 'may fall over' };
 /** Why it does not print by itself, or not cleanly. Null: it does. `before`: as it lay before it would come out much cleaner, with support of ours. */
 export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, seenMm2, spotsMm2, wideFoot }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'outMm' | 'heightMm' | 'seenMm2' | 'spotsMm2' | 'wideFoot'>, len: (mm: number) => string, /** How it stood before, where it came out cleaner that way. */ before: Pick<Lying, 'stands'> | null = null, helped: Helped = null, /** What the smooth support does not reach. */ leftMm2 = 0): string | null {
