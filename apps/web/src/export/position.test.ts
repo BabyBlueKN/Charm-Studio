@@ -129,6 +129,13 @@ describe('the way that is found', () => {
     expect(now.touchMm2).toBeGreaterThan(2);
     expect(now.touchMm2).toBeLessThan(10);
   });
+  it('leaves a skirt on its wide flat hem, though a narrow strip hangs under the skirt over it', () => {
+    const skirt = box(40, 30, 30).add(box(40, 2, 10, [0, 30, 20])).add(box(15, 1, 1, [5, 31, 19])).add(box(1, 1, 1, [5, 30, 19])).add(box(20, 15, 8, [10, 7, 30])), { now, best, turned } = positionOf(shape(skirt));
+    expect(turned).toBe(false);
+    expect(best.down).toEqual(DOWN);
+    expect(now.footMm2).toBeGreaterThan(1100);
+    expect(now.stands).toBe('stands');
+  });
   it('lays the wide hem of a skirt level that stands a little tilted in its figure', () => {
     // 62 mm wide, its hem a shallow cone 0.5 mm high and not quite flat, the whole 3.5 degrees off: only its back edge would touch.
     const skirt = engine.Manifold.cylinder(0.5, 24, 31, 96).add(engine.Manifold.cylinder(50, 31, 12, 96).translate([0, 0, 0.5])).add(engine.Manifold.sphere(12, 64).translate([0, 0, 48])).rotate([3.5, 0, 0]), { now, best } = positionOf(shape(skirt));
