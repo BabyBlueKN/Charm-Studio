@@ -12,8 +12,8 @@ import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 export interface NaturalJointSizes {
-  /** With more things than this on one part only each by itself is looked at, and not every group. */
-  mostThings: number;
+  /** No more groups of things than this are looked at on one part, the smallest first. */
+  mostGroups: number;
   line: EdgeLoopSizes;
   /** A border with less than this length, mm, between two things is none: they touch in a speck. */
   leastMm: number;
@@ -118,6 +118,20 @@ function outFromUnder({ positions: p, indices: x }: TriMesh, near: Int32Array, o
   return off && hid < lip.mostShare * all ? left : null;
 }
 
+/**
+ * Every way to part the things in two groups that each hang together, each told by its group without the thing that touches most others: that group hangs together
+ * without it, so only such groups are grown, the smallest first, `most` at most. Of a body with limbs those are few, where all groups there are double with each thing.
+ */
+export function groupsBeside(things: readonly number[], touches: (thing: number) => readonly number[], most: number): Set<number>[] {
+  const hub = things.reduce((a, b) => (touches(b).length > touches(a).length ? b : a)), groups = things.filter((i) => i !== hub).map((i) => new Set([i])), had = new Set(groups.map((g) => [...g].join()));
+  for (const group of groups) for (const i of group) for (const j of touches(i)) {
+    if (j === hub || group.has(j) || groups.length >= most) continue;
+    const next = new Set([...group, j].sort((a, b) => a - b)), key = [...next].join();
+    if (!had.has(key)) { had.add(key); groups.push(next); }
+  }
+  return groups;
+}
+
 /** `of`: the thing of each triangle, -1 for the face of an earlier cut. `small`: things that stay on what they lie on. */
 export function naturalJoints(mesh: TriMesh, near: Int32Array, of: Int32Array, small: readonly boolean[], sizes: NaturalJointSizes): NaturalJoint[] {
   const { positions: p, indices: x } = mesh, count = small.length, skin = new Float64Array(count), beside = Array.from({ length: count }, () => new Map<number, number>());
@@ -142,9 +156,7 @@ export function naturalJoints(mesh: TriMesh, near: Int32Array, of: Int32Array, s
     for (const start of next.keys()) while (next.get(start)!.length) { let v = start, real = false, mm = 0; do { const side = next.get(v)?.pop(); if (!side) break; real ||= side.real; mm += far(v, side.to); v = side.to; } while (v !== start); if (real && mm >= sizes.leastRingMm) found++; }
     return found;
   };
-  const groups: Set<number>[] = [], rest = things.slice(1);
-  if (things.length <= sizes.mostThings) for (let bits = 1; bits < 2 ** rest.length; bits++) groups.push(new Set(rest.filter((_, k) => bits & (1 << k))));
-  else for (const i of things) groups.push(i === things[0] ? new Set(rest) : new Set([i]));
+  const groups = groupsBeside(things, (i) => [...touch.get(i)!].flatMap(([j, l]) => (l >= sizes.leastMm ? [j] : [])), sizes.mostGroups);
   const high = skin.map(() => 0);
   for (let t = 0; t < of.length; t++) if (of[t]! >= 0) high[of[t]!]! += triangleArea(p, x, t) * p[3 * x[3 * t]! + 2]!;
   const level = (list: readonly number[]): number => list.reduce((s, i) => s + high[i]!, 0) / (list.reduce((s, i) => s + skin[i]!, 0) || 1);

@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { byPlace, loadEngine, naturalJoints, neighboursOf, withoutCrumbs, type NaturalJoint, type TriMesh } from '../src/index';
+import { groupsBeside } from '../src/naturalJoints';
 import { makeSimple, SIMPLE_PARTS, type SimpleFigure, type SimplePart } from './simpleFigure';
 
 let one: SimpleFigure, of: Int32Array;
@@ -78,4 +79,30 @@ it('tells two places of a thing apart, and follows the collar also where the rim
   expect(collar).toBeDefined();
   const high = collar!.line.reduce((s, q) => s + q[2], 0) / collar!.line.length;
   expect(high).toBeGreaterThan(32);
+});
+
+describe('the groups a figure can come apart in', () => {
+  /** All ways to part `n` things in two groups that each hang together, by trying every one: each told by the group without thing `hub`. */
+  const every = (n: number, beside: readonly ReadonlySet<number>[], hub: number): string[] => {
+    const whole = (list: number[]): boolean => { const seen = new Set([list[0]!]); for (const i of seen) for (const j of beside[i]!) if (list.includes(j)) seen.add(j); return seen.size === list.length; };
+    const out: string[] = [];
+    for (let bits = 1; bits < 2 ** n - 1; bits++) { const a = Array.from({ length: n }, (_, i) => i).filter((i) => bits & (1 << i)), b = Array.from({ length: n }, (_, i) => i).filter((i) => !(bits & (1 << i))); if (!a.includes(hub) && whole(a) && whole(b)) out.push(a.join()); }
+    return out.sort();
+  };
+  it('finds the same ones as trying all of them, on made-up figures', () => {
+    let at = 7;
+    const chance = (): number => (at = (at * 16807) % 2147483647) / 2147483647;
+    for (let round = 0; round < 30; round++) {
+      const n = 3 + Math.floor(chance() * 6), beside = Array.from({ length: n }, () => new Set<number>()), join = (i: number, j: number): void => { beside[i]!.add(j); beside[j]!.add(i); };
+      for (let i = 1; i < n; i++) { join(i, Math.floor(chance() * i)); if (chance() < 0.4) { const j = Math.floor(chance() * n); if (j !== i) join(i, j); } }
+      const things = Array.from({ length: n }, (_, i) => i), hub = things.reduce((a, b) => (beside[b]!.size > beside[a]!.size ? b : a)), found = groupsBeside(things, (i) => [...beside[i]!], 4000);
+      const wholeRest = (g: ReadonlySet<number>): boolean => { const rest = things.filter((i) => !g.has(i)), seen = new Set([rest[0]!]); for (const i of seen) for (const j of beside[i]!) if (rest.includes(j)) seen.add(j); return seen.size === rest.length; };
+      expect(found.filter(wholeRest).map((g) => [...g].sort((a, b) => a - b).join()).sort()).toEqual(every(n, beside, hub));
+    }
+  });
+  it('looks at few where a body has many limbs, and never at more than allowed', () => {
+    expect(groupsBeside(Array.from({ length: 30 }, (_, i) => i), (i) => (i ? [0] : Array.from({ length: 29 }, (_, k) => k + 1)), 4000)).toHaveLength(29);
+    const row = Array.from({ length: 40 }, (_, i) => i), all = (i: number): number[] => row.filter((j) => j !== i);
+    expect(groupsBeside(row, all, 500).length).toBeLessThanOrEqual(500);
+  });
 });
