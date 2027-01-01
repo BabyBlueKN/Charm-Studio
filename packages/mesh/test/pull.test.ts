@@ -74,6 +74,21 @@ describe('a part that comes straight off', () => {
       expect(reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.99 * mm2 }))).toBeGreaterThan(14);
     });
 
+    it('a larger one goes with the part as well when nearly all that went with it is the hidden face of a cut', () => {
+      const spot = (from: number): boolean => from < 1.5, { m, from, all, top } = made(spot), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && spot(from(t))))), cut = (share: number, mostMm2: number): number => reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.01, strayHidden: { share, mostMm2 } }));
+      expect(cut(0.2, 15)).toBeLessThan(12);
+      expect(cut(0.001, 15)).toBeGreaterThan(14);
+      expect(cut(0.2, 0.1)).toBeGreaterThan(14);
+    });
+
+    it('a hollow inside the part, which touches no other skin, goes with the part', () => {
+      const { Manifold: M } = engine, q = M.cylinder(10, 16, 10, 48).translate([0, 0, -10]).add(M.cylinder(16, 10, 12, 48).translate([0, 0, -0.01])).refineToLength(1.5).subtract(M.cube([5, 5, 0.6], true).translate([0, 0, 14])).getMesh(), bare = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+      const hollow = pick(bare, ([x, y, z]) => Math.abs(x) < 3 && Math.abs(y) < 3 && Math.abs(z - 14) < 0.5), m = { ...bare, source: Int32Array.from(hollow, (v, t) => (v ? -1 : t)) }, on = Uint8Array.from(pick(bare, ([, , z]) => z > 0), (v, t) => Number(!!v && !hollow[t]));
+      expect(hollow.reduce((a, b) => a + b)).toBeGreaterThan(11);
+      expect(reach(cutPull(engine, m, on, sizes))).toBeGreaterThan(13);
+      expect(reach(cutPull(engine, m, on, { ...sizes, straySkinMm2: 0.1 }))).toBeLessThan(12);
+    });
+
     it('one in the middle of another goes with the part too, and not to the side of the other', () => {
       const inner = (from: number): boolean => from < 2, ring = (from: number): boolean => from >= 2 && from < 5, { m, from, all, skin, top } = made((r) => inner(r) || ring(r)), on = Uint8Array.from(all, (v, t) => Number(!!v && !(top[t] && ring(from(t)))));
       const cut = cutPull(engine, m, on, { ...sizes, straySkinMm2: 1.01 * Math.max(skin(inner), skin(ring)) });
