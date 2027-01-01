@@ -62,5 +62,5 @@ it('tells it when the line ran 0.6 mm further aside for a few millimeters', asyn
   expect(words(r.cutCheck!)).toEqual([]);
   expect(report.off!.lengthMm).toBeGreaterThan(splitterDefaults.cutCheck.runMm);
   expect(Math.hypot(...report.off!.centre.map((v, k) => v - at[k]!))).toBeLessThan(4);
-  expect(words(report)[0]).toMatch(/^The cut strayed [\d.]+ mm from the line, over [3-9] mm of the seam\.$/);
+  expect(words(report)[0]).toMatch(/^The cut strayed [\d.]+ mm from the line, over [3-9] mm of the seam on Part 2\.$/);
 }, 300_000);

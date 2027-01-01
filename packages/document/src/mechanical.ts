@@ -27,7 +27,11 @@ const isBearing = (size: HoleSize): size is BearingSize => (BEARING_SIZES as rea
 /** The sizes each kind comes in. */
 export const HOLE_SIZES: Record<HoleType, readonly HoleSize[]> = { insert: INSERT_SIZES, through: HARDWARE_SIZES, countersunk: HARDWARE_SIZES, counterbored: HARDWARE_SIZES, nut: HARDWARE_SIZES, tapped: INSERT_SIZES, threaded: THREAD_SIZES, bearing: BEARING_SIZES };
 /** The insert of a size; the largest there is for a size without one, so that another kind of hole can still remember a length. */
-export const insertOf = (size: HoleSize): (typeof D.inserts)[InsertSize] => D.inserts[(INSERT_SIZES as readonly HoleSize[]).includes(size) ? (size as InsertSize) : 'M6'];
+export function insertOf(size: HoleSize, length?: number) {
+  const key = (INSERT_SIZES as readonly HoleSize[]).includes(size) ? size as InsertSize : 'M6';
+  const standard = D.inserts[key];
+  return length === standard.lengths[1] ? { ...standard, ...D.shortInserts[key] } : { ...standard, maker: 'ruthex' };
+}
 
 /** What a hole is chosen by. */
 export interface HoleChoice {
@@ -84,7 +88,7 @@ export function holeNumbers(c: HoleChoice): HoleNumbers {
   const size: HardwareSize = c.size, { print: p } = D, plain: HoleNumbers = { holeMm: D.through[size][c.fit], depthMm: null, topMm: 0, topDeepMm: 0, leadMm: 0, taperDeg: 0, atMm: 0 };
   switch (c.type) {
     case 'insert':
-      return { ...plain, holeMm: insertOf(size).hole, depthMm: round(c.insertMm + p.insertPitches * D.pitch[size]), leadMm: p.leadMm };
+      return { ...plain, holeMm: insertOf(size, c.insertMm).hole, depthMm: round(c.insertMm + p.insertPitches * D.pitch[size]), leadMm: p.leadMm };
     case 'bearing':
     case 'through':
       return plain;
@@ -110,15 +114,24 @@ export function holeNumbers(c: HoleChoice): HoleNumbers {
 export const firstChoice = (type: HoleType, size: HoleSize = type === 'bearing' ? F.bearing : HOLE_SIZES[type].includes(D.size) ? D.size : boltDefaults.size): HoleChoice => ({ type, size, fit: 'normal', insertMm: insertOf(size).lengths[0]!, nut: 'hex', nutFrom: 'face' });
 
 /** Another choice, with an insert length that size has. Its own numbers follow unless they were typed and only the way of the nut or such changed. */
-export function chosen(from: HoleChoice, patch: Partial<HoleChoice>): HoleChoice & HoleNumbers {
+export function chosen(from: HoleChoice & Partial<HoleNumbers>, patch: Partial<HoleChoice>): HoleChoice & HoleNumbers {
   const { type, size, fit, insertMm, nut, nutFrom } = { ...from, ...patch }, list = insertOf(size).lengths;
   // The long one stays the long one, the short one the short one.
-  const next: HoleChoice = { type, size, fit, insertMm: list.includes(insertMm) ? insertMm : list[Math.max(0, insertOf(from.size).lengths.indexOf(insertMm))] ?? list[0]!, nut: !isBearing(size) && D.nuts[size][nut] ? nut : 'hex', nutFrom };
-  return { ...next, ...holeNumbers(next) };
+  const next: HoleChoice = { type, size, fit, insertMm: (size === from.size || patch.insertMm !== undefined) && list.includes(insertMm) ? insertMm : list[Math.max(0, insertOf(from.size).lengths.indexOf(insertMm))] ?? list[0]!, nut: !isBearing(size) && D.nuts[size][nut] ? nut : 'hex', nutFrom };
+  const numbers = holeNumbers(next);
+  if (type === 'bearing' && from.type === type && patch.fit && Object.keys(patch).length === 1) {
+    numbers.holeMm = from.holeMm ?? numbers.holeMm;
+    numbers.depthMm = from.depthMm ?? null;
+    numbers.topDeepMm = from.topDeepMm ?? numbers.topDeepMm;
+    numbers.leadMm = from.leadMm ?? numbers.leadMm;
+    numbers.taperDeg = from.taperDeg ?? numbers.taperDeg;
+    numbers.atMm = from.atMm ?? numbers.atMm;
+  }
+  return { ...next, ...numbers };
 }
 
 /** Least wall this hole wants beside it, mm: what the makers of inserts ask for, or what prints well. */
-export const wallWanted = (h: HoleChoice): number => (h.type === 'insert' ? insertOf(h.size).wall : D.print.wallMm);
+export const wallWanted = (h: HoleChoice): number => (h.type === 'insert' ? insertOf(h.size, h.insertMm).wall : D.print.wallMm);
 /** The next smaller size, if there is one. */
 export const smaller = (size: HoleSize, type: HoleType = 'through'): HoleSize | null => HOLE_SIZES[type][HOLE_SIZES[type].indexOf(size) - 1] ?? null;
 

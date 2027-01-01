@@ -1,7 +1,7 @@
 /** Holes for hardware in a design: the numbers a size stands for, what is refused, and saving. */
 import { describe, expect, it } from 'vitest';
 import { HARDWARE_SIZES, INSERT_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, DocumentStore, firstChoice, holeProfile, HOLE_SIZES, HOLE_TYPES, migrations, nutShape, parseProject, serializeProject, sinkDeep, smaller, validateHole, type HardwareHole } from './index';
+import { chosen, commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, DocumentStore, firstChoice, holeProfile, insertOf, HOLE_SIZES, HOLE_TYPES, migrations, nutShape, parseProject, serializeProject, sinkDeep, smaller, validateHole, type HardwareHole } from './index';
 
 const at = { own: false, point: [0, 0, 20] as [number, number, number], normal: [0, 0, 1] as [number, number, number], turnDeg: 0 };
 const hole = (more: Partial<HardwareHole> = {}): HardwareHole => ({ ...chosen(firstChoice('insert'), {}), ...at, ...more });
@@ -96,4 +96,26 @@ describe('a hole in a design', () => {
     const bad = JSON.parse(serializeProject(s.project)); bad.project.nodes[id].features[1].normal = [0, 0, 0];
     expect(() => parseProject(JSON.stringify(bad))).toThrow();
   });
+});
+
+it('1 keeps the blind bore when bearing fit changes', () => {
+  const h = hole({ ...chosen(firstChoice('bearing','608'), {}), holeMm: 17, depthMm: 10, own: true });
+  expect(chosen(h, { fit: 'close' })).toMatchObject({ holeMm: 17, depthMm: 10, topMm: chosen(firstChoice('bearing','608'), { fit: 'close' }).topMm });
+});
+it('5 keeps long and short across equal lengths', () => {
+  const start = firstChoice('insert','M2');
+  expect(chosen(start, { size: 'M4' })).toMatchObject({ insertMm: 8.1, depthMm: 9.5 });
+  expect(chosen(start, { size: 'M2.5' }).insertMm).toBe(5.7);
+  expect(chosen(chosen(start, { size: 'M4', insertMm: 4 }), { size: 'M2' }).insertMm).toBe(3);
+});
+
+it('4 uses the published bore size for each insert length', () => {
+  for (const [size, long, short] of [['M2', 3.2, 3.2], ['M2.5', 4, 4], ['M3', 4, 4], ['M4', 5.6, 5.6], ['M5', 6.4, 6.4], ['M6', 8, 7.6]] as const) {
+    const c = firstChoice('insert', size);
+    expect(chosen(c, {}).holeMm).toBe(long);
+    expect(chosen(c, { insertMm: D.inserts[size].lengths[1]! }).holeMm).toBe(short);
+  }
+  expect(insertOf('M2', 3)).toMatchObject({ maker: 'CNC Kitchen', hole: 3.2, outer: 3.6, wall: 1.3 });
+  expect(insertOf('M2.5', 4)).toMatchObject({ maker: 'CNC Kitchen', hole: 4, outer: 4.6, wall: 1.6 });
+  expect(insertOf('M6', 8)).toMatchObject({ maker: 'Albany County Fasteners', hole: 7.6, outer: 8.4, wall: 1.55 });
 });
