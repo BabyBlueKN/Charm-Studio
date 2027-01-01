@@ -33,7 +33,7 @@ import { inAir, passesOf, type InAir } from './danger';
 import { hangsOut, type Hangs } from './hangs';
 import { towerNotice, clearArea, filamentsIn, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
-import { byTurns, turnClashes } from './turns';
+import { byTurns, lowestFirst, turnClashes } from './turns';
 import type { PurgePiece } from './purge';
 import { carePlaces, type CarePlaces } from './carePlaces';
 import { densePlaces, prismIn } from './densePlaces';
@@ -899,7 +899,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       return { plate: plateOf.get(id)!, parts: own, x0: Math.min(lo[0]! - brim, ...reach.map((r) => r[0]!)), y0: Math.min(lo[1]! - brim, ...reach.map((r) => r[1]!)), x1: Math.max(hi[0]! + brim, ...reach.map((r) => r[2]!)), y1: Math.max(hi[1]! + brim, ...reach.map((r) => r[3]!)), high: layered(own, (i) => highOf(boxes[i]!.id)).high, ...(apiece && { together: true as const }) };
     };
     const placed = new Map(groups.map((g) => [g, stand(g)]));
-    const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
+    const sorted = plates.flatMap((_, k) => lowestFirst(groups.filter((g) => placed.get(g)!.plate === k), (g) => ({ high: placed.get(g)!.high, filament: usedBy[at.get(g[0]!)!]![0]! })));
     const usual = new Set<number>(), inTurns = () => {
       const joined = inOrder(sorted, (g) => g, usual), sequence = inOrder(order, (id) => [id], usual);
       return { joined, sequence, standing: joined.length ? joined.map((g) => placed.get(g)!) : sequence.filter((id) => turns.has(plateOf.get(id)!)).map((id) => stand([id])) };

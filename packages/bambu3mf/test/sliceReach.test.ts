@@ -3,6 +3,7 @@ import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { buildFigureProject, type FigureInput, type FigurePart } from '../src';
+import { lowestFirst } from '../src/turns';
 import { autoBrim, hangPoints, hullRound, marginsAt, onPlate } from '../src/sliceReach';
 
 type Box = [x: number, y: number, z: number, w: number, d: number, h: number];
@@ -111,3 +112,40 @@ it('measures how far something goes beyond a part, turned, and clips it to the p
   expect(onPlate(10, 30, 230, 250)).toEqual([5, 15]);
   expect(onPlate(10, 30, 260, 250)).toEqual([0, 0]);
 });
+
+describe('as few plates and changes as can be', () => {
+  const bare = { own: { brim_type: 'no_brim' } } as const;
+  it('puts two parts corner to corner where neither beside nor behind each other is room', () => {
+    // 91 mm each: 63 mm apart along both sides of the plate of the A1, and 89 from corner to corner.
+    const parts = [part('a', 1, post(91, 91, 4)), part('b', 2, post(91, 91, 6))], r = look('N2S', parts, bare), [a, b] = r.objects!;
+    expect(r.plates).toHaveLength(1);
+    expect(Math.hypot(Math.max(a!.x0 - b!.x1, b!.x0 - a!.x1), Math.max(a!.y0 - b!.y1, b!.y0 - a!.y1))).toBeGreaterThanOrEqual(74 - 1e-6);
+    for (const o of [a!, b!]) for (const v of [o.x0, o.y0, o.x1, o.y1]) expect(Math.abs(v)).toBeLessThanOrEqual(128);
+  });
+  it('takes two plates where the corners are too close, or where the bar would hit one of them', () => {
+    expect(look('N2S', [part('a', 1, post(105, 105, 4)), part('b', 2, post(105, 105, 6))], bare).plates).toHaveLength(2);
+    expect(look('N2S', [part('a', 1, post(91, 91, 30)), part('b', 2, post(91, 91, 32))], bare).plates).toHaveLength(2);
+  });
+  it('takes them corner to corner as they were put by hand too', () => {
+    const put = (x: number, more = {}): Partial<FigurePart> => ({ stay: { plate: 0, at: { x, y: x, spin: 0 }, ...more } }), near = (x: number) => look('N2S', [{ ...part('a', 1, post(91, 91, 4)), ...put(-x) }, { ...part('b', 2, post(91, 91, 6)), ...put(x) }], bare);
+    expect(near(77).clashes ?? []).toEqual([]);
+    expect(near(70).clashes).toMatchObject([{ why: 'close' }]);
+  });
+  it('prints what is equally high filament by filament', () => {
+    // The first one is an object by itself, as its support was chosen by hand.
+    const r = look('N2S', [part('a', 1, post(20, 20, 5), { support_type: 'normal(auto)' }), part('b', 2, post(20, 20, 5)), part('c', 1, post(20, 20, 5))]), order = r.objects!.map((o) => (o.parts[0] === 1 ? 2 : 1));
+    expect(r.objects).toHaveLength(3);
+    expect(order.filter((f, k) => k && f !== order[k - 1])).toHaveLength(1);
+  });
+  it('turns a long part more finely where it fits between two steps only', () => {
+    const r = look('N6', [part('a', 1, post(325, 8, 4)), part('b', 2, post(20, 20, 5))]), spin = r.places![0]!.spin!;
+    expect(r.plates).toHaveLength(2);
+    expect(spin % 90).toBeGreaterThan(45);
+    expect(spin % 90).toBeLessThan(50);
+    expect(() => look('N6', [part('a', 1, post(400, 8, 4)), part('b', 2, post(20, 20, 5))])).toThrow('does not fit');
+  });
+});
+it.each([
+  ['the last filament goes on', [[5, 1], [5, 2], [5, 1]], [1, 1, 2]], ['the one that comes next is last', [[5, 2], [5, 1], [9, 2]], [1, 2, 2]], ['the one in use is first', [[4, 2], [5, 1], [5, 2], [5, 3]], [2, 2, 1, 3]],
+  ['the lowest is first all the same', [[9, 1], [5, 2], [7, 1], [6, 2]], [2, 2, 1, 1]],
+] as [string, [number, number][], number[]][])('orders equal heights so that %s', (_, list, filaments) => expect(lowestFirst(list, ([high, filament]) => ({ high, filament })).map(([, f]) => f)).toEqual(filaments));
