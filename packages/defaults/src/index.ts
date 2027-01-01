@@ -476,6 +476,8 @@ export const splitterDefaults = {
    * 60 mm2 of skin on the wrong part, with this 19 mm2.
    */
   loosePull: { pegWorth: 0.01 },
+  /** From cleanup 39, slivers of skin that earlier cuts left on the wrong side (`PullSizes.straySkinMm2`): on figures of 120 mm they had 0.0003 to 0.04 mm2, and each pulled a needle up through a part. */
+  straySkin: { straySkinMm2: 0.1 },
   /**
    * From cleanup 28: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
    * made while a plan is cut. The part waits until more is off, and stays on when that does not help (packages/mesh/src/pullOrder.ts, `leftOver`).

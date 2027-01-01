@@ -190,7 +190,10 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   if (same.held) throw heldFast();
   if (!failed?.size && takesOf.every((takes) => same.apart[Number(takes)])) throw fallenApart();
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
-  if (seen) withHidden(model, mine, seen);
+  if (seen) {
+    withHidden(model, mine, seen);
+    if (sizes.straySkinMm2) withoutStraySkin(model, mine, seen, sizes.straySkinMm2);
+  }
   // Looked at once, and only when something is in the way or it is to count.
   const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
   const plans = ways.plans ??= planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
@@ -719,6 +722,31 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
     for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !known[o]) { known[o] = 1; mine[o] = mine[t]!; next.push(o); } }
     ring = next;
   }
+}
+/**
+ * A sliver of skin that an earlier cut left on the wrong side takes the hidden face round it along (`withHidden`): a spot of the rest in the middle of
+ * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin goes with what lies round it. Never the largest of a side.
+ */
+function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number): void {
+  const near = neighboursOf(indices, positions.length / 3), done = new Uint8Array(mine.length), spots: { list: number[]; mm2: number; beside: boolean }[] = [];
+  for (let first = 0; first < mine.length; first++) {
+    if (done[first]) continue;
+    const list = [first], spot = { list, mm2: 0, beside: false };
+    done[first] = 1;
+    for (const t of list) {
+      if (seen[t]) spot.mm2 += triangleArea(positions, indices, t);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0) continue;
+        if (mine[o] !== mine[t]) spot.beside = true;
+        else if (!done[o]) { done[o] = 1; list.push(o); }
+      }
+    }
+    spots.push(spot);
+  }
+  const largest = [0, 1].map((side) => spots.filter((s) => mine[s.list[0]!] === side).reduce((a, b) => Math.max(a, b.mm2), 0));
+  const stray = spots.filter((s) => s.beside && s.mm2 <= mostMm2 && s.mm2 < largest[mine[s.list[0]!]!]!);
+  for (const { list } of stray) { const side = 1 - mine[list[0]!]!; for (const t of list) mine[t] = side; }
 }
 
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
