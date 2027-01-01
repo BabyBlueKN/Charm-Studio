@@ -663,7 +663,9 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
   // On a plate with a prime tower all parts need the same layers: there they stay even.
   const may = (i: number): boolean => !even.has(i), shaped = new Map<number, ShapeLayers & { slopes?: Slopes }>();
   // What is alone on its plate may have fine layers from a height up also with a contact filament: there is nothing else whose layers would have to be the same.
-  const follows = (i: number): boolean => wantsShape(parts[i]!, way.own) && !touched[i] && may(i), fineOf = (i: number): number | null => (may(i) ? fineFrom(parts[i]!.own?.fine_from) : null);
+  // One after another, every layer of a part with several filaments is a change, and its purge piece is as wide as its thinnest layer asks for: such a part keeps even layers too, unless a person chose otherwise.
+  const byHand = (i: number): boolean => [asGiven.own, parts[i]!.own].some((o) => o?.follow_layers !== undefined || o?.follow_fine !== undefined), changing = (i: number): boolean => !!inTurn && parts.length > 1 && usedBy[i]!.length > 1 && !byHand(i);
+  const follows = (i: number): boolean => wantsShape(parts[i]!, way.own) && !touched[i] && may(i) && !changing(i), fineOf = (i: number): number | null => (may(i) ? fineFrom(parts[i]!.own?.fine_from) : null);
   const shapedOf = (i: number): (ShapeLayers & { slopes?: Slopes }) | null => {
     const p = footed[i]!, evenTops = layersOfPart(presets, plan, boxes[i]!);
     // What is one layer high has nothing to follow.

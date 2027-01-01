@@ -14,7 +14,7 @@ const file = (name: string, blocks: readonly (readonly [string, readonly [number
   buffer: Buffer.from(blocks.flatMap(([called, size, rgb], k) => [`o ${called}`, ...Array.from({ length: 8 }, (_, i) => `v ${k * 80 + (i & 1 ? size[0] : 0)} ${i & 2 ? size[2] : 0} ${i & 4 ? -size[1] : 0} ${rgb}`), ...FACES.map(([a, b, c]) => `f ${a! + 8 * k} ${c! + 8 * k} ${b! + 8 * k}`)]).join('\n')),
 });
 const FILES = [file('Robot.obj', [['body', [30, 30, 20], RED], ['foot', [14, 14, 8], BLUE]]), file('House.obj', [['roof', [40, 30, 12], RED], ['foot', [30, 20, 10], BLUE]])];
-const row = (page: Page, of: string, part: string): Locator => id(page, 'sheet-file').filter({ hasText: of }).getByTestId('sheet-part').filter({ hasText: part });
+const row = (page: Page, of: string, part: string): Locator => id(page, 'sheet-file').filter({ hasText: of }).getByTestId('sheet-part').filter({ has: page.getByTestId('sheet-name').filter({ hasText: part }) });
 const ready = (page: Page) => expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 async function saved(page: Page): Promise<{ layers: string; settings: string }> {
   await ready(page);

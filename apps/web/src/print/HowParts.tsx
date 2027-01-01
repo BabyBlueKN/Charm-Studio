@@ -343,7 +343,7 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
       {apart && shared && <p className="print-hint" role="status" data-testid="how-shared-order">{shared}</p>}
       {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
       {!inList && <SameColor others={others} />}
-      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} the even layers of all parts: parts of several colors that share a tower need the same ones.`}</p>}
+      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: with several colors, the tower or the purge piece needs them.`}</p>}
       {!inList && <><HowCost h={h} before={before} after={after} />{!apart && <ShowOn how={how} />}</>}
     </Group>
   );
