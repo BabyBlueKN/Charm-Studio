@@ -6188,7 +6188,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // Cut again, it is a step of `recutPlan`, which puts back what was there before and stores the end of it.
   const mine = recutting !== me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on', cutSoFar: { ready: Object.fromEntries((onto?.cut.steps ?? []).map((q) => [q.id, q.pieces])), of: (onto?.cut.steps.length ?? 0) + items.length, shown: onto ? null : shownOf(plan) } });
-  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], inPieces: string[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = (onto?.cut.steps ?? []).flatMap((q) => q.pieces), open = new Map<string, OpenPart>(), skipped: string[] = [], stayed: Stayed[] = [], inPieces: string[] = [], pieceNames = new Map<string, string>(), torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false, smoothed = 0, uneven = 0;
   seamsNow = undefined;
   const all = s.pegs.all;
@@ -6314,6 +6314,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   };
   /** Names, numbers and colours, and all of it one step. `why`: it did not come to its end. */
   const finish = (why: unknown): PlanCut => {
+    for (const [key, name] of pieceNames) if (!get().names[key] && get().now.parts.some((p) => p.key === key)) nameFromCut(key, name);
     // What is left of the planned part, the largest piece without a name, is the body.
     const left = get().now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !get().names[p.key]);
     if (made.length && left.length && !items[0]?.hand) nameFromCut(left.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key, 'Body');
@@ -6577,7 +6578,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);
         // More pieces of what was chosen, a collar that the neck parts: each is of this part, and none came loose by itself.
         const more = fresh.filter((p) => p !== rest && p.key !== `${at}.1` && p.clean);
-        if (item.name) more.forEach((p, i) => nameFromCut(p.key, `${item.name} (${i + 2})`));
+        // Named at the end: until then they count as little against the number of parts as what came loose.
+        if (item.name) more.forEach((p, i) => pieceNames.set(p.key, `${item.name} (${i + 2})`));
         if (more.length) inPieces.push(`${name} came off in ${more.length + 1} pieces`);
         logged(stepOf(item, at, was, off));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).

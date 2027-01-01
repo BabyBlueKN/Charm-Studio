@@ -146,6 +146,8 @@ it('a planned part that comes off in several pieces gives each of them its name,
   // As a collar that the neck parts: what came loose of the rest beside another part is none of them.
   const clean = { filled: false, connectors: [], why: 'apart' };
   workerForTest({ ...worker, cutOut: async (key: string, object: string) => { cut.push(object); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null, clean }, ...(object === 'Part 1' ? [{ ...data(`${key}.3`), volumeMm3: 1400, chosen: true, out: null, clean }] : []), { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null, clean }, ...(object === 'Part 2' ? [{ ...data(`${key}.4`), volumeMm3: 1200, chosen: false, out: null, clean }] : [])], blocked: false }; } } as never);
+  // And no planned part stays on because of them, where there may be just as many parts as were planned.
+  useModel.setState({ plan: { ...plan(), most: 2 } });
   await cutPlan();
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 1 (2)', 'Part 2']);
   const [said, kind] = vi.mocked(toast).mock.calls.at(-1)!;
