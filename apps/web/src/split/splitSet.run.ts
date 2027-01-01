@@ -1,6 +1,7 @@
 /**
  * Runs "Split it for me" on made-up figures (packages/mesh/test/figures.ts) as the app does it, plan and cuts, by its own code with both its
- * workers, and writes what came of each to a file. Started by tools/split-set.mjs: SPLIT_SET_IDS which, SPLIT_SET_OUT where to.
+ * workers, and writes what came of each to a file. Started by tools/split-set.mjs: SPLIT_SET_IDS which, SPLIT_SET_OUT where to,
+ * SPLIT_SET_MESHES=1 the finished parts as well.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -62,7 +63,9 @@ it.each(ids)('%s', async (id) => {
   if (!figure) throw new Error(`There is no figure ${id}.`);
   const { parts3d, ...found } = await split(figure);
   writeFileSync(`${out}/${id}.json`, JSON.stringify(found, null, 1));
-  if (process.env['SPLIT_SET_MESHES']) writeFileSync(`${out}/${id}.parts.json`, JSON.stringify(parts3d.map((p) => ({ name: p.name, skin: { positions: Array.from(p.skin.positions), indices: Array.from(p.skin.indices) }, cut: { positions: Array.from(p.cut.positions), indices: Array.from(p.cut.indices) } }))));
+  // The finished parts where the figure stands, to draw them from all sides.
+  const plain = ({ positions, indices }: GotPart['skin']) => ({ positions: Array.from(positions, (v) => Math.round(v * 1e3) / 1e3), indices: Array.from(indices) });
+  if (process.env['SPLIT_SET_MESHES']) writeFileSync(`${out}/${id}.parts.json`, JSON.stringify(parts3d.map((p) => ({ name: p.name, skin: plain(p.skin), cut: plain(p.cut) }))));
   // Only that the run itself went through: what came of it is in the table.
   expect(found.body).not.toBeNull();
 });
