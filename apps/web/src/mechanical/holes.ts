@@ -156,7 +156,7 @@ const PAUSE_MS = 250;
 export function choose(patch: Partial<HoleChoice>): void {
   const { draft, nodeId } = get();
   if (!draft || !nodeId) return;
-  const next: HardwareHole = { ...draft, ...chosen(draft, patch), own: false };
+  const next: HardwareHole = { ...draft, ...chosen(draft, patch), own: draft.own && draft.type === 'bearing' && !!patch.fit };
   if (patch.nutFrom === 'side') next.turnDeg = nearestSide(nodeId, draft.point, draft.normal);
   docStore.endCoalesce();
   change(next, { key: Object.keys(patch).join(), now: true });
