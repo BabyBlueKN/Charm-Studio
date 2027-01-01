@@ -10,7 +10,7 @@ import { listed, ShowPart } from './HoldCheck';
 import type { FinLayers } from '../export/position';
 import type { TiltLayers } from '../export/tilted';
 import { finsWanted, layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll, type LaidPart } from './layAll';
-import { doneWords, lieWords, lightOf, wantsFoot, wantsOurs, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
+import { doneWords, freedWords, lieWords, lightOf, wantsFoot, wantsOurs, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
 import type { WaysOut } from './StandCheck';
 
 const WORST = ['falls', 'held', 'fins', 'foot', 'stands'] as const;
@@ -37,6 +37,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, left, contact
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
+        {freedWords(p, (mm) => L.len(mm, 0)) && <p className="pose-why" data-testid="pose-freed">{freedWords(p, (mm) => L.len(mm, 0))}</p>}
         {why && (
           <p className="pose-why">{why}{' '}
             {wantsFoot(p.lies) && helpOf(p) !== 'foot' && ways.foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{fins && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-fins" onClick={fins}>Add fins</button>}{p.cleaner && ' '}

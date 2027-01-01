@@ -101,6 +101,8 @@ const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [
 /** The walls of a pocket that comes out through its opening (`inlayPocket`): one line of a 0.4 mm nozzle, and thinner than that no higher than two layers. */
 const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
 
+const GRID_RAILS = [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[];
+
 export const splitterDefaults = {
   /**
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
@@ -738,7 +740,7 @@ export const splitterDefaults = {
    * `places`: where the cuts lie (packages/mesh/src/gridPlaces.ts, `GridPlaceSizes`): what a mm of a cut costs in an eye or the mouth, the
    * face, other bare skin and elsewhere, and what a piece more costs; moved by hand a cut stays `leastMm` from the next. Chosen by looking at seven figures.
    */
-  gridCut: { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: 6, up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
+  gridCut: { most: 6, edgeMm: 3, rails: GRID_RAILS, wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: Math.max(...GRID_RAILS.map((r) => r.deepMm)), up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -2268,10 +2270,11 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  *   their back; the hairs that failed cost 0.9 to 1.2 times as much on the sides found for them, or stand by themselves there.
  * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
  * - `footMm3`: a joined foot is cut off again by hand and may leave a mark, so it counts as much as 60 mm2 of seen skin that is touched.
+ * - `touchShare`: what touches the plate is told instead of how wide the part is just above it, where it is less than this share of that.
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, touchShare: 0.7, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
@@ -2348,6 +2351,13 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. `clearMm`: so far a brim stays away from a part of its color that gets none. The other numbers only say how hard the program looks for room.
  */
 export const byColourDefaults = { gapMm: 6, clearMm: 1, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
+/**
+ * How far the slicer's own brim and support go beyond a part (packages/bambu3mf/src/sliceReach.ts), from parts sliced with Bambu Studio 02.09.02.65 on 2027-01-01, not from prints. `brim`: the rule of
+ * an automatic brim; `easy` is its constant, `cutMm` where the foot is cut. Measured: 5.6 mm round a post of 6 x 6 mm, 17.5 round a plate of 40 x 3 x 60. `normalMm`: most measured 4.7.
+ * `tree`: so much and this share of the height of what it holds; most measured 28.2 at 147 mm, and 15.6 at 60 where it leans round a wide foot.
+ * `heightMm`: room kept under the rod and the lid of the printer.
+ */
+export const sliceReachDefaults = { brim: { easy: 1920, leastMm: 5, mostMm: 18, gapMm: 0.1, cutMm: 0.1, stepDeg: 5, /** Where no speed is known, mm/s. */ fastest: 300, /** How much wider by the material. */ sticks: { PETG: 2, PCTG: 2 } as Readonly<Record<string, number>> }, normalMm: 5, tree: { mm: 1.5, share: 0.24 }, overPlateMm: 0.05, heightMm: 0.1 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
 /** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
 export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
