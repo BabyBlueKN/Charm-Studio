@@ -256,7 +256,7 @@ const api = {
     if (read.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
     // Holes that the slicer would cut are cut here, so that they are in the picture, the layers and the joints too.
     const { shapes, open } = cutsIn(read) ? withCuts(await engine(), read) : { shapes: read, open: [] };
-    leftOut.push(...open.map((name) => `“${name}” has a hole in this file that cannot be cut here, as its surface is not closed. To print with the hole, open this file by itself with Open.`));
+    leftOut.push(...open.map((name) => `A hole could not be cut because “${name}” is not closed. To print with the hole, open this file by itself with Open.`));
     // The same first size as in 3D Splitter and 3D Editor.
     const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer, solid);
     return { parts: ontoSheet(id, file.name, parts), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ...(said?.unitMm === 1 && high > 0 && { box: boxAll(shapes) }), ignored, ...(slicer && { notTaken: notFromFile(slicer, shapes.some((s) => !!s.from?.marks?.support?.size)) ?? '' }), ...(leftOut.length && { leftOut }), ...(ringsIn(shapes) && { ringsLost: true as const }) };

@@ -267,6 +267,24 @@ describe('using the settings', () => {
 });
 
 describe('the lists of settings', () => {
+  it('rejects zero print speeds and shows the allowed range', () => {
+    expect(allowedValue('outer_wall_speed', ['20', '0'])).toBeNull();
+    // Bambu Studio: 0 is no slower over overhangs, and small walls by itself.
+    for (const key of ['overhang_1_4_speed', 'overhang_2_4_speed', 'overhang_3_4_speed', 'overhang_4_4_speed', 'small_perimeter_speed']) expect(allowedValue(key, '0'), key).toBe('0');
+    expect(allowedValue('small_perimeter_speed', '0%')).toBe('0%');
+    expect(allowedValue('inner_wall_speed', '0')).toBeNull();
+    expect(allowedValue('small_perimeter_speed', '1000%')).toBe('1000%');
+    expect(allowedValue('outer_wall_speed', '0.5')).toBe('0.5');
+    expect(allowedValue('outer_wall_speed', '2000')).toBe('2000');
+    expect(allowedValue('outer_wall_speed', '2001')).toBeNull();
+    const { found } = open({ settings: { outer_wall_speed: '0', small_perimeter_speed: '0', overhang_3_4_speed: '0', vertical_shell_speed: '0%' } });
+    expect(found.settings).not.toHaveProperty('outer_wall_speed');
+    expect(left(found)).toContain('Use a speed above 0 and up to 2000 mm/s.');
+    expect(left(found)).toContain('Use a speed above 0 and up to 2000 mm/s or above 0% and up to 1000%.');
+    expect(left(open({ settings: { small_perimeter_speed: '0', overhang_3_4_speed: '0' } }).found)).not.toContain('Use a speed');
+    // Too many values for the nozzles is another matter.
+    expect(left(open({ settings: { inner_wall_speed: Array(17).fill('200') } }).found)).not.toContain('Use a speed');
+  });
   it('knows only settings of Bambu Studio, with values its own profiles have', () => {
     const keys = Object.keys(PRINT_SETTINGS).filter((k) => k !== 'extruder');
     const seen = new Set<string>(), refused: string[] = [];

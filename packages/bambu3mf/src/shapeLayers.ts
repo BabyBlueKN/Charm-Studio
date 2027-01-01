@@ -2,7 +2,7 @@
  * Layers that follow the shape of a part (W-65): thin where a face that shows slopes gently, as there the steps are wide, thick where it stands steep. Written as Bambu Studio's
  * own list of heights (`Metadata/layer_heights_profile.txt`), so it can be seen and changed there. Sizes: `shapeLayerDefaults`.
  */
-import { layerEndDefaults } from '@charm-studio/defaults';
+import { figureProfiles, layerEndDefaults, shapeLayerDefaults } from '@charm-studio/defaults';
 import { boundsOf } from './hold';
 import type { Mesh } from './writer';
 
@@ -11,6 +11,8 @@ export interface ShapeLayerRules { slabMm: number; thin: number; thick: number; 
 export interface Slopes { high: number; /** For each slab the upright share of the way its faces look, 0 for a wall; -1: nothing there slopes. */ nz: Float64Array }
 export interface ShapeLayers { /** Height and thickness by turns, as Bambu Studio keeps it. */ profile: string; /** The top of each layer it makes of that. */ tops: number[] }
 
+/** The rules a profile starts from: those of a figure's profile, else the usual ones. */
+export const startRules = (strategy: string | undefined): ShapeLayerRules => ({ ...shapeLayerDefaults, ...(strategy && strategy in figureProfiles ? figureProfiles[strategy as keyof typeof figureProfiles].shape : null) });
 /** The rules for a place between finer (0) and faster (100). */
 export function rulesAt(fine: number, r: ShapeLayerRules, ends: { usual: number; fine: Partial<ShapeLayerRules>; fast: Partial<ShapeLayerRules> }): ShapeLayerRules {
   const to = fine < ends.usual ? ends.fine : ends.fast, share = Math.min(1, fine < ends.usual ? (ends.usual - fine) / ends.usual : (fine - ends.usual) / (100 - ends.usual));
