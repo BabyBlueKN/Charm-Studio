@@ -34,7 +34,7 @@ describe('extracted Bambu catalog', () => {
   it('has the H3C with its nine tools, one of them for thick TPU only', () => {
     const h3c = printerById(cat, 'N10')!, preset = h3c.presets.find((p) => p.nozzleMm === 0.4)!;
     expect([h3c.name, preset.settingId, h3c.bed.area[2], h3c.bed.heightMm]).toEqual(['Bambu Lab H3C', 'GM060', [330, 320], 325]);
-    expect(h3c.tools).toEqual({ count: 9, flexibleOnly: [8] });
+    expect(h3c.tools).toEqual({ count: 9, flexibleOnly: [8], flexibleMm: 2.85 });
     // One extruder that takes them in turn: the setup has one nozzle size, as the profile has.
     expect(checkSetup(cat, makeSetup(h3c, 0.4)).issues).toEqual([]);
     expect(plateTypesFor(h3c)).not.toContain('Smooth PEI Plate / High Temp Plate');
