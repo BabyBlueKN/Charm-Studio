@@ -52,7 +52,7 @@ export interface PullSizes {
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
-  flat?: { /** From cleanup 37 on: the face lies over the highest point of the seam itself and not up to half a step of the grid under it, and is laid level to `lean`, rise over run. A seam that runs within `seamMm` of it goes into that plane, by no more than that along the skin, and from twice as far stays where it is: no corner of it is then lower than the face a part lies on. Missing: as before. */ level?: { lean: number; seamMm: number }; /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  flat?: { /** From cleanup 37 on: the face lies over the highest point of the seam itself and not up to half a step of the grid under it, and is laid level to `lean`, rise over run. A seam that runs within `seamMm` of it goes into that plane, by no more than that along the skin, and from twice as far stays where it is: no corner of it is then lower than the face a part lies on. Missing: as before. */ level?: { lean: number; seamMm: number; /** Not for a seam that goes up and down by more than this, mm. */ mostMm: number }; /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /**
    * Asked for with this, only ways are cut along which the joint is long and narrow, as that of a hair band, and would have had a flat face: there that can be a shallow
    * back in lumps with torn edges. Its hidden face is the film held by its two edges instead, with no peg in it, and its edges are found on the skins themselves (`sharp`).
@@ -533,7 +533,15 @@ function flatten({ n, step, solid: asRead, rim: seam, peak }: Columns, sheet: Fl
     };
     const rim = cells.filter((c) => beside(c).some((o) => o < 0 || of[o] !== s)), top = new Float32Array(many).fill(Infinity);
     for (const c of rim) top[c] = sheet[c]!;
-    const line = sizes.smooth ? evenSeam(rim, X, sheet, Math.max(EVEN.cells, EVEN.mm / step)) : null, cones = (): Float32Array | null => line && coneOver(line, cells, X, sizes.rise, sizes.level ? SHELF : 0);
+    // The plane the seam lies in, as well as that goes.
+    const mid = [0, 0, 0];
+    for (const c of rim) { mid[0]! += (c % X) / rim.length; mid[1]! += Math.floor(c / X) / rim.length; mid[2]! += sheet[c]! / rim.length; }
+    let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, high = 0;
+    for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
+    const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!);
+    // A seam that goes up and down by more than that has no one plane to lie in: its face is laid as before.
+    const tops = sizes.level && peak ? rim.map((c) => Math.max(sheet[c]!, peak[c]!)) : null, ups = tops?.map((v, i) => v - slope[0]! * ((rim[i]! % X) - mid[0]!) - slope[1]! * (Math.floor(rim[i]! / X) - mid[1]!)), level = ups && (ups.reduce((m, v) => Math.max(m, v), -Infinity) - ups.reduce((m, v) => Math.min(m, v), Infinity)) * step <= sizes.level!.mostMm ? sizes.level! : null;
+    const line = sizes.smooth ? evenSeam(rim, X, sheet, Math.max(EVEN.cells, EVEN.mm / step)) : null, cones = (): Float32Array | null => line && coneOver(line, cells, X, sizes.rise, level ? SHELF : 0);
     let even = cones();
     if (even) cells.forEach((c, i) => { if (top[c] === Infinity) top[c] = even![i]!; });
     else under(top, null);
@@ -565,12 +573,6 @@ function flatten({ n, step, solid: asRead, rim: seam, peak }: Columns, sheet: Fl
         top[c] = Math.max(sheet[c]!, was + (room && room / (room - spare(at(c, k)))));
       }
     }
-    // The plane the seam lies in, as well as that goes.
-    const mid = [0, 0, 0];
-    for (const c of rim) { mid[0]! += (c % X) / rim.length; mid[1]! += Math.floor(c / X) / rim.length; mid[2]! += sheet[c]! / rim.length; }
-    let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, high = 0;
-    for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
-    const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!);
     let leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
     // How far a place lies along the slope is the same for every plane of that slope.
     const along = new Float64Array(many), lay = (): void => { for (const c of cells) along[c] = slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!); };
@@ -592,13 +594,13 @@ function flatten({ n, step, solid: asRead, rim: seam, peak }: Columns, sheet: Fl
       const limit = Math.tan((sizes.mostLeanDeg * Math.PI) / 180);
       let dx = 0, dy = 0;
       // A level seam is no reason to lean: the film behind it and the face are as high as each other, but for so little.
-      const near = sizes.level ? NEAR_MM / step : 0, gives = sizes.level ? sizes.level.seamMm / step : 0, tops = sizes.level && peak ? rim.map((c) => Math.max(sheet[c]!, peak[c]!)) : null, tilts = [0.25, 0.125, 0.0625, 0.03125];
-      while (sizes.level && tilts.at(-1)! > sizes.level.lean) tilts.push(tilts.at(-1)! / 2);
+      const near = level ? NEAR_MM / step : 0, gives = level ? level.seamMm / step : 0, tilts = [0.25, 0.125, 0.0625, 0.03125];
+      while (level && tilts.at(-1)! > level.lean) tilts.push(tilts.at(-1)! / 2);
       const tryTilt = (a: number, b: number): void => {
         const norm = Math.hypot(a, b);
         if (norm > limit) { a *= limit / norm; b *= limit / norm; }
         const base = (c: number): number => mid[2]! + a * ((c % X) - mid[0]!) + b * (Math.floor(c / X) - mid[1]!);
-        const rises = tops?.map((v, i) => v - base(rim[i]!)), highest = rises?.reduce((m, v) => Math.max(m, v), -Infinity), by = rises ? highest! - Math.min(sizes.level!.seamMm / step, (highest! - rises.reduce((m, v) => Math.min(m, v), Infinity)) / 2) : rim.reduce((m, c) => Math.max(m, sheet[c]! - base(c) - 0.5), 0);
+        const rises = level && tops!.map((v, i) => v - base(rim[i]!)), highest = rises && rises.reduce((m, v) => Math.max(m, v), -Infinity), by = rises ? highest! - Math.min(level!.seamMm / step, (highest! - rises.reduce((m, v) => Math.min(m, v), Infinity)) / 2) : rim.reduce((m, c) => Math.max(m, sheet[c]! - base(c) - 0.5), 0);
         if (by > high + sizes.beyondMm / step) return;
         let flat = 0, thin = 0, off = 0;
         for (const c of cells) {
@@ -609,7 +611,7 @@ function flatten({ n, step, solid: asRead, rim: seam, peak }: Columns, sheet: Fl
           if (held[c] && Math.min(cone[c]!, z) > top[c]! + 0.5) thin++;
         }
         // Of faces about as flat the one that lies nearest over a seam that is nearly level: each tenth of a millimeter there is a corner that the part stands on.
-        const over = tops ? Math.min(2, rises!.reduce((m, v) => m + Math.max(0, by - v), 0) / rim.length) : 0, score = flat / cells.length - 0.05 * off / wall - 0.002 * by - 0.02 * Math.hypot(a, b) - 0.02 * over;
+        const over = rises ? Math.min(2, rises.reduce((m, v) => m + Math.max(0, by - v), 0) / rim.length) : 0, score = flat / cells.length - 0.05 * off / wall - 0.002 * by - 0.02 * Math.hypot(a, b) - 0.02 * over;
         if (score > best.score && thin <= sizes.mostThin * cells.length) {
           dx = a; dy = b;
           best = { score, flat: flat / cells.length, lean: 1, by };
@@ -625,15 +627,15 @@ function flatten({ n, step, solid: asRead, rim: seam, peak }: Columns, sheet: Fl
       lay();
     }
     if (best.flat < sizes.leastFlat) continue;
-    if (sizes.level) {
+    if (level) {
       const at = (h: number, j: number): number => mid[2]! + best.by + best.lean * leans * (slope[0]! * (h - mid[0]!) + slope[1]! * (j - mid[1]!)), hs = rim.map((c) => c % X), js = rim.map((c) => Math.floor(c / X)), ends = (l: number[], f: (a: number, b: number) => number): number => l.reduce((m, v) => f(m, v), l[0]!);
       (told.planes ??= []).push({ at: [at(0, 0), at(1, 0) - at(0, 0), at(0, 1) - at(0, 0)], from: [ends(hs, Math.min), ends(js, Math.min)], to: [ends(hs, Math.max), ends(js, Math.max)] });
       // The edge of the sheet goes where the seam goes, and the film behind it down to the face.
       const edges = new Set(rim);
-      for (const c of cells) { const off = plane(c, best.lean, best.by) - sheet[c]!, most = flushBy(off * step, sizes.level.seamMm) / step; if (off < 0 || edges.has(c)) sheet[c]! += Math.max(-most, Math.min(most, off)); }
+      for (const c of cells) { const off = plane(c, best.lean, best.by) - sheet[c]!, most = flushBy(off * step, level.seamMm) / step; if (off < 0 || edges.has(c)) sheet[c]! += Math.max(-most, Math.min(most, off)); }
       // And the taper begins at the seam where that is now.
       if (line) {
-        for (const q of line) { const off = at(q[0], q[1]) - q[2], most = flushBy(off * step, sizes.level.seamMm) / step; q[2] += Math.max(-most, Math.min(most, off)); }
+        for (const q of line) { const off = at(q[0], q[1]) - q[2], most = flushBy(off * step, level.seamMm) / step; q[2] += Math.max(-most, Math.min(most, off)); }
         even = cones()!;
         cells.forEach((c, i) => { if (!held[c]) top[c] = Math.max(sheet[c]!, Math.min(even![i]!, most[c]!, n[2] - 1)); });
       }

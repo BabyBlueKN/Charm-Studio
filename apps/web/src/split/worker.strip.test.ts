@@ -33,16 +33,13 @@ async function split(thing: (c: Vec3) => boolean, shape: 'band' | 'cap', cleanup
 }
 const volumes = (r: Awaited<ReturnType<typeof split>>): number[] => r.parts.map((p) => p.volumeMm3);
 
-it('cuts a band the second way, which leaves clearly less skin on the wrong side, and one kept before as it was', async () => {
+it('cuts a band the second way, which leaves less than half as much skin on the wrong side, and one kept before as it was', async () => {
   const top = (c: Vec3): boolean => c[2] > 0, before = await split(top, 'band', 35), [was] = cuts.list;
   expect(cuts.list).toEqual([{ strip: false, wrongMm2: was!.wrongMm2 }]);
   const now = await split(top, 'band', CLEANUP), { leastMm2, share } = splitterDefaults.pullStrip;
-  const [usual] = cuts.list;
-  expect(cuts.list.map((c) => c.strip)).toEqual([false, true]);
-  // With its flat face level the usual cut is better than it was, and still not as good.
-  expect(usual!.wrongMm2).toBeLessThan(was!.wrongMm2);
-  expect(usual!.wrongMm2).toBeGreaterThan(leastMm2);
-  expect(cuts.list[1]!.wrongMm2).toBeLessThan(share * usual!.wrongMm2);
+  expect(cuts.list).toMatchObject([was, { strip: true }]);
+  expect(was!.wrongMm2).toBeGreaterThan(leastMm2);
+  expect(cuts.list[1]!.wrongMm2).toBeLessThan(share * was!.wrongMm2);
   expect(now.parts).toHaveLength(2);
   expect(volumes(now)).not.toEqual(volumes(before));
   expect(now.parts[0]!.clean).toMatchObject({ connectors: [], why: 'apart' });

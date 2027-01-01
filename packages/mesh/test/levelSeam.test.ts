@@ -73,6 +73,12 @@ describe('a seam next to a flat face lies in its plane', () => {
     expect(made.off).toBeLessThan(seamMm + 0.1);
     expect(made.high - made.low).toBeGreaterThan(1 - 2 * seamMm - 0.05);
   }, 120_000);
+  it('a seam that goes up and down by more than that has no one plane, and is cut as before', () => {
+    const wavy = (a: number): number => 1.5 * Math.cos(2 * a), [now, before] = [cutOf(wavy), cutOf(wavy, false)];
+    expect(3).toBeGreaterThan(splitterDefaults.pullLevel.mostMm);
+    expect(now.flat).toBe(before.flat);
+    expect(now.parts.map((q) => [...q.mesh.positions])).toEqual(before.parts.map((q) => [...q.mesh.positions]));
+  }, 120_000);
   it('a cut kept with cleanup 36 or before is made as it was: both parts stood on a corner', () => {
     const cut = cutOf(() => 0, false);
     expect(lies(cut, true).past).toBeGreaterThan(0.3);
