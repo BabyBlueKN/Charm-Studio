@@ -81,6 +81,18 @@ describe('the joined foot', () => {
     closed(foot.part.mesh);
     for (let i = 0; i < p.length; i += 3) if (p[i + 1]! > 0.5 && p[i + 1]! < 9.5) expect(p[i]!).toBeLessThan(10.01);
   });
+  it('touches a round part that lies on its side, and is still clear of something else beside it', () => {
+    // A column 12 mm thick and 40 mm long: what stands on the plate is about 2 mm wide, and it curves up on both sides.
+    const N = 48, ring = (x: number): number[] => Array.from({ length: N }, (_, k) => [x, 6 * Math.sin((2 * Math.PI * k) / N), 6 - 6 * Math.cos((2 * Math.PI * k) / N)]).flat(), to = (k: number): number => (k + 1) % N;
+    const part: M = { filament: 1, positions: [...ring(0), ...ring(40)], indices: Array.from({ length: N }, (_, k) => [k, N + k, N + to(k), k, N + to(k), to(k), ...(k > 0 && k < N - 1 ? [0, k, k + 1, N, N + k + 1, N + k] : [])]).flat() };
+    const covers = ({ positions: p, indices: t }: { positions: ArrayLike<number>; indices: ArrayLike<number> }, x: number, y: number): boolean => Array.from({ length: t.length / 3 }, (_, q) => [0, 1, 2].map((k) => 3 * t[3 * q + k]!)).some((c) => {
+      const s = c.map((a, k) => { const b = c[(k + 1) % 3]!; return (p[b]! - p[a]!) * (y - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (x - p[a]!); });
+      return Math.max(...s) < 0 || Math.min(...s) > 0;
+    });
+    const along = (m: M, avoid?: M): number[] => { const { mesh } = joinedFoot(m, R, undefined, avoid)!.part; closed(mesh); return [-4, -2.5, -1.4, 1.4, 2.5, 4].map((y) => Number(covers(mesh, 20.13, y + 0.01))); };
+    expect(along(part)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(along(part, boxes([[0, 2, 0.5], [40, 9, 4]]))).toEqual([1, 1, 1, 1, 0, 0]);
+  });
   it('is printed in the color of the bottom', () => {
     const part = { ...boxes([[0, 0, 0], [5, 5, 30]]), paint: [2, 2, ...Array<number>(10).fill(0)] };
     expect(joinedFoot(part, R)!.part.filament).toBe(2);

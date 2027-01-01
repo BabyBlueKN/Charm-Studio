@@ -26,6 +26,8 @@ export interface HoldRules {
     joinMm: number;
     /** It stays this far away from what leans out over it, up and down. */
     clearMm: number;
+    /** A place that it would touch along less than this share of its edge, as the part curves up all round it, is joined under that curve as well. */
+    joinShare: number;
   };
 }
 export type HoldNeed = 'ok' | 'brim' | 'foot';
@@ -231,9 +233,19 @@ export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thic
   const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
   if (!count) return null;
   // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
-  const over = new Uint8Array(w * h);
-  for (let z = z0 + r.atMm; z < z0 + thickMm + F.clearMm + 1e-9; z += r.atMm) { const at = sectionAt([part], z, g), other = avoid && sectionAt([avoid], z, g); for (let i = 0; i < over.length; i++) if (at[i] || other?.[i]) over[i] = 1; }
-  const out = farFrom((i) => !!on[i], g), into = farFrom((i) => !on[i], g), away = farFrom((i) => !!over[i] && !on[i], g), at = (i: number): [number, number] => [g.x0 + ((i % w) + 0.5) * cell, g.y0 + (Math.floor(i / w) + 0.5) * cell];
+  const over = new Uint8Array(w * h), others = new Uint8Array(w * h);
+  for (let z = z0 + r.atMm; z < z0 + thickMm + F.clearMm + 1e-9; z += r.atMm) { const at = sectionAt([part], z, g), other = avoid && sectionAt([avoid], z, g); for (let i = 0; i < over.length; i++) { if (at[i]) over[i] = 1; if (other?.[i]) others[i] = 1; } }
+  const out = farFrom((i) => !!on[i], g), into = farFrom((i) => !on[i], g), clearOf = (): Float64Array => farFrom((i) => !!(over[i] || others[i]) && !on[i], g), at = (i: number): [number, number] => [g.x0 + ((i % w) + 0.5) * cell, g.y0 + (Math.floor(i / w) + 0.5) * cell];
+  let away = clearOf();
+  // The rounded edge of a lying column leans out over the sheet all along: kept clear of that, the sheet would be a ring of its own and hold nothing.
+  const edges = new Float64Array(count + 1), met = new Float64Array(count + 1), round = (i: number): number[] => [i - 1, i + 1, i - w, i + w];
+  for (let i = 0; i < on.length; i++) if (on[i]) { const beside = round(i).filter((j) => !on[j]); if (beside.length) { edges[of[i]!]!++; if (beside.some((j) => away[j]! > F.clearMm)) met[of[i]!]!++; } }
+  const loose = edges.map((n, k) => (n && met[k]! < F.joinShare * n ? 1 : 0));
+  if (loose.includes(1)) {
+    const todo = Array.from(on.keys()).filter((i) => on[i] && loose[of[i]!]);
+    while (todo.length) for (const j of round(todo.pop()!)) if (over[j] && !on[j] && out[j]! < F.outMm) { over[j] = 0; todo.push(j); }
+    away = clearOf();
+  }
   // The strips that join the places: always the shortest one that is left.
   const strips: [number, number, number, number][] = [];
   if (count > 1) {
