@@ -14,7 +14,7 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
 import { howFrom } from './partHow';
 
-export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string; /** So many times as large as in the file, all of its parts alike. */ size: number; /** How tall the finished figure is as designed, mm, where a person said it: the file does not know. */ tallMm?: number }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
+export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Thin layers on the rounded tops of its parts. */ thinTops?: true; /** Something in it is not taken over. */ ignored: boolean; /** Saved by a slicer: whether its parts print as its maker set them, and what of that the list has no place for. */ maker?: { on: boolean; notTaken: string; /** So many times as large as in the file, all of its parts alike. */ size: number; /** How tall the finished figure is as designed, mm, where a person said it: the file does not know. */ tallMm?: number }; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
 export interface SheetChoice { copies: number; /** Printed already. */ done: boolean }
 type Spool = { productId: string; colour: string };
 type Before = Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays' | 'held' | 'full'> & { /** "Fewest plates and filament changes" was pressed: what else it changed, what the plates took before, and what it says of shades. */ fewest?: Pick<Sheet, 'all' | 'hows' | 'chosen'> & { cost: PrintCost | null; words: readonly string[] } };
@@ -206,8 +206,17 @@ export function choose(id: string, change: Partial<SheetChoice>): void {
     return { before: null, choices: { ...s.choices, [id]: { ...next, copies } }, stays: staysOf(s.stays, (k, copy) => k !== id || (!next.done && copy <= copies)) };
   });
 }
+/** With thin layers from where its top is rounded, or without them. What a person chose there stays. */
+function topped(hows: Sheet['hows'], { id, roundTop }: SheetPartSaid, on: boolean): Sheet['hows'] {
+  const { [id]: was = {}, ...others } = hows, { own: { fine_from: from, ...own } = {}, ...how } = was, at = roundTop === undefined ? undefined : String(roundTop);
+  if (at === undefined || (on ? from !== undefined : from !== at)) return hows;
+  const mine: OwnValues = { ...own, ...(on && { fine_from: at }) }, next: PartHow = { ...how, ...(Object.keys(mine).length > 0 && { own: mine }) };
+  return Object.keys(next).length ? { ...others, [id]: next } : others;
+}
+/** Thin layers only where a top is rounded and shows, for all parts of a file. */
+export const setThinTops = (id: string, on: boolean): void => set((s) => { const f = s.files.find((q) => q.id === id); return f ? { ...later(s), files: s.files.map((q) => { if (q.id !== id) return q; const { thinTops: _, ...rest } = q; return { ...rest, ...(on && { thinTops: true as const }) }; }), hows: f.parts.reduce((h, p) => topped(h, p, on), s.hows) } : {}; });
 /** These lie or measure otherwise now: they get their places anew. */
-export const changed = (list: readonly SheetPartSaid[]): void => { const by = new Map(list.map((p) => [p.id, p])); set((s) => ({ before: null, files: s.files.map((f) => (f.parts.some((p) => by.has(p.id)) ? { ...f, parts: f.parts.map((p) => by.get(p.id) ?? p) } : f)), stays: staysOf(s.stays, (k) => !by.has(k)) })); };
+export const changed = (list: readonly SheetPartSaid[]): void => { const by = new Map(list.map((p) => [p.id, p])); set((s) => ({ before: null, hows: s.files.reduce((hows, f) => (f.thinTops ? f.parts.reduce((h, p) => (by.has(p.id) ? topped(topped(h, p, false), by.get(p.id)!, true) : h), hows) : hows), s.hows), files: s.files.map((f) => (f.parts.some((p) => by.has(p.id)) ? { ...f, parts: f.parts.map((p) => by.get(p.id) ?? p) } : f)), stays: staysOf(s.stays, (k) => !by.has(k)) })); };
 export async function setHeight(id: string, heightMm: number): Promise<void> {
   const f = get().files.find((q) => q.id === id);
   if (!f || !(f.heightMm > 0) || !(heightMm > 0) || !Number.isFinite(heightMm)) return;

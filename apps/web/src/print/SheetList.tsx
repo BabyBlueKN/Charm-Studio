@@ -9,7 +9,7 @@ import { Group } from './parts';
 import { BROUGHT_KEYS, withoutKeys } from '@charm-studio/printopt';
 import { broughtWords, howWords, lastHow, WALLS } from './partHow';
 import { SheetDesigns } from './SheetDesigns';
-import { asMade, addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setDesigned, setHeight, setHow, setSize, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
+import { asMade, addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setDesigned, setHeight, setHow, setSize, setThinTops, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -138,6 +138,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       'Layer height, filling, support and walls can be chosen for one part: click it on the plate, or click its name.',
       'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
       '“Size” makes all parts of a 3MF file larger or smaller by the same ratio, so they still fit together. “Set by height” works it out from how tall the finished figure is as designed.',
+      '“Smoother rounded tops” prints thin layers only near the top of parts such as a head, where steps show. Parts of the same color get thin layers at that height too.',
       '“Print as its designer set it” keeps the layers, walls, filling, brims and support that are saved in a 3MF file, for each part. Speeds come from the printer you choose.',
       'Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
@@ -149,6 +150,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
           {f.maker && <FileSize file={f} disabled={disabled} />}
           {f.maker && <label className="check"><input type="checkbox" checked={f.maker.on} disabled={disabled} data-testid="sheet-as-made" onChange={(e) => asMade(f.id, e.target.checked)} /> Print as its designer set it</label>}
+          {f.parts.some((p) => p.roundTop !== undefined) && <label className="check"><input type="checkbox" checked={!!f.thinTops} disabled={disabled} data-testid="sheet-thin-tops" onChange={(e) => setThinTops(f.id, e.target.checked)} /> Smoother rounded tops <span className="print-hint">takes longer</span></label>}
           {f.maker?.notTaken && <p className="print-hint" data-testid="sheet-not-taken">{f.maker.notTaken}</p>}
           {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}
           {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}

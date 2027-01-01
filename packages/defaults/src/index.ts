@@ -2351,6 +2351,12 @@ export const placeColourDefaults = { underMm: 0.02 } as const;
  * starts by itself: `belowMm` under the lowest place in the upper part of the figure (`upper`) of which `leastMm2` in 1 mm of height no longer hang then. WORKED OUT, NOT PROVEN BY A PRINT.
  */
 export const fineFromDefaults = { thin: 0.2, reach: 0.525, belowMm: 2, upper: 0.45, leastMm2: 3, stepMm: 0.5, leastMm: 1 } as const;
+/**
+ * Thin layers on rounded tops (apps/web/src/export/roundTop.ts). A face counts from `gentleNz` (25 degrees from level: steps of 0.2 mm layers are wider than one line there) to `flatNz`, which is one layer.
+ * From the top down, in slabs with `slabMm2` of it, over breaks up to `breakMm`, in the upper part (`upper`) only, and `belowMm` more. Below `leastMm2` in all it is not worth it, as all of a color gets
+ * those layers. Lead choices, not seen on a print.
+ */
+export const roundTopDefaults = { slabMm: 0.5, gentleNz: 0.9, flatNz: 0.995, slabMm2: 1, breakMm: 1, upper: 0.5, belowMm: 0.5, stepMm: 0.5, leastMm2: 150 } as const;
 
 /**
  * A figure tilted back or forward, so that less of it hangs, above all its chin (`tiltFoot.ts`, `tilted.ts`). Offered, never done by itself.

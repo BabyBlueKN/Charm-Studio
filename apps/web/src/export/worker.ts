@@ -17,6 +17,7 @@ import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
+import { roundTop } from './roundTop';
 import { canTurn, howOf, partsOfShapes, ringsIn, sizeOf, turnedAway, turnedTo, withPlaces, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { saferWay, type Shape } from './saferWay';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
@@ -78,7 +79,8 @@ const usedHexes = (p: SheetPart): string[] => {
   const used = new Set(filamentsIn(p.part));
   return p.hexes.filter((_, i) => used.has(i + 1));
 };
-const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: usedHexes(p), painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.file && { file: p.file }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
+const topOf = (p: SheetPart): { roundTop?: number } => { const at = roundTop(p.part); return at === null ? {} : { roundTop: at }; };
+const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, ...topOf(p), hexes: usedHexes(p), painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.file && { file: p.file }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 function ontoSheet(id: string, name: string, parts: readonly SheetPart[]): SheetPartSaid[] {
   if (!parts.length) throw new Error(`There is no part to print in ${name}.`);
   if (parts.length > sheetDefaults.mostParts) throw new Error(`${name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);

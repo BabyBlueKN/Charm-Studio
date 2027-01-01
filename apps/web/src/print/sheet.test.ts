@@ -4,7 +4,7 @@ import type { SheetJob } from '../export/worker';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setDesigned, setHeight, setHow, setOwns, setSize, setSupport, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
+const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setDesigned, setHeight, setHow, setOwns, setSize, setSupport, setThinTops, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -124,6 +124,24 @@ describe('the list of parts from several files', () => {
       asMade(id, true);
       expect(how(0, 0)).toEqual({ walls: 4, own: { layer_height: '0.12', brim_type: 'outer_only', sparse_infill_density: '40%' } });
     });
+  });
+  it('gives thin layers to rounded tops only, and moves them when the part gets another size', async () => {
+    await addFiles([file('one.stl')]);
+    const { id, parts } = now().files[0]!, [head, arm] = parts as [typeof parts[number], typeof parts[number]];
+    useSheet.setState({ files: [{ ...now().files[0]!, parts: [{ ...head, roundTop: 50 }, arm] }] });
+    changeOwns(head.id, 'layer_height', '0.16');
+    setThinTops(id, true);
+    expect(now().hows).toEqual({ [head.id]: { own: { layer_height: '0.16', fine_from: '50' } } });
+    vi.mocked(sheetScaleInWorker).mockResolvedValueOnce([{ ...head, roundTop: 25 }, arm]);
+    await setHeight(id, 10);
+    expect(now().hows[head.id]!.own).toEqual({ layer_height: '0.16', fine_from: '25' });
+    setThinTops(id, false);
+    expect(now().hows).toEqual({ [head.id]: { own: { layer_height: '0.16' } } });
+    // A height that a person set stays.
+    changeOwns(head.id, 'fine_from', '30');
+    setThinTops(id, true);
+    setThinTops(id, false);
+    expect(now().hows[head.id]!.own!.fine_from).toBe('30');
   });
   it('names the file of a part only where two files have one of that name', () => {
     const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));
