@@ -4,7 +4,7 @@
  */
 import { GripHorizontal } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { evenProfile, finestOf, layersFor, rulesAt, thickAt, thinAbove, turnClashes, type TurnClash } from '@charm-studio/bambu3mf';
+import { evenProfile, finestOf, layersFor, rulesAt, thickAt, thinAbove, turnClashes, type TurnClash, type UnderSaid } from '@charm-studio/bambu3mf';
 import { fillPlaceDefaults, fineFromDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds } from '@charm-studio/defaults';
 import { fillRange, fineFrom, HOW_KEYS, withoutKeys, type OwnValues } from '@charm-studio/printopt';
 import type { PartShape } from '@charm-studio/render';
@@ -33,6 +33,17 @@ export function careWords(parts: readonly { name: string; thin: number; walls: n
     thin.length ? `${Math.max(...thin.map((p) => p.walls))} walls in thin places${one ? '' : ` of ${listed(thin.map((p) => p.name))}`}, as they break first.` : '',
     slim.length ? one ? `Slower from ${from(slim[0]!)}, as it sways there.` : `Slower where a part is slim and sways: ${listed(slim.map((p) => `${p.name} from ${from(p)}`))}.` : '',
   ].filter(Boolean).join(' ') || (one ? 'It has no weak place.' : 'No part has a weak place.');
+}
+
+const NO_RAMPS = { colors: 'it has several colors', support: 'our support, fins or foot stand there; switch that off first', large: 'it is too large' } as const;
+/** What smooth undersides did, and where not. A part alone needs no name. */
+export function underWords(parts: readonly ({ name: string } & UnderSaid)[]): string {
+  const one = parts.length === 1, places = parts.reduce((n, p) => n + p.places, 0), left = parts.reduce((n, p) => n + p.left, 0), not = parts.filter((p) => p.not), count = (n: number): string => `${n} ${n === 1 ? 'place' : 'places'}`;
+  return [
+    places ? `Small ramps at ${count(places)}, the longest ${Math.max(...parts.map((p) => p.longestMm)).toFixed(1)} mm.` : not.length < parts.length ? 'Nothing needs a ramp.' : '',
+    left ? `${count(left)} stay as drawn, as nothing is near enough to hold a ramp.`.replace(/^1 place stay /, '1 place stays ') : '',
+    not.length ? one ? `No ramps, as ${NO_RAMPS[not[0]!.not!]}.` : `No ramps on ${not.map((p) => `${p.name} (${NO_RAMPS[p.not!]})`).join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 export type HowView = 'colors' | 'layers' | 'filling';
@@ -123,8 +134,8 @@ export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choic
   const others = picked === null ? [] : withIt(picked).filter((id) => id !== picked).flatMap((id) => all.find((p) => p.id === id)?.name ?? []);
   const one = all.find((p) => p.id === id);
   /** Whether anything of these parts goes into another, and what became of their edges there. */
-  const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), cared = all.filter((p) => p.care && (id === null || p.id === id)), cares = cared.length ? cared.map((p) => ({ name: p.name, ...p.care! })) : null, fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
-  return { joints, fits, cares, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, together: !!plates?.some((p) => p.objects?.some((o) => o.together)), move, setMove, turning, setTurning };
+  const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), cared = all.filter((p) => p.care && (id === null || p.id === id)), under = all.filter((p) => p.under && (id === null || p.id === id)), unders = under.length ? under.map((p) => ({ name: p.name, ...p.under! })) : null, cares = cared.length ? cared.map((p) => ({ name: p.name, ...p.care! })) : null, fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
+  return { joints, fits, cares, unders, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, above, setAbove, one, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, together: !!plates?.some((p) => p.objects?.some((o) => o.together)), move, setMove, turning, setTurning };
 }
 
 /** A slider that shows its value while it is dragged, and is chosen when it is let go. */
@@ -239,7 +250,7 @@ function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printe
   );
 }
 
-const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }, { id: '2', name: 'Automatic' }] as const, CARES = [{ id: '0', name: 'As the rest' }, { id: '1', name: 'With care' }] as const, EDGES = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Set back' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
+const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }, { id: '2', name: 'Automatic' }] as const, CARES = [{ id: '0', name: 'As the rest' }, { id: '1', name: 'With care' }] as const, UNDERS = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Small ramps' }] as const, EDGES = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Set back' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
 /** Layers that follow the shape at this place of the slider, for one part or for all. */
 const withLayers = (own: SettingsHost['wanted'], part: string | null, place: number): SettingsHost['wanted'] => {
   const v = { follow_layers: '1', follow_fine: String(place) };
@@ -276,6 +287,7 @@ export function HowRows({ h, how, parts, layers, whyEven, careBetter = false, br
       </details>
       {brief && (follow !== '0' || fineFrom(h.own.parts[part ?? '']?.fine_from) !== null) && others.length > 0 && <p className="print-hint" data-testid="how-others">One object with {listed(others)}: the finer layers count for {others.length === 1 ? 'both' : 'all'}.</p>}
       {!brief && <CareRow h={h} how={how} part={part} better={careBetter} />}
+      {!brief && <UnderRow h={h} how={how} part={part} />}
       <Row h={h} k="fill_places" part={part} start={fillStart}>
         <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills === 'even' ? 'even' : 'on'} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { if (v === 'even') chooseFill(v); else if (fills === 'even') chooseFill('normal'); }} /></div>
         {fills !== 'even' && <div className="print-row how-level"><span>How much</span><Segments label={`How much filling in ${what}`} value={fills as Level} options={LEVELS} disabled={h.disabled} testId="how-level" onChoose={chooseFill} /></div>}
@@ -313,6 +325,18 @@ export function CareRow({ h, how, part, better }: { h: SettingsHost; how: Return
     </>
   );
 }
+/** What hangs out begins a little higher, with small ramps that stay on. */
+export function UnderRow({ h, how, part }: { h: SettingsHost; how: ReturnType<typeof useHow>; part: string | null }) {
+  const start = startOf(h, 'smooth_under', part), what = part === null ? 'all parts' : 'it';
+  return (
+    <>
+      <Row h={h} k="smooth_under" part={part} start={start}>
+        <div className="print-row"><span>Smooth undersides</span><Segments label={`Smooth undersides of ${what}`} value={valueOf(h, 'smooth_under', part) ?? '0'} options={UNDERS} disabled={h.disabled} testId="how-under" onChoose={(v) => h.change(part, 'smooth_under', v === start ? null : v)} /></div>
+      </Row>
+      {how.unders && <p className="print-hint" role="status" data-testid="how-under-words">{underWords(how.unders)}</p>}
+    </>
+  );
+}
 /** One color is one object, with one set of layers. */
 function SameColor({ others }: { others: readonly string[] }) {
   return others.length > 0 ? <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p> : null;
@@ -332,7 +356,7 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
   const { part: chosen, setPart, alone, apart, others } = how, part = parts.some((p) => p.id === chosen) ? chosen : null, inList = !!list && part !== null;
   if (!h.base || !h.plan) return null;
   return (
-    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster. Automatic chooses for each part: as fine as it can be where steps would show, and no finer elsewhere.', 'Edges that fit: a first layer comes out a little wide, and then a part jams in its joint. Set back takes a little away from hidden edges on the plate. Edges that show stay as drawn.', 'Weak places: with care gives thin places two more walls, as they break first, and prints slower from the height on at which a part is slim for what carries it, as it sways there. The rest prints as before.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling", "walls" and "slower" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
+    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster. Automatic chooses for each part: as fine as it can be where steps would show, and no finer elsewhere.', 'Edges that fit: a first layer comes out a little wide, and then a part jams in its joint. Set back takes a little away from hidden edges on the plate. Edges that show stay as drawn.', 'Weak places: with care gives thin places two more walls, as they break first, and prints slower from the height on at which a part is slim for what carries it, as it sways there. The rest prints as before.', 'Smooth undersides: what hangs out, such as a chin, begins up to 0.3 mm higher, and small ramps that stay on hold the rest. Seen only from below.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling", "walls" and "slower" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
       {!alone && !list && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: [...HOW_KEYS, 'layer_height' as const].some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
       {inList ? <div className="print-row how-in-list" data-testid="how-in-list"><span>{parts.find((p) => p.id === part)!.name}: at its name in the list</span><button type="button" className="link-btn" onClick={() => setPart(null)}>Choose for all parts</button></div> : <HowRows h={h} how={how} parts={parts} layers={layers} whyEven={whyEven} careBetter={careBetter} />}
       {over.map((o) => {

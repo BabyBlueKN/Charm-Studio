@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
 import type { layerTimes } from './costs';
-import { careWords, fitWords, HowParts, useHow } from './HowParts';
+import { careWords, fitWords, underWords, HowParts, useHow } from './HowParts';
 import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
 import type { PlatesShown } from './plates';
@@ -102,6 +102,15 @@ it('says what weak places get and why, with names only where there are several p
   expect(careWords([lamp, post, block])).toBe('4 walls in thin places of Lamp, as they break first. Slower where a part is slim and sways: Lamp from 40 mm up and Post from 27 mm up.');
   expect(careWords([block])).toBe('It has no weak place.');
   expect(careWords([block, block])).toBe('No part has a weak place.');
+});
+
+it('says what smooth undersides did, and where there are none', () => {
+  const chin = { name: 'Head', places: 3, longestMm: 1.84, left: 0, grams: 0.1 }, block = { name: 'Block', places: 0, longestMm: 0, left: 0, grams: 0 };
+  expect(underWords([chin])).toBe('Small ramps at 3 places, the longest 1.8 mm.');
+  expect(underWords([block])).toBe('Nothing needs a ramp.');
+  expect(underWords([{ ...chin, places: 1, left: 1 }])).toBe('Small ramps at 1 place, the longest 1.8 mm. 1 place stays as drawn, as nothing is near enough to hold a ramp.');
+  expect(underWords([{ ...block, not: 'colors' }])).toBe('No ramps, as it has several colors.');
+  expect(underWords([chin, { ...block, not: 'support' }])).toBe('Small ramps at 3 places, the longest 1.8 mm. No ramps on Block (our support, fins or foot stand there; switch that off first).');
 });
 
 it('has a row for the even layers of the chosen part, and says that they are its own', () => {
