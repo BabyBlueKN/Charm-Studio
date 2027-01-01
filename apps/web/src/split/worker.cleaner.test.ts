@@ -4,7 +4,7 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { connect, loadEngine, packChoice, type Vec3 } from '@charm-studio/mesh';
-import { CLEANUP, cleanAsk, type ObjectStep } from './recipe';
+import { CLEANUP, cleanAsk, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 
 let api!: ModelWorkerApi;
@@ -30,7 +30,7 @@ const EDGE = 11;
 const asked = (): typeof ways.asked => ways.asked.filter((a, i) => ways.asked.findIndex((b) => String(a) === String(b)) === i);
 beforeEach(() => { ways.asked = []; });
 
-async function split(cleanup: number): Promise<number> {
+async function split(cleanup: number, mayWait: MayWait = false): Promise<number> {
   const { Manifold } = await loadEngine(), g = Manifold.sphere(20, 96).add(Manifold.sphere(21.5, 96).trimByPlane([0, 0, 1], 12)).refineToLength(1).getMesh();
   const c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), { positions: p, indices: x } = c, lines: string[] = [];
   for (let i = 0; i < p.length; i += 3) lines.push(`v ${p[i]} ${p[i + 1]} ${p[i + 2]}`);
@@ -40,7 +40,7 @@ async function split(cleanup: number): Promise<number> {
   api.settle(1, 0);
   await api.check();
   const object = packChoice({ ...c, source: Int32Array.from({ length: x.length / 3 }, (_, t) => t) }, on), step: ObjectStep = { part: '0', object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup };
-  const { parts } = await api.cutOut('0', object, null, undefined, cleanAsk(step), false);
+  const { parts } = await api.cutOut('0', object, null, undefined, cleanAsk(step), false, undefined, 0, mayWait);
   expect(parts).toHaveLength(2);
   return parts.find((q) => q.chosen)!.min[2];
 }
@@ -60,8 +60,10 @@ it('leans the best way where none of them is clean', async () => {
   expect(asked()).toEqual(['first', 'strip', [0], [0, 1], 'leaned']);
 }, 300_000);
 
-it('keeps the first way when no other one is clearly cleaner', async () => {
+it('cuts along the edge of the part when no way is clearly cleaner, and not while it may wait for other parts, or for a split kept before', async () => {
   ways.others = 'spoiled';
-  expect(await split(CLEANUP)).toBeLessThan(EDGE);
+  expect(await split(CLEANUP)).toBeGreaterThan(EDGE);
   expect(asked()).toEqual(['first', 'strip', [0], [0, 1]]);
+  await expect(split(CLEANUP, 'along')).rejects.toThrow('It waits');
+  expect(await split(35)).toBeLessThan(EDGE);
 }, 300_000);
