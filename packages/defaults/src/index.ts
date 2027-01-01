@@ -876,6 +876,11 @@ export const splitterDefaults = {
    * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
    */
   pullFlat: { rise: 7, mostLeanDeg: 52, smooth: true, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
+  /**
+   * From cleanup 37 that flat face is level to `lean`, rise over run, and a seam that runs within `seamMm` of it goes into its plane (`flat.level` of `PullSizes`), by no more than that along the
+   * skin: the line may be 0.2 mm off on a figure of 100 mm. Before, one corner of the seam of three real parts was 0.15 to 0.35 mm lower than the face they lie on, and 162 mm2 were printed over nothing. NOT TESTED in print.
+   */
+  pullLevel: { lean: 0.004, seamMm: 0.2 },
   /** The same for a cut kept with cleanup 24 or 25. From 26 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /**

@@ -40,7 +40,7 @@ import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { boxOf, chooseCuts, evenCuts, faceBetween, gridCut, lookFor, planesOf, spanOf, throughFace, type GridCounts, type GridCuts, type GridLook, type GridPlaceSizes, type GridSpan } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
-import { liesIn, seamRough, wentWhole, wrongSkin, piecesIn, backsIn } from '@charm-studio/mesh';
+import { liesIn, seamRough, wentWhole, wrongSkin, piecesIn, backsIn, levelSeamIn } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
@@ -1180,7 +1180,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     // A whole part by hand, from the cleanup that evens its seam: its sheet has squares of a size in mm, and the cut is weighed against others (`weighed`).
-    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(backsIn(cleanup) && { specksMm2: splitterDefaults.specksMm2 }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
+    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? { ...splitterDefaults.pullFlat, ...(levelSeamIn(cleanup) && { level: splitterDefaults.pullLevel }) } : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(backsIn(cleanup) && { specksMm2: splitterDefaults.specksMm2 }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
     const once = (more: WayAsk & StripAsk & AlongAsk, tried?: Set<number>): Made | null => {
       // Another cut than the last one looked at may be the one that is taken.
       const looked = new Map<PullCut, PullCut['parts'] | null>();

@@ -12,7 +12,7 @@ import { flatShaft, type FlatBack, type FlatBackSizes, type FlatShaft } from './
 import type { HoldSizes } from './howHeld';
 import { heldIn } from './cleanSplit';
 import { checkCut, refusal, type GateReport } from './gates';
-import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes, type PullWayPlan } from './pull';
+import { flushBy, planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes, type PullWayPlan } from './pull';
 import type { PegPlace } from './pegs';
 import { caughtAt, takenOff, type PartsCheckSizes } from './partsCheck';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
@@ -1422,6 +1422,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     for (let i = Y; i < cells - Y; i++) calm[i] = Number(!torn[i] && [1, X, Y].every((s) => solid[i + s] === solid[i] && solid[i - s] === solid[i] && !torn[i + s] && !torn[i - s]));
   }
   let still = false;
+  const flush = pull?.flush;
   const plain = (v: Vec3, roomMm: number): number => {
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
     if (h < 0 || j < 0 || k < 0 || h + 1 >= X || j + 1 >= n[1] || k + 1 >= n[2]) return -1;
@@ -1467,7 +1468,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       // At the edge of a jump the skins have already told: there is no sheet for them to mend.
       if (sure) return sum + (roomMm * Math.min(a, b)) / reach;
       const far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
-      const close = (b - a) * (1 - t) + sum * t + (roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
+      // Next to the flat face the seam goes into its plane, as far as it may: on the skin `b - a` says how far it is to the seam.
+      const up = flush ? flush.at(v[0], v[1], v[2]) : NaN, by = up === up ? flushBy(up, flush!.seamMm) : 0, skins = by ? Math.max(b - a - by, Math.min(b - a + by, up)) : b - a;
+      const close = skins * (1 - t) + sum * t + (roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
       return close * (1 - w) + far1 * w;
     }
     const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
@@ -1487,6 +1490,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   const at = pull ? (v: Vec3, roomMm: number): number => {
     let value = plain(v, roomMm);
     if (value <= 0 || value > cap / 2) return value;
+    // What the part gets where the seam goes into the plane of its flat face has skin of the rest over it, by less than that: it is none to catch on.
+    const up = flush ? flush.at(v[0], v[1], v[2]) : NaN;
+    if (up > 0 && up < flush!.seamMm && other.nearest(v[0], v[1], v[2], flush!.seamMm) < flush!.seamMm && beside!(v) < 0.5) return value;
     if (hangs) {
       if (roomMm !== shadeRoom) [shade, shadeRoom] = [shadeOf(hangs, Math.max(...pull.sizes.slideMm), roomMm + 1.5 * edge, sharp!), roomMm];
       const out = shade!(v) + roomMm;
