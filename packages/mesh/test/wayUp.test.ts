@@ -182,20 +182,22 @@ describe('what begins in the air, and wide ceilings', () => {
     expect(hangsOver(cone(75), 70)(DOWN)).toBeGreaterThan(400);
   });
   it('measures how far a ceiling sticks out that is held on one side only', () => {
-    const block = box(20, 20, 20, [0, 0, 0]), of = (m: Manifold) => ceilings(meshOf(m), 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5 })(DOWN);
+    const block = box(20, 20, 20, [0, 0, 0]), of = (m: Manifold) => ceilings(meshOf(m), 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5, riseDeg: 5 })(DOWN);
     // A shelf, and a round peg that lies level.
     expect(of(block.add(box(11, 4, 4, [19, 8, 10])))).toMatchObject({ mm2: expect.closeTo(40, 0), outMm: expect.closeTo(10, 1) });
     const peg = of(block.add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).rotate([0, 90, 0]).translate([19, 10, 10])));
     expect(peg.mm2).toBeLessThan(15);
     expect(peg.outMm).toBeCloseTo(10, 0);
-    // The ends of a bar that bends up from the plate, however finely it is drawn: a wall beside them holds nothing.
-    for (const fine of [99, 2, 0.5]) expect(of(engine.Manifold.cylinder(5, 40, 40, 200, true).rotate([90, 0, 0]).translate([0, 0, 40]).intersect(box(32, 5, 12, [-16, -2.5, 0.15])).refineToLength(fine)).outMm, `${fine} mm`).toBeGreaterThan(6);
+    // One that rises a little, however finely it is drawn: a wall beside it holds nothing.
+    for (const fine of [99, 2, 0.5]) expect(of(block.add(box(13, 4, 4, [0, 8, 0]).rotate([0, -3, 0]).translate([19, 0, 9])).refineToLength(fine)).outMm, `${fine} mm`).toBeCloseTo(12, 0);
+    // The lowest edge of a wheel rises bit by bit: each layer lies mostly on the one before.
+    expect(of(engine.Manifold.cylinder(2, 43, 43, 200, true).rotate([90, 0, 0]).translate([0, 0, 43]))).toMatchObject({ mm2: expect.closeTo(20, -1), outMm: 0 });
     // A bead on its underside does not hold a shelf, a leg does.
     const shelf = block.add(box(13, 4, 4, [19, 8, 10]));
     expect(of(shelf.add(box(1, 2, 1, [28, 9, 9.9]))).outMm).toBeCloseTo(12, 0);
     expect(of(shelf.add(box(1, 4, 11, [31, 8, 0]))).outMm).toBe(0);
     // Nor where the underside leans to one side, and one comes further down along it from the bead.
-    const leans = ceilings(meshOf(shelf.add(box(1.4, 3, 1, [28, 8.5, 9.9]))), 70, { leastMm2: 2, mostMm2: 500, dropMm: 0.5 })([0, Math.sin(0.27), -Math.cos(0.27)]);
+    const leans = ceilings(meshOf(shelf.add(box(1.4, 3, 1, [28, 8.5, 9.9]))), 70, { leastMm2: 2, mostMm2: 500, dropMm: 0.5, riseDeg: 5 })([0, Math.sin(0.27), -Math.cos(0.27)]);
     expect(leans.outMm).toBeGreaterThan(11);
     // In the corner of two walls it still sticks out.
     const corner = box(20, 20, 20, [0, 0, 0]).subtract(box(6, 6, 30, [14, 14, -5])).add(box(6, 6, 4, [14, 14, 10]));
@@ -203,7 +205,7 @@ describe('what begins in the air, and wide ceilings', () => {
   });
   it('takes a bridge for held, however long, and asks neither the smallest nor the largest how far they stick out', () => {
     const posts = box(6, 6, 20, [0, 0, 0]).add(box(6, 6, 20, [18, 0, 0])), bridge = meshOf(posts.add(box(24, 4, 4, [0, 1, 16]))), shelf = meshOf(box(20, 20, 20, [0, 0, 0]).add(box(11, 4, 4, [19, 8, 10])));
-    expect(ceilings(bridge, 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5 })(DOWN)).toMatchObject({ mm2: expect.closeTo(48, 0), outMm: 0 });
-    for (const out of [{ leastMm2: 50, mostMm2: 60, dropMm: 0.5 }, { leastMm2: 2, mostMm2: 30, dropMm: 0.5 }, null]) expect(ceilings(shelf, 70, out)(DOWN)).toMatchObject({ mm2: expect.closeTo(40, 0), outMm: 0 });
+    expect(ceilings(bridge, 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5, riseDeg: 5 })(DOWN)).toMatchObject({ mm2: expect.closeTo(48, 0), outMm: 0 });
+    for (const out of [{ leastMm2: 50, mostMm2: 60, dropMm: 0.5, riseDeg: 5 }, { leastMm2: 2, mostMm2: 30, dropMm: 0.5, riseDeg: 5 }, null]) expect(ceilings(shelf, 70, out)(DOWN)).toMatchObject({ mm2: expect.closeTo(40, 0), outMm: 0 });
   });
 });

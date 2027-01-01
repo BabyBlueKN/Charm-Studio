@@ -371,8 +371,8 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity): 
 
 /** `mm2`: the largest ceiling over nothing. `outMm`: how far one sticks out past the last place that holds it, with nothing on its other side: a shelf, or a peg that lies level. */
 export interface Ceiling { mm2: number; outMm: number }
-/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. */
-export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number }
+/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. What rises by more than `riseDeg` on its way out is not counted: each layer of it lies mostly on the one before, like the lowest edge of a wheel. */
+export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number; riseDeg: number }
 /**
  * Skin that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from side to side, a large one
  * sags without something under it, and one that is held on one side only hangs down at its free end however small it is. What lies on the plate does not count.
@@ -430,7 +430,7 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         return false;
       };
       /** Of each ceiling the corners of its rim, and the edges it is held at. */
-      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number][] }>();
+      const all = new Map<number, { corners: Set<number>; held: [number, number, number, number, number, number][] }>();
       for (let t = 0; t < n; t++) {
         const key = on![t] ? asked(x[3 * t]!) : -1;
         if (key < 0) continue;
@@ -446,19 +446,20 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
           if (next < 0) continue;
           // Held where that face goes on down, away from the edge. A wall beside an underside that rises has lower corners too, further back, and goes up from it.
           const e = [0, 1, 2].map((i) => p[3 * b + i]! - p[3 * a + i]!), g = [0, 1, 2].map((i) => p[3 * f + i]! - p[3 * a + i]!), along = (e[0]! * g[0]! + e[1]! * g[1]! + e[2]! * g[2]!) / (e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2 || 1);
-          if ((g[0]! - along * e[0]!) * X + (g[1]! - along * e[1]!) * Y + (g[2]! - along * e[2]!) * Z > 1e-5 && (root[f]! < 0 || of(f) !== key) && goesDown(f, Math.max(deepOf(a), deepOf(b)), key)) at.held.push([...flatOf(a), ...flatOf(b)]);
+          if ((g[0]! - along * e[0]!) * X + (g[1]! - along * e[1]!) * Y + (g[2]! - along * e[2]!) * Z > 1e-5 && (root[f]! < 0 || of(f) !== key) && goesDown(f, Math.max(deepOf(a), deepOf(b)), key)) at.held.push([...flatOf(a), ...flatOf(b), deepOf(a), deepOf(b)]);
         }
       }
+      const steepest = Math.tan((out!.riseDeg * Math.PI) / 180);
       let most = 0;
       // Held nowhere, it begins in the air: that is looked for elsewhere.
       for (const { corners, held } of all.values()) if (held.length) for (const c of corners) {
         const [U, V] = flatOf(c);
-        let near = Infinity, hu = 0, hv = 0;
-        for (const [a, b, e, f] of held) {
+        let near = Infinity, hu = 0, hv = 0, deep = 0;
+        for (const [a, b, e, f, da, db] of held) {
           const du = e - a, dv = f - b, s = Math.max(0, Math.min(1, ((U - a) * du + (V - b) * dv) / (du * du + dv * dv || 1))), x = U - a - s * du, y = V - b - s * dv, d = x * x + y * y;
-          if (d < near) { near = d; hu = x; hv = y; if (near <= most * most) break; }
+          if (d < near) { near = d; hu = x; hv = y; deep = da + s * (db - da); if (near <= most * most) break; }
         }
-        if (near <= most * most) continue;
+        if (near <= most * most || deep - deepOf(c) > Math.sqrt(near) * steepest) continue;
         // Further on the same way, within 60 degrees, something holds it again: then it is a bridge.
         if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.sqrt(near);
       }
