@@ -27,6 +27,13 @@ function hook() {
   }
   return file('Hook', [...v, ...f]);
 }
+/** A shirt: round, on its waist, with a hem that reaches 3 mm out at 5 mm up and rises by 1 mm on its way. Nothing of it starts in the air. */
+function shirt() {
+  const rings = [[8, 0], [8, 5], [11, 6], [11, 15]] as const, n = 48, v = rings.flatMap(([r, h]) => Array.from({ length: n }, (_, i) => `v ${r * Math.cos((2 * Math.PI * i) / n)} ${h} ${-r * Math.sin((2 * Math.PI * i) / n)} 0.8 0.3 0.5`)), f: string[] = [], low = rings.length * n + 1;
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i + 1, b = k * n + ((i + 1) % n) + 1; f.push(`f ${a} ${b} ${a + n}`, `f ${b} ${b + n} ${a + n}`); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, k = low - 1 - n; f.push(`f ${low} ${j + 1} ${i + 1}`, `f ${low + 1} ${k + i + 1} ${k + j + 1}`); }
+  return file('Shirt', [...v, 'v 0 0 0 0.8 0.3 0.5', 'v 0 15 0 0.8 0.3 0.5', ...f]);
+}
 const errors: string[] = [];
 test.beforeEach(({ page }) => {
   errors.length = 0;
@@ -87,6 +94,27 @@ test('a leg that begins in the air is said in one line, and one press finds the 
   await shot(page, 'check-good');
   await id(page, 'pose-undo').click();
   await light(page, 'look');
+});
+
+test('a hem that hangs out over nothing is said before saving, and not once our support is below it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles(shirt());
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  // The smooth support comes by itself and reaches all of it.
+  await light(page, 'good');
+  await id(page, 'own-support-on').first().uncheck();
+  // Without it every one of the eight was good, and the hem came out in loops.
+  await light(page, 'look');
+  await openCheck(page, 'air');
+  await expect(id(page, 'check-row')).toHaveText(/The underside of .+ hangs over nothing, \d+ mm up\. It comes out in loops there\./);
+  await whole(page);
+  await shot(page, 'check-hem');
+  await id(page, 'check-fix').click();
+  await light(page, 'good');
 });
 
 test('of several files, red is only the one on a tip; each button puts its own thing right', async ({ page }) => {

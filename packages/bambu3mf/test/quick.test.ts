@@ -31,7 +31,8 @@ describe('Fast for figures', () => {
   it('is about the fastest of all profiles on every printer, by the estimate of the page', () => {
     for (const p of printers) {
       const fast = takes({ printerId: p.id, strategy: 'quick' }), chosen = planOf(p.id, 'quick').process, heights = processesFor(catalog, p.presets.find((m) => m.nozzleMm === 0.4)!.name).map((q) => q.layerHeightMm);
-      expect(fast.seconds, p.name).toBeLessThan(takes({ printerId: p.id, strategy: 'max-speed' }).seconds);
+      // Since it no longer saves on the filling, it is only as fast as the thickest layers where a printer starts quickly by itself.
+      expect(fast.seconds, p.name).toBeLessThanOrEqual(takes({ printerId: p.id, strategy: 'max-speed' }).seconds * 1.01);
       // With the same settings neither the usual nor the thickest layers of the printer's profiles are faster.
       for (const h of new Set([0.2, Math.max(...heights)])) if (h !== chosen.layerHeightMm) expect(fast.seconds, `${p.name}, ${h} mm`).toBeLessThanOrEqual(takes({ printerId: p.id, strategy: 'quick', own: { layer_height: String(h) } }).seconds * 1.01);
     }
@@ -51,13 +52,13 @@ describe('Fast for figures', () => {
     expect(fast.different_settings_to_system!.slice(1, 3)).toEqual(['filament_z_hop;slow_down_layer_time', 'filament_z_hop']);
     expect(usual.different_settings_to_system!.slice(1, 3)).toEqual(['', '']);
   });
-  it('leaves Balanced, Fine and the Maximum Speed of designs as they were', () => {
+  it('leaves the speeds and walls of Balanced, Fine and the Maximum Speed of designs as they were', () => {
     expect(quickPrintDefaults.balancedToo).toBe(false);
     for (const s of ['balanced', 'max-speed', 'max-detail'] as const) for (const k of [...Object.keys(quickPrintDefaults.settings), 'default_acceleration', 'reduce_crossing_wall']) expect(planOf('N2S', s).globalSettings[k]).toBeUndefined();
     const speed = planPrint(catalog, makeSetup(printers.find((p) => p.id === 'N2S')!, 0.4), [], 'max-speed');
     expect(speed.ok && [speed.plan.process.name, speed.plan.globalSettings]).toEqual(['0.28mm Extra Draft @BBL A1', {}]);
   });
-  it('has the light Balanced ready: the usual profile and its cooling, with the light inside', () => {
+  it('has the light Balanced ready: the usual profile and its cooling, with the quicker walls', () => {
     const plan = planOf('N2S', 'light');
     expect(plan.process.name).toBe(planOf('N2S', 'balanced').process.name);
     expect(plan.globalSettings).toMatchObject(quickPrintDefaults.settings);

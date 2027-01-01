@@ -46,7 +46,7 @@ describe('a file names every value that is not the profile’s own', () => {
   });
   it('finds one that is missing', () => {
     const { config } = file({ strategy: 'quick' });
-    expect(unnamed({ ...config, different_settings_to_system: ['', '', '', ''] }).map((s) => s.split(':')[0])).toEqual(expect.arrayContaining(['process sparse_infill_pattern', 'process default_acceleration', 'filament 1 slow_down_layer_time']));
+    expect(unnamed({ ...config, different_settings_to_system: ['', '', '', ''] }).map((s) => s.split(':')[0])).toEqual(expect.arrayContaining(['process wall_loops', 'process default_acceleration', 'filament 1 slow_down_layer_time']));
     expect(unnamed({ ...config, z_hop: ['0.1'] })).toHaveLength(1);
   });
   it('says at the plate itself that it prints by object', () => {

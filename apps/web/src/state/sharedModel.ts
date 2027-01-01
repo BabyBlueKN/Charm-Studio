@@ -24,7 +24,7 @@ import { changeOf, colourOf, isExact, knownMark, paintedColours, placesOf, remem
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { backTo, sizesNow, stepsAhead, stepTime, type Line } from './stepsAhead';
-import { closeTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
+import { closeTab, docOfTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
 import { placeNow, useUiMode } from './uiMode';
 import { withDetails } from './wording';
 
@@ -679,7 +679,12 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
         const use = sure || (change === 'none' && stamp === link.stamp && !waiting) || await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, hidden: shownIn(p, own).filter((n) => !n.visible).length, answer } }));
         useShared.setState({ ask: null });
         if (!mine()) return;
-        if (!use) { link.left = new WeakRef(p); return remember(link); }
+        if (!use) {
+          // Placement can finish while we read the link. Undo must recognize the design we actually set aside.
+          const parked = docOfTab(tab)?.project;
+          link.left = new WeakRef(parked?.id === p.id ? parked : p);
+          return remember(link);
+        }
         // The file itself, turned or stretched, or with its steps of then: its picture stays sharp. Not when it has another size here since, nor when it was only changed and not split: those changes would be missing.
         const again = then && change === 'none' ? await asThen(base) : null;
         if (again !== null) return synced(again, base.sent, base.parts, base);
