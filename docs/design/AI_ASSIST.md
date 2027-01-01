@@ -39,13 +39,19 @@ Not in the list: which side of a joint gets the raised face. A plan has no such 
 
 ## Measuring
 
-After each step the page measures the plan: loose or stray patches, parts thin everywhere, parts that would catch coming off, parts worth cutting that are lost, and the length of seam across plain skin. More faults than before, or as many with clearly more seam in plain skin: the step is taken back and the AI is told why in the next round. Limits are in `splitterDefaults.assist`: three rounds, a time limit, a number of steps for each round.
+After each step the page measures the plan: loose or stray patches, parts thin everywhere, parts that would catch coming off, parts worth cutting that are lost, and the length of seam across plain skin. More faults than before, or as many with clearly more seam in plain skin: the step is taken back and the AI is told why in the next round. Limits are in `assistDefaults`: three rounds, a time limit, a number of steps for each round.
 
 These numbers do not see everything. A name can be wrong and a part badly chosen without a fault, so the person still looks at the plan.
 
 ## Hand over 2, after the cut
 
-Pictures put together, apart, from behind and from below, and close-ups of each seam, with the measured list (closed, room, comes off, places in the air). The same steps, carried out on the plan; only the changed parts are cut again.
+It starts by itself when the cut is done and the box is ticked. The app runs its check before printing first. The AI gets five sides put together, three sides apart with the hidden faces, and close-ups of what the check found and of seams, with the measured list: walls too thin, parts in each other, parts that do not go in, ragged or open seams, bits left behind, and parts that could not be cut.
+
+The steps are the same. The plan is opened again behind the parts, the steps are carried out and measured on it, and only the parts they touch are cut again, by the same functions as "Go over the parts". Then the check runs once more. A part that cannot go together counts more than any number of small places. Worse than before, and the whole round is taken back by Undo. Two rounds and 20 minutes at most (`assistDefaults.cut`).
+
+Each round that held is one step of Undo. Undo of one line goes back to the first cut, makes the other changes again and cuts once, so it takes as long as a round. Steps of Undo are only taken back when they are the last ones: with a lock, paint or a place chosen since, the first plan is cut once more on top of it. While corrections wait under "Go over the parts", neither the run nor its Undo begins.
+
+Not measured here yet: how much support a part needs, and places in the air. The Print step looks at that.
 
 ## The request
 

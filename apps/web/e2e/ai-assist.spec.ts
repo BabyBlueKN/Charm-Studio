@@ -24,21 +24,21 @@ async function doll(): Promise<Buffer> {
   return Buffer.from([...v, ...f].join('\n'));
 }
 /** The helper of this computer, made up. `agents`: who is signed in; `answer`: what comes back in a round, null: it never does. */
-async function helper(page: Page, agents: string[], answer: (facts: Facts) => Step[] | null): Promise<{ asked: Facts[]; front: string; stopped: number }> {
+async function helper(page: Page, agents: string[], answer: (facts: Facts, after: boolean) => Step[] | null): Promise<{ asked: Facts[]; front: string; stopped: number }> {
   const seen = { asked: [] as Facts[], front: '', stopped: 0 }, json = (body: object) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/__charm_status', (r) => r.fulfill(json({ chat: true, mcp: false, redraw: false, generate: false, providers: [] })));
   await page.route('**/__charm_pair', (r) => r.fulfill(json({ code: 'made-up', token: 'made-up' })));
   await page.route('**/__charm_chat', (r) => r.fulfill(json({ agents })));
   let steps: Step[] | null = null;
   await page.route('**/__charm_assist', async (r) => {
-    const data = r.request().postDataJSON() as { action: string; facts: string; pictures: string[] };
+    const data = r.request().postDataJSON() as { action: string; facts: string; pictures: string[]; after?: boolean };
     if (data.action === 'start') {
       const facts = JSON.parse(data.facts) as Facts;
       seen.asked.push(facts);
       seen.front ||= data.pictures[0]!;
       expect(data.pictures.length).toBeGreaterThanOrEqual(6);
-      if (process.env.SHOTS) data.pictures.forEach((p, i) => writeFileSync(`${process.env.SHOTS}/sent-${facts.round}-${i + 1}.jpg`, Buffer.from(p, 'base64')));
-      steps = answer(facts);
+      if (process.env.SHOTS) data.pictures.forEach((p, i) => writeFileSync(`${process.env.SHOTS}/sent-${data.after ? 'cut-' : ''}${facts.round}-${i + 1}.jpg`, Buffer.from(p, 'base64')));
+      steps = answer(facts, data.after === true);
       return r.fulfill(json({ job: 'one' }));
     }
     if (data.action === 'cancel') { seen.stopped++; return r.fulfill(json({ state: 'error', reason: 'Stopped.' })); }
@@ -142,4 +142,64 @@ test('Stop keeps the plan of the program, and without a sign-in the split goes o
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'assist-why')).toBeVisible({ timeout: 60_000 });
   await expect(id(page, 'plan-cut')).toBeEnabled();
+});
+
+test('once the plan is cut, only what the assistant changes is cut again, and all of it can be undone', async ({ page }) => {
+  test.setTimeout(900_000);
+  let named = '', changed = '';
+  const seen = await helper(page, ['Codex'], ({ parts, round }, after) => {
+    if (!after || round > 1) return [];
+    const [a, b] = parts.filter((p) => p.taken) as [Part, Part];
+    named = a.name; changed = b.name;
+    return [step({ step: 'rename', part: a.part, name: 'Made-up name' }), step({ step: 'connector', part: b.part, connector: 'none' }), step({ step: 'add', picture: 6, x: 0.25, y: 0.5, name: 'From a picture apart' })];
+  });
+  await open(page);
+  await id(page, 'tool-split').click();
+  await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  // Only the flowers come off: they do not touch each other, so that one can be cut again without the others.
+  await page.evaluate(async () => {
+    const { setAssist } = await import('/src/split/assist.ts' as string), { quiet, setPlanItem, useModel } = await import('/src/split/model.ts' as string);
+    useModel.getState().plan.items.forEach((i: { name: string }, k: number) => { if (!i.name.startsWith('Yellow')) setPlanItem(k, { on: false }); });
+    await quiet();
+    setAssist(true);
+  });
+  const now = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string); const s = useModel.getState(); return { keys: s.now.parts.map((p: { key: string }) => p.key) as string[], names: s.now.parts.map((p: { key: string }) => s.names[p.key]) as string[], past: s.past.length as number, plan: !!s.plan }; });
+  // What it did and when, so that a run that takes too long says where.
+  await page.evaluate(async () => {
+    const { useAssist } = await import('/src/split/assist.ts' as string), { useModel } = await import('/src/split/model.ts' as string), t0 = Date.now(), did: string[] = (((window as unknown) as { did: string[] }).did = []);
+    const note = (): void => { const r = useAssist.getState().running, m = useModel.getState(), is = `round ${r?.round ?? '-'}, ${r?.doing ?? 'not running'}, ${m.busy ?? 'free'}${m.plan ? ', plan open' : ''}${m.problem ? `, ${m.problem}` : ''}`; if (did.at(-1)?.replace(/^\d+ s: /, '') !== is) did.push(`${Math.round((Date.now() - t0) / 1000)} s: ${is}`); };
+    useAssist.subscribe(note);
+    useModel.subscribe(note);
+  });
+  await id(page, 'plan-cut').click();
+  await expect(id(page, 'assist-running')).toContainText('Checking the cut parts', { timeout: 400_000 });
+  const first = await now();
+  expect(first.keys.length).toBeGreaterThan(2);
+  const came = await id(page, 'assist-report').waitFor({ timeout: 400_000 }).then(() => true, () => false), did = await page.evaluate(() => ((window as unknown) as { did: string[] }).did.join('\n'));
+  console.log(did);
+  expect(came, did).toBe(true);
+  await shot(page, 'cut-report');
+  await expect(id(page, 'assist-change')).toHaveCount(2);
+  const last = await now();
+  expect(last.names).toContain('Made-up name');
+  expect(last.names).not.toContain(named);
+  // One step more to undo, and most parts are the ones from before.
+  expect(last.past).toBe(first.past + 1);
+  expect(last.keys.filter((k) => first.keys.includes(k)).length).toBeGreaterThanOrEqual(2);
+  expect(last.keys).not.toEqual(first.keys);
+  expect(last.plan).toBe(false);
+  expect(seen.asked.length).toBe(2);
+  expect(seen.asked[1]!.takenBack!.join()).toContain('The point shows nothing of the model');
+  // The connector back, the name stays; then all of it.
+  const changes = id(page, 'assist-change');
+  await changes.filter({ hasText: changed }).getByRole('button').click();
+  await expect(changes).toHaveCount(1, { timeout: 200_000 });
+  expect((await now()).names).toContain('Made-up name');
+  expect((await now()).keys).toEqual(first.keys);
+  await id(page, 'assist-undo').click();
+  // While it works the list is not there either.
+  await expect(id(page, 'assist-report')).toContainText('Nothing. The parts stay', { timeout: 200_000 });
+  await expect(changes).toHaveCount(0);
+  expect([...(await now()).names].sort()).toEqual([...first.names].sort());
 });
