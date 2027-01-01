@@ -2277,7 +2277,7 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
  * not reach. `patchMm2`, `fromMm`: as `lookDefaults` has them for the sliced layers. `nearMm`: support of ours ends one empty layer below the skin, a little more below skin that rises;
  * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: bridges
  * of 5 to 10 mm are said to need no care. NOTHING PRINTED SINCE.
- * `judged`: finer layers are judged as if they were so thick, in nozzle widths (0.2 mm). By the sums fine layers hold more, and of the three parts with loops one would fall to 5.9 mm2 with Balanced, below
+ * `judged`: finer layers are judged as if they were so thick, in nozzle widths (0.2 mm). By the sums fine layers hold more, and with Balanced one of the three parts with loops would fall below
  * the bar: a part that failed is not called good before a print with such layers says so.
  */
 export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: 10, levelDeg: 5, judged: 0.5, saidMm2: 8 } as const;
