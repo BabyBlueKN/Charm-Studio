@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { poseDefaults as D } from '@charm-studio/defaults';
-import { hasFixedPrintPart, isEffectivelyLocked, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { hasFixedPrintPart, isEffectivelyLocked, NotNow, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
 import { PoseJoint, skinTurns } from '@charm-studio/mesh';
 import { followPosed, setPosed, turnPosed, wearPosed, type PickHit, type PosedSkin } from '@charm-studio/render';
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
@@ -50,9 +50,29 @@ const get = usePose.getState, set = usePose.setState;
 let worker: { it: Worker; api: Comlink.Remote<PoseApi> } | null = null;
 const working = (): Comlink.Remote<PoseApi> => { if (!worker) { const it = new Worker(new URL('./pose.worker.ts', import.meta.url), { type: 'module', name: 'pose' }); worker = { it, api: Comlink.wrap<PoseApi>(it) }; } return worker.api; };
 /** The joint that is open, the part as it was before, and each shape of it that is in the design or was, for Undo and Redo. */
-let joint: PoseJoint | null = null, known = new Map<string, { turn: Vec3; soft: number | null; /** What was painted then, by the worker's number. */ paint: number }>(), part: MeshNode | null = null;
+let joint: PoseJoint | null = null, known = new Map<string, Was>(), part: MeshNode | null = null;
+interface Was { positions: string; turn: Vec3; soft: number | null; /** What was painted then, by the worker's number. */ paint: number }
+/** The same by the step of Undo that made it: straight again, the figure has the points from before, but perhaps something else painted. `first`: when the joint was opened. */
+let steps = new Map<object, Was>(), first: Was | null = null;
+/** How the part in the design was made, if it is a shape of this joint. */
+function wasNow(): Was | undefined {
+  const n = part && docStore.project.nodes[part.id], all = docStore.steps().undo;
+  if (n?.kind !== 'mesh') return undefined;
+  for (let i = all.length - 1; i >= 0; i--) { const was = steps.get(all[i]!); if (was) return was.positions === n.positions ? was : known.get(n.positions); }
+  return first?.positions === n.positions ? first : known.get(n.positions);
+}
+/** Keeps how the part in the design is made now. */
+function keep(was: Was): void {
+  known.set(was.positions, was);
+  const all = docStore.steps().undo, step = [...all].reverse().find((s) => steps.has(s));
+  if (step) steps.set(step, was); else first = was;
+}
 /** Goes up when what the worker was asked is not wanted any more. */
 let job = 0, opened = 0;
+/** A stroke that is not let go yet, and how many that are let go are still worked in. */
+let stroking = false, ending = 0;
+/** The tool as it was when it was left: a stroke that was still on its way goes into the shape with that. */
+let left: { opened: number; was: PoseState } | null = null;
 /** What is painted now, by the worker's number; whether a stroke came after that; and how often Undo or Redo was used, which ends a stroke that is still on its way. */
 let paint = 0, stroked = false, backs = 0, /** The screen still shows another painting. */ behind = false, painting: Promise<unknown> = Promise.resolve();
 /** A shoulder: the softness of the skin on the screen, and whether another is on its way. The worker makes it anew, so the screen follows the slider a little later. */
@@ -99,11 +119,7 @@ export function startPose(): void {
 /** Done. What is still being made goes into the design first. */
 export function closePose(): void {
   if (!get().step) return;
-  // Moved by keys a moment ago: that turn counts as well.
-  if (get().dragging) letGo();
-  opened++;
-  const { nodeId, making } = get(), mine = opened, wait = making ? made : Promise.resolve();
-  set({ ...CLOSED, brushMm: get().brushMm, making });
+  const { nodeId } = get(), wait = leave({}), mine = opened;
   void wait.then(shownNow).then(() => {
     if (mine !== opened) return;
     letGoOfJoint();
@@ -112,21 +128,28 @@ export function closePose(): void {
     if (nodeId && docStore.project.nodes[nodeId] && !useApp.getState().selection.length) arrive(() => useApp.setState({ selection: [nodeId] }));
   });
 }
+/** Leaves the joint. `all`: what was moved by keys a moment ago and a stroke that is still worked in count as well. Resolves once what counts is in the design. */
+function leave(next: Partial<PoseState>, all = true): Promise<void> {
+  if (all && get().dragging) letGo();
+  if (all && stroking) paintDone();
+  if (all && get().step === 'move') left = { opened, was: get() };
+  opened++;
+  set({ ...CLOSED, brushMm: get().brushMm, making: get().making || ending > 0, ...next });
+  return settled();
+}
+const settled = async (): Promise<void> => { await painting.catch(() => undefined); await made.catch(() => undefined); };
 function letGoOfJoint(): void {
   job++;
+  steps = new Map(); first = left = null; stroking = false;
   joint = null; part = null; known = new Map(); paint = 0; worn = null; wearing = false; stroked = behind = false; painting = Promise.resolve(); origin = null;
   if (get().making) set({ making: false });
   if (viewportRef.current) setPosed(viewportRef.current, null);
 }
 /** Another place of the figure. */
-export function nextPose(): void {
-  if (get().dragging) letGo();
-  fromTheStart();
-}
+export function nextPose(): void { fromTheStart(); }
 /** Asks for the first click. The joint before is let go once its last shape is in the design, also when Pose is opened again right after Done. */
-function fromTheStart(): void {
-  const mine = ++opened, { making, brushMm } = get(), wait = making ? made : Promise.resolve();
-  set({ ...CLOSED, brushMm, making, step: 'start' });
+function fromTheStart(all = true): void {
+  const wait = leave({ step: 'start' }, all), mine = opened;
   void wait.then(shownNow).then(() => { if (mine === opened) letGoOfJoint(); });
 }
 
@@ -136,7 +159,7 @@ export function posePick(hit: PickHit | null, ev: { clientX: number; clientY: nu
   if (!step) return false;
   if (step === 'move' || finding) return true;
   const mine = opened;
-  void made.then(shownNow).then(() => {
+  void settled().then(shownNow).then(() => {
     if (mine !== opened || get().step !== step) return;
     const now = viewportRef.current?.pick(ev) ?? hit;
     if (!now || now.inner) return toast(step === 'start' ? 'Click on the figure, where the movement starts.' : 'Click on the figure, at the end that should move.', 'info');
@@ -156,7 +179,11 @@ async function find(end: Vec3): Promise<void> {
   if ('why' in found) return set({ finding: false, why: found.why, held: found.held, step: 'start', start: null });
   joint = new PoseJoint(D.sizes, found.joint);
   part = node; worn = null;
-  known = new Map([[node.positions, { turn: [0, 0, 0], soft: null, paint: 0 }]]);
+  first = { positions: node.positions, turn: [0, 0, 0], soft: null, paint: 0 };
+  known = new Map([[node.positions, first]]);
+  steps = new Map();
+  const since = docStore.steps().undo.at(-1);
+  if (since) steps.set(since, first);
   if (viewportRef.current) setPosed(viewportRef.current, { ...found.shape, id: node.id });
   set({ finding: false, step: 'move', turn: [0, 0, 0] });
   draw();
@@ -218,29 +245,35 @@ export function setSoft(soft: number | null): void { if (!joint) return; const f
 export const straight = (): void => { origin = null; turnTo({ turn: [0, 0, 0], held: false }); letGo(); };
 
 let made: Promise<void> = Promise.resolve();
+/** The exact shape is still on its way into the design. */
+const busy = (): boolean => get().making || ending > 0, tellShaping = (): void => useTextEdit.setState({ shaping: busy() });
+let isPutting = false;
+const putting = (work: () => void): void => { isPutting = true; try { work(); } finally { isPutting = false; } };
 const same = (a: Vec3, b: Vec3): boolean => a.every((v, d) => Math.abs(v - b[d]!) < 1e-6);
-/** The pointer let go: the exact shape is made and goes into the design. */
-export function letGo(): void {
+/** The pointer let go: the exact shape is made and goes into the design. `as`: the tool as it was when it was left. */
+export function letGo(as: PoseState = get()): void {
   // The worker knows where it stops with this softness, also when the screen does not yet.
-  const { nodeId, soft } = get(), turn = origin?.by === 'soft' ? origin.turn : get().turn, node = nodeId ? docStore.project.nodes[nodeId] : undefined;
+  const { nodeId, soft } = as, turn = origin?.by === 'soft' ? origin.turn : as.turn, node = nodeId ? docStore.project.nodes[nodeId] : undefined;
   origin = null;
   set({ dragging: false });
   if (!joint || node?.kind !== 'mesh' || !part) return;
-  const was = known.get(node.positions);
+  const was = wasNow();
   if (was && same(was.turn, turn) && was.soft === soft && was.paint === paint) return;
   const mine = ++job, base = part, painted = paint;
   set({ making: true });
   const work = made.catch(() => undefined).then(async () => {
     await painting.catch(() => undefined);
     if (mine !== job) return;
-    const from = known.get((docStore.project.nodes[base.id] as MeshNode | undefined)?.positions ?? '')?.turn ?? [0, 0, 0];
+    const from = wasNow()?.turn ?? [0, 0, 0];
     const m = matrixOf(base.id), up: Vec3 = [m[2]!, m[6]!, m[10]!], before = await working().low(up);
     const out = turn.every((v) => v === 0) ? { positions: base.positions, turn, stopped: false, held: false } : await working().make(turn, soft, from);
     if (turn.every((v) => v === 0)) await working().shown(turn, soft, null);
     const after = await working().low(up), now = docStore.project.nodes[base.id];
     if (mine !== job || now?.kind !== 'mesh' || !known.has(now.positions)) return;
-    known.set(out.positions, { turn: out.turn, soft, paint: painted });
-    if (now.positions !== out.positions) arrive(() => docStore.transact('Pose', (d) => {
+    const is: Was = { positions: out.positions, turn: out.turn, soft, paint: painted };
+    known.set(out.positions, is);
+    if (now.positions === out.positions) keep(is);
+    else arrive(() => putting(() => docStore.transact('Pose', (d) => {
       const n = d.nodes[base.id] as MeshNode;
       n.positions = out.positions;
       // A figure that stood on the plate stands on it again, and none reaches below it.
@@ -248,7 +281,9 @@ export function letGo(): void {
       if (high < 0 || Math.abs(before + transformToMatrix(n.transform)[14]!) < 0.1) n.transform.position[2] -= high;
       // The letters on it are part of the figure from now on: they were bent with it.
       if (out.positions === base.positions && base.texts) n.texts = base.texts; else delete n.texts;
-    }));
+    })));
+    const step = docStore.steps().undo.at(-1);
+    if (step && now.positions !== out.positions) steps.set(step, is);
     if (get().step !== 'move') return;
     set((s) => ({ turn: out.turn, making: false, stopped: out.stopped ? 'through' : out.held ? 'fold' : s.stopped }));
     draw();
@@ -256,14 +291,14 @@ export function letGo(): void {
     console.warn('The pose could not be made:', e);
     if (mine !== job) return;
     toast('This pose could not be made, so nothing was changed. Try a smaller turn.', 'warning', 7000);
-    const back = known.get((docStore.project.nodes[base.id] as MeshNode | undefined)?.positions ?? '');
+    const back = wasNow();
     if (back && get().step === 'move') goBack(back);
   }).finally(() => { if (mine === job && get().making) set({ making: false }); });
   made = work;
 }
 
 /** To a shape that was there before: the handle, what is painted, in the worker and on the screen. */
-function goBack(was: { turn: Vec3; soft: number | null; paint: number }): void {
+function goBack(was: Was): void {
   const mine = opened, back = ++backs, other = behind || stroked || was.paint !== paint;
   job++; origin = null;
   paint = was.paint; stroked = false; behind = other;
@@ -284,21 +319,23 @@ export function paintAt(ev: { clientX: number; clientY: number }): void {
   const hit = viewportRef.current?.pick(ev, false, nodeId);
   if (!hit || hit.inner) return;
   const mine = opened, back = backs, at = inPart(nodeId!, hit.point);
-  stroked = true;
+  stroked = stroking = true;
   painting = painting.catch(() => undefined).then(() => working().paint([at], brushMm / 2, brush)).then((follow) => { if (mine === opened && back === backs && viewportRef.current) followPosed(viewportRef.current, follow); });
 }
 export function paintDone(clear = false): void {
-  const mine = opened, back = backs, { soft } = get();
-  painting = painting.catch(() => undefined).then(() => (mine === opened && back === backs && (stroked || clear) ? working().painted(joint ? joint.reach([0, 0, 0], get().soft) / 2 : 1, clear, soft) : null)).then((r) => {
-    if (!r || mine !== opened || back !== backs || !viewportRef.current) return;
+  const mine = opened, back = backs, { soft } = get(), /** Done does not end it: the stroke belongs to the pose that was left. */ goes = (): PoseState | null => (back !== backs ? null : mine === opened ? get() : mine === left?.opened ? left.was : null);
+  stroking = false; ending++; tellShaping();
+  painting = painting.catch(() => undefined).then(() => { const as = goes(); return as && (stroked || clear) ? working().painted(joint ? joint.reach([0, 0, 0], as.soft) / 2 : 1, clear, soft) : null; }).then((r) => {
+    const as = goes();
+    if (!r || !as || !viewportRef.current) return;
     paint = r.paint; stroked = false;
     followPosed(viewportRef.current, r.follow);
     takeSkin(r, soft);
-    set({ painted: r.some });
-    if (get().turn.some((v) => v !== 0)) return letGo();
-    const as = part && known.get(part.positions);
-    if (as) known.set(part!.positions, { ...as, paint });
-  });
+    if (mine === opened) set({ painted: r.some });
+    if (as.turn.some((v) => v !== 0)) return letGo(as);
+    const was = wasNow();
+    if (was) keep({ ...was, paint });
+  }).finally(() => { ending--; tellShaping(); });
 }
 export function setBrush(brush: PoseBrush | null): void { set({ brush }); draw(); }
 export const setBrushMm = (brushMm: number): void => set({ brushMm });
@@ -309,7 +346,7 @@ docStore.subscribe((p, kind) => {
   // After Done the last shape may still be on its way. Undo and Redo are not overtaken by it, and the screen shows the design again.
   if (making && step !== 'move' && kind !== 'edit') {
     const mine = opened;
-    job++;
+    job++; backs++;
     set({ making: false });
     void Promise.resolve().then(shownNow).then(() => { if (mine === opened) letGoOfJoint(); });
   }
@@ -317,14 +354,21 @@ docStore.subscribe((p, kind) => {
   const n = p.nodes[nodeId];
   if (kind === 'load' || n?.kind !== 'mesh') { opened++; letGoOfJoint(); set({ ...CLOSED, brushMm: get().brushMm }); return; }
   if (step !== 'move' || !part) return;
-  const was = known.get(n.positions);
-  if (!was || n.indices !== part.indices || n.paint !== part.paint || n.color !== part.color || n.filamentId !== part.filamentId) return fromTheStart();
+  const was = wasNow();
+  if (!was || n.indices !== part.indices || n.paint !== part.paint || n.color !== part.color || n.filamentId !== part.filamentId) return fromTheStart(false);
   if (kind === 'edit') return draw();
   goBack(was);
 });
 // A file waits for the exact shape, as it does for words that are still drawn. A handle that was just moved by keys lets go at once.
-usePose.subscribe((s, was) => { if (s.making !== was.making) useTextEdit.setState({ shaping: s.making }); });
-typing.add(() => { if (get().step === 'move' && get().dragging) letGo(); });
+usePose.subscribe((s, was) => { if (s.making !== was.making) tellShaping(); });
+typing.add(() => { if (get().step !== 'move') return; if (stroking) paintDone(); if (get().dragging) letGo(); });
+// What would overtake the shape that is still being made is refused for that moment: it would be lost, or go into a part that was locked meanwhile.
+docStore.guard = (before, after) => {
+  const a = part && before.nodes[part.id], b = part && after.nodes[part.id];
+  if (!busy() || isPutting || a?.kind !== 'mesh' || b?.kind !== 'mesh' || (a.positions === b.positions && a.indices === b.indices && (!whyNoPose(after, b.id) || whyNoPose(before, a.id)))) return;
+  toast('The pose is still being finished, so nothing else was changed. Try again in a moment.', 'info', 5000);
+  throw new NotNow('The pose is still being finished.');
+};
 // Another tool, or another part chosen, ends this one.
 useApp.subscribe((s, was) => { if (get().step && ((s.tool !== was.tool && s.tool !== 'select') || (s.selection !== was.selection && s.selection.length))) closePose(); });
 useModelText.subscribe((s) => { if (get().step && (s.placing || s.draft)) closePose(); });

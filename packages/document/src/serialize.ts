@@ -51,7 +51,7 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 35 only added screw posts, knobs, hinges and seats for bearings, 34 gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * Schema 36 records reflections of text pieces. Schema 35 only added screw posts, knobs, hinges and seats for bearings, 34 gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
  * without them is written as the version it also is, so an app from before can still open it.
  */
 /** Whether it has a hole that schema 32 did not know: with a thread, or for more than M6. */
@@ -67,6 +67,7 @@ function seats(n: SceneNode): boolean {
 const keepsSolid = (n: SceneNode): boolean => n.kind === 'mesh' && (!!n.solid || !!n.texts?.plain.was?.some(keepsSolid));
 function leastVersion(p: Project, memories: boolean): number {
   const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
+  if (nodes.some(n => n.kind === 'stamp' && n.artwork.design?.entities.some(e => e.source?.mirrored))) return 36;
   if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n) || keepsSolid(n))) return 35;
   if (nodes.some((n) => n.kind === 'mechanical' && n.part.type === 'gear')) return 34;
   if (nodes.some((n) => n.kind === 'mechanical' || threaded(n))) return 33;
@@ -309,6 +310,8 @@ export const migrations: Record<number, Migration> = {
   33: (raw) => ({ ...raw, schemaVersion: 34 }),
   // Schema 35 added screw posts, knobs, hinges and seats for bearings.
   34: (raw) => ({ ...raw, schemaVersion: 35 }),
+  // Older designs have no record of text reflections. Keep the previous reading.
+  35: (raw) => ({ ...raw, schemaVersion: 36 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

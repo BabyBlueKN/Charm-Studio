@@ -56,9 +56,9 @@ export async function layDesign(keys: readonly string[]): Promise<void> {
     set({ busy: null, problem: e instanceof Error ? e.message : String(e) });
   }
 }
-/** Those that were turned as they stood before. */
+/** Those that were turned as they stood before. Without `keys` all but what is locked: that stays turned, and can be laid back once it is free. */
 export async function layDesignBack(keys?: readonly string[]): Promise<void> {
-  const { project, results } = now(), { from, of, ...state } = useDesignLay.getState(), list = designLaid({ ...state, of }, project, results), back = list.filter((p) => p.turned && from[p.key] && (!keys || keys.includes(p.key))).map((p) => p.key);
+  const { project, results } = now(), { from, of, ...state } = useDesignLay.getState(), list = designLaid({ ...state, of }, project, results), may = keys ?? layable(project).map((n) => n.id), back = list.filter((p) => p.turned && from[p.key] && may.includes(p.key)).map((p) => p.key);
   if (!back.length || !(await runPrinting('Position for me', () => commands.setTransforms(docStore, back.map((id) => ({ id, transform: from[id]! })), 'Lay it back')))) return;
-  say(keys ? back.reduce<LaidPart[]>(putBack, list) : [], from, (k) => of[k]?.mesh);
+  say(keys ? back.reduce<LaidPart[]>(putBack, list) : list.filter((p) => p.turned && !may.includes(p.key)), from, (k) => of[k]?.mesh);
 }

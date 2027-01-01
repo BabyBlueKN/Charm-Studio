@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { CutterNode, StampNode } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { CookiePicture } from '../StartParts';
-import { regionsFor } from '../cookiePreview';
+import { useApp } from '../../state/app';
+import { previewStamp, regionsFor } from '../cookiePreview';
 
 // Paint the existing two-colour preview without the cutter or viewport controls.
 async function downloadCookie(svg: SVGSVGElement, name: string) {
@@ -23,7 +24,8 @@ async function downloadCookie(svg: SVGSVGElement, name: string) {
   downloadBytes(new Uint8Array(await blob.arrayBuffer()), safeFileName(name + ' cookie', '.png'), 'image/png');
 }
 
-export function CookieDownload({ stamp, cutter }: { stamp: StampNode; cutter: CutterNode }) {
+export function CookieDownload({ stamp: original, cutter }: { stamp: StampNode; cutter: CutterNode }) {
+  const stamp = useApp(s => previewStamp(s.project, original));
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof regionsFor>>>();
   const [failed, setFailed] = useState(false);
   const picture = useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export function CookieDownload({ stamp, cutter }: { stamp: StampNode; cutter: Cu
   }, [stamp, cutter]);
   return <>
     <div hidden ref={picture}>
-      {preview && <CookiePicture outline={preview.outline} art={stamp.artwork.detail} cutter={false} label="Finished cookie" />}
+      {preview && <CookiePicture outline={preview.outline} art={[...preview.outline, ...preview.top]} cutter={false} label="Finished cookie" />}
     </div>
     <button type="button" className="btn" disabled={!preview} onClick={() => {
       setFailed(false);

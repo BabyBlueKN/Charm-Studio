@@ -14,6 +14,7 @@ import { designBounds, resizeDesign } from './design';
 import { scaleSettings, scaleText } from './setScale';
 import { didNotWork } from './wording';
 import type { WayOutGoal } from '../ui/partNotices';
+import { planInPicture } from './pictureWay';
 
 export type WayOutKind = 'thicker' | 'smoother' | 'larger';
 export interface WayOut { kind: WayOutKind; label: string; apply: () => void }
@@ -79,12 +80,12 @@ async function* changes(n: StampNode, goal: WayOutGoal): AsyncGenerator<{ kind: 
 
 const area = (rs: Region[]) => rs.reduce((a, g) => a + Math.abs(regionArea(g)), 0);
 
-/** Open space of the cookie that this stamp's cutters do not cut out. */
+/** Open space of the cookie that this stamp's cutters do not cut out, in the direction of the picture: `opened` compares it with the picture's outline. */
 async function lostSpace(nodes: Record<NodeId, SceneNode>, [stampId, ...cutterIds]: NodeId[]): Promise<Region[]> {
-  const out: Region[] = [];
+  const out: Region[] = [], stamp = nodes[stampId!] as StampNode;
   for (const id of cutterIds) {
     const c = nodes[id]!;
-    if (c.kind === 'cutter') out.push(...(await kernel.cookiePreview(nodes[stampId!] as StampNode, c.settings, true)).lost ?? []);
+    if (c.kind === 'cutter') out.push(...planInPicture(await kernel.cookiePreview(stamp, c.settings, true), stamp).lost ?? []);
   }
   return out;
 }

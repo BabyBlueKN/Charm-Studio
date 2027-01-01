@@ -2,7 +2,7 @@
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { eyeDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, rejoin, type EyeAsk, type EyeJoint, type RejoinSizes, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, rejoin, thinWalls, type EyeAsk, type EyeJoint, type RejoinSizes, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import { sidesOf } from './cutWays';
 import type { Goal } from './goals';
@@ -22,7 +22,7 @@ export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMe
  * `holed`: the parts with holes for pegs and pockets, as they look. `parts`: these with the rooms inside. `roomsMm3`: for each part, 0 without a room, null when it failed and the part is still solid.
  * `magnets`: every joint that magnets were chosen for, also where none fit. `pulls`: how hard the magnets of each pull, about, in newton: worked out, not measured.
  */
-export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; /** Pegs, pins and tapers that are part of `on`, by joint: only to be seen through it. */ built: { joint: number; on: number; shape: TriMesh }[]; /** The holes for pegs, pins and tapers, to be seen in the same way, and each joint in the numbers of its sliders. */ holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { /** Leaning, it hangs over where its part is printed. */ props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; /** The eyes that something was chosen for, also where a ball could not be made. */ eyes: EyeJoint[] }
+export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; /** Pegs, pins and tapers that are part of `on`, by joint: only to be seen through it. */ built: { joint: number; on: number; shape: TriMesh }[]; /** The holes for pegs, pins and tapers, to be seen in the same way, and each joint in the numbers of its sliders. */ holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { /** Leaning, it hangs over where its part is printed. */ props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; /** Where a joint with magnets keeps too little wall round a pocket, in the order of `magnets`; null where it is thick enough. */ walls: ReturnType<typeof thinWalls>; /** The eyes that something was chosen for, also where a ball could not be made. */ eyes: EyeJoint[] }
 
 /** Faces across the room a cut left count as meeting, as they do for pegs (`pegParts`). */
 const NEARER_MM = 0.05;
@@ -60,8 +60,9 @@ const api = {
         return { room: null, failed: true };
       }
     });
+    const finished = holed.map((p, i) => made[i]!.room?.mesh ?? p);
     return {
-      holed, joints, parts: holed.map((p, i) => made[i]!.room?.mesh ?? p), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
+      holed, joints, parts: finished, walls: thinWalls(finished, magnets, magnetDefaults.wallMm), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
       shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
       built: pegs ? joints.flatMap((j, joint) => builtMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [],
       holes: pegs ? joints.flatMap((j, joint) => holeMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [], made: pegs ? joints.map((j) => ({ ...joinMade(j, pegs), ...(slantHangs(j, options.down, splitterDefaults.wayUp.overhangDeg) && { props: true as const }) })) : [],
