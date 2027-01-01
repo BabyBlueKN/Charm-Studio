@@ -11,6 +11,7 @@ import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import type { PrintCost } from '../export/shownPart';
 import type { SheetAdded, SheetItem, SheetJob } from '../export/worker';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
+import { choosePrinter, chooseSplitWay, useSplitPrinter, useSplitWay } from '../split/plates';
 import { howFrom } from './partHow';
 
 export interface SheetFile { id: string; name: string; /** How high it stands, mm; 0: not known. */ heightMm: number; /** The file does not say how large it is. */ guess: boolean; /** Something in it is not taken over. */ ignored: boolean; /** What of a saved design is not printed here. */ left?: string; parts: readonly SheetPartSaid[] }
@@ -114,13 +115,24 @@ export function addFiles(list: readonly File[]): Promise<void> {
 /** Saved designs, each read when its turn comes. */
 export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
 let opened: { id: string; design: Project; partOf: ReadonlyMap<string, string> } | null = null;
+/** The printer, the nozzle and the plate of a design that comes here first count for the list. Beside other parts they do not: then what differs is said. */
+function printerOf(name: string, its: Project['printing']['printer']): string | null {
+  const nozzles = [...new Set(its?.nozzles.map((n) => n.diameterMm) ?? [])], way = useSplitWay.getState();
+  if (!its || nozzles.length !== 1) return null;
+  if (get().files.length) return its.modelId === useSplitPrinter.getState().id && nozzles[0] === way.nozzleMm ? null : `${name} was set for the ${its.modelName} with a ${nozzles[0]} mm nozzle. Here all parts print with the printer and the nozzle of this list.`;
+  choosePrinter(its.modelId);
+  chooseSplitWay({ nozzleMm: nozzles[0]!, bedType: its.bedType });
+  keepNozzle(its.modelId, nozzles[0]!);
+  return null;
+}
 /** The design that is open, as it is now, with our own support for these of its parts: that is made on this page. It is here once: unchanged, all that was chosen for it here stays; changed since, it takes the place of the one before, and that is said. */
 export async function addOpenDesign(name: string, design: Project, ours: readonly string[]): Promise<void> {
   const was = opened && get().files.some((f) => f.id === opened!.id) ? opened : null;
   if (was?.design === design) openSheet(true);
   else {
     if (was) loseFile(was.id);
-    await addAll([{ name, read: (id) => shapesIn(id, name, design, (partOf) => { opened = { id, design, partOf }; }) }], was ? [`${name} was changed in Edit, so it was taken again. What you chose for it here starts over.`] : []);
+    const other = printerOf(name, design.printing.printer);
+    await addAll([{ name, read: (id) => shapesIn(id, name, design, (partOf) => { opened = { id, design, partOf }; }) }], [...(was ? [`${name} was changed in Edit, so it was taken again. What you chose for it here starts over.`] : []), ...(other ? [other] : [])]);
   }
   if (opened?.design === design) for (const node of ours) { const part = opened.partOf.get(node); if (part) changeOwns(part, 'own_cradle', '1'); }
 }
