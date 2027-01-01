@@ -16,7 +16,7 @@ const table = (own_cradle?: string, filament = 1): FigurePart => ({ name: `Table
 const plain = (filament = 1): FigurePart => ({ name: `Block ${filament}`, filament, ...boxes([0, 0, 0, 20, 20, 15]) });
 /** For each object: its parts, and how its walls are drawn where the object says so. */
 function walls(parts: FigurePart[], more: Partial<FigureInput> = {}): { parts: string[]; walls: string | undefined }[] {
-  const r = buildFigureProject({ title: '', catalog, presets, printerId: 'N2S', filaments, parts, strategy: 'quick', ...more });
+  const r = buildFigureProject({ title: '', catalog, presets, printerId: 'N2S', filaments, parts, strategy: 'figure-speed', ...more });
   if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
   return strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ parts: o.split('<part ').slice(1).map((p) => /key="name" value="([^"]*)"/.exec(p)![1]!), walls: /key="wall_generator" value="([^"]*)"/.exec(o)?.[1] }));
 }
@@ -27,7 +27,7 @@ describe('our thin ribs in Fast', () => {
   });
   it('change nothing where there are none, for the closed block, and with a profile that draws such walls anyway', () => {
     for (const kind of [undefined, '0', '1']) expect(walls([table(kind)])[0]!.walls, kind).toBeUndefined();
-    for (const strategy of ['balanced', 'max-detail'] as const) expect(walls([table('2')], { strategy })[0]!.walls).toBeUndefined();
+    for (const strategy of ['balanced', 'max-detail', 'figure-balanced', 'figure-quality', 'figure-ultra'] as const) expect(walls([table('2')], { strategy })[0]!.walls).toBeUndefined();
   });
   it('do not split a color into two objects, and leave other colors alone', () => {
     const all = walls([table('2'), plain(), plain(2)], { byColour: true });

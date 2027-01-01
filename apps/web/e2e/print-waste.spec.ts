@@ -90,7 +90,7 @@ test('says what the changes of color cost, and offers ways to save them with the
   // Fine everywhere against fine only where it shows: not where parts share a tower, whose layers stay even.
   await id(page, 'print-order-plain').click();
   await expect(waste).toHaveCount(0);
-  await id(page, 'print-quality-max-detail').click();
+  await id(page, 'print-quality-figure-ultra').click();
   const fine = id(page, 'less-fine');
   await expect(fine).toContainText(NUMBERS, { timeout: 90_000 });
   await expect(fine).toContainText(/(min|h) less\./);
@@ -100,8 +100,8 @@ test('says what the changes of color cost, and offers ways to save them with the
     await shot(page, fine, `waste-5-fine-${theme}`);
   }
   await id(page, 'less-use-fine').click();
-  await expect(id(page, 'print-quality-balanced')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'print-quality-figure-quality')).toHaveAttribute('aria-checked', 'true');
   await id(page, 'less-undo-fine').click();
-  await expect(id(page, 'print-quality-max-detail')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'print-quality-figure-ultra')).toHaveAttribute('aria-checked', 'true');
   await expect(fine).toContainText(NUMBERS, { timeout: 60_000 });
 });

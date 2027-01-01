@@ -75,6 +75,20 @@ describe('support whose contact is of another material', () => {
     expect(plain.text).toContain('key="filament_maps" value="1 2"');
     expect((painted.r as { outside: number[] }).outside[0]).not.toBe(3);
   });
+  it('on an X2D it hangs outside of painted parts too, where it is changed far more often than their colors', () => {
+    // A post with a board over nothing every 8 mm, and only its top in the second color.
+    const boxes = [[0, 0, 0, 12, 12, 60], ...[8, 16, 24, 32, 40, 48].map((z) => [12, 0, z, 40, 12, z + 3]), [0, 0, 60, 12, 12, 62]], name = 'Shelves';
+    const shelves: FigurePart = {
+      name, filament: 1, paint: Uint8Array.from(boxes.flatMap((_, k) => Array<number>(12).fill(k === boxes.length - 1 ? 2 : 1))),
+      positions: boxes.flatMap(([x, y, z, X, Y, Z]) => [x, y, z, X, y, z, X, Y, z, x, Y, z, x, y, Z, X, y, Z, X, Y, Z, x, Y, Z] as number[]),
+      indices: boxes.flatMap((_, k) => [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].map((v) => v + 8 * k)),
+    };
+    const { r, text } = make([shelves], { touch: 3, printerId: 'N6' });
+    expect((r as { outside: number[] }).outside).toEqual([3]);
+    expect(text).toContain('key="filament_maps" value="1 1 2"');
+    // Without that contact the second color hangs there, as before.
+    expect((make([shelves], { printerId: 'N6' }).r as { outside: number[] }).outside[0]).not.toBe(3);
+  });
   it('prints nothing from the roll outside when everything is for the main nozzle, the contact neither', () => {
     const parts = [block('Painted', 130, 1, { paint: two }), block('Plain', 130, 1, { support: false })], out = (more: Partial<FigureInput>) => make(parts, { printerId: 'N6', ...more }).r as { outside: (number | null)[]; plates: number[][] };
     // Nothing is loaded there, on any plate, with contact and without (owner, 2026-12-28).

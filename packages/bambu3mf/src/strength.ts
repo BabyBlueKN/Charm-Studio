@@ -3,7 +3,7 @@
  * Bambu Lab's own profiles draw two walls, some with fewer solid layers. What a person sets goes first; a profile that has more keeps it. Cookie cutters have their standard.
  */
 import { figureStrengthDefaults } from '@charm-studio/defaults';
-import type { Mesh } from './writer';
+import type { OwnValues, PrintPlan } from '@charm-studio/printopt';
 
 type Values = Record<string, string | string[]>;
 const first = (v: string | string[] | undefined): string => String([v ?? ''].flat()[0]);
@@ -22,6 +22,7 @@ export function strongEnough(s: Readonly<Values>): Record<string, string> {
   least('top_shell_layers', D.topLayers);
   least('top_shell_thickness', D.topMm);
   least('bottom_shell_layers', D.bottomLayers);
+  least('bottom_shell_thickness', D.bottomMm);
   if (!(D.patterns as readonly string[]).includes(first(s.sparse_infill_pattern))) out.sparse_infill_pattern = D.pattern;
   // A profile that says nothing of it has it on.
   const upright = first(s.ensure_vertical_shell_thickness);
@@ -29,9 +30,20 @@ export function strongEnough(s: Readonly<Values>): Record<string, string> {
   return out;
 }
 
+/**
+ * The same least for the models of a design, as it has for the parts of a figure. `keeps`: a part with a standard of its own, as a cookie cutter: nothing changes for it.
+ * `own`: what was chosen for all parts goes first. `thin`: an arm, a leg or a peg by itself, which gets more walls.
+ */
+export function strongModels(plan: PrintPlan, own: OwnValues, keeps: (id: string) => boolean, thin: (id: string) => boolean): PrintPlan {
+  const said = { ...plan.process.settings, ...plan.globalSettings }, least = strongEnough(said), walls = String(Math.max(leastWalls(said), Number(first(said.wall_loops)) || 0) + figureStrengthDefaults.thin.more);
+  // In the whole print where every part is a model; else at the models alone, and then nothing there that was chosen for all.
+  const apart = plan.objects.some((o) => keeps(o.id)), chosen = (k: string): boolean => own[k as keyof OwnValues] !== undefined || (k === 'sparse_infill_density' && own.fill_places !== undefined), here = Object.fromEntries(Object.entries(least).filter(([k]) => !chosen(k)));
+  return { ...plan, ...(!apart && { globalSettings: { ...plan.globalSettings, ...least } }), objects: plan.objects.map((o) => (keeps(o.id) ? o : { ...o, settings: { ...o.settings, ...(apart && here), ...(!chosen('wall_loops') && thin(o.id) && { wall_loops: walls }) } })) };
+}
+
 const known = new WeakMap<ArrayLike<number>, boolean>();
 /** An arm, a leg, a hand or a peg by itself: thin all over, however it lies. A round bar counts as thick as it is, a ball as two thirds of it, a plate as twice. */
-export function isThin({ positions: p, indices: t }: Pick<Mesh, 'positions' | 'indices'>): boolean {
+export function isThin({ positions: p, indices: t }: { positions: ArrayLike<number>; indices: ArrayLike<number> }): boolean {
   const had = known.get(p);
   if (had !== undefined) return had;
   let mm3 = 0, mm2 = 0;

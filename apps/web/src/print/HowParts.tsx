@@ -4,8 +4,8 @@
  */
 import { GripHorizontal } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { evenProfile, finestOf, layersFor, rulesAt, thickAt, thinAbove, turnClashes, type TurnClash } from '@charm-studio/bambu3mf';
-import { fillPlaceDefaults, fineFromDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds } from '@charm-studio/defaults';
+import { evenProfile, finestOf, layersFor, rulesAt, startRules, thickAt, thinAbove, turnClashes, type TurnClash } from '@charm-studio/bambu3mf';
+import { fillPlaceDefaults, fineFromDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds } from '@charm-studio/defaults';
 import { fillRange, fineFrom, HOW_KEYS, withoutKeys, type OwnValues } from '@charm-studio/printopt';
 import type { PartShape } from '@charm-studio/render';
 import type { PrintCost } from '../export/shownPart';
@@ -68,7 +68,7 @@ export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choic
   const id = picked ?? (all.length === 1 ? all[0]!.id : null), seen: HowView = view === 'filling' || (view === 'layers' && even > 0 && ends) ? view : 'colors';
   /** The other parts of its object: one color is one object, with one set of layers. */
   const withIt = (id: string): string[] => plates?.flatMap((p) => p.objects ?? []).find((o) => o.ids.includes(id))?.ids ?? [id];
-  const own = (id: string) => { const mine = h.own.parts[keyOf(id) ?? ''] ?? {}; const mode = mine.follow_layers ?? h.own.all.follow_layers; return { follows: mode === '1' || mode === '2', auto: mode === '2', fine: Number(drag !== null && (part === null ? mine.follow_fine === undefined : keyOf(id) === part) ? drag : mine.follow_fine ?? h.own.all.follow_fine ?? shapeLayerEnds.usual) }; };
+  const own = (id: string) => { const mine = h.own.parts[keyOf(id) ?? ''] ?? {}; const mode = mine.follow_layers ?? (mine.layer_height ? '0' : h.own.all.follow_layers ?? h.plan?.usual?.follow_layers); return { follows: mode === '1' || mode === '2', auto: mode === '2', fine: Number(drag !== null && (part === null ? mine.follow_fine === undefined : keyOf(id) === part) ? drag : mine.follow_fine ?? h.own.all.follow_fine ?? shapeLayerEnds.usual) }; };
   /** While the slider is dragged, from how the parts slope, which the worker has found out: nothing here goes through their triangles. */
   const layersOf = (p: PlatePart): string | null => {
     if ((drag === null && above === null) || !p.layers || !h.plan) return p.layers ?? null;
@@ -78,7 +78,7 @@ export function useHow({ h, shown, keyOf, orderKey = keyOf, single, apart, choic
       if (!q) continue;
       // Not laid out with it yet: what was last known.
       if (follows && !q.slopes) return p.layers;
-      const list = follows ? layersFor(q.slopes!, first, nozzleMm, layerHeightMm, auto ? shapeLayerAuto : rulesAt(fine, shapeLayerDefaults, shapeLayerEnds)).profile : evenProfile(first, evenOf(id), sizeOf(q).high), key = keyOf(id), from = above !== null && key === (part ?? single) ? above : fineFrom(h.own.parts[key ?? '']?.fine_from);
+      const list = follows ? layersFor(q.slopes!, first, nozzleMm, layerHeightMm, auto ? shapeLayerAuto : rulesAt(fine, startRules(h.plan?.strategy), shapeLayerEnds)).profile : evenProfile(first, evenOf(id), sizeOf(q).high), key = keyOf(id), from = above !== null && key === (part ?? single) ? above : fineFrom(h.own.parts[key ?? '']?.fine_from);
       lists.push(from === null ? list : thinAbove(list, from, fineMm(nozzleMm, layerHeightMm.min)));
     }
     return finestOf(lists);
@@ -142,7 +142,7 @@ function Slide({ label, end, value, min, max, step, words, spoken, disabled, tes
 function FineRow({ h, part, drag, onDrag }: { h: SettingsHost; part: string | null; drag: number | null; onDrag: (v: number | null) => void }) {
   const k = 'follow_fine' as const, start = startOf(h, k, part), now = Number(valueOf(h, k, part) ?? shapeLayerEnds.usual), at = drag ?? now;
   if (!h.plan) return null;
-  const { nozzleMm, layerHeightMm: e } = h.plan.machinePreset, r = rulesAt(at, shapeLayerDefaults, shapeLayerEnds), two = (v: number): string => String(Number(v.toFixed(2))), words = `${two(Math.max(e.min, r.thin * nozzleMm))} to ${two(Math.min(e.max, r.thick * nozzleMm))} mm`;
+  const { nozzleMm, layerHeightMm: e } = h.plan.machinePreset, r = rulesAt(at, startRules(h.plan.strategy), shapeLayerEnds), two = (v: number): string => String(Number(v.toFixed(2))), words = `${two(Math.max(e.min, r.thin * nozzleMm))} to ${two(Math.min(e.max, r.thick * nozzleMm))} mm`;
   return (
     <Row h={h} k={k} part={part} start={start}>
       <Slide label="Finer" end="Faster" value={at} min={0} max={100} step={shapeLayerEnds.step} words={words} spoken={`Layers of ${words}`} disabled={h.disabled} testId="how-fine" onDrag={onDrag} onDone={() => { if (at === now) return onDrag(null); h.change(part, k, String(at) === start ? null : String(at)); }} />
@@ -343,7 +343,7 @@ export function HowParts({ h, how, careBetter = false, parts, layers, before, af
       {apart && shared && <p className="print-hint" role="status" data-testid="how-shared-order">{shared}</p>}
       {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
       {!inList && <SameColor others={others} />}
-      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} the even layers of all parts: parts of several colors that share a tower need the same ones.`}</p>}
+      {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: with several colors, the tower or the purge piece needs them.`}</p>}
       {!inList && <><HowCost h={h} before={before} after={after} />{!apart && <ShowOn how={how} />}</>}
     </Group>
   );
