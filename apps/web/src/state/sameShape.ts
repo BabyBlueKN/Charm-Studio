@@ -1,6 +1,6 @@
 /** What changed on parts that both the 3D Editor and the 3D Splitter show: nothing, all of it turned or resized, or something else. */
 import { quatFromEulerDeg, type Vec3 } from '@charm-studio/core';
-import { fromBase64, meshSize, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
+import { fromBase64, meshSize, packed, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
 import { times, type Pose } from '../split/pose';
 
 // Share immutable mesh data in memory. Symbol keys stay out of JSON and structured clones.
@@ -10,7 +10,7 @@ type Original = Pick<MeshNode, 'positions' | 'indices' | 'paint'> & { mark: stri
  * A shared part. The saved link keeps its Split key, connectivity and paint (mark), points (geometry)
  * and Edit settings (own) as short strings. Older links have no geometry fingerprint.
  */
-export interface Sent { key: string; id: string; name: string; mark: string; own: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3; mirror: string; geometry?: string; [original]?: Original }
+export interface Sent { key: string; id: string; name: string; mark: string; own: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3; mirror: string; geometry?: string; /** Where its points lie on the whole (`spotsOf`), to know a new size after a reload. */ spots?: string; [original]?: Original }
 
 const marks = new WeakMap<object, string>();
 function sum(text: string, h = 0x811c9dc5): number {
@@ -26,6 +26,33 @@ export function trianglesMark(n: MeshNode): string {
 }
 /** For a part made in a worker, which has read it already. */
 export const knownMark = (n: MeshNode, mark: string): void => void marks.set(n, mark);
+const GROUPS = 32, spots = new WeakMap<object, string>(), floats = (text: string): Float32Array => new Float32Array(fromBase64(text).buffer);
+/** The points in `GROUPS` groups, one place for each. Every point weighs differently, so that two that move against each other do not cancel out. */
+function spotsOf(n: MeshNode): string {
+  const known = spots.get(n);
+  if (known !== undefined) return known;
+  const at = floats(n.positions), points = at.length / 3, groups = Math.min(GROUPS, points), out = new Float32Array(3 * groups);
+  for (let g = 0; g < groups; g++) {
+    let all = 0, x = 0, y = 0, z = 0;
+    for (let i = Math.floor((g * points) / groups), end = Math.floor(((g + 1) * points) / groups); i < end; i++) {
+      const w = 1 + (Math.imul(i, 0x9e3779b1) >>> 0) / 2 ** 32;
+      all += w; x += w * at[3 * i]!; y += w * at[3 * i + 1]!; z += w * at[3 * i + 2]!;
+    }
+    out.set([x / all, y / all, z / all], 3 * g);
+  }
+  const text = packed(out);
+  spots.set(n, text);
+  return text;
+}
+/** After a reload the points from before are gone. A part that only got a new size gives them back; anything else gives nothing. */
+function beforeResize(n: MeshNode, was: Sent): Original | null {
+  if (!was.spots || !was.size.every((v) => v > 0)) return null;
+  const size = meshSize(n), by = size.map((v, k) => v / was.size[k]!), a = floats(was.spots), b = floats(spotsOf(n));
+  if (a.length !== b.length || !by.every((v) => Number.isFinite(v) && v > 0)) return null;
+  const reach = was.size.map((v, k) => { let most = v; for (let i = k; i < a.length; i += 3) most = Math.max(most, Math.abs(a[i]!)); return most; });
+  if (a.some((v, i) => Math.abs(b[i]! / by[i % 3]! - v) > 3e-6 * reach[i % 3]!)) return null;
+  return { ...snapshot(n), positions: packed(floats(n.positions).map((v, i) => v / by[i % 3]!)) };
+}
 const snapshot = (n: MeshNode): Original => ({ positions: n.positions, indices: n.indices, paint: n.paint, mark: trianglesMark(n) });
 /** The colour a part without painted triangles shows. */
 export const colourOf = (n: SceneNode, p: Project): string => p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color;
@@ -42,7 +69,7 @@ const mirrorOf = (n: SceneNode): string => n.transform.mirror.map((v) => (v ? 1 
 /** A shape, a text or a group made in the 3D Editor: in the 3D Splitter it is triangles, so it can never come back as what it was. */
 export const isExact = (s: Sent): boolean => s.mark.startsWith('exact.');
 export const sentOf = (key: string, n: SceneNode, p: Project): Sent => ({
-  ...(n.kind === 'mesh' && { geometry: short(n.positions), [original]: snapshot(n) }),
+  ...(n.kind === 'mesh' && { geometry: short(n.positions), spots: spotsOf(n), [original]: snapshot(n) }),
   key, id: n.id, name: n.name, mark: markOf(n, p), own: ownOf(n), mirror: mirrorOf(n), size: n.kind === 'mesh' ? ([...meshSize(n)] as Vec3) : [1, 1, 1], at: [...n.transform.position] as Vec3, turn: [...n.transform.rotation] as Vec3,
 });
 
@@ -85,13 +112,14 @@ function follows(n: MeshNode, was: Sent, pose: Pose, offset: Vec3): boolean {
 export type Change = 'none' | 'other' | { pose: Pose };
 /** A link from before the points were kept: it goes by the size one last time, as it did then, so that no design asks without a reason. */
 const sameSize = (n: MeshNode, was: Sent): boolean => meshSize(n).every((v, k) => Math.abs(v - was.size[k]!) <= 1e-6 * Math.max(1, was.size[k]!));
-/** Recover the reference before the first edit after reload. A different fingerprint cannot prove a resize. */
+/** Recover the reference before the first edit after reload, also when the part got a new size before it. */
 export function rememberOriginals(project: Project, sent: readonly Sent[]): void {
   for (const was of sent) {
     const n = project.nodes[was.id];
     if (was[original] || n?.kind !== 'mesh') continue;
     const geometry = short(n.positions);
-    if (was.geometry ? was.geometry === geometry : sameSize(n, was)) { was.geometry = geometry; was[original] = snapshot(n); }
+    if (was.geometry ? was.geometry === geometry : sameSize(n, was)) { was.geometry = geometry; was.spots ??= spotsOf(n); was[original] = snapshot(n); }
+    else { const before = beforeResize(n, was); if (before) was[original] = before; }
   }
 }
 /** `apart`: the parts of a split may lie anywhere in the 3D Editor. Holes, and hidden parts that were not there before, do not count: they never go along. */

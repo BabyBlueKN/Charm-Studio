@@ -20,7 +20,7 @@ Median comparison time in milliseconds for 400,000 triangles and 200,002 points,
 | Turn | 30.05 | 0.05 |
 | Resize | 23.83 | 14.48 |
 
-The original points stay in memory while the link is open. Saved links keep a fingerprint. A link from before has none: it goes by the size once more, as it did then, and by every point from then on. If the original points cannot be verified after a reload, Split treats the shape as new.
+The original points stay in memory while the link is open. Saved links keep a fingerprint. A link from before has none: it goes by the size once more, as it did then, and by every point from then on. It also keeps the mean place of 32 groups of points. With these a part that only got a new size is known after a reload, and keeps its picture. Any other change after a reload counts as a new shape.
 
 As before, accepting a whole turn or resize after cutting opens an uncut copy and keeps the original split. The comparison also protects Undo, replacing parts in Edit, and deleting parts in Split. The worker checks connectivity and paint only. The color and print settings helpers do not decide whether a shape changed.
 

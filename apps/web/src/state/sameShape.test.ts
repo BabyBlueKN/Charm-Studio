@@ -104,14 +104,25 @@ describe('what the 3D Editor changed', () => {
     expect(changeOf(both, sent, true)).toHaveProperty('pose');
     expect(changeOf(turn(both, 'b', 21.001), sent, true)).toBe('other');
   });
-  it('keeps the saved link small and checks the points after reload', () => {
+  it('checks the points after a reload', () => {
     const { p, sent } = design(mesh('a', 0));
     const stored = structuredClone(sent);
-    expect(JSON.stringify(stored)).not.toContain((p.nodes.a as MeshNode).positions);
     const bent = put(p, 'a', { positions: packed(Float32Array.from([0, 0, 0, 20, 0, 0, 5, 30, 0, 0, 0, 40])) });
     expect(changeOf(bent, stored, true)).toBe('other');
     expect(changeOf(p, stored, true)).toBe('none');
     expect(changeOf(put(p, 'a', { positions: scaledPositions(p.nodes.a as MeshNode, [2, 1, 1]) }), stored, true)).toHaveProperty('pose');
+  });
+  it('keeps the saved link small, knows a new size after a reload, also turned and mirrored, and still sees a bend', () => {
+    const many = (bend = 0): Float32Array => Float32Array.from({ length: 3000 }, (_, i) => { const t = Math.floor(i / 3); return [30 * Math.cos(t), 20 * Math.sin(t) + (t > 700 ? bend : 0), t / 10 - 50][i % 3]!; });
+    const node = { ...mesh('a', 0), positions: packed(many()) }, mirror: [boolean, boolean, boolean] = [true, false, false];
+    const { p, sent } = design({ ...node, transform: { ...node.transform, mirror } }), now = p.nodes.a as MeshNode, stored = (): Sent[] => JSON.parse(JSON.stringify(sent)) as Sent[];
+    const big = put(p, 'a', { positions: scaledPositions(now, [1.3, 0.8, 2]) }), change = changeOf(big, stored(), true) as { pose: number[] };
+    change.pose.forEach((v, i) => expect(v).toBeCloseTo([1.3, 0, 0, 0, 0.8, 0, 0, 0, 2][i]!, 5));
+    expect(changeOf(put(big, 'a', { transform: { ...now.transform, rotation: [10, 20, 30] } }), stored(), true)).toHaveProperty('pose');
+    expect(changeOf(big, sent, true)).toHaveProperty('pose');
+    expect(changeOf(put(p, 'a', { positions: packed(many(0.5)) }), stored(), true)).toBe('other');
+    expect(changeOf(put(p, 'a', { positions: packed(many(0.5)) }), sent, true)).toBe('other');
+    expect(JSON.stringify(stored()).length).toBeLessThan(1200);
   });
   it('a link from before goes by the size once, and by every point from then on', () => {
     const { p, sent } = design(mesh('a', 0)), old = [{ ...structuredClone(sent[0]!), geometry: undefined }];
