@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { GivenLine } from '@charm-studio/mesh';
+import { lineFace, type GivenLine } from '@charm-studio/mesh';
 import { givenOf } from './givenLine';
 import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type WholeFigure, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
 import { facingOf, PickJob, type PickName, type PickShape, type PickShown, type PickTouch, type PickAsk, type PickStroke } from './pickJob';
@@ -279,6 +279,8 @@ export function toolDesk({ part, whole, faces, colours, engine, keep, around, sk
 
     /** The line of a straight cut, for `cutLine`. */
     planeLine: (key: string, plane: Plane): Vec3[] | null => around(key, plane) ?? null,
+    /** The face of a line that is being pulled. */
+    lineFace: (line: Float32Array): { positions: Float32Array; indices: Uint32Array } => { const f = lineFace(Array.from({ length: line.length / 3 }, (_, i) => [line[3 * i]!, line[3 * i + 1]!, line[3 * i + 2]!] as Vec3)); return Comlink.transfer(f, [f.positions.buffer, f.indices.buffer]); },
     /** A cut along a closed line, before anything is cut: its face, and how the part prints on it. `way`: the way the part comes off, about; null: the smaller of the two does. */
     cutLine(key: string, line: Vec3[], way: Vec3 | null): CutLine | CutLineFailed {
       const plan = planOf(key, line, way, outlineSizes());

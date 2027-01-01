@@ -17,7 +17,7 @@ import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
 import { closeHands, handsPick } from './hands';
 import { standAgain, upIn } from './place';
-import type { HeldBy, PoseApi, PoseFound } from './pose.worker';
+import type { HeldBy, LeftPieces, PoseApi, PoseFound } from './pose.worker';
 
 export type PoseBrush = 1 | -1;
 export interface PoseState {
@@ -44,8 +44,10 @@ export interface PoseState {
   brush: PoseBrush | null;
   brushMm: number;
   painted: boolean;
+  /** Loose pieces beside the limb that stay although they may belong to it, and that no stroke of the brush has touched. */
+  left: LeftPieces | null;
 }
-const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false };
+const CLOSED: PoseState = { step: null, nodeId: null, start: null, finding: false, why: null, held: null, turn: [0, 0, 0], soft: null, making: false, stopped: null, dragging: false, brush: null, brushMm: D.brushMm.usual, painted: false, left: null };
 export const usePose = create<PoseState>(() => CLOSED);
 const get = usePose.getState, set = usePose.setState;
 
@@ -185,7 +187,8 @@ async function find(end: Vec3): Promise<void> {
   const { nodeId, start } = get(), mine = opened, p = docStore.project, node = p.nodes[nodeId!] as MeshNode, slots = slotsOf(p, node.id);
   set({ finding: true, why: null, held: null });
   let found: PoseFound | { why: 'grown' | 'apart' | 'near' | 'failed'; held: HeldBy | null };
-  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
+  const up = upIn(matrixOf(node.id));
+  try { found = await working().find(node, node.paint?.colours.map((c, i) => slots[i]?.hex ?? c.hex), start!, end, up); } catch (e) { console.warn('What goes along could not be found:', e); found = { why: 'failed', held: null }; }
   if (mine !== opened || docStore.project.nodes[node.id] !== node) { if (mine === opened) nextPose(); return; }
   if ('why' in found) return set({ finding: false, why: found.why, held: found.held, step: 'start', start: null });
   joint = new PoseJoint(D.sizes, found.joint);
@@ -196,7 +199,7 @@ async function find(end: Vec3): Promise<void> {
   const since = docStore.steps().undo.at(-1);
   if (since) steps.set(since, first);
   if (viewportRef.current) setPosed(viewportRef.current, { ...found.shape, id: node.id });
-  set({ finding: false, step: 'move', turn: [0, 0, 0] });
+  set({ finding: false, step: 'move', turn: [0, 0, 0], left: found.left });
   draw();
 }
 /** Back to the first click. */
@@ -319,7 +322,7 @@ function goBack(was: Was): void {
     if (!r.follow) return;
     behind = false;
     followPosed(viewportRef.current, r.follow);
-    set({ painted: r.some });
+    set({ painted: r.some, left: r.left });
   });
 }
 export function paintAt(ev: { clientX: number; clientY: number }): void {
@@ -331,6 +334,14 @@ export function paintAt(ev: { clientX: number; clientY: number }): void {
   stroked = stroking = true;
   painting = painting.catch(() => undefined).then(() => working().paint([at], brushMm / 2, brush)).then((follow) => { if (mine === opened && back === backs && viewportRef.current) followPosed(viewportRef.current, follow); });
 }
+/** The loose pieces that stayed go along after all, as if they were painted; Undo takes that back with the turn. */
+export function takeAlong(): void {
+  if (get().step !== 'move') return;
+  const mine = opened, back = backs;
+  stroked = stroking = true;
+  painting = painting.catch(() => undefined).then(() => working().take()).then((follow) => { if (mine === opened && back === backs && viewportRef.current) followPosed(viewportRef.current, follow); });
+  paintDone();
+}
 export function paintDone(clear = false): void {
   const mine = opened, back = backs, { soft } = get(), /** Done does not end it: the stroke belongs to the pose that was left. */ goes = (): PoseState | null => (back !== backs ? null : mine === opened ? get() : mine === left?.opened ? left.was : null);
   stroking = false; ending++; tellShaping();
@@ -340,7 +351,7 @@ export function paintDone(clear = false): void {
     paint = r.paint; stroked = false;
     followPosed(viewportRef.current, r.follow);
     takeSkin(r, soft);
-    if (mine === opened) set({ painted: r.some });
+    if (mine === opened) set({ painted: r.some, left: r.left });
     if (as.turn.some((v) => v !== 0)) return letGo(as);
     const was = wasNow();
     if (was) keep({ ...was, paint });

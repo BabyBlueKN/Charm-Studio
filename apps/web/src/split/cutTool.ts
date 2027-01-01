@@ -11,7 +11,7 @@ import type { CutAway, GivenLine, Hand, JoinAsk, JoinShown, PickReason, EdgeTape
 import { toast } from '../state/app';
 import { lockedOf } from './lockParts';
 import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, nameFromCut, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
+import { aim, askModel, choiceFor, clearWork, closeAround, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, nameFromCut, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
@@ -60,6 +60,8 @@ interface CutTool {
   plan: { state: PlanState; now: unknown } | null;
   picked: PickShown | null;
   hover: { thing: number; shape: PickShape } | null;
+  /** Draw around it begins with one stroke across, in place of dots. It stays so for the next part. */
+  knife: boolean;
   /** What is being worked out, in words. */
   working: string | null;
   problem: ToolProblem | null;
@@ -85,7 +87,7 @@ interface CutTool {
 }
 const D = splitterDefaults;
 const FRESH = { step: 'choose', points: [], strokes: [], brush: false, painting: 0, picked: null, hover: null, working: null, problem: null, asking: false, line: null, way: null, cut: null, join: null, area: null, plug: null, tried: false, smaller: false, made: null } satisfies Partial<CutTool>;
-export const useCutTool = create<CutTool>(() => ({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false, keys: false, less: false, alt: false, brushMm: D.planFix.brushMm, settle: true, plan: null }));
+export const useCutTool = create<CutTool>(() => ({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false, keys: false, less: false, alt: false, brushMm: D.planFix.brushMm, settle: true, knife: false, plan: null }));
 const get = useCutTool.getState, set = useCutTool.setState, model = useModel.getState;
 
 /** Each change makes what was asked before it stale. */
@@ -370,6 +372,32 @@ export function toolStroke(part: string, eye: Vec3, ways: Vec3[], /** What Look 
   return true;
 }
 
+/* ------------------------------------------------------------------ step one: a line by one stroke */
+
+/** A drag over the model is a stroke of the knife: until there is a line, which is then changed by its dots as any other. */
+export const knifeOn = (s: Pick<CutTool, 'kind' | 'step' | 'knife'>, m: Pick<ReturnType<typeof model>, 'dots' | 'busy'>): boolean => s.kind === 'draw' && s.step === 'choose' && s.knife && !m.dots?.points.length && !m.busy;
+export const setKnife = (knife: boolean): void => { asked++; set({ knife, working: null, problem: null }); };
+/** One stroke across the part that should come off: the whole closed line round it. False: not this tool's. */
+export function toolKnife(eye: Vec3, ways: Vec3[]): boolean {
+  const s = get(), { part } = s;
+  if (!knifeOn(s, model())) return false;
+  if (!part || s.working) return true;
+  const mine = ++asked;
+  set({ working: 'Finding the line round it…', problem: null });
+  askModel((a) => a.knife(part, eye, ways, model().dots?.snap !== false)).then(({ dots, others }) => {
+    if (mine !== asked || !knifeOn(get(), model())) return;
+    set({ working: null });
+    own(() => closeAround(part, dots));
+    if (others) toast('Your stroke went across more than one place. The one you crossed most is taken.', 'info');
+  }, (e: unknown) => { if (mine === asked) set({ working: null, problem: { text: wordsOf(e) } }); });
+  return true;
+}
+export function knifeMissed(): boolean {
+  if (!knifeOn(get(), model())) return false;
+  set({ problem: { text: 'That was too short. Draw all the way across.' } });
+  return true;
+}
+
 /* ------------------------------------------------------------------ step two: the cut */
 
 /** Whether there is something to go on with. */
@@ -449,8 +477,28 @@ async function checkStraight(): Promise<void> {
 function checkSeam(): void {
   const { dots } = model();
   if (!dots?.seam?.closed) return;
+  if (dots.seam.live && get().cut) return faceAlong(dots.seam.line);
   const line = lineOf(dots.seam), legs = dots.seam.over?.filter((o) => o.on).map((o) => o.leg) ?? [];
   void (legs.length ? planBehind(line, dots.points, legs) : plan(line));
+}
+/** While a dot is pulled the face goes along with the line; the cut itself is worked out when the dot rests. */
+let pulled: Float32Array | null = null, facing = false;
+function faceAlong(line: Float32Array): void {
+  asked++;
+  noTry();
+  set({ working: 'Working out the cut…', problem: null, tried: false });
+  pulled = line;
+  if (!facing) void (async () => {
+    facing = true;
+    try {
+      while (pulled) {
+        const now: Float32Array = pulled, { part } = get();
+        pulled = null;
+        const face = await askModel((a) => a.lineFace(now));
+        if (part && part === get().part && get().step === 'check' && model().dots?.seam?.live && toolCut.of) showShapes(part, { face });
+      }
+    } catch { /* the face is shown again when the dot rests */ } finally { facing = false; }
+  })();
 }
 const WHY_BEHIND = {
   front: 'The app cannot tell where the thing in the way ends. Draw around that first and take it off, then draw this line again.',
@@ -740,7 +788,8 @@ async function noTaper(line: Vec3[], r: Extract<CutTried, { ok: false }>, mine: 
   hidePreview(false);
   set({ working: null, plug: null, smaller: false, problem: r.thin ? refused(line, r.message, r.stretch) : { text: 'A side that slides in has no room here. Make it less deep, put it on the other side, or choose another connector.' } });
 }
-function showPlug(part: string, r: PlugShown): void {
+const showPlug = (part: string, r: PlugShown): void => showShapes(part, r);
+function showShapes(part: string, r: Pick<PlugShown, 'face'> & Partial<Pick<PlugShown, 'hole' | 'plug'>>): void {
   const shape = (kind: 'face' | 'plug' | 'hole', { positions, indices }: { positions: Float32Array; indices: Uint32Array }) => ({ kind, parts: [part], positions, indices });
   useModel.setState({ joinShown: { of: toolCut.of!, near: [part], ask: { kind: 'none' } as JoinAsk, live: true, stopped: false, on: null, shapes: [shape('face', r.face), ...(r.hole ? [shape('hole', r.hole)] : []), ...(r.plug ? [shape('plug', r.plug)] : [])] } });
 }

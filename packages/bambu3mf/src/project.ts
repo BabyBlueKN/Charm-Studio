@@ -70,6 +70,8 @@ export interface BambuExportInput {
   zones?: ReadonlyMap<string, readonly SolidZone[]>;
   /** What the main volume of an object is called, where not as the object. */
   volumeNames?: ReadonlyMap<string, string>;
+  /** The brim of an object by points, for its kind "brim_ears": x, y, z and how far it reaches, where its mesh is. */
+  brims?: ReadonlyMap<string, readonly (readonly [number, number, number, number])[]>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
   /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
@@ -353,7 +355,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(inp.volumeNames?.has(id) && { volumeName: inp.volumeNames.get(id)! }),
       ...(copy !== undefined && { copyOf: copy }),
       ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
-      ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
+      ...(mesh.origin && file?.ears[id] ? { ears: file.ears[id] } : inp.brims?.has(id) && { ears: inp.brims.get(id)!.map(([x, y, z, r]) => [x - cx, y - cy, z - z0, r] as const) }),
     });
     if (copy === undefined) firsts.set(id, objects.length - 1);
     objectPlate.push(k);
@@ -361,7 +363,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [mx, my] = mesh.origin ? toPrinter(geometry, k, (x0 + x1) / 2, (y0 + y1) / 2) : [px, py];
     // With all that is printed in it and its brim: the tower stands beside all of that.
     const all = boundsOf([mesh, ...members.map((m) => inp.meshes.get(m)!), ...(inp.extra?.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]), brim = brimOfSettings(po?.settings, plan.globalSettings, processPreset), left = mx - (x0 + x1) / 2, front = my - (y0 + y1) / 2;
-    footprints.push({ x0: all.lo[0]! + ox + left - brim, y0: all.lo[1]! + oy + front - brim, x1: all.hi[0]! + ox + left + brim, y1: all.hi[1]! + oy + front + brim });
+    const points = inp.brims?.get(id) ?? [], from = (k: 0 | 1): number => points.reduce((n, p) => Math.min(n, p[k] - p[3]), all.lo[k]! - brim), upTo = (k: 0 | 1): number => points.reduce((n, p) => Math.max(n, p[k] + p[3]), all.hi[k]! + brim);
+    footprints.push({ x0: from(0) + ox + left, y0: from(1) + oy + front, x1: upTo(0) + ox + left, y1: upTo(1) + oy + front });
     const profile = inp.profiles?.get(id);
     if (profile !== undefined && !fitsHeight(profile, all.hi[2]! - all.lo[2]!)) issues.push({ severity: 'error', message: `The layers of "${node.name}" do not fit its height. Turn off "Layers follow the shape" for now.` });
     for (const m of [mesh, ...members.map((x) => inp.meshes.get(x)!)]) triangles += m.indices.length / 3;
