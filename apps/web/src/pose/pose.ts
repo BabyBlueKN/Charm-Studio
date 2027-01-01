@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { poseDefaults as D } from '@charm-studio/defaults';
-import { hasFixedPrintPart, isEffectivelyLocked, NotNow, rootOf, transformToMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { hasFixedPrintPart, isEffectivelyLocked, NotNow, rootOf, worldMatrix, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
 import { PoseJoint, skinTurns } from '@charm-studio/mesh';
 import { followPosed, setPosed, turnPosed, wearPosed, type PickHit, type PosedSkin } from '@charm-studio/render';
 import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mechanical/holes';
@@ -16,6 +16,7 @@ import { arrive } from '../state/arriving';
 import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
 import { closeHands, handsPick } from './hands';
+import { standAgain, upIn } from './place';
 import type { HeldBy, PoseApi, PoseFound } from './pose.worker';
 
 export type PoseBrush = 1 | -1;
@@ -84,7 +85,7 @@ let worn: number | null = null, wearing = false;
 let origin: { by: 'turn' | 'soft'; turn: Vec3 } | null = null;
 const since = (by: 'turn' | 'soft'): Vec3 => (origin?.by === by ? origin : (origin = { by, turn: get().turn })).turn;
 
-export const matrixOf = (id: NodeId): number[] => transformToMatrix(docStore.project.nodes[id]!.transform);
+export const matrixOf = (id: NodeId): number[] => worldMatrix(docStore.project, id);
 export const inPart = (id: NodeId, p: Vec3): Vec3 => mat4.transformPoint(mat4.invertRigid(matrixOf(id)), p);
 export const inWorld = (p: Vec3): Vec3 => mat4.transformPoint(matrixOf(get().nodeId!), p);
 
@@ -284,7 +285,7 @@ export function letGo(as: PoseState = get()): void {
     await painting.catch(() => undefined);
     if (mine !== job) return;
     const from = wasNow()?.turn ?? [0, 0, 0];
-    const m = matrixOf(base.id), up: Vec3 = [m[2]!, m[6]!, m[10]!], before = await working().low(up);
+    const up = upIn(matrixOf(base.id)), before = await working().low(up);
     const out = turn.every((v) => v === 0) ? { positions: base.positions, turn, stopped: false, held: false } : await working().make(turn, soft, from);
     if (turn.every((v) => v === 0)) await working().shown(turn, soft, null);
     const after = await working().low(up), now = docStore.project.nodes[base.id];
@@ -295,9 +296,7 @@ export function letGo(as: PoseState = get()): void {
     else arrive(() => putting(() => docStore.transact('Pose', (d) => {
       const n = d.nodes[base.id] as MeshNode;
       n.positions = out.positions;
-      // A figure that stood on the plate stands on it again, and none reaches below it.
-      const high = after + transformToMatrix(n.transform)[14]!;
-      if (high < 0 || Math.abs(before + transformToMatrix(n.transform)[14]!) < 0.1) n.transform.position[2] -= high;
+      standAgain(d, base.id, before, after);
       // The letters on it are part of the figure from now on: they were bent with it.
       if (out.positions === base.positions && base.texts) n.texts = base.texts; else delete n.texts;
     })));

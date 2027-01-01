@@ -11,6 +11,7 @@ import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
 import { aboutNow, closePose, firstAgain, letGo, movedMm, nextPose, paintDone, setBrush, setBrushMm, setSoft, startHands, straight, turnAbout, usePose, usualNow } from './pose';
+import { SEAM, seamOff, useSeam } from './seam';
 import { HandsPanel } from './HandsPanel';
 import { heldWords } from './held';
 import './pose.css';
@@ -36,6 +37,7 @@ function Posing() {
   const s = usePose(), [more, setMore] = useState(false), { step, brush } = s, moved = s.turn.some((v) => v !== 0), about = aboutNow(), grown = s.why === 'grown' || s.pulls;
   const soft = Math.round(100 * (s.soft ?? usualNow()));
   const design = useApp((a) => a.project.id), split = useModel((m) => m.now.parts.length > 1) && designOfModel()?.project === design;
+  const turned = useSeam((h) => h.turned), seam = useApp((a) => seamOff(a.project, turned));
   const says = s.finding ? 'Looking for what goes along…'
     : step === 'start' ? 'Click where the movement starts, such as the shoulder.'
     : step === 'end' ? 'Now click what should move, such as the hand.'
@@ -52,6 +54,7 @@ function Posing() {
       </ol>
       <p className="pose-says" role="status" data-testid="pose-says"><Tap>{says}</Tap></p>
       {split && <p className="hint" data-testid="pose-split">This model is split already. A new pose needs a new split; Split asks you first and keeps the one you have.</p>}
+      {seam && <div className="notice issue issue-warning" role="alert" data-testid="pose-seam"><p>{SEAM}</p></div>}
       {(s.why || (s.pulls && !moved)) && (
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
           <p>{s.why && s.why !== 'grown' ? WHY[s.why] : heldWords(s.held, s.pulls)}</p>
