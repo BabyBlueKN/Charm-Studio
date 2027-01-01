@@ -5,8 +5,9 @@
   - strips too narrow for a second wall, for both ways of making walls
   - the turns between short filling lines, and the lines along the walls between them
   - smoothing of the top
-  - slower heads, and profiles that go round the walls instead of over them
+  - slower heads, and profiles that go round the walls instead of over them, on the way from one part of a layer to another
   - support printed with a filament of its own, with its changes, its grams and the pace of its nozzle
+  - support left out under places too small for it, and the layers where another filament touches the part closer to what Bambu Studio prints
   - long straight support under flat faces, which is quicker than small branches
 - A list of layer heights that does not end at the top of all that is printed in its object (also posts, feet and purge pieces), or has another first layer than the file, is left out, as Bambu Studio drops it and prints the usual layers.
 - The "?" beside the ways to print says how near the "≈" figures are: 6 of 10 plates came within a tenth of Bambu Studio, and with much support or many changes of filament it can be off by half. Before, it promised more.

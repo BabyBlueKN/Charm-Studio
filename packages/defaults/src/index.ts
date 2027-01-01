@@ -1991,7 +1991,8 @@ export const printOptDefaults = {
  * `movesInLeast`: so much of the moves counts for the least time of a layer, as the slicer counts them without speeding up. `coolestMmS`: no line is slowed down below this, as in all profiles (`slow_down_min_speed`).
  * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed when a layer is slowed down to cool: 1, as a ramp is as long as the speed is high.
  * `goes`: a way between two lines is about so many `mm` long, and the figures of `way` hold for the usual speed of the head, `one` and `two` nozzles. A profile that goes slower takes longer for each. `round`: one that keeps off the
- * walls (`reduce_crossing_wall`) goes round them, on a way so many times as `long` in so many moves (`times`); `straight`: the others.
+ * walls (`reduce_crossing_wall`) goes round them to another island of the layer, which is about `apartMm` away, on a way so many times as `long` in so many moves (`times`). Within an island it goes as usual:
+ * with and without that setting the slicer differs by 0 to 7 s on one part and by 44 to 158 s on ten to sixteen small ones, 601 s on six such plates together, for 605 s here (2026-12-31).
  * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls and along them from line to line (0.19 to 0.26 of the outline on 14 plates), and walls where two colors meet.
  * `overlap`: how many layers are looked at, how close, and how far the lines across are turned, for shells that reach into each other.
  * `listEndsMm`: a list of layer heights counts when it ends this near the top of its object and begins with the first layer of the file: Bambu Studio drops any other and prints usual layers. Measured: 0.0008 mm off is kept, 0.002 mm is dropped.
@@ -2002,7 +2003,8 @@ export const printOptDefaults = {
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
  * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
  * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m); `even`: under level faces that another filament touches, where they
- * are long and straight. `touchMm2`: such a filament touches at one place for every so many mm2 held up (0.4 to 2.7 times the layers that Bambu Studio had on 14 plates).
+ * are long and straight. `touchMm2`: such a filament touches at one place for every so many mm2 held up and where the slicer leaves out small overhangs, not at places under `leastPlaceMm2` (0.6 to 2.3 times the layers that Bambu Studio had on nine plates with tree support;
+ * with the plain grid kind on one plate only a sixth of them).
  * `ownLayers`: with variable layers the slicer gives support layers of its own beside those of the part, so its lines are so many times as long (1.2 to 1.4 on two figures).
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
@@ -2023,9 +2025,9 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, ironedShare: 0.4, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, straight: { long: 1, times: 1 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.22, ironedShare: 0.4, gapWide: 0.7, squeeze: 0.85, listEndsMm: 0.0015, leastWide: 0.7, thinnestMm: 0.1, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, goes: { mm: 5, apartMm: 20, one: { mmS: 700, accel: 10000 }, two: { mmS: 1000, accel: 10000 }, round: { long: 2, times: 2.5 } }, slowerRamps: 1, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5, aslantDeg: 40 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 12, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2, high: { share: 0.043, mm: 1.55 } }, touching: { share: 0.24, mm: 0.6, high: { share: 0.184, mm: 1.65 } }, curved: { share: 0.26, mm: 0.5, high: { share: 0.066, mm: 2.3 } }, curvedTouching: 1.15, touchMm2: 2, leastPlaceMm2: 2, mmPerS: { one: 28, two: 36, even: 60 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { walls: 0.5, seconds: 0.9 },

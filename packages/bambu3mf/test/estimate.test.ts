@@ -183,6 +183,25 @@ describe('what each filament gives', () => {
     expect(plain(posts, { ...usual, travel_acceleration: '2000' }).seconds).toBeGreaterThan(now + 15);
     expect(plain(posts, { ...usual, reduce_crossing_wall: '1' }).seconds).toBeGreaterThan(now + 15);
   });
+  it('gives no support to what hangs over by next to nothing, unless the file asks for it', () => {
+    const shape = (mm: number) => [{ boxes: [box(0, 0, 0, 10, 10, 20), box(10, 4, 10, 10 + mm, 4 + mm, 12)] }], grams = (mm: number, on: object) => plain(shape(mm), { support_type: 'tree(auto)', support_threshold_angle: '30', ...on }).grams;
+    const more = (mm: number, on: object = {}) => grams(mm, { enable_support: '1', ...on }) - grams(mm, { enable_support: '0' });
+    expect(more(1.2)).toBeCloseTo(0, 9);
+    expect(more(1.2, { support_remove_small_overhang: '0' })).toBeGreaterThan(0.001);
+    expect(more(4)).toBeGreaterThan(0.01);
+  });
+  it('goes round the walls only on the way to another island: not within one part, and not to the first of a layer', () => {
+    const more = (objects: Parameters<typeof plain>[0]): number => plain(objects, { reduce_crossing_wall: '1' }).seconds - plain(objects, { reduce_crossing_wall: '0' }).seconds;
+    const row = (n: number, size = 20): Parameters<typeof plain>[0] => [{ boxes: Array.from({ length: n }, (_, i) => box(30 * i, 0, 0, 30 * i + size, size, 20)) }];
+    expect(more(row(1))).toBeCloseTo(0, 6);
+    const two = more(row(2));
+    expect(two).toBeGreaterThan(5);
+    // One way more for each island more, whatever its size.
+    expect(more(row(3))).toBeCloseTo(2 * two, 3);
+    expect(more(row(3, 12))).toBeCloseTo(2 * two, 3);
+    // Three objects with one island each, printed together, go the same ways as one with three.
+    expect(more(row(3)[0]!.boxes.map((b) => ({ boxes: [b] })))).toBeCloseTo(2 * two, 3);
+  });
   it('goes to the filament that touches the part and back on every such layer, and once a layer when all support is of it', () => {
     // A table: its top is held up from the plate.
     const table = [{ boxes: [box(0, 0, 0, 10, 10, 10), box(0, 0, 10, 40, 40, 14)] }], on = { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_top_layers: '3' }, two = { nozzle_diameter: ['0.4', '0.4'], print_extruder_id: ['1', '2'] }, turns = { printSequence: 'by object', filamentMapMode: 'Manual', filamentMaps: [1, 2] };
