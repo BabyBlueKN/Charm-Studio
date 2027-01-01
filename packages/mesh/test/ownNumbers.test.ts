@@ -1,7 +1,7 @@
 /** Numbers of their own for repainted triangles: a part of a plan is kept by them, so what shares one goes to one part, wherever it lies. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { carryChoice, connect, labOf, liesOn, likeOf, loadEngine, madeLike, makeReady, ownNumbers, packChoice, unpackChoice, type Engine, type ReadySizes, type TriMesh, type Vec3 } from '../src/index';
+import { carryChoice, connect, labOf, liesOn, likeOf, loadEngine, madeLike, makeReady, numbersBack, ownNumbers, packChoice, unpackChoice, type Engine, type ReadySizes, type TriMesh, type Vec3 } from '../src/index';
 import { box, join, sphere } from './shapes';
 
 type Local = TriMesh & { source: Int32Array };
@@ -16,7 +16,7 @@ function ball(made: (at: Vec3, t: number) => boolean, colour: (at: Vec3, t: numb
   return { plain, rgb, mesh: { ...plain, source: Int32Array.from(plain.source, (_, t) => (made(middle(plain, t), t) ? madeLike(like(t)) : t)) } };
 }
 const shows = (rgb: Uint8Array, s: number): string => { const q = Math.max(s, likeOf(s)); return rgb.subarray(3 * q, 3 * q + 3).join(); };
-const sharing = (source: Int32Array): number => { const n = new Map<number, number>(); for (const s of source) if (s < -1) n.set(s, (n.get(s) ?? 0) + 1); return Math.max(0, ...n.values()); };
+const sharing = (source: Int32Array): number => { const n = new Map<number, number>(); for (const s of source) if (s < -1) n.set(s, (n.get(s) ?? 0) + 1); return [...n.values()].reduce((a, b) => Math.max(a, b), 0); };
 
 describe('numbers of their own', () => {
   it('let a small bit go to another part and stay there, which one number for all does not', () => {
@@ -64,6 +64,14 @@ describe('numbers of their own', () => {
     mesh.source.forEach((s, t) => { if (likeOf(s) === named) expect(r.source[t]).toBe(s); else if (s < -1) expect(likeOf(r.source[t]!)).not.toBe(named); });
     expect(ownNumbers(mesh, mesh.source.length, rgb, Uint8Array.from(mesh.source, (_, t) => (t === other ? 1 : 0)), [named])).toBeNull();
   });
+  it('are given out on a very large model in one flat color, far more than one call takes', () => {
+    // Half of it made, all like the first triangle: 300,000 that want a number.
+    const n = 600_000, mesh: Local = { positions: new Float32Array(9), indices: new Uint32Array(3 * n), source: Int32Array.from({ length: n }, (_, t) => (t % 2 ? madeLike(0) : t)) };
+    for (const rgb of [null, Uint8Array.from({ length: 3 * n }, (_, i) => RED[i % 3]!)]) expect(sharing(ownNumbers(mesh, n, rgb)!.source)).toBeLessThanOrEqual(2);
+    // And taken from a color beside it that no eye can tell from it.
+    const shades = Uint8Array.from({ length: 3 * n }, (_, i) => RED[i % 3]! + (i >= 3 && i % 3 === 0 ? 1 : 0)), made = { ...mesh, source: Int32Array.from({ length: n }, (_, t) => (t < 300_000 ? madeLike(0) : -1)) };
+    expect(sharing(ownNumbers(made, n, shades)!.source)).toBe(1);
+  });
   it('do not change what a plan chooses: skin goes with what it has its color from', () => {
     const { mesh, rgb, plain } = ball(([, , z], t) => t % 2 === 0 || Math.abs(z) < 2), chosen = Uint8Array.from(plain.source, (_, t) => (middle(plain, t)[2] > 0 ? 1 : 0)), r = ownNumbers(mesh, mesh.source.length, rgb)!, on = liesOn(mesh, plain);
     expect(carryChoice(plain, chosen, { ...mesh, source: r.source }, on, 3, r.lent)).toEqual(carryChoice(plain, chosen, mesh, on, 3));
@@ -88,6 +96,25 @@ describe('Prepare', () => {
     expect(makeReady(engine, model, paint, JOBS, NEW, { again: now.done }).mesh!.source).toEqual(now.mesh!.source);
     // A step from before has no word of it: the numbers are those it was cut with.
     expect(makeReady(engine, model, paint, JOBS, OLD, { again: old.done }).mesh!.source).toEqual(old.mesh!.source);
+  });
+  describe('in two presses', () => {
+    // The border is all teeth, just where the part is chosen: many triangles there get another color, and then there are fewer of them.
+    const few = { simplifyFrom: 1000 }, up = (m: TriMesh, t: number): boolean => { const [x, y, z] = middle(m, t); return 0.6 * x + 0.64 * y + 0.48 * z > 8; };
+    const two = (sizes: ReadySizes, then: readonly ('loose' | 'simplify')[]) => {
+      const one = makeReady(engine, model, paint, ['colours'], { ...sizes, ...few }), next = makeReady(engine, one.lent ? numbersBack(one.mesh!, one.lent) : one.mesh!, paint, then, { ...sizes, ...few });
+      return { one, next, from: (next.before ?? model) as Local };
+    };
+    const carried = ({ next, from }: ReturnType<typeof two>, lent = next.lent): Uint8Array => carryChoice(from, Uint8Array.from(from.source, (_, t) => (up(from, t) ? 1 : 0)), next.mesh!, liesOn(next.mesh!, from), splitterDefaults.carriedMm, lent);
+    it.each([['colors, then fewer triangles', ['simplify']], ['colors, then what lies loose and fewer triangles', ['loose', 'simplify']]] as const)('%s: skin lies where it lay with the old numbers, and has one of its own', (_, then) => {
+      const old = two(OLD, then), now = two(NEW, then);
+      expect(now.next.mesh!.positions).toEqual(old.next.mesh!.positions);
+      expect(now.from.source).toEqual(old.from.source);
+      expect(carried(now)).toEqual(carried(old));
+      expect(sharing(old.next.mesh!.source)).toBeGreaterThan(1);
+      expect(sharing(now.next.mesh!.source)).toBe(1);
+      // With what the first press lent forgotten it does not.
+      expect(carried(now, new Map())).not.toEqual(carried(old));
+    }, 120_000);
   });
   it('leaves a model that needs nothing as it came', () => {
     const plain = connect(sphere(20, 48));

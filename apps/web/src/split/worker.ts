@@ -1976,7 +1976,7 @@ const api = {
       if (!ok) left.push(j);
       return ok;
     });
-    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(protect && { protect }), ...(checked.has(mesh) && { health: checked.get(mesh)! }), ...(done && { again: done }) }, onStage);
+    const lent = planned.lent(mesh), r = await readyDesk.make({ mesh, ...(lent && { lent }), paint, jobs: goes, sizes, ...(protect && { protect }), ...(checked.has(mesh) && { health: checked.get(mesh)! }), ...(done && { again: done }) }, onStage);
     if (!r) return null;
     if (r.other || (done && !r.mesh)) throw new Error('Made ready again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };

@@ -33,7 +33,9 @@ export function ownNumbers(mesh: Local, count: number, rgb: Uint8Array | null, h
   source.forEach((s, t) => { const q = likeOf(s); if (q >= 0 && q < count && !stays[q] && users[q]! > 1) kindOf(q).of.push(t); });
   for (let q = 0; q < count; q++) if (!stays[q] && !users[q]) kindOf(q).free.push(q);
   const wants = [...kinds.entries()].filter(([, k]) => k.of.length).sort(([a], [b]) => a - b);
-  for (const [, k] of wants) k.has.push(...k.free.splice(0, k.of.length - k.has.length));
+  // One at a time: as the arguments of one call, some 100,000 numbers are too many.
+  const give = (k: Kind, free: number[]): void => { for (const q of free.splice(0, k.of.length - k.has.length)) k.has.push(q); };
+  for (const [, k] of wants) give(k, k.free);
   // Too few of just that color: those that no eye can tell from it, the nearest first.
   const short = wants.filter(([, k]) => k.has.length < k.of.length);
   if (short.length) {
@@ -41,7 +43,7 @@ export function ownNumbers(mesh: Local, count: number, rgb: Uint8Array | null, h
     for (const [c, kind] of kinds) if (kind.free.length) { const at = lab(c), s = step(at), l = beside.get(s); if (l) l.push({ at, kind, c }); else beside.set(s, [{ at, kind, c }]); }
     for (const [c, k] of short) {
       const at = lab(c), near = (beside.get(step(at)) ?? []).map((o) => ({ ...o, d: Math.hypot(o.at[0] - at[0], o.at[1] - at[1], o.at[2] - at[2]) })).filter((o) => o.d <= ALIKE && o.kind.free.length).sort((a, b) => a.d - b.d || a.c - b.c);
-      for (const o of near) { if (k.has.length >= k.of.length) break; k.has.push(...o.kind.free.splice(0, k.of.length - k.has.length)); }
+      for (const o of near) { if (k.has.length >= k.of.length) break; give(k, o.kind.free); }
     }
   }
   const out = source.slice(), lent = new Map<number, number>(), place = alongCurve(mesh);
@@ -56,6 +58,13 @@ export function ownNumbers(mesh: Local, count: number, rgb: Uint8Array | null, h
   }
   return { source: out, lent };
 }
+
+/**
+ * The model with the numbers that its triangles had before they got their own: what another press of Prepare starts from, so that the numbers lent
+ * in its end tell of the same triangles as those before. Joined afterwards the two would not say it: a number that was given out may still be
+ * that of a triangle of the file as well, and skin made anew looks the same with either. `held`: 1 for triangles that keep what they have.
+ */
+export const numbersBack = <M extends Local>(mesh: M, lent: ReadonlyMap<number, number>, held?: Uint8Array | null): M => ({ ...mesh, source: mesh.source.map((s, t) => (s < -1 && !held?.[t] && lent.has(likeOf(s)) ? madeLike(lent.get(likeOf(s))!) : s)) });
 
 /** For each triangle its place along a curve that fills the box of the model (Morton): what is near along it is near in space, mostly. */
 function alongCurve({ positions: p, indices: x }: Local): Uint32Array {
