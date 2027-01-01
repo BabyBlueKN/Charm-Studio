@@ -27,6 +27,12 @@ describe('what is done about them', () => {
 });
 describe('the rows of "Look at these"', () => {
   it('nothing found is an empty list', () => expect(looksOf(plate({}))).toEqual([]));
+  it('tines of fins that end in the gap are told, and that the fins do not hold it where too few are left; neither holds up the file', () => {
+    const of = (f: Partial<Fault>) => looksOf(plate({ faults: [fault({ kind: 'tine', much: 3, of: 32, ...f })] }))[0]!;
+    expect(of({})).toMatchObject({ grade: 2, line: 'Its fins hold less than drawn: Body', tells: true });
+    expect(of({}).help[0]).toBe('3 of 32 small bridges between the fins and the part end in the gap.');
+    expect(of({ much: 20, bad: true })).toMatchObject({ grade: 3, line: 'Its fins do not hold it: Body', tells: true });
+  });
   it('one line for each, the worst first, equal ones counted', () => {
     const rows = looksOf(plate({ changes: 90, thrown: { ...NONE, flushed: 60 }, faults: [fault({ kind: 'hot', much: 2 }), fault({ kind: 'skin', much: 240, places: [spot(), spot(), spot(), spot()] }), fault({ kind: 'air', places: [spot(), spot(), spot(), spot()], much: 60 }), fault({ kind: 'wobbles', part: null }), fault({ kind: 'falls', part: { id: '1', name: 'Tail' }, much: 9 })] }));
     expect(rows.map((r) => [r.grade, r.line])).toEqual([[3, '4 places start in the air: Body'], [3, 'May be knocked over: Tail'], [2, 'May wobble'], [1, '60 of 100 g is thrown away'], [1, 'Support marks what shows: Body'], [1, 'Tip may stay soft: Body']]);

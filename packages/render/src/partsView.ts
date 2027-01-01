@@ -1222,6 +1222,19 @@ export class PartsView implements TurnedView {
       return [x - half, y - half, x + half, y + half];
     });
   }
+  /** The square of a picture (`sight.box`) round a place of a part with its middle there, `radius` mm to each side. Null out of view. */
+  placeIn(sight: Sight, id: string, at: Vec3, radius: number): [number, number, number, number] | null {
+    return this.seen({ ...sight, box: undefined }, false, () => {
+      const group = this.shown.get(id)?.group;
+      if (!group) return null;
+      this.camera.updateMatrixWorld();
+      group.updateWorldMatrix(true, false);
+      const { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), middle = group.localToWorld(new THREE.Vector3(...at));
+      const on = (v: THREE.Vector3): [number, number] => { const q = v.project(this.camera); return [(q.x * w) / side / 2 + 0.5, 0.5 - (q.y * h) / side / 2]; };
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(radius), [x1, y1] = on(middle.clone().add(up)), [x, y] = on(middle.clone()), half = Math.hypot(x1 - x, y1 - y);
+      return half > 0 && Number.isFinite(half) ? [x - half, y - half, x + half, y + half] : null;
+    });
+  }
   /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. By some thousand points of each: exact to a few px. */
   modelOnScreen(): { left: number; top: number; right: number; bottom: number } | null {
     const { left, top, width, height } = this.host.getBoundingClientRect(), p = new THREE.Vector3(), out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }, to = (v: number): number => Math.max(-1, Math.min(1, v));

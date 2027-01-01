@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { HeldPart } from './HoldCheck';
+import { heldWords, HoldCheck, type HeldPart } from './HoldCheck';
 import type { ShakyPart } from './standWords';
 
 const kept = new Map<string, string>();
@@ -31,6 +31,14 @@ it('a part like one that moved higher up is still warned of when it may come off
   expect(page).toContain('Add a brim and a joined foot');
   // What it has by now can be taken away again too.
   expect(says([part('Tall post', 8, true, 4)])).toContain('data-testid="hold-fine"');
+});
+it('thin fins are offered only to those they would hold, and are called fins once they do', () => {
+  const show = (...keys: string[]): string => renderToStaticMarkup(createElement(HoldCheck, { parts: [part('Column', 9, false), part('Block', 5, false)], disabled: false, onFix: vi.fn(), onRemove: vi.fn(), fins: { keys: new Set(keys), add: vi.fn() } }));
+  expect(show()).not.toContain('hold-fins');
+  expect(show('Column')).toContain('>Add fins to Column</button>');
+  expect(show('Column', 'Block')).toContain('>Add fins</button>');
+  const on = (name: string, has: Partial<HeldPart['hold']['has']>) => { const p = part(name, 9, true); return { ...p, hold: { ...p.hold, has: { ...p.hold.has, ...has } } }; }, fins = on('Column', { foot: true, fins: true });
+  expect([heldWords([fins]), heldWords([on('Post', { foot: true })]), heldWords([on('Post', { brimMm: 5 })]), heldWords([fins, on('Post', { brimMm: 5 })])]).toEqual(['Column is held by thin fins.', 'Post is held by a joined foot.', 'Post is held by a brim.', 'Column and Post are held by thin fins or a brim.']);
 });
 it('the hint about parts that came off before does not name it a second time', () => {
   told('one', 1, 'came-loose', 8);

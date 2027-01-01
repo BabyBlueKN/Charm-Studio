@@ -167,5 +167,6 @@ export { clearBelow, type ClearSizes } from './clearBelow';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
 export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from './goesBehind';
 export { plainSeams, type PlainSizes } from './plainSeams';
+export { cutOut, type CutOut } from './cutOut';
 export { cutHoles, withHoles, type HoleProblem, type HolesCut, type HoleTool } from './holes';
 export { wallsRound, type HoleWalls, type WallAsk } from './holeWalls';
