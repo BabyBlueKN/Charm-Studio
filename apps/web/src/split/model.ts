@@ -46,7 +46,9 @@ import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
 import type { EyeJoint, FoldSizes, Held, JointTest, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, Peg, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
-import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
+import { heldBack, otherPart, pegsPosed, planAt, recipeAt, sizeTries, tallNow, wholeSteps } from './newSize';
+import type { FollowApi } from './followPose.worker';
+import type { Moves } from './posedStep';
 import { tookOffWords, pegsAfter, sameNames, taperKind, taperSteps, taperWords, type LineAsk } from './taperAll';
 import type { CutLine, CutLineFailed } from './toolDesk';
 import { fitsHow, useSplitPrinter, useSplitWay, type PlateSize } from './plates';
@@ -1072,20 +1074,64 @@ export async function taperAllJoints(magnets = false): Promise<void> {
   }
   toast(tookOffWords(taken));
 }
+/** The model before its first cut, as it goes to Edit for Pose. Null when it is not split, or another model took over. */
+export async function wholeNow(print: InFilaments | null = null): Promise<Body | null> {
+  const { cuts } = get().now, first = cuts[wholeSteps(cuts)], me = session, list = first ? await ask((a) => a.bodies([first.part], colourAskNow(), print)) : [];
+  return me === session ? list[0] ?? null : null;
+}
+/** The model before its first cut as it went to Edit, and its corners as they are there now. */
+interface NewPose { copy: { positions: Float32Array; indices: Uint32Array }; now: Float32Array }
+/**
+ * The same split in another pose: the figure is posed before its first cut, and all cuts go along with its skin and are made again. All of it or nothing, and one step to
+ * undo. Gives why it could not be done, for the tile that asked; null when it was.
+ */
+export async function poseSplit(pose: NewPose): Promise<string | null> {
+  const was = get().now;
+  await splitAgain({ pose });
+  const s = get(), why = s.problem;
+  if (s.phase === 'open' && s.now !== was && s.now.cuts.some((c) => 'posed' in c)) return null;
+  if (why) set({ problem: null });
+  return why ?? 'The split is being worked on just now. Try again in a moment.';
+}
+/** Where the cuts go when the model before the first one (`key`) is posed. */
+async function poser(pose: NewPose, key: string): Promise<{ api: Comlink.Remote<FollowApi>; posed: Moves; end: () => void } | null> {
+  const model = await ask((a) => a.paintSkin(key, 1)), worker = new Worker(new URL('./followPose.worker.ts', import.meta.url), { type: 'module', name: 'follow-pose' }), api = Comlink.wrap<FollowApi>(worker), end = (): void => worker.terminate();
+  try {
+    if (!model) throw new Error('The whole figure could not be read.');
+    const posed = await Promise.race([api.begin(model, pose.copy, pose.now), new Promise<never>((_, no) => { worker.onerror = () => no(new Error('The browser stopped this, perhaps for lack of memory.')); })]);
+    if (posed) return { api, posed, end };
+  } catch (e) { end(); throw e; }
+  end();
+  return null;
+}
+/** What the part that a step took off is called now: the smaller of the two, or the largest part of it when it was cut further. */
+function cutOff(s: ModelState, step: CutStep): string {
+  const sides = new Map<string, ModelPart[]>(), under = `${step.part}.`;
+  for (const p of s.now.parts) if (p.key.startsWith(under)) { const side = p.key.slice(under.length).split('.')[0]!; sides.set(side, [...(sides.get(side) ?? []), p]); }
+  const size = (l: readonly ModelPart[]): number => l.reduce((n, p) => n + p.volumeMm3, 0), least = [...sides.values()].sort((a, b) => size(a) - size(b))[0];
+  const p = least?.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
+  return p ? calledAs(s, p) : 'One part';
+}
+/** The first part that is not there any more, is new, or is much larger or smaller than before the pose. */
+function otherInPose(was: readonly ModelPart[], is: readonly ModelPart[]): string | null {
+  const { times } = splitterDefaults.followPose, now = new Map(is.map((p) => [p.key, p.volumeMm3]));
+  const gone = was.find((p) => { const v = now.get(p.key); return v === undefined || v > times * p.volumeMm3 || p.volumeMm3 > times * v; });
+  return gone?.key ?? is.find((p) => !was.some((q) => q.key === p.key))?.key ?? null;
+}
 /** The connectors of `s` where the joints of these parts are flat behind their taper. */
 const pegsFlat = (s: ModelState, parts: readonly ModelPart[], magnets = false): ReturnType<typeof pegsAfter> => pegsAfter(magnets && s.pegs.joints ? { ...s.pegs, joints: Object.fromEntries(Object.entries(s.pegs.joints).filter(([, o]) => !isMagnet(o))) } : s.pegs, (s.joined?.joints ?? []).map((j) => ({ between: j.between, holds: j.pegs > 0 || !!j.built || (magnets && isMagnet(s.pegs.joints?.[jointKey(...j.between)])) })), (between) => flatBetween(parts, between), jointKey, (kind) => choiceFor(kind));
-async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boolean } | { slant: string }): Promise<void> {
+async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boolean } | { slant: string } | { pose: NewPose }): Promise<void> {
   if (correcting() || resizing || cuttingPlan() || get().staged) return;
   let s = get();
   if (s.busy || s.phase !== 'open' || !desk || !s.now.cuts.length) return;
-  const taper = 'taper' in want, slanted = 'slant' in want ? want.slant : null, anew = slanted === null ? null : slantedCuts(s.now.cuts, slanted)?.map(withSeams);
-  if (anew === undefined || refused(s.now.parts.map((p) => p.key), anew ? lockedWords.slant : taper ? lockedWords.joints : lockedWords.size)) return;
+  const pose = 'pose' in want ? want.pose : null, taper = 'taper' in want, slanted = 'slant' in want ? want.slant : null, anew = slanted === null ? null : slantedCuts(s.now.cuts, slanted)?.map(withSeams);
+  if (anew === undefined || refused(s.now.parts.map((p) => p.key), anew ? lockedWords.slant : taper ? lockedWords.joints : pose ? lockedWords.pose : lockedWords.size)) return;
   const tall = tallNow({ tallMm: s.tallMm, cuts: s.now.cuts }), tallMm = 'tallMm' in want ? want.tallMm : anew ? tallShown(s) : tall;
-  if (s.rest.length) return set({ problem: `Some cuts of this model could not be made again. Undo them first, then ${anew ? 'make the slanted back' : taper ? 'choose this for all joints' : 'change its size'}.` });
-  const k = taper || anew ? 1 : tallMm / tall, first = session;
-  if (!(k > 0) || (!taper && !anew && Math.abs(k - 1) < 1e-9)) return;
+  if (s.rest.length) return set({ problem: `Some cuts of this model could not be made again. Undo them first, then ${anew ? 'make the slanted back' : taper ? 'choose this for all joints' : pose ? 'pose it' : 'change its size'}.` });
+  const k = taper || anew || pose ? 1 : tallMm / tall, first = session;
+  if (!(k > 0) || (!taper && !anew && !pose && Math.abs(k - 1) < 1e-9)) return;
   const reading = (readingSize = { problem: s.problem });
-  set({ busy: anew ? 'Making it with a slanted back…' : taper ? 'Making the joints…' : 'Changing the size…', stoppable: true, problem: null });
+  set({ busy: anew ? 'Making it with a slanted back…' : taper ? 'Making the joints…' : pose ? 'Looking where the cuts go…' : 'Changing the size…', stoppable: true, problem: null });
   let file: { fileName: string; data: ArrayBuffer } | null | undefined;
   try {
     await adding;
@@ -1096,14 +1142,21 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
   } catch { /* said below */ }
   if (first !== session || readingSize !== reading) return;
   readingSize = null;
-  if (!file) return set({ busy: null, stoppable: false, problem: `The file of this model could not be read again, so ${anew ? 'its backs stay as they are' : taper ? 'its joints stay as they are' : 'its size stays as it is'}.` });
+  if (!file) return set({ busy: null, stoppable: false, problem: `The file of this model could not be read again, so ${anew ? 'its backs stay as they are' : taper ? 'its joints stay as they are' : pose ? 'it stays as it is' : 'its size stays as it is'}.` });
+  let mover: Awaited<ReturnType<typeof poser>> = null;
+  if (pose) {
+    let why = 'Nothing was moved, so the split stays as it is.';
+    try { mover = await poser(pose, get().now.cuts[wholeSteps(get().now.cuts)]!.part); } catch (e) { why = words(e); }
+    if (first !== session) return mover?.end();
+    if (!mover) return set({ busy: null, stoppable: false, problem: why });
+  }
   s = get();
   const cutsBefore = recipeNow().cuts, boxes = new Map([...s.past, s.now].flatMap((q) => q.parts.map((p) => [p.key, p]))), done = new Set<string>(), count = { had: 0, kept: 0 };
-  const good = goodNow(), at = recipeAt(recipeNow(), k), r = anew ? { ...at.recipe, cuts: anew } : at.recipe, { tail } = at, old = shelf(s), was = old.state.now, cut = cutsOf.get(was.parts), shots: Shown[] = [], changed: string[] = [], plain: string[] = [], out = heldBack(s.pegs, k), joinedBefore = new Set([...old.state.past, was].flatMap((q) => q.parts.filter((p) => p.clean?.connectors.length).map((p) => p.key)));
+  const good = goodNow(), at = recipeAt(recipeNow(), k), r: Recipe = anew ? { ...at.recipe, cuts: anew } : mover ? { ...at.recipe, cuts: [...at.recipe.cuts.slice(0, -at.tail), { part: at.recipe.cuts.at(-at.tail)!.part, posed: mover.posed }, ...at.recipe.cuts.slice(-at.tail)], ...(at.recipe.pegs && { pegs: pegsPosed(at.recipe.pegs) }) } : at.recipe, { tail } = at, old = shelf(s), was = old.state.now, cut = cutsOf.get(was.parts), shots: Shown[] = [], changed: string[] = [], plain: string[] = [], out = heldBack(s.pegs, k), joinedBefore = new Set([...old.state.past, was].flatMap((q) => q.parts.filter((p) => p.clean?.connectors.length).map((p) => p.key)));
   // Keep even the redo branch intact until the entire replay succeeds.
   old.state = { ...s, busy: null, stoppable: false, problem: reading.problem };
   resizing = old;
-  try { desk = newDesk(); } catch (e) { resizing = null; return set({ busy: null, stoppable: false, problem: words(e) }); }
+  try { desk = newDesk(); } catch (e) { resizing = null; mover?.end(); return set({ busy: null, stoppable: false, problem: words(e) }); }
   const me = (session = ++lastSession);
   lastGood = { ...good, session: me };
   held = null;
@@ -1117,7 +1170,7 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
     if (!(await settle(r.tallMm, r.turns))) return;
     shots.push(get().now);
     for (const [i, step] of r.cuts.entries()) {
-      set({ busy: anew ? `Making cut ${i + 1} of ${anew.length} again…` : `${taper ? 'Making the joints' : 'Making the split at the new size'}, step ${i + 1} of ${r.cuts.length}…`, stoppable: true });
+      set({ busy: anew ? `Making cut ${i + 1} of ${anew.length} again…` : `${taper ? 'Making the joints' : pose ? 'Making the cuts again in the new pose' : 'Making the split at the new size'}, step ${i + 1} of ${r.cuts.length}…`, stoppable: true });
       let to = step;
       if ('smooth' in step && i >= r.cuts.length - tail) {
         const { triangles, spots } = step.smooth;
@@ -1130,10 +1183,17 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
           // Spots of a cut part chosen by hand are named by its triangles, and those are others now: found again by where they are.
           const at = await Promise.race([old.desk.api.middles(step.part, spots.map((q) => q.triangle)), old.desk.lost]), box = get().now.parts.find((p) => p.key === step.part);
           if (me !== session) return;
-          const far = splitterDefaults.newSize.farShare * (box ? Math.hypot(...box.max.map((v, c) => v - box.min[c]!)) : 0), is = await ask((a) => a.trianglesAt(step.part, at.map((q) => q.map((v) => v * k) as Vec3), far));
+          const far = splitterDefaults.newSize.farShare * (box ? Math.hypot(...box.max.map((v, c) => v - box.min[c]!)) : 0), goal = mover ? await mover.api.places(at) : at.map((q) => q.map((v) => v * k) as Vec3), is = await ask((a) => a.trianglesAt(step.part, goal, far));
           if (me !== session) return;
           to = { ...step, smooth: { ...step.smooth, spots: spots.map((q, j) => ({ ...q, triangle: is[j]! })).filter((q) => q.triangle >= 0) } };
         }
+      }
+      if (mover && i >= r.cuts.length - tail && !('smooth' in step)) {
+        // A straight cut is laid again on the part it is made in, as it was and as it is now.
+        const skins = 'plane' in step ? await Promise.all([Promise.race([old.desk.api.paintSkin(step.part, 1), old.desk.lost]), ask((a) => a.paintSkin(step.part, 1))]) : null, goes = await mover.api.step(step, skins?.[0] && skins[1] ? { was: skins[0], now: skins[1] } : {});
+        if (me !== session) return;
+        if (!goes) throw new Error(`“${cutOff(s, step)}” cannot go along with this pose.`);
+        to = goes;
       }
       let failed: unknown = new Error(anew ? 'It would go through other places of the model.' : `A cut of this split could not be made ${taper ? 'again' : 'at this size'}.`), there = false;
       const kind = taper ? taperKind(step, was.parts) : 'no', before = cutsBefore.at(i - r.cuts.length);
@@ -1174,17 +1234,17 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
         }
         if (there && one !== tries.at(-1)) { takeBack(); dropFuture(); set({ future: [] }); there = false; }
       }
-      if (!there) throw anew && !stops(failed) ? new Error(`Cut ${i + 1} of ${anew.length} could not be made again: ${words(failed)}`) : failed;
+      if (!there) throw pose && !stops(failed) ? new Error(`“${cutOff(s, step)}” could not be cut again in this pose. ${words(failed)}`) : anew && !stops(failed) ? new Error(`Cut ${i + 1} of ${anew.length} could not be made again: ${words(failed)}`) : failed;
       if (!r.cuts[i + 1]?.withLast) together(get().now.cuts);
       shots.push(get().now);
     }
-    const now = get().now, other = anew ? was.parts.find((p) => !now.parts.some((q) => q.key === p.key))?.key : otherPart(was.parts, now.parts, k, splitterDefaults.newSize.slackMm);
-    if (other) throw new Error(`“${s.names[other] ?? 'A part'}” came out otherwise${taper || anew ? '' : ' at this size'}.`);
+    const now = get().now, other = anew ? was.parts.find((p) => !now.parts.some((q) => q.key === p.key))?.key : pose ? otherInPose(was.parts, now.parts) : otherPart(was.parts, now.parts, k, splitterDefaults.newSize.slackMm);
+    if (other) throw new Error(`“${s.names[other] ?? 'A part'}” came out otherwise${taper || anew ? '' : pose ? ' in this pose' : ' at this size'}.`);
     if (taper && !done.size) throw new Error('No joint here has room for a side that slides in.');
     const flat = done.size ? pegsFlat(s, now.parts, 'magnets' in want && want.magnets) : null, pegs = flat?.pegs;
     const fits = (p: ModelPart | undefined): string => p?.clean?.connectors[0]?.kind ?? 'none';
     for (const p of was.parts) if (p.clean && fits(p) !== fits(now.parts.find((q) => q.key === p.key))) changed.push(s.names[p.key] ?? `Part ${p.number}`);
-    if (cut) {
+    if (cut && !pose) {
       // The plan goes on with it, so that the parts can still be gone over. Of a part whose skin came out with other triangles it has nothing to say.
       const after = was.cuts.length - cut.before.cuts.length, shot = after <= tail ? shots[r.cuts.length - after] : undefined, size = (q: Shown | undefined): number | undefined => q?.parts.find((p) => p.key === cut.plan.part)?.shape.positions.length;
       // The part that got the slanted back has it in its plan too, so that it keeps it when some are cut again.
@@ -1198,12 +1258,16 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
       const skin = await Promise.race([old.desk.api.paintSkin(key, k), old.desk.lost]);
       if (me !== session) return;
       if (!skin) continue;
-      hand[key] = await ask((a) => a.paintAtSize(key, skin, coat));
+      const there = mover ? await mover.api.skin(skin) : skin;
+      if (me !== session) return;
+      hand[key] = await ask((a) => a.paintAtSize(key, there, coat));
       if (me !== session) return;
     }
     const paint = s.paint.hand ? { ...s.paint, hand } : s.paint;
     // What cannot be read again would be a lost split the next time it is opened.
-    if (!readRecipe(structuredClone(recipeNow()))) throw new Error(taper ? 'This split cannot be kept with those joints.' : 'This split cannot be kept at that size.');
+    if (!readRecipe(structuredClone(recipeNow()))) throw new Error(taper ? 'This split cannot be kept with those joints.' : pose ? 'This split cannot be kept in that pose.' : 'This split cannot be kept at that size.');
+    const left = r.left ?? [], spots = mover && left.length ? await mover.api.places(left.map((q) => q.at)) : null, leftAlone = left.map((q, i) => (spots ? { ...q, at: spots[i]! } : q));
+    if (me !== session) return;
     remaking = 0;
     lastGood = null;
     moveRecord(old.session, me);
@@ -1212,7 +1276,7 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
     shelves.add(old);
     // Those kept beside it go along; their parts are made again when they are asked for.
     const splits = s.splits.map(({ id, name, recipe }) => ({ id, name, recipe: recipeAt(recipe, k).recipe }));
-    set((n) => ({ busy: null, stoppable: false, splits, paint, names: s.names, hollow: r.hollow ?? {}, leftAlone: r.left ?? [], ...(r.lay && { lay: r.lay }), ...(pegs && { pegs }), hidden: s.hidden, selected: s.selected, apart: s.apart, rest: [], past: [...n.past, { ...n.now, shelf: old }], future: [], cutPlans: n.cutPlans + 1 }));
+    set((n) => ({ busy: null, stoppable: false, splits, paint, names: s.names, hollow: r.hollow ?? {}, leftAlone, ...(r.lay && { lay: r.lay }), ...(pegs && { pegs }), hidden: s.hidden, selected: s.selected, apart: s.apart, rest: [], past: [...n.past, { ...n.now, shelf: old }], future: [], cutPlans: n.cutPlans + 1 }));
     if (k !== 1 && s.joined) {
       const counts = new Map<string, number>();
       for (const [key, list] of s.joined.positions ?? []) {
@@ -1228,11 +1292,13 @@ async function splitAgain(want: { tallMm: number } | { taper: true; magnets: boo
     keep();
     placeSoon();
     layLater();
-    toast(taper ? taperWords(done.size, count.had, count.kept, flat?.taken) : `${anew ? 'The parts were made again, this one with a slanted back. Undo brings the flat one back.' : `The same split, ${+tallMm.toFixed(2)} mm tall now. Gaps and connectors kept their size.`}${changed.length ? ` Held in another way${anew ? '' : ', as their new size asks for it'}: ${changed.join(', ')}.` : ''}${plain.length ? ` Only cut, without filling or a flat seat: ${plain.join(', ')}.` : ''}${out.length ? ` The connectors of ${out.map((key) => key.split('|').map((p) => s.names[p] ?? 'a part').join(' and ')).join(', ')} are as far out as can be kept, so look at them.` : ''}${s.spared ? ' The protected places were let go.' : ''}`, changed.length || plain.length || out.length || s.spared ? 'warning' : 'success', 8000);
+    toast(taper ? taperWords(done.size, count.had, count.kept, flat?.taken) : `${anew ? 'The parts were made again, this one with a slanted back. Undo brings the flat one back.' : pose ? `${tail === 1 ? 'The cut was' : `All ${tail} cuts were`} made again in the new pose. Undo brings the old split back.` : `The same split, ${+tallMm.toFixed(2)} mm tall now. Gaps and connectors kept their size.`}${changed.length ? ` Held in another way${anew || pose ? '' : ', as their new size asks for it'}: ${changed.join(', ')}.` : ''}${plain.length ? ` Only cut, without filling or a flat seat: ${plain.join(', ')}.` : ''}${out.length ? ` The connectors of ${out.map((key) => key.split('|').map((p) => s.names[p] ?? 'a part').join(' and ')).join(', ')} are as far out as can be kept, so look at them.` : ''}${s.spared ? ' The protected places were let go.' : ''}`, changed.length || plain.length || out.length || s.spared ? 'warning' : 'success', 8000);
   } catch (e) {
     if (me !== session) return;
     remaking = 0;
-    sameSize(`${words(e)} ${anew ? 'Nothing was changed.' : taper ? 'Everything is as it was.' : 'The model is as it was, at its old size.'}`);
+    sameSize(`${words(e)} ${anew ? 'Nothing was changed.' : pose ? 'The split is as it was.' : taper ? 'Everything is as it was.' : 'The model is as it was, at its old size.'}`);
+  } finally {
+    mover?.end();
   }
 }
 
@@ -3210,6 +3276,11 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + goFor(d, out, go, whole) * out[k]!) as Vec3), ++next);
       return d.chosen && d.clean ? { ...p, clean: d.clean, ...(holdsItself(d.clean) && { sits: { as: d.key, from: step.part } }) } : p;
     });
+  } else if ('posed' in step) {
+    const r = await ask((a) => a.repose(step.part, step.posed));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r, old.way, old.number)];
   } else if ('size' in step) {
     const r = await ask((a) => a.resize(step.part, step.size.factor));
     if (me !== session) return null;

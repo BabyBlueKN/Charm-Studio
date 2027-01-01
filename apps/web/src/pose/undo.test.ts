@@ -9,6 +9,7 @@ interface Shown { positions: Float32Array; follow: Float32Array; centre: number[
 interface Told { softMm: number; leadMm: number; turns: Float32Array; skinTurns?: Float32Array }
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 const run = vi.hoisted(() => ({ jobs: {} as Record<string, (...args: unknown[]) => unknown>, slow: null as Promise<void> | null, slowBrush: null as Promise<void> | null, shown: null as Shown | null, told: null as Told | null, said: [] as string[], hit: null as { id: string; point: [number, number, number] } | null }));
+vi.mock('../state/sharedModel', () => ({ canPoseWhole: () => false, wholeInEdit: () => null, wholeLeft: () => undefined, wholePosed: async () => undefined, wholeToPose: async () => false }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run.jobs = jobs; }, transfer: <T>(v: T) => v,
   // One job after the other, as in a worker; `slow` holds the exact shape back.

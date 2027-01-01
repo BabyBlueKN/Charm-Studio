@@ -53,15 +53,24 @@ function jointAt(c: JointChoice, k: number): JointChoice {
 }
 export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, jointAt(c, k)])) } : pegs);
 
+/** For another pose: connectors laid out by hand over several parts stood at places of the old one, so those are laid out anew. All else that was chosen stays. */
+export const pegsPosed = (pegs: PegChoice): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => { const { shared: _s, sharedPairs: _p, ...rest } = c as JointChoice & { shared?: unknown; sharedPairs?: unknown }; return [key, rest as JointChoice]; })) } : pegs);
+
 /** How tall the model is now: a size step makes it another height than it was opened at. */
 export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.reduce((mm, c) => ('size' in c ? mm * c.size.factor : mm), r.tallMm);
+
+/** How many steps at the start were done to the whole model, before the first cut. */
+export function wholeSteps(cuts: readonly CutStep[]): number {
+  const cut = cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c));
+  return cut < 0 ? cuts.length : cut;
+}
 
 /**
  * All steps for a model `k` times as large. What was done to the whole model before the first cut (made ready, lighter, touched up) is done at the size it was
  * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one. `tail`: how many come after what was done to the whole model.
  */
 export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number; tail: number } {
-  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), others = { ...(r.pegs && { pegs: pegsAt(r.pegs, k) }), ...(r.left && { left: r.left.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) }) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
+  const n = wholeSteps(r.cuts), whole = r.cuts.slice(0, n), others = { ...(r.pegs && { pegs: pegsAt(r.pegs, k) }), ...(r.left && { left: r.left.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) }) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
   if (!whole.length) return { recipe: { ...r, ...others, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
   const last = whole.at(-1)!, before = 'size' in last ? whole.slice(0, -1) : whole, factor = ('size' in last ? last.size.factor : 1) * k;
   // Back at the size it was made ready at: then there is nothing to say of the size.
@@ -76,7 +85,7 @@ export function sizeTries(step: CutStep): CutStep[] {
   return [step, ...(step.connector.kind === 'auto' ? [] : [as('auto')]), as('none'), ...(step.end ? [] : [bare])];
 }
 /** What the whole model is called after a step that changed all of it. */
-const partAfter = (c: CutStep): string => ('size' in c ? c.part : `${c.part}.${'touch' in c ? c.touch.marks.length : 1}`);
+const partAfter = (c: CutStep): string => ('size' in c || 'posed' in c ? c.part : `${c.part}.${'touch' in c ? c.touch.marks.length : 1}`);
 
 /** The parts of a plan at `k` times the size. */
 export function itemAt(i: PlanItem, k: number): PlanItem {

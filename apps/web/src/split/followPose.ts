@@ -24,6 +24,34 @@ function facing(line: readonly Vec3[]): { middle: Vec3; area: Vec3 } {
 /** When an outline is still that of the limb: at most so many `times` as large or as small, its middle no further off than `away` of its width. Else planes that lean by `tilts` (degrees) in so many `ways`, and lie further along by `shifts` of its width, 0 first; none whose line is further off the old one than `off` of its width. */
 export interface FollowSizes { times: number; away: number; tilts: readonly number[]; ways: number; shifts: readonly number[]; off: number }
 
+/** The same model with each triangle as it is now. `source`: which triangle of `was` each one is, or came of; its own number when it is missing. */
+function carried(points: TriMesh, was: TriMesh & { source?: ArrayLike<number> }, now: Float32Array): Float32Array {
+  const out = new Float32Array(points.positions.length), known = new Uint8Array(out.length / 3), { positions: p, indices: x } = was, q = points.positions;
+  // Corners that are the same ones, by their triangle.
+  for (let t = 0; t < x.length / 3; t++) {
+    const s = was.source ? was.source[t]! : t;
+    if (s < 0 || 3 * s >= points.indices.length) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = points.indices[3 * s + k]!;
+      if (known[v]) continue;
+      for (let j = 0; j < 3; j++) { const w = x[3 * t + j]!; if (p[3 * w] === q[3 * v] && p[3 * w + 1] === q[3 * v + 1] && p[3 * w + 2] === q[3 * v + 2]) { out.set(now.subarray(3 * w, 3 * w + 3), 3 * v); known[v] = 1; break; } }
+    }
+  }
+  if (known.every((k) => k)) return out;
+  // Of a model that was made ready first, some triangles are others: those corners go with the skin they lie on.
+  const follow = new Follow(was, { positions: now, indices: was.indices }, { times: 1, away: 0, tilts: [], ways: 1, shifts: [], off: 0 });
+  for (let v = 0; v < known.length; v++) if (!known[v]) out.set(follow.place([q[3 * v]!, q[3 * v + 1]!, q[3 * v + 2]!]), 3 * v);
+  return out;
+}
+/** The file as it stands, in the pose that its model (`mesh`, with the triangles it came of) has now. */
+export const filePosed = (file: TriMesh, mesh: TriMesh & { source: ArrayLike<number> }, now: Float32Array): Float32Array => carried(file, mesh, now);
+/** The corners of the splitter's model in the pose of its copy in Edit, standing as low as before. */
+export function modelPosed(model: TriMesh, copy: TriMesh, now: Float32Array): Float32Array {
+  const out = carried(model, copy, now), low = (p: Float32Array): number => { let z = Infinity; for (let i = 2; i < p.length; i += 3) z = Math.min(z, p[i]!); return z; }, down = low(out) - low(model.positions);
+  if (Math.abs(down) > 1e-4) for (let i = 2; i < out.length; i += 3) out[i] = out[i]! - down;
+  return out;
+}
+
 /** The part that is cut, as it was then and as it is now: other parts are off it already. Both connected (`connect`). Missing: the whole figure. */
 export interface Cutting { was?: TriMesh; now?: TriMesh }
 
@@ -82,17 +110,16 @@ export class Follow {
     };
     const wide = Math.sqrt(Math.max(...like.map((q) => q.areaMm2))), side = unit(Math.abs(normal[0]) < 0.8 ? cross(normal, [1, 0, 0]) : cross(normal, [0, 1, 0])), up = cross(normal, side), { tilts, shifts, ways } = this.sizes;
     const offOf = (p: Plane): number => Math.max(...moved.flat().map((q) => Math.abs(dot(sub(q, p.point), p.normal))));
-    for (const tilt of [0, ...tilts]) {
-      let best: { plane: Plane; at: Spot[]; offMm: number } | null = null;
-      for (let w = 0; w < (tilt ? ways : 1); w++) for (const shift of shifts) {
-        const a = (2 * Math.PI * w) / ways, n = unit([0, 1, 2].map((k) => normal[k]! + Math.tan((tilt * Math.PI) / 180) * (Math.cos(a) * side[k]! + Math.sin(a) * up[k]!)) as Vec3), p = { normal: n, point: point.map((v, k) => v + shift * wide * normal[k]!) as Vec3 }, offMm = offOf(p);
-        if (offMm > this.sizes.off * wide || (best && offMm >= best.offMm)) continue;
-        const spots1 = own1(p);
-        if (spots1) best = { plane: p, at: spots1, offMm };
-        // Nearly always the first plane does, and the others need not be looked at.
-        if (best && !tilt && !shift) return at ? best : { ...best, at: null };
-      }
-      if (best) return at ? best : { ...best, at: null };
+    // The nearest to the old line first: nearly always that is the very first one, and the others need not be looked at.
+    const planes: { plane: Plane; offMm: number }[] = [];
+    for (const tilt of [0, ...tilts]) for (let w = 0; w < (tilt ? ways : 1); w++) for (const shift of shifts) {
+      const a = (2 * Math.PI * w) / ways, n = unit([0, 1, 2].map((k) => normal[k]! + Math.tan((tilt * Math.PI) / 180) * (Math.cos(a) * side[k]! + Math.sin(a) * up[k]!)) as Vec3), p = { normal: n, point: point.map((v, k) => v + shift * wide * n[k]!) as Vec3 };
+      planes.push({ plane: p, offMm: offOf(p) });
+    }
+    const [first, ...others] = planes;
+    for (const q of [first!, ...others.filter((o) => o.offMm <= this.sizes.off * wide).sort((a, b) => a.offMm - b.offMm)]) {
+      const there = q.offMm <= this.sizes.off * wide ? own1(q.plane) : null;
+      if (there) return { ...q, at: at && there };
     }
     return null;
   }

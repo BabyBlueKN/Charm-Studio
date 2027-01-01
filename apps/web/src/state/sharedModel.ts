@@ -10,7 +10,7 @@ import { knownSize, solidZones, transformToMatrix, triangles, type FilamentSlot,
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
+import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, poseSplit, reshape, wholeNow, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
 import { useSide } from '../split/side';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
@@ -30,7 +30,7 @@ import { withDetails } from './wording';
 
 /** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
 /** `links`: counts what is new about which design shows which model. */
-export const useShared = create<{ links: number; busy: string | null; ask: { name: string; parts: number; cut: boolean; /** Hidden parts that come along. */ hidden: number; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, ask: null }));
+export const useShared = create<{ links: number; busy: string | null; /** The whole figure of a split model is in Edit, for Pose. */ whole: boolean; ask: { name: string; parts: number; cut: boolean; /** Hidden parts that come along. */ hidden: number; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, whole: false, ask: null }));
 
 /** What both sides had when one went from one to the other: a few letters and numbers, no triangles and no pictures. */
 interface Both {
@@ -373,11 +373,12 @@ const BROUGHT = 400;
 /**
  * The one place where parts from the 3D Splitter come into a design. `then`: what was on both sides when their making began. Only when
  * that is all still so do they replace the ones before (`place`); else they get a design of their own, and the one there stays. `brought`: the
- * filaments that hand-overs have brought there by now. `full`: there was no room for more filaments.
+ * filaments that hand-overs have brought there by now. `full`: there was no room for more filaments. `only`: into it or nowhere, as this step.
  */
-function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null, brought: Readonly<Record<string, string>> = {}): { into: boolean; full: boolean; brought: Record<string, string> } {
+function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null, brought: Readonly<Record<string, string>> = {}, only: string | null = null): { into: boolean; full: boolean; brought: Record<string, string> } {
   const { project, ids } = made, now = bothNow(), into = then.every((v, i) => v === now[i]) ? place : null, p = docStore.project;
   const beside = (full: boolean): ReturnType<typeof bringIn> => {
+    if (only !== null) return { into: false, full, brought };
     // Only what its own parts have.
     const own = wordsIn(ids.map((x) => project.nodes[x]));
     project.printing.filaments = project.printing.filaments.filter((f) => own.has(f.id));
@@ -397,7 +398,7 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
   });
   const nodes = { ...Object.fromEntries(Object.entries(p.nodes).filter(([x]) => !gone.has(x))), ...Object.fromEntries(ids.map((x) => [x, project.nodes[x]!])) }, filaments = slotsFor(p, nodes, project.printing.filaments, brought);
   if (filaments.length > printingDefaults.maxFilaments) return beside(true);
-  bringing('Show the model as it is in the other tiles', (d) => {
+  bringing(only ?? 'Show the model as it is in the other tiles', (d) => {
     for (const x of gone) delete d.nodes[x];
     d.rootIds = [...d.rootIds.filter((x) => !gone.has(x)), ...ids];
     for (const x of ids) d.nodes[x] = project.nodes[x] as (typeof d.nodes)[string];
@@ -571,8 +572,99 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
 }
 
+/* Pose on a split model (`pose/pose.ts`): Edit gets the whole figure for it, and the cuts go along after that (docs/design/POSE_TOOL.md). */
+interface Whole { project: string; id: string; /** The last step of the design before the whole figure came, and that step itself. */ before: object | undefined; came: object | undefined; /** As it came: in the part, and where the 3D Splitter has it. */ was: Corners; copy: Corners; /** Ends Pose, done when the cuts are made again. */ close: () => Promise<void> }
+interface Corners { positions: Float32Array; indices: Uint32Array }
+let whole: Whole | null = null;
+const wholeIs = (to: Whole | null): void => { whole = to; useShared.setState({ whole: !!to }); };
+/** The whole figure of a split model is in Edit now. */
+export const wholeInEdit = (): { /** Nothing was done to it since it came. */ asCame: () => boolean; close: () => Promise<void> } | null => {
+  const w = whole;
+  return w && { asCame: () => docStore.historyMark() === w.came, close: w.close };
+};
+/** The design was left with the whole figure in it: it stays there as it is, and Undo leads back to the parts. */
+export const wholeLeft = (): void => { if (whole) wholeIs(null); };
+/** Where the whole figure of the open split would go in this design. Null when this design does not show just that split. */
+function wholePlace(p: Project): { link: Link; place: Place } | null {
+  const link = links.find((l) => l.opening === openingNow() && l.project === p.id), m = useModel.getState(), { steps, waiting } = stepsNow();
+  if (whole || !link?.parts || m.phase !== 'open' || m.busy || waiting || cuttingPlan() || link.stamp !== stampOf(steps) || link.source !== sourceNow()) return null;
+  const place = placeIn(p, link, m.now.parts.map((x) => x.key));
+  return place && place !== 'own' && place.base === link ? { link, place } : null;
+}
+export const canPoseWhole = (p: Project = docStore.project): boolean => wholePlace(p) !== null;
+/** In place of the parts comes the figure as it was before its first cut. False when it could not: then all is as it was. */
+export async function wholeToPose(close: () => Promise<void>): Promise<boolean> {
+  const p = docStore.project, at = wholePlace(p);
+  if (!at) return false;
+  const { link, place: { base, by, takes } } = at, then = bothNow(), { name } = useModel.getState(), before = docStore.historyMark();
+  useShared.setState({ busy: 'Bringing the whole figure here…' });
+  try {
+    const chosen = await filamentsNow(), body = await wholeNow(chosen?.print);
+    if (!body) return false;
+    const copy: Corners = { positions: body.positions.slice(), indices: body.indices.slice() };
+    const made = await inWorker((a) => a.nodes([body], [name], name, p.printing.filaments, useOwned.getState().list, chosen && { hexes: chosen.print.hexes, slots: chosen.slots }));
+    // What all parts chose for a colour counts for the whole.
+    const all = <V>(of: (t: Takes) => Map<string, V>): Map<string, V> => new Map(takes.flatMap((t) => [...of(t)])), take: Takes = { from: takes[0]!.from, cut: true, filaments: all((t) => t.filaments), nears: all((t) => t.nears) };
+    if (!bringIn(made, then, { base, by: [by[0]!], takes: [take] }, link.brought, 'Show the whole figure for Pose').into) return false;
+    const id = made.ids[0]!, n = docStore.project.nodes[id] as MeshNode;
+    knownSize(n, made.read[0]!.size);
+    knownMark(n, made.read[0]!.mark);
+    wholeIs({ project: p.id, id, before, came: docStore.historyMark(), was: triangles(n), copy, close });
+    return true;
+  } catch (e) {
+    if (e !== OVERTAKEN) console.warn('The whole figure could not be shown:', e);
+    return false;
+  } finally { useShared.setState({ busy: null }); }
+}
+/** Where the 3D Splitter has the corners of the figure as it is in Edit now. Null when it has other triangles than it came with; `same` when it did not move. */
+function cornersNow({ was, copy }: Whole, n: SceneNode | undefined): Float32Array | 'same' | null {
+  const is = n?.kind === 'mesh' ? triangles(n) : null, out = copy.positions.slice(), known = new Uint8Array(out.length / 3);
+  if (!is || is.indices.length !== copy.indices.length) return null;
+  let moved = false;
+  for (let i = 0; i < copy.indices.length; i++) {
+    const v = copy.indices[i]!, a = 3 * is.indices[i]!, b = 3 * was.indices[i]!;
+    for (let k = 0; k < 3; k++) {
+      const by = is.positions[a + k]! - was.positions[b + k]!, to = Math.fround(copy.positions[3 * v + k]! + by);
+      if (by) moved = true;
+      // One corner at two places: the skin was opened there.
+      if (known[v] && Math.abs(to - out[3 * v + k]!) > 1e-2) return null;
+      if (!known[v]) out[3 * v + k] = to;
+    }
+    known[v] = 1;
+  }
+  return moved ? out : 'same';
+}
+/** Pose is done: the parts come back, cut again in the new pose. When one cut cannot go along, the split stays as it was, and it is said which part it is. */
+export async function wholePosed(): Promise<void> {
+  const w = whole;
+  if (!w) return;
+  wholeIs(null);
+  const p = docStore.project, now = p.id === w.project ? cornersNow(w, p.nodes[w.id]) : 'same', many = docStore.stepsSince(w.before);
+  // Another design is in view: this one stays as it is.
+  if (p.id !== w.project || (w.before && many < 0)) return;
+  if (!now) return toast('The cuts cannot go along after “Part two hands” yet, so the figure stays whole here. Split still has the parts, and Undo brings them back.', 'warning', 12_000);
+  handingOver.now = true;
+  try { for (let i = 0; i < many; i++) docStore.undo(); } finally { handingOver.now = false; }
+  useApp.setState({ selection: [] });
+  if (now === 'same') return;
+  const seen = viewportRef.current?.cameraView() ?? null, say = (): void => { const { busy } = useModel.getState(); if (busy) useShared.setState({ busy }); }, off = useModel.subscribe(say);
+  useShared.setState({ busy: 'Looking where the cuts go…' });
+  // Said until the new parts are here: the old ones stand there until then.
+  try {
+    let why: string | null;
+    under++;
+    try { why = await poseSplit({ copy: w.copy, now }); } finally { under--; off(); }
+    if (why !== null) return toast(`${why}${docStore.project.id === w.project && docStore.canRedo() ? ' Redo shows the posed figure without its cuts.' : ''}`, 'warning', 14_000);
+    nothingAhead(w.project);
+    if (!inTab('editor') || docStore.project.id !== w.project) return;
+    useShared.setState({ busy: 'Bringing the parts here…' });
+    await toEditor(seen);
+  } finally { useShared.setState({ busy: null }); }
+}
+
 /** From the 3D Editor to the 3D Splitter, with a model on screen. `sure`: Undo or Redo asks for the design as it is, so there is nothing to choose. */
 export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo' = false): Promise<void> {
+  if (whole) return whole.close().then(() => toSplitter(seen, sure));
   // The design as it is now: what is done to it later is seen the next time.
   const p = docStore.project, tab = useTabs.getState().active;
   return go('splitter', p.name, 'The model could not be shown here. It is still in Edit.', async (mine) => {

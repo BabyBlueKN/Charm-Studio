@@ -1,4 +1,6 @@
 import { posed, posedSize, type Pose } from './pose';
+import { moved, type Moves } from './posedStep';
+import { filePosed } from './followPose';
 import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelColours';
 /**
  * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
@@ -1547,6 +1549,21 @@ const api = {
     if (health) checked.set(made, { ...health, volumeMm3: health.volumeMm3 * factor ** 3, issues: health.issues.map((i) => ({ ...i, at: i.at.map((q) => q.map((v) => v * factor) as Vec3) })) });
     placed = { positions: at(placed), indices: placed.indices };
     found = new Map([...found].map(([k, l]) => [k, l.map((q) => q.map((v) => v * factor) as Vec3)]));
+    parts.set(key, made);
+    const d = dataOf(key);
+    return Comlink.transfer(d, buffersOf(d));
+  },
+  /** The whole model in another pose (`PosedStep`). Like another size it keeps its name, and what was found on its skin is looked for again. */
+  repose(key: string, moves: Moves): PartData {
+    const mesh = part(key);
+    if (!placed) throw new Error('Only the whole model can be posed.');
+    const made: Mesh = { ...mesh, positions: moved(mesh.positions, moves) };
+    dropCutter();
+    objects = touchPaint = null;
+    if (fixed.has(mesh)) fixed.add(made);
+    // Its colours are read on the file as it stands, so that stands in the same pose.
+    placed = { positions: filePosed(placed, mesh, made.positions), indices: placed.indices };
+    found = new Map();
     parts.set(key, made);
     const d = dataOf(key);
     return Comlink.transfer(d, buffersOf(d));

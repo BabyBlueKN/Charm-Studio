@@ -13,6 +13,7 @@ import { finish as finishHole, stopPlacing as stopHole, useHoles } from '../mech
 import { slotsOf } from '../printing/printing';
 import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { arrive } from '../state/arriving';
+import { canPoseWhole, wholeInEdit, wholeLeft, wholePosed, wholeToPose } from '../state/sharedModel';
 import { typing, useTextEdit } from '../state/textEdit';
 import { finish as finishText, stopPlacing as stopText, useModelText } from '../state/modelText';
 import { closeHands, handsPick } from './hands';
@@ -119,20 +120,27 @@ export function startPose(): void {
   useApp.setState({ tool: 'select', selection: [] });
   fromTheStart();
   // The only model there is can be read already.
-  const one = Object.values(docStore.project.nodes).filter((n) => n.kind === 'mesh');
-  if (one.length === 1) void working().ready(one[0] as MeshNode).catch(() => undefined);
+  const read = (): void => { const one = Object.values(docStore.project.nodes).filter((n) => n.kind === 'mesh'); if (get().step && one.length === 1) void working().ready(one[0] as MeshNode).catch(() => undefined); };
+  // Of a split model the whole figure is posed, and its cuts go along.
+  if (canPoseWhole()) void wholeToPose(endPose).then(read); else read();
 }
+/** The cuts that are being made again after Done. */
+let cutting: Promise<void> = Promise.resolve();
+const endPose = async (): Promise<void> => { closePose(); await cutting; };
 /** Done. What is still being made goes into the design first. */
 export function closePose(): void {
   if (!get().step) return;
   closeHands();
   const { nodeId } = get(), wait = leave({}), mine = opened;
+  const whole = !!wholeInEdit();
+  // Opened again meanwhile, it goes on with the same figure.
+  if (whole) cutting = wait.then(() => (get().step ? undefined : wholePosed())).catch((e: unknown) => { console.warn('The cuts could not go along:', e); });
   void wait.then(shownNow).then(() => {
     if (mine !== opened) return;
     letGoOfJoint();
     worker?.it.terminate();
     worker = null;
-    if (nodeId && docStore.project.nodes[nodeId] && !useApp.getState().selection.length) arrive(() => useApp.setState({ selection: [nodeId] }));
+    if (!whole && nodeId && docStore.project.nodes[nodeId] && !useApp.getState().selection.length) arrive(() => useApp.setState({ selection: [nodeId] }));
   });
 }
 /** Leaves the joint. `all`: what was moved by keys a moment ago and a stroke that is still worked in count as well. Resolves once what counts is in the design. */
@@ -379,6 +387,7 @@ docStore.subscribe((p, kind) => {
     set({ making: false });
     void Promise.resolve().then(shownNow).then(() => { if (mine === opened) letGoOfJoint(); });
   }
+  if (kind === 'load') wholeLeft();
   if (!step || !nodeId) { if (step && kind === 'load') closePose(); return; }
   const n = p.nodes[nodeId];
   if (kind === 'load' || n?.kind !== 'mesh') { closeHands(); opened++; letGoOfJoint(); set({ ...CLOSED, brushMm: get().brushMm }); return; }

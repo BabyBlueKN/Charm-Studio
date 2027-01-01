@@ -2,9 +2,10 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { toEdit } from './places';
+import { toEdit, toSplit } from './places';
 import { poseObj } from './poseFile';
 import { split } from './balls';
+import { side } from './side';
 
 const errors: string[] = [];
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -276,15 +277,78 @@ test('an arm that has grown together with the skirt is said, moves with the skir
   await snap(page, '9-free');
 });
 
-test('a model that is split already says so', async ({ page }) => {
+/** Names and places of the parts in the design. */
+const partsNow = (page: Page) => page.evaluate(() => { const p = (window.__charmStudio!.docStore as unknown as { project: { rootIds: string[]; nodes: Record<string, { name: string; positions: string }> } }).project; return p.rootIds.map((i) => ({ name: p.nodes[i]!.name, positions: p.nodes[i]!.positions })); });
+const calm = (page: Page) => expect(id(page, 'shared-busy')).toHaveCount(0, { timeout: 120_000 });
+
+test('of a split model the whole figure is posed, and Close or Undo brings its parts back as they were', async ({ page }) => {
   test.setTimeout(120_000);
   await split(page);
   await toEdit(page);
-  await expect(id(page, 'shared-busy')).toHaveCount(0);
+  await calm(page);
   await expect(id(page, 'tool-pose')).toBeEnabled({ timeout: 60_000 });
+  await expect.poll(async () => (await partsNow(page)).length, { timeout: 60_000 }).toBe(2);
+  const was = await partsNow(page);
+  for (const end of ['close', 'undo'] as const) {
+    await id(page, 'tool-pose').click();
+    await expect(id(page, 'pose-split')).toContainText('The whole figure is here');
+    await calm(page);
+    expect(await partsNow(page)).toHaveLength(1);
+    if (end === 'close') await id(page, 'pose-done').click(); else await page.keyboard.press('Control+z');
+    await expect(id(page, 'pose-panel')).toHaveCount(0);
+    await expect.poll(() => partsNow(page)).toEqual(was);
+  }
+});
+
+test('a split figure is posed: Done cuts it again the same way, Undo brings the old split back, Redo the new one', async ({ page }) => {
+  test.setTimeout(480_000);
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'Figure.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await poseObj(2)) });
+  await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 120_000 });
+  await side(page, 'cut', 'tool-split');
+  await id(page, 'tool-split').click({ timeout: 30_000 });
+  await expect(id(page, 'plan-cut')).toBeEnabled({ timeout: 200_000 });
+  await id(page, 'plan-cut').click();
+  await expect(id(page, 'auto-stop')).toBeVisible();
+  await expect(id(page, 'auto-stop')).toHaveCount(0, { timeout: 200_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await toEdit(page);
+  await calm(page);
+  await expect.poll(async () => (await partsNow(page)).length, { timeout: 120_000 }).toBeGreaterThan(4);
+  await calm(page);
+  const was = await partsNow(page);
+  await snap(page, 'split-1-parts');
+
   await id(page, 'tool-pose').click();
-  await expect(id(page, 'pose-split')).toContainText('split already');
+  await calm(page);
+  expect(await partsNow(page)).toHaveLength(1);
+  await page.evaluate(() => { const vp = window.__charmStudio!.viewport as unknown as { fit(b: unknown, d: number[]): void }; vp.fit({ min: [-45, -20, 0], max: [45, 20, 110] }, [0, -1, 0]); });
+  await page.waitForTimeout(700);
+  await twoClicks(page, [21, -3.6, 46], HAND);
+  await expect(id(page, 'pose-end')).toBeVisible();
+  await snap(page, 'split-2-whole');
+  await id(page, 'pose-end').focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+  await expect(id(page, 'pose-back')).toBeEnabled();
+  await done(page);
+  await snap(page, 'split-3-posed');
   await id(page, 'pose-done').click();
+  await expect(id(page, 'shared-busy')).toBeVisible();
+  await expect(page.getByText('made again in the new pose')).toBeVisible({ timeout: 240_000 });
+  await calm(page);
+  expect(await partsNow(page)).toHaveLength(was.length);
+  const now = await partsNow(page);
+  expect(now.map((p) => p.name)).toEqual(was.map((p) => p.name));
+  expect(now).not.toEqual(was);
+  await snap(page, 'split-4-cut-again');
+
+  await page.keyboard.press('Control+z');
+  await calm(page);
+  await expect.poll(async () => JSON.stringify(await partsNow(page)) === JSON.stringify(was), { timeout: 60_000 }).toBe(true);
+  await page.keyboard.press('Control+Shift+z');
+  await calm(page);
+  await expect.poll(async () => JSON.stringify(await partsNow(page)) === JSON.stringify(now), { timeout: 60_000 }).toBe(true);
 });
 
 test('the menu to save stays open when the exact shape arrives, and the last key press counts', async ({ page }) => {
