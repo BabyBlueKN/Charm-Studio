@@ -83,17 +83,22 @@ function footedMm2({ positions, indices }: Pick<Shape, 'positions' | 'indices'>)
   const room = Math.min(1, ((1 + CELLS) * areaOf(sectionAt([part, foot], z, g))) / open);
   return { usual: widened(standsMm2, FOOT.outMm) * room, made: widened(standsMm2, outMm) * room };
 }
+/** How large a part is `bellyMm` above its lowest point, mm2. */
+const bellyOf = (part: Pick<Shape, 'positions' | 'indices'>): number => { const { lo, hi } = boundsOf([part]), cell = holdDefaults.cellMm; return sectionAt([part], lo[2]! + P.bellyMm, gridOf(lo, hi, cell, cell)).reduce((n, v) => n + Number(v > 0), 0) * cell ** 2; };
 /** What `safetyOf` leaves alone, and still needs a foot: a low part on a tip, but for a button or an eye that is as wide as it is low, and any part so many times as high as its foot is wide, for which a brim alone is little. */
 const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => {
   const tip = footMm2 < S.tipMm2;
   return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
-/** `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). */
-export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number): Stands {
+/**
+ * `air`: how many pieces begin there. `footed`: asked only of a part that a foot may save (`footedMm2`). `belly`: what of it is no higher than `bellyMm`, mm2. A broad underside that is a little uneven or tilted leaves a
+ * joined foot no room, but support has to stand under all of it anyway, and that carries it: then it needs support and does not fall.
+ */
+export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number, outMm = 0, footed?: () => number, belly?: () => number): Stands {
   const under = air > 0 || ceilingMm2 > P.hangMm2 || outMm > P.outMm, risk = said ?? slim(lies);
   if (!risk) return under ? 'held' : 'stands';
   // On a tip, and pieces of it begin elsewhere: a foot does not reach those. So stood two of the hairs that failed.
-  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0) || (footed && tooTall(risk, footed()))) return 'falls';
+  if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0) || (footed && tooTall(risk, footed()))) return risk.footHelps && risk.footMm2 >= S.tipMm2 && ceilingMm2 > P.hangMm2 && belly && !pushedOver(risk.heightMm, belly()) ? 'held' : 'falls';
   return under ? 'held' : 'foot';
 }
 /**
@@ -132,7 +137,7 @@ export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, 
 }
 /** The first layer and the others, mm, as the part is printed. */
 export interface FinLayers { firstMm: number; layerMm: number }
-const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg } as const;
+const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg, farMm: P.outMm } as const;
 /**
  * Looks at one part from any side. `canFin`: thin fins of ours may hold it on its edge, made for those layers. `outOf`: how far a ceiling sticks out, asked of the part itself, for a coarser copy: its little steps seem to
  * stick out 4 mm where the part does 1 mm.
@@ -163,9 +168,9 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
     const lay = layDown(positions, seen.down), [wide, deep, high] = lay.size, asLaid = laid(positions, lay), flat = { positions: restFlat({ positions: asLaid, indices }, hidden, restFlatDefaults), indices }, over = flat.positions === asLaid ? null : ceilings(flat, P.hangDeg, OUT)([0, 0, -1]), q = over ? { ...seen, ceilingMm2: over.mm2, outMm: over.outMm } : seen, risk = riskAs(flat), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, { fins: hoped, ...rest } = q, l = { ...rest, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
     // Fins are for one that would fall only for being tall on little: nothing of it begins in the air and no ceiling hangs. Asked last, as it takes longest.
     let withFoot: ReturnType<typeof footedMm2> | null = null;
-    const measured = (): ReturnType<typeof footedMm2> => (withFoot ??= footedMm2(flat)), footed = (): number => measured().usual, may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm, footed);
+    const measured = (): ReturnType<typeof footedMm2> => (withFoot ??= footedMm2(flat)), footed = (): number => measured().usual, belly = (): number => bellyOf(flat), may = !!hoped && q.ceilingMm2 <= P.hangMm2 && q.outMm <= P.outMm, first = standsAs(risk, lies, 0, q.ceilingMm2, q.outMm, footed, belly);
     if (than && !better(may && first === 'falls' ? { ...l, stands: 'fins', fins: hoped } : { ...l, stands: first }, than)) return null;
-    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = first === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm, footed), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
+    const starts = airOf(q.down), air = starts.map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), few = first === 'stands' ? spotsOf(starts, lies.footMm2) : 0, stands = few ? 'stands' : standsAs(risk, lies, air.length, q.ceilingMm2, q.outMm, footed, belly), asked = may && stands === 'falls' && !air.length, fins = asked ? finsOn(flat, hidden ?? null, risk?.neck?.atMm, finLayers) : null;
     if (asked && !fins) failed++;
     if (fins) leastMm3 = leastMm3 ? Math.min(leastMm3, finCost(fins)) : finCost(fins);
     const touch = touchOf(flat), propped = proppedAs(flat), also = { ...(touch < P.touchShare * lies.footMm2 && { touchMm2: touch }), ...(propped && { propped: true as const }) };
@@ -174,14 +179,32 @@ function looks(shape: Shape, canFin: boolean | FinLayers, outOf: ((down: Vec3) =
   };
   return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look: (q: Lying, than: Lying | null) => look(hope(q), than), hope };
 }
+/** The way a broad underside lies level that is a little tilted as the part stands, such as the hem of a skirt: the middle direction of all that looks down there. Null: it has none so wide. */
+function levelled({ positions: p, indices: x }: Pick<Shape, 'positions' | 'indices'>, down: Vec3): Vec3 | null {
+  let way = down;
+  for (const deg of P.sole.withinDeg) {
+    const sum: Vec3 = [0, 0, 0], least = Math.cos((deg * Math.PI) / 180);
+    let wide = 0;
+    for (let t = 0; t < x.length; t += 3) {
+      const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+      if (!l || nx * way[0] + ny * way[1] + nz * way[2] < least * l) continue;
+      sum[0] += nx; sum[1] += ny; sum[2] += nz; wide += l / 2;
+    }
+    const l = Math.hypot(...sum);
+    if (!l || wide < P.sole.leastMm2) return null;
+    way = [sum[0] / l, sum[1] / l, sum[2] / l];
+  }
+  return way;
+}
 const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a) ? 1 : 0);
 
 /** `now`: which side is down now. `known`: ways to look at for sure, such as the one the app lays it by. `canFin`: the page that asks can hold a thin part on its edge with thin fins of ours, and gives them to it; only then does such a side count. With the layers they will be made for, where the page knows them. */
 export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = [], canFin: boolean | FinLayers = false): Position {
-  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape, canFin);
+  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), sole = levelled(shape, now), whole = looks(shape, canFin);
   // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
   const large = indices.length / 3 > P.coarse.from, real = ceilings({ positions, indices }, P.hangDeg, OUT), { all, quick, look, hope } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null)), canFin, (down) => real(down).outMm) : whole;
-  const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
+  const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(sole ? [sole] : []), ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
   const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));
   const found: Lying[] = [];
@@ -210,6 +233,8 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
       if (spares(sure, best)) { best = sure; break; }
     }
   }
+  // The best by the sums may be a side nobody would turn it to; then it may still be laid level on its broad underside.
+  if (sole && !worthTurning(best, was)) best = whole.look(whole.quick([sole])[0]!, was) ?? best;
   const turned = worthTurning(best, was);
   return { now: was, best: turned ? best : was, turned, cleaner: turned && rank(best) < 2 && rougher(best, was), looked };
 }
