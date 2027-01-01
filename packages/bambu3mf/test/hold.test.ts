@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { holdDefaults as R } from '@charm-studio/defaults';
-import { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
+import { holdDefaults as R, smallBrimDefaults } from '@charm-studio/defaults';
+import { brimRound, footOut, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
+import { smallBrim, smallFoot } from '../src/smallBrim';
 
 type M = { positions: number[]; indices: number[]; filament: number };
 /** Boxes: from, to. */
@@ -70,6 +71,36 @@ describe('will it hold on the plate', () => {
     expect(holdOf([boxes([[0, 0, 0], [30, 30, 12]], [[40, 14, 0], [40.8, 16, 12]], [[0, 0, 11], [41, 30, 20]])], none, R).need).toBe('ok');
   });
 });
+describe('a part whose first layer is next to nothing', () => {
+  // A real part, 2027-01-01: one point of its rim lay 0.35 mm lower than the flat face beside it. It was called fine, and got no brim; Bambu Studio printed 2.7 mm² of it in the first layer.
+  const spiked = (size: number, high: number): M => {
+    const b = boxes([[0, 0, 0.35], [size, size, high]]), [x, y] = [0.31, 0.31], n = b.positions.length / 3;
+    return { ...b, positions: [...b.positions, x, y, 0, x - 0.1, y - 0.1, 0.5, x + 0.1, y - 0.1, 0.5, x, y + 0.1, 0.5], indices: [...b.indices, ...[0, 2, 1, 0, 3, 2, 0, 1, 3, 1, 2, 3].map((i) => i + n)] };
+  };
+  it('is never called fine: it stands on a point, and may get its brim', () => {
+    const h = holdOf([spiked(5, 12)], none, R);
+    expect(h).toMatchObject({ areaMm2: 0, need: 'foot', fine: false });
+    expect(smallFoot(h, smallBrimDefaults)).toBe(true);
+    expect(smallBrim(spiked(5, 12), undefined, h, smallBrimDefaults, R)).toEqual({ mm: smallBrimDefaults.mostMm, side: 'outside' });
+    // A low one holds with a brim; one flatter than that needs nothing else said.
+    expect(holdOf([spiked(5, 6)], none, R).need).toBe('brim');
+    expect(holdOf([boxes([[0, 0, 0], [5, 5, 12]])], none, R).need).toBe('ok');
+  });
+  it('nor is one whose little spot on the plate does not go straight up into the rest', () => {
+    // 1 mm² on the plate, and the part begins beside it: nothing that stands was found, and that was read as nothing that tips.
+    const beside = holdOf([boxes([[0, 0, 0], [1, 1, 0.4]], [[3, 0, 0.3], [9, 6, 12]])], none, R);
+    expect(beside.areaMm2).toBeGreaterThan(0.5);
+    expect(beside).toMatchObject({ need: 'foot', fine: false });
+  });
+  it('can have a joined foot, which takes hold of the face just above the plate', () => {
+    const part = spiked(5, 12), foot = joinedFoot(part, R)!;
+    expect(foot).not.toBeNull();
+    closed(foot.part.mesh);
+    expect(holdOf([part, foot.part.mesh], { brimMm: 6, foot: true }, R)).toMatchObject({ fine: true });
+    // It goes in under the face, and round it.
+    expect([[0.3, 2.5], [-2, 2.5], [7, 2.5]].map(([x, y]) => covers(foot.part.mesh, x! + 0.01, y! + 0.02))).toEqual([true, true, true]);
+  });
+});
 describe('the joined foot', () => {
   it('is one closed sheet round both places, and holds by the rule', () => {
     const part = boxes([[0, 0, 0], [5.2, 10, 21]], [[30, 0, 0], [35.2, 10, 21]]), foot = joinedFoot(part, R)!;
@@ -79,6 +110,19 @@ describe('the joined foot', () => {
     const both = holdOf([part, foot.part.mesh], { brimMm: 6, foot: true }, R);
     expect(both.places).toBe(1);
     expect(both.need).toBe('ok');
+  });
+  it('reaches further out, and is thicker, under a part that is tall on little, up to a limit', () => {
+    // Drawn in squares of 0.3 mm, so a little less far than asked.
+    const out = (high: number, wide = 6.3): [number, number] => { const foot = joinedFoot(boxes([[0, 0, 0], [wide, wide, high]]), R)!, p = Array.from(foot.part.mesh.positions); closed(foot.part.mesh); return [-foot.x0, Math.max(...p.filter((_, i) => i % 3 === 2))]; };
+    const [usual, thin] = out(30), [far, thick] = out(70), [most] = out(200);
+    expect([usual, thin]).toEqual([expect.closeTo(5, 0), R.foot.thickMm]);
+    expect(far - usual).toBeGreaterThan(1.5);
+    expect(thick / thin).toBeCloseTo(6.9 / 5, 1);
+    expect(most).toBeGreaterThanOrEqual(far);
+    expect(most).toBeLessThanOrEqual(R.foot.tall.mostMm);
+    // Broad enough by itself.
+    expect(out(70, 20)).toEqual([usual, thin]);
+    expect([footOut({ heightMm: 30, footMm2: 40 }, R.foot), footOut({ heightMm: 70, footMm2: 40 }, R.foot)]).toEqual([5, expect.closeTo(6.9, 1)]);
   });
   it('stays clear of what leans out just above it', () => {
     // A foot 10 mm wide with a plate over it that begins 0.5 mm up on one side.

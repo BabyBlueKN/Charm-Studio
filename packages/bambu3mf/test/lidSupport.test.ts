@@ -4,7 +4,8 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { belowDefaults as B, holdDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
+import type { OwnValues } from '@charm-studio/printopt';
+import { buildFigureProject, lidCost, lidFor, lidKind, type FigureInput, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
 import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
 import { topsOfProfile } from '../src/shapeLayers';
@@ -209,6 +210,16 @@ describe('the closed lid in the file', () => {
     expect(object.split('<part ')[1]).not.toContain('ironing_type');
     expect(config).not.toContain('own_cradle');
   });
+  it('says how thick its closed top is at the support itself: as the rest of the print, until a print has shown better', () => {
+    const files = (own: OwnValues, all: OwnValues = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], own: all, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), own: { own_cradle: '1', ...own } }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return unzipSync(r.bytes); };
+    const top = (z: ReturnType<typeof files>): string | undefined => /key="top_shell_thickness" value="([^"]*)"/.exec(strFromU8(z['Metadata/model_settings.config']!).split('<part ').find((p) => p.includes('value="table, support"'))!)?.[1];
+    const usual = files({}), profile = [(JSON.parse(strFromU8(usual['Metadata/project_settings.config']!)) as Record<string, string | string[]>).top_shell_thickness].flat()[0];
+    expect(B.lid.topMm).toBeNull();
+    expect(Number(profile)).toBeGreaterThan(0);
+    expect(top(usual)).toBe(profile);
+    // Solid layers that were chosen, for the part or for all, count alone: their thickness is off, for the support too.
+    expect([top(files({ top_shell_layers: '4' })), top(files({}, { top_shell_layers: '4' }))]).toEqual(['0', '0']);
+  });
   it('says so where it was asked for and nothing can stand', () => {
     const cube = boxes([[0, 0, 0], [20, 20, 20]]), r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'cube', filament: 1, positions: Float64Array.from(cube.positions), indices: Uint32Array.from(cube.indices), own: { own_cradle: '1' } }] });
     if (!r.ok) throw new Error(r.issues[0]!.message);
@@ -225,6 +236,20 @@ describe('the closed lid in the file', () => {
     expect(size('6')).not.toBe(size('1'));
     // By itself this small one is the block.
     expect(make({ noSlicer: true }).cradles![0]!.lid).toMatchObject({ kind: 'lid', self: true });
+  });
+  it('costs what the plate takes with it less what it takes without it, each part its own, also joined by color', () => {
+    const body = { filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true as const }, lidOff = { own: { own_cradle: '0' } }, tall = boxes([[0, 0, 0], [12, 12, 24]], [[12, 0, 20], [26, 12, 24]]);
+    const other = { ...body, positions: Float64Array.from(tall.positions), indices: Uint32Array.from(tall.indices) };
+    const of = (on: readonly boolean[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, estimate: true, parts: [{ ...body, name: 'table', ...(!on[0] && lidOff) }, { ...other, name: 'arm', ...(!on[1] && lidOff) }], own: { brim_type: 'no_brim' }, ...more }); if (!r.ok) throw new Error(r.issues[0]!.message); return { lids: r.cradles!.map((c) => c.lid), seconds: r.estimate!.reduce((n, e) => n + e.seconds, 0), grams: r.estimate!.reduce((n, e) => n + e.grams, 0) }; };
+    for (const way of [{}, { byColour: true }]) {
+      const both = of([true, true], way);
+      for (const i of [0, 1]) {
+        const without = of([i !== 0, i !== 1], way), lid = both.lids[i]!;
+        expect(lid.minutes).toBeGreaterThan(0.5);
+        expect(lid.minutes, `time of part ${i}`).toBeCloseTo((both.seconds - without.seconds) / 60, 1);
+        expect(lid.grams, `grams of part ${i}`).toBeCloseTo(both.grams - without.grams, 1);
+      }
+    }
   });
   it('is not made by itself where it would add hours: it is offered with its time, and the part stays as it is', () => {
     // A plate 60 mm square, 120 mm up: the line round its block is 240 mm long in each of 600 layers of 0.2 mm.

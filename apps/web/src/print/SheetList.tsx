@@ -9,7 +9,7 @@ import { Group } from './parts';
 import { BROUGHT_KEYS, withoutKeys } from '@charm-studio/printopt';
 import { broughtWords, howWords, lastHow, WALLS } from './partHow';
 import { SheetDesigns } from './SheetDesigns';
-import { addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
+import { asMade, addFiles, choiceOf, choose, loseFile, namesIn, openSheet, setHeight, setHow, turnAway, turnPart, type Sheet, useSheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -55,6 +55,7 @@ function NumberField({ label, quiet, disabled, value, most, unit, testId, onSet 
 /** How one part prints: support right at it, the rest under More. */
 function HowRow({ p, how, tall, disabled, onPaint, more }: { /** Rows that come first under More. */ more: ReactNode; p: SheetPartSaid; how: PartHow | undefined; tall: boolean; disabled: boolean; onPaint: () => void }) {
   const last = lastHow(p, how), brought = broughtWords(how?.own);
+  const others = <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-brought-off" onClick={() => { const own = withoutKeys(how!.own!, BROUGHT_KEYS); setHow(p.id, { own: Object.keys(own).length ? own : undefined }); }}>Print as the others</button>;
   return (
     <>
       <label className="sheet-number"><span>Support</span><select value={how?.support ?? ''} disabled={disabled} data-testid="sheet-support" onChange={(e) => setHow(p.id, { support: e.target.value === 'none' ? 'none' : undefined })}><option value="">As for all</option><option value="none">None</option></select></label>
@@ -62,7 +63,7 @@ function HowRow({ p, how, tall, disabled, onPaint, more }: { /** Rows that come 
       {tall && <p className="print-hint" data-testid="sheet-tall">Tall for its foot. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-tall-foot" onClick={() => setHow(p.id, { foot: true })}>Add a joined foot</button></p>}
       {p.away && <p className="print-hint" data-testid="sheet-turned-away">Turned so that it stands. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-as-before" onClick={() => void turnAway(p.id, false)}>Lay it as before</button></p>}
       {p.support?.turned && <p className="sheet-guess" role="status" data-testid="sheet-turned">It lies another way since its support was painted. Look at it once more.</p>}
-      {brought && <p className="print-hint" data-testid="sheet-brought">From its design. {brought} <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-brought-off" onClick={() => { const own = withoutKeys(how!.own!, BROUGHT_KEYS); setHow(p.id, { own: Object.keys(own).length ? own : undefined }); }}>Print as the others</button></p>}
+      {brought && (p.file ? <details className="sheet-how" data-testid="sheet-brought"><summary>From its designer</summary><p className="print-hint">{brought} {others}</p></details> : <p className="print-hint" data-testid="sheet-brought">From its design. {brought} {others}</p>)}
       {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, foot: undefined, own: undefined, ...last })}>Use it again</button></p>}
       <details className="sheet-how" data-testid="sheet-how">
         <summary>More</summary>
@@ -119,7 +120,8 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       'Hold keeps a part in its place when you arrange the rest again.',
       'Layer height, filling, support and walls can be chosen for one part: click it on the plate, or click its name.',
       'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
-      'Print settings and support that was painted in Bambu Studio are not taken over from a file. Print cookie cutters and stamps from their own page, with their tested settings.',
+      '“Print as its designer set it” keeps the layers, walls, filling, brims and support that are saved in a 3MF file, for each part. Speeds come from the printer you choose.',
+      'Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
       <div className="sheet-tools"><AddFiles>Add files</AddFiles><SheetDesigns disabled={disabled} />{placed && <button type="button" className="btn" data-testid="sheet-arrange" onClick={onArrange}>Arrange again</button>}</div>
       <p className="print-hint" role="status" hidden={!reading}>{reading && `Reading ${reading}…`}</p>
@@ -127,9 +129,10 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
           <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} disabled={disabled} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} disabled={disabled} onClick={() => loseFile(f.id)}>Remove</button></div>
-          {f.settings && <p className="print-hint" data-testid="sheet-settings-left">Its print settings and painted support are not used here. To print with them, open this file by itself with Open.</p>}
+          {f.maker && <label className="check"><input type="checkbox" checked={f.maker.on} disabled={disabled} data-testid="sheet-as-made" onChange={(e) => asMade(f.id, e.target.checked)} /> Print as its designer set it</label>}
+          {f.maker?.notTaken && <p className="print-hint" data-testid="sheet-not-taken">{f.maker.notTaken}</p>}
           {f.left && <p className="print-hint" data-testid="sheet-left">{f.left}</p>}
-          {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}
+          {f.guess && <p className="sheet-guess" data-testid="sheet-guess">{f.beside ? 'The file does not say its size. It was taken from the files added with it: check the height.' : 'The file does not say its size. Check the height.'}</p>}
           <ul>{namesIn(f).map((name, i) => row(f, f.parts[i]!, name))}</ul>
         </section>
       ))}

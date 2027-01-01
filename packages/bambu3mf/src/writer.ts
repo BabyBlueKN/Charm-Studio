@@ -70,6 +70,8 @@ export interface PartInput {
   kind?: string;
   /** It touches its part nowhere and holds nothing up, as the smooth support: whether the part can stand is judged without it. Only the checks ask. */
   loose?: boolean;
+  /** The part it is made for, by its place among the parts: what it adds to the plate is said by it (`addedBy` in estimate.ts). Support of ours, and the brim that only the support has. */
+  helps?: number;
   /** A brim of ours, one layer round the foot (`ownBrim.ts`): it holds as a brim does, not as a foot. */
   brim?: true;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
@@ -316,7 +318,8 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
   files['Metadata/slice_info.config'] = strToU8(
     `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="${xmlEscape(p.bambuVersion)}"/>\n  </header>\n</config>\n`,
   );
-  return zipSync(files, { level: 6 });
+  // Level 2: a figure of 67 MB takes 1.8 s instead of 4.4 and comes out 3 % larger (measured 2026-12-31). What is in the file is the same.
+  return zipSync(files, { level: 2 });
 }
 
 /**

@@ -8,7 +8,7 @@ import type { Manifold } from 'manifold-3d';
 import type { EyeJoint, KeptBall } from './ballEye';
 import { prepare, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { roundOf, sideOf, SKIN_MM } from './jointFace';
+import { roundOf, sideOf } from './jointFace';
 import type { MagnetJoint, MagnetPair } from './magnets';
 import { keptSolids, type PegJoint, type PegSizes } from './pegs';
 import { MeshError, type Vec3 } from './types';
@@ -61,7 +61,7 @@ type Own = <T extends Manifold>(m: T) => T;
 function needs(engine: Engine, own: Own, atom: Atom, sizes: PegSizes, wallMm: number): Manifold[][] {
   const other = (l: readonly { part: number; solid: Manifold }[]): Manifold[] => l.filter((f) => f.part === 1 && f.solid.volume() > 1e-6).map((f) => f.solid);
   if (atom.joint) return keptSolids(engine, own, atom.joint, sizes, wallMm).flatMap((k) => k.round).map(other).filter((l) => l.length);
-  return [other(atom.magnet!.pairs.flatMap((p) => p.pockets.map((q) => ({ part: q.part, solid: own(roundOf(engine, q.at, q.way, sideOf(q.way), q.diameterMm / 2 + wallMm, wallMm + SKIN_MM, q.depthMm + wallMm)) }))))];
+  return [other(atom.magnet!.pairs.flatMap((p) => p.pockets.map((q) => ({ part: q.part, solid: own(roundOf(engine, q.at, q.way, sideOf(q.way), q.diameterMm / 2 + wallMm, 0, q.depthMm + wallMm)) }))))];
 }
 /** The same to find that part by. Where a peg leans so far that nothing beside the face counts, all of its hole on that side does: with nothing to look for no part would be found, and the hole be filled in. */
 function findBy(engine: Engine, own: Own, atom: Atom, sizes: PegSizes): Manifold[] {

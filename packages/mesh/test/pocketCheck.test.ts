@@ -50,6 +50,8 @@ it('tells the same thinnest wall for a joint from what lies near its pockets alo
     const cut = parts.map((q, i): TriMesh => (i === upper ? meshOf(solidOf(q).subtract(engine.Manifold.cube([6, 6, 6], true).translate([p.at[0], p.at[1], p.at[2] + p.depthMm + gap + 3]))) : q)), [thin] = thinWalls(cut, joints, D.wallMm);
     expect(thin).toEqual({ part: upper, mm: look(cut, joints).find((f) => f.kind === 'pocket-wall')!.mm });
     expect(thin!.mm).toBeCloseTo(gap, 1);
+    expect(thinWalls(cut, joints, D.wallMm, parts)[0]).toEqual(thin);
+    expect(thinWalls(cut, joints, D.wallMm, cut.map((m) => ({ ...m })))[0]).toEqual({ ...thin, thinBefore: true });
   }
 });
 

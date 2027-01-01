@@ -8,6 +8,7 @@
  */
 import { isPrinted } from './finalJob';
 import type { HeadRoom } from './purge';
+import { marginsAt, onPlate } from './sliceReach';
 import type { PartInput } from './writer';
 import type { PartMesh } from './project';
 
@@ -30,6 +31,8 @@ export interface ColourPart {
   filament: number;
   /** From above, with all that is printed with it but its brim: x and y by turns. */
   outline: readonly number[];
+  /** The same with the brim and the support that the slicer makes by itself (`sliceReach.ts`): what the print head needs its room from. Missing: nothing more. */
+  outer?: readonly number[];
   heightMm: number;
   brimMm: number;
 }
@@ -81,13 +84,13 @@ export type HighOf = (list: readonly number[]) => number;
 export function colourPlates(parts: readonly ColourPart[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): { plates: ColourPlate[] } | { plates: null; large: number[] } {
   const { wideMm: W, deepMm: D } = area, E = 1e-6;
   /** Each part turned in steps: how wide and deep it then is. */
-  const sizes = parts.map(({ outline }) => {
+  const sizes = parts.map(({ outline, outer }) => {
     const hull = hullOf(outline);
     return Array.from({ length: Math.round(180 / r.stepDeg) }, (_, k) => {
       const spin = k * r.stepDeg, [c, s] = turnOf(spin);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [x, y] of hull) { const u = x * c - y * s, v = x * s + y * c; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
-      return { spin, w: x1 - x0, d: y1 - y0 };
+      return { spin, w: x1 - x0, d: y1 - y0, more: marginsAt(outline, outer, spin) };
     });
   });
   type Size = (typeof sizes)[number][number];
@@ -98,7 +101,13 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
     const key = [...list].sort((a, b) => a - b).join(), had = known.get(key);
     if (had) return had;
     const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), apart = Math.max(r.gapMm, brim && list.some((i) => !parts[i]!.brimMm) ? brim + r.clearMm : brim), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
-    const add = (w: number, d: number, at: ColourPlace[]): void => { if (w <= wide + E && d <= deep + E) found.push({ w: w + 2 * brim, d: d + 2 * brim, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim, y: a.y + y + brim }))) }); };
+    const add = (w: number, d: number, at: ColourPlace[]): void => {
+      if (w > wide + E || d > deep + E) return;
+      // Round all of it the brim, and where the slicer goes further by itself, that.
+      const of = at.map((a) => ({ a, s: sizes[a.part]![Math.round(a.spin / r.stepDeg)]! })), beyond = (side: (q: (typeof of)[number]) => number): number => Math.max(0, ...of.map(side).map((v) => v - brim));
+      const [left, right] = onPlate(beyond(({ a, s }) => s.more.left - a.x), beyond(({ a, s }) => a.x + s.w + s.more.right - w), w + 2 * brim, W), [front, back] = onPlate(beyond(({ a, s }) => s.more.front - a.y), beyond(({ a, s }) => a.y + s.d + s.more.back - d), d + 2 * brim, D);
+      found.push({ w: w + 2 * brim + left + right, d: d + 2 * brim + front + back, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim + left, y: a.y + y + brim + front }))) });
+    };
     if (list.some((i) => parts[i]!.heightMm > area.highMm + E)) { known.set(key, []); return []; }
     if (list.length === 1) for (const s of sizes[list[0]!]!) add(s.w, s.d, [{ part: list[0]!, spin: s.spin, x: 0, y: 0 }]);
     else {
@@ -122,6 +131,39 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
           add(Math.max(...put.map((q) => q.x1)), Math.max(...put.map((q) => q.y1)), put.map(({ part, spin, x, y }) => ({ part, spin, x, y })));
         }
       }
+      // Before splitting a color, try both orientations at each opening.
+      // Scan from the front, including holes below parts already placed.
+      if (!found.length) {
+        const items = list.map((i) => ({ i, across: least(i, (s) => s.d), along: least(i, (s) => s.w) }))
+          .sort((a, b) => b.across.w * b.across.d - a.across.w * a.across.d);
+        type Box = ColourPlace & { right: number; back: number };
+        const placed: Box[] = [];
+        for (const { i, across, along } of items) {
+          let next: Box | undefined;
+          const rows = [...new Set([0, ...placed.map((p) => p.back + apart)])].sort((a, b) => a - b);
+          for (const y of rows) {
+            for (const { w, d, spin } of [across, along]) {
+              if (y + d > deep + E) continue;
+              let x = 0;
+              // In left-to-right order, skip every box blocking this opening.
+              for (const p of placed) {
+                if (x + w + apart <= p.x + E) break;
+                if (y + d + apart > p.y + E && y < p.back + apart - E) x = Math.max(x, p.right + apart);
+              }
+              if (x + w > wide + E) continue;
+              // At the same corner favor the closer fit against either edge.
+              const slack = Math.min(wide - x - w, deep - y - d);
+              if (!next || x < next.x - E || (x <= next.x + E && slack < Math.min(wide - next.right, deep - next.back) - E))
+                next = { part: i, spin, x, y, right: x + w, back: y + d };
+            }
+            if (next) break;
+          }
+          if (!next) break;
+          placed.push(next);
+          placed.sort((a, b) => a.x - b.x);
+        }
+        if (placed.length === list.length) add(Math.max(...placed.map((p) => p.right)), Math.max(...placed.map((p) => p.back)), placed.map(({ part, spin, x, y }) => ({ part, spin, x, y })));
+      }
     }
     const kept = best(found, r.keep);
     known.set(key, kept);
@@ -129,27 +171,32 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   };
   const colourOf = (object: string, list: number[]): Colour => ({ object, parts: list, high: highOf(list) });
   const gap = room.aroundMm;
+  // The same few colours come again in many of the sets that are tried. What they take beside each other depends on them alone, in their order.
+  const numbers = new Map<string, number>(), beside = new Map<string, Outline[]>(), numberOf = (c: Colour): number => { const key = `${c.object}\n${c.parts.join()}`; let n = numbers.get(key); if (n === undefined) numbers.set(key, (n = numbers.size)); return n; };
   /** The outlines of several colours on one plate. Empty: they cannot share one. */
   const together = (list: readonly Colour[]): Outline[] => {
     if (new Set(list.map((c) => c.object)).size < list.length || !loads(list.flatMap((c) => c.parts))) return [];
     // The lowest is printed first, so only what is printed last may reach the lid.
     if (list.filter((c) => c.high > room.underLidMm + E).length > 1) return [];
-    const n = list.length, of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
+    const n = list.length, ids = list.map(numberOf), of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
     for (let m = 1; m < 1 << n; m++) {
       const k = Math.log2(m);
       if (Number.isInteger(k)) { of.set(m, outlinesOf(list[k]!)); continue; }
-      const found: Outline[] = [];
+      const key = ids.filter((_, i) => m & (1 << i)).join(), had = beside.get(key);
+      if (had) { of.set(m, had); continue; }
+      const found: Outline[] = [], oneTall = tall(m) < 2;
       for (let a = (m - 1) & m; a > 0; a = (a - 1) & m) {
         const b = m ^ a;
         if (a < b) continue;
         // The rod passes over all that stands beside the head: of what lies beside each other only one, the last, may be higher.
-        const beside = tall(m) < 2;
         for (const p of of.get(a)!) for (const q of of.get(b)!) {
-          if (beside && p.w + gap + q.w <= W + E) found.push({ w: p.w + gap + q.w, d: Math.max(p.d, q.d), put: (x, y, out) => { p.put(x, y, out); q.put(x + p.w + gap, y, out); } });
+          if (oneTall && p.w + gap + q.w <= W + E) found.push({ w: p.w + gap + q.w, d: Math.max(p.d, q.d), put: (x, y, out) => { p.put(x, y, out); q.put(x + p.w + gap, y, out); } });
           if (p.d + gap + q.d <= D + E) found.push({ w: Math.max(p.w, q.w), d: p.d + gap + q.d, put: (x, y, out) => { p.put(x, y, out); q.put(x, y + p.d + gap, out); } });
         }
       }
-      of.set(m, best(found, r.keep));
+      const kept = best(found, r.keep);
+      beside.set(key, kept);
+      of.set(m, kept);
     }
     return of.get((1 << n) - 1)!;
   };

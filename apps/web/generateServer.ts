@@ -66,7 +66,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     const cli = codexCommand();
     if (!cli) throw new Say('Codex is not installed on this computer.', 503);
     if (schema) await writeFile(join(dir, 'schema.json'), JSON.stringify(schema));
-    if (d.stopped) return { code: -1, err: '', said: '', picture: null };
+    if (d.stopped) return { code: -1, err: '', said: '', used: null, picture: null };
     return askCodex(cli, { dir, images, prompt, timeoutMs: generateDefaults.wishStepMinutes * 60_000, running: (child) => { d.child = child; }, ...(schema && { schema: 'schema.json' }) });
   }
   /** Does the work in a folder of its own, which goes at the end, and says what went wrong in words of ours. */

@@ -43,6 +43,14 @@ const easy = catalog.filaments.find((p) => p.name === 'Bambu Support For PLA')!,
 
 /** `letsGo`: the support touches the part with a second filament that is made to come off. */
 export interface NumberCase { id: string; what: string; letsGo?: boolean; way: Omit<FigureInput, 'title' | 'catalog' | 'presets' | 'filaments'> }
+/** The four profiles people choose between on the page, on a whole figure with slopes and on plates by color. */
+const profiles = (['N2S', 'N6'] as const).flatMap((printerId) => (['speed', 'balanced', 'quality', 'ultra'] as const).flatMap((k): NumberCase[] => {
+  const id = printerId === 'N2S' ? 'a1' : 'x2d', on = `${id.toUpperCase()}, ${k[0]!.toUpperCase()}${k.slice(1)}`, strategy = `figure-${k}` as const;
+  return [
+    { id: `${id}-${k}-figure`, what: `${on}, a whole figure`, way: { printerId, strategy, parts: [doll()] } },
+    { id: `${id}-${k}-by-color`, what: `${on}, 6 parts by color, 3 colors`, way: { printerId, strategy, parts: inColors(many(6, 14), 3), byColour: true } },
+  ];
+}));
 export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-one', what: 'A1, one part', way: { printerId: 'N2S', parts: [of('ball', ball(22))] } },
   { id: 'a1-many', what: 'A1, 12 parts together', way: { printerId: 'N2S', parts: many(12, 14) } },
@@ -70,6 +78,7 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'h3c-leg', what: 'H3C, a high top on a thin leg', way: { printerId: 'N10', parts: [table(60)] } },
   { id: 'h3c-figure', what: 'H3C, a whole figure held up all the way', way: { printerId: 'N10', parts: [doll()], own: thin } },
   { id: 'h3c-figure-easy', what: 'H3C, the same with support that is made to come off', letsGo: true, way: { printerId: 'N10', parts: [doll()], own: thin } },
+  ...profiles,
 ];
 /** With `layoutOnly` nothing is written: only the numbers. */
 export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResult, { ok: true }> {
@@ -77,3 +86,18 @@ export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResul
   if (!r.ok) throw new Error(`${c.id}: ${r.issues.map((i) => i.message).join(' ')}`);
   return r;
 }
+
+/** Parts that get our smooth support by themselves: what it adds to the plate is the file with it less the file without it. */
+export const SUPPORT_CASES: readonly { id: string; what: string; printerId: string; part: () => FigurePart }[] = [
+  { id: 'a1-disk', what: 'A1, a wide disk on a stem', printerId: 'N2S', part: () => of('disk', [[5, 0], [5, 13], [17, 13], [17, 17]]) },
+  { id: 'a1-hem', what: 'A1, a narrow hem round a pillar', printerId: 'N2S', part: () => of('hem', [[10, 0], [10, 12], [11.5, 12], [11.5, 14], [10, 14], [10, 18]]) },
+  { id: 'a1-wings', what: 'A1, a level wing on each side', printerId: 'N2S', part: wings },
+  { id: 'a1-bowl', what: 'A1, a shallow bowl', printerId: 'N2S', part: () => of('bowl', shallow) },
+  { id: 'x2d-wings', what: 'X2D, a level wing on each side', printerId: 'N6', part: wings },
+];
+/** One of them as a print file, with the support or without it. */
+export const supportCase = ({ id, printerId, part }: (typeof SUPPORT_CASES)[number], on: boolean, layoutOnly = false): Extract<FigureResult, { ok: true }> => {
+  const r = buildFigureProject({ title: id, catalog, presets, printerId, filaments: [slots[0]!], parts: [{ ...part(), noSlicer: true, ...(!on && { own: { own_cradle: '0' } }) }], estimate: true, ...(layoutOnly && { layoutOnly }) });
+  if (!r.ok) throw new Error(r.issues.map((i) => i.message).join(' '));
+  return r;
+};

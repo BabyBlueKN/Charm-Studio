@@ -28,10 +28,10 @@ export function takeTurn(subject: string, name: string, several: boolean, turn: 
   turn();
   note(subject, { turn: { past: useModel.getState().past, name, several } });
 }
-/** Balanced layers, thin where a slope that shows is gentle: the switch "Layers follow the shape". */
+/** Quality instead of Ultra: thin layers only where a slope that shows is gentle. */
 export function takeFine(subject: string): void {
   note(subject, { fine: { strategy: useSplitWay.getState().strategy, follow: ownOf(subject).all.follow_layers ?? null } });
-  chooseSplitWay({ strategy: 'balanced' });
+  chooseSplitWay({ strategy: 'figure-quality' });
   changeOwn(subject, null, 'follow_layers', '1');
 }
 /** What still stands of it. `row`: the order that is chosen now. */
@@ -42,6 +42,6 @@ export function useLessDone(subject: string, row: OrderId): { changes: DoneRow[]
       ...(order && order.to === row ? [{ id: 'order', text: `Now: ${ORDER_NAMES[order.to].toLowerCase()}.`, undo: () => { chooseOrder(order.from); drop(subject, 'order'); } }] : []),
       ...(turn && turn.past === past ? [{ id: 'turn', text: `${turn.name} ${turn.several ? 'lie' : 'lies'} another way up.`, undo: () => { stepModel('past'); drop(subject, 'turn'); } }] : []),
     ],
-    fine: fine && strategy === 'balanced' && follow === '1' ? [{ id: 'fine', text: 'Fine layers only on slopes that show.', undo: () => { chooseSplitWay({ strategy: fine.strategy }); changeOwn(subject, null, 'follow_layers', fine.follow); drop(subject, 'fine'); } }] : [],
+    fine: fine && strategy === 'figure-quality' && follow === '1' ? [{ id: 'fine', text: 'Fine layers only on slopes that show.', undo: () => { chooseSplitWay({ strategy: fine.strategy }); changeOwn(subject, null, 'follow_layers', fine.follow); drop(subject, 'fine'); } }] : [],
   };
 }

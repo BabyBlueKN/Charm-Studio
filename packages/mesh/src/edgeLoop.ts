@@ -49,6 +49,12 @@ export function edgeLoop(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, go
   return longest ? lineAlong(mesh, longest, sizes) : null;
 }
 
+/** The same where earlier cuts left faces (`gone`): the longest closed edge that lies on skin somewhere. The rim of such a face can be longer and is no edge to cut along. */
+export function edgeLoopOnSkin(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, gone: Uint8Array | null, near: Int32Array): EdgeLoop | null {
+  const longest = ringsOf(mesh, on, sizes, gone, gone, near).find((r) => r.gone.some((v) => !v));
+  return longest ? lineAlong(mesh, longest, sizes) : null;
+}
+
 /**
  * Every closed edge of the triangles marked in `on`, evened out, the longest first: a tail without the flame it ends in has two. One too
  * short to cut along is left out.

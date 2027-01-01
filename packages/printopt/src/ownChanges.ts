@@ -12,8 +12,8 @@ const LIST = {
   layer_height: { part: true }, fine_layer_height: {}, initial_layer_print_height: {}, initial_layer_speed: {},
   wall_loops: { part: true }, top_shell_layers: { part: true }, bottom_shell_layers: { part: true },
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
-  brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: { part: true },
-  support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {}, support_interface_spacing: {},
+  brim_type: { part: true }, brim_width: { part: true }, seam_position: { part: true }, ironing_type: { part: true },
+  support_on_build_plate_only: {}, support_type: { part: true }, support_style: { part: true }, support_threshold_angle: { part: true }, support_top_z_distance: { part: true }, support_interface_top_layers: { part: true }, support_interface_spacing: {},
   enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, thin_post: { part: true }, joined_foot: { part: true }, tilt_foot: { part: true }, fin_hold: { part: true }, own_cradle: { part: true }, follow_layers: { part: true }, follow_fine: { part: true }, fine_from: { part: true }, free_edge: { part: true }, care_places: { part: true }, fill_places: { part: true }, fill_range: { part: true }, print_turn: { part: true }, reduce_crossing_wall: {},
 } as const satisfies Record<string, { part?: true }>;
 export type OwnKey = keyof typeof LIST;
@@ -52,7 +52,7 @@ export function withChange(was: OwnValues, key: OwnKey, value: string | null): O
 /** What can be chosen for one part of a list from several files, beside its walls and its foot (`print/sheet.ts`). */
 export const EACH_KEYS: readonly OwnKey[] = [...HOW_KEYS, 'layer_height', 'free_edge', 'sparse_infill_density', 'print_turn'];
 /** What a part brings along from its own page. The list shows it, and it can be taken back there, but not set. */
-export const BROUGHT_KEYS: readonly OwnKey[] = ['wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_pattern', 'brim_type', 'brim_width', 'joined_foot', 'ironing_type'];
+export const BROUGHT_KEYS: readonly OwnKey[] = ['wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_pattern', 'brim_type', 'brim_width', 'joined_foot', 'ironing_type', 'seam_position', 'support_type', 'support_style', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers'];
 export const LIST_KEYS: readonly OwnKey[] = [...EACH_KEYS, ...BROUGHT_KEYS];
 export const isUnchanged = (o: OwnChanges): boolean => !Object.keys(o.all).length && !Object.values(o.parts).some((v) => Object.keys(v).length);
 
@@ -81,7 +81,7 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
   fill_places: ['even', ...Object.keys(fillPlaceDefaults.levels)],
   sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
-  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], tilt_foot: ['0', '1'], fin_hold: ['0', 'auto', '1', '2'], care_places: ['0', '1'], own_cradle: ['0', '1', '2', '3', '5', '6'], follow_layers: ['0', '1', '2'], free_edge: ['0', '1'], follow_fine: Array.from({ length: 100 / shapeLayerEnds.step + 1 }, (_, k) => String(k * shapeLayerEnds.step)), support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
+  support_on_build_plate_only: ['0', '1'], support_type: D.supportTypes, support_style: D.supportStyles, enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], tilt_foot: ['0', '1'], fin_hold: ['0', 'auto', '1', '2'], care_places: ['0', '1'], own_cradle: ['0', '1', '2', '3', '5', '6'], follow_layers: ['0', '1', '2'], free_edge: ['0', '1'], follow_fine: Array.from({ length: 100 / shapeLayerEnds.step + 1 }, (_, k) => String(k * shapeLayerEnds.step)), support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
 const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
@@ -187,5 +187,5 @@ export function settingsNow(plan: PrintPlan, process: Settings, fixed: ReadonlyS
   const read = (s: Settings): Record<string, string> => Object.fromEntries(keys.flatMap((k) => { const v = first(s[k]); return v === undefined ? [] : [[k, k === 'top_shell_layers' || k === 'bottom_shell_layers' ? shells(s, k, v) : v]]; }));
   const parts = Object.fromEntries(plan.objects.filter((o) => !fixed.has(o.id)).map((o) => [o.id, read({ ...base, ...o.settings, ...o.partSettings })]));
   const all = Object.fromEntries(Object.entries(read(base)).map(([k, v]) => { const seen = new Set(Object.values(parts).map((p) => p[k] ?? v)); return [k, seen.size > 1 ? null : [...seen][0] ?? v]; }));
-  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0', thin_post: '0', joined_foot: '0', tilt_foot: '0', fin_hold: '0', own_cradle: '0', follow_layers: '0', follow_fine: String(shapeLayerEnds.usual), fine_from: 'none', free_edge: '0', care_places: '0', fill_places: 'even', fill_range: 'none', print_turn: 'none' }, parts };
+  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0', thin_post: '0', joined_foot: '0', tilt_foot: '0', fin_hold: '0', own_cradle: '0', follow_layers: '0', follow_fine: String(shapeLayerEnds.usual), fine_from: 'none', free_edge: '0', care_places: '0', fill_places: 'even', fill_range: 'none', print_turn: 'none', ...plan.usual }, parts };
 }

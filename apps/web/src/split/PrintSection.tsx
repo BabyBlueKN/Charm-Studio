@@ -10,12 +10,15 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
 import { PlanName } from './PlanName';
-import { laidThere, noStandYet, BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, tickPlan, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
+import { laidThere, noStandYet, BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, tapersAll, lineCan, keepPlanEdit, lightPlanItem, savesLittle, tickPlan, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
 import { KeepCut } from './KeepCut';
 import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
+import { AssistCutPanel, AssistPanel } from './AssistBox';
+import { useAssist } from './assist';
+import { assistCutIfOn } from './assistCut';
 import { alikeOf, type Alike } from './alike';
 import { openInPlan } from './cutTool';
 import { hardIn, leftOn, useHardParts } from './hardParts';
@@ -65,22 +68,23 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   // The line of a finished joint that is moved has its own place: `SeamPanel.tsx`.
-  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), every = useEvery((e) => e.on), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), assisting = useAssist((a) => !!a.running), looksAtCut = useAssist((a) => !!a.running?.after), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
-    <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={!!splitting || !!plan || !!line || unfinished(s)} help={helpLines('Looks at the shape and the colors and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
-      {splitting ? <><button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button><p className="hint">A large part can take a few minutes. Stop keeps the parts that are ready.</p></> : line ? (
+    <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={looksAtCut || !!splitting || !!plan || !!line || unfinished(s)} help={helpLines('Looks at the shape and the colors and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
+      {looksAtCut ? <AssistCutPanel /> : splitting ? <><button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button><p className="hint">A large part can take a few minutes. Stop keeps the parts that are ready.</p></> : line ? (
         <>
           <p className="hint" data-testid="plan-line-hint">{line.index < 0 ? <>Draw round what should be <strong>a part of its own</strong>.</> : <>Changing where <strong>{line.state.items[line.index]!.name || 'this part'}</strong> is cut off.</>} Nothing is cut yet.</p>
           {(line.edges ?? 1) > 1 && <button type="button" className="btn" disabled={!!busy || !!s.finding} data-testid="plan-line-next" onClick={() => { const { index, edge = 0, edges = 1 } = line; stopDots(); void editPlanLine(index, (edge + 1) % edges); }}>Another edge of it ({(line.edge ?? 0) + 1} of {line.edges})</button>}
           <DotsPanel />
         </>
       ) : plan ? (
-        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding} onCut={async () => void (await cutPlan())} />
+        <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding || assisting} onCut={async () => { const cut = await cutPlan(); if (cut && !cut.stopped) await assistCutIfOn(); }} />
       ) : (
         <>
+          <AssistCutPanel />
           <ReadyFirst />
           <PrinterField testId="auto-printer" />
           <WhichParts disabled={!!busy || s.choosing} />
@@ -125,7 +129,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     );
   }
   if (plan.walk || plan.cut) return <WalkPanel tints={tints} />;
-  const locks = items.filter((i) => i.locked && i.on).length, point = (i: number | null): void => { lightPlanItem(i); usePlanSizes.setState({ at: i === null ? null : items[i]!.id }); };
+  const tapers = tapersAll(plan, all), locks = items.filter((i) => i.locked && i.on).length, point = (i: number | null): void => { lightPlanItem(i); usePlanSizes.setState({ at: i === null ? null : items[i]!.id }); };
   const chosen = partsChosen(plan), pick = (id: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): void => { const more = e.ctrlKey || e.metaKey || e.shiftKey; choosePlanItem(!more && !plan.several && chosen.length === 1 && chosen[0] === id ? null : id, more); };
   const row = (item: PlanState['items'][number], i: number) => { const held = blocked || !!item.locked; return (
     <li key={i} data-testid="plan-item" className={chosen.includes(item.id) ? 'chosen' : undefined} onPointerEnter={() => point(i)} onPointerLeave={() => point(null)} onFocus={() => point(i)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) point(null); }}>
@@ -141,12 +145,12 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         <HardMark plan={plan} item={item} />
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
-      <button type="button" className={`btn plan-join${joinKnown(item) || item.band ? '' : ' best'}`} disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Best for this part, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Best for this part'} <ChevronDown aria-hidden /></button>
+      <button type="button" className={`btn plan-join${joinKnown(item) || tapers || item.band ? '' : ' best'}`} disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : tapers && item.on ? JOIN_NAMES.taper : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Best for this part, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : tapers && item.on ? JOIN_NAMES.taper : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Best for this part'} <ChevronDown aria-hidden /></button>
       <button type="button" className="icon-btn" disabled={held || !(changeable(item) || lineCan(item))} title={item.locked ? 'Locked: unlock it under “Go over the parts” to change it' : lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
       {open === i && item.on && !item.band && (
         <div className="plan-joint" data-testid="plan-joint">
-          <ConnectorPictures value={joinKnown(item) ? planJoin(item, all) : null} disabled={held} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
-          {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={held} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
+          <ConnectorPictures value={tapers ? 'taper' : joinKnown(item) ? planJoin(item, all) : null} disabled={held} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
+          {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={held} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && !tapers && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
           {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap of={i} kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
             : planJoin(item, all) === 'peg' && <TestGap of={i} kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
           {plugged(item) && !plan.plug && (
@@ -195,6 +199,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   return (
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
+      <AssistPanel plan={plan} blocked={blocked} />
       <PlanParts plan={plan} blocked={blocked} />
       <HardNote plan={plan} blocked={blocked} />
       <PlanGroup plan={plan} blocked={blocked} />
@@ -215,7 +220,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
           <NumberField label="Depth of the back" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>
       )}
-      <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
+      <PlanGaps on={!!plan.gaps} tapers={tapers} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       {locks > 0 && <button type="button" className="btn" disabled={blocked} data-testid="plan-again" title="Locked parts stay exactly as they are" onClick={() => void planAgain()}><Lock aria-hidden /> Plan again, but keep {locks === 1 ? 'the locked part' : `${locks} locked parts`}</button>}
       {/* It stays in view over the list. A click just above it, on a row that is half under it, does nothing: it never cuts. */}

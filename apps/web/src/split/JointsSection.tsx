@@ -66,8 +66,22 @@ function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
   const clean = j.why === 'seated' ? parts.find((p) => j.between.includes(p.key) && p.clean?.connectors.some((c) => c.flat))?.clean : undefined, back = flatBackWords(clean);
   return back && `${back}, ${(clean!.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
 }
-function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
+export function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
   // What was made of an eye comes before the back that its cut gave it.
+  const pin = j.loose[0];
+  if (pin?.pivot && !pin.turns) return pin.blockedBy ? name(pin.blockedBy) + ' blocks the turn.' : 'The part cannot turn at this joint.';
+  if (j.why === 'no-room') return 'The connector did not fit, so glue this joint.';
+  const { built, peg, smaller } = j;
+  if (smaller && (smaller.widthMm || smaller.depthMm || smaller.coverShare) && (built || peg)) {
+    if (built?.kind === 'taper') {
+      const sizes = [smaller.coverShare && built.shape && `${Math.round(100 * built.shape.coverShare)}% of the face`, smaller.widthMm && `${len(built.widthMm, 2)} wide`, smaller.depthMm && `${len(built.lengthMm, 2)} high`].filter(Boolean);
+      if (sizes.length) return `The taper was reduced to ${sizes.join(' and ')} to fit.`;
+    }
+    // What holds and how many stays in the line; a piece of filament has its length there already.
+    const deep = smaller.depthMm && !hasFilament(j) ? `, ${built ? `${len(built.lengthMm, 1)} long` : `${len(peg!.depthMm, 1)} deep`}` : '';
+    return `${baseLine(j, len, name)}, made smaller to fit${deep}`;
+  }
+  if (j.smaller?.at) return `${baseLine(j, len, name)}, moved to fit`;
   const said = baseLine(j, len, name), flat = j.eye ? null : flatWords(j, parts);
   return flat ?? (j.why === 'small' ? (j.prints ? 'Glued on flat, no support under it' : 'Small, so it is glued on without a peg') : j.prints && (j.built || j.peg) ? `${said}, ${PRINTS[j.prints]}` : said);
 }
@@ -240,7 +254,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           )}
           {ready && !!j.size?.flat && (j.built ? j.built.kind !== 'taper' : j.pegs > 0 && !filament) && <p className="hint" role="status" data-testid="joint-tiny">A {j.built?.kind === 'pin' || kind === 'dowel' ? 'pin' : 'peg'} this small often prints badly. {noFilament ? 'Flat and glued is better.' : 'Filament, or flat and glued, is better.'}</p>}
           {ready && filament && (kindOf(chosen) ?? pegs.all ?? 'peg') !== 'filament' && <p className="hint" role="status" data-testid="joint-thin">A printed peg does not fit here, so it is a piece of filament.</p>}
-          {ready && j.loose[0]?.pivot && !j.loose[0].turns && <p className="hint" role="status" data-testid="joint-not-level">The cut is not level here, so the part cannot turn on its pin.</p>}
+          {ready && j.loose[0]?.pivot && !j.loose[0].turns && <p className="hint" role="status" data-testid="joint-not-level">{j.loose[0].blockedBy ? name(j.loose[0].blockedBy) + ' blocks the turn.' : 'The part cannot turn at this joint.'}</p>}
           {ready && kind === 'dowel' && j.loose[0]?.turns && !j.loose[0].pivot && <p className="hint" role="status" data-testid="joint-one-pin">There is room for one round pin only, and with one the part can turn. A square peg does not turn. <button type="button" className="link-btn" disabled={blocked} data-testid="joint-square" onClick={() => choose('peg')}>Use a square peg</button></p>}
           {ready && j.roomy && <p className="hint" role="status" data-testid="joint-roomy">A printed peg fits here too, and holds more.</p>}
           {ready && !own && !j.built && !j.peg && j.why === 'small' && <p className="hint" role="status" data-testid="joint-small">A small part lies flat to print and is glued on. A peg would lift it off the plate.{room && room.why === null ? ' For a firmer hold, filament fits.' : ''}</p>}

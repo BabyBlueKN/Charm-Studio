@@ -30,7 +30,7 @@ export interface Risk {
   neck?: { atMm: number; wideMm: number };
   /** A brim and a joined foot would be enough. */
   footHelps?: true;
-  /** It is a thin part on its edge, and thin fins of ours beside it would hold it by the sums (`fin_hold`). Said by the file builder, for a part that has none. */
+  /** It is a thin part on its edge or a column, and thin fins of ours beside it would hold it by the sums (`fin_hold`). Said by the file builder, for a part that has none. */
   finsHelp?: true;
   /** A tip as small as those that failed in print. */
   failed?: true;
@@ -76,12 +76,11 @@ function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly numbe
 export function riskOf(all: readonly Shape[], hold: Hold, r: SafeRules): Risk | null {
   if (hold.heightMm <= r.lowMm) return null;
   const { lo, hi } = boundsOf(all), g = gridOf(lo, hi, 0.3, 0.3), footMm2 = Math.max(hold.areaMm2, sectionAt(all, lo[2]! + r.tipAtMm, g).reduce((n, v) => n + v, 0) * g.cell ** 2), said = { heightMm: hold.heightMm, footMm2 };
-  // Without anything on the plate `holdOf` finds nothing that stands, so nothing that tips.
   if ((hold.need !== 'ok' || !hold.lever) && footMm2 < (hold.has.foot ? r.footedMm2 : r.tipMm2)) return { why: 'tip', ...said, ...(!hold.has.foot && hold.areaMm2 < r.failedMm2 && { failed: true as const }) };
   const neck = neckOf(all, lo, hi, r);
   if (neck) return { why: 'neck', ...said, neck };
   // Where a brim alone is enough, the check of the plate says so.
-  return hold.fine || hold.need !== 'foot' ? null : { why: 'top', ...said };
+  return hold.fine || hold.need !== 'foot' ? null : { why: hold.areaMm2 ? 'top' : 'tip', ...said };
 }
 /** The same from the shapes alone, and whether a joined foot would do. `has`: what it has already. */
 export function safetyOf(all: readonly Shape[], has: Hold['has'], hold: HoldRules, r: SafeRules): Risk | null {

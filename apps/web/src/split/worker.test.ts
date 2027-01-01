@@ -187,3 +187,17 @@ describe('check before printing (CX-49)', () => {
     }
   });
 });
+
+it('sends one red mesh and the full place count past the edge limit', async () => {
+  const { mostEdges } = splitterDefaults.check, count = mostEdges + 1;
+  const rows = Array.from({ length: count }, (_, i) => {
+    const x = 2 * (i % 200), y = 2 * Math.floor(i / 200), v = 3 * i + 1;
+    return [`v ${x} ${y} 0`, `v ${x + 1} ${y} 0`, `v ${x} ${y + 1} 1`, `f ${v} ${v + 1} ${v + 2}`].join('\n');
+  });
+  await api.open('triangles.obj', new TextEncoder().encode(rows.join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  const marks = api.marks('edges', 1);
+  expect(marks).toHaveLength(1);
+  expect(marks[0]).toMatchObject({ edgePlaces: count, sampled: true });
+  expect(marks[0]!.indices).toHaveLength(36 * mostEdges);
+});

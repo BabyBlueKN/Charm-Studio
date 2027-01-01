@@ -14,6 +14,10 @@ const joint = (a: string, b: string, pegs = 1, why: PegsHere['why'] = null): Peg
 const plane = (part: string): CutStep => ({ part, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null });
 
 describe('what a joint with magnets is said to have', () => {
+  it('suggests a smaller magnet if the solid wall was already thin', () => {
+    const thin = { key: 'a', mm: 0.6, thinBefore: true } as const;
+    expect(wallWords({ thin }, () => 'A', () => true)).toMatch(/Try a smaller magnet\.$/);
+  });
   it('in the list, also where none fit', () => {
     expect(magnetLine(magnets('a', 'b', 'two'), 0, 'off')).toBe('Two magnets in each part, 5 × 2 mm');
     expect(magnetLine(magnets('a', 'b', 'peg'), 1, null)).toBe('One magnet in each part, 5 × 2 mm, and a peg');

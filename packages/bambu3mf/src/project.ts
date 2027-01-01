@@ -4,14 +4,14 @@
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
 import { needsFlexibleTool, colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { printingDefaults } from '@charm-studio/defaults';
+import { printingDefaults, quickPrintDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
-import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
+import { addedBy, estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
 import { brimOfSettings, fitsHeight, isPrinted, startAt } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
@@ -120,7 +120,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** With the estimate: what each support of ours adds to its plate, by the part it is for (`PartInput.helps`). */ added?: ReadonlyMap<number, { seconds: number; grams: number }>; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -225,9 +225,17 @@ function filamentsOf(objects: readonly ObjectInput[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+/** What Speed changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
+function quickFilament(cat: BambuCatalog, presets: PresetData, { strategy, machinePreset }: PrintPlan, slot: FilamentSlot, { preset, overrides }: FilamentInput): Config {
+  if (strategy !== 'figure-speed') return {};
+  const Q = quickPrintDefaults, of = (k: string): number => Number.parseFloat(String([overrides[k] ?? preset[k] ?? ''].flat()[0])), product = cat.filaments.find((f) => f.id === slot.productId)?.name ?? '';
+  const own = of('filament_z_hop'), lift = Number.isFinite(own) ? own : Number.parseFloat(String([resolvePreset(presets, 'machine', machinePreset.name).z_hop ?? ''].flat()[0]));
+  return { ...(Q.cool.products.includes(product) && of('slow_down_layer_time') > Q.cool.seconds && { slow_down_layer_time: [String(Q.cool.seconds)] }), ...(lift > Q.liftMm && { filament_z_hop: [String(Q.liftMm)] }) };
+}
+
 /** How long a layer in this filament needs to cool, s, and the slowest the nozzle goes for that, mm/s. Null: it is not slowed down, or its profile is not known. */
 export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuExportInput, 'catalog' | 'presets' | 'vendorPresets' | 'plan'>, slot: FilamentSlot): { seconds: number; slowestMmS: number } | null {
-  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, of = (k: string): number => Number.parseFloat(String([f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
+  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, quick: Config = f ? quickFilament(catalog, presets, plan, slot, f) : {}, of = (k: string): number => Number.parseFloat(String([quick[k] ?? f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
   return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
 }
 
@@ -259,6 +267,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   for (const s of slots) {
     const r = filamentInput(catalog, presets, inp.vendorPresets ?? null, machineName, s, issues);
     if (r) {
+      Object.assign(r.input.overrides, quickFilament(catalog, presets, plan, s, r.input));
       // What an opened file changed in this filament goes on top of the filament's own settings.
       Object.assign(r.input.overrides, plan.fromFile?.filaments[s.id]);
       const most = plan.maxFlow?.[s.id], own = [r.input.overrides[FLOW] ?? r.input.preset[FLOW] ?? []].flat();
@@ -504,7 +513,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = inp.mainNozzleOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
+    outside = inp.mainNozzleOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))), objects);
     // Where it may be used and the parts leave it free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
     plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on).includes(touch) && !inp.mainNozzleOnly && filamentsOf(on).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
@@ -519,7 +528,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   });
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name, ...(inp.note && { note: inp.note }) });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
-  const estimate = inp.estimate && estimatePlates(forEstimate, works);
+  const estimate = inp.estimate && estimatePlates(forEstimate, works), added = estimate ? addedBy(forEstimate, works!, estimate) : null;
   const solid = objects.reduce((n, o) => n + (o.extra ?? []).filter((e) => e.name === SOLID_NAME).length, 0);
   return {
     ok: true,
@@ -538,5 +547,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     },
     ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate) }),
+    ...(added?.size && { added }),
   };
 }

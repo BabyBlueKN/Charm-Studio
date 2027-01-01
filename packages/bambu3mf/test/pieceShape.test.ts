@@ -6,7 +6,7 @@ import { slotFor } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { box } from '../src/purge';
 import { stripArea, type PieceShape } from '../src/pieceShape';
-import { buildFigureProject, meshVolume, pieceForm, purgePiece, type FigurePart, type Mesh } from '../src';
+import { buildFigureProject, meshVolume, pieceForm, purgePiece, type FigureInput, type FigurePart, type Mesh } from '../src';
 
 const R = splitterDefaults.purge, S = R.shapes, LAYER = 0.2, SHAPES = ['pot', 'stand'] as const;
 /** Boxes as one part, each in its filament. */
@@ -89,6 +89,20 @@ describe('on the plates', () => {
   const make = (parts: FigurePart[], more: object = {}) => { const r = buildFigureProject({ title: 'Shapes', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, inTurn: true, layoutOnly: true, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
   it('is what was chosen where there is room', () => {
     for (const shape of SHAPES) { const r = make([two('A', 20), two('B', 20)], { shape }); expect(r.blocks!.map((b) => b.shape)).toEqual([shape, shape]); expect(r.turns).toMatchObject({ pieces: 2, shaped: 2 }); }
+  });
+  it('stays as narrow as even layers make it in the profiles whose layers follow the shape, so that a stand has room', () => {
+    // A wedge in two colors: by its slope alone its layers would be thin.
+    const a = two('A', 20), wedge: FigurePart = { ...a, positions: Array.from(a.positions, (v, i) => (i % 3 === 2 && v > 1 ? v - 0.8 * a.positions[i - 1]! : v)) };
+    const of = (strategy: FigureInput['strategy'], own: FigureInput['own'] = {}) => { const ask = { strategy, own, shape: 'stand', estimate: true }, both = [wedge, { ...wedge, name: 'B' }], r = make(both, ask), file = make(both, { ...ask, layoutOnly: false }); return { shapes: r.blocks!.map((b) => b.shape), wide: r.blocks![0]!.size[0], changes: r.estimate![0]!.changes, list: 'Metadata/layer_heights_profile.txt' in unzipSync(file.bytes) }; };
+    for (const s of ['figure-speed', 'figure-balanced', 'figure-quality'] as const) {
+      const now = of(s);
+      expect(now, s).toEqual(of(s, { follow_layers: '0' }));
+      expect(now, s).toMatchObject({ shapes: ['stand', 'stand'], list: false });
+      // Chosen by hand it still follows the shape, with more changes.
+      const chosen = of(s, { follow_layers: '1' });
+      expect(chosen.list, s).toBe(true);
+      expect(chosen.changes, s).toBeGreaterThan(now.changes);
+    }
   });
   it('never takes a further plate, or a part its piece: there the block stays', () => {
     // Two tall parts, one behind the other: with a pot behind each they no longer fit on one plate.

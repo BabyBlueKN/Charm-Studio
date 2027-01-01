@@ -1222,6 +1222,19 @@ export class PartsView implements TurnedView {
       return [x - half, y - half, x + half, y + half];
     });
   }
+  /** The square of a picture (`sight.box`) round a place of a part with its middle there, `radius` mm to each side. Null out of view. */
+  placeIn(sight: Sight, id: string, at: Vec3, radius: number): [number, number, number, number] | null {
+    return this.seen({ ...sight, box: undefined }, false, () => {
+      const group = this.shown.get(id)?.group;
+      if (!group) return null;
+      this.camera.updateMatrixWorld();
+      group.updateWorldMatrix(true, false);
+      const { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), middle = group.localToWorld(new THREE.Vector3(...at));
+      const on = (v: THREE.Vector3): [number, number] => { const q = v.project(this.camera); return [(q.x * w) / side / 2 + 0.5, 0.5 - (q.y * h) / side / 2]; };
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(radius), [x1, y1] = on(middle.clone().add(up)), [x, y] = on(middle.clone()), half = Math.hypot(x1 - x, y1 - y);
+      return half > 0 && Number.isFinite(half) ? [x - half, y - half, x + half, y + half] : null;
+    });
+  }
   /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. By some thousand points of each: exact to a few px. */
   modelOnScreen(): { left: number; top: number; right: number; bottom: number } | null {
     const { left, top, width, height } = this.host.getBoundingClientRect(), p = new THREE.Vector3(), out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }, to = (v: number): number => Math.max(-1, Math.min(1, v));
@@ -1243,6 +1256,13 @@ export class PartsView implements TurnedView {
       const [x0, y0, x1] = sight.box ?? [0, 0, 1], { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h);
       const at = [w / 2 + (x0 + x * (x1 - x0) - 0.5) * side, h / 2 + (y0 + y * (x1 - x0) - 0.5) * side] as const, hit = this.pick(...at);
       return hit && 'part' in hit ? { id: hit.part, ...this.rayTo(hit.part, at) } : null;
+    });
+  }
+  /** The same for the middle of each of `n` x `n` cells of the picture, row by row from the top: one drawing for all of them, where `pointIn` makes one for each. */
+  pointsIn(sight: Sight, n: number): ({ id: string; from: Vec3; way: Vec3 } | null)[] {
+    return this.seen(sight, false, () => {
+      const [x0, y0, x1] = sight.box ?? [0, 0, 1], { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), long = (x1 - x0) * side, left = w / 2 + (x0 - 0.5) * side, top = h / 2 + (y0 - 0.5) * side;
+      return this.numbered(left, top, long, n).map(({ hit }, c) => (hit && 'part' in hit ? { id: hit.part, ...this.rayTo(hit.part, [left + (((c % n) + 0.5) / n) * long, top + ((Math.floor(c / n) + 0.5) / n) * long]) } : null));
     });
   }
   /** Does something as seen from there, and puts the view back. */
@@ -1636,8 +1656,17 @@ export class PartsView implements TurnedView {
     this.standAt(new THREE.Vector3(...v.direction).setLength(far));
   }
 
-  /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
+  /** What is under the pointer. */
   private pick(x: number, y: number, loose = false): Picked | null {
+    // The middle of the pixel is the point asked for: the ray for the worker goes through the same.
+    const { hit, within } = this.numbered(x - 0.5, y - 0.5, 1, 1, loose)[0]!, span = hit && 'part' in hit && within ? this.span([x, y]) : null;
+    return hit && 'part' in hit && span?.open ? { ...hit, inner: true } : hit;
+  }
+  /**
+   * What is seen in each of `n` x `n` cells of a square of the window, row by row from the top, read from a picture of as many pixels in which everything has a colour of its own.
+   * Needs no search tree, so a million triangles open at once. `within`: met from inside.
+   */
+  private numbered(left: number, top: number, side: number, n: number, loose = false): { hit: { place: number } | { part: string } | null; within: boolean }[] {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
@@ -1659,22 +1688,22 @@ export class PartsView implements TurnedView {
     });
     for (const o of hidden) o.visible = false;
     this.scene.background = null;
-    const { clientWidth: w, clientHeight: h } = this.host, px = new Uint8Array(4);
-    // The middle of the pixel is the point asked for: the ray for the worker goes through the same.
-    this.camera.setViewOffset(w, h, x - 0.5, y - 0.5, 1, 1);
-    this.renderer.setRenderTarget(this.pickTarget);
+    const { clientWidth: w, clientHeight: h } = this.host, px = new Uint8Array(4 * n * n), target = n === 1 ? this.pickTarget : new THREE.WebGLRenderTarget(n, n);
+    this.camera.setViewOffset(w, h, left, top, side, side);
+    this.renderer.setRenderTarget(target);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    this.renderer.readRenderTargetPixels(this.pickTarget, 0, 0, 1, 1, px);
+    this.renderer.readRenderTargetPixels(target, 0, 0, n, n, px);
     this.renderer.setRenderTarget(null);
+    if (target !== this.pickTarget) target.dispose();
     this.camera.clearViewOffset();
     this.scene.background = background;
     for (const o of hidden) o.visible = true;
     list.forEach(({ mesh }, i) => { mesh.material = own[i]!; });
     this.draw();
-    const hit = list[px[0]! + 256 * px[1]! - 1]?.hit ?? null, span = hit && 'part' in hit && px[2]! > 127 ? this.span([x, y]) : null;
-    return hit && 'part' in hit && span?.open ? { ...hit, inner: true } : hit;
+    // The graphics card gives the lowest row first.
+    return Array.from({ length: n * n }, (_, c) => { const at = 4 * ((n - 1 - Math.floor(c / n)) * n + (c % n)); return { hit: list[px[at]! + 256 * px[at + 1]! - 1]?.hit ?? null, within: px[at + 2]! > 127 }; });
   }
 
   private place(e: PointerEvent): [number, number] {

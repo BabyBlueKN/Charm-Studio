@@ -164,7 +164,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
     <div className="taper-sliders" data-testid={testId}>
       {drill && typeof of === 'string' && (
         <div className="simple-line">
-          <label className="check"><input type="checkbox" checked={!!hand.pivot} disabled={disabled} data-testid={`${testId}-pivot`} onChange={(e) => keep({ pivot: e.target.checked || undefined, count: undefined, betweenMm: undefined, gapMm: undefined })} /> The part can turn on one pin</label>
+          <label className="check"><input type="checkbox" checked={!!hand.pivot} disabled={disabled} data-testid={`${testId}-pivot`} onChange={(e) => keep({ pivot: e.target.checked || undefined, count: undefined, betweenMm: undefined, gapMm: undefined })} /> Try to let the part turn on one pin</label>
           <HelpMark what="a part that turns">For an arm, for example. The pin is glued into the smaller part only. It turns on the spot and does not tip, and it keeps its place only when the pin sits tight: make the room less than 0 for tighter, or try the test piece first. Its hole must not be made wider later, so it fits in thin parts. Not print-tested yet.</HelpMark>
         </div>
       )}

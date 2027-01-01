@@ -9,7 +9,7 @@ import type { PrintCost } from '../export/shownPart';
 import type { SheetItem, SheetJob, SheetLook } from '../export/worker';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type InkPlan } from '../printing/spools';
-import { plateOf, useSplitPrinter, useSplitWay, splitWayFor } from '../split/plates';
+import { plateOf, SPLIT_PROFILES, useSplitPrinter, useSplitWay, splitWayFor } from '../split/plates';
 import { useCosts } from './costs';
 import { joinShades, lowestFirst, NOT_JOINED, type Joined } from './fewest';
 import { spotNow, type PlatesShown } from './plates';
@@ -54,6 +54,9 @@ export function drawnOf(seen: SheetLook, { catalog, printer, nozzleMm, two, hexe
   });
   return { shown: { ...all[0]!, plates: all.flatMap((p) => p.plates) }, plateAt: at, sides };
 }
+/** Another profile, among the ways and what they take. */
+const PROFILE = 'profile ';
+export const profileWay = (s: StrategyKind): string => `${PROFILE}${s}`;
 /** The one press, among the ways and what they take. */
 export const FEWEST = 'fewest';
 const NO_SIDES: readonly SheetSide[] = [], NO_PLATES: ReadonlyMap<number, number> = new Map();
@@ -93,7 +96,7 @@ export function useSheetPlates(catalog: BambuCatalog | null, held: ReadonlySet<s
   const { shown, plateAt, sides } = useMemo(() => (seen ? drawnOf(seen, drawnFor) : { shown: null, plateAt: NO_PLATES, sides: NO_SIDES }), [seen, drawnFor]);
   // What each way would take, with only what is held in its place.
   const [asked, fewest] = useMemo(() => [base, better?.job ?? null].map((j) => (j ? { ...j, items: j.items.map(({ stay, ...i }) => (stay && held.has(itemKey(i)) ? { ...i, stay } : i)) } : null)) as [SheetJob | null, SheetJob | null], [base, better, held]), basis = useMemo(() => [catalog, asked && JSON.stringify({ ...asked, catalog: null }), JSON.stringify(files.map((f) => f.parts.map((p) => [p.id, p.sizeMm, p.flat, p.away, p.support?.times]))), JSON.stringify(joined.chosen)], [catalog, asked, files, joined]);
-  const costs = useCosts({ basis, ways: items.length > 1 ? [FEWEST, ...ways] : [], now: arrange, of: null, cost: (w) => sheetCostInWorker(w === FEWEST ? fewest! : { ...asked!, arrange: w as ArrangeBy }), ready: ready && !!asked });
+  const costs = useCosts({ basis, ways: [...(items.length > 1 ? [FEWEST, ...ways] : []), ...(items.length ? SPLIT_PROFILES.filter((s) => s !== way.strategy).map(profileWay) : [])], now: arrange, of: null, cost: (w) => sheetCostInWorker(w === FEWEST ? fewest! : w.startsWith(PROFILE) ? { ...asked!, arrange, strategy: w.slice(PROFILE.length) as StrategyKind } : { ...asked!, arrange: w as ArrangeBy }), ready: ready && !!asked });
   const wrong = seen?.runs.flatMap((r) => (r.look.ok ? [] : r.look.issues)).find((i) => i.severity === 'error')?.message ?? (seen?.runs.some((r) => !r.look.ok) ? 'The plates could not be laid out.' : null);
   return { plan, to, job, items, seen, seenItems: known?.items ?? [], ready, shown, problem: failed?.of === of ? failed.text : ready ? wrong : null, of, printer, strategy: way.strategy, way, basis, plateAt, sides, asked, ways, costs, drawnFor, better, joined };
 }

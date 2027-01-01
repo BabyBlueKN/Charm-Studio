@@ -43,7 +43,8 @@ test('even gloss says what it takes, slows only the outside walls, for all or fo
   await expect(gloss).toBeChecked();
   const on = await saved(page), differ = Object.keys(on.all).filter((k) => JSON.stringify(on.all[k]) !== JSON.stringify(before.all[k]));
   expect(wall(on.all)).toBe('60');
-  expect(differ.sort()).toEqual(['different_settings_to_system', 'outer_wall_speed']);
+  // The profile of a figure names that speed among its changes already.
+  expect(differ.filter((k) => k !== 'different_settings_to_system')).toEqual(['outer_wall_speed']);
   await id(page, 'set-even_gloss-back').click();
   await expect(gloss).not.toBeChecked();
   await id(page, 'set-part-choice').selectOption({ index: 1 });
@@ -54,16 +55,16 @@ test('even gloss says what it takes, slows only the outside walls, for all or fo
   await id(page, 'part-even_gloss-value').uncheck();
   const back = await saved(page);
   expect(back).toEqual(before);
-  // Around walls from the start, and it can be turned off.
+  // Around walls only when one wants it: it takes longer.
   const around = id(page, 'set-reduce_crossing_wall-value');
-  await expect(around).toBeChecked();
-  expect(before.all.reduce_crossing_wall).toBe('1');
-  await around.uncheck();
-  expect((await saved(page)).all.reduce_crossing_wall).toBe('0');
+  await expect(around).not.toBeChecked();
+  expect(before.all.reduce_crossing_wall ?? '0').toBe('0');
+  await around.check();
+  expect((await saved(page)).all.reduce_crossing_wall).toBe('1');
   await id(page, 'set-reduce_crossing_wall-back').click();
-  await expect(around).toBeChecked();
+  await expect(around).not.toBeChecked();
   // The fine profile has slow outside walls already.
-  await id(page, 'print-quality-max-detail').click();
+  await id(page, 'print-quality-figure-ultra').click();
   await expect(gloss).toHaveCount(0, { timeout: 90_000 });
 });
 
