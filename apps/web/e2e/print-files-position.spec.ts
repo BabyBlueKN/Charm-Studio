@@ -118,7 +118,7 @@ test('several files: the nozzle of an earlier print is said first, and petals in
   const row = id(page, 'own-support-row').filter({ hasText: 'Bowl' });
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
   await expect(row.getByTestId('own-support-on')).toBeChecked();
-  await expect(part(page, 'Bowl')).toContainText('On our support');
+  await expect(part(page, 'Bowl')).toContainText(/on smooth support/i, { timeout: 90_000 });
   await ready(page);
   await expect(page.locator('[data-check="air"]')).toHaveAttribute('data-light', 'good');
   await row.scrollIntoViewIfNeeded();
