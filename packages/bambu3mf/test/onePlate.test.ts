@@ -14,9 +14,15 @@ const block = (name: string, [x, y, z]: [number, number, number], own?: OwnValue
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 /** A1: the head needs more room beside a tall part than this plate has left. */
-const look = (parts: FigurePart[], more: Partial<FigureInput> = {}) => {
+const build = (parts: FigurePart[], more: Partial<FigureInput> = {}) => {
   const r = buildFigureProject({ title: 'T', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, ...more });
   if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+  return r;
+};
+/** What the page is told of the objects, before a file is made. */
+const stood = (parts: FigurePart[]) => build(parts, { layoutOnly: true }).objects?.map((o) => o.together);
+const look = (parts: FigurePart[]) => {
+  const r = build(parts);
   const text = strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!), of = (s: string, key: string): string | undefined => s.match(new RegExp(`key="${key}" value="([^"]*)"`))?.[1];
   return { plates: r.plates.length, how: text.split('<plate>').slice(1).map((p) => of(p, 'print_sequence')), objects: text.split('<object ').slice(1).map((o) => [of(o, 'name'), of(o.split('<part ')[0]!, 'layer_height') ?? 'of all', (o.match(/<part /g) ?? []).length]) };
 };
@@ -27,6 +33,7 @@ it('prints them together on one plate, each object with its own layers', () => {
   const r = look(two(fine));
   expect(r.plates).toBe(1);
   expect(r.how).not.toContain('by object');
+  expect([stood(two(fine)), stood(two()), stood(two({ ...fine, print_turn: '1' }))]).toEqual([[true, true], [undefined], [undefined, undefined]]);
   expect(r.objects.sort()).toEqual([['Large', 'of all', 1], ['Small', '0.12', 1]]);
   // Several with the same layers stay one object.
   const nine = look([block('Bowl', [110, 110, 40], fine), block('Small bowl', [75, 75, 35]), block('Foot', [80, 80, 30]), ...[31, 41, 51, 61, 71].map((z) => block(`Column ${z}`, [14, 14, z]))]);

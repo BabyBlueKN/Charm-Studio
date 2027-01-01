@@ -842,7 +842,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
       const id = g[0]!, own = g.map((k) => at.get(k)!);
       const { lo, hi } = boundsOf(g.flatMap((k) => [meshes.get(k)!, ...(extra.get(k) ?? []).filter(isPrinted).map((e) => e.mesh)]));
       const brim = Math.max(...own.map((i) => brimOf(turned[i]!)));
-      return { plate: plateOf.get(id)!, parts: own, x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: layered(own, (i) => highOf(boxes[i]!.id)).high };
+      return { plate: plateOf.get(id)!, parts: own, x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: layered(own, (i) => highOf(boxes[i]!.id)).high, ...(apiece && { together: true as const }) };
     };
     const placed = new Map(groups.map((g) => [g, stand(g)]));
     const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
@@ -860,7 +860,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     // A look at the plates shows what is wrong with an order; a file with it is not made.
     if (!layoutOnly) for (const [k] of plates.entries()) {
       const here = standing.filter((o) => o.plate === k), clash = turnClashes(here, room)[0], name = (o: { parts: number[] }): string => parts[o.parts[0]!]!.name;
-      if (clash && !apiece) return fail(`On plate ${k + 1} the printer would hit ${name(here[clash.first]!)} while it prints ${name(here[clash.then]!)}. Change the print order.`);
+      if (clash) return fail(`On plate ${k + 1} the printer would hit ${name(here[clash.first]!)} while it prints ${name(here[clash.then]!)}. Change the print order.`);
     }
     const brims = new Map<string, BrimPoint[]>(), settingsOf = (id: string): Values => plan.objects.find((o) => o.id === id)!.settings;
     for (const group of joined) {

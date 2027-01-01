@@ -1,7 +1,7 @@
 ## Changelog
 
 ### Changed
-- Print: with one filament, a part with its own layer height no longer takes a further plate because of the print head. The parts then go up together, layer by layer, each with its own layers. Where one after another fits on as few plates, where an order was chosen, and with several filaments, nothing changes.
+- Print: with one filament, a part with its own layer height no longer takes a further plate because of the print head. The parts then go up together, layer by layer, each with its own layers. Where one after another fits on as few plates, where an order was chosen, and with several filaments, nothing changes. Under "Print order" the page then says "all together, so that they stay on fewer plates".
 
 ## Test results
 
