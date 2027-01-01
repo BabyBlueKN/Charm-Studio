@@ -4,6 +4,7 @@
  * speeds, flows and accelerations of the profile. What cannot be read from a profile is in `printEstimateDefaults`, fitted to sliced files
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
+import { isPrinted } from './finalJob';
 import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
 import { toolTower } from './toolTower';
@@ -89,6 +90,9 @@ interface Work {
   long: Float64Array;
   /** For the moves between the lines. */
   between: Float64Array;
+  /** What going round the walls adds to them, on the way to every island of a layer; and how much of it one such way takes. Nothing for the first one of a layer: the head is there. */
+  detour: Float64Array;
+  detourOne: number;
   /** How much outline each filament has on each layer. */
   ink: Float64Array[];
   mm3: Float64Array;
@@ -99,15 +103,20 @@ interface Work {
   /** What support takes for the space under what has to be held up, and for its area seen from below, both mm³. */
   supportMm3: number;
   supportMm2: number;
+  /** Of both, what stands under level faces it touches: long lines there and back, not small round branches. */
+  supportEvenMm3: number;
   /** How high support reaches, and how much of what it holds is there: by layers. */
   heldAt: Float64Array;
   /** Flat rings round what stands on the plate, mm². */
   brimMm2: number;
 }
 
-function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
+/** The layers of an object as high as `heightMm`; `endMm`: the top of all that is printed in it, also of posts, feet and purge pieces. */
+function topsOf(o: ObjectInput, of: Of, heightMm: number, endMm: number): { top: number; h: number; of: Of }[] {
   const out: { top: number; h: number; of: Of }[] = [], usual = of('layer_height', 0.2), start = of('initial_layer_print_height', usual), at = (z: number): Of => { const r = o.ranges.find((q) => z >= q.minZ - 1e-6 && z < q.maxZ - 1e-6); return r ? Object.assign((k: string, or: number, second?: boolean) => (r.settings[k] !== undefined ? num(r.settings[k], or) : of(k, or, second)), { text: (k: string) => (r.settings[k] !== undefined ? first(r.settings[k]) : of.text(k)) }) : of; };
-  if (o.layers) { let z = 0; for (const top of topsOfProfile(o.layers, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
+  // Bambu Studio drops a list of heights that ends anywhere but at the top of the object, and prints all of it in its usual layers.
+  const list = o.layers?.split(';').map(Number);
+  if (list && Math.abs(list.at(-2)! - endMm) < E.listEndsMm && Math.abs(list[1]! - start) < 1e-6) { let z = 0; for (const top of topsOfProfile(o.layers!, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
   for (let z = 0; ;) {
     const here = at(z), h = z ? here('layer_height', usual) : start;
     if (!(h > 0) || (z && z + h / 2 > heightMm)) return out;
@@ -167,12 +176,13 @@ function halfTurnsOf(points: readonly number[]): number {
   }
   return Math.max(2, sum / Math.PI);
 }
+const ASLANT = { cos: Math.cos((E.overlap.aslantDeg * Math.PI) / 180), sin: Math.sin((E.overlap.aslantDeg * Math.PI) / 180) };
 class Joined {
   private readonly every: number;
   private readonly rows = new Map<number, { x: number; turn: number; long: number; of: number }[]>();
   /** The corners of the outlines of a layer, by their places, and which hang together. */
   private readonly corners = new Map<number, { at: Map<number, number>; up: number[]; xy: number[]; lines: number[] }>();
-  private static top(up: number[], i: number): number { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; }
+  static top(up: number[], i: number): number { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; }
   constructor(private readonly layers: number, private readonly fit: number, private readonly arcs: boolean, /** An outer and an inner wall side by side, mm. */ private readonly walls: number) { this.every = Math.max(1, Math.floor(layers / E.overlap.layers)); }
   /** A piece of the outline of layer k, with the solid on its left. */
   add(k: number, x0: number, y0: number, x1: number, y1: number, long: number): void {
@@ -184,10 +194,12 @@ class Joined {
     const start = corner(x0, y0), end = corner(x1, y1), of = Joined.top(up, start);
     if (start !== end) lines.push(start, end);
     up[of] = Joined.top(up, end);
-    const gap = E.overlap.rowMm, lo = Math.ceil(Math.min(y0, y1) / gap - 0.5), hi = Math.ceil(Math.max(y0, y1) / gap - 0.5), rise = Math.abs(y1 - y0);
+    // The lines across lie aslant, as those of a filling do: along x they would never meet a wall that runs that way.
+    const turned = (x: number, y: number): [number, number] => [x * ASLANT.cos + y * ASLANT.sin, y * ASLANT.cos - x * ASLANT.sin], [a0, b0] = turned(x0, y0), [a1, b1] = turned(x1, y1);
+    const gap = E.overlap.rowMm, lo = Math.ceil(Math.min(b0, b1) / gap - 0.5), hi = Math.ceil(Math.max(b0, b1) / gap - 0.5), rise = Math.abs(b1 - b0);
     for (let r = lo; r < hi; r++) {
       const key = (k / this.every) * 65536 + r + 32768, row = this.rows.get(key) ?? [];
-      row.push({ x: x0 + (((r + 0.5) * gap - y0) / (y1 - y0)) * (x1 - x0), turn: y1 > y0 ? -1 : 1, long: Math.min(10, long / rise), of });
+      row.push({ x: a0 + (((r + 0.5) * gap - b0) / (b1 - b0)) * (a1 - a0), turn: b1 > b0 ? -1 : 1, long: Math.min(10, long / rise), of });
       this.rows.set(key, row);
     }
   }
@@ -248,6 +260,35 @@ function brimOf(of: Of, { outside }: Seen): number {
   const w = of('brim_width', 0);
   return /outer/.test(of.text('brim_type')) ? outside.mm * w + Math.PI * w * w * outside.count : 0;
 }
+/**
+ * How much of the walls there is room for: a strip narrower than one line gets none, one too narrow for a second loop only the outer one, and what is left between is
+ * closed with a thin line of its own. `outer`, `inner`: shares of the lines as the outline asks for them; `gap`: share of the area. `edgeMm`: of the outline; `wo`, `fo`,
+ * `fi`: the outer line, and how far apart outer and inner lines lie. A line across a strip is seldom square to it, so the widths across are taken down by as much on average.
+ */
+function roomFor({ runs }: Seen, edgeMm: number, wo: number, fo: number, fi: number, loops: number, varied: boolean): { outer: number; inner: number; gap: number } {
+  const all = { outer: 1, inner: 1, gap: 0 };
+  if (!runs.length || !(edgeMm > 0)) return all;
+  const aslant = Math.max(1, edgeMm / (2 * runs.length * E.overlap.rowMm));
+  let area = 0, one = 0, more = 0, gap = 0;
+  for (const run of runs) {
+    const wide = run / Math.sqrt(aslant), second = wo + fo + 2 * fi;
+    area += run;
+    if (varied) {
+      // Lines as wide as it takes: one alone in a thin strip, then two and more, and nothing left between them.
+      if (wide < E.thinnestMm) continue;
+      const lines = Math.min(2 * loops, wide < 2 * E.squeeze * fo ? 1 : 2 + Math.max(0, Math.round((wide - 2 * fo) / fi)));
+      one += Math.min(1, lines / 2);
+      more += Math.max(0, lines / 2 - 1);
+      if (lines < 2 * loops) gap += Math.max(0, run - aslant * lines * (lines > 2 ? fi : fo));
+      continue;
+    }
+    if (wide < E.leastWide * wo) continue;
+    one++;
+    for (let i = 1; i < loops; i++) if (wide >= E.squeeze * second + 2 * fi * (i - 1)) more++;
+    if (loops > 1 && wide < E.squeeze * second) gap += Math.max(0, run - 2 * fo * Math.sqrt(aslant));
+  }
+  return { outer: one / runs.length, inner: loops > 1 ? more / runs.length / (loops - 1) : 1, gap: area ? gap / area : 0 };
+}
 /** How long the lines of a filling are that leaves `share` of the area to it: the walls take as much from every stretch across. */
 function lineOf({ runs }: Seen, share: number): number {
   let all = 0;
@@ -262,16 +303,19 @@ function lineOf({ runs }: Seen, share: number): number {
   return runs.length ? want / runs.length : 0;
 }
 
+type Holds = typeof E.support.level | typeof E.support.touching | typeof E.support.curved;
 /** One mesh of an object, cut at the middle of every layer. */
 function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), narrow = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
-  let supportMm3 = 0, supportMm2 = 0;
+  let supportMm3 = 0, supportMm2 = 0, supportEvenMm3 = 0;
   const heldAt = new Float64Array(n), bridge = new Float64Array(n), slightly = new Float64Array(n);
   const crossed = new Float64Array(n);
   for (const [a, b] of seams(mesh, filament)) { const lo = Math.min(p[a + 2]!, p[b + 2]!), hi = Math.max(p[a + 2]!, p[b + 2]!); for (let k = under(lo); k < n && mid[k]! < hi; k++) if (mid[k]! > lo) crossed[k]!++; }
   const jerk = layers[0]!.of('machine_max_jerk_x', 9), joined = new Joined(n, layers[0]!.of('resolution', 0.012), layers[0]!.of('enable_arc_fitting', 1) !== 0, layers[0]!.of('outer_wall_line_width', 0.42) + layers[0]!.of('inner_wall_line_width', 0.45));
+  /** Faces that support holds up; `meets`: corners of the same place lead to one of them. */
+  const held: { at: number; mm2: number; w: Holds; z: number; k0: number; k1: number }[] = [], meets = support ? Array.from({ length: p.length / 3 }, (_, i) => i) : [];
   const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0;
   for (let q = 0; q < t.length; q += 3) {
     const a = 3 * t[q]!, b = 3 * t[q + 1]!, c = 3 * t[q + 2]!, za = p[a + 2]!, zb = p[b + 2]!, zc = p[c + 2]!, lo = Math.min(za, zb, zc), hi = Math.max(za, zb, zc), f = paint?.[q / 3] || filament;
@@ -316,16 +360,26 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     }
     if (support && over) {
       // A place painted with support that is steeper than the limit gets the wide and nearly empty kind too: a slope of 36 degrees, sliced on 2026-12-29.
-      const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, held = flat * (flat / big > flatSupport ? 1 - none : here), w = flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level;
-      // High up its branches have grown together, so more height takes little more.
-      const z = (lo + hi) / 2, more = touching && w === E.support.curved ? E.support.curvedTouching : 1;
-      supportMm3 += held * (more * Math.min(z * w.share + w.mm, z * w.high.share + w.high.mm) - w.mm);
-      supportMm2 += held * w.mm;
-      const k1 = Math.max(k0, Math.min(n - 1, under(hi)));
-      for (let k = k0; k <= k1; k++) heldAt[k]! += held / (k1 - k0 + 1);
+      const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, mm2 = flat * (flat / big > flatSupport ? 1 - none : here);
+      if (mm2 > 0) {
+        for (let i = 1; i < 3; i++) meets[Joined.top(meets, t[q + i]!)] = Joined.top(meets, t[q]!);
+        held.push({ at: t[q]!, mm2, w: flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level, z: (lo + hi) / 2, k0, k1: Math.max(k0, Math.min(n - 1, under(hi))) });
+      }
     }
   }
-  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
+  // The slicer leaves out what hangs over by next to nothing, unless it is told not to.
+  const places = new Map<number, number>(), least = layers[0]!.of('support_remove_small_overhang', 1) ? E.support.leastPlaceMm2 : 0;
+  for (const { at, mm2 } of held) { const place = Joined.top(meets, at); places.set(place, (places.get(place) ?? 0) + mm2); }
+  for (const { at, mm2, w, z, k0, k1 } of held) {
+    if (places.get(Joined.top(meets, at))! < least) continue;
+    // High up its branches have grown together, so more height takes little more.
+    const more = touching && w === E.support.curved ? E.support.curvedTouching : 1, high = Math.min(z * w.share + w.mm, z * w.high.share + w.high.mm);
+    supportMm3 += mm2 * (more * high - w.mm);
+    supportMm2 += mm2 * w.mm;
+    if (w === E.support.touching) supportEvenMm3 += mm2 * high;
+    for (let k = k0; k <= k1; k++) heldAt[k]! += mm2 / (k1 - k0 + 1);
+  }
+  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), detour = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   const left = joined.shares();
   const drawn = new Map<string, Piece[][]>(), arcs = layers[0]!.of('enable_arc_fitting', 1) !== 0, lost = new Map<string, number>();
   const waves = (full: number, line: number, wide: number) => (v: number, a: number): number => {
@@ -337,7 +391,11 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     lost.set(key, s / long - 1 / v);
     return s / long - 1 / v;
   };
-  const way = E.way[two ? 'two' : 'one'];
+  const way = E.way[two ? 'two' : 'one'], first = layers[0]!.of, goes = E.goes, { mmS: usualMmS, accel: usualAccel } = goes[two ? 'two' : 'one'];
+  const travel = (mm: number): number => stretch(mm, first('travel_speed', usualMmS), Math.min(first('machine_max_acceleration_travel', usualAccel), first('travel_acceleration', usualAccel)), jerk);
+  /** What a way between two lines takes more than at the usual speed of the head: slower profiles go slower there too. */
+  const farther = travel(goes.mm) - stretch(goes.mm, usualMmS, usualAccel, jerk);
+  const detourOne = first('reduce_crossing_wall', 0) ? goes.round.times * travel((goes.apartMm * goes.round.long) / goes.round.times) - travel(goes.apartMm) : 0;
   const paces = new Map<Piece[][], Map<number, number>>();
   /** What the bends of the outline take beside its length at that speed, s for each mm. */
   const bends = (at: Piece[][], v: number, a: number): number => {
@@ -355,9 +413,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     if (!line) continue;
     for (const s of [...slow, slightly]) s[k]! *= left[k]!.edge;
     // Strips of one filament that only carry melt into one, without walls between them.
-    const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, loops = of('wall_loops', 2), wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), fo = filled(wo, h), fi = filled(wi, h), turn = strip ? 0 : 2 * Math.PI * left[k]!.turns, outer = Math.min(A, Math.max(P / 2, P - (turn * wo) / 2) * fo), round = Math.min(A - outer, Math.max(0, loops - 1) * Math.max(P / 2, P - turn * (wo / 2 + (fi * loops) / 2)) * fi);
+    const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, loops = of('wall_loops', 2), varied = layers[k]!.of.text('wall_generator') === 'arachne', wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), fo = filled(wo, h), fi = filled(wi, h), turn = strip ? 0 : 2 * Math.PI * left[k]!.turns, room = strip ? { outer: 1, inner: 1, gap: 0 } : roomFor(left[k]!, line, wo, fo, fi, loops, varied), outer = Math.min(A, Math.max(P / 2, P - (turn * wo) / 2) * fo * room.outer), round = Math.min(A - outer, room.inner * Math.max(0, loops - 1) * Math.max(P / 2, P - turn * (wo / 2 + (fi * loops) / 2)) * fi);
     // Where two colours meet, each has walls of its own, from the skin to the middle of the part.
-    const meet = crossed[k]! * ((2 * A) / line), inner = Math.min(A - outer, round + E.meetShare * 2 * meet * (fo + Math.max(0, loops - 1) * fi)), inside = A - outer - inner;
+    const meet = crossed[k]! * ((2 * A) / line), inner = Math.min(A - outer, round + E.meetShare * 2 * meet * (fo + Math.max(0, loops - 1) * fi)), thinly = Math.min(A - outer - inner, A * room.gap), inside = A - outer - inner - thinly;
     const full = of('sparse_infill_density', 15) / 100, bed = start ? inside : 0, close = full && inside < of('minimum_sparse_infill_area', 15) ? inside : Math.max(bed, Math.min(inside, solid[k]!)), top = Math.min(close, topSkin[k]!), rest = inside > close ? (inside - close) * full + E.fillIntoWalls * wi * P : 0;
     // The flow of the filament that most of the outline is printed with.
     let main = filament, most = -1;
@@ -384,27 +442,34 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       const tilted = of('overhang_1_4_speed', 0) > 0 ? slightly[k]! : 0, late = slow[0]![k]! + slow[1]![k]! + slow[2]![k]! + tilted, share = P ? Math.max(0, 1 - late / P) : 1, vo = of('outer_wall_speed', 200), over = (i: 0 | 1 | 2, key: string, or: number): number => { const v = of(key, or); return slow[i]![k]! / (v > 0 ? v : vo); };
       const wall = lay(outer * share, wo, vo, of('outer_wall_acceleration', accel) || accel, outline) + (start ? 0 : over(0, 'overhang_2_4_speed', 50) + over(1, 'overhang_3_4_speed', 30) + over(2, 'overhang_4_4_speed', 10) * E.airShare + (tilted ? tilted / of('overhang_1_4_speed', 60) : 0));
       const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
-      const pattern = layers[k]!.of.text('sparse_infill_pattern'), links = rest > 0 && full ? (E.fillIntoWalls * P * chord * sw) / Math.max(1e-6, (inside - close) * full) : 0;
-      // The lines of a gyroid bend all the way; all others are taken as straight from wall to wall.
+      const pattern = layers[k]!.of.text('sparse_infill_pattern'), links = rest > 0 ? (E.fillIntoWalls * P * wi) / rest : 0;
+      // The lines of a gyroid bend all the way; all others are taken as straight from wall to wall, and from one to the next they follow the wall with all its bends.
       // What is filled whole and leaves less than two lines of room between its walls gets a line or two along them, not across.
-      const gap = full >= 1 && (2 * (inside - close)) / line < 2 * sw, straight = rows(chord, links), bent = pattern === 'gyroid' && full > 0 && full < 1 ? waves(full, filled(sw, h), sw) : null, sparse = (v: number, a: number): number => (pattern === 'concentric' || gap ? walls(v, a) : bent ? bent(v, a) : straight(v, a));
+      const gap = full >= 1 && (2 * (inside - close)) / line < 2 * sw, bent = pattern === 'gyroid' && full > 0 && full < 1 ? waves(full, filled(sw, h), sw) : null, sparse = (v: number, a: number): number => {
+        if (pattern === 'concentric' || gap) return walls(v, a);
+        const inWaves = bent ? bent(v, a) : 0, real = 1 / (1 / v + inWaves);
+        return links * walls(v, a) + (1 - links) * (inWaves + (stretch(chord, real, a, jerk) - chord / real) / chord);
+      };
       const v = of('internal_solid_infill_speed', 250), air = Math.min(close - top, start ? 0 : bridge[k]!), firm = close - top - air, thin = firm * along, thinMm = thin / filled(iw, h);
       // A narrow strip of it is broken about as often as the outline turns.
       path = Math.max(E.leastPathMm, thinMm / Math.max(2, seen.halfTurns));
       if (!side) paths = thinMm / path;
       const solids = lay(air, iw, of('bridge_speed', 50), accel, rows(chord, iw)) + lay(thin, iw, v * shareOf(layers[k]!, 'vertical_shell_speed', side === 1), accel, short) + lay(firm - thin, iw, v, accel, rows(chord, iw));
-      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse);
+      // The top is gone over once more, in lines close beside each other.
+      const smooth = layers[k]!.of.text('ironing_type'), ironed = top && (smooth === 'top' || smooth === 'solid' || (smooth === 'topmost' && k === n - 1)) ? (E.ironedShare * top) / of('ironing_spacing', 0.15) / of('ironing_speed', 30) : 0;
+      seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse) + lay(varied ? 0 : thinly, E.gapWide * wo, of('gap_infill_speed', 250), accel, walls) + ironed;
       starts[side][k] = lost;
     }
-    between[k] = strip ? E.strip.seconds : (way.inner + way.outer) * seen.roomy + way.thin * seen.thin + way.fill * Math.min(seen.pieces, seen.islands) + way.narrow * paths;
+    between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths;
+    if (!strip) detour[k] = detourOne * seen.pieces;
     long[k] = laid + slow[0]![k]! + slow[1]![k]! + slow[2]![k]!;
     sparseMm3[k] = Math.max(0, inside - close) * h;
-    mm3[k] = (outer + inner + close + rest) * h;
+    mm3[k] = (outer + inner + thinly + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
     for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / around[k]!) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, starts, long, between, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, heldAt, brimMm2: brimOf(layers[0]!.of, left[0]!) };
+  return { tops, uses, seconds, starts, long, between, detour, detourOne, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, supportEvenMm3, heldAt, brimMm2: brimOf(layers[0]!.of, left[0]!) };
 }
 
 /** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
@@ -516,24 +581,24 @@ const slowed = <L extends { top: number; h: number; of: Of }>(layers: readonly L
 });
 
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
-const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.length; k++) { for (const e of [0, 1] as const) { sum.seconds[e][k]! += w.seconds[e][k]!; sum.starts[e][k]! += w.starts[e][k]!; } sum.between[k]! += w.between[k]!; sum.long[k]! += w.long[k]!; sum.mm3[k]! += w.mm3[k]!; w.ink.forEach((i, f) => { sum.ink[f]![k]! += i[k]!; }); } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
+const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.length; k++) { for (const e of [0, 1] as const) { sum.seconds[e][k]! += w.seconds[e][k]!; sum.starts[e][k]! += w.starts[e][k]!; } sum.between[k]! += w.between[k]!; sum.detour[k]! += w.detour[k]!; sum.long[k]! += w.long[k]!; sum.mm3[k]! += w.mm3[k]!; w.ink.forEach((i, f) => { sum.ink[f]![k]! += i[k]!; }); } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
 /** Seconds of a layer: the lines, what is lost getting up to speed, and the moves between. */
-interface Took { s: number; a: number; b: number; /** Length of the lines, mm. */ mm: number; /** For support. */ held: number }
+interface Took { s: number; a: number; b: number; /** Length of the lines, mm. */ mm: number; /** For support. */ held: number; /** Of `b`, one way round the walls to an island, which the first one does not need. */ one: number }
 type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1;
   return objects.map((o): Works[number] => {
-    const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
-    for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
+    const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter(isPrinted), others = volumes.filter((e) => e.own);
+    const topOf = (all: readonly { mesh: { positions: ArrayLike<number> } }[]): number => { let z = 0; for (const { mesh: { positions: q } } of all) for (let i = 2; i < q.length; i += 3) z = Math.max(z, q[i]!); return z; }, high = topOf([o, ...others]);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
-    const layers = topsOf(o, own, high), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
+    const layers = topsOf(o, own, high, topOf([o, ...volumes])), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
     // joinedColour puts each part's modifiers immediately after that part.
     let sparse = part.sparseMm3;
     for (const e of o.extra ?? []) {
-      if (e.own && !e.kind) {
+      if (e.own && isPrinted(e)) {
         const w = of(e, auto);
         sparse = w.sparseMm3;
-        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.brimMm2 += w.brimMm2; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
+        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.supportEvenMm3 += w.supportEvenMm3; part.brimMm2 += w.brimMm2; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
       }
       const { mesh: { positions: q }, fills, settings: s } = e;
       if (!fills) continue;
@@ -565,6 +630,8 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     return { part, piece: sum };
   });
 }
+/** The highest layer with something that is held up, -1 for none. */
+const topHeld = ({ heldAt }: Work): number => { let k = heldAt.length - 1; while (k >= 0 && heldAt[k]! <= 0.5) k--; return k; };
 /** `more`: other filaments on the layers of each part, as bits. */
 function orderOf(here: Works, turns: boolean, more: readonly Uint32Array[] = []): Order {
   if (turns) return here.map(({ part }, i) => Array.from(part.uses, (u, k) => u | (more[i]?.[k] ?? 0)));
@@ -589,6 +656,14 @@ export function outsideFilaments(plates: readonly PlateInput[], filaments: reado
   });
 }
 
+/**
+ * What one solid takes by itself, without getting the printer ready: for what is added to a part, such as a support that is made for it, before anything is sliced.
+ * The one way to work out such a time, so that it is never at odds with the time of the plate (eight supports of three parts, sliced with and without: 15 to 125 min for 12 to 129, none more than 11 min off).
+ */
+export function solidCost(solid: Pick<ObjectInput, 'mesh' | 'settings'>, settings: EstimateInput['settings'], filament: EstimateFilament): { seconds: number; grams: number } {
+  const [e] = estimatePlates({ objects: [{ name: '', filament: 1, ranges: [], ...solid } as unknown as ObjectInput], plates: [{ name: '', objects: [0] } as unknown as PlateInput], settings: { ...settings, enable_support: '0', enable_prime_tower: '0' }, filaments: [filament] });
+  return { seconds: Math.max(0, e!.seconds - E.readySeconds[Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1 ? 'two' : 'one']), grams: e!.grams };
+}
 export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput, works: Works = worksOf({ objects, settings, filaments })): PlateEstimate[] {
   const project = reader(settings), count = filaments.length, gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);
   const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0', tools = hasTools(settings);
@@ -597,13 +672,23 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
     /** `by`: the objects that share it, as places in `here`, and how much of it each has. */
     const blame = (by: readonly (readonly [number, number])[], z: number, took: number, n: number): void => { for (const [i, share] of by) { if (!share) continue; const object = plate.objects[i]!, mm = Math.floor(z), key = `${object} ${mm}`, c = causes.get(key) ?? { object, mm, ofMm: here[i]!.part.tops.at(-1) ?? 0, changes: 0, seconds: 0 }; c.changes += n * share; c.seconds += took * share; causes.set(key, c); } };
-    /** The filament of the support where the part lies on it, when it has one of its own, on every layer that has such a place, as bits; and how much of it, mm³. */
-    const touching = plate.objects.map((n, i): { f: number; on: Uint32Array; mm3: number } => {
-      const w = here[i]!.part, of = reader(objects[n]?.settings, settings), f = of('support_interface_filament', 0), on = new Uint32Array(w.tops.length), many = of('support_interface_top_layers', 2), line = of('support_line_width', 0.42);
-      if (!(f > 0 && f <= count) || !w.supportMm3) return { f: 0, on, mm3: 0 };
-      let mm3 = 0;
-      w.heldAt.forEach((mm2, k) => { if (mm2 > E.support.leastTouchMm2) for (let q = Math.max(0, k - many); q < k; q++) { on[q] = 1 << f; mm3 += mm2 * (w.tops[q]! - (w.tops[q - 1] ?? 0)); } });
-      return { f, on, mm3: Math.min(w.supportMm3 + w.supportMm2, (mm3 * line) / (line + of('support_interface_spacing', 0.5))) };
+    /**
+     * Filaments of the support, where they are not the one of the part: `body` for all of it, `f` where the part lies on it. `on`: their layers, as bits, on every layer that has such a
+     * place; `mm3`: how much of `f`.
+     */
+    const touching = plate.objects.map((n, i): { f: number; body: number; on: Uint32Array; mm3: number } => {
+      const w = here[i]!.part, of = reader(objects[n]?.settings, settings), own = bits(w.uses[0] ?? 0)[0] ?? 1, known = (f: number): number => (f > 0 && f <= count ? f : 0), f = known(of('support_interface_filament', 0)), body = known(of('support_filament', 0)) || own, on = new Uint32Array(w.tops.length), many = of('support_interface_top_layers', 2), line = of('support_line_width', 0.42);
+      if (!w.supportMm3) return { f: 0, body, on, mm3: 0 };
+      if (body !== own) for (let k = topHeld(w); k > 0; k--) on[k - 1]! |= 1 << body;
+      if (!f) return { f, body, on, mm3: 0 };
+      // It touches at one place for every few mm² that are held up, wherever these are.
+      let mm3 = 0, sum = E.support.touchMm2 / 2;
+      w.heldAt.forEach((mm2, k) => {
+        const place = (sum += mm2) >= E.support.touchMm2;
+        if (place) sum %= E.support.touchMm2;
+        for (let q = Math.max(0, k - many); q < k; q++) { if (place) on[q]! |= 1 << f; mm3 += mm2 * (w.tops[q]! - (w.tops[q - 1] ?? 0)); }
+      });
+      return { f, body, on, mm3: Math.min(w.supportMm3 + w.supportMm2, (mm3 * line) / (line + of('support_interface_spacing', 0.5))) };
     });
     let only = 0, support = 0;
     const kind = two ? 'two' : 'one'; let seconds = E.readySeconds[kind], grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
@@ -612,14 +697,14 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns, touching.map((t) => t.on)).flat(), count, flush);
     const printer = printerOf(nozzleOf, flush, two, turns ? here.length : 1), { nozzles } = printer;
     // Only a part of the moves counts for the least time of a layer; the rest comes on top of it. A layer that is printed slower to cool loses less getting up to speed.
-    const layer = (cool: number, { s, a, b, mm, held }: Took): number => { const lines = Math.max(s, Math.min(mm / E.coolestMmS, cool - held - E.movesInLeast * b)); return b + held + lines + (lines ? a * (s / lines) ** E.slowerRamps : 0); };
+    const layer = (cool: number, { s, a, b: all, mm, held, one }: Took): number => { const b = all - one, lines = Math.max(s, Math.min(mm / E.coolestMmS, cool - held - E.movesInLeast * b)); return b + held + lines + (lines ? a * (s / lines) ** E.slowerRamps : 0); };
     /** What a part takes on a layer, by how much of it the second nozzle prints. */
     const time = (w: Work | null, k: number): Took => {
-      if (!w) return { s: 0, a: 0, b: 0, mm: 0, held: 0 };
+      if (!w) return { s: 0, a: 0, b: 0, mm: 0, held: 0, one: 0 };
       let all = 0, second = 0;
       if (two) for (let f = 1; f <= count; f++) { const i = w.ink[f]![k]!; all += i; if (nozzleOf[f]) second += i; }
       const q = all ? second / all : 0, of = ([a, b]: Pair): number => a[k]! * (1 - q) + b[k]! * q;
-      return { s: of(w.seconds), a: of(w.starts), b: w.between[k]!, mm: w.long[k]!, held: 0 };
+      return { s: of(w.seconds), a: of(w.starts), b: w.between[k]! + w.detour[k]!, mm: w.long[k]!, held: 0, one: w.detour[k] ? w.detourOne : 0 };
     };
     /** The filaments of one layer: what is in the nozzle goes first. */
     const change = (u: number): { n: number; cool: number; primes: [number, number][]; took: number } => {
@@ -662,14 +747,16 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         bin += g;
         seconds += part.brimMm2 / filled(project('initial_layer_line_width', 0.5), h) / project('initial_layer_speed', 50);
       }
-      const held = part.supportMm3 + part.supportMm2, f = bits(part.uses[0] ?? 0)[0] ?? 1;
-      const touch = touching[i]!;
+      const held = part.supportMm3 + part.supportMm2, touch = touching[i]!, f = touch.body, of = reader(objects[plate.objects[i]!]?.settings, settings);
       for (const [mm3, by] of [[held - touch.mm3, f], [touch.mm3, touch.f]] as const) { add(gram(mm3, by), by); bin += gram(mm3, by); support += gram(mm3, by); }
       // Its lines are as many as its layers are thin. Where the layers follow the shape it has layers of its own beside those of the part, unless that is off.
-      let top = part.heldAt.length - 1;
-      while (top >= 0 && part.heldAt[top]! <= 0.5) top--;
+      const even = held ? part.supportEvenMm3 / held : 0;
+      const top = topHeld(part);
       const high = top < 0 ? 0 : part.tops[top]! / (top + 1), more = shaped[i] && project('independent_support_layer_height', 1) ? E.support.ownLayers : 1;
-      const lines = top < 0 ? 0 : (more * held) / (high * filled(project('support_line_width', 0.42), high)) / (tools ? T.supportMmPerS : E.support.mmPerS[kind]), spread = new Float64Array(part.tops.length);
+      // What is lost at the ends of its short lines counts twice as much on a nozzle that speeds up a quarter as fast.
+      const v = of('support_speed', 150), usual = 1 / (even / E.support.mmPerS.even + (1 - even) / E.support.mmPerS[kind]), slower = nozzleOf[f] ? Math.sqrt(of('default_acceleration', 4000) / of('default_acceleration', 4000, true)) : 1;
+      const rate = tools ? T.supportMmPerS : 1 / (1 / v + Math.max(0, 1 / usual - 1 / v) * slower);
+      const lines = top < 0 ? 0 : (more * held) / (high * filled(project('support_line_width', 0.42), high)) / rate, spread = new Float64Array(part.tops.length);
       // On a layer as much of it as is held up higher; a layer with support has more time to cool.
       let above = 0, sum = 0;
       for (let k = top; k >= 0; k--) { above += part.heldAt[k]!; spread[k] = above; sum += above; }
@@ -680,7 +767,8 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       here.forEach(({ part, piece }, i) => {
         printer.begin();
         for (let k = 0; k < part.tops.length; k++) {
-          const { n, cool, took } = change(part.uses[k]! | touching[i]!.on[k]!), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
+          // One part after another, what lies on the part is printed after all else of the layer, so it goes there and back each time.
+          const { f, body, on } = touching[i]!, first = part.uses[k]! | (on[k]! & (1 << body)), main = change(first), after = f ? on[k]! & ~first : 0, last = after ? change(after) : null, n = main.n + (last?.n ?? 0), cool = Math.max(main.cool, last?.cool ?? 0), took = main.took + (last?.took ?? 0), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held, one: Math.max(t.one, more.one) }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
           seconds += all;
           only += beside;
           if (beside || n) blame([[i, 1]], part.tops[k]!, took + beside, n);
@@ -689,7 +777,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     } else {
       // Together: every height once, with all parts that have a layer there.
       const heights = new Map<number, { u: number; who: [object: number, uses: number][] } & Took>();
-      here.forEach(({ part, piece }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0 }; l.held += heldFor[i]![k]!; const uses = part.uses[k]! | touching[i]!.on[k]!; l.u |= uses; l.who.push([i, uses]); for (const w of [part, piece]) { const { s, a, b, mm } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; } heights.set(key, l); }));
+      here.forEach(({ part, piece }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0, one: 0 }; l.held += heldFor[i]![k]!; const uses = part.uses[k]! | touching[i]!.on[k]!; l.u |= uses; l.who.push([i, uses]); for (const w of [part, piece]) { const { s, a, b, mm, one } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; l.one = Math.max(l.one, one); } heights.set(key, l); }));
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       // For a picture of every layer the head goes aside where the plate moves: the slicer always counts it, but not one part after another.
       const photo = first(settings.printer_structure) === 'i3' ? E.photoSeconds : 0;
