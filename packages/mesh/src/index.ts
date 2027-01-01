@@ -54,7 +54,8 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, patchesIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn } from './cleanSplit';
+export { crumbsBack, lumpsBack, type CrumbsBackSizes } from './crumbsBack';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, patchesIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn, piecesIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -102,6 +103,7 @@ export { enhance, facetDeg, flatFaces, roundedMm, type Enhanced, type EnhanceSiz
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from './wholeMark';
+export { liesIn, type Lies } from './liesIn';
 export { caughtAt, checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, pocketSize, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';

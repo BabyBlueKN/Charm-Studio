@@ -20,15 +20,15 @@ const down = (way: Vec3): Vec3 => way.map((v) => -v) as Vec3;
 const meets = (part: TriMesh, rest: TriMesh, way: Vec3, by: number): number => solidOf(part).translate(way.map((v) => v * by) as Vec3).intersect(solidOf(rest)).volume();
 
 const HEAD = 20;
-/** A head with a flower on it, 9 mm wide, that stands a little off it: five round petals and a middle. It touches the head only in the middle. */
-function flowerModel(): { model: Part; chosen: Uint8Array } {
-  const petal = engine.Manifold.sphere(1.7, 24), petals = Array.from({ length: 5 }, (_, i) => { const a = (2 * Math.PI * i) / 5; return petal.translate([2.8 * Math.cos(a), 2.8 * Math.sin(a), HEAD + 1.4]); });
+/** A head with a flower on it, 9 mm wide, that stands a little off it: five round petals and a middle. It touches the head only in the middle. `step`: each petal is so much higher than the one before, mm. */
+function flowerModel(step = 0): { model: Part; chosen: Uint8Array } {
+  const petal = engine.Manifold.sphere(1.7, 24), petals = Array.from({ length: 5 }, (_, i) => { const a = (2 * Math.PI * i) / 5; return petal.translate([2.8 * Math.cos(a), 2.8 * Math.sin(a), HEAD + 1.4 + step * i]); });
   const model = partOf(engine.Manifold.union([engine.Manifold.sphere(HEAD, 96), ...petals, engine.Manifold.sphere(1.9, 24).translate([0, 0, HEAD + 1.4])]));
   return { model, chosen: on(model, (c) => far(c) > HEAD + 0.02) };
 }
 /** Everything a small part with a flat back has to be. */
-function sound(model: Part, chosen: Uint8Array): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
-  const cut = cutFlatBack(engine, model, chosen, sizes, D.heldBy), [part, rest] = cut.parts;
+function sound(model: Part, chosen: Uint8Array, how: Parameters<typeof cutFlatBack>[3] = sizes): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
+  const cut = cutFlatBack(engine, model, chosen, how, D.heldBy), [part, rest] = cut.parts;
   expect(cut.parts).toHaveLength(2);
   expect(part!.chosen).toBe(true);
   expect(cut.gates.passed).toBe(true);
@@ -68,6 +68,21 @@ describe('the flat back of a small part', () => {
     expect(at(0.9).area()).toBeLessThan(0.8 * solidOf(plain.parts[0]!.mesh).slice(low + 0.9).area());
     for (let h = 0.4; h < 2; h += 0.2) expect(at(h + 0.2).subtract(at(h).offset(0.24, 'Round')).area()).toBeLessThan(0.6);
   });
+
+  it('raised, it lies at half height with next to no filling behind the petals, on a pad of the rest that nobody sees; without room to raise it, it is as before', () => {
+    const { model, chosen } = flowerModel(0.3), seat = sound(model, chosen), cut = sound(model, chosen, { ...sizes, raise: D.flatRaise }), whole = solidOf(model);
+    const added = (c: typeof cut): number => solidOf(c.parts[0]!.mesh).subtract(whole).volume();
+    expect(cut.seatMm).toBe(0);
+    expect(cut.backMm2).toBeGreaterThan(seat.backMm2);
+    expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
+    expect(added(cut)).toBeLessThan(0.3 * added(seat));
+    // The pad stands out of the head, a good way inside the outline of the flower.
+    const above = (m: TriMesh): Manifold => solidOf(m).trimByPlane([0, 0, 1], HEAD + 0.05), pad = above(cut.parts[1]!.mesh), covers = above(model).project();
+    expect(pad.volume()).toBeGreaterThan(0.1);
+    expect(pad.project().subtract(covers.offset(-D.flatRaise.inMm / 2, 'Round')).area()).toBeLessThan(0.2);
+    // Where it cannot be raised so far, the seats are tried.
+    expect(cutFlatBack(engine, model, chosen, { ...sizes, leastMm2: 0.9 * seat.backMm2, raise: { to: 0.01, inMm: 0.6 } }, D.heldBy).backMm2).toBeGreaterThan(0);
+  }, 60_000);
 
   it('is one solid: hollows closed off by filling and splinters left beside it go, and what is large enough to print stays', () => {
     const cube = (mm: number, at: number): Part => partOf(engine.Manifold.cube([mm, mm, mm], true).translate([at, 0, 0]));

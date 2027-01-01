@@ -35,9 +35,14 @@ export interface ShapePlanSizes {
   speckMm2: number;
   /** A small thing with this much of its skin right behind something else, within so many mm, is not seen: it stays on what it lies on. */
   hidden: { farMm: number; share: number };
+  /** Hair on both sides of a band is two parts where the line between them is up to this share of what each has along the band (`bandBetween`). */
+  bandBetween: { share: number; /** At least so much of the edge of the band lies on hair: a collar under a braid is none. */ onHair: number };
+  /** A small piece is a stain between two others where no color has this share of it, `most`, and all of them together lie up to `off` (0 to 255) beside the
+   * line between the colors of the two, at least `between` of the way from each (`stainOf`). */
+  stain: { most: number; off: number; between: number };
   /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
    * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
-  skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number };
+  skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number; /** Two pieces of skin hang together by a thread where the square of the line between them is up to this share of the smaller one (`byThread`). */ thread: number };
   /** When the list says that a part takes the underside along (`undersideWith`). */
   under: UndersideSizes;
   /** The line round a mouth may move so far, mm. */
@@ -266,6 +271,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     if (q.name === 'Mouth' && mm2 < many.leastMm2 && i !== openMouth?.id) q.worth = 0.02;
     if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
   });
+  // The end of a band where its color runs into that of the hair is no part of its own.
+  pieces.forEach((q, i) => { const to = q.small && !q.name && !split.cuts[i - base.length] && !gems.has(i) ? stainOf(pieces, i, colours, sizes.stain) : -1; if (to >= 0) { q.from = to; q.worth = Math.min(q.worth, 0.02); } });
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);
   pieces.forEach((q, i) => { if (q.small && q.mm2 && q.worth > 0.02 && !q.name && hidden(mesh, tree, split.of, i, sizes.hidden.farMm * mm) > sizes.hidden.share) { q.worth = 0.02; q.unseen = true; } });
@@ -273,16 +280,63 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const row = pieces.map((q, i) => (i && q.small && q.mm2 && !q.name && !split.cuts[i - base.length] ? { on: longest(q)[0], colour: longest({ beside: q.by })[0], mm2: q.mm2 } : null));
   const alike = row.map((a) => (a ? row.filter((b) => b && b.on === a.on && b.colour === a.colour && Math.max(a.mm2, b.mm2) < sizes.row.times * Math.min(a.mm2, b.mm2)).length : 0));
   pieces.forEach((q, i) => { if (alike[i]! >= sizes.row.least) q.worth = Math.min(q.worth, sizes.row.worth); });
-  // Bare arms that are one thing, as their hands touch: no seam between the hands, but when more parts are asked for.
-  pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') q.worth = Math.min(q.worth, sizes.skin.hands); });
+  // Bare arms that are one thing, as their hands touch, and so gloves: no seam between the hands, but when more parts are asked for.
+  pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && ((fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') || base[source(i)] === 'Gloves')) q.worth = Math.min(q.worth, sizes.skin.hands); });
   // A neck in the skin of the face stays on it, as it always was: no seam under the chin, but when more parts are asked for. With the arms on it, as large as the face, it is a part.
   if (face >= 0) pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut?.from === face && q.beside.has(face) && q.mm2 < sizes.skin.neck * pieces[face]!.mm2) q.worth = Math.min(q.worth, sizes.skin.hands); });
+  // A neck and an arm that hang together by a thread of skin inside the sleeve are two things.
+  for (const i of byThread(pieces, face, sizes.skin.thread, full * mm * mm)) pieces[i]!.worth = Math.max(pieces[i]!.worth, sizes.natural);
+  // Hair in front of a band and behind it are two things.
+  for (const i of bandBetween(pieces, (k) => /^Hair( \d+)?$/.test(base[source(k)]!), face, sizes.bandBetween, full * mm * mm)) pieces[i]!.worth = Math.max(pieces[i]!.worth, sizes.natural);
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), joins = joined(pieces);
   const natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length;
   return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, ...(figure && { cut: figure }) };
+}
+
+/**
+ * The pieces of bare skin that hang on the skin they were cut from by next to nothing: the square of the line between them is up to `thread` of the
+ * smaller of the two, each of `leastMm2` or more. Such a line lies in no fold, so it is worth little, though nothing holds the two together: a neck
+ * and an arm that touch inside a sleeve would be planned as one part, and the arm would fall off the cut without a name. Not what was cut from the
+ * face, whose neck stays on it. One that touches nowhere is told by what lies between.
+ */
+export function byThread(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside' | 'from'>[], face: number, thread: number, leastMm2: number): number[] {
+  const most = (q: Pick<Piece, 'by'>): number => longest({ beside: q.by })[0], skin = face >= 0 ? most(pieces[face]!) : -1;
+  return pieces.flatMap((q, i) => {
+    const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
+    return skin >= 0 && o && q.from !== face && i !== face && line > 0 && least >= leastMm2 && most(q) === skin && most(o) === skin && line * line <= thread * least ? [i] : [];
+  });
+}
+
+/**
+ * The piece that a small one is a part of, when it is only where the colors of two larger ones run into each other: the smaller of the two, -1 for
+ * none. It has no color of its own: none covers much of it, and all of them mixed lie between the two.
+ */
+export function stainOf(pieces: readonly Pick<Piece, 'mm2' | 'by' | 'beside'>[], i: number, colours: readonly (readonly [number, number, number])[], { most, off, between }: ShapePlanSizes['stain']): number {
+  const mixed = (q: Pick<Piece, 'by'>): Vec3 => { const sum: Vec3 = [0, 0, 0]; let all = 0; for (const [k, mm2] of q.by) { const rgb = colours[k]; if (rgb) { all += mm2; for (const e of [0, 1, 2] as const) sum[e] += mm2 * rgb[e]; } } return sum.map((v) => v / (all || 1)) as Vec3; };
+  const q = pieces[i]!, own = mixed(q), sides = [...q.beside.keys()].filter((k) => pieces[k]!.mm2 > q.mm2).sort((a, b) => pieces[a]!.mm2 - pieces[b]!.mm2);
+  if (!q.mm2 || Math.max(...q.by.values()) >= most * q.mm2) return -1;
+  for (const a of sides) for (const b of sides) {
+    if (pieces[b]!.mm2 <= pieces[a]!.mm2) continue;
+    const from = mixed(pieces[a]!), way = mixed(pieces[b]!).map((v, e) => v - from[e]!), long = way.reduce((s, v) => s + v * v, 0), at = way.reduce((s, v, e) => s + v * (own[e]! - from[e]!), 0) / (long || 1);
+    if (Math.sqrt(long) > 2 * off && at >= between && at <= 1 - between && Math.hypot(...way.map((v, e) => own[e]! - from[e]! - at * v)) <= off) return a;
+  }
+  return -1;
+}
+
+/**
+ * The pieces of hair that a band parts from the hair they were cut from: the line between the two is up to `share` of what each has along the band,
+ * a piece smaller than both that lies on hair for `onHair` of its edge, and both have `leastMm2` or more. It lies on the face: a braid below its
+ * tie does not, and stays with the hair. Kept as one they would hang together beside the ends of the band, and the cut under it tears.
+ */
+export function bandBetween(pieces: readonly Pick<Piece, 'mm2' | 'beside' | 'from'>[], isHair: (i: number) => boolean, face: number, { share, onHair }: ShapePlanSizes['bandBetween'], leastMm2: number): number[] {
+  const lies = (b: number): boolean => { let on = 0, all = 0; for (const [k, l] of pieces[b]!.beside) { all += l; if (isHair(k)) on += l; } return on >= onHair * all; };
+  return pieces.flatMap((q, i) => {
+    const o = pieces[q.from], line = q.beside.get(q.from) ?? 0, least = Math.min(q.mm2, o?.mm2 ?? 0);
+    return o && isHair(i) && isHair(q.from) && q.beside.has(face) && least >= leastMm2 && [...q.beside].some(([b, l]) => b !== q.from && !isHair(b) && pieces[b]!.mm2 < least && lies(b) && line <= share * Math.min(l, o.beside.get(b) ?? 0)) ? [i] : [];
+  });
 }
 
 /**
