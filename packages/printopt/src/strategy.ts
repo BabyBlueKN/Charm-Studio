@@ -74,6 +74,8 @@ export interface PrintPlan {
   objects: PlanObject[];
   nozzle: NozzlePlan | null;
   notes: string[];
+  /** What a figure's profile does by itself, by the names of this app, for the page to show. */
+  usual?: Readonly<Record<string, string>>;
   /** The most plastic a filament may push out in a second, mm³, by slot id. A lower limit of the filament itself stays. */
   maxFlow?: Readonly<Record<string, number>>;
   /** Set when the settings come from an opened file (fromFile.ts). */
@@ -180,11 +182,11 @@ function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePres
   switch (kind) {
     case 'max-speed':
       return { structural: coarsest, precision: coarsest };
-    case 'quick': {
+    case 'figure-speed': {
       const quickest = quickestOf(procs);
       return { structural: quickest, precision: quickest };
     }
-    case 'balanced': case 'light':
+    case 'balanced': case 'figure-balanced': case 'figure-quality': case 'figure-ultra':
       return { structural: standard, precision: standard };
     case 'max-detail':
       return { structural: finestHq, precision: finestHq };
@@ -335,7 +337,7 @@ export function planPrint(
   const zoned = kind === 'intelligent' || kind === 'custom';
   const globalSettings: Settings = {};
   if (kind === 'max-detail') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
-  if (kind === 'quick' || kind === 'light') Object.assign(globalSettings, quickSettings(process, mp));
+  if (kind === 'figure-speed') Object.assign(globalSettings, quickSettings(process, mp));
   if (own.layerMm !== undefined) globalSettings.layer_height = String(own.layerMm);
   if (own.firstMm !== undefined) globalSettings.initial_layer_print_height = String(own.firstMm);
 
@@ -374,7 +376,7 @@ export function planPrint(
   const plans: PlanObject[] = objects.map((o) => {
     const hasDetail = o.regions.some((r) => r.cls === 'precision');
     const objSettings: Settings = {};
-    if (hasDetail && kind !== 'max-speed' && kind !== 'quick' && kind !== 'light') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
+    if (hasDetail && kind !== 'max-speed' && kind !== 'figure-speed') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
     const allPrecision = o.regions.every((r) => r.cls === 'precision');
     const sh = sharedRanges.get(o.id);
     if (sh) {

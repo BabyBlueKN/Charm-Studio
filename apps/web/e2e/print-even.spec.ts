@@ -63,7 +63,7 @@ test('even gloss says what it takes, slows only the outside walls, for all or fo
   await id(page, 'set-reduce_crossing_wall-back').click();
   await expect(around).not.toBeChecked();
   // The fine profile has slow outside walls already.
-  await id(page, 'print-quality-max-detail').click();
+  await id(page, 'print-quality-figure-ultra').click();
   await expect(gloss).toHaveCount(0, { timeout: 90_000 });
 });
 

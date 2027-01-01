@@ -81,8 +81,8 @@ test('each print order says what it takes, and the purge piece stands on the pla
   await expect(id(page, 'print-order-normal')).toContainText('≈');
   await expect(id(page, 'print-order-normal')).toHaveAttribute('data-about', 'true');
   // The profiles too, for the order that is on.
-  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(3, { timeout: 90_000 });
-  await expect(id(page, 'print-quality-balanced-note')).toContainText(/^≈ .+ g$/);
+  await expect(id(page, 'print-quality').locator('.print-card-note')).toHaveCount(4, { timeout: 90_000 });
+  await expect(id(page, 'print-quality-figure-balanced-note')).toContainText(/^≈ .+ g$/);
   await expect(id(page, 'purge-card')).toHaveCount(0);
 
   // With the arrow keys, as every choice of one.

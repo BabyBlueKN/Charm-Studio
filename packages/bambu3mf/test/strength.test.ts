@@ -23,7 +23,7 @@ const config = (more: Partial<FigureInput>): string => { const r = buildFigurePr
 describe('how strong a figure is at least', () => {
   it('has 1.2 mm of wall, 15 % filling behind all of it and closed tops in every profile of every printer and nozzle', () => {
     let seen = 0;
-    for (const p of catalog.printers) for (const { nozzleMm } of p.presets) for (const s of ['quick', 'light', 'balanced', 'max-detail', 'max-speed', 'intelligent'] as const) {
+    for (const p of catalog.printers) for (const { nozzleMm } of p.presets) for (const s of ['figure-speed', 'figure-balanced', 'figure-quality', 'figure-ultra', 'balanced', 'max-detail', 'max-speed', 'intelligent'] as const) {
       const v = allOf(p.id, nozzleMm, s), is = (k: string): number => Number.parseFloat(first(v[k])), at = `${p.name}, ${nozzleMm} mm, ${s}`;
       expect(is('outer_wall_line_width') + (is('wall_loops') - 1) * is('inner_wall_line_width'), at).toBeGreaterThanOrEqual(1.2);
       expect(is('sparse_infill_density'), at).toBeGreaterThanOrEqual(15);
@@ -36,11 +36,11 @@ describe('how strong a figure is at least', () => {
   });
   it('is three walls with the usual nozzle and six with the finest', () => expect([0.4, 0.2].map((n) => first(allOf('N2S', n, 'balanced').wall_loops))).toEqual(['3', '6']));
   it('leaves what a person set, also if that is less', () => {
-    expect(allOf('N2S', 0.4, 'quick', { wall_loops: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '5%', top_shell_layers: '3' })).toMatchObject({ wall_loops: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '5%', top_shell_layers: '3' });
+    expect(allOf('N2S', 0.4, 'figure-speed', { wall_loops: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '5%', top_shell_layers: '3' })).toMatchObject({ wall_loops: '2', sparse_infill_pattern: 'lightning', sparse_infill_density: '5%', top_shell_layers: '3' });
     expect(config({ own: { wall_loops: '2' } })).not.toContain('key="wall_loops"');
   });
   it('gives a leg one wall more than the body it is printed with', () => {
-    for (const strategy of ['quick', 'balanced', 'max-detail'] as const) expect([...config({ strategy }).matchAll(/key="wall_loops" value="(\d)"/g)].map((m) => m[1]), strategy).toEqual(['4']);
+    for (const strategy of ['figure-speed', 'figure-balanced', 'figure-ultra'] as const) expect([...config({ strategy }).matchAll(/key="wall_loops" value="(\d)"/g)].map((m) => m[1]), strategy).toEqual(['4']);
     expect([box(8, 8, 30), box(30, 4, 30), box(30, 30, 30), box(14, 14, 60)].map(isThin)).toEqual([true, true, false, false]);
   });
   it('does not touch designs: cutters keep the profile as it is', () => {

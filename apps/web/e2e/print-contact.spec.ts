@@ -121,7 +121,7 @@ test('sliced figures go when the contact is switched on or off, layers that foll
     return path.endsWith('/1') ? r.fulfill({ body: Buffer.from(sampleCode()), contentType: 'application/octet-stream' }) : r.fulfill({ json: { state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] } });
   });
   await open(page, [WHITE, PETG]);
-  const pick = id(page, 'print-contact'), note = id(page, 'print-quality-balanced-note'), slice = async () => {
+  const pick = id(page, 'print-contact'), note = id(page, 'print-quality-figure-balanced-note'), slice = async () => {
     await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
     await id(page, 'layers-show').click();
     await expect(page.locator('[data-testid=layers-stage][data-old=false]')).toHaveCount(1, { timeout: 90_000 });

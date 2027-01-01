@@ -1,0 +1,49 @@
+/** The four profiles of a figure: how fine the skin is, never how strong the part. Made-up shapes only. */
+import { strFromU8, unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { settingsNow, type OwnValues } from '@charm-studio/printopt';
+import { buildFigureProject, planFigure, type FigureInput } from '../src';
+
+const FOUR = ['figure-speed', 'figure-balanced', 'figure-quality', 'figure-ultra'] as const;
+const pla = (() => { const p = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!; return slotFor(p, p.colours[0]!); })();
+/** A dome on an upright wall, 30 mm wide. */
+const dome = (() => {
+  const positions: number[] = [0, 0, 0], indices: number[] = [], n = 48, rings: [number, number][] = [[15, 0], [15, 10]];
+  for (let a = 5; a < 90; a += 5) rings.push([15 * Math.cos((a * Math.PI) / 180), 10 + 15 * Math.sin((a * Math.PI) / 180)]);
+  for (const [r, z] of rings) for (let k = 0; k < n; k++) positions.push(r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n), z);
+  const at = (i: number, k: number): number => 1 + i * n + (k % n), top = positions.length / 3;
+  positions.push(0, 0, 25);
+  for (let k = 0; k < n; k++) { indices.push(0, at(0, k + 1), at(0, k), at(rings.length - 1, k), at(rings.length - 1, k + 1), top); for (let i = 0; i + 1 < rings.length; i++) indices.push(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i, k), at(i + 1, k + 1), at(i + 1, k)); }
+  return { positions, indices };
+})();
+const layers = (strategy: FigureInput['strategy'], own: OwnValues = {}, part: OwnValues = {}): number[] => {
+  const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [pla], parts: [{ name: 'dome', filament: 1, support: false, ...dome, own: part }], strategy: strategy!, own, byColour: true });
+  if (!r.ok) throw new Error(r.issues[0]!.message);
+  const z = unzipSync(r.bytes), list = z['Metadata/layer_heights_profile.txt'];
+  return list ? strFromU8(list).split('|')[1]!.split(';').map(Number).filter((_, i) => i % 2 === 1) : [Number(/key="layer_height" value="([\d.]+)"/.exec(strFromU8(z['Metadata/model_settings.config']!))?.[1] ?? (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { layer_height: string }).layer_height)];
+};
+const planOf = (strategy: FigureInput['strategy'], own: OwnValues = {}, printerId = 'N2S', nozzleMm = 0.4) => { const r = planFigure(catalog, printerId, { strategy: strategy!, own, nozzleMm }); if (!r.ok) throw new Error(r.error); return r.plan; };
+
+describe('the four profiles of a figure', () => {
+  it('have the finest layers near a round top, and thicker ones where the wall is upright', () => {
+    const most = [0.2, 0.16, 0.12];
+    FOUR.slice(0, 3).forEach((s, k) => { const l = layers(s); expect(Math.max(...l.slice(2)), s).toBeCloseTo(most[k]!, 2); expect(Math.min(...l), s).toBeLessThan(0.1); });
+    expect(layers('figure-ultra')).toEqual([0.08]);
+  });
+  it('give way to a height that a person chose, for all or for the part', () => {
+    expect(layers('figure-speed', { layer_height: '0.24' })).toEqual([0.24]);
+    expect(layers('figure-balanced', {}, { layer_height: '0.2' })).toEqual([0.2]);
+    expect(layers('figure-quality', { follow_layers: '0' })).toEqual([0.12]);
+  });
+  it('slow what shows, and never make a printer quicker than its own profile', () => {
+    expect(FOUR.map((s) => Number([planOf(s).globalSettings.outer_wall_speed].flat()[0]))).toEqual([120, 100, 60, 40]);
+    for (const p of catalog.printers) for (const { nozzleMm } of p.presets) for (const s of FOUR) { const { globalSettings: g, process } = planOf(s, {}, p.id, nozzleMm); for (const k of ['outer_wall_speed', 'inner_wall_speed', 'top_surface_speed']) if (g[k] !== undefined) [g[k]].flat().forEach((v, i) => expect(Number(v), `${p.name} ${nozzleMm} ${s} ${k}`).toBeLessThanOrEqual(Number([process.settings[k]].flat()[i]))); }
+  });
+  it('tell the page that the layers follow the shape', () => {
+    expect(FOUR.map((s) => settingsNow(planOf(s), {}).all.follow_layers)).toEqual(['1', '1', '1', '0']);
+    expect(settingsNow(planOf('figure-speed', { layer_height: '0.2' }), {}).all.follow_layers).toBe('0');
+  });
+});
