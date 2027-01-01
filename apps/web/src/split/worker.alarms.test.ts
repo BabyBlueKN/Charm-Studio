@@ -4,7 +4,7 @@
  */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cutCheck, loadEngine, packChoice, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, cutPull, loadEngine, packChoice, type Vec3 } from '@charm-studio/mesh';
 import { DOLL_PARTS, makeDoll, type Doll, type DollPart } from '../../../../packages/mesh/test/doll';
 import { cutFindings, type ModelPart } from './model';
 import { CLEANUP, cleanAsk, type ObjectStep } from './recipe';
@@ -16,7 +16,7 @@ vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfe
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => {
   const real = await load<typeof import('@charm-studio/mesh')>();
-  return { ...real, cutCheck: vi.fn(real.cutCheck) };
+  return { ...real, cutCheck: vi.fn(real.cutCheck), cutPull: vi.fn(real.cutPull) };
 });
 await import('./worker');
 
@@ -63,4 +63,21 @@ it('tells it when the line ran 0.6 mm further aside for a few millimeters', asyn
   expect(report.off!.lengthMm).toBeGreaterThan(splitterDefaults.cutCheck.runMm);
   expect(Math.hypot(...report.off!.centre.map((v, k) => v - at[k]!))).toBeLessThan(4);
   expect(words(report)[0]).toMatch(/^The cut strayed [\d.]+ mm from the line, over [3-9] mm of the seam on Part 2\.$/);
+}, 300_000);
+
+it('asks only once how a part comes off, for the try with a connector and the one without, and makes the same of it', async () => {
+  const object = packChoice(doll.mesh, Uint8Array.from(doll.truth, (t) => Number(t === DOLL_PARTS.indexOf('sleeve left'))));
+  const cut = (kind: 'auto' | 'none') => api.cutOut('0', object, null, undefined, cleanAsk({ part: '0', object, fill: true, connector: { kind, gapMm: 0.15 }, cleanup: CLEANUP }), false);
+  const seen = ({ parts }: Awaited<ReturnType<typeof cut>>): unknown => parts.map(({ key, picture, chosen, volumeMm3, clean }) => ({ key, picture, chosen, volumeMm3, clean })), pulls = (): number => vi.mocked(cutPull).mock.calls.length;
+  await takenOff('hair');
+  vi.mocked(cutPull).mockClear();
+  const alone = seen(await cut('none')), asked = pulls();
+  expect(asked).toBeGreaterThan(0);
+  await cut('auto');
+  const both = pulls();
+  expect(seen(await cut('none'))).toEqual(alone);
+  expect(pulls()).toBe(both);
+  // Once used it is gone: nothing large is kept for longer than it is of use.
+  await cut('none');
+  expect(pulls()).toBe(both + asked);
 }, 300_000);

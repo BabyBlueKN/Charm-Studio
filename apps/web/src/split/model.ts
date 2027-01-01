@@ -6244,6 +6244,8 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
+  /** What a try was refused for while the model was the same: asked once more the answer is the same, and on a large part each one takes minutes. */
+  const refused = new Map<string, Error>();
   const tooMany = (item: PlanItem): boolean => {
     // A cut that shatters the figure is taken back all the same.
     if (counted() <= limit && get().now.parts.length <= 2 * limit) {
@@ -6665,12 +6667,21 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
           continue;
         }
         const canWait = (): boolean => stuck.get(item) !== cuts && behind.some((i) => i.kind !== 'plane' && stuck.get(i) !== cuts);
-        for (const step of tries) {
+        for (const [t, step] of tries.entries()) {
+          const apart = canWait();
+          let tried = '';
           try {
             mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             forColour = !!item.area && item.connector === 'auto';
-            planned = item.connector === 'auto' && (canWait() ? 'apart' : true);
+            planned = item.connector === 'auto' && (apart ? 'apart' : true);
+            tried = JSON.stringify([item.id, t, mayWait, cuts, at, get().now.parts.map((p) => p.key)]);
+            // Refused only as it would be locked in while others can still come off: asked once more when none can.
+            const same = refused.get(tried) ?? (apart ? refused.get(`${tried} apart`) : undefined);
+            if (same) {
+              mayWait = forColour = planned = false;
+              throw same;
+            }
             await cutNow(step, 0).finally(() => { mayWait = forColour = planned = false; });
             if (gone()) return null;
             done(at, true);
@@ -6681,6 +6692,7 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
             if (gone()) return null;
             if (stops(e)) throw e;
             last = e;
+            if (e instanceof Error && [STAYS, ROUND, THIN, BARE].some((why) => e.message.includes(why))) refused.set(apart && !item.area && e.message.includes(ROUND) ? `${tried} apart` : tried, e);
             if (e instanceof Error && e.message.includes(STAYS)) {
               stays = 'tiny';
               break;

@@ -435,6 +435,23 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(message).toContain('Could not cut');
     expect(message).not.toContain('Cut flat');
   });
+  it('asks no try twice that was refused while nothing else came off', async () => {
+    open();
+    const asked: unknown[][] = [];
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      // As the worker does: refused for good only when nothing is left to wait for.
+      cutOut: async (...given: unknown[]) => { asked.push(given); throw new Error(given[8] ? HELD : BARE); },
+    } as never);
+    const item = (name: string): PlanItem => ({ ...head, id: name, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem;
+    useModel.setState({ plan: { ...now().plan!, items: [item('Hair'), item('Collar')] } });
+    await cutPlan();
+    const tries = asked.map((a) => JSON.stringify([a[1], (a[4] as { kind: string } | null)?.kind ?? null, a[8] ?? false]));
+    expect(tries.length).toBeGreaterThan(3);
+    expect(new Set(tries).size).toBe(tries.length);
+    expect(toast.mock.calls.at(-1)![0]).toContain('Hair');
+    expect(toast.mock.calls.at(-1)![0]).toContain('Collar');
+  });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });

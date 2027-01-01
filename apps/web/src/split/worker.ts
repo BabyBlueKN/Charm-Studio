@@ -347,6 +347,8 @@ let missing = false;
 let onlyPicture: { bytes: Uint8Array; mime: string } | null = null;
 /** Red, green and blue of every triangle of the file. */
 let triangleColours: Promise<Uint8Array | null> | null = null;
+/** How the last part asked for with an automatic connector came off, for the same one asked for without (`cutOnce`). */
+let pulledLast: { mesh: Mesh; asked: string; off: ReturnType<typeof pullOf> } | null = null;
 /** 1 for each triangle of the file that has several colours on it. Known once its colours are. */
 let mixedTriangles: Uint8Array | null = null;
 /** Of each of those the colour on it that is furthest from its own (`triangleColours`): what it shows a line of beside a seam. */
@@ -1448,7 +1450,7 @@ function measured(before: Mesh, made: PartData[], list: readonly { mesh: Mesh; s
  */
 function isBare(figure: Mesh, its: readonly Mesh[], check: CutReport | undefined, last: boolean): boolean {
   if (!check) return false;
-  const { bareMm2, wrongMm2, bareShare, wrongShare, whileWaiting } = splitterDefaults.plannedCut, skin = !last ? 0 : its.reduce((all, m) => all + m.source.reduce((sum, s, t) => sum + (s >= 0 ? triangleArea(m.positions, m.indices, t) : 0), 0), 0);
+  const { bareMm2, wrongMm2, bareShare, wrongShare, whileWaiting } = splitterDefaults.plannedCut, skin = !last ? 0 : its.reduce((sum, m) => sum + chosenSkin(m, new Uint8Array(m.source.length)).all, 0);
   const most = (mm2: number, share: number): number => Math.max(share * skin, lostSkinMost(figure.positions, mm2, splitterDefaults.height.usualMm));
   return check.missingMm2 > most(bareMm2, bareShare) || check.patches.reduce((sum, p) => sum + p.mm2, 0) > most(last ? wrongMm2 : whileWaiting * wrongMm2, wrongShare);
 }
@@ -1971,7 +1973,12 @@ const api = {
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array; smoothed?: boolean } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string), undefined, lineSizes(fix || 0), clean?.line) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
-    const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.kind === 'peg', clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null, clean.kind === 'none') : null;
+    const pull = async (): Promise<ReturnType<typeof pullOf>> => pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean!.gapMm, clean!.cleanup, mayWait, onStage, grow, clean!.kind === 'peg', clean!.whole, clean!.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null, clean!.kind === 'none');
+    // A part of a plan is asked for with a connector first and then without one: how it comes off is the same both times, and on a large part that takes minutes.
+    const again = !mark && !!clean && !clean.whole && (clean.kind === 'auto' || clean.kind === 'none') ? JSON.stringify([object, clean.gapMm, clean.cleanup, clean.line ?? null, mayWait, fix]) : null, had = pulledLast;
+    pulledLast = null;
+    const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? (again && clean.kind === 'none' && had?.mesh === mesh && had.asked === again ? had.off : await pull()) : null;
+    if (again && clean!.kind === 'auto' && off) pulledLast = { mesh, asked: again, off };
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.
     const pulled = off && clean!.kind === 'none' && off.clean.why !== 'apart' ? null : off, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
