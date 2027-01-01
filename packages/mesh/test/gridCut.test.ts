@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine, type TriMesh, type Vec3 } from '../src/index';
-import { boxOf, countsFor, gridCut, planesFor, type GridCounts, type GridCut, type GridSizes } from '../src/gridCut';
+import { boxOf, countsFor, countsOf, evenCuts, gridCut, piecesOf, planesOf, type GridCounts, type GridCut, type GridCuts, type GridSizes } from '../src/gridCut';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -12,7 +12,7 @@ type Local = TriMesh & { source: Int32Array };
 const meshOf = (s: Manifold): Local => { const q = s.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
 const solid = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 const block = (x: number, y: number, z: number, at: Vec3 = [0, 0, 0]): Manifold => engine.Manifold.cube([x, y, z]).translate(at);
-const cut = (m: Local, counts: GridCounts, mostMm: Vec3 = [250, 194, 244]): GridCut => gridCut(engine, m, { counts, ...GAPS, mostMm }, SIZES);
+const cut = (m: Local, cuts: GridCounts | GridCuts, mostMm: Vec3 = [250, 194, 244]): GridCut => gridCut(engine, m, { cuts: Array.isArray(cuts) ? evenCuts(cuts) : cuts, ...GAPS, mostMm }, SIZES);
 const shared = (a: TriMesh, b: TriMesh, by: Vec3 = [0, 0, 0]): number => solid(b).translate(by).intersect(solid(a)).volume();
 
 describe('how many pieces', () => {
@@ -23,7 +23,11 @@ describe('how many pieces', () => {
     expect(countsFor(box(300, 180, 500), PLATE, SIZES)).toEqual([2, 1, 3]);
     expect(countsFor(box(3000, 180, 500), PLATE, SIZES)).toBeNull();
   });
-  it('lays the planes evenly', () => expect(planesFor(box(300, 100, 90), [3, 1, 2])).toEqual([[100, 200], [], [45]]));
+  it('lays them evenly, and counts them', () => {
+    const cuts = evenCuts([4, 1, 2]);
+    expect(cuts).toEqual({ up: [0.5], layers: [{ x: [0.25, 0.5, 0.75], y: [] }, { x: [0.25, 0.5, 0.75], y: [] }] });
+    expect([countsOf(cuts), piecesOf(cuts), planesOf(cuts).length, planesOf(cuts)[4]]).toEqual([[4, 1, 2], 8, 7, { k: 0, layer: 1, index: 0, share: 0.25 }]);
+  });
 });
 
 describe('the cut', () => {
@@ -99,5 +103,13 @@ describe('the cut', () => {
     expect(foot.length).toBeGreaterThan(0);
     for (const { parts: [a, b], level, rails, areaMm2 } of foot) { expect([level, rails, areaMm2 < 200]).toEqual([true, 0, true]); expect(parts[a]!.cell.filter((v, k) => v !== parts[b]!.cell[k])).toHaveLength(2); }
   });
-  it('asks for two pieces at least', () => expect(() => cut(meshOf(block(10, 10, 10)), [1, 1, 1])).toThrow('two pieces'));
+  it('divides each layer in its own way: one that stays whole stands on two that hold each other', () => {
+    const m = meshOf(block(120, 60, 80)), { parts, joints } = cut(m, { up: [0.5], layers: [{ x: [0.3], y: [] }, { x: [], y: [] }] });
+    expect(parts.map((p) => [p.cell, boxOf(p.mesh).max[2]].flat())).toEqual([[0, 0, 0, 40], [1, 0, 0, 40], [0, 0, 1, 80]]);
+    expect(boxOf(parts[0]!.mesh).max[0]).toBeGreaterThanOrEqual(36);
+    expect(joints.filter((j) => !j.level).map((j) => [j.parts, j.rails > 0])).toEqual([[[0, 1], true]]);
+    expect(joints.filter((j) => j.level).map((j) => j.parts)).toEqual([[0, 2], [1, 2]]);
+  });
+  it('asks for cuts in their order, inside the part, and for two pieces at least', () => expect(() => cut(meshOf(block(10, 10, 10)), [1, 1, 1])).toThrow('two pieces'));
+  it.each([[{ up: [0.5], layers: [{ x: [], y: [] }] }], [{ up: [], layers: [{ x: [0.6, 0.4], y: [] }] }], [{ up: [1.2], layers: [{ x: [], y: [] }, { x: [], y: [] }] }]])('refuses %j', (cuts) => expect(() => cut(meshOf(block(10, 10, 10)), cuts)).toThrow('two pieces'));
 });

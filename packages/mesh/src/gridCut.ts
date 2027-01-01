@@ -1,7 +1,7 @@
 /**
- * A part larger than the plate, cut into an even grid of pieces that slide into each other.
+ * A part larger than the plate, cut into a grid of pieces that slide into each other.
  *
- * The planes are upright or level. Pieces side by side in one layer get a rail that is wider at its end than at its root, upright along the
+ * The planes are upright or level; the level ones go all the way through, and each layer between them has upright ones of its own (`gridPlaces.ts` chooses them). Pieces side by side in one layer get a rail that is wider at its end than at its root, upright along the
  * face between them: it prints without support, as the piece stands or upside down, and the pieces go together straight down. The groove for it opens
  * in a level cut face, where nobody sees it, and in the underside only where there is no such face with room. Layers go straight down onto each other and
  * get no rail: their faces are level, and pegs find room there as between any two parts (`pegs.ts`).
@@ -22,6 +22,10 @@ import { MeshError, type Vec3 } from './types';
 export interface GridBox { min: Vec3; max: Vec3 }
 /** How many pieces across, deep and up. */
 export type GridCounts = [number, number, number];
+/** Where the cuts lie, as shares of the part's own box, so that they go with it when it is made larger: the level ones from the bottom up, and for each layer between them the upright ones, across and deep. */
+export interface GridCuts { up: number[]; layers: { x: number[]; y: number[] }[] }
+/** One of them: across (0), deep (1) or level (2), which layer it is in, and where in its list. */
+export interface GridPlane { k: 0 | 1 | 2; layer: number; index: number; share: number }
 export interface GridSizes {
   /** At most so many pieces each way. */
   most: number;
@@ -47,7 +51,7 @@ export interface GridSizes {
   holdShare: number;
 }
 /** `mostMm`: what fits the printer, the plate either way round: a piece takes in what is cut off beside it only as long as it does. */
-export interface GridAsk { counts: GridCounts; gapMm: number; endGapMm: number; mostMm: Vec3 }
+export interface GridAsk { cuts: GridCuts; gapMm: number; endGapMm: number; mostMm: Vec3 }
 export interface GridPart { mesh: Local; cell: GridCounts }
 /** `rails`: how many hold these two; 0: the face between them is flat. `level`: one stands on the other. `bare`: only with the end of a rail, or where two touch in passing. */
 export interface GridJoint { parts: [number, number]; rails: number; level: boolean; areaMm2: number; bare?: true }
@@ -78,25 +82,42 @@ export function countsFor({ min, max }: GridBox, plate: { widthMm: number; depth
   const best = ways.reduce((a, b) => (b[0] * b[1] < a[0] * a[1] ? b : a));
   return best.every((n) => n <= most) ? best : null;
 }
-/** Where the planes lie: evenly from one side to the other. */
-export const planesFor = ({ min, max }: GridBox, counts: GridCounts): [number[], number[], number[]] =>
-  counts.map((n, k) => Array.from({ length: n - 1 }, (_, i) => min[k]! + ((max[k]! - min[k]!) * (i + 1)) / n)) as [number[], number[], number[]];
+/** So many pieces each way, all alike. */
+export const evenCuts = ([x, y, z]: GridCounts): GridCuts => {
+  const list = (n: number): number[] => Array.from({ length: n - 1 }, (_, i) => (i + 1) / n);
+  return { up: list(z), layers: Array.from({ length: z }, () => ({ x: list(x), y: list(y) })) };
+};
+/** The most pieces across and deep in any layer, and how many layers. */
+export const countsOf = ({ up, layers }: GridCuts): GridCounts => [Math.max(...layers.map((l) => l.x.length + 1)), Math.max(...layers.map((l) => l.y.length + 1)), up.length + 1];
+/** How many pieces it gives where each place of the grid has one. */
+export const piecesOf = ({ layers }: GridCuts): number => layers.reduce((n, l) => n + (l.x.length + 1) * (l.y.length + 1), 0);
+/** All of them, the level ones first: the place in this list names one. */
+export const planesOf = ({ up, layers }: GridCuts): GridPlane[] => [...up.map((share, index): GridPlane => ({ k: 2, layer: index, index, share })), ...layers.flatMap(({ x, y }, layer) => ([x, y] as const).flatMap((list, k) => list.map((share, index): GridPlane => ({ k: k as 0 | 1, layer, index, share }))))];
+const risesIn = (list: readonly number[]): boolean => list.every((v, i) => v > (i ? list[i - 1]! : 0) && v < 1);
 
 interface Cell { solid: Manifold; cell: GridCounts }
 
-export function gridCut(engine: Engine, model: Local, { counts, gapMm, endGapMm, mostMm }: GridAsk, sizes: GridSizes): GridCut {
-  if (!counts.every((n) => Number.isInteger(n) && n >= 1 && n <= sizes.most) || counts.every((n) => n === 1)) throw new MeshError('bad-pick', 'Choose two pieces or more in one direction.');
+export function gridCut(engine: Engine, model: Local, { cuts, gapMm, endGapMm, mostMm }: GridAsk, sizes: GridSizes): GridCut {
+  const counts = countsOf(cuts);
+  if (cuts.layers.length !== counts[2] || ![cuts.up, ...cuts.layers.flatMap((l) => [l.x, l.y])].every(risesIn) || counts.some((n) => n > sizes.most) || counts.every((n) => n === 1)) throw new MeshError('bad-pick', 'Choose two pieces or more in one direction.');
   return withSolids((own) => {
-    const box = boxOf(model), planes = planesFor(box, counts), { originalId, bodies } = prepare(engine, model, own);
+    const box = boxOf(model), { originalId, bodies } = prepare(engine, model, own), at = (k: number, share: number): number => box.min[k]! + share * (box.max[k]! - box.min[k]!);
+    const levels = cuts.up.map((v) => at(2, v)), sides = cuts.layers.map((l) => [l.x.map((v) => at(0, v)), l.y.map((v) => at(1, v))] as const);
     let cells: Cell[] = [];
     for (const b of bodies) {
       let now: Cell[] = [{ solid: b.solid(), cell: [0, 0, 0] }];
-      planes.forEach((list, k) => { for (const at of list) now = now.flatMap(({ solid, cell }) => {
-        // The part above the plane goes on to the next one.
-        if (cell[k as 0 | 1 | 2] !== list.indexOf(at)) return [{ solid, cell }];
-        const normal = [0, 1, 2].map((q) => Number(q === k)) as Vec3, [above, below] = solid.splitByPlane(normal, at).map(own) as [Manifold, Manifold];
-        return [{ solid: below, cell }, { solid: above, cell: cell.map((v, q) => v + Number(q === k)) as GridCounts }].filter((q) => !q.solid.isEmpty());
-      }); });
+      for (const k of [2, 0, 1] as const) now = now.flatMap(({ solid: whole, cell }) => {
+        // The part above a plane goes on to the next one.
+        const out: Cell[] = [], normal = along(k, 1), list = k === 2 ? levels : sides[cell[2]]![k];
+        let solid = whole;
+        for (let i = 0; i <= list.length && !solid.isEmpty(); i++) {
+          const [above, below] = i < list.length ? (solid.splitByPlane(normal, list[i]!).map(own) as [Manifold, Manifold]) : [null, solid];
+          if (!below.isEmpty()) out.push({ solid: below, cell: cell.map((v, q) => (q === k ? i : v)) as GridCounts });
+          if (!above) break;
+          solid = above;
+        }
+        return out;
+      });
       cells.push(...now.flatMap(({ solid, cell }) => solid.decompose().map((q) => ({ solid: own(q), cell }))));
     }
     // In the order in which they are put together: layer by layer.
@@ -105,23 +126,23 @@ export function gridCut(engine: Engine, model: Local, { counts, gapMm, endGapMm,
     const settled = settle(engine, own, cells, mostMm, sizes);
     cells = settled.cells;
     const plain = cells.map((c) => read(c.solid, originalId)), report = checkCut(model, plain, null, false);
-    if (!report.passed) throw refusal(model, plain, report, 'Choose another number of pieces, so that the cuts lie elsewhere.');
+    if (!report.passed) throw refusal(model, plain, report, 'Move a cut a little, or choose another number of pieces.');
 
     const joints: GridJoint[] = [], held = cells.map((c) => c.solid);
     for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
       const k = beside(cells[a]!.cell, cells[b]!.cell);
-      if (k < 0) continue;
+      if (k < 0 || !near(cells[a]!.solid, cells[b]!.solid)) continue;
       const areaMm2 = common(cells[a]!.solid, cells[b]!.solid, k);
       if (areaMm2 < LEAST_FACE) continue;
       if (k === 2) { joints.push({ parts: [a, b], rails: 0, level: true, areaMm2 }); continue; }
-      const layer = cells[a]!.cell[2], last = layer === counts[2] - 1, low = layer ? planes[2][layer - 1]! : box.min[2], high = last ? box.max[2] : planes[2][layer]!;
-      const at = planes[k as 0 | 1][Math.min(cells[a]!.cell[k]!, cells[b]!.cell[k]!)]!;
+      const layer = cells[a]!.cell[2], last = layer === counts[2] - 1, low = layer ? levels[layer - 1]! : box.min[2], high = last ? box.max[2] : levels[layer]!;
+      const plane = sides[layer]![k as 0 | 1][Math.min(cells[a]!.cell[k]!, cells[b]!.cell[k]!)]!;
       let rails = 0;
       // Later pieces come down from above. A groove that opens below is on the one that comes, one that opens above on the one that stands.
       // A level cut face first; the underside where there is none, or no room in it, as in a skirt below a narrow waist.
       for (const down of layer ? (last ? [true] : [true, false]) : last ? [true] : [false, true]) {
         const [rail, groove] = down ? [a, b] : [b, a], out = cells[rail]!.cell[k]! < cells[groove]!.cell[k]! ? 1 : -1;
-        const made = railsOn(engine, own, [held[rail]!, held[groove]!], { k, at, out, low, high, down }, { gapMm, endGapMm }, sizes);
+        const made = railsOn(engine, own, [held[rail]!, held[groove]!], { k, at: plane, out, low, high, down }, { gapMm, endGapMm }, sizes);
         if (!made || !slides(made.solids, down)) continue;
         [held[rail], held[groove]] = made.solids;
         rails = made.rails;
@@ -136,15 +157,15 @@ export function gridCut(engine: Engine, model: Local, { counts, gapMm, endGapMm,
       if (areaMm2 >= LEAST_FACE) joints.push({ parts: [a, b], rails: 0, level, areaMm2, ...((!level || meet(cells[a]!.solid, cells[b]!.solid, 2) < LEAST_FACE) && { bare: true as const }) });
     }
     const parts = held.map((solid, i): GridPart => ({ mesh: solid === cells[i]!.solid ? plain[i]! : read(solid, originalId), cell: cells[i]!.cell }));
-    for (const { mesh } of parts) { const e = edges(mesh.indices); if (e.shells < 1 || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('cut-failed', 'A piece did not come out closed. Choose another number of pieces.'); }
+    for (const { mesh } of parts) { const e = edges(mesh.indices); if (e.shells < 1 || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('cut-failed', 'A piece did not come out closed. Move a cut a little, or choose another number of pieces.'); }
     return { parts, joints, joined: settled.joined, caught: settled.caught.map((pair) => pair.map((c) => cells.indexOf(c)) as [number, number]) };
   });
 }
 
-/** The way in which two cells lie side by side, -1 when they do not. */
+/** The way in which two cells lie side by side, -1 when they do not. The layers are divided each in its own way, so any two of one and the next may lie above each other. */
 function beside(a: GridCounts, b: GridCounts): number {
   const off = a.map((v, k) => Math.abs(v - b[k]!));
-  return off[0]! + off[1]! + off[2]! === 1 ? off.indexOf(1) : -1;
+  return off[2] === 1 ? 2 : off[2] || off[0]! + off[1]! !== 1 ? -1 : off.indexOf(1);
 }
 const along = (k: number, by: number): Vec3 => [0, 1, 2].map((q) => (q === k ? by : 0)) as Vec3;
 /** How large the face is that two pieces have in common, one moved a hair into the other along `k`. */
