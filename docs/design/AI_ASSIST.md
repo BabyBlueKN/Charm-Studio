@@ -20,6 +20,8 @@ This differs from the link for external MCP clients (`splitterBridge.ts`), where
 
 ## Hand over 1, before the cut
 
+First the app puts stray patches with the parts they belong to, by the same function as "Go over the parts", and keeps that when it measures better. The assistant then looks at what is left.
+
 The page sends six pictures, one from each side. Left: the model in its own colors. Right: the plan, each part tinted and numbered. Then close-ups of the places the program doubts. Beside them, for each part: number, name, taken or not, area, color, connector, flat or tapered cut, how much of its edge runs across plain skin, and the faults the program found.
 
 Steps it may answer with (`src/ai/assistContract.ts`):

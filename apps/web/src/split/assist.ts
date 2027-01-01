@@ -17,9 +17,11 @@ import { partName } from './walk';
 
 /* ------------------------------------------------------------------ measuring */
 
+/** A patch and the part it belongs to; null: the body. */
+export interface Bit { from: string | null; to: string | null; triangle: number; loose: boolean }
 export type FaultKind = 'patch' | 'loose' | 'thin' | 'catches' | 'lost';
 /** `id`: the part it is told at, null for the body. */
-export interface Fault { kind: FaultKind; id: string | null; words: string; at?: { at: Vec3; way: Vec3; radiusMm: number } }
+export interface Fault { kind: FaultKind; id: string | null; words: string; /** Of a patch: where it belongs, and a triangle of it. */ give?: Bit; at?: { at: Vec3; way: Vec3; radiusMm: number } }
 export interface Measured { faults: Fault[]; /** Edge across plain skin, all of it and by part. */ plainMm: number; plain: ReadonlyMap<string, number>; areaMm2: ReadonlyMap<string, number> }
 /** What the program planned, and which part each was joined with since: one that was worth it and is gone without that is a loss. */
 export interface Origin { items: readonly PlanItem[]; joined: ReadonlyMap<string, string> }
@@ -39,7 +41,7 @@ export function lostOf(items: readonly PlanItem[], { items: was, joined }: Origi
 export function faultsOf(items: readonly PlanItem[], look: PlanLook, catches: readonly (number | null)[], seams: readonly number[], origin: Origin): Measured {
   const size = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm²`, whose = (k: number): string => (k < 0 ? 'the body' : `“${partName(items[k])}”`);
   const faults: Fault[] = look.strays.map((s) => ({
-    kind: s.loose ? 'loose' : 'patch', id: s.from < 0 ? null : items[s.from]!.id, at: { at: s.at, way: s.way, radiusMm: s.radiusMm },
+    kind: s.loose ? 'loose' : 'patch', id: s.from < 0 ? null : items[s.from]!.id, give: { from: s.from < 0 ? null : items[s.from]!.id, to: s.to < 0 ? null : items[s.to]!.id, triangle: s.triangle, loose: s.loose }, at: { at: s.at, way: s.way, radiusMm: s.radiusMm },
     words: `${s.loose ? 'A loose bit' : 'A patch'} of ${size(s.mm2)} on ${whose(s.from)} seems to belong to ${whose(s.to)}.`,
   }));
   look.parts.forEach((p, k) => { if (p?.thin && items[k]!.on) faults.push({ kind: 'thin', id: items[k]!.id, words: `${whose(k)} is very thin everywhere and may break.`, at: p }); });
@@ -86,6 +88,8 @@ export function setAssist(on: boolean): void {
 export type Doing =
   | { step: 'join'; id: string; to: string | null } | { step: 'leave_out' | 'take'; id: string } | { step: 'line'; id: string; mm: number }
   | { step: 'add'; triangle: number; name: string; /** The `id` it got. */ made?: string } | { step: 'give'; from: Vec3; way: Vec3; to: string | null; seen: string | null }
+  /** What the app does itself before it asks. */
+  | { step: 'patches'; bits: Bit[] }
   | { step: 'rename'; id: string; name: string } | { step: 'connector'; id: string; connector: PlanItem['connector'] };
 const quoted = (i: PlanItem | undefined): string => `“${partName(i)}”`;
 const JOINS: Record<string, string> = { auto: 'an automatic connector', peg: 'a peg', pin: 'a round pin', taper: 'a taper', none: 'no connector' };
@@ -98,6 +102,7 @@ function wordsOf(d: Doing, items: readonly PlanItem[]): string {
     case 'line': return `The edge of ${of(d.id)} moved ${d.mm > 0 ? 'out' : 'in'} by ${Math.abs(d.mm)} mm.`;
     case 'add': return `“${d.name}” is a part of its own.`;
     case 'give': return `A piece of ${of(d.seen)} went to ${of(d.to)}.`;
+    case 'patches': return `${d.bits.length === 1 ? 'A small patch' : `${d.bits.length} small patches`} went to the ${d.bits.length === 1 ? 'part it belongs to' : 'parts they belong to'}.`;
     case 'rename': return `${of(d.id)} is now called “${d.name}”.`;
     case 'connector': return `${of(d.id)} gets ${JOINS[d.connector] ?? d.connector}.`;
   }
@@ -148,6 +153,15 @@ async function carryOut(d: Doing, into: (made: string) => void = () => undefined
       const k = at(d.to ?? d.seen);
       if (k < 0) return missing;
       await fixPlan({ kind: 'click', part: k, add: d.to !== null, at: { from: d.from, way: d.way } });
+      break;
+    }
+    case 'patches': {
+      // One that cannot be moved stays; the others go all the same.
+      for (const b of d.bits) {
+        const from = at(b.from), to = at(b.to);
+        if ((b.from === null || from >= 0) && (b.to === null || to >= 0)) await fixPlan({ kind: 'bit', from, to, triangle: b.triangle, loose: b.loose });
+      }
+      useModel.setState({ problem: null });
       break;
     }
     case 'add': {
@@ -274,8 +288,10 @@ function keepCase(r: Report, was: Measured, now: Measured): void {
 /** The steps made so far count as one for Undo. */
 function asOneStep(back: PlanItem[][] | undefined, base: PlanItem[]): void {
   const plan = planNow();
-  if (!plan || plan.items === base) return;
-  const { forth: _, ...rest } = plan;
+  if (!plan) return;
+  const { forth: _, back: _b, ...rest } = plan;
+  // Nothing held: what was tried leaves no steps behind.
+  if (plan.items === base) return useModel.setState({ plan: { ...rest, ...(back && { back }) } });
   useModel.setState({ plan: { ...rest, back: [...(back ?? []), base].slice(-splitterDefaults.planFix.undoMost) } });
 }
 let stopped = false;
@@ -316,6 +332,26 @@ export async function assistPlan(): Promise<void> {
     say('Measuring the plan…');
     const origin: Origin = { items: base, joined };
     first = now = await measure(start, origin);
+    // What the app knows how to mend it mends itself, so that the assistant looks at what is left.
+    const bits = first.faults.flatMap((f) => (f.give ? [f.give] : []));
+    if (bits.length) {
+      say('Putting small patches where they belong…');
+      const did: Doing = { step: 'patches', bits }, missed = await carryOut(did), then = planNow();
+      if (!then) throw new Ended('The plan was closed.');
+      if (then.items !== base) {
+        expected = then.items;
+        const after = await measure(then, origin);
+        if (!missed && after.faults.length < first.faults.length && !worse(after, first)) {
+          now = after;
+          changes.push({ id: 1, words: wordsOf(did, base), why: 'The app did this itself, before it asked.', before: base, did });
+        } else {
+          going();
+          tickPlan(base);
+          expected = planNow()!.items;
+          await quiet();
+        }
+      }
+    }
     for (let round = 1; round <= D.rounds; round++) {
       going();
       say('Taking pictures…', round);
@@ -400,7 +436,7 @@ export async function undoChange(id: number): Promise<void> {
     const gone = r.changes[at]!.did;
     for (const c of r.changes.slice(at + 1)) {
       const d = c.did, before = planNow()!.items;
-      const did: Doing = d.step === 'add' ? { ...d } : d.step === 'give' ? { ...d, to: again(d.to), seen: again(d.seen) } : d.step === 'join' ? { ...d, id: again(d.id), to: again(d.to) } : { ...d, id: again(d.id) };
+      const did: Doing = d.step === 'add' ? { ...d } : d.step === 'give' ? { ...d, to: again(d.to), seen: again(d.seen) } : d.step === 'join' ? { ...d, id: again(d.id), to: again(d.to) } : d.step === 'patches' ? d : { ...d, id: again(d.id) };
       const needs = gone.step === 'add' && gone.made !== undefined && JSON.stringify(did).includes(`"${gone.made}"`);
       const no = needs ? 'It belonged to that part.' : await carryOut(did, (made) => { if (d.step === 'add' && did.step === 'add') { if (d.made) same.set(d.made, made); did.made = made; } });
       if (no) lost.push(c.words); else kept.push({ ...c, before, did });

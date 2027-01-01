@@ -3,6 +3,7 @@
 ### 2026-12-31: AI assist on the automatic split, before the cut
 
 - A new check box "AI assist" under the tools of the 3D Splitter, off by default. "Split it for me" plans and checks the parts as before. Then the signed-in Claude or Codex looks at numbered pictures of the plan from six sides, with close-ups of doubtful places, and answers with steps of a fixed list: join, leave out, take, add a part by pointing, give a patch to another part, move an edge, rename, connector.
+- Before it asks, the app puts small stray patches with the parts they belong to itself.
 - The app carries the steps out, measures after each and takes back what made the plan worse. Three rounds and ten minutes at most, with Stop.
 - "What AI assist changed" lists each change with its own Undo and one for all of them, and what should be looked at by hand.
 - No API key. The assistant gets no tools, files or web, and its answers are checked in the helper and in the page. Without a sign-in the box says so and the split goes on without it. Design and limits: `docs/design/AI_ASSIST.md`.

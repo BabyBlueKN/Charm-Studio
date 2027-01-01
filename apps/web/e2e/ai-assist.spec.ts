@@ -75,8 +75,13 @@ test('the assistant changes the plan, a step that makes it worse is taken back, 
   await shot(page, 'running');
   await expect(id(page, 'assist-report')).toBeVisible({ timeout: 300_000 });
   await shot(page, 'report');
-  await expect(id(page, 'assist-change')).toHaveCount(2);
-  await expect(id(page, 'assist-change').first()).toContainText('is now called “Made-up name”');
+  // What the app mended itself before it asked, then the two steps that held.
+  const changes = id(page, 'assist-change'), renamed = changes.filter({ hasText: 'is now called “Made-up name”' });
+  await expect(changes).toHaveCount(3);
+  await expect(changes.first()).toContainText('The app did this itself');
+  await expect(renamed).toHaveCount(1);
+  const [, before, left] = /wrong: (\d+) before, (\d+) after/.exec(await id(page, 'assist-report').innerText())!;
+  expect(Number(left)).toBeLessThan(Number(before));
   await expect(id(page, 'assist-left')).toContainText('The hem is ragged');
   expect(seen.asked.length).toBe(2);
   // Leaving out what was worth cutting was taken back, and the next round is told why.
@@ -100,8 +105,8 @@ test('the assistant changes the plan, a step that makes it worse is taken back, 
     expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
   }
   // One change back, the other stays; then all of it.
-  await id(page, 'assist-change').first().getByRole('button').click();
-  await expect(id(page, 'assist-change')).toHaveCount(1, { timeout: 60_000 });
+  await renamed.getByRole('button').click();
+  await expect(changes).toHaveCount(2, { timeout: 60_000 });
   expect((await list(page)).some((i) => i.startsWith(`${first} true`))).toBe(true);
   await id(page, 'assist-undo').click();
   await expect(id(page, 'assist-change')).toHaveCount(0);
