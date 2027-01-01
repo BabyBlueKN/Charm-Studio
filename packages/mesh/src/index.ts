@@ -15,7 +15,7 @@ export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, 
 export { type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';
-export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
+export { choiceShape, chosenSkin, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFace, type TaperShape, type TaperSizes } from './builtIn';
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
