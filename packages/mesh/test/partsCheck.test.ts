@@ -162,6 +162,14 @@ describe('check before printing: parts that cannot be pushed into place', () => 
     expect(f!.centre[2]).toBeGreaterThan(-6.5);
     expect(f!.centre[2]).toBeLessThan(-5);
   });
+  it('marks what holds it, and not its whole seat, where the planned way goes into the other part', () => {
+    const body = meshOf(block([-15, -15, -20], [15, 15, 0]).subtract(block([-8, -8, -8], [8, 8, 1])).add(block([-9, -9, -1], [9, 9, 0]).subtract(block([-7.4, -7.4, -2], [7.4, 7.4, 1])))), plug = meshOf(block([-7.9, -7.9, -7.95], [7.9, 7.9, -1.1]).add(block([-7.3, -7.3, -1.2], [7.3, 7.3, 4])));
+    const [f, ...more] = find([body, { mesh: plug, ways: [[0, 0, -1]] }]).filter((q) => q.kind === 'stuck');
+    expect(more).toEqual([]);
+    // The ring round its top, 7.9 mm against 7.4: 31 mm², and not its bottom of 250.
+    expect(f!.areaMm2).toBeLessThan(40);
+    expect(f!.look[2]).toBeGreaterThan(0.9);
+  });
   it('lets a rim of 0.2 mm past, which gives way', () => {
     const lip = holed().add(engine.Manifold.cylinder(1, 6, 6, 48).subtract(engine.Manifold.cylinder(1, 4.8, 4.8, 48)).translate([0, 0, -1]));
     const groove = plug().subtract(engine.Manifold.cylinder(1.2, 6, 6, 48).subtract(engine.Manifold.cylinder(1.2, 4.6, 4.6, 48)).translate([0, 0, -1.1]));

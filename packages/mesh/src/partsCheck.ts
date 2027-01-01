@@ -618,6 +618,21 @@ function easiest(A: Assembly, a: number, rest: readonly number[], aside: NonNull
   return of.filter((w) => w.mm2 <= least + aside.lessMm2).sort((x, y) => x.deg - y.deg || x.mm2 - y.mm2)[0] ?? null;
 }
 
+/** Another way than the planned one is told of a part that is held when it has less than this share in the way. */
+const LESS_HELD = 0.5;
+/**
+ * Of the ways to try for a part that none of them frees, the one along which the least is in the way: there the place shown is what really holds it. The planned
+ * one where another is not clearly better, as it is the one the part was made for; planned badly, it goes straight into the rest and marks the whole seat.
+ */
+function leastHeld(A: Assembly, a: number, rest: readonly number[]): Vec3 | null {
+  const ways = A.waysFor(a, rest), { snagMm } = A.sizes, p = A.parts[a]!;
+  if (ways.length < 2) return ways[0] ?? null;
+  const held = ways.map((way) => { const far = A.far(a, rest, way); return rest.reduce((most, b) => Math.max(most, runsInto(p, A.parts[b]!, way, far, snagMm, Infinity).area, runsInto(A.parts[b]!, p, back(way), far, snagMm, Infinity).area), 0); });
+  // Nothing in the way until its joint is clear: what holds it comes later, and that is told of the planned one.
+  const least = held.reduce((i, mm2, k) => (mm2 < held[i]! ? k : i), 0);
+  return ways[held[least]! < LESS_HELD * held[0]! ? least : 0]!;
+}
+
 /** What stays together however it is pulled, as sets of parts. */
 function* stuckIn(A: Assembly, set: readonly number[], tell: () => PartsCheckStage): Generator<PartsCheckStage, number[][]> {
   const left = [...set].sort((a, b) => A.parts[a]!.volume - A.parts[b]!.volume);
@@ -791,7 +806,7 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
       const list = [...set].sort((a, b) => parts[a]!.volume - parts[b]!.volume);
       for (const a of list.slice(0, -1)) {
         yield tell();
-        const rest = list.filter((b) => b !== a), mates = rest.map((b) => ({ b, area: A.matesOf(a, b)?.area ?? 0 })).sort((x, y) => y.area - x.area), into = mates[0]!.b, way = A.waysFor(a, rest)[0];
+        const rest = list.filter((b) => b !== a), mates = rest.map((b) => ({ b, area: A.matesOf(a, b)?.area ?? 0 })).sort((x, y) => y.area - x.area), into = mates[0]!.b, way = leastHeld(A, a, rest);
         if (!way) continue;
         // Where its joint opens, what is in the way comes later.
         const clear = A.far(a, rest, way), away = !!sizes.leaves && !rest.some((b) => A.holds(a, b, way, clear)), far = away ? Math.max(clear, A.past(a, rest, way)) : clear;
