@@ -1,6 +1,6 @@
 /** One plain figure in many colors: the plan finds each of its things whichever of them are alike in color, and a small painted mouth. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { figureParts, loadEngine, paletteOf, severalColours, unpackChoice, packChoice, withoutShades, withoutSpecks } from '@charm-studio/mesh';
+import { figureParts, loadEngine, paletteOf, severalColours, triangleArea, unpackChoice, packChoice, withoutShades, withoutSpecks } from '@charm-studio/mesh';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { inColors, makeSimple, SIMPLE_LOOKS, SIMPLE_PARTS, type Colors, type SimpleFigure, type SimplePart } from '../../../../packages/mesh/test/simpleFigure';
 import { planAt } from './shapeLevels';
@@ -45,6 +45,24 @@ it('a figure of one body color is none of several colors, upright, lying on its 
     const p = mesh.positions, turned = { ...mesh, positions: lying ? Float32Array.from(p, (_, i) => (i % 3 === 0 ? p[i]! : i % 3 === 1 ? p[i + 1]! : -p[i - 1]!)) : p }, { colours, palette, own } = paintOf(inColors(one, colors));
     expect(severalColours(turned, withoutShades(mesh, palette, colours, D.manyColours, own, near), D.manyColours, near), `${lying ? 'lying' : 'upright'}`).toBe(false);
   }
+});
+
+it('a body that lies on its shell is no hair, and the rim of the shell round it no face', async () => {
+  const { Manifold: M, CrossSection } = await loadEngine();
+  // A blue body with a head and two legs; on its back (+y) a brown dome with a cream bead round it. Turned so that it lies on the dome.
+  const bead = CrossSection.circle(6, 24).translate([31, 0]).revolve(72).rotate([90, 0, 0]).translate([0, 8, 0]), dome = M.sphere(30, 72).scale([1, 0.75, 1]).trimByPlane([0, 1, 0], 0).translate([0, 8, 0]);
+  const legs = [-1, 1].map((s) => M.cylinder(30, 7, 7, 32).rotate([180, 0, 0]).translate([12 * s, -9, -20]));
+  const g = M.union([M.sphere(1, 72).scale([29, 22, 32]), M.sphere(18, 64).translate([0, -6, 46]), dome, bead, ...legs]).refineToLength(3).rotate([-90, 0, 0]).getMesh();
+  const mesh = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }, { positions: p, indices: x } = mesh, mm2 = [0, 0, 0];
+  const paint = Uint8Array.from({ length: x.length / 3 }, (_, t) => {
+    const [u, v, z] = [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, j) => sum + p[3 * x[3 * t + j]! + k]!, 0) / 3) as [number, number, number], c = Math.hypot(Math.hypot(u, v) - 31, z + 8) < 6.2 ? 1 : z < -8 && Math.hypot(u, v) < 30 ? 2 : 0;
+    mm2[c]! += triangleArea(p, x, t);
+    return c;
+  });
+  // As large beside the body as a face is beside hair.
+  expect(mm2[1]! / mm2[0]!).toBeGreaterThan(D.manyColours.faceShare);
+  expect(mm2[0]! / mm2.reduce((sum, v) => sum + v, 0)).toBeGreaterThan(D.manyColours.mostHair);
+  expect(severalColours(mesh, paint, D.manyColours)).toBe(false);
 });
 
 it('shoes of the color of the trousers come off alone, with nothing that was cut out of the trousers', async () => {

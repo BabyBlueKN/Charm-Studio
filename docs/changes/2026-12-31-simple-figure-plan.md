@@ -13,5 +13,6 @@
 ### One plain figure in ten sets of colors
 - A figure made in code (trousers, shoes, shirt, hands, face with ears, hair, a small mouth) is planned in ten sets of colors, in most of which two or three things are alike. Hair, face, mouth, hands, shoes and shirt come apart in all ten; a shirt and trousers of one color stay one part. Before, six of the ten fell back to the plan for one body color.
 - A figure of one body color, also with a belly of another and also lying on its back, still goes to the plan for one body color.
+- A body that lies on its shell, with most of the skin there is, is not taken for hair, and the rim of the shell not for a face: the shell is found as before (`worker.shell.test.ts`).
 - With both shoes in one block, one narrow leg and a tail, the shoes come off alone at 6, 8 and 10 parts.
 - Not tested on prints.
