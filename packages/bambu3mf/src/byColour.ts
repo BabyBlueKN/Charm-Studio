@@ -129,27 +129,32 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   };
   const colourOf = (object: string, list: number[]): Colour => ({ object, parts: list, high: highOf(list) });
   const gap = room.aroundMm;
+  // The same few colours come again in many of the sets that are tried. What they take beside each other depends on them alone, in their order.
+  const numbers = new Map<string, number>(), beside = new Map<string, Outline[]>(), numberOf = (c: Colour): number => { const key = `${c.object}\n${c.parts.join()}`; let n = numbers.get(key); if (n === undefined) numbers.set(key, (n = numbers.size)); return n; };
   /** The outlines of several colours on one plate. Empty: they cannot share one. */
   const together = (list: readonly Colour[]): Outline[] => {
     if (new Set(list.map((c) => c.object)).size < list.length || !loads(list.flatMap((c) => c.parts))) return [];
     // The lowest is printed first, so only what is printed last may reach the lid.
     if (list.filter((c) => c.high > room.underLidMm + E).length > 1) return [];
-    const n = list.length, of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
+    const n = list.length, ids = list.map(numberOf), of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
     for (let m = 1; m < 1 << n; m++) {
       const k = Math.log2(m);
       if (Number.isInteger(k)) { of.set(m, outlinesOf(list[k]!)); continue; }
-      const found: Outline[] = [];
+      const key = ids.filter((_, i) => m & (1 << i)).join(), had = beside.get(key);
+      if (had) { of.set(m, had); continue; }
+      const found: Outline[] = [], oneTall = tall(m) < 2;
       for (let a = (m - 1) & m; a > 0; a = (a - 1) & m) {
         const b = m ^ a;
         if (a < b) continue;
         // The rod passes over all that stands beside the head: of what lies beside each other only one, the last, may be higher.
-        const beside = tall(m) < 2;
         for (const p of of.get(a)!) for (const q of of.get(b)!) {
-          if (beside && p.w + gap + q.w <= W + E) found.push({ w: p.w + gap + q.w, d: Math.max(p.d, q.d), put: (x, y, out) => { p.put(x, y, out); q.put(x + p.w + gap, y, out); } });
+          if (oneTall && p.w + gap + q.w <= W + E) found.push({ w: p.w + gap + q.w, d: Math.max(p.d, q.d), put: (x, y, out) => { p.put(x, y, out); q.put(x + p.w + gap, y, out); } });
           if (p.d + gap + q.d <= D + E) found.push({ w: Math.max(p.w, q.w), d: p.d + gap + q.d, put: (x, y, out) => { p.put(x, y, out); q.put(x, y + p.d + gap, out); } });
         }
       }
-      of.set(m, best(found, r.keep));
+      const kept = best(found, r.keep);
+      beside.set(key, kept);
+      of.set(m, kept);
     }
     return of.get((1 << n) - 1)!;
   };
