@@ -18,6 +18,8 @@ Maintain future standard and specification revisions in the public [Charm-Studio
 
 The owner allows saved files to carry print settings, with a choice of quality: **Fast**, **Fine detail** (the default) and **Ultra fine detail**, or **Shapes only** as before. Every choice keeps section 4 of R23.5 on each cookie part: 100% zig-zag fill, three walls, Arachne, supports off, zero extra XY clearance, 0.004 mm resolution and 0.010 mm gap closing. The cutter's last 5 mm and raised detail print finer than the walls and backing. The program does not slice these files: they are named *NotSliced* and are not verified under P1. The section 6 slicing and release steps still apply before a set is released. Designs of handles only keep the [handle settings](V7.1/STANDARD.md#printing-handles).
 
+**Arachne for small text and artwork** (owner, 1 January 2027: "make sure whenever printing small text or art work on cookie cutter, ensure the wall generator is set to Arachne"). A file with cookie parts says Arachne for the whole print, so loose text, shapes and opened models beside the set have it as well. Shapes only carries no settings: set Wall generator to Arachne in Bambu Studio.
+
 ## Filament • 16 December 2026
 
 The owner prints every cookie-cutter part in **Bambu PLA Tough+** for now. This replaces PETG for handles and PLA for cutters and stamps wherever an older page names them. Raised details keep the filament chosen for them. Handles use fine layers up to the back face of the stamp and normal ones above it: see [Printing handles](V7.1/STANDARD.md#printing-handles). No fit has been tested in PLA Tough+.

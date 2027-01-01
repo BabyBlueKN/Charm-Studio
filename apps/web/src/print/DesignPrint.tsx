@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
 import { fileInUse, fileRules, fitting, NO_CHANGES } from '@charm-studio/printopt';
-import { EXPORT_QUALITIES, type ExportQuality } from '../printing/exportQuality';
+import { EXPORT_QUALITIES, thinLinesIn, type ExportQuality } from '../printing/exportQuality';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
 import { designSubject, fixedIds, holdsCookieParts } from '../printing/ownPrint';
 import { putPiece } from '../printing/purgePlaces';
@@ -80,7 +80,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   };
   // What only the making of the file could tell, such as a second piece of a part under the plate; said here where it was not said before.
   const late = done && told && done.includes(told.file) ? told.issues.filter((i) => i.severity !== 'info' && !issues.some((q) => q.message === i.message)) : [];
-  const settable = !shapes && !handlesOnly && !!printer, together = plates.shown.plates.some((p) => p.filaments > 1), supported = supportOf(project);
+  const settable = !shapes && !handlesOnly && !!printer, arachne = settable && !file ? thinLinesIn(rep.plan) : null, together = plates.shown.plates.some((p) => p.filaments > 1), supported = supportOf(project);
   const setStrategy = (s: StrategyKind): void => { if (s !== strategy) void runPrinting('Print quality', () => commands.setOptimisation(docStore, { strategy: s, custom: project.printing.optimisation.custom })); };
   /** One row for each filament, with all that is printed with it. */
   const rows = [...colours.reduce((m, c) => { const k = c.now ? `${c.now.productId} ${c.now.name} ${c.now.colour}` : c.key; return m.set(k, [...(m.get(k) ?? []), c]); }, new Map<string, DesignColour[]>())];
@@ -106,9 +106,10 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         ways={{ lay: (keys) => void layDesign(keys), stop: stopDesignLay, undo: () => void layDesignBack(), back: (id) => void layDesignBack([id]), ours: (id) => () => void addOpenDesign(designName(project), project, [id]) }} disabled={exporting} />}
       <Group title="How should it print?">
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
-          : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
+          : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}{shapes && <p className="print-fact" data-testid="print-walls">In Bambu Studio, set Wall generator to Arachne for small text and artwork.</p>}</>
             : file ? null
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
+        {arachne && <Fact label="Wall generator" testId="print-walls">{arachne === 'all' ? 'Arachne' : 'Arachne for text and artwork'}</Fact>}
         <FileLine />
         <ByPrintsLine printer={printer?.modelName} cost={takes} />
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
