@@ -84,12 +84,12 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
         <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding || assisting} onCut={async () => { const cut = await cutPlan(); if (cut && !cut.stopped) await assistCutIfOn(); }} />
       ) : (
         <>
+          <AssistCutPanel />
           <ReadyFirst />
           <PrinterField testId="auto-printer" />
           <WhichParts disabled={!!busy || s.choosing} />
           {!every && <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />}
           <KeepCut />
-          <AssistCutPanel />
           {cutPlanOf(s) && <div className="simple-line"><button type="button" className="btn btn-main" data-testid="walk-cut" onClick={() => void walkCut()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows the model whole again with its parts in color, to put right what is wrong. Only the parts you change are cut again; the others stay exactly as they are.</HelpMark></div>}
           <button type="button" className="btn" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}>Only cut it to fit the printer</button>
           {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked…</p>}

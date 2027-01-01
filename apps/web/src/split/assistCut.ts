@@ -10,7 +10,7 @@ import { ASSIST_LIMITS } from '../ai/assistContract';
 import { useHelper } from '../ai/pairing';
 import { begin, bodyOf, carryOut, Ended, factsOf, isStopped, makeAgain, measure, picture, planNow, question, raysOf, readStep, ready, seenAt, SIDES, useAssist, wait, wordsOf, worse, type Change, type Doing, type Origin, type Scene, type Shot } from './assist';
 import { faultWords } from './beforePrint';
-import { cutPlanOf, dropPlan, partNamed, partsOf, quiet, recutPlan, reopenPlan, showFault, stepOver, tickPlan, triedNow, tryParts, useModel, viewOfModel, type ModelPart, type PlanCut, type PlanItem } from './model';
+import { cutPlanOf, dropPlan, partNamed, partsOf, quiet, recutPlan, reopenPlan, showFault, stepOver, tickPlan, toRecut, triedNow, tryParts, useModel, viewOfModel, type ModelPart, type PlanCut, type PlanItem } from './model';
 import type { PartsFault } from './worker';
 
 /* ------------------------------------------------------------------ measuring */
@@ -94,6 +94,8 @@ async function cutAnew(): Promise<string | null> {
   useModel.setState({ problem: null });
   await recutPlan();
   const { problem } = useModel.getState();
+  // Something else was going on, so it did not begin.
+  if (!problem && planNow()) { leavePlan(); return 'It could not be cut again just now.'; }
   if (!problem) return null;
   useModel.setState({ problem: null });
   if (planNow() === null && cutPlanOf(useModel.getState())?.draft && reopenPlan()) leavePlan();
@@ -179,7 +181,8 @@ export async function assistCut(): Promise<void> {
       }
       going(true);
       if (!held.length) { leavePlan(); break; }
-      say('Cutting the changed parts again…');
+      const count = await toRecut();
+      say(count?.again ? `Cutting ${count.again} of ${count.of} parts again…` : 'Giving the parts their names…');
       const bad = await cutAnew();
       const back = (why: string): void => { joined.clear(); for (const [a, b] of before) joined.set(a, b); takenBack.push(...held.map((h) => `${h.words} Taken back: ${why}`)); };
       if (bad) { expected = parts(); back(bad); if (isStopped()) throw new Ended('You stopped it.'); break; }

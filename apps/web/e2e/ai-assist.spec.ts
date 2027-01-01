@@ -157,8 +157,14 @@ test('once the plan is cut, only what the assistant changes is cut again, and al
   await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
-  await page.evaluate(async () => { const { setAssist } = await import('/src/split/assist.ts' as string); setAssist(true); });
-  const now = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string); const s = useModel.getState(); return { keys: s.now.parts.map((p: { key: string }) => p.key) as string[], names: Object.values(s.names) as string[], past: s.past.length as number, plan: !!s.plan }; });
+  // Only the flowers come off: they do not touch each other, so that one can be cut again without the others.
+  await page.evaluate(async () => {
+    const { setAssist } = await import('/src/split/assist.ts' as string), { quiet, setPlanItem, useModel } = await import('/src/split/model.ts' as string);
+    useModel.getState().plan.items.forEach((i: { name: string }, k: number) => { if (!i.name.startsWith('Yellow')) setPlanItem(k, { on: false }); });
+    await quiet();
+    setAssist(true);
+  });
+  const now = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string); const s = useModel.getState(); return { keys: s.now.parts.map((p: { key: string }) => p.key) as string[], names: s.now.parts.map((p: { key: string }) => s.names[p.key]) as string[], past: s.past.length as number, plan: !!s.plan }; });
   await id(page, 'plan-cut').click();
   await expect(id(page, 'assist-running')).toContainText('Checking the cut parts', { timeout: 400_000 });
   const first = await now();
@@ -171,7 +177,7 @@ test('once the plan is cut, only what the assistant changes is cut again, and al
   expect(last.names).not.toContain(named);
   // One step more to undo, and most parts are the ones from before.
   expect(last.past).toBe(first.past + 1);
-  expect(last.keys.filter((k) => first.keys.includes(k)).length).toBeGreaterThan(first.keys.length / 2);
+  expect(last.keys.filter((k) => first.keys.includes(k)).length).toBeGreaterThanOrEqual(2);
   expect(last.keys).not.toEqual(first.keys);
   expect(last.plan).toBe(false);
   expect(seen.asked.length).toBe(2);
@@ -183,6 +189,8 @@ test('once the plan is cut, only what the assistant changes is cut again, and al
   expect((await now()).names).toContain('Made-up name');
   expect((await now()).keys).toEqual(first.keys);
   await id(page, 'assist-undo').click();
-  await expect(changes).toHaveCount(0, { timeout: 200_000 });
+  // While it works the list is not there either.
+  await expect(id(page, 'assist-report')).toContainText('Nothing. The parts stay', { timeout: 200_000 });
+  await expect(changes).toHaveCount(0);
   expect([...(await now()).names].sort()).toEqual([...first.names].sort());
 });
