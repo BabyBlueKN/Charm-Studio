@@ -1,6 +1,10 @@
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { finDefaults as F } from '@charm-studio/defaults';
-import { finFor, type Fin, type FinAt } from '../src';
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { finDefaults as F, finHoldDefaults as H } from '@charm-studio/defaults';
+import { buildFigureProject, finFor, finsFor, type Fin, type FinAt, type FigurePart } from '../src';
 
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
 const INDICES = Uint32Array.from(quads.flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!]));
@@ -9,6 +13,29 @@ const post = (wide = 6, high = 60) => ({ positions: Float64Array.from([[0, 0, 0]
 /** A block 10 mm deep whose face at x = `wide` leans over by `by` on its way up: outward when above 0, back when below. */
 const leaning = (by: number, high = 40, wide = 12) => ({ positions: Float64Array.from([[0, -5, 0], [wide, -5, 0], [wide, 5, 0], [0, 5, 0], [by, -5, high], [wide + by, -5, high], [wide + by, 5, high], [by, 5, high]].flat()), indices: INDICES });
 const LAYERS = { firstMm: 0.2, layerMm: 0.2 };
+/** A board that stands on its long thin side: `long` along x, `thick` along y. */
+const board = (long: number, thick: number, high: number) => ({ positions: Float64Array.from([[0, 0, 0], [long, 0, 0], [long, thick, 0], [0, thick, 0], [0, 0, high], [long, 0, high], [long, thick, high], [0, thick, high]].flat()), indices: INDICES });
+/**
+ * A shallow bowl on its edge: round, `wide` across, its wall `thick`. It opens toward -y and bulges toward +y by `deep`, and stands on the lowest point of its rim.
+ * `inside`: 1 for each triangle of the hollow side.
+ */
+function bowl(wide = 87, deep = 15, thick = 2, round = 96, rings = 24) {
+  const R = wide / 2, profile: [number, number][] = [];
+  for (let j = 0; j <= rings; j++) { const r = (R * j) / rings; profile.push([r, deep * (1 - (r / R) ** 2)]); }
+  for (let j = rings; j >= 0; j--) { const r = (R * j) / rings; profile.push([r, deep * (1 - (r / R) ** 2) - thick]); }
+  const positions: number[] = [], indices: number[] = [], inside: number[] = [], m = profile.length;
+  for (let i = 0; i < round; i++) { const w = (2 * Math.PI * i) / round; for (const [r, y] of profile) positions.push(r * Math.cos(w), y, R + r * Math.sin(w)); }
+  // Not the piece of the outline that lies on the axis.
+  for (let i = 0; i < round; i++) for (let j = 0; j + 1 < m; j++) {
+    const a = i * m + j, b = i * m + j + 1, c = ((i + 1) % round) * m + j + 1, d = ((i + 1) % round) * m + j;
+    indices.push(a, b, c, a, c, d); inside.push(j > rings ? 1 : 0, j > rings ? 1 : 0);
+  }
+  // Its skin looks outward: turned round where the volume counts below 0.
+  let six = 0;
+  for (let q = 0; q < indices.length; q += 3) { const [a, b, c] = [3 * indices[q]!, 3 * indices[q + 1]!, 3 * indices[q + 2]!]; six += positions[a]! * (positions[b + 1]! * positions[c + 2]! - positions[b + 2]! * positions[c + 1]!) - positions[a + 1]! * (positions[b]! * positions[c + 2]! - positions[b + 2]! * positions[c]!) + positions[a + 2]! * (positions[b]! * positions[c + 1]! - positions[b + 1]! * positions[c]!); }
+  if (six < 0) for (let q = 0; q < indices.length; q += 3) [indices[q + 1], indices[q + 2]] = [indices[q + 2]!, indices[q + 1]!];
+  return { positions: Float64Array.from(positions), indices: Uint32Array.from(indices), inside: Uint8Array.from(inside) };
+}
 
 /** Every corner of the fin as: along `out` from `at`, across, and up. */
 function seen(fin: Fin, at: FinAt): [number, number, number][] {
@@ -84,11 +111,103 @@ describe('the fin with level tines', () => {
     expect(Math.min(...seen(touch, at).map((v) => v[0]))).toBeCloseTo(-F.touchTine.intoMm);
     expect(F.touchTine.intoMm).toBeLessThan(F.tine.intoMm);
   });
+  it('follows a face that leans away when it may, by no more than its rule', () => {
+    const at = { x: 12, y: 0, out: [1, 0] as const }, part = leaning(-20), fin = finFor(part, at, LAYERS, { ...F, backPer: 1 })!, all = seen(fin, at);
+    // The face goes back 0.5 mm for each mm: the edge may follow 1 mm, so every tine keeps the room, up to 0.8 of the height.
+    expect(fin.tines.map((t) => +t.at[2].toFixed(3))).toEqual([2, 6, 10, 14, 18, 22, 26, 30]);
+    for (const t of fin.tines) { expect(t.spanMm).toBeCloseTo(F.gapMm); expect(t.at[0]).toBeCloseTo(12 - 0.5 * (t.at[2] - 0.1)); }
+    // Nothing of the fin itself is nearer to the face than its room, within half a layer's step.
+    for (const [along, across, up] of all) if (Math.abs(across) > F.tine.wideMm / 2 + 1e-9) expect(along + 0.5 * up).toBeGreaterThan(F.gapMm - 0.06);
+    // It still goes down to the plate where it has been furthest out.
+    expect(Math.min(...all.filter((v) => v[0] >= F.gapMm - 0.06 && Math.abs(v[1]) > F.tine.wideMm / 2).map((v) => v[2]))).toBeCloseTo(0);
+    // With a quarter of a mm for each mm the edge falls behind, and the tines get longer until one is too long.
+    const slow = finFor(part, at, LAYERS, { ...F, backPer: 0.25 })!;
+    expect(slow.tines.map((t) => +t.at[2].toFixed(3))).toEqual([2, 6]);
+    expect(slow.tines[0]!.spanMm).toBeGreaterThan(F.gapMm + 0.3);
+    expect(slow.tines[1]!.spanMm).toBeGreaterThan(slow.tines[0]!.spanMm);
+    // Without the rule nothing changes.
+    expect(finFor(part, at, LAYERS, { ...F, backPer: 0 })!.mesh.positions).toEqual(finFor(part, at, LAYERS, F)!.mesh.positions);
+  });
   it('is not made where no tine finds the part', () => {
     expect(finFor(post(), { x: 30, y: 6, out: [0, 1] }, LAYERS, F)).toBeNull();
     expect(finFor(post(), { x: 3, y: 6, out: [0, 0] }, LAYERS, F)).toBeNull();
     expect(finFor({ positions: new Float64Array(0), indices: new Uint32Array(0) }, { x: 0, y: 0, out: [1, 0] }, LAYERS, F)).toBeNull();
     // A part lower than the first tine.
     expect(finFor(post(6, 1.5), { x: 3, y: 6, out: [0, 1] }, LAYERS, F)).toBeNull();
+  });
+});
+
+describe('fins that hold a part which is tall on little', () => {
+  it('stand across a thin bowl on its edge, on one side, and reach most of the way up', () => {
+    const part = bowl(), hold = finsFor(part, null, LAYERS, H)!;
+    // The long way of the bowl is x; the fins stand along y, on the same side.
+    expect(Math.abs(hold.along[0])).toBeCloseTo(1);
+    expect(hold.fins.length).toBeGreaterThanOrEqual(2);
+    expect(hold.fins.length).toBeLessThanOrEqual(H.most);
+    expect(new Set(hold.at.map((a) => Math.sign(a.out[1]))).size).toBe(1);
+    for (const a of hold.at) expect(Math.abs(a.out[0])).toBeLessThan(1e-9);
+    // Apart by more than their feet are wide.
+    const xs = hold.at.map((a) => a.x).sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(H.fin.base.wideMm * hold.grown + H.betweenMm - 1e-9);
+    // Each is joined by many tines, the highest above two thirds of the 87 mm.
+    for (const fin of hold.fins) { expect(fin.tines.length).toBeGreaterThanOrEqual(10); expect(fin.tines[fin.tines.length - 1]!.at[2]).toBeGreaterThan(58); for (const t of fin.tines) expect(t.spanMm).toBeLessThanOrEqual(H.fin.tine.spanMm + 1e-6); }
+    // By the sums they hold it, with feet far larger than the 16 mm2 it stands on.
+    expect(hold.holds).toBeGreaterThanOrEqual(1);
+    expect(hold.footMm2).toBeGreaterThan(200);
+    expect(hold.tines).toBe(hold.fins.reduce((n, f) => n + f.tines.length, 0));
+  });
+  it('take the side that is not seen, and the other one when asked', () => {
+    const part = bowl(), hollow = finsFor(part, part.inside, LAYERS, H)!, bulge = finsFor(part, part.inside.map((v) => 1 - v), LAYERS, H)!, turned = finsFor(part, part.inside, LAYERS, H, -1)!;
+    // The bowl opens toward -y.
+    expect(hollow.at.every((a) => a.out[1] < 0)).toBe(true);
+    expect(bulge.at.every((a) => a.out[1] > 0)).toBe(true);
+    expect(turned.at.every((a) => a.out[1] > 0)).toBe(true);
+  });
+  it('make their feet wider for a taller part, and say when they would not hold', () => {
+    const low = finsFor(board(60, 3, 30), null, LAYERS, H)!, high = finsFor(board(60, 3, 110), null, LAYERS, H)!;
+    expect(low.holds).toBeGreaterThanOrEqual(1);
+    expect(high.holds).toBeGreaterThanOrEqual(1);
+    expect(high.grown).toBeGreaterThanOrEqual(low.grown);
+    expect(high.footMm2).toBeGreaterThan(low.footMm2);
+    // With hardly any grip nothing holds: the best that was found is given, and says so.
+    const weak = finsFor(board(60, 3, 110), null, LAYERS, { ...H, gripMPa: 0.0005 })!;
+    expect(weak.holds).toBeLessThan(1);
+    expect(weak.grown).toBe(H.grow[H.grow.length - 1]);
+  });
+  it('are not made where two have no room', () => {
+    // A post has one place on a side.
+    expect(finsFor(post(), null, LAYERS, H)).toBeNull();
+    expect(finsFor({ positions: new Float64Array(0), indices: new Uint32Array(0) }, null, LAYERS, H)).toBeNull();
+  });
+});
+
+describe('fins in the print file', () => {
+  const PLA = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = PLA.colours.slice(0, 2).map((c) => slotFor(PLA, c));
+  const made = (own?: FigurePart['own'], layoutOnly = true, more: Partial<FigurePart> = {}) => { const { inside: _, ...mesh } = bowl(), r = buildFigureProject({ title: 'B', catalog: bambuCatalog, presets: bambuPresets, printerId: 'N2S', filaments, parts: [{ name: 'Bowl', filament: 1, ...mesh, ...(own && { own }), ...more }], measured: true, layoutOnly }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+  const config = (own?: FigurePart['own'], more: Partial<FigurePart> = {}): string => strFromU8(unzipSync(made(own, false, more).bytes)['Metadata/model_settings.config']!);
+  it('are made only where they were chosen, and then nothing speaks against the bowl on its edge', () => {
+    const bare = made();
+    expect(bare.holds![0]!.fine).toBe(false);
+    expect(bare.risks![0]).not.toBeNull();
+    const r = made({ fin_hold: '1' });
+    expect(r.holds![0]!.fine).toBe(true);
+    expect(r.risks![0]).toBeNull();
+  });
+  it('stand in the object of the part, in its filament, with no brim unless one was chosen', () => {
+    const text = config({ fin_hold: '1' });
+    expect(text).toContain('value="Bowl, fin 1"');
+    expect(text).toContain('value="Bowl, fin 2"');
+    expect(text).not.toContain('fin_hold');
+    expect(text).toContain('key="brim_type" value="no_brim"');
+    // One object: the fins are pieces of the bowl's object, so that the slicer joins them.
+    expect(text.match(/<object /g)).toHaveLength(1);
+    expect(config({ fin_hold: '1', brim_type: 'outer_only', brim_width: '4' })).toContain('key="brim_type" value="outer_only"');
+    expect(config()).not.toContain('Bowl, fin');
+    expect(config({ fin_hold: '0' })).not.toContain('Bowl, fin');
+  });
+  it('take the other side when that is chosen', () => {
+    const fins = (own: FigurePart['own']) => { const files = unzipSync(made(own, false).bytes); return Object.keys(files).filter((n) => n.startsWith('3D/Objects/')).map((n) => strFromU8(files[n]!)).join(); };
+    expect(fins({ fin_hold: '2' })).not.toBe(fins({ fin_hold: '1' }));
+    expect(config({ fin_hold: '2' })).toContain('value="Bowl, fin 1"');
   });
 });

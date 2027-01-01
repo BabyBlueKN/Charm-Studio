@@ -149,7 +149,7 @@ export function outsideOf(on: Uint8Array, g: Grid): Uint8Array {
 }
 
 /** The corners round these points, in order (Andrew's monotone chain, 1979). */
-function hullOf(points: readonly (readonly [number, number])[]): [number, number][] {
+export function hullOf(points: readonly (readonly [number, number])[]): [number, number][] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (list: typeof p): [number, number][] => {
     const out: [number, number][] = [];
     for (const [x, y] of list) {

@@ -2992,6 +2992,23 @@ export const finDefaults = {
   thickMm: 0.86, gapMm: 0.7, upTo: 0.8, overMm: 1, topMm: 2, spread: 0.35, stepMm: 0.2,
   tine: finTine, thinTine: { ...finTine, wideMm: 0.45, highMm: 0.2 }, touchTine: { ...finTine, intoMm: 0.1 },
   base: { overMm: 2, wideMm: 8, highMm: 0.4, clearMm: 0.8, sides: 48 },
+  /**
+   * Fins as a hold in Print, for a part that is tall on little (`finsFor`). ALL GUESSES, NOTHING PRINTED.
+   * - `backPer`: the fin's edge follows a face that leans away by up to 45 degrees, so that the tines reach a curved part all the way up. What hangs then is the end of a line in the
+   *   fin's own plane, one layer's height long.
+   * - two fins at least, three at most, looked for every 2 mm along the long way of the part and no nearer to its ends than 4 mm; a fin counts with three tines that reach half the height,
+   *   and with nine tenths of the tines of the best place, so that on a round part the fins do not stand at its ends, where they would meet it only high up.
+   * - `grow`: their feet are made wider in these steps until they hold a knock at the top by the sums of "Position for me" (`positionDefaults.knockTimes` times `standDefaults.sizes.knockN`,
+   *   against the grip of the filament on the plate). Whether a tine tears is not in those sums.
+   */
+  hold: { backPer: 1, least: 2, most: 3, everyMm: 2, endMm: 4, tines: 3, reach: 0.5, strong: 0.9, grow: [1, 1.5, 2, 2.5, 3], betweenMm: 2, cellMm: 0.25 },
+} as const;
+/** The same as the rules `finsFor` takes. The grip is that of PLA, the lower one, for every filament. */
+export const finHoldDefaults = {
+  fin: { thickMm: finDefaults.thickMm, gapMm: finDefaults.gapMm, upTo: finDefaults.upTo, overMm: finDefaults.overMm, topMm: finDefaults.topMm, spread: finDefaults.spread, stepMm: finDefaults.stepMm, tine: finDefaults.tine, base: finDefaults.base, backPer: finDefaults.hold.backPer },
+  least: finDefaults.hold.least, most: finDefaults.hold.most, everyMm: finDefaults.hold.everyMm, endMm: finDefaults.hold.endMm, tines: finDefaults.hold.tines, reach: finDefaults.hold.reach, strong: finDefaults.hold.strong,
+  grow: finDefaults.hold.grow, betweenMm: finDefaults.hold.betweenMm, cellMm: finDefaults.hold.cellMm,
+  knockN: standDefaults.sizes.knockN, knockTimes: positionDefaults.knockTimes, gripMPa: standDefaults.filaments.PLA.gripMPa,
 } as const;
 
 /** Size and resolution of the synthetic ball for plan replay tests. */
