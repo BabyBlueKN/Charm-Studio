@@ -188,6 +188,11 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   /** An opening so many squares wide on the map, whose lines are stamped `reach` wide and not half a line, is closed by a layer or two. */
   const narrow = Math.floor((S.roughArchLines * line - 2 * (reach - line / 2)) / cell + 1e-6);
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
+  /** How high support of ours reaches: beside a part it is no other side of an opening, though it is one with the part in the file. Taken for one, 21 mm2 under a chin became 0.2. */
+  const oursTop = parts.some((q, i) => q.own && who.includes(i)) ? new Float32Array(wide * deep).fill(-1e6) : null;
+  if (oursTop) parts.forEach((q, i) => { if (q.own && who.includes(i)) topsOf(q.own, cell, (x, y, z) => { const c = cellAt(x, y); for (const s of ring) if (oursTop[c + s]! < z) oursTop[c + s] = z; }); });
+  /** The part itself is there, from so high on. */
+  const partAt = (floor: number) => (i: number, j: number): boolean => { if (i < 0 || j < 0 || i >= wide || j >= deep) return false; const c = j * wide + i; return top[c]! >= floor && !(oursTop && oursTop[c]! >= floor); };
 
   /* ---------------------------------------------------------- layer by layer */
   const air: Spot[] = [], rough: Spot[] = [], sags: Spot[] = [], cutBelow = hiddenBelow(parts, who, S), marks: Spot[] = [], short = S.fillingGaps * Math.min(S.bridgeMaxMm / S.fillingGaps, (2 * line) / Math.max(0.01, set.filled));
@@ -213,7 +218,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   /** Skin that hangs, until it is known whether its opening closes: as the top of a round hole does, where a layer or two reach out from both sides and the next is laid across. */
   const waiting: Hanging[] = [], settle = (z: number): void => {
     while (waiting.length && waiting[0]!.until <= z) {
-      const { at, part: of, layer, z: from, wide: w } = waiting.shift()!, free = at.filter(({ x, y, arch }) => { const c = cellAt(x, y); return !arch || !filledAt((i, j) => i >= 0 && j >= 0 && i < wide && j < deep && top[j * wide + i]! >= from - S.slackLayers * set.layerMm, c % wide, Math.floor(c / wide), arch); });
+      const { at, part: of, layer, z: from, wide: w } = waiting.shift()!, free = at.filter(({ x, y, arch }) => { const c = cellAt(x, y); return !arch || !filledAt(partAt(from - S.slackLayers * set.layerMm), c % wide, Math.floor(c / wide), arch); });
       if (free.length * cell < S.roughLines * line) continue;
       const box = none();
       for (const { x, y } of free) grow(box, x, y);
@@ -258,7 +263,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
       if (kind[r.line] !== OUTER && kind[r.line] !== OVERHANG) continue;
       const long = (r.to - r.from + 1) * cell, ends = r.from > r.first && r.to < r.last, a = ends ? r.from - 1 : r.from, b = ends ? r.to + 1 : r.to, m = (r.from + r.to) >> 1;
       if (long < S.roughLines * line || (ends && long >= S.roughBridge * line && long <= S.roughStraight * Math.hypot(sx[a]! - sx[b]!, sy[a]! - sy[b]!)) || cutBelow(part[r.line]!, sx[m]!, sy[m]!, l.z - l.heightMm)) continue;
-      const floor = l.z - l.heightMm - S.slackLayers * set.layerMm, on = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < wide && j < deep && top[j * wide + i]! >= floor;
+      const floor = l.z - l.heightMm - S.slackLayers * set.layerMm, on = partAt(floor);
       const all: Hanging['at'] = [], some = r.from > r.first || r.to < r.last;
       for (let i = r.from; i <= r.to; i++) { const c = cellAt(sx[i]!, sy[i]!), arch = narrowAt(on, c % wide, Math.floor(c / wide), narrow); all.push({ x: sx[i]!, y: sy[i]!, arch, far: some && !wider.some((q) => top[c + q]! >= floor) }); }
       waiting.push({ part: part[r.line]!, layer: k, z: l.z, wide: width[r.line]! / 1000, until: l.z + (S.roughArchLayers - S.slackLayers) * set.layerMm, at: all });
@@ -383,6 +388,17 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?
   if (parts.some((q) => q.layers)) out.push(...layersOf(p, parts, who, boxes, isPart, called));
   out.push(...firstLayerOf(p, parts, who, called, lookDrawnDefaults), ...ownSupportOf(p, parts, lookDrawnDefaults));
   return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
+}
+
+/** Its surface from above, in steps of at most a square: each point with its height over the plate. */
+function topsOf({ positions: p, indices: t, by }: NonNullable<LookPart['own']>, cell: number, each: (x: number, y: number, z: number) => void): void {
+  for (let q = 0; q < t.length; q += 3) {
+    const [a, b, c] = [3 * t[q]!, 3 * t[q + 1]!, 3 * t[q + 2]!], ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!;
+    // What looks down has its own top above it.
+    if (ux * vy - uy * vx <= 0) continue;
+    const n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy)) / cell));
+    for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) each(p[a]! + (ux * i + vx * j) / n + by[0], p[a + 1]! + (uy * i + vy * j) / n + by[1], p[a + 2]! + ((p[b + 2]! - p[a + 2]!) * i + (p[c + 2]! - p[a + 2]!) * j) / n + by[2]);
+  }
 }
 
 /** Whether a hidden face that looks down lies here, at the underside of a layer. */
