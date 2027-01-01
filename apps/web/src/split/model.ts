@@ -5354,7 +5354,7 @@ export async function planParts(most: number, plate: PlateSize, every = false): 
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, stayed, after, ...(every && { every }), ...(levels && { byShape: true as const, levels: { ...levels, off: 0 } }) } });
+    set({ busy: null, selected: part, planAside: null, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, stayed, after, ...(every && { every }), ...(levels && { byShape: true as const, levels: { ...levels, off: 0 } }) } });
     planWaits = null;
   } catch (e) {
     if (me !== session) return;

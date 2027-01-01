@@ -45,6 +45,38 @@ describe('skin that hangs out over nothing', () => {
     expect(of(turned([[8, 0], [8, 0.4], [11, 1.4], [11, 15]]))).toBeNull();
     expect(of(turned([[8, 0], [8, 5], [8.03, 5.005], [8.03, 15]]))).toBeNull();
   });
+  /** A block with a ledge 1 mm wide that stands out from one side, 10 mm up. One mesh: its side has a hole where the ledge begins. */
+  const ledge = (out: number, z = 10): M => {
+    const a = box(0, 0, 0, 22, 20, 24), n = a.positions.length / 3, hole = [[9, z], [10, z], [10, z + 3], [9, z + 3]] as const, q = (...v: number[]): number[] => [v[0]!, v[1]!, v[2]!, v[0]!, v[2]!, v[3]!];
+    // The side at x = 22: corners 1, 3, 7, 5 of the box, seen from outside.
+    const keep: number[] = [], rim = [1, 3, 7, 5];
+    for (let t = 0; t < a.indices.length; t += 3) if (a.indices.slice(t, t + 3).some((i) => !rim.includes(i))) keep.push(...a.indices.slice(t, t + 3));
+    const inner = [0, 1, 2, 3].map((i) => n + i), outer = inner.map((i) => i + 4);
+    return { positions: [...a.positions, ...hole.flatMap(([y, h]) => [22, y, h]), ...hole.flatMap(([y, h]) => [22 + out, y, h])], indices: [...keep, ...[0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [...q(rim[i]!, rim[j]!, inner[j]!, inner[i]!), ...q(inner[i]!, inner[j]!, outer[j]!, outer[i]!)]; }), ...q(outer[0]!, outer[1]!, outer[2]!, outer[3]!)] };
+  };
+  it('names a ledge that stands out further than two lines hold, however small it is', () => {
+    // 1.6 mm2, less than any patch that counts, and nothing of it begins by itself: no check said a word about it, and the slicer laid it over nothing.
+    expect(inAir([ledge(1.6)], dangerDefaults)).toMatchObject({ count: 0, leg: null });
+    for (const z of [10, 10.13, 10.35]) expect(of(ledge(1.6, z))?.ledgeMm, `${z} mm up`).toBeCloseTo(z, 1);
+    for (const layer of [0.08, 0.12, 0.28]) expect(of(ledge(1.6), [], layer)?.ledgeMm, `layers of ${layer} mm`).toBeCloseTo(10, 1);
+    expect(of(ledge(0.8))).toBeNull();
+    expect(of(ledge(1.6, 0.6)), 'right above the plate').toBeNull();
+    expect(of(ledge(1.6), [box(22.5, 8.5, 0, 2, 2, 9.8)]), 'with support of ours below it').toBeNull();
+  });
+  it('does not take the strands of a braid for ledges', () => {
+    // Three round strands of 3 mm, wound into each other. Their undersides are full of small level places that begin by themselves or lie near the strand below.
+    const R = 1.5, N = 10, strand = (s: number): M => {
+      const rows = 240, at = (i: number): number[] => { const u = (i / rows) * 4 * Math.PI + (s * 2 * Math.PI) / 3; return [1.6 * R * Math.sin(u), 0.8 * R * Math.sin(2 * u), 3 + (i / rows) * 30]; }, positions: number[] = [], indices: number[] = [];
+      for (let i = 0; i <= rows; i++) {
+        const [a, b] = [at(i - 1), at(i + 1)], d = b.map((v, k) => v - a[k]!), l = Math.hypot(...d), t = d.map((v) => v / l), e = Math.hypot(t[2]!, t[0]!), u = [t[2]! / e, 0, -t[0]! / e], w = [t[1]! * u[2]!, t[2]! * u[0]! - t[0]! * u[2]!, -t[1]! * u[0]!], c = at(i);
+        for (let k = 0; k < N; k++) { const g = (2 * Math.PI * k) / N; positions.push(...c.map((v, m) => v + R * (Math.cos(g) * u[m]! + Math.sin(g) * w[m]!))); }
+        if (i < rows) for (let k = 0; k < N; k++) { const j = (k + 1) % N, p = i * N; indices.push(p + k, p + j, p + k + N, p + j, p + j + N, p + k + N); }
+      }
+      return { positions, indices };
+    }, all = [box(-8, -6, 0, 16, 12, 4), strand(0), strand(1), strand(2)], one: M = { positions: [], indices: [] };
+    for (const m of all) { const n = one.positions.length / 3; one.positions.push(...m.positions); one.indices.push(...m.indices.map((i) => i + n)); }
+    expect(of(one)?.ledgeMm).toBeUndefined();
+  });
   it('leaves out a level ceiling that is laid straight across from side to side, but not a wide one, nor a shelf', () => {
     const gate = (wide: number): M => {
       // One mesh: an outline in x and z, 6 mm deep.

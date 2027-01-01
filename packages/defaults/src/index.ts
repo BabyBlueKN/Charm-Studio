@@ -101,6 +101,8 @@ const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [
 /** The walls of a pocket that comes out through its opening (`inlayPocket`): one line of a 0.4 mm nozzle, and thinner than that no higher than two layers. */
 const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
 
+const GRID_RAILS = [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[];
+
 export const splitterDefaults = {
   /**
    * What the check after every cut tells (packages/mesh/src/cutCheck.ts). A seam: where it lies more than `seamMm` off the line that was cut on
@@ -754,7 +756,7 @@ export const splitterDefaults = {
    * `places`: where the cuts lie (packages/mesh/src/gridPlaces.ts, `GridPlaceSizes`): what a mm of a cut costs in an eye or the mouth, the
    * face, other bare skin and elsewhere, and what a piece more costs; moved by hand a cut stays `leastMm` from the next. Chosen by looking at seven figures.
    */
-  gridCut: { most: 6, edgeMm: 3, rails: [{ rootMm: 6, headMm: 9, deepMm: 4.5 }, { rootMm: 4.5, headMm: 7, deepMm: 3.5 }, { rootMm: 3, headMm: 5, deepMm: 2.5 }] as readonly { rootMm: number; headMm: number; deepMm: number }[], wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: 6, up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
+  gridCut: { most: 6, edgeMm: 3, rails: GRID_RAILS, wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: Math.max(...GRID_RAILS.map((r) => r.deepMm)), up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -2318,10 +2320,11 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  *   their back; the hairs that failed cost 0.9 to 1.2 times as much on the sides found for them, or stand by themselves there.
  * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
  * - `footMm3`: a joined foot is cut off again by hand and may leave a mark, so it counts as much as 60 mm2 of seen skin that is touched.
+ * - `touchShare`: what touches the plate is told instead of how wide the part is just above it, where it is less than this share of that.
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, outMm: 6, outMm2: 2, outDropMm: 0.5, outRiseDeg: 5, spot: { mm: 1.5, share: 0.15, mm3: 10 }, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, touchShare: 0.7, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
@@ -2336,10 +2339,11 @@ export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastM
  * not reach. `patchMm2`, `fromMm`: as `lookDefaults` has them for the sliced layers. `nearMm`: support of ours ends one empty layer below the skin, a little more below skin that rises;
  * `asideMm`: it keeps about half a millimeter beside the part. `bridgeMm`: bridges
  * of 5 to 10 mm are said to need no care. NOTHING PRINTED SINCE.
+ * `outLines`: a ledge that one layer pushes out further than so many lines is named at any size. NO PRINT behind it: two lines beside the part still hold on to it, and a slice laid the far end of a ledge of 1.6 mm over nothing.
  * `judged`: finer layers are judged as if they were so thick, in nozzle widths (0.2 mm). By the sums fine layers hold more, and with Balanced one of the three parts with loops would fall below
  * the bar: a part that failed is not called good before a print with such layers says so.
  */
-export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: 10, levelDeg: 5, judged: 0.5, saidMm2: 8 } as const;
+export const hangDefaults = { cellMm: 0.4, mostCells: 250, fromMm: 1.5, nearMm: 1, asideMm: 0.8, patchMm2: 2, bridgeMm: 10, levelDeg: 5, outLines: 2.5, judged: 0.5, saidMm2: 8 } as const;
 
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
@@ -2368,6 +2372,12 @@ export const holdDefaults = {
 } as const;
 
 /**
+ * A part rests on its flat cut face and not on a corner of the seam that is a little lower (packages/bambu3mf/src/restFlat.ts). `mostMm`: two layers of 0.2 mm; two real parts of one figure had 0.15 and 0.32.
+ * `withinMm`, `share`: there 86 and 92 % of what looks down lay within 0.1 mm, of a ball it is a quarter. SLICED IN BAMBU STUDIO, NOT PROVEN BY A PRINT.
+ */
+export const restFlatDefaults = { mostMm: 0.4, levelDeg: 15, withinMm: 0.12, leastMm2: 30, share: 0.7, hiddenShare: 0.8, drawnMm: 0.08, keeps: 0.01 } as const;
+
+/**
  * A brim by itself for a part with a small foot (packages/bambu3mf/src/smallBrim.ts), after small parts came off a real plate because the brim did not touch them (2026-12-27).
  * `gripMPa`, `knockN`: those of `standDefaults` for PLA. `slide`: a flat part goes without from 102 mm² on, about the 100 mm² that were the limit before. `tip`: twice what is asked
  * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. `hangDeg`: skin nearer to flat than this
@@ -2391,6 +2401,13 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. `clearMm`: so far a brim stays away from a part of its color that gets none. The other numbers only say how hard the program looks for room.
  */
 export const byColourDefaults = { gapMm: 6, clearMm: 1, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
+/**
+ * How far the slicer's own brim and support go beyond a part (packages/bambu3mf/src/sliceReach.ts), from parts sliced with Bambu Studio 02.09.02.65 on 2027-01-01, not from prints. `brim`: the rule of
+ * an automatic brim; `easy` is its constant, `cutMm` where the foot is cut. Measured: 5.6 mm round a post of 6 x 6 mm, 17.5 round a plate of 40 x 3 x 60. `normalMm`: most measured 4.7.
+ * `tree`: so much and this share of the height of what it holds; most measured 28.2 at 147 mm, and 15.6 at 60 where it leans round a wide foot.
+ * `heightMm`: room kept under the rod and the lid of the printer.
+ */
+export const sliceReachDefaults = { brim: { easy: 1920, leastMm: 5, mostMm: 18, gapMm: 0.1, cutMm: 0.1, stepDeg: 5, /** Where no speed is known, mm/s. */ fastest: 300, /** How much wider by the material. */ sticks: { PETG: 2, PCTG: 2 } as Readonly<Record<string, number>> }, normalMm: 5, tree: { mm: 1.5, share: 0.24 }, overPlateMm: 0.05, heightMm: 0.1 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
 /** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
 export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
@@ -3034,8 +3051,9 @@ export const lookDefaults = {
   /**
    * Skin that hangs out over the layer below, added up where it is near each other (`roughNearMm`): from `roughMm2` in one place it is told. Shorter stretches than `roughLines` line widths count for nothing,
    * nor does a straight bridge from `roughBridge` line widths on (`roughStraight`: at most this much longer than straight). From the same print, whose chin and fringe came out with loops. A careful guess. Not below `roughFromMm`: there the plate is near.
+   * `roughOut`: an edge that stands out further than so many lines is told at any size, as `hangDefaults.outLines` before slicing.
    */
-  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5,
+  roughNearMm: 2, roughMm2: 2, roughLines: 1, roughBridge: 5, roughStraight: 1.02, roughFromMm: 1.5, roughOut: hangDefaults.outLines,
   /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
   skinMm2: 30,
   skinPlaceMm2: 4,

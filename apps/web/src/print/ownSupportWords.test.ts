@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CradleSaid } from '@charm-studio/bambu3mf';
-import { brimWords, hollowOffered, lidWords, ribWords } from './ownSupportWords';
+import { brimWords, hollowOffered, lidLeft, lidWords, offeredFor, ribWords } from './ownSupportWords';
 
 const said = (more: Partial<CradleSaid>): CradleSaid => ({ can: true, asked: true, made: null, ...more }) as CradleSaid;
 describe('what the page says of thin ribs', () => {
@@ -51,8 +51,8 @@ describe('what the page says of the smooth support', () => {
 describe('what the page says of the brim beside the smooth support', () => {
   const lid = { grams: 2.2, minutes: 34, footMm2: 300, hangMm2: 250, heldMm2: 250, leftMm2: 0, lever: 0.4 };
   it('says in one sentence which brim was taken, and why', () => {
-    expect(brimWords({ how: 'one' })).toBe('One brim round part and support: the part does not stand by itself.');
-    expect(brimWords({ how: 'one', clear: true })).toBe('One brim round part and support, clear of the face that shows: the part does not stand by itself.');
+    expect(brimWords({ how: 'one' })).toBe('One brim round part and support: the part alone could come off the plate.');
+    expect(brimWords({ how: 'one', clear: true })).toBe('One brim round part and support, clear of the face that shows: the part alone could come off the plate.');
     // Where it lies against hardly any of the part's own foot, the row does not call it a brim of the part.
     expect(brimWords({ how: 'one', clear: true, bare: true })).toBe('A brim round the support, clear of the face that shows: hardly any of it touches the part.');
     expect(brimWords({ how: 'one', wider: true })).toBe('One brim round part and support: apart they would stand less wide.');
@@ -63,7 +63,7 @@ describe('what the page says of the brim beside the smooth support', () => {
     expect(brimWords(undefined)).toBe('');
   });
   it('stands in the row of the support, after what it costs', () => {
-    expect(lidWords(said({ lid: { ...lid, brim: { how: 'one' } } }))).toBe('Smooth support, made to lift off: about 2.2 g, 34 min. One brim round part and support: the part does not stand by itself.');
+    expect(lidWords(said({ lid: { ...lid, brim: { how: 'one' } } }))).toBe('Smooth support, made to lift off: about 2.2 g, 34 min. One brim round part and support: the part alone could come off the plate.');
     expect(lidWords(said({ asked: false, lid: { ...lid, minutes: 230, offered: true, brim: { how: 'one' } } }))).not.toContain('brim');
   });
 });
@@ -82,5 +82,16 @@ describe('the button for the hollow support', () => {
     expect(hollowOffered(said({ asked: true, cradle: true, lid }))).toBe(true);
     expect(hollowOffered(said({ asked: false, cradle: true, lid: { ...lid, self: true } }))).toBe(true);
     expect(hollowOffered(said({ asked: true, lid }))).toBe(false);
+  });
+  it('offers the smooth support first, and the hollow one only for a part that would tip over or where no smooth one can stand', () => {
+    const could = said({ asked: false, cradle: true });
+    expect([offeredFor(could, false), offeredFor(could, true), offeredFor(said({ asked: false }), false), offeredFor(said({ asked: false }), true)]).toEqual(['1', '5', '1', null]);
+    // It would add hours, so it is not made by itself: still the one to offer.
+    expect(offeredFor(said({ asked: false, cradle: true, lid: { ...lid, offered: true } }), false)).toBe('1');
+    expect(offeredFor(said({ asked: true, cradle: true, lid: { ...lid, not: 'no-room' } }), false)).toBe('5');
+    expect([offeredFor(undefined, false), offeredFor(said({ can: false, asked: false }), false), offeredFor(said({ asked: false, only: 'ribs' }), false)]).toEqual([null, null, null]);
+  });
+  it('says how much the smooth support leaves, and nothing of one that is not made', () => {
+    expect([lidLeft(said({ lid: { ...lid, leftMm2: 171 } })), lidLeft(said({ lid: { ...lid, leftMm2: 2 } })), lidLeft(said({ lid: { ...lid, offered: true } })), lidLeft(said({ lid: { ...lid, not: 'no-room' } })), lidLeft(said({}))]).toEqual([171, 0, null, null, null]);
   });
 });

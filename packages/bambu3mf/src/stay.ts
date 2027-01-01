@@ -6,6 +6,7 @@
 import { platesApart } from './arrange';
 import { hullOf, type colourPlates, type ColourArea, type ColourPart, type ColourPlace, type ColourPlate, type ColourRules, type HighOf } from './byColour';
 import type { HeadRoom } from './purge';
+import { marginsAt, onPlate, type Margins } from './sliceReach';
 
 /** Where a part stays: turned by `spin` degrees, the middle of its box at x and y of the area. Without `at`: anywhere on that plate. `plate` only says which parts share one. */
 export interface Stay { plate: number; at?: { x: number; y: number; spin: number }; /** Its plate is finished: only what was put on it by hand comes onto it. */ full?: true; /** For the plates of one model (`platesByHand`): the app put it there, and it may go elsewhere; or somebody put it on this plate, where it may be shifted. Else it stays at this very spot. */ by?: 'app' | 'plate' }
@@ -15,7 +16,7 @@ export type Clash = { parts: [number, number]; why: 'close' | 'tall' | 'load' | 
 /** Whether nothing may be printed like that. */
 export const stopsPrint = ({ why }: Clash): boolean => why !== 'room' && why !== 'left';
 
-interface Box { part: number; spin: number; x0: number; y0: number; x1: number; y1: number }
+interface Box { part: number; spin: number; x0: number; y0: number; x1: number; y1: number; /** What the slicer puts beyond it by itself. */ more: Margins }
 interface Block { object: string; x0: number; y0: number; x1: number; y1: number; high: number; brim: number; boxes: Box[] }
 const E = 1e-6;
 
@@ -34,11 +35,12 @@ export const withoutClash = (r: ReturnType<typeof colourPlates>): Around => (r.p
 /** `groups`: as `platemates` gives them. What was put on a plate by hand may be beside any. */
 export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay | undefined)[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, groups: readonly number[] = parts.map(() => 0), highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): Around {
   const { wideMm: W, deepMm: D } = area, hulls = parts.map((p) => hullOf(p.outline).flat()), clashes: Clash[] = [];
-  const boxOf = (part: number, spin: number, x: number, y: number): Box => { const { w, d } = turnedSize(hulls[part]!, spin); return { part, spin, x0: x, y0: y, x1: x + w, y1: y + d }; };
+  const mores = new Map<string, Margins>(), moreOf = (part: number, spin: number): Margins => { const key = `${part} ${spin}`, had = mores.get(key) ?? marginsAt(hulls[part]!, parts[part]!.outer, spin); mores.set(key, had); return had; };
+  const boxOf = (part: number, spin: number, x: number, y: number): Box => { const { w, d } = turnedSize(hulls[part]!, spin); return { part, spin, x0: x, y0: y, x1: x + w, y1: y + d, more: moreOf(part, spin) }; };
   /** All of an object on a plate, with its brim. */
   const blockOf = (object: string, boxes: Box[]): Block => {
     const brim = Math.max(...boxes.map((b) => parts[b.part]!.brimMm));
-    return { object, boxes, brim, high: highOf(boxes.map((b) => b.part)), x0: Math.min(...boxes.map((b) => b.x0)) - brim, y0: Math.min(...boxes.map((b) => b.y0)) - brim, x1: Math.max(...boxes.map((b) => b.x1)) + brim, y1: Math.max(...boxes.map((b) => b.y1)) + brim };
+    return { object, boxes, brim, high: highOf(boxes.map((b) => b.part)), x0: Math.min(...boxes.map((b) => b.x0 - Math.max(brim, b.more.left))), y0: Math.min(...boxes.map((b) => b.y0 - Math.max(brim, b.more.front))), x1: Math.max(...boxes.map((b) => b.x1 + Math.max(brim, b.more.right))), y1: Math.max(...boxes.map((b) => b.y1 + Math.max(brim, b.more.back))) };
   };
   const blocksOf = (boxes: readonly Box[]): Block[] => [...new Set(boxes.map((b) => parts[b.part]!.object))].map((o) => blockOf(o, boxes.filter((b) => parts[b.part]!.object === o)));
   const apart = (a: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, b: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, gap: number): boolean => a.x1 + gap <= b.x0 + E || b.x1 + gap <= a.x0 + E || a.y1 + gap <= b.y0 + E || b.y1 + gap <= a.y0 + E;
@@ -91,13 +93,15 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     for (const boxes of (asked ? open.filter((b) => b === asked) : open.filter((b) => b.length && !full.has(b) && b.every((q) => groups[q.part] === groups[i]))).sort((a, b) => Number(b.some((q) => parts[q.part]!.object === object)) - Number(a.some((q) => parts[q.part]!.object === object)))) {
       const blocks = blocksOf(boxes), own = blocks.find((b) => b.object === object), brim = Math.max(brimMm, own?.brim ?? 0), gap = Math.max(r.gapMm, brim);
       for (const spin of turns) {
-        const { w, d } = turnedSize(hulls[i]!, spin), xs = new Set([brim, W - w - brim]), ys = new Set([brim, D - d - brim]);
+        const { w, d } = turnedSize(hulls[i]!, spin), more = moreOf(i, spin), out = (v: number): number => Math.max(0, v - brim), left = Math.max(brim, more.left), right = Math.max(brim, more.right), front = Math.max(brim, more.front), back = Math.max(brim, more.back);
+        // With all that is printed round it, it stays on the plate as far as there is room.
+        const [l, r1] = onPlate(out(more.left), out(more.right), w + 2 * brim, W), [f, b1] = onPlate(out(more.front), out(more.back), d + 2 * brim, D), x0 = brim + l, x1 = W - w - brim - r1, y0 = brim + f, y1 = D - d - brim - b1, xs = new Set([x0, x1]), ys = new Set([y0, y1]);
         // On an empty plate it stands in the middle.
         if (!boxes.length) { xs.clear(); ys.clear(); xs.add((W - w) / 2); ys.add((D - d) / 2); }
         for (const b of blocks) if (b === own) for (const q of b.boxes) { xs.add(q.x1 + gap).add(q.x0 - w - gap).add(q.x0); ys.add(q.y1 + gap).add(q.y0 - d - gap).add(q.y0); }
-        else { xs.add(b.x1 + room.aroundMm + brim).add(b.x0 - w - room.aroundMm - brim).add(b.x0 + brim); ys.add(b.y1 + room.aroundMm + brim).add(b.y0 - d - room.aroundMm - brim).add(b.y0 + brim); }
+        else { xs.add(b.x1 + room.aroundMm + left).add(b.x0 - w - room.aroundMm - right).add(b.x0 + left); ys.add(b.y1 + room.aroundMm + front).add(b.y0 - d - room.aroundMm - back).add(b.y0 + front); }
         for (const x of xs) for (const y of ys) {
-          if (x < brim - E || y < brim - E || x + w > W - brim + E || y + d > D - brim + E) continue;
+          if (x < x0 - E || y < y0 - E || x > x1 + E || y > y1 + E) continue;
           const box = boxOf(i, spin, x, y), cost = own ? Math.max(own.x1, box.x1) - Math.min(own.x0, box.x0) + Math.max(own.y1, box.y1) - Math.min(own.y0, box.y0) : 1e6 + x + y;
           if (to && cost >= to.cost - E) continue;
           if (own?.boxes.some((q) => !apart(q, box, gap)) || wrong([...boxes, box], true).length) continue;

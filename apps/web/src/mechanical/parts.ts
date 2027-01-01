@@ -42,7 +42,7 @@ export const hardwareInput = (part: HardwarePart): HardwarePart => requested.get
 // No persistent pair links. Only compare upright gears at the working distance.
 // Refuse the edit rather than silently changing the neighbouring (possibly locked) gear.
 function collarConflict(n: MechanicalNode, gear: GearPart): string | null {
-  if (gear.form !== 'wheel' || !gear.hubHighMm) return null;
+  if (gear.form !== 'wheel') return null;
   const project = docStore.project, geometry = geometryFor(project, usePrinting.getState().catalog);
   const center = (id: string) => {
     const m = worldMatrix(project, id);
@@ -56,7 +56,7 @@ function collarConflict(n: MechanicalNode, gear: GearPart): string | null {
   for (const other of Object.values(project.nodes)) {
     if (other.id === n.id || other.kind !== 'mechanical' || other.part.type !== 'gear') continue;
     const p = other.part;
-    if (!p.hubHighMm && p.wideMm <= gear.wideMm) continue;
+    if (!p.hubHighMm && (!gear.hubHighMm || p.wideMm <= gear.wideMm)) continue;
     const b = center(other.id);
     if (!b.upright || b.plate !== a.plate || Math.abs(b.z - a.z) > 1e-5) continue;
     const distance = Math.hypot(a.x - b.x, a.y - b.y);

@@ -21,6 +21,8 @@ export function finalBox(id: string, p: Parameters<typeof printedWith>[0], brimM
 }
 /** The top of the last layer that a part of this height gets. `layers`: one height for all, or the top of each. */
 export const lastTop = (layers: number | readonly number[], heightMm: number): number => (typeof layers === 'number' ? Number((Math.max(1, Math.floor(heightMm / layers + 0.5)) * layers).toFixed(6)) : layers.at(-1) ?? 0);
+/** The highest its last layer can be. The slicer lays the layers of a list a little otherwise than we do, and ends with any that is at least half in the object. */
+export const highestTop = (layers: number | readonly number[], heightMm: number): number => (typeof layers === 'number' ? Math.max(heightMm, lastTop(layers, heightMm)) : Math.max(lastTop(layers, heightMm), heightMm + ((layers.at(-1) ?? 0) - (layers.at(-2) ?? 0)) / 2));
 /** A list of layers for something as tall as this: a post or a purge piece ends with a layer, which may be a little above the part. */
 export function endAt(profile: string, heightMm: number): string {
   const list = profile.split(';').map(Number), end = Number(heightMm.toFixed(6));

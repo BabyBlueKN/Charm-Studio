@@ -44,6 +44,14 @@ describe('a rough underside', () => {
     expect(f!.much).toBeGreaterThan(20);
     expect(f!.places[0]!.at[2]).toBeCloseTo(4.2, 0);
   });
+  it('is told of a small ledge that stands out further than two lines hold, but not of a shorter one', () => {
+    // A ledge 1 mm wide, 10 mm up: less than the area that is told, so nothing was said of it.
+    const ledge = (out: number, from = 10.1): Made => ({ layers: 80, at: (z) => [rect(50, 50, 70, 70), ...(z > from && z < from + 3 ? [rect(70, 59.5, 70 + out, 60.5)] : [])] });
+    const body = (out: number, from?: number) => rough(ledge(out, from));
+    expect(body(1.6)).toMatchObject([{ part: { name: 'Chin' }, places: [{}] }]);
+    expect(body(1.6)[0]!.places[0]!.at[2]).toBeCloseTo(10.2, 1);
+    expect(body(0.8)).toEqual([]);
+  });
   it('not at 45 degrees, nor right above the plate', () => {
     expect(rough(wider(0.2))).toEqual([]);
     expect(rough({ layers: 50, at: (z) => [z < 0.9 ? rect(52, 52, 68, 68) : rect(50, 50, 70, 70)] })).toEqual([]);
@@ -217,6 +225,21 @@ describe('parts that may come off', () => {
     const f = look(...tower(3));
     expect(f.find((q) => q.kind === 'falls')).toMatchObject({ part: { name: 'Tower' } });
     expect(kinds(look(...tower(25)))).toEqual([]);
+  });
+  /** The thin tower, 4 mm wide, with something of ours 18 mm wide and 0.6 mm high round or beside it that is one with its object. */
+  const onOurs = (holds: boolean, at: [number, number] = [43, 43]): Fault[] => {
+    const [m, [part]] = tower(4, (z) => (z < 0.61 ? [rect(at[0], at[1], at[0] + 18, at[1] + 18)] : [])), { positions, indices } = box('Foot', 18, 18, 0.6, [0, 0, 0]);
+    return look(m, [{ ...part!, own: { positions, indices, by: [at[0], at[1], 0], ...(holds && { holds: indices.length }) } }]);
+  };
+  it('a joined foot holds it, and support of ours that only stands by it does not', () => {
+    expect(kinds(onOurs(true))).not.toContain('falls');
+    expect(kinds(onOurs(true))).not.toContain('wobbles');
+    expect(kinds(onOurs(false, [54.5, 43]))).toContain('falls');
+  });
+  it('says what the part itself stands on, not with its brim', () => {
+    const [m, parts] = tower(4, (z) => (z <= HIGH + 0.01 ? [rect(47, 47, 57, 57, { kind: 'brim' })] : [])), f = look(m, parts).find((q) => q.kind === 'wobbles' || q.kind === 'falls');
+    expect(f!.much).toBeGreaterThan(13);
+    expect(f!.much).toBeLessThan(19);
   });
   it('support that carries it from low down is trusted', () => {
     const [m, parts] = tower(3, (z) => (z <= 1.01 ? [rect(52, 50, 60, 53, { kind: 'support' })] : []));
