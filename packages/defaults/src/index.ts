@@ -1087,6 +1087,13 @@ export const splitterDefaults = {
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
   /**
+   * An inlay cut the way it faces takes skin along that runs nearly that way, as the underside of an upper lip over a mouth (cleanup 38): with more than
+   * `mostMm2` of skin that was not chosen, further than `rimMm` from what was and within `withinDeg` of that way, it is leaned by `stepsDeg` in turn to where
+   * that skin faces. The first that takes no more than `enough` of it is made, or else the one that takes the least, where that is no more than `share` of it and
+   * it comes out. Each step makes the joint shallower. Measured on the mouth of one figure: 7.9 mm2 of the lip, leaned by 10 degrees 0.4. NOT TESTED in print.
+   */
+  inlayLean: { rimMm: 0.2, withinDeg: 30, mostMm2: 2, enough: 0.1, share: 0.5, stepsDeg: [10, 20, 30] as readonly number[] },
+  /**
    * And from cleanup 29 for what cannot come out so either: the inside of a wide open mouth, a pocket whose walls face each other. Its way
    * out is that of its opening, or leaned from it by no more than `mostTiltDeg`, and what lies behind the lips stays on the body, where it is not
    * seen from in front: at least `openShare` of the opening has to come out. The gap to what hangs over it is that of the inlay itself, so

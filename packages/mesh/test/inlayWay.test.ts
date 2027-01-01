@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type OutSizes, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutInlayLeaned, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type OutSizes, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { inMouth, inPocket, middleOf, modelOf, mouthHead, onLip, onRidge, onTooth, pickOn, pocketHead, type Whole } from './mouth';
 
 const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug, W = D.inlayWay;
@@ -208,6 +208,23 @@ describe('an inlay cut along the way it comes out', () => {
     expect(cut.leftShare).toBeGreaterThan(D.pocketSaidShare);
     expect(cut.behindMm3).toBeUndefined();
   });
+
+  it('leans away from the underside of a lip that runs along the way out, and only then', () => {
+    // A mark on the front of a block, with the middle of a lip right over its edge. The underside of that runs straight to the front, a hair's breadth above the edge of the mark.
+    const M = engine.Manifold, block = (lip: boolean) => { const b = M.cube([40, 20, 40], true); return modelOf((lip ? b.add(M.cube([5, 8, 6], true).translate([0, -11, 9])) : b).refineToLength(0.6)); }, all = { ...sizes, whole: D.wholeMark.outline };
+    const cut = (lip: boolean): { m: Whole; on: Uint8Array; was: InlayCut; now: ReturnType<typeof cutInlayLeaned> } => { const m = block(lip), on = pickOn(m, (c) => c[1] < -9.999 && c[1] > -10.001 && Math.abs(c[0]) < 8 && c[2] < 6.001 && c[2] > -6), was = cutInlay(engine, m, on, all, P); return { m, on, was, now: cutInlayLeaned(engine, m, on, all, P, was, D.inlayLean) }; };
+    const { m, was, now } = cut(true), under = (f: number): boolean => { const c = middleOf(m, f); return c[1] < -10.3 && Math.abs(c[2] - 6) < 0.001; };
+    expect(was.way[1]).toBeCloseTo(-1, 5);
+    expect(skin(both(was)[0], under)).toBeGreaterThan(3);
+    expect(now).not.toBeNull();
+    // Down, to where the underside faces; none of it comes along, and the part comes straight out that way.
+    expect(D.inlayLean.stepsDeg).toContain(now!.tiltDeg);
+    expect(now!.way[2]).toBeCloseTo(-Math.sin((now!.tiltDeg * Math.PI) / 180), 2);
+    expect(skin(both(now!)[0], under)).toBeLessThan(0.5);
+    expect(inTheWay(now!, now!.way)).toBeLessThan(0.01);
+    for (const p of now!.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    expect(cut(false).now).toBeNull();
+  }, 120_000);
 
   it('what stands out is no pocket, however little of it faces one way', () => {
     const M = engine.Manifold, m = modelOf(M.cube([40, 40, 40]).translate([-20, 0, 0]).add(M.cylinder(12, 4, 5, 32).rotate([90, 0, 0]).translate([0, 0.5, 20])).refineToLength(1)), nose = pickOn(m, (c) => c[1] < -0.01);

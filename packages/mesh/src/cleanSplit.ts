@@ -175,7 +175,7 @@ export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEA
 export const patchesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 33;
 /** Cleanup 35 (2026-12-31; 32 to 34 are not used for this): skin of a triangle that a line divided is told right from wrong by where it lies (`byPlace` of `wrongSkin`) when the cuts of a whole part are weighed. One kept with 34 or before is weighed as it was. Nothing in this file changes with it. */
 export const piecesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 35;
-/** Cleanup 38 (2026-12-31; 36 and 37 are not used for this): along a straight cut a band of one color keeps that as a whole or not at all (`through` of `ownColours`). Nothing in this file changes with it; the app does it. */
+/** Cleanup 38 (2026-12-31; 36 and 37 are not used for this): along a straight cut a band of one color keeps that as a whole or not at all (`through` of `ownColours`), and an inlay leans away from skin that runs along its way out (`cutInlayLeaned`). Nothing in this file changes with it; the app does it. */
 export const bandsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 38;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;

@@ -20,7 +20,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { heldIn } from './cleanSplit';
 import { withSolids, type Engine } from './engine';
-import { cutInlay, type InlayCut, type InlaySizes } from './inlay';
+import { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 import { checkParts, type PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
@@ -408,6 +408,65 @@ export function insideOutline(outline: readonly Vec3[], way: Vec3): (q: Vec3) =>
   };
 }
 
+/** Whether a part pulled straight out along a way, twice as far as it is long, meets something of the body. */
+function heldBack(engine: Engine, part: TriMesh, body: TriMesh, w: Vec3): boolean {
+  const [u, v] = across(w);
+  return withSolids((keep) => {
+    const solid = (m: TriMesh): Manifold => keep(new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices })));
+    let low = Infinity, top = -Infinity;
+    for (let i = 0; i < part.positions.length; i += 3) {
+      const h = part.positions[i]! * w[0] + part.positions[i + 1]! * w[1] + part.positions[i + 2]! * w[2];
+      [low, top] = [Math.min(low, h), Math.max(top, h)];
+    }
+    return heldIn(engine, solid(part), solid(body), [u, v, w], 2 * (top - low));
+  });
+}
+
+/** The skin that was not chosen which a part has further than `rimMm` from what was: how much, mm2, and the way it faces, as long as that. `beside`: only what runs within so many degrees of a way. */
+function skinBeyond(mesh: TriMesh, chosen: Uint8Array, part: TriMesh & { source: Int32Array | number[] }, rimMm: number, beside?: { way: Vec3; withinDeg: number }): { mm2: number; faces: Vec3 } {
+  const { positions: p, indices: x } = mesh, mine: number[] = [], own = new Set<number>(), q = part.positions, faces: Vec3 = [0, 0, 0];
+  for (let t = 0; t < chosen.length; t++) if (chosen[t]) { mine.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!); own.add(mesh.source ? mesh.source[t]! : t); }
+  const tree = new TriTree(p, Uint32Array.from(mine));
+  let mm2 = 0;
+  for (let t = 0; t < part.source.length; t++) {
+    if (part.source[t]! < 0 || own.has(part.source[t]!)) continue;
+    const [a, b, c] = [0, 1, 2].map((k): Vec3 => { const i = 3 * part.indices[3 * t + k]!; return [q[i]!, q[i + 1]!, q[i + 2]!]; }) as [Vec3, Vec3, Vec3];
+    const n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    if (beside && Math.abs(dot(n, beside.way)) > Math.sin((beside.withinDeg * Math.PI) / 180) * Math.hypot(...n)) continue;
+    if (tree.nearest((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3, rimMm) !== Infinity) continue;
+    mm2 += triangleArea(q, part.indices, t);
+    n.forEach((v, k) => { faces[k]! += v / 2; });
+  }
+  return { mm2, faces };
+}
+
+/** When an inlay is cut along a leaned way: see `inlayLean` in the defaults. */
+export interface LeanSizes { rimMm: number; withinDeg: number; mostMm2: number; enough: number; share: number; stepsDeg: readonly number[] }
+/**
+ * An inlay that was cut the way it faces (`was`), cut again so that it leaves skin beside it alone. Where skin runs nearly along that way, as the underside of
+ * an upper lip over a mouth does, a hair's breadth beside the edge is millimeters of it. Leaned to where that skin faces, the cut crosses it instead.
+ * Null: it took next to none, or no lean is clearly better and comes out.
+ */
+export function cutInlayLeaned(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null, was: InlayCut, { rimMm, withinDeg, mostMm2, enough, share, stepsDeg }: LeanSizes): (InlayCut & { tiltDeg: number }) | null {
+  const beyond = (cut: InlayCut): ReturnType<typeof skinBeyond> => skinBeyond(mesh, chosen, cut.parts.find((q) => q.chosen)!.mesh, rimMm, { way: was.way, withinDeg }), { mm2, faces } = beyond(was), w = was.way;
+  if (mm2 <= mostMm2) return null;
+  const along = dot(faces, w), side = faces.map((v, k) => v - along * w[k]!) as Vec3, long = Math.hypot(...side);
+  if (!(long > 0)) return null;
+  let best: (InlayCut & { tiltDeg: number }) | null = null, least = share * mm2;
+  for (const tiltDeg of stepsDeg) {
+    if (best && least <= enough * mm2) break;
+    const a = (tiltDeg * Math.PI) / 180, way = unit(w.map((v, k) => Math.cos(a) * v + (Math.sin(a) * side[k]!) / long) as Vec3);
+    try {
+      const cut = cutInlay(engine, mesh, chosen, sizes, plug, { way, whole: true });
+      const taken = cut.parts.length === was.parts.length ? beyond(cut).mm2 : Infinity;
+      if (taken <= least && !heldBack(engine, cut.parts.find((q) => q.chosen)!.mesh, cut.parts.find((q) => !q.chosen)!.mesh, way)) [best, least] = [{ ...cut, tiltDeg }, taken];
+    } catch (e) {
+      if (!(e instanceof MeshError)) throw e;
+    }
+  }
+  return best;
+}
+
 /** Cuts along one way and outline, and looks the two parts over. */
 function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): AlongCut {
   // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave. Of a pocket any wall may stay
@@ -416,11 +475,8 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
   if (cut.parts.length !== 2) throw new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
   const part = cut.parts.find((q) => q.chosen)!.mesh, body = cut.parts.find((q) => !q.chosen)!.mesh;
   // Skin that was not chosen comes with it along its rim only, where its outline was made smooth. Anywhere else, its hole came out through the body.
-  const { positions: p, indices: x } = mesh, mine: number[] = [], own = new Set<number>();
-  for (let t = 0; t < chosen.length; t++) if (chosen[t]) {
-    mine.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
-    own.add(mesh.source ? mesh.source[t]! : t);
-  }
+  const own = new Set<number>();
+  for (let t = 0; t < chosen.length; t++) if (chosen[t]) own.add(mesh.source ? mesh.source[t]! : t);
   if (ways.pocket) {
     // The skin of it that stayed on the body, seen along the way out, against the opening: the sum of the ways it faces, as in `seenAlong`. What a thicker wall covers did come along.
     const facing = (q: TriMesh, its: (t: number) => boolean): Vec3 => {
@@ -435,25 +491,7 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
   const whole = new Set(own);
   if (mesh.source) for (let t = 0; t < chosen.length; t++) if (!chosen[t]) whole.delete(mesh.source[t]!);
   const leftSeen = ways.pocket ? seenOn(mesh, body, whole, w) : null, partSeen = leftSeen === null ? 0 : seenOn(mesh, part, whole, w);
-  const tree = new TriTree(p, Uint32Array.from(mine));
-  let far = 0;
-  for (let t = 0; t < part.source.length; t++) {
-    if (part.source[t]! < 0 || own.has(part.source[t]!)) continue;
-    const a = 3 * part.indices[3 * t]!, b = 3 * part.indices[3 * t + 1]!, c = 3 * part.indices[3 * t + 2]!, q = part.positions;
-    if (tree.nearest((q[a]! + q[b]! + q[c]!) / 3, (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3, ways.rimMm) === Infinity) far += triangleArea(q, part.indices, t);
-  }
-  if (far > ways.mostFarMm2) throw new MeshError('cut-failed', 'Cut along the way it comes out, its hole would come out through the body somewhere else.');
-  // It has to come out: pulled straight out along its way it may meet nothing of the body, twice as far as it is long.
-  const [u, v] = across(w);
-  const held = withSolids((keep) => {
-    const solid = (m: TriMesh): Manifold => keep(new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices })));
-    let low = Infinity, top = -Infinity;
-    for (let i = 0; i < part.positions.length; i += 3) {
-      const h = part.positions[i]! * w[0] + part.positions[i + 1]! * w[1] + part.positions[i + 2]! * w[2];
-      [low, top] = [Math.min(low, h), Math.max(top, h)];
-    }
-    return heldIn(engine, solid(part), solid(body), [u, v, w], 2 * (top - low));
-  });
-  if (held) throw new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
+  if (skinBeyond(mesh, chosen, part, ways.rimMm).mm2 > ways.mostFarMm2) throw new MeshError('cut-failed', 'Cut along the way it comes out, its hole would come out through the body somewhere else.');
+  if (heldBack(engine, part, body, w)) throw new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
   return { ...cut, outline: found.outline, leftMm2: found.leftMm2, tiltDeg: found.tiltDeg, ...(leftSeen && { leftShare: leftSeen / (leftSeen + partSeen) }) };
 }

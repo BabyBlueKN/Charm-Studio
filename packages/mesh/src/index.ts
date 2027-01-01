@@ -91,7 +91,7 @@ export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type W
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { rimInGroove, type RimInGroove, type RimInGrooveSizes } from './rimInGroove';
-export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
+export { cutInlayAlong, cutInlayLeaned, type LeanSizes, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
 export { enhance, facetDeg, flatFaces, roundedMm, type Enhanced, type EnhanceSizes } from './enhance';
