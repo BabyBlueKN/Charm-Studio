@@ -31,7 +31,7 @@ export interface ShapeOrigin {
   marksLost?: true;
 }
 /** `origin`: where the points are measured from, mm. Points far from 0 lose digits, and equal corners stop being equal for a slicer. */
-export interface Shape extends TriMesh { name: string; rgb?: Uint8Array; from?: ShapeOrigin; origin?: readonly [number, number, number] }
+export interface Shape extends TriMesh { hadPicture?: true; name: string; rgb?: Uint8Array; from?: ShapeOrigin; origin?: readonly [number, number, number] }
 /** Painting that is about printing, not colour. */
 export type PaintedFor = 'support' | 'seam' | 'fuzzy';
 /** A helper shape changes or blocks other parts in the slicer. It is not something to print. */

@@ -129,10 +129,10 @@ function addAll(list: readonly Reading[], problems: readonly string[]): Promise<
 }
 const triangles = sheetDefaults.mostTriangles;
 /** The shapes of a saved design. It is not opened. `onNodes`: told which part is of which object of it. */
-async function shapesIn(id: string, name: string, design: Project, onNodes?: (partOf: ReadonlyMap<string, string>) => void): Promise<Read> {
+async function shapesIn(id: string, name: string, design: Project, onNodes?: (partOf: ReadonlyMap<string, string>, source: Opened['source']) => void): Promise<Read> {
   const { shapes, solid, left, own, nodes, spools } = await (await import('./designShapes')).shapesOfDesign(design), a = await sheetShapesInWorker({ id, name, shapes, solid, triangles });
   const hows = howsOf(a.parts, own.all, (_, i) => own.parts[nodes[i]!]);
-  onNodes?.(new Map(a.parts.map((p, i) => [nodes[i]!, p.id])));
+  onNodes?.(new Map(a.parts.map((p, i) => [nodes[i]!, p.id])), { hows, spools, parts: a.parts, heightMm: a.heightMm });
   const printerNote = mixedNozzles(name, design.printing.printer);
   return { ...a, hows, spools, ...(printerNote && { printerNote }), ...(left.length && { left: left.join(' ') }) };
 }
@@ -143,7 +143,7 @@ export function addFiles(list: readonly File[]): Promise<void> {
 }
 /** Saved designs, each read when its turn comes. */
 export const addDesigns = (list: readonly { name: string; read: () => Promise<Project> }[]): Promise<void> => addAll(list.map(({ name, read }): Reading => ({ name, read: async (id) => shapesIn(id, name, await read()) })), []);
-interface Opened { id: string; design: WeakRef<Project>; partOf: ReadonlyMap<string, string> }
+interface Opened { source: Pick<SheetAdded, 'parts' | 'heightMm'> & { hows: Sheet['hows']; spools: Sheet['chosen'] }; id: string; design: WeakRef<Project>; partOf: ReadonlyMap<string, string> }
 const opened = new Map<string, Opened>();
 function mixedNozzles(name: string, its: Project['printing']['printer']): string | null {
   const sizes = [...new Set(its?.nozzles.map((n) => n.diameterMm))];
@@ -164,23 +164,44 @@ function restoreChoices(before: Sheet, was: Opened, next: Opened): void {
   const file = before.files.find((f) => f.id === was.id);
   if (!file) return;
   const lost: string[] = [], colors = new Set(get().files.flatMap((f) => f.parts.flatMap((p) => p.hexes)));
+  if (file.heightMm !== was.source.heightMm) lost.push('height');
   for (const [node, old] of was.partOf) {
-    const id = next.partOf.get(node), choice = before.choices[old], how = before.hows[old];
+    const id = next.partOf.get(node), choice = before.choices[old], part = file.parts.find((p) => p.id === old)!;
+    const original = was.source.parts.find((p) => p.id === old)!;
+    const how = differences(before.hows[old], { ...was.source.hows[old], ...(before.fileSupport?.includes(old) && { support: 'none' }) });
+    const keys = Object.keys(how);
+    const missing = [
+      Object.keys(before.stays).some((k) => k.startsWith(old + ' ')) && 'place on the plate',
+      [...before.held].some((k) => k.startsWith(old + ' ')) && 'hold',
+      before.sent[old] === 1 ? 'second printer' : before.sent[old] === 0 && 'first printer',
+      (part.away !== original.away || part.flat !== original.flat) && 'turn',
+      part.support && 'painted support',
+    ];
     if (id) {
       if (choice) choose(id, choice);
-      if (how) setHow(id, { ...how, ...(how.own && { own: { ...get().hows[id]?.own, ...how.own } }) });
+      if (keys.length) setHow(id, { ...how, ...(how.own && { own: { ...get().hows[id]?.own, ...how.own } }) });
     } else {
-      const settings = [choice && 'copies or print status', how?.foot && 'joined foot', how && Object.keys(how).some((k) => k !== 'foot') && 'print settings'].filter(Boolean);
-      if (settings.length) lost.push(`${file.parts.find((p) => p.id === old)?.name}: ${settings.join(', ')}`);
+      missing.push(choice && 'copies or print status', how?.foot && 'joined foot', keys.some((k) => k !== 'foot') && 'print settings');
     }
+    if (missing.some(Boolean)) lost.push(`${part.name}: ${missing.filter(Boolean).join(', ')}`);
   }
   for (const hex of new Set(file.parts.flatMap((p) => p.hexes))) {
-    const spool = before.chosen[hex];
+    const spool = before.chosen[hex], original = was.source.spools[hex];
     if (!spool) continue;
+    if (spool.productId === original?.productId && spool.colour === original.colour) {
+      // Another file can keep the old color in the list while this file is replaced.
+      const fresh = next.source.spools[hex];
+      if (fresh) giveSpool(hex, fresh);
+      else if (get().chosen[hex]) {
+        const { [hex]: _, ...chosen } = get().chosen;
+        set({ chosen });
+      }
+      continue;
+    }
     if (colors.has(hex)) giveSpool(hex, spool);
     else lost.push(`filament for ${hex}`);
   }
-  if (lost.length) set((s) => ({ problems: [...s.problems, `${file.name} could not keep ${lost.join(', ')}.`] }));
+  set((s) => ({ problems: [...s.problems, `${file.name} was changed in Edit, so it was taken again.${lost.length ? ` It could not keep ${lost.join(', ')}.` : ''}`] }));
 }
 export async function addOpenDesign(name: string, design: Project, ours: readonly string[]): Promise<void> {
   const entry = opened.get(design.id), was = entry && get().files.some((f) => f.id === entry.id) ? entry : null;
@@ -190,7 +211,7 @@ export async function addOpenDesign(name: string, design: Project, ours: readonl
     let before: Sheet, next: Opened;
     await addAll([{
       name, ...(was && { replace: was.id }),
-      read: (id) => shapesIn(id, name, design, (partOf) => { before = get(); next = { id, design: new WeakRef(design), partOf }; }),
+      read: (id) => shapesIn(id, name, design, (partOf, source) => { before = get(); next = { source, id, design: new WeakRef(design), partOf }; }),
       after: () => { opened.set(design.id, next); if (was) restoreChoices(before, was, next); },
     }], other ? [other] : []);
   }
@@ -208,7 +229,10 @@ const none = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => ({ 
 const freed = (hows: Sheet['hows'], ids: readonly string[]): Sheet['hows'] => Object.fromEntries(Object.entries(hows).flatMap(([k, how]) => { const { support, ...rest } = how; return !ids.includes(k) || support !== 'none' ? [[k, how]] : Object.keys(rest).length ? [[k, rest]] : []; }));
 /** What a person chose for a part that printed as its file says: all that is not word for word of the file. */
 function chosenFor(how: PartHow = {}, p: SheetPartSaid): PartHow {
-  const { own: said = {}, ...rest } = howFrom({}, p.file?.own), { own: mine = {}, ...others } = how, whole: Record<string, unknown> = { ...rest, ...(!p.file?.support && { support: 'none' }) };
+  return differences(how, { ...howFrom({}, p.file?.own), ...(!p.file?.support && { support: 'none' }) });
+}
+function differences(how: PartHow = {}, source: PartHow): PartHow {
+  const { own: said = {}, ...rest } = source, { own: mine = {}, ...others } = how, whole: Record<string, unknown> = rest;
   const own = Object.fromEntries(Object.entries(mine).filter(([k, v]) => said[k as OwnKey] !== v)), left = Object.fromEntries(Object.entries(others).filter(([k, v]) => whole[k] !== v));
   return { ...left, ...(Object.keys(own).length > 0 && { own }) };
 }

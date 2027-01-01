@@ -355,7 +355,17 @@ let strayColours: Uint8Array | null = null;
 let readPicture: { width: number; height: number; data: Uint8ClampedArray } | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
-const parts = new Map<string, Mesh>();
+// Child keys follow the cut tree. All steps on a piece use its original coordinates.
+const parts = new class extends Map<string, Mesh> {
+  override set(key: string, mesh: Mesh): this {
+    const dot = key.lastIndexOf('.');
+    if (dot >= 0 && !mesh.railRoots) {
+      const roots = this.get(key.slice(0, dot))?.railRoots;
+      if (roots) mesh.railRoots = roots;
+    }
+    return super.set(key, mesh);
+  }
+}();
 /** The parts from before a plan is cut, until all of it is through (`holdParts`). */
 let heldParts: Map<string, Mesh> | null = null;
 /** What had the name that the model made ready or lighter took: Redo may still want it when that is stopped at the last moment (`takeBack`). */
@@ -2500,7 +2510,7 @@ const api = {
     dropCutter();
     const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
-      parts.set(name, p.railRoots ? { ...p.mesh, railRoots: p.railRoots } : p.mesh);
+      parts.set(name, p.railRoots ? { ...p.mesh, railRoots: [...(part(key).railRoots ?? []), ...p.railRoots] } : p.mesh);
       return { ...dataOf(name), side: 0 as const, cell: p.cell };
     });
     return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, joined: r.joined, caught: r.caught.map((pair) => pair.map((i) => made[i]!.key) as [string, string]), joints: r.joints.map((j) => ({ ...j, parts: j.parts.map((i) => made[i]!.key) as [string, string] })) }, made.flatMap(buffersOf));

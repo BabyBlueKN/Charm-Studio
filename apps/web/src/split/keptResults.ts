@@ -9,7 +9,7 @@
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Spared } from './keptDesk';
-import type { HealMark, MeshHealth, TriMesh } from '@charm-studio/mesh';
+import type { GridPart, HealMark, MeshHealth, TriMesh } from '@charm-studio/mesh';
 // Not all of that package: what else is in it does not decide how a split comes out (`splitCode.ts`).
 import { ResultLibrary, sizeOf, sumOf } from '@charm-studio/persistence/results';
 import { GOALS, type Goal } from './goals';
@@ -17,7 +17,7 @@ import type { Goals } from './holding';
 import type { TouchSizes } from './recipe';
 import type { Held, ModelWorkerApi, PartData, PartWay, PegData } from './worker';
 
-export type Mesh = TriMesh & { source: Int32Array };
+export type Mesh = TriMesh & { source: Int32Array; railRoots?: GridPart['railRoots'] };
 export interface Finished { parts: Map<string, Mesh>; joints: PegData['joints']; magnets: PegData['magnets']; eyes: PegData['eyes']; /** With pegs and pockets, before the rooms inside: as they look. */ holed: Mesh[] }
 /** What the worker holds, as far as a result has to be put back into it. */
 export interface Desk {
@@ -110,7 +110,7 @@ function eachPart(v: unknown, how: (p: PartData) => unknown): unknown {
 }
 const alike = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 const same = (a: Mesh, b: Mesh): boolean => alike(a.indices, b.indices) && alike(a.source, b.source) && alike(new Uint32Array(a.positions.buffer, a.positions.byteOffset, a.positions.length), new Uint32Array(b.positions.buffer, b.positions.byteOffset, b.positions.length));
-const plain = ({ positions, indices, source }: Mesh): Mesh => ({ positions, indices, source });
+const plain = ({ positions, indices, source, railRoots }: Mesh): Mesh => ({ positions, indices, source, ...(railRoots && { railRoots }) });
 
 /**
  * A quick look whether a mesh can be one: lists of the right lengths, corners that are there, and closed. Each edge has to be there once each
@@ -138,7 +138,8 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     // Whom to tell how far it is does not decide anything; nor does an empty place at the end.
     const said = a.map((v) => (typeof v === 'function' ? undefined : v));
     while (said.length && said.at(-1) === undefined) said.pop();
-    return sumOf([maker, what, from, said.map((v) => v ?? null)]);
+    // Replay older grid steps once to recover rail planes missing from their cached meshes.
+    return sumOf([maker, what === 'gridCut' ? 'gridCutWithRails' : what, from, said.map((v) => v ?? null)]);
   };
   /** Kept a moment later: the answer goes first. */
   const keep = (key: string, kind: string, value: unknown, meshes: readonly (Mesh | null)[]): void => {

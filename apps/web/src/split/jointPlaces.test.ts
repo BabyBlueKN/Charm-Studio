@@ -61,6 +61,22 @@ const cut = async (most?: number) => { const done = cutPlan(most); await vi.runA
 /** What lies on each part that there is now, under its name. */
 const held = (): Record<string, string> => Object.fromEntries(s().now.parts.map((p) => [s().names[p.key] ?? p.key, on[p.key]!.join()])), told = (): string => vi.mocked(toast).mock.calls.map((c) => String(c[0])).join(' ');
 
+it.each([undefined, 3])('handles parts already present with a limit of %s', async (most) => {
+  start(['Bar', 'Ball', 'Rod'], 4);
+  const { answer } = await import('./link');
+  vi.spyOn(await import('./model'), 'quiet').mockResolvedValue(undefined);
+  await import('@charm-studio/catalog/bambu');
+  const now = s().now;
+  const extra = ['1', '2', '3', '4', '5'].map((key) => ({ ...now.parts[0]!, key }));
+  useModel.setState({ now: { ...now, parts: [...now.parts, ...extra] }, health: { ready: true } as NonNullable<ReturnType<typeof s>['health']> });
+  const done = answer('splitter_step', { step: 'plan_cut', ...(most && { most }) });
+  await vi.runAllTimersAsync();
+  const reply = await done;
+  if (most) expect(reply.text).toMatch(/already.*6.*3/);
+  else expect(JSON.parse(reply.text).partCount).toBe(9);
+  expect(s().now.parts).toHaveLength(most ? 6 : 9);
+});
+
 it.each([3, 4, 5])('counts every piece toward the assistant limit of %i', async (atMost) => {
   start(['Bar 1', 'Ball 1', 'Rod', 'Ring', 'Bar 2', 'Ball 2'], 10);
   const { answer } = await import('./link');

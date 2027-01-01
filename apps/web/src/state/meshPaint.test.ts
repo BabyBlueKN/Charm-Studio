@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { readModel } from '@charm-studio/io';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { groupPaint, matcher } from './meshPaint';
+import { readShapes } from './readShapes';
 import { coloursOf } from './modelColours';
 
 const obj = (text: string, mtl = '') => readModel('shape.obj',new TextEncoder().encode(text),mtl);
@@ -73,4 +74,11 @@ test('OBJ picture supplied with MTL uses separate UV indices and a bottom-left o
     'newmtl pic\nmap_Kd folder/a.png', new Map([['a.png',{mime:'image/png',bytes:Uint8Array.of(1)}]]));
   const image = {width:1,height:2,data:Uint8ClampedArray.of(255,0,0,255,0,255,0,255)} as ImageData;
   expect(await coloursOf(model,missing,true,async () => image)).toEqual(Uint8Array.of(255,0,0));
+});
+
+test('only the part using a picture remembers it', async () => {
+  const bytes = new TextEncoder().encode(vertices + 'vt 0 0\nvt 1 0\nvt 0 1\no A\nusemtl pic\nf 1/1 2/2 3/3\no B\nusemtl plain\nf 1/1 3/3 2/2');
+  const material = new File(['newmtl pic\nmap_Kd a.png\nnewmtl plain\nKd 1 0 0'], 'a.mtl');
+  const { shapes } = await readShapes('a.obj', bytes, [material, new File([Uint8Array.of(1)], 'a.png', { type: 'image/png' })]);
+  expect(shapes.map((s) => !!s.hadPicture)).toEqual([true, false]);
 });

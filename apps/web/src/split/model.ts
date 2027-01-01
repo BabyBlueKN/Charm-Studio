@@ -6199,7 +6199,7 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
   const s = get(), me = session, plan = onto ? onto.cut.plan : s.plan;
   if (!plan || plan.edit || s.busy) return null;
   // The assistant promises a count of physical pieces, including loose ones.
-  const strict = typeof request === 'object', most = strict ? Math.min(request.atMost, plan.most) : request;
+  const strict = typeof request === 'object', most = strict ? request.atMost : request;
   const items = plan.items.filter((i) => i.on && (!onto || onto.ids.includes(i.id))), before = new Set((onto?.cut.before ?? s.now).parts.map((p) => p.key)), allowed = plan.levels || plan.byShape ? Math.max(plan.most, plan.items.filter((i) => i.on).length + before.size) : plan.most, limit = onto ? most ?? allowed : Math.min(most ?? allowed, allowed), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length && !onto) return null;
   cutting = me;
