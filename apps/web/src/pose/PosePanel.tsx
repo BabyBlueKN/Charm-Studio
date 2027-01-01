@@ -10,8 +10,8 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Tap } from '../ui/Tap';
 import { goToTile } from '../ui/TileRail';
-import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, turnAbout, usePose, usualNow } from './pose';
-import { heldWords } from './held';
+import { aboutNow, closePose, firstAgain, letGo, nextPose, paintDone, setBrush, setBrushMm, setSoft, straight, takeAlong, turnAbout, usePose, usualNow } from './pose';
+import { heldWords, leftWords } from './held';
 import './pose.css';
 
 const WHY = {
@@ -54,6 +54,12 @@ export function PosePanel() {
         <div className="notice issue issue-warning" role="alert" data-testid="pose-why">
           <p>{s.why === 'grown' ? heldWords(s.held) : WHY[s.why]}</p>
           {s.why === 'grown' && !s.held?.limb && <button type="button" className="btn btn-small" data-testid="pose-free" onClick={() => void freeFirst()}><Wind aria-hidden /> Free it first</button>}
+        </div>
+      )}
+      {step === 'move' && s.left && !s.painted && (
+        <div className="notice" role="status" data-testid="pose-left">
+          <p>{leftWords(s.left)}</p>
+          <button type="button" className="btn btn-small" data-testid="pose-take" onClick={takeAlong}><Plus aria-hidden /> {s.left.count === 1 ? 'Take it along' : 'Take them along'}</button>
         </div>
       )}
       {step === 'end' && !s.finding && <button type="button" className="btn" data-testid="pose-first" onClick={firstAgain}><ChevronLeft aria-hidden /> Another start</button>}
