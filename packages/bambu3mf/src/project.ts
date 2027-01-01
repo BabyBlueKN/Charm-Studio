@@ -225,12 +225,12 @@ function filamentsOf(objects: readonly ObjectInput[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
-/** What Fast changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
+/** What Speed changes in a filament: small layers of a kind that takes it are not slowed down as much, and the nozzle lifts less. */
 function quickFilament(cat: BambuCatalog, presets: PresetData, { strategy, machinePreset }: PrintPlan, slot: FilamentSlot, { preset, overrides }: FilamentInput): Config {
-  if (strategy !== 'quick' && strategy !== 'light') return {};
+  if (strategy !== 'figure-speed') return {};
   const Q = quickPrintDefaults, of = (k: string): number => Number.parseFloat(String([overrides[k] ?? preset[k] ?? ''].flat()[0])), product = cat.filaments.find((f) => f.id === slot.productId)?.name ?? '';
   const own = of('filament_z_hop'), lift = Number.isFinite(own) ? own : Number.parseFloat(String([resolvePreset(presets, 'machine', machinePreset.name).z_hop ?? ''].flat()[0]));
-  return { ...(strategy === 'quick' && Q.cool.products.includes(product) && of('slow_down_layer_time') > Q.cool.seconds && { slow_down_layer_time: [String(Q.cool.seconds)] }), ...(lift > Q.liftMm && { filament_z_hop: [String(Q.liftMm)] }) };
+  return { ...(Q.cool.products.includes(product) && of('slow_down_layer_time') > Q.cool.seconds && { slow_down_layer_time: [String(Q.cool.seconds)] }), ...(lift > Q.liftMm && { filament_z_hop: [String(Q.liftMm)] }) };
 }
 
 /** How long a layer in this filament needs to cool, s, and the slowest the nozzle goes for that, mm/s. Null: it is not slowed down, or its profile is not known. */

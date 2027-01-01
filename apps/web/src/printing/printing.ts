@@ -27,7 +27,7 @@ import {
   type PlateGeometry,
 } from '@charm-studio/catalog';
 import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults, printOptDefaults } from '@charm-studio/defaults';
-import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
+import { commands, fileNameFor, hasFixedPrintPart, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
 import type { BambuExportResult, BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
@@ -35,7 +35,7 @@ import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { notTheOriginal } from './savedName';
 import type { PrintLayers } from '@charm-studio/render';
-import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import { isThin, plateHandlesOf, strongModels } from '@charm-studio/bambu3mf';
 import { SEAM, seamOff } from '../pose/seam';
 import type { ExportJob } from '../export/worker';
 import { allCosts, figuresOf, type PrintCost } from '../export/shownPart';
@@ -281,7 +281,11 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
   const shared = orderFor(p, order) || own.all.enable_prime_tower === '0' ? [] : sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const mp = checkSetup(cat, p.printing.printer).preset, heights = ownLayers(own, mp);
   const q = usePrinting.getState().exportQuality;
-  if (!requiresGeometryOnly(p) || q === 'shapes') return withPartSupports(planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights), p);
+  if (!requiresGeometryOnly(p) || q === 'shapes') {
+    const r = planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights), { meshes } = useApp.getState();
+    // No model so weak that a hand crushes it. What has a standard of its own keeps that.
+    return withPartSupports(r.ok && !requiresGeometryOnly(p) ? { ...r, plan: strongModels(r.plan, own.all, (id) => hasFixedPrintPart(p, id), (id) => { const m = meshes.get(results.get(id)?.meshKey ?? ''); return !!m && isThin(m); }) } : r, p);
+  }
   // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
   const st = q === 'fine' || !mp ? { kind: o.strategy, custom: o.custom } : strategyFor(q, mp.nozzleMm, mp.layerHeightMm);

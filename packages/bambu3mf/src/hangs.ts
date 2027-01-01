@@ -39,8 +39,8 @@ function cellsOf(p: ArrayLike<number>, [a, b, d]: readonly [number, number, numb
 /** Every 5 degrees, half the way round: each is looked along to both sides. With 15 a corner at the end of a narrow bridge was missed, 2.6 mm2 of one 6 mm deep. */
 const WAYS = Array.from({ length: 36 }, (_, i) => [Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)] as const);
 
-/** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees. */
-export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules): Hangs | null {
+/** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees; `judgedMm`: finer layers are judged as if they were so thick. */
+export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules, judgedMm = 0): Hangs | null {
   const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180);
   const corners = (i: ArrayLike<number>, q: number): [number, number, number] => [3 * i[q]!, 3 * i[q + 1]!, 3 * i[q + 2]!];
   const look = (m: Shape, q: number): { nz: number; mm2: number; z: number; of: [number, number, number] } => {
@@ -53,7 +53,7 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
   for (let q = 0; q < t.length; q += 3) {
     if (hidden?.[q / 3]) continue;
     const { nz, mm2, z, of } = look(part, q);
-    if (nz >= 0 || z < r.fromMm || layerAt(z) * -nz <= lineMm * Math.sqrt(Math.max(0, 1 - nz * nz))) continue;
+    if (nz >= 0 || z < r.fromMm || Math.max(judgedMm, layerAt(z)) * -nz <= lineMm * Math.sqrt(Math.max(0, 1 - nz * nz))) continue;
     for (const v of of) if (!up.has(v)) up.set(v, v);
     const v = root(of[0]);
     for (const o of [of[1], of[2]]) up.set(root(o), v);
