@@ -13,6 +13,7 @@ function Why({ why }: { why: string }) {
   return <div role="status" data-testid="assist-why"><p className="hint">{why}{why === NOT_HERE || why === SIGN_IN ? ' Splitting works without it.' : ''}</p>
     {why === SIGN_IN && <button type="button" className="btn" disabled={checking} data-testid="assist-check" onClick={() => void connect()}><RefreshCw aria-hidden /> Check again</button>}</div>;
 }
+/** One line while it is off, so that the step needs no scrolling; that pictures are sent is said under it as soon as it is ticked, before anything is. */
 export function AssistBox() {
   const on = useAssist((a) => a.on), h = useHelper(), no = on ? whyNot(h) : null, { available, paired, checking } = h;
   // Ticked the last time: looked up once, so that the reason is there before it is needed.
@@ -20,8 +21,8 @@ export function AssistBox() {
   return (
     <div className="assist-box">
       <label className="check"><input type="checkbox" checked={on} data-testid="assist-on" onChange={(e) => setAssist(e.target.checked)} /> AI assist{' '}
-        <HelpMark name="What does AI assist do?">{helpLines('First the app plans and checks the parts by itself. Then Claude or Codex looks at pictures of the plan and mends it. You see what it changed and can undo each change. Nothing is cut before you say so.', `It takes some minutes, ${assistDefaults.minutes} at most, and uses your own Claude or Codex allowance.`)}</HelpMark></label>
-      <p className="hint">Claude or Codex looks at the result and mends it. Pictures of the model are sent to them.</p>
+        <HelpMark name="What does AI assist do?">{helpLines('First the app plans and checks the parts by itself. Then pictures of the model are sent to Claude or Codex, which looks at the plan and mends it. You see what it changed and can undo each change. Nothing is cut before you say so.', `It takes some minutes, ${assistDefaults.minutes} at most, and uses your own Claude or Codex allowance.`)}</HelpMark></label>
+      {on && <p className="hint">Claude or Codex looks at the result and mends it. Pictures of the model are sent to them.</p>}
       {no && <Why why={no} />}
     </div>
   );
