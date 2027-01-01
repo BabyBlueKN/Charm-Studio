@@ -91,6 +91,9 @@ interface Work {
   long: Float64Array;
   /** For the moves between the lines. */
   between: Float64Array;
+  /** What going round the walls adds to them, on the way to every island of a layer; and how much of it one such way takes. Nothing for the first one of a layer: the head is there. */
+  detour: Float64Array;
+  detourOne: number;
   /** How much outline each filament has on each layer. */
   ink: Float64Array[];
   mm3: Float64Array;
@@ -379,7 +382,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     if (w === E.support.touching) supportEvenMm3 += mm2 * high;
     for (let k = k0; k <= k1; k++) heldAt[k]! += mm2 / (k1 - k0 + 1);
   }
-  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
+  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), detour = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   const left = joined.shares();
   const drawn = new Map<string, Piece[][]>(), arcs = layers[0]!.of('enable_arc_fitting', 1) !== 0, lost = new Map<string, number>();
   const waves = (full: number, line: number, wide: number) => (v: number, a: number): number => {
@@ -391,10 +394,11 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     lost.set(key, s / long - 1 / v);
     return s / long - 1 / v;
   };
-  const way = E.way[two ? 'two' : 'one'], first = layers[0]!.of, goes = E.goes, hops = first('reduce_crossing_wall', 0) ? goes.round : goes.straight;
-  /** What a way between two lines takes more than at the usual speed of the head: slower profiles go slower there too, and one that keeps off the walls goes round them. */
-  const further = (mm: number): number => { const { mmS, accel: usual } = goes[two ? 'two' : 'one']; return hops.times * stretch((mm * hops.long) / hops.times, first('travel_speed', mmS), Math.min(first('machine_max_acceleration_travel', usual), first('travel_acceleration', usual)), jerk) - stretch(mm, mmS, usual, jerk); };
-  const farther = further(goes.mm);
+  const way = E.way[two ? 'two' : 'one'], first = layers[0]!.of, goes = E.goes, { mmS: usualMmS, accel: usualAccel } = goes[two ? 'two' : 'one'];
+  const travel = (mm: number): number => stretch(mm, first('travel_speed', usualMmS), Math.min(first('machine_max_acceleration_travel', usualAccel), first('travel_acceleration', usualAccel)), jerk);
+  /** What a way between two lines takes more than at the usual speed of the head: slower profiles go slower there too. */
+  const farther = travel(goes.mm) - stretch(goes.mm, usualMmS, usualAccel, jerk);
+  const detourOne = first('reduce_crossing_wall', 0) ? goes.round.times * travel((goes.apartMm * goes.round.long) / goes.round.times) - travel(goes.apartMm) : 0;
   const paces = new Map<Piece[][], Map<number, number>>();
   /** What the bends of the outline take beside its length at that speed, s for each mm. */
   const bends = (at: Piece[][], v: number, a: number): number => {
@@ -460,6 +464,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       starts[side][k] = lost;
     }
     between[k] = strip ? E.strip.seconds : (way.inner + way.outer + farther) * seen.roomy + (way.thin + farther) * seen.thin + (way.fill + farther) * Math.min(seen.pieces, seen.islands) + (way.narrow + farther) * paths;
+    if (!strip) detour[k] = detourOne * seen.pieces;
     long[k] = laid + slow[0]![k]! + slow[1]![k]! + slow[2]![k]!;
     sparseMm3[k] = Math.max(0, inside - close) * h;
     mm3[k] = (outer + inner + thinly + close + rest) * h;
@@ -467,7 +472,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
     for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / around[k]!) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, starts, long, between, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, supportEvenMm3, heldAt, brimMm2: 0 };
+  return { tops, uses, seconds, starts, long, between, detour, detourOne, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, supportEvenMm3, heldAt, brimMm2: 0 };
 }
 
 /** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
@@ -579,9 +584,9 @@ const slowed = <L extends { top: number; h: number; of: Of }>(layers: readonly L
 });
 
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
-const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.length; k++) { for (const e of [0, 1] as const) { sum.seconds[e][k]! += w.seconds[e][k]!; sum.starts[e][k]! += w.starts[e][k]!; } sum.between[k]! += w.between[k]!; sum.long[k]! += w.long[k]!; sum.mm3[k]! += w.mm3[k]!; w.ink.forEach((i, f) => { sum.ink[f]![k]! += i[k]!; }); } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
+const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.length; k++) { for (const e of [0, 1] as const) { sum.seconds[e][k]! += w.seconds[e][k]!; sum.starts[e][k]! += w.starts[e][k]!; } sum.between[k]! += w.between[k]!; sum.detour[k]! += w.detour[k]!; sum.long[k]! += w.long[k]!; sum.mm3[k]! += w.mm3[k]!; w.ink.forEach((i, f) => { sum.ink[f]![k]! += i[k]!; }); } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
 /** Seconds of a layer: the lines, what is lost getting up to speed, and the moves between. */
-interface Took { s: number; a: number; b: number; /** Length of the lines, mm. */ mm: number; /** For support. */ held: number }
+interface Took { s: number; a: number; b: number; /** Length of the lines, mm. */ mm: number; /** For support. */ held: number; /** Of `b`, one way round the walls to an island, which the first one does not need. */ one: number }
 /** `uses`: the filaments of each layer, as bits, those of the purge piece too. `high`: how high the part itself is, mm: its piece can be higher. */
 type Works = readonly { part: Work; piece: Work | null; uses: Uint32Array; high: number }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
@@ -697,14 +702,14 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns, touching.map((t) => t.on)).flat(), count, flush);
     const printer = printerOf(nozzleOf, flush, two, turns ? here.length : 1), { nozzles } = printer;
     // Only a part of the moves counts for the least time of a layer; the rest comes on top of it. A layer that is printed slower to cool loses less getting up to speed.
-    const layer = (cool: number, { s, a, b, mm, held }: Took): number => { const lines = Math.max(s, Math.min(mm / E.coolestMmS, cool - held - E.movesInLeast * b)); return b + held + lines + (lines ? a * (s / lines) ** E.slowerRamps : 0); };
+    const layer = (cool: number, { s, a, b: all, mm, held, one }: Took): number => { const b = all - one, lines = Math.max(s, Math.min(mm / E.coolestMmS, cool - held - E.movesInLeast * b)); return b + held + lines + (lines ? a * (s / lines) ** E.slowerRamps : 0); };
     /** What a part takes on a layer, by how much of it the second nozzle prints. */
     const time = (w: Work | null, k: number): Took => {
-      if (!w) return { s: 0, a: 0, b: 0, mm: 0, held: 0 };
+      if (!w) return { s: 0, a: 0, b: 0, mm: 0, held: 0, one: 0 };
       let all = 0, second = 0;
       if (two) for (let f = 1; f <= count; f++) { const i = w.ink[f]![k]!; all += i; if (nozzleOf[f]) second += i; }
       const q = all ? second / all : 0, of = ([a, b]: Pair): number => a[k]! * (1 - q) + b[k]! * q;
-      return { s: of(w.seconds), a: of(w.starts), b: w.between[k]!, mm: w.long[k]!, held: 0 };
+      return { s: of(w.seconds), a: of(w.starts), b: w.between[k]! + w.detour[k]!, mm: w.long[k]!, held: 0, one: w.detour[k] ? w.detourOne : 0 };
     };
     /** The filaments of one layer: what is in the nozzle goes first. */
     const change = (u: number): { n: number; cool: number; primes: [number, number][]; took: number } => {
@@ -768,7 +773,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         printer.begin();
         for (let k = 0; k < part.tops.length; k++) {
           // One part after another, what lies on the part is printed after all else of the layer, so it goes there and back each time.
-          const { f, body, on } = touching[i]!, first = uses[k]! | (on[k]! & (1 << body)), main = change(first), after = f ? on[k]! & ~first : 0, last = after ? change(after) : null, n = main.n + (last?.n ?? 0), cool = Math.max(main.cool, last?.cool ?? 0), took = main.took + (last?.took ?? 0), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
+          const { f, body, on } = touching[i]!, first = uses[k]! | (on[k]! & (1 << body)), main = change(first), after = f ? on[k]! & ~first : 0, last = after ? change(after) : null, n = main.n + (last?.n ?? 0), cool = Math.max(main.cool, last?.cool ?? 0), took = main.took + (last?.took ?? 0), t = time(part, k), more = time(piece, k), held = heldFor[i]![k]!, all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b, mm: t.mm + more.mm, held, one: Math.max(t.one, more.one) }), beside = piece ? all - layer(cool, { ...t, held }) : 0;
           seconds += all;
           only += beside;
           if (beside || n) blame([[i, 1]], part.tops[k]!, took + beside, n);
@@ -777,7 +782,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     } else {
       // Together: every height once, with all parts that have a layer there.
       const heights = new Map<number, { u: number; who: [object: number, uses: number][] } & Took>();
-      here.forEach(({ part, piece, uses: all }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0 }; l.held += heldFor[i]![k]!; const uses = all[k]! | touching[i]!.on[k]!; l.u |= uses; l.who.push([i, uses]); for (const w of [part, piece]) { const { s, a, b, mm } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; } heights.set(key, l); }));
+      here.forEach(({ part, piece, uses: all }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0, mm: 0, held: 0, one: 0 }; l.held += heldFor[i]![k]!; const uses = all[k]! | touching[i]!.on[k]!; l.u |= uses; l.who.push([i, uses]); for (const w of [part, piece]) { const { s, a, b, mm, one } = time(w, k); l.s += s; l.a += a; l.b += b; l.mm += mm; l.one = Math.max(l.one, one); } heights.set(key, l); }));
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       // For a picture of every layer the head goes aside where the plate moves: the slicer always counts it, but not one part after another.
       const photo = first(settings.printer_structure) === 'i3' ? E.photoSeconds : 0;
