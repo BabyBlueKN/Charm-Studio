@@ -165,3 +165,37 @@ it.each([['N2S', 59.3, 22.8], ['N6', 63.2, 22.5]])('reckons plain support on the
   expect(Math.abs(r.estimate![0]!.seconds / 60 / minutes - 1)).toBeLessThan(0.1);
   expect(Math.abs(r.estimate![0]!.grams / grams - 1)).toBeLessThan(0.1);
 });
+
+describe('the grams of support under a ledge', () => {
+  /** A wall 3 mm thick with a ledge 2 mm thick on top: `out` mm wide, `wide` mm long. `rough`: its underside is uneven by up to so much, in squares of 0.25 mm, like the face of a cut. */
+  const ledge = (out: number, wide: number, high: number, rough = 0) => {
+    const ring = [[0, 0], [3, 0], [3, high], [3 + out, high], [3 + out, high + 2], [0, high + 2]], positions = [0, wide].flatMap((y) => ring.flatMap(([x, z]) => [x!, y, z!])), indices: number[] = [];
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 5], [2, 3, 4], [2, 4, 5]]) indices.push(a!, b!, c!, a! + 6, c! + 6, b! + 6);
+    for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; if (i !== 2 || !rough) indices.push(i, i + 6, j + 6, i, j + 6, j); }
+    if (rough) {
+      const n = out * 4, m = wide * 4, from = positions.length / 3, at = (i: number, j: number) => from + i * (m + 1) + j;
+      // Always the same uneven heights.
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) positions.push(3 + i / 4, j / 4, high + (i % n && j % m ? rough * ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1) : 0));
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) indices.push(at(i, j), at(i + 1, j + 1), at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    }
+    return { positions, indices };
+  };
+  const supportOf = (mesh: ReturnType<typeof ledge>, type: string, own: FigurePart['own'] = {}): number => {
+    const grams = [true, false].map((held) => look('N2S', [{ ...part('a', 1, mesh), ...(!held && { support: false as const }) }], { byColour: false, estimate: true, own: { support_type: type, ...own } }).estimate![0]!.grams);
+    return grams[0]! - grams[1]!;
+  };
+  // What Bambu Studio 02.09.02.65 laid under each, mm3. `even`: layers of 0.2 mm; without, they follow the shape and trees have thick layers of their own, which merge less.
+  const even = { layer_height: '0.2' };
+  it.each([
+    ['plain, wide', 40, 40, 30, 'normal(auto)', even, 7570], ['plain, thin', 30, 3, 25, 'normal(auto)', even, 976], ['plain, narrow', 4, 30, 30, 'normal(auto)', even, 1337],
+    ['trees, wide and low', 40, 40, 10, 'tree(auto)', even, 2850], ['trees, thin', 30, 3, 25, 'tree(auto)', even, 416],
+    ['trees with layers that follow the shape, wide', 40, 40, 30, 'tree(auto)', {}, 6860], ['the same, smaller', 20, 20, 30, 'tree(auto)', {}, 2144],
+  ] as const)('is near what was sliced: %s', (_, out, wide, high, type, own, mm3) => {
+    expect(Math.abs(supportOf(ledge(out, wide, high), type, own) / ((mm3 * 1.26) / 1000) - 1)).toBeLessThan(0.2);
+  });
+  it('does not take the pores of a rough underside for its rim', () => {
+    const smooth = supportOf(ledge(12, 12, 20), 'tree(auto)'), rough = supportOf(ledge(12, 12, 20, 0.08), 'tree(auto)');
+    expect(rough / smooth).toBeGreaterThan(0.6);
+    expect(rough / smooth).toBeLessThan(1.3);
+  });
+});
