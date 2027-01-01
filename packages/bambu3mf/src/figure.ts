@@ -3,14 +3,14 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { needsFlexibleTool, makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, sliceReachDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults, restFlatDefaults } from '@charm-studio/defaults';
+import { belowDefaults, brimByFootDefaults, careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, finDefaults, finHoldDefaults, figureProfiles, figureStrengthDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, hangDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, supportPaintDefaults, tiltDefaults, restFlatDefaults, sliceReachDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, withoutKeys, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
-import { asksHere, markSays, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
+import { asksHere, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks, markSays } from './paintCut';
 import { restFlat } from './restFlat';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPart, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesByHand } from './handPlates';
