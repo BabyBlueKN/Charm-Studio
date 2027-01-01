@@ -19,7 +19,7 @@ describe('pieces of filament', () => {
   it('say why they do not fit, and what does', () => {
     expect(noFilamentWords({ why: null, taper: false }, '1.2 mm')).toBeNull();
     expect(noFilamentWords({ why: 'no-room', taper: false }, '1.2 mm')).toBe('Filament does not fit: a part is too thin here to keep 1.2 mm of wall around its hole. Flat and glued is best here.');
-    expect(noFilamentWords({ why: 'around', taper: true }, '1.2 mm')).toBe('Filament does not fit: one part lies around the other. A taper fits.');
+    expect(noFilamentWords({ why: 'around', taper: true }, '1.2 mm')).toBe('Filament does not fit: one part lies around the other. “Slides in” fits.');
   });
   it('are not among the pegs to print', () => {
     expect(printedOf([pin(7.5), peg])).toEqual([peg]);
