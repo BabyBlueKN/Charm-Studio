@@ -6047,10 +6047,12 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // The planned part and what comes of it, and not what is already cut off from it.
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
+  /** Pieces of a planned part that lies in several places, past its first: one part of the plan, however many pieces it comes off in. */
+  const morePieces = new Set<string>();
   /** How many parts there are, by what the plan counts: small pieces that came loose beside a cut keep no planned part from being cut. */
   const counted = (): number => {
-    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length;
-    return n.now.parts.length - Math.max(0, loose - 1); // one of them is the body
+    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length, more = [...morePieces].filter((k) => n.now.parts.some((p) => p.key === k || p.key.startsWith(`${k}.`))).length;
+    return n.now.parts.length - Math.max(0, loose - 1) - more; // one of the loose ones is the body
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
@@ -6413,7 +6415,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         const named = get().names[at];
         if (named && rest && !get().names[rest.key]) nameFromCut(rest.key, named);
         // A part whose area lies in several places comes off in as many pieces: all of them were planned, and each says what it belongs to.
-        if (item.name) askedFor.filter((k) => k !== `${at}.1` && k !== rest?.key && fresh.some((p) => p.key === k)).forEach((k, i) => nameFromCut(k, `${item.name}, piece ${i + 2}`));
+        if (item.name) askedFor.filter((k) => k !== `${at}.1` && k !== rest?.key && fresh.some((p) => p.key === k)).forEach((k, i) => { nameFromCut(k, `${item.name}, piece ${i + 2}`); morePieces.add(k); });
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);
