@@ -13,6 +13,7 @@
  */
 import type { Local } from './cut';
 import { paletteOf } from './palette';
+import { groovesOf } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
@@ -60,12 +61,17 @@ export interface CleanColourSizes {
   shade: number; shadeLight: number; shadeMm: number; shadeShare: number;
   /** Wider ones are shade only when the colour changes at their border by less than this share of the whole difference. */
   step: number;
-  /** Light and shade of a main colour at least this strong (Lab a and b) is told by its hue, within `hueDeg`: a shadow painted on yellow is brown. On skin, white and other pale colours it is not: blush and a brow are meant. */
-  strong: number; hueDeg: number;
+  /**
+   * Light and shade of a main colour at least this strong (Lab a and b) is told by its hue, within `hueDeg`, where it has any (`hued`): a shadow painted on yellow is brown.
+   * Not on skin, white and other weaker colours: there blush and a brow are meant. Skin comes to 24 (pale) to 49 (tan, brown), yellow hair to 57 to 68, red to 75 to 88.
+   */
+  strong: number; hued: number; hueDeg: number;
   /** And only with so much of the main colour, mm2: lips have a darker line between them that is meant. */
   aroundMm2: number;
   /** A thinner line counts as a colour of the part from so much on, mm2, when it stands clear of the cuts and is further from the main colour in lightness than any shade (`shadeLight`): an eyebrow 0.4 mm wide. */
   lineMm2: number;
+  /** On a strong colour a thin line of that size is a drawn one, and stays, with less than `share` of it `leastMm` or more deep in a groove (`groovesOf`): painted shadows had 0.16 to 0.99 of it there. */
+  drawn: { grooveMm: number; aroundMm: number; leastMm: number; share: number };
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
   same: number;
   /** The colour lent to a triangle is the calm one of its own kind in cells of this size, mm. */
@@ -406,7 +412,7 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   }
   const hue = (k: number): number => Math.atan2(lab[3 * k + 2]!, lab[3 * k + 1]!), strong = chroma(main) >= D.strong && shares[main]! >= D.aroundMm2;
   /** The main colour, only darker or lighter: what is pale has no hue that could be told. */
-  const toneOf = (k: number): boolean => { const turn = Math.abs(hue(k) - hue(main)); return strong && chroma(k) >= D.strong && Math.min(turn, 2 * Math.PI - turn) <= (Math.PI / 180) * D.hueDeg; };
+  const toneOf = (k: number): boolean => { const turn = Math.abs(hue(k) - hue(main)); return strong && chroma(k) >= D.hued && Math.min(turn, 2 * Math.PI - turn) <= (Math.PI / 180) * D.hueDeg; };
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
@@ -424,10 +430,17 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
+  let deep: Float32Array | null = null;
+  /** A thin line on smooth skin, such as a smile: light paints its shadows into folds. */
+  const drawn = (p: Patch): boolean => {
+    if (p.area < D.lineMm2 || wide(p) < D.dotMm || wide(p) > D.shadeMm || lab[3 * p.label]! >= lab[3 * main]!) return false;
+    const { indices: x } = s.mesh, low = (deep ??= groovesOf(s.mesh, D.drawn).deep);
+    return p.list.reduce((q, i) => q + ([0, 1, 2].some((k) => low[x[3 * s.of[i]! + k]!]! >= D.drawn.leastMm) ? s.area[i]! : 0), 0) < D.drawn.share * p.area;
+  };
   if (strong && kept.size > 1) for (const p of left) {
     if (p.label === main || own.has(p.label)) continue;
     // With its hue, a line too thin to be printed is shade as well, and so is what runs over into it softly, whatever a gem or a line beside it does. Dots can be a pattern.
-    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p, toneOf) <= D.step * far(p.rgb, colours[main]!)))) for (const i of p.list) now[i] = main;
+    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p, toneOf) <= D.step * far(p.rgb, colours[main]!)))) { if (!drawn(p)) for (const i of p.list) now[i] = main; }
   }
   if (kept.size === 1) {
     // A shine on a part of one colour: all its light tones together. It stays, and only it.
