@@ -6311,41 +6311,42 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         if (counted() >= limit) { full = true; break; }
         set({ busy: `Cutting along joint ${get().now.parts.length - s.now.parts.length + 1}…` });
         const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = { ...taperShape(), ...(tested !== undefined && { gapMm: tested }) }, sizes = taperSizes();
-        let taper = { line: joint.line, way: joint.way, shape, sizes };
-        const { mostOffMm, goodOffMm } = splitterDefaults.naturalJoints;
-        /** How far its seam leaves the line, mm; null: refused. */
-        const tried = async (side: 'part' | 'body'): Promise<number | null> => {
+        const { mostOffMm, goodOffMm, littleMm3 } = splitterDefaults.naturalJoints;
+        /** How far its seam leaves the line, mm, and what the two parts need to print as they would be laid, as mm3 of support (`costMm3`); null: refused. */
+        interface Tried { off: number; needs: number }
+        const undo = (): void => { takeBack(); set({ future: [] }); seamsNow = told; };
+        /** What these parts need; 0 where that cannot be worked out: then the seam alone decides. */
+        const needed = async (keys: string[]): Promise<number> => {
+          try { return (await ask((w) => w.ways(keys, false))).reduce((sum, w) => sum + w.best.costMm3, 0); } catch (e) { if (gone() || stops(e)) throw e; return 0; }
+        };
+        const tried = async (at: { line: Vec3[]; way: Vec3 }, side: 'part' | 'body'): Promise<Tried | null> => {
           try {
-            if (await cutNow({ part: key, taper: { ...taper, on: side } }, 0)) return null;
+            if (await cutNow({ part: key, taper: { line: at.line, way: at.way, shape, sizes, on: side } }, 0)) return null;
+            const fresh = get().now.parts.filter((p) => !was.has(p.key)), check = fresh.find((p) => p.cutCheck)?.cutCheck;
             // One whose seam could not be measured is none to prefer.
-            const check = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck;
-            return check ? check.off?.mm ?? 0 : mostOffMm;
+            const off = check ? check.off?.mm ?? 0 : mostOffMm;
+            if (off > mostOffMm) { undo(); return null; }
+            return { off, needs: await needed(fresh.map((p) => p.key)) };
           } catch (e) { if (gone() || stops(e)) throw e; return null; }
         };
-        const undo = (): void => { takeBack(); set({ future: [] }); seamsNow = told; };
-        // The raised side on the upper part, which then stands on its flat face while the hollow below looks up; on the other where that keeps to the line better.
-        const [one, two]: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
-        let off = await tried(one);
-        if (gone()) return;
-        if (off === null || off > goodOffMm) {
-          if (off !== null) undo();
-          const other = await tried(two);
-          if (gone()) return;
-          if (off !== null && (other === null || off <= other)) {
-            if (other !== null) undo();
-            off = await tried(one);
-            if (gone()) return;
-          } else off = other;
-          if (off !== null && off > mostOffMm) { undo(); off = null; }
-        }
+        // First the raised side on the upper part, which then stands on its flat face while the hollow below looks up.
+        const sides: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
+        /** Along this line, with the raised side where the seam keeps to it clearly better; where that is alike, where the two parts need less support. */
+        const along = async (at: { line: Vec3[]; way: Vec3 }): Promise<boolean> => {
+          const one = await tried(at, sides[0]);
+          if (gone()) return false;
+          if (one && one.off <= goodOffMm && one.needs <= littleMm3) return true;
+          if (one) undo();
+          const two = await tried(at, sides[1]);
+          if (gone()) return false;
+          if (!one || (two && (Math.abs(two.off - one.off) > goodOffMm ? two.off < one.off : two.needs < one.needs - littleMm3))) return !!two;
+          if (two) undo();
+          return !!(await tried(at, sides[0]));
+        };
         // Where something hangs over the line, a cuff over a wrist: along where that is seen to end, and what lies under it stays.
-        if (off === null && joint.clear) {
-          taper = { ...joint.clear, shape, sizes };
-          off = await tried(one);
-          if (gone()) return;
-          if (off !== null && off > mostOffMm) { undo(); off = null; }
-        }
-        if (off === null) { through = false; continue; }
+        const cutIt = (await along(joint)) || (!!joint.clear && (await along(joint.clear)));
+        if (gone()) return;
+        if (!cutIt) { through = false; continue; }
         done(key, true);
         cuts++;
         parts.push(...get().now.parts.map((p) => p.key).filter((k) => !was.has(k) && k.startsWith(`${key}.`)));
