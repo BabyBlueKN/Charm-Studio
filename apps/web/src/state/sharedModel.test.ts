@@ -1,14 +1,28 @@
 /** The 3D Editor and the 3D Splitter with one model, through the app's own code with its workers: what is there is compared to the last triangle, and every design that is kept has to open again. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterTestMeshes } from '@charm-studio/defaults';
 import { triangles, transformToMatrix, validateProject, type Project } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import { LinkLibrary, ModelLibrary } from '@charm-studio/persistence';
 import { readRecipe } from '../split/recipe';
 import { ballObj } from '../split/testBall';
-import { boxMesh, browserHere, openWindow, type Win } from './windows.testing';
+import { boxMesh, browserHere, openWindow as loadWindow, type Win } from './windows.testing';
 
-beforeEach(() => browserHere());
+const windowsHere = new Set<Win>();
+function closeWindows(): void {
+  for (const w of windowsHere) w.model.closeDeleted();
+  windowsHere.clear();
+}
+beforeEach(() => { asked = 0; browserHere(); });
+afterEach(closeWindows);
+
+async function openWindow(session?: Storage): Promise<Win> {
+  const w = await loadWindow(session);
+  windowsHere.add(w);
+  // Skip background suggestions for joining and supporting parts. Keep the real cuts and peg previews.
+  w.inside.instead = { links: [], steady: { what: 'none' }, tilt: { worth: false, dome: false } };
+  return w;
+}
 
 type Vec = [number, number, number];
 /** A block 60 mm high that leans, no side like another: so a mirror and a turn show. */
@@ -65,10 +79,10 @@ async function cut(w: Win, share: number): Promise<void> {
   const was = model(w).now.parts.length;
   w.model.selectPart(model(w).now.parts[0]!.key);
   w.model.aim([0, 0, 1], share);
-  await vi.waitFor(() => expect(model(w).places?.length ).toBeGreaterThan(0), { timeout: 5_000, interval: 5 });
+  await vi.waitFor(() => expect(model(w).places?.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 });
   await w.model.cutModel();
   await rest(w);
-  expect(model(w).now.parts.length).toBeGreaterThan(was);
+  expect(model(w).now.parts.length, model(w).problem ?? undefined).toBeGreaterThan(was);
 }
 /** Every design that is kept, read the way it is opened. */
 async function kept(w: Win): Promise<Project[]> {
@@ -126,6 +140,33 @@ it.each(['ready', 'cut'] as const)('reopens the model in %s after a reload of th
   expect(next.model.modelInView()).toBe(true);
   expect(model(next).id).toBe(model(w).id);
   expect(side.useSide.getState()).toMatchObject({ step, wish: null });
+  await go(next, 'editor');
+  alike(inEditor(doc(next)), await inSplitter(next));
+});
+
+it('opening another file in the first window leaves the second worker alone', async () => {
+  const first = await openWindow();
+  await toy(first);
+  const second = await openWindow();
+  const { useReady } = await import('../split/ready');
+  // Hold the automatic Prepare reply while the other window opens a file and cuts.
+  let release!: () => void, started!: () => void;
+  const checking = new Promise<void>((done) => { started = done; });
+  const held = new Promise<void>((done) => { release = done; });
+  second.inside.late = (job) => { if (job === 'look') { started(); return held; } };
+  try {
+    await toy(second);
+    await checking;
+    const before = await inSplitter(second), id = model(first).id;
+    await toy(first);
+    expect(model(first).id).not.toBe(id);
+    alike(await inSplitter(second), before);
+    alike(await inSplitter(first), before);
+    await cut(first, 0.5);
+    alike(await inSplitter(second), before);
+  } finally { release(); }
+  await vi.waitFor(() => expect(useReady.getState().look).toBeTruthy());
+  await cut(second, 0.5);
 });
 
 it('keeps a view turned while the worker brings the model to Edit', async () => {
@@ -472,9 +513,11 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 
 describe('a plan of parts', () => {
   // Replay cuts the model again on every reload and redo. Keep the four colored knobs on a smaller ball.
-  const planBall = ballObj(splitterTestMeshes.planScale, splitterTestMeshes.ballRows);
+  const planBall = ballObj(splitterTestMeshes.planScale, 12);
   const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
+    // The plan uses its own roughness check. Skip the separate repair suggestions.
+    w.inside.instead = { ...w.inside.instead, readyLook: null };
     w.bar.goToTab('splitter');
     await w.model.openModelFile(new File([planBall], 'Ball.obj'));
     await rest(w);
@@ -1048,6 +1091,7 @@ describe('any order of steps', () => {
   const ORDERS = 200, STEPS = 12;
   it.each(Array.from({ length: 10 }, (_, k) => k))('loses nothing without a question, and every design opens again (%i)', async (part) => {
     for (let order = part * (ORDERS / 10); order < (part + 1) * (ORDERS / 10); order++) {
+      closeWindows();
       browserHere();
       const roll = dice(order + 1), told: string[] = [], windows = [await openWindow()], agreed = new Set<string>();
       // Designs with a change that the 3D Splitter has not been given, or that was not wanted there.
