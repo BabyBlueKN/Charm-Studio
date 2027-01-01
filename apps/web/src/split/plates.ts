@@ -124,6 +124,8 @@ export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefi
 /** What Balanced is for a figure. */
 export const BALANCED: StrategyKind = quickPrintDefaults.balancedToo ? 'light' : 'balanced';
 export const SPLIT_PROFILES: readonly StrategyKind[] = ['quick', BALANCED, 'max-detail'];
+/** They in the words of the page. */
+export const FIGURE_QUALITIES: readonly { id: StrategyKind; name: string; text: string }[] = [{ id: 'quick', name: 'Fast', text: 'Thick layers, light inside' }, { id: BALANCED, name: 'Balanced', text: 'Good for most things' }, { id: 'max-detail', name: 'Fine', text: 'Takes much longer' }];
 /** The profile that was kept under this name. Until 2026-12-31 Fast was that of designs. */
 export const splitProfile = (id: unknown): StrategyKind | undefined => SPLIT_PROFILES.find((p) => p === (id === 'max-speed' ? 'quick' : id === 'balanced' ? BALANCED : id));
 /** The name that settings of one's own are kept under with it: the same as before. */
