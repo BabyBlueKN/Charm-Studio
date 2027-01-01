@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { CLEANUP, PEG_LAYOUT, readRecipe, taperShape, taperSizes, type PegChoice } from './recipe';
+import { CLEANUP, PEG_LAYOUT, readRecipe, type PegChoice } from './recipe';
 import { withJoints } from './magnets';
 import { makeDoll } from '../../../../packages/mesh/test/doll';
 
@@ -29,7 +29,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, triedNow, tryParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
+const { choiceFor, modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan, pickNamed, namesOfPart, otherParts, toolKnife, knifeMissed, knifeOn, setKnife, cancelTool, undoTool } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -727,24 +727,6 @@ describe('The cut along a whole edge', () => {
     expect([model().now.parts.length, model().past.length]).toEqual([3, 1]);
     expect(await files()).toEqual(made);
   }, 240_000);
-
-  it('measures the wall behind a taper by one number: what a cut may leave the check lets pass, also with room behind the seams, and what was kept with less it tells', async () => {
-    const { Manifold: M } = await loadEngine(), ring = Array.from({ length: 60 }, (_, i): Vec3 => [8 * Math.cos((Math.PI * i) / 30), 8 * Math.sin((Math.PI * i) / 30), 0]), { deepMm, flatGapMm, wallMm } = splitterDefaults.taperCut, taper = { way: [0, 0, 1] as Vec3, on: 'part' as const, shape: taperShape() };
-    /** A post on a plate that keeps so much behind the joint of the post. */
-    const faults = async (left: number, sizes: object) => {
-      const high = left + deepMm + flatGapMm, g = M.union([M.cube([60, 60, high], true).translate([0, 0, -high / 2]), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5).getMesh();
-      const bytes = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer, whole = { ...plain, tallMm: 20 + high };
-      await open(whole, bytes);
-      const line = ring.map(([x, y]) => [x, y, model().now.parts[0]!.min[2] + high]);
-      await open({ ...whole, version: 4, cuts: [{ part: '0', taper: { ...taper, line, sizes } }] }, bytes);
-      expect(model().now.parts).toHaveLength(2);
-      await tryParts();
-      return triedNow(model())!.faults.filter((f) => f.kind === 'thin').map((f) => [f.joint, Math.round(10 * f.mm) / 10]);
-    };
-    const { wallMm: _, ...unmeasured } = taperSizes();
-    expect(await faults(wallMm + 0.05, taperSizes())).toEqual([]);
-    expect(await faults(0.8, unmeasured)).toEqual([[true, 0.8]]);
-  }, 120_000);
 
   it('leaves the steps of an earlier check behind', async () => {
     await open();

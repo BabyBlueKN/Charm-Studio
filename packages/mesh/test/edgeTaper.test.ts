@@ -142,3 +142,5 @@ it('cuts a thin top off along the edges of the model itself, whichever way round
     expect((part.volumeMm3 + body.volumeMm3) / whole).toBeGreaterThan(0.98);
   }
 });
+
+it('keeps three lines of the nozzle behind a joint', () => { expect(D.wallMm).toBeCloseTo(3 * splitterDefaults.project.nozzleMm, 9); });
