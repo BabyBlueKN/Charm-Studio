@@ -333,6 +333,7 @@ test('a split figure is posed: Done cuts it again the same way, Undo brings the 
   await expect(id(page, 'pose-back')).toBeEnabled();
   await done(page);
   await snap(page, 'split-3-posed');
+  const view = () => page.evaluate(() => JSON.stringify((window.__charmStudio!.viewport as unknown as { cameraView(): { target: number[]; direction: number[] } }).cameraView(), (_, v: unknown) => (typeof v === 'number' ? Math.round(10 * v) / 10 : v))), seenFrom = await view();
   await id(page, 'pose-done').click();
   await expect(id(page, 'shared-busy')).toBeVisible();
   await expect(page.getByText('made again in the new pose')).toBeVisible({ timeout: 240_000 });
@@ -341,6 +342,8 @@ test('a split figure is posed: Done cuts it again the same way, Undo brings the 
   const now = await partsNow(page);
   expect(now.map((p) => p.name)).toEqual(was.map((p) => p.name));
   expect(now).not.toEqual(was);
+  // And one looks at it from the same place.
+  expect(await view()).toBe(seenFrom);
   await snap(page, 'split-4-cut-again');
 
   await page.keyboard.press('Control+z');

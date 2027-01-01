@@ -412,7 +412,8 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
 /** Take the starting view before even waiting for a previous transfer. */
 const cameraNow = () => JSON.stringify(viewportRef.current?.cameraView());
 export const toEditor = (seen: CameraView | null): Promise<void> => bringToEditor(seen, cameraNow());
-const bringToEditor = (seen: CameraView | null, start: string | undefined): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in Edit. It is still in the other tiles.', async (mine) => {
+/** `here`: seen in Edit itself, so the view stays where it is. */
+const bringToEditor = (seen: CameraView | null, start: string | undefined, here = false): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in Edit. It is still in the other tiles.', async (mine) => {
   const unchanged = () => mine() && cameraNow() === start;
   const instead = (): void => { if (mine()) ownWorkspace('editor'); };
   if (!(await modelRests('editor')) || !mine()) return instead();
@@ -504,7 +505,7 @@ const bringToEditor = (seen: CameraView | null, start: string | undefined): Prom
     same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent, parts: named.length > 1, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
     if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) nameFromCut(key, names[i]!); });
   }
-  const view = into ? beside(seen, sent[0], docStore.project) : seen;
+  const view = into && !here ? beside(seen, sent[0], docStore.project) : seen;
   if (!view) void fitWhenReady(unchanged);
   else if (unchanged()) viewportRef.current?.setCameraView(view);
 });
@@ -647,7 +648,7 @@ export async function wholePosed(): Promise<void> {
   try { for (let i = 0; i < many; i++) docStore.undo(); } finally { handingOver.now = false; }
   useApp.setState({ selection: [] });
   if (now === 'same') return;
-  const seen = viewportRef.current?.cameraView() ?? null, say = (): void => { const { busy } = useModel.getState(); if (busy) useShared.setState({ busy }); }, off = useModel.subscribe(say);
+  const say = (): void => { const { busy } = useModel.getState(); if (busy) useShared.setState({ busy }); }, off = useModel.subscribe(say);
   useShared.setState({ busy: 'Looking where the cuts go…' });
   // Said until the new parts are here: the old ones stand there until then.
   try {
@@ -658,7 +659,7 @@ export async function wholePosed(): Promise<void> {
     nothingAhead(w.project);
     if (!inTab('editor') || docStore.project.id !== w.project) return;
     useShared.setState({ busy: 'Bringing the parts here…' });
-    await toEditor(seen);
+    await bringToEditor(viewportRef.current?.cameraView() ?? null, cameraNow(), true);
   } finally { useShared.setState({ busy: null }); }
 }
 
