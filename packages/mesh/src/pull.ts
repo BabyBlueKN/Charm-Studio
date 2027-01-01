@@ -32,6 +32,8 @@ export interface PullSizes {
   strayHidden?: { share: number; mostMm2: number };
   /** But none this close to the other skin of its own side, mm: no needle is longer than that. */
   strayNearMm?: number;
+  /** The line between the two sides in a hidden face is made short, in so many rounds, each over about so many mm. Missing: where the skin of both is as near. */
+  shortHidden?: { spreadMm: number; rounds: number };
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */
