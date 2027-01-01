@@ -19,9 +19,11 @@ export interface HangRules {
   patchMm2: number;
   /** A level ceiling is laid straight across a gap up to this wide, where both sides hold it. Level: no further from it than `levelDeg`. */
   bridgeMm: number; levelDeg: number;
+  /** A ledge that stands out further than so many lines hangs, however small it is. */
+  outLines: number;
 }
-/** `mm2`: all of it. `atMm`: how high its largest patch begins. */
-export interface Hangs { mm2: number; atMm: number }
+/** `mm2`: all of it, in patches worth counting. `atMm`: how high its largest patch begins. `ledgeMm`: how high the lowest ledge begins that stands out too far, whatever its size. */
+export interface Hangs { mm2: number; atMm: number; ledgeMm?: number }
 
 /** The cells a triangle covers, seen from above, with its height there; where it covers no middle of one, the cell of its own middle. */
 function cellsOf(p: ArrayLike<number>, [a, b, d]: readonly [number, number, number], g: Grid, each: (k: number, z: number) => void): void {
@@ -41,7 +43,7 @@ const WAYS = Array.from({ length: 36 }, (_, i) => [Math.cos((i * Math.PI) / 36),
 
 /** `part` as it is printed; `lineMm`: how wide a line of it is; `ours`: the support of ours that is printed with it; `layers`: the top of each of its layers, or the height all of them have; `hidden`: of its triangles, those that nobody sees; `judgedMm`: finer layers are judged as if they were so thick. */
 export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, layers: number | readonly number[], hidden: ArrayLike<number> | null | undefined, r: HangRules, judgedMm = 0): Hangs | null {
-  const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180);
+  const { positions: p, indices: t } = part, { lo, hi } = boundsOf([part, ...ours]), low = lo[2]!, cell = Math.max(r.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / r.mostCells), g = gridOf(lo, hi, 2 * cell, cell), level = -Math.cos((r.levelDeg * Math.PI) / 180), outMm = r.outLines * lineMm;
   const corners = (i: ArrayLike<number>, q: number): [number, number, number] => [3 * i[q]!, 3 * i[q + 1]!, 3 * i[q + 2]!];
   const look = (m: Shape, q: number): { nz: number; mm2: number; z: number; of: [number, number, number] } => {
     const P = m.positions, of = corners(m.indices, q), [a, b, d] = of, ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[d]! - P[a]!, vy = P[d + 1]! - P[a + 1]!, vz = P[d + 2]! - P[a + 2]!, n = ux * vy - uy * vx, l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n);
@@ -49,7 +51,7 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
   };
   const layerAt = (z: number): number => { if (typeof layers === 'number') return layers; const k = layers.findIndex((top) => top >= z - 1e-6), i = k < 0 ? layers.length - 1 : k; return layers[i]! - (i ? layers[i - 1]! : 0); };
   /** The faces that hang, each with its patch: those that share a corner. */
-  const faces: { mm2: number; z: number; flat: boolean; of: [number, number, number]; v: number }[] = [], up = new Map<number, number>(), root = (v: number): number => { let i = v; while (up.get(i) !== i) i = up.get(i)!; up.set(v, i); return i; };
+  const faces: { mm2: number; z: number; flat: boolean; far: boolean; of: [number, number, number]; v: number }[] = [], up = new Map<number, number>(), root = (v: number): number => { let i = v; while (up.get(i) !== i) i = up.get(i)!; up.set(v, i); return i; };
   for (let q = 0; q < t.length; q += 3) {
     if (hidden?.[q / 3]) continue;
     const { nz, mm2, z, of } = look(part, q);
@@ -57,27 +59,32 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
     for (const v of of) if (!up.has(v)) up.set(v, v);
     const v = root(of[0]);
     for (const o of [of[1], of[2]]) up.set(root(o), v);
-    faces.push({ mm2, z, flat: nz <= level, of, v });
+    // So level that one layer alone may stand out further than a ledge may.
+    faces.push({ mm2, z, flat: nz <= level, far: Math.max(judgedMm, layerAt(z)) * -nz > outMm * Math.sqrt(Math.max(0, 1 - nz * nz)), of, v });
   }
-  // Small patches first, as the rest takes time: an edge or a curl of a few lines is no hem.
+  // Small patches first, as the rest takes time: an edge or a curl of a few lines is no hem. Only a ledge that stands out far counts at any size.
   const size = new Map<number, number>();
   for (const f of faces) { const id = root(f.v); size.set(id, (size.get(id) ?? 0) + f.mm2); }
-  const worth = faces.filter((f) => size.get(root(f.v))! >= r.patchMm2);
+  const worth = faces.filter((f) => f.far || size.get(root(f.v))! >= r.patchMm2);
   if (!worth.length) return null;
   // The tops of our support, as heights in each cell.
   const tops = new Map<number, number[]>();
   for (const m of ours) for (let q = 0; q < m.indices.length; q += 3) { const { nz, of } = look(m, q); if (nz > 0) cellsOf(m.positions, of, g, (k, z) => { const l = tops.get(k); if (l) l.push(z); else tops.set(k, [z]); }); }
   // Just below each level ceiling: where the part is there. The triangles are sorted to the heights once, as a part may have very many.
   const keyOf = (z: number): number => Math.floor(z / layerAt(z)), heightOf = new Map<number, number>();
-  for (const f of worth) if (f.flat) heightOf.set(keyOf(f.z), (keyOf(f.z) - 0.5) * layerAt(f.z));
-  const levels = [...heightOf].sort((m, n) => m[1] - n[1]), cutBy: number[][] = levels.map(() => []), slices = new Map<number, Uint8Array>(), most = Math.ceil(r.bridgeMm / g.cell);
-  if (levels.length) for (let q = 0; q < t.length; q += 3) {
-    const [a, b, d] = corners(t, q), za = p[a + 2]! - low, zb = p[b + 2]! - low, zd = p[d + 2]! - low, top = Math.max(za, zb, zd), least = Math.min(za, zb, zd);
-    let i = 0, n = levels.length;
-    while (i < n) { const m = (i + n) >> 1; if (levels[m]![1] < least) i = m + 1; else n = m; }
-    for (; i < levels.length && levels[i]![1] <= top; i++) cutBy[i]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
-  }
-  levels.forEach(([key, z], i) => slices.set(key, sectionAt([{ positions: p, indices: cutBy[i]! }], low + z, g)));
+  for (const f of worth) if (f.flat || f.far) heightOf.set(keyOf(f.z), (keyOf(f.z) - 0.5) * layerAt(f.z));
+  /** Where the part is at each of these heights. */
+  const cutsAt = (at: ReadonlyMap<number, number>): Map<number, Uint8Array> => {
+    const levels = [...at].sort((m, n) => m[1] - n[1]), cutBy: number[][] = levels.map(() => []);
+    if (levels.length) for (let q = 0; q < t.length; q += 3) {
+      const [a, b, d] = corners(t, q), za = p[a + 2]! - low, zb = p[b + 2]! - low, zd = p[d + 2]! - low, top = Math.max(za, zb, zd), least = Math.min(za, zb, zd);
+      let i = 0, n = levels.length;
+      while (i < n) { const m = (i + n) >> 1; if (levels[m]![1] < least) i = m + 1; else n = m; }
+      for (; i < levels.length && levels[i]![1] <= top; i++) cutBy[i]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
+    }
+    return new Map(levels.map(([key, z], i) => [key, sectionAt([{ positions: p, indices: cutBy[i]! }], low + z, g)]));
+  };
+  const slices = cutsAt(heightOf), most = Math.ceil(r.bridgeMm / g.cell);
   /** Both ends of a straight line through this cell, in any direction, lie on the part just below the ceiling: a part may lie turned on the plate. */
   const crosses = (k: number, cut: Uint8Array): boolean => {
     const x = k % g.w, y = Math.floor(k / g.w);
@@ -97,14 +104,34 @@ export function hangsOut(part: Shape, ours: readonly Shape[], lineMm: number, la
     for (let b = -aside; b <= aside; b++) for (let a = -aside; a <= aside; a++) if (Math.hypot(a, b) * g.cell <= r.asideMm + 1e-9 && tops.get(k + b * g.w + a)?.some((h) => z - h <= r.nearMm && z - h > -g.cell)) return true;
     return false;
   };
-  const patches = new Map<number, Hangs>();
+  const patches = new Map<number, Hangs>(), reach = Math.ceil(outMm / g.cell), /** Cells of each height that stand out too far. */ out = new Map<number, Map<number, number>>();
+  const nearPart = (k: number, cut: Uint8Array): boolean => { for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) if (Math.hypot(a, b) * g.cell <= outMm && cut[k + b * g.w + a]) return true; return false; };
   for (const f of worth) {
-    const cut = f.flat ? slices.get(keyOf(f.z)) : undefined;
+    const key = keyOf(f.z), cut = f.flat || f.far ? slices.get(key) : undefined;
     let all = 0, held = 0;
-    cellsOf(p, f.of, g, (k, z) => { all++; if ((tops.size && onOurs(k, z)) || (cut && bridged(k, cut))) held++; });
+    cellsOf(p, f.of, g, (k, z) => {
+      all++;
+      if ((tops.size && onOurs(k, z)) || (cut && f.flat && bridged(k, cut))) held++;
+      else if (cut && f.far && !nearPart(k, cut)) out.set(key, (out.get(key) ?? new Map<number, number>()).set(k, z));
+    });
     const mm2 = f.mm2 * (1 - held / all), id = root(f.v), was = patches.get(id);
     if (mm2 > 0) patches.set(id, { mm2: mm2 + (was?.mm2 ?? 0), atMm: Math.min(f.z, was?.atMm ?? Infinity) });
   }
-  const large = [...patches.values()].filter((h) => h.mm2 >= r.patchMm2);
-  return large.length ? { mm2: large.reduce((n, h) => n + h.mm2, 0), atMm: large.reduce((a, h) => (h.mm2 > a.mm2 ? h : a)).atMm } : null;
+  // A ledge is joined to the rest in its own layer: looked for just above the highest place that counts to that height. What begins there by itself, such as the tip of a curl, is for `inAir` to name.
+  const above = cutsAt(new Map([...out.keys()].map((key) => [key, heightOf.get(key)! + 1.55 * layerAt(heightOf.get(key)!)]))), ways = [1, -1, g.w, -g.w];
+  let ledgeMm = Infinity;
+  for (const [key, cells] of out) {
+    const here = above.get(key)!, below = slices.get(key)!, crossed = asked.get(below), seen = new Uint8Array(here.length);
+    for (const [from, z] of cells) {
+      // The last square in the corner of a bridge is one with it.
+      if (seen[from] || z >= ledgeMm || (crossed && [0, g.w, -g.w].some((b) => [-1, 0, 1].some((a) => crossed[from + b + a] === 2)))) continue;
+      const todo = [from];
+      let joined = false;
+      seen[from] = 1;
+      for (let i = 0; i < todo.length; i++) for (const way of ways) { const k = todo[i]! + way; if (below[k] && here[k]) joined = true; else if (here[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
+      if (joined) ledgeMm = z;
+    }
+  }
+  const large = [...patches.values()].filter((h) => h.mm2 >= r.patchMm2), ledge = ledgeMm < Infinity ? { ledgeMm } : null;
+  return large.length ? { mm2: large.reduce((n, h) => n + h.mm2, 0), atMm: large.reduce((a, h) => (h.mm2 > a.mm2 ? h : a)).atMm, ...ledge } : ledge && { mm2: 0, atMm: ledgeMm, ...ledge };
 }

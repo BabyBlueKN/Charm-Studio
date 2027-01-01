@@ -121,6 +121,26 @@ const said = (w: Win): string => w.app.useApp.getState().toasts.map((t) => t.tex
 const recipe = async (w: Win): Promise<Record<string, unknown>> => (await w.model.readKeptModel(model(w).id!))!.recipe as unknown as Record<string, unknown>;
 
 describe('a list of parts that cannot be shown', () => {
+  it('forgets the unreadable list once a new list is made and closed', async () => {
+    const w = await start(), id = model(w).id!;
+    await openWith(w, id, (r) => ({ ...r, plan: { ...plan, items: [{ ...item, connector: '?' }] } }));
+    expect(model(w).planAside).toBeTruthy();
+    const plate = { ...plan.plate, name: '' };
+    w.inside.instead = { plan: { items: [], straight: false } };
+    await w.model.planParts(12, plate);
+    expect(model(w).planAside).toBeTruthy();
+    w.inside.instead = { plan: { items: [{ ...item, chosen: true }], straight: false } };
+    await w.model.planParts(12, plate);
+    expect(model(w).plan?.items).toHaveLength(1);
+    w.model.dropPlan();
+    w.model.renamePart('0', '2');
+    await rest(w);
+    await w.model.closeModel();
+    await w.model.openKeptModel(id);
+    await rest(w);
+    expect(model(w).planAside).toBeNull();
+    expect((await recipe(w)).planAside).toBeUndefined();
+  });
   it('that is of other steps stays stored, and it is said', async () => {
     const w = await start(), other = { ...plan, at: 1 };
     await openWith(w, model(w).id!, (r) => ({ ...r, plan: other }));

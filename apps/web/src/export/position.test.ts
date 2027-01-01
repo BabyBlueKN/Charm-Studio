@@ -46,6 +46,28 @@ describe('whether it prints that way', () => {
     for (const [heightMm, footMm2] of [[97, 35], [62, 53], [36, 18], [25, 7]] as const) expect(tooTall({ heightMm, footMm2 }), `${heightMm} mm on ${footMm2} mm2`).toBe(true);
     expect(as(97, 35, 0, 0, 'top', true)).toBe('falls');
   });
+  it('measures the joined foot that can be made, not the one that is hoped for', () => {
+    // Posts 24 mm high. The round bottom has 4 mm² on the plate and 21 mm² half a millimeter up, as real arms had that were called good with a foot (2027-01-01).
+    const { Manifold: M } = engine, at = (m: Manifold) => positionOf(shape(m), DOWN, [], false).now, round = M.sphere(6, 64).translate([0, 0, 6]).add(M.cylinder(18, 6, 6, 64).translate([0, 0, 6]));
+    expect(at(round)).toMatchObject({ stands: 'falls', footMm2: expect.closeTo(21, -1) });
+    expect(at(M.cylinder(24, 2.6, 2.6, 64)).stands).toBe('foot');
+  });
+  it('counts on a joined foot, usual or wide, only for the share there is room for', () => {
+    // A post of 6 x 6 mm, free all round, and with a ledge 0.5 mm above the plate on one side, which the sheet stays clear of.
+    const post = (high: number, ledge = false) => positionOf(shape(ledge ? box(6, 6, high).add(box(5.6, 10, 2, [5.9, -2, 0.5])) : box(6, 6, high)), DOWN, [], false).now;
+    expect(post(28).stands).not.toBe('falls');
+    expect(post(28, true).stands).toBe('falls');
+    // Too tall for the usual foot: made 6 mm wide it holds, by the sums, where nothing is in its way.
+    expect(post(50)).toMatchObject({ stands: 'falls', wideFoot: true });
+    expect(post(50, true).stands).toBe('falls');
+    expect(post(50, true).wideFoot).toBeUndefined();
+  }, 60_000);
+  it('sees a flat cut face as the file has it: on the plate, though a corner of its seam is a little lower', () => {
+    // 20 x 20 mm of cut face 0.35 mm above the plate, and one corner down on it: it was said to fall over, with a wide ceiling.
+    const part = box(20, 20, 30, [0, 0, 0.35]).add(box(1, 1, 1)), hides = ([, , z]: Vec3, [, , h]: Vec3): boolean => z < -0.9 && h < 0.5, lies = (hid: boolean) => positionOf(shape(part, hid ? hides : () => false), DOWN, [], false).now;
+    expect(lies(true)).toMatchObject({ stands: 'stands', ceilingMm2: 0 });
+    expect(lies(false).stands).not.toBe('stands');
+  });
 });
 
 it('puts printing before what it costs, and a joined foot costs something', () => {

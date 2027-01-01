@@ -2681,8 +2681,10 @@ const api = {
     if (what === 'plain') {
       const p = await paletteNow(PLAIN_COLOURS);
       if (telling !== mine) return null;
-      const of = p && meshes.map((m) => coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p));
-      return plainSeams(meshes, (i, t) => (of ? of[i]![t]! : 0), splitterDefaults.splits.plain).plainMm;
+      return plainSeams(meshes, (i, t) => {
+        const source = meshes[i]!.source[t]!;
+        return p?.of[Math.max(source, likeOf(source))] ?? 0;
+      }, splitterDefaults.splits.plain).plainMm;
     }
     let n = 0;
     for (const m of meshes) {

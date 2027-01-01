@@ -138,6 +138,13 @@ it('takes off a gem in its setting, flat as it is, and divides the rest as witho
   expect(names(plan.figure)).toEqual(expect.arrayContaining(names(without)));
 }, 120_000);
 
+it('something small on the face is not worth more than an arm, when no ear shows through the hair', async () => {
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, stud: true }), { figure } = planOf(doll), on = (i: number): Uint8Array => figure.of.map((q) => Number(q === i)) as unknown as Uint8Array;
+  const studs = figure.pieces.flatMap((q, i) => (q.mm2 > 0 && skin(doll, on(i), (t) => DOLL_PARTS[doll.truth[t]!] === 'flower') > 0.6 * q.mm2 && q.mid[1] < 0 && q.beside.has(figure.pieces.findIndex((f) => f.name === 'Face')) ? [q] : []));
+  expect(studs).toHaveLength(1);
+  for (const q of studs) { expect(q.worth).toBeGreaterThanOrEqual(D.shapeParts.natural); expect(q.worth).toBeLessThan(0.5); }
+}, 120_000);
+
 describe('changes by hand', () => {
   it('leaves kept parts exactly as they are at every number of parts', () => {
     const { plan } = made.tall, { items, levels } = planAt(plan, plan.figure.natural), k = items.findIndex((i) => i.name === 'Bodice'), j = items.findIndex((i) => i.name === 'Left eye'), list = had(items, [k], [j]);
