@@ -696,14 +696,33 @@ function orderOf(here: Works, turns: boolean, more: readonly Uint32Array[] = [])
   return [[...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u)];
 }
 /**
+ * Filaments of the support, where they are not the one of the part: `body` for all of it, `f` where the part lies on it. `on`: their layers, as bits, on every layer that has such a
+ * place; `mm3`: how much of `f`.
+ */
+const touchOf = (plate: PlateInput, works: Works, { objects, settings, count }: { objects: readonly Pick<ObjectInput, 'settings'>[]; settings: EstimateInput['settings']; count: number }): { f: number; body: number; on: Uint32Array; mm3: number }[] => plate.objects.map((n) => {
+  const w = works[n]!.part, of = reader(objects[n]?.settings, settings), own = bits(w.uses[0] ?? 0)[0] ?? 1, known = (f: number): number => (f > 0 && f <= count ? f : 0), f = known(of('support_interface_filament', 0)), body = known(of('support_filament', 0)) || own, on = new Uint32Array(w.tops.length), many = of('support_interface_top_layers', 2), line = of('support_line_width', 0.42);
+  if (!w.supportMm3) return { f: 0, body, on, mm3: 0 };
+  if (body !== own) for (let k = topHeld(w); k > 0; k--) on[k - 1]! |= 1 << body;
+  if (!f) return { f, body, on, mm3: 0 };
+  // It touches at one place for every few mm² that are held up, wherever these are.
+  let mm3 = 0, sum = E.support.touchMm2 / 2;
+  w.heldAt.forEach((mm2, k) => {
+    const place = (sum += mm2) >= E.support.touchMm2;
+    if (place) sum %= E.support.touchMm2;
+    for (let q = Math.max(0, k - many); q < k; q++) { if (place) on[q]! |= 1 << f; mm3 += mm2 * (w.tops[q]! - (w.tops[q - 1] ?? 0)); }
+  });
+  return { f, body, on, mm3: Math.min(w.supportMm3 + w.supportMm2, (mm3 * line) / (line + of('support_interface_spacing', 0.5))) };
+});
+/**
  * For each plate the filament that goes to the second nozzle, where a roll outside feeds it: the one with which least is flushed. Null: nothing would be saved. A roll
  * that hangs there for the plate before stays, as long as another one saves hardly more. `never`: for each plate, filaments that nozzle may not print.
+ * `objects`: with them the filaments that only the support takes count as well.
  */
-export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, settings: Readonly<Config> = {}, never: readonly ReadonlySet<number>[] = []): (number | null)[] {
+export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, settings: Readonly<Config> = {}, never: readonly ReadonlySet<number>[] = [], objects: readonly Pick<ObjectInput, 'settings'>[] = []): (number | null)[] {
   let before: number | null = null;
   const flush = flushFrom(settings, filaments, true);
   return plates.map((plate, k) => {
-    const order = orderOf(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(order.flat().reduce((a, b) => a | b, 0));
+    const order = orderOf(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object', touchOf(plate, works, { objects, settings, count: filaments.length }).map((t) => t.on)), used = bits(order.flat().reduce((a, b) => a | b, 0));
     const may = used.filter((f) => !never[k]?.has(f));
     if (used.length < 2 || !may.length) return null;
     const cost = (f: number): number => flushSum(order, [0, ...filaments.map((_, i) => (i + 1 === f ? 1 : 0))], flush, true);
@@ -728,24 +747,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
     /** `by`: the objects that share it, as places in `here`, and how much of it each has. */
     const blame = (by: readonly (readonly [number, number])[], z: number, took: number, n: number): void => { for (const [i, share] of by) { if (!share) continue; const object = plate.objects[i]!, mm = Math.floor(z), key = `${object} ${mm}`, c = causes.get(key) ?? { object, mm, ofMm: here[i]!.high, changes: 0, seconds: 0 }; c.changes += n * share; c.seconds += took * share; causes.set(key, c); } };
-    /**
-     * Filaments of the support, where they are not the one of the part: `body` for all of it, `f` where the part lies on it. `on`: their layers, as bits, on every layer that has such a
-     * place; `mm3`: how much of `f`.
-     */
-    const touching = plate.objects.map((n, i): { f: number; body: number; on: Uint32Array; mm3: number } => {
-      const w = here[i]!.part, of = reader(objects[n]?.settings, settings), own = bits(w.uses[0] ?? 0)[0] ?? 1, known = (f: number): number => (f > 0 && f <= count ? f : 0), f = known(of('support_interface_filament', 0)), body = known(of('support_filament', 0)) || own, on = new Uint32Array(w.tops.length), many = of('support_interface_top_layers', 2), line = of('support_line_width', 0.42);
-      if (!w.supportMm3) return { f: 0, body, on, mm3: 0 };
-      if (body !== own) for (let k = topHeld(w); k > 0; k--) on[k - 1]! |= 1 << body;
-      if (!f) return { f, body, on, mm3: 0 };
-      // It touches at one place for every few mm² that are held up, wherever these are.
-      let mm3 = 0, sum = E.support.touchMm2 / 2;
-      w.heldAt.forEach((mm2, k) => {
-        const place = (sum += mm2) >= E.support.touchMm2;
-        if (place) sum %= E.support.touchMm2;
-        for (let q = Math.max(0, k - many); q < k; q++) { if (place) on[q]! |= 1 << f; mm3 += mm2 * (w.tops[q]! - (w.tops[q - 1] ?? 0)); }
-      });
-      return { f, body, on, mm3: Math.min(w.supportMm3 + w.supportMm2, (mm3 * line) / (line + of('support_interface_spacing', 0.5))) };
-    });
+    const touching = touchOf(plate, works, { objects, settings, count });
     let only = 0, support = 0;
     const kind = two ? 'two' : 'one'; let seconds = E.readySeconds[kind], grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };

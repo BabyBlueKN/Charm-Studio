@@ -48,7 +48,8 @@ export function troubleWords({ stands, why, air, ceilingMm2, outMm, heightMm, se
   if (stands === 'stands') return [spotsMm2 && `${air.length === 1 ? 'One small piece begins' : `${air.length} small pieces begin`} in the air, ${mm2(spotsMm2)} ${air.length === 1 ? 'wide' : 'in all'}: a little rough there, but it stands well.`, rough].filter(Boolean).join(' ') || null;
   if (stands === 'foot') return [helped !== 'foot' && (why === 'tip' ? 'It stands on little.' : 'It is top-heavy.'), rough].filter(Boolean).join(' ') || null;
   if (stands === 'fins' && helped === 'short') return ['It stands on its edge, tall on little. With the layers chosen here thin fins do not hold it, so none are made.', rough].filter(Boolean).join(' ');
-  if (stands === 'fins') return ['It stands on its edge, tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.', rough].filter(Boolean).join(' ');
+  // Before they are made they hold nothing yet.
+  if (stands === 'fins') return [`It stands on its edge, tall on little. Thin fins beside it ${helped === 'fins' ? 'hold it; bend them off after printing.' : 'would hold it.'} Not proven by a print.`, rough].filter(Boolean).join(' ');
   if (helped === 'fins') return 'It is tall on little. Thin fins beside it hold it; bend them off after printing. Not proven by a print.';
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : ceilingMm2 <= positionDefaults.hangMm2 && outMm > positionDefaults.outMm ? `A piece of it sticks out ${len(outMm)} over nothing.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   if (wideFoot) return [helped === 'foot' ? 'It is tall on little, so its foot is made wider and thicker. Not proven by a print.' : `${len(heightMm)} is tall for what it stands on. A wide joined foot holds it by the sums; not proven by a print.`, rough].filter(Boolean).join(' ');
