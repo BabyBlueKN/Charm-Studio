@@ -137,7 +137,7 @@ export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, 
 }
 /** The first layer and the others, mm, as the part is printed. */
 export interface FinLayers { firstMm: number; layerMm: number }
-const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg, farMm: P.outMm } as const;
+const OUT = { leastMm2: P.outMm2, mostMm2: P.hangMm2, dropMm: P.outDropMm, riseDeg: P.outRiseDeg } as const;
 /**
  * Looks at one part from any side. `canFin`: thin fins of ours may hold it on its edge, made for those layers. `outOf`: how far a ceiling sticks out, asked of the part itself, for a coarser copy: its little steps seem to
  * stick out 4 mm where the part does 1 mm.

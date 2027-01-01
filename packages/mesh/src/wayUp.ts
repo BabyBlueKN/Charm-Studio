@@ -389,8 +389,8 @@ export function airStarts(mesh: TriMesh, aloneMm = LOW_MM, wideMm2 = Infinity, a
 
 /** `mm2`: the largest ceiling over nothing. `outMm`: how far one sticks out past the last place that holds it, with nothing on its other side: a shelf, or a peg that lies level. */
 export interface Ceiling { mm2: number; outMm: number }
-/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. What rises by more than `riseDeg` on its way out is not counted: each layer of it lies mostly on the one before, like the lowest edge of a wheel. `farMm`: what sticks out further than this is measured to the nearest skin `dropMm` below it, too: a narrow strip that is joined at one end runs along a wall, and is soon one with it, while a shelf or a peg has nothing beside it. */
-export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number; riseDeg: number; farMm?: number }
+/** Which ceilings are asked how far they stick out: from `leastMm2` up to `mostMm2`. None where one is larger, as that side needs something under it anyway. One is held where the skin goes on down by `dropMm` or to the plate, not at a bead or a little step on its underside. What rises by more than `riseDeg` on its way out is not counted: each layer of it lies mostly on the one before, like the lowest edge of a wheel. */
+export interface OutSizes { leastMm2: number; mostMm2: number; dropMm: number; riseDeg: number }
 /**
  * Skin that hangs over nothing with `down` to the plate, leaning out by more than `deg` from upright: nearly flat, like the ceiling of a hollow. A small one is bridged from side to side, a large one
  * sags without something under it, and one that is held on one side only hangs down at its free end however small it is. What lies on the plate does not count.
@@ -468,22 +468,6 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         }
       }
       const steepest = Math.tan((out!.riseDeg * Math.PI) / 180);
-      let lies: Float64Array | null = null;
-      /** How far it is, level, from a corner to the nearest skin `dropMm` below it, squared; any that is no more than `enough` will do. */
-      const beside = (c: number, U: number, V: number, enough: number): number => {
-        if (!lies) { lies = new Float64Array(3 * points); for (let i = 0; i < points; i++) { const [a, b] = flatOf(i); lies[3 * i] = a; lies[3 * i + 1] = b; lies[3 * i + 2] = deepOf(i); } }
-        const L = lies, at = deepOf(c) + out!.dropMm;
-        let near = Infinity;
-        for (let t = 0; t < x.length && near > enough; t += 3) {
-          const i = 3 * x[t]!, j = 3 * x[t + 1]!, k = 3 * x[t + 2]!, di = L[i + 2]! - at, dj = L[j + 2]! - at, dk = L[k + 2]! - at;
-          if (di > 0 === dj > 0 && dj > 0 === dk > 0) continue;
-          // The corner that is alone on its side, and where the two edges from it cross that height.
-          const alone = di > 0 === dj > 0 ? k : di > 0 === dk > 0 ? j : i, [o, q] = alone === i ? [j, k] : alone === j ? [i, k] : [i, j], d = L[alone + 2]! - at, s = d / (d - (L[o + 2]! - at)), w = d / (d - (L[q + 2]! - at));
-          const a = L[alone]! + s * (L[o]! - L[alone]!), b = L[alone + 1]! + s * (L[o + 1]! - L[alone + 1]!), du = L[alone]! + w * (L[q]! - L[alone]!) - a, dv = L[alone + 1]! + w * (L[q + 1]! - L[alone + 1]!) - b, r = Math.max(0, Math.min(1, ((U - a) * du + (V - b) * dv) / (du * du + dv * dv || 1)));
-          near = Math.min(near, (U - a - r * du) ** 2 + (V - b - r * dv) ** 2);
-        }
-        return near;
-      };
       let most = 0;
       // Held nowhere, it begins in the air: that is looked for elsewhere.
       for (const { corners, held } of all.values()) if (held.length) for (const c of corners) {
@@ -495,7 +479,7 @@ export function ceilings(mesh: TriMesh, deg: number, out: OutSizes | null = null
         }
         if (near <= most * most || deep - deepOf(c) > Math.sqrt(near) * steepest) continue;
         // Further on the same way, within 60 degrees, something holds it again: then it is a bridge.
-        if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.max(most, Math.sqrt(out!.farMm !== undefined && near > out!.farMm ** 2 ? Math.min(near, beside(c, U, V, most * most)) : near));
+        if (!held.some(([a, b, e, f]) => { const du = (a + e) / 2 - U, dv = (b + f) / 2 - V; return du * hu + dv * hv > 0.5 * Math.hypot(du, dv) * Math.sqrt(near); })) most = Math.sqrt(near);
       }
       return most;
     }

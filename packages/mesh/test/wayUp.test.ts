@@ -185,14 +185,6 @@ describe('what begins in the air, and wide ceilings', () => {
     expect(hangsOver(cone(60), 70)(DOWN)).toBe(0);
     expect(hangsOver(cone(75), 70)(DOWN)).toBeGreaterThan(400);
   });
-  it('counts a narrow strip beside a wall by its way to that wall, not along its length', () => {
-    // A strip 1 mm wide and 15 mm long under a ledge, 1 mm off the wall, and joined to the wall at one end only: the hem of a skirt over another one.
-    const hem = box(40, 30, 30, [0, 0, 0]).add(box(40, 2, 10, [0, 30, 20])).add(box(15, 1, 1, [5, 31, 19])).add(box(1, 1, 1, [5, 30, 19])), sizes = { leastMm2: 2, mostMm2: 60, dropMm: 0.5, riseDeg: 5 };
-    expect(ceilings(meshOf(hem), 70, sizes)(DOWN).outMm).toBeGreaterThan(10);
-    expect(ceilings(meshOf(hem), 70, { ...sizes, farMm: 6 })(DOWN).outMm).toBeLessThan(3);
-    // A shelf and a peg have no wall beside them.
-    for (const far of [box(12, 4, 3, [20, 8, 10]), box(10, 3, 3, [20, 8, 2])]) expect(ceilings(meshOf(box(20, 20, 20, [0, 0, 0]).add(far)), 70, { ...sizes, farMm: 6 })(DOWN).outMm).toBeGreaterThan(9);
-  });
   it('measures how far a ceiling sticks out that is held on one side only', () => {
     const block = box(20, 20, 20, [0, 0, 0]), of = (m: Manifold) => ceilings(meshOf(m), 70, { leastMm2: 2, mostMm2: 60, dropMm: 0.5, riseDeg: 5 })(DOWN);
     // A shelf, and a round peg that lies level.
