@@ -144,6 +144,10 @@ describe('a grid that is kept', () => {
     const r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
     expect(readRecipe(JSON.parse(JSON.stringify(r)))).toEqual(r);
     const older = structuredClone(step) as Extract<CutStep, { grid: unknown }>;
+    expect(older.grid.sizes.railReachMm).toBe(4.5);
+    expect(read({ ...older.grid, sizes: { ...older.grid.sizes, railReachMm: -1 } })).toBeNull();
+    delete older.grid.sizes.railReachMm;
+    expect(readRecipe({ ...r, cuts: [older] })!.cuts).toEqual([older]);
     older.grid.sizes.wallMm = 3;
     expect((readRecipe({ ...r, cuts: [older] })!.cuts[0] as typeof older).grid.sizes.wallMm).toBe(3);
   });

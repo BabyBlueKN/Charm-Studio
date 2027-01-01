@@ -800,6 +800,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     && [g.cuts.up, ...g.cuts.layers.flatMap((l) => [l?.x, l?.y])].every((list) => Array.isArray(list) && list.length < g.sizes.most && list.every((v, i) => num(v, 1e-6, 1 - 1e-6) && (!i || v > list[i - 1]!)))
     && g.cuts.layers.length === g.cuts.up.length + 1 && g.cuts.layers.some((l) => g.cuts.up.length + l.x.length + l.y.length > 0) && num(g.gapMm, 0, 2) && num(g.endGapMm, 0, 5) && Array.isArray(g.mostMm) && g.mostMm.length === 3 && g.mostMm.every((v) => num(v, 1, 10000))
     && (['edgeMm', 'wallMm', 'leastLongMm', 'mostLongMm', 'apartMm', 'mouthMm', 'leastMm3', 'leastThickMm', 'asideShare', 'holdShare'] as const).every((k) => num(g.sizes[k], 0, 10000))
+    && (g.sizes.railReachMm === undefined || num(g.sizes.railReachMm, 0.5, 100))
     && Array.isArray(g.sizes.rails) && g.sizes.rails.length <= 8 && g.sizes.rails.every((q) => !!q && num(q.rootMm, 0.5, 100) && num(q.headMm, q.rootMm, 200) && num(q.deepMm, 0.5, 100));
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
   const key = (k: unknown): boolean => typeof k === 'string' && /^\d+(\.\d+)*$/.test(k);
