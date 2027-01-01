@@ -143,6 +143,47 @@ describe('the colors of the parts after a cut', () => {
     expect(a!.one).toBe(true);
     expect(new Set([...a!.shown!].filter((s) => s !== -1)).size).toBe(1);
   });
+  it('takes painted shadow lines off a part that has a second color, and keeps its gem, belt and dots', () => {
+    const YELLOW: Rgb = [253, 207, 85], SHADOW: Rgb = [141, 98, 14], GEM: Rgb = [230, 57, 130];
+    const m = new Model(), line = (x: number): boolean => Math.abs(x + 7) < 0.15 || Math.abs(x - 7) < 0.15, belt = (y: number): boolean => Math.abs(y + 8) < 0.8, dot = (x: number, y: number): boolean => x > 2.5 && x < 6 && y > 4 && y < 11 && Math.hypot((x % 1.6) - 0.8, (y % 1.6) - 0.8) < 0.45;
+    const hair = m.sheet(12, (x, y) => r(x, y) > 2, (x, y) => (r(x + 4, y - 6) < 1.5 ? GEM : belt(y) || dot(x, y) ? SHADOW : line(x) && y > -5 ? SHADOW : YELLOW), (x) => -0.3 * Math.exp(-(((Math.abs(x) - 7) / 0.4) ** 2)), 0.1), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => GOLD, undefined, 0.1), [a] = m.clean(hair, pin);
+    for (const x of [-7, 7]) for (const y of [-4, 0, 9]) near(m.at(hair, a!, x, y), YELLOW);
+    near(m.at(hair, a!, -4, 6), GEM);
+    near(m.at(hair, a!, 3, -8), SHADOW);
+    near(m.at(hair, a!, 4, 7.2), SHADOW);
+  });
+  it('takes light and shade that runs softly over a part that has a second color', () => {
+    const m = new Model(), LIGHT: Rgb = [252, 213, 91], DEEP: Rgb = [215, 155, 40], GEM: Rgb = [230, 57, 130];
+    const hair = m.sheet(12, (x, y) => r(x, y) > 2, (x, y) => (r(x + 6, y - 7) < 1.5 ? GEM : mix(DEEP, LIGHT, Math.max(0, Math.min(1, (x + 11) / 12))))), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => BLUE), [a] = m.clean(hair, pin);
+    const main = m.at(hair, a!, 8, 0);
+    for (const x of [-11, -8, -5, -3]) near(m.at(hair, a!, x, -3), main, 35);
+    near(m.at(hair, a!, -6, 7), GEM);
+  });
+  it('keeps eyebrows that are thinner than a printed line, and the soft blush of that face', () => {
+    const m = new Model(), brow = (x: number, y: number): boolean => Math.abs(y - 8) < 0.2 && Math.abs(Math.abs(x) - 6) < 4, blush = (x: number, y: number): number => Math.max(0, Math.min(1, (3 - r(Math.abs(x) - 7, y + 6)) / 2.5));
+    const face = m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (brow(x, y) ? DARK : mix(SKIN, BLUSH, blush(x, y))), undefined, 0.1), eye = m.sheet(12, (x, y) => r(x, y) <= EYE, () => DARK, undefined, 0.1), [a] = m.clean(face, eye);
+    expect(a!.one).toBe(false);
+    for (const x of [-7, 7]) { near(m.at(face, a!, x, 8), DARK); near(m.at(face, a!, x, -6), BLUSH); }
+  });
+  it('keeps brows and blush on a tan and on a brown face, which are stronger colors than pale skin', () => {
+    for (const [skin, brow, blushed] of [[[240, 190, 150], [110, 65, 35], [228, 140, 118]], [[224, 164, 120], [95, 55, 30], [212, 118, 92]], [[176, 112, 70], [70, 38, 20], [168, 76, 52]], [[198, 134, 66], [84, 48, 20], [190, 92, 52]]] as Rgb[][]) {
+      const m = new Model(), blush = (x: number, y: number): number => Math.max(0, Math.min(1, (3 - r(Math.abs(x) - 7, y + 5)) / 2.5));
+      const face = m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (Math.abs(y - 8) < (x < 0 ? 0.2 : 0.5) && Math.abs(Math.abs(x) - 6) < 3 ? brow! : Math.abs(y + 9.5) < 0.8 && Math.abs(x) < 2.5 ? RED : mix(skin!, blushed!, blush(x, y))), undefined, 0.1), eye = m.sheet(12, (x, y) => r(x, y) <= EYE, () => DARK, undefined, 0.1), [a] = m.clean(face, eye);
+      for (const x of [-7, 7]) { near(m.at(face, a!, x, 8), brow!); near(m.at(face, a!, x, -5), blushed!, 20); }
+      near(m.at(face, a!, 0, -9.5), RED);
+    }
+  }, 30_000);
+  it('keeps thin lines drawn on the smooth skin of an orange figure, and takes the same ones as shadows in its folds', () => {
+    const ORANGE: Rgb = [240, 130, 40], LINE: Rgb = [140, 62, 10], m = new Model();
+    for (const [wide, fold] of [[0.3, 0], [0.4, 0], [0.3, 0.3]] as const) {
+      const body = m.sheet(12, (x, y) => r(x, y) > 2, (x, y) => (r(x, y - 9) < 1.5 ? GOLD : Math.abs(Math.abs(x) - 7) < wide / 2 && y < 8 ? LINE : ORANGE), (x) => -fold * Math.exp(-(((Math.abs(x) - 7) / 0.4) ** 2)), 0.1), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => BLUE, undefined, 0.1), [a] = m.clean(body, pin);
+      for (const x of [-7, 7]) near(m.at(body, a!, x, 0), fold ? ORANGE : LINE);
+    }
+  }, 30_000);
+  it('keeps the dark line between two lips, and shade on a pale part', () => {
+    const LIPS: Rgb = [245, 108, 115], LINE: Rgb = [172, 42, 50], m = new Model(), mouth = m.sheet(3, (x, y) => r(x, 2 * y) < 2.8 && r(x, y) > 0.3, (x, y) => (Math.abs(y - 0.7) < 0.15 ? LINE : x > 1.6 ? WHITE : LIPS), undefined, 0.1), pin = m.sheet(3, (x, y) => r(x, y) <= 0.3, () => BLUE, undefined, 0.1), [a] = m.clean(mouth, pin);
+    near(m.at(mouth, a!, 0, 0.7), LINE);
+  });
   it('keeps two real tones of one color', () => {
     const m = new Model(), pale: Rgb = [173, 238, 226], deep: Rgb = [60, 180, 160], skirt = m.sheet(12, (x, y) => r(x, y) > 2, (x) => (x > 0 ? pale : deep)), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => GOLD), [a] = m.clean(skirt, pin);
     near(m.at(skirt, a!, 6, 0), pale);

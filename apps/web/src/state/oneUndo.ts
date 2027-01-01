@@ -9,6 +9,7 @@ import { useCutTool } from '../split/cutTool';
 import { inStep, modelInView, openingNow, redoModel, stepOver, stood, undoModel, useModel, viewOfModel, type ModelState } from '../split/model';
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
+import { chosenFromEdit } from './chosenParts';
 import { closePages } from './pages';
 import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
 import { docOfTab, showTab, stepsOfTab, useTabs } from './tabs';
@@ -120,7 +121,13 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   await showTab(to.tab);
   if (useTabs.getState().active !== to.tab) return;
   for (let i = 0; i < to.many; i++) docStore[way]();
-  return toSplitter(seen, way);
+  return returnToSplit(seen, way);
+}
+
+async function returnToSplit(seen: Parameters<typeof toSplitter>[0], way: Way): Promise<void> {
+  const sync = chosenFromEdit();
+  await toSplitter(seen, way);
+  if (placeNow() === 'splitter') sync();
 }
 
 /** After Redo of the last step that was taken back in Edit: the design is as it was before that, with what could be done again there. Null when there was nothing. */
@@ -140,7 +147,7 @@ async function restOfIt(tab: number, back: () => void): Promise<void> {
   await showTab(tab);
   if (useTabs.getState().active !== tab) return;
   back();
-  return toSplitter(seen, 'redo');
+  return returnToSplit(seen, 'redo');
 }
 
 /** Before a step of the model is taken back in Split: with the model as it is then, Edit gets a step of its own, which ends what the design could do again. */

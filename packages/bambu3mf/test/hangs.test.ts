@@ -1,0 +1,62 @@
+/** Skin that hangs out over nothing, on made-up shapes: a hem, a chin, and what only looks like one. */
+import { describe, expect, it } from 'vitest';
+import { dangerDefaults, hangDefaults as H } from '@charm-studio/defaults';
+import { inAir } from '../src/danger';
+import { hangsOut } from '../src/hangs';
+
+type M = { positions: number[]; indices: number[] };
+const box = (x: number, y: number, z: number, w: number, d: number, h: number): M => ({ positions: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [x + (k & 1 ? w : 0), y + (k & 2 ? d : 0), z + (k & 4 ? h : 0)]), indices: [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5] });
+/** A round body, as wide at each height as the list says. */
+const turned = (rings: readonly (readonly [r: number, z: number])[], n = 64): M => {
+  const positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]).flat()), indices: number[] = [];
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + ((i + 1) % n); indices.push(a, b, a + n, b, b + n, a + n); }
+  const low = positions.length / 3, top = low + 1;
+  positions.push(0, 0, rings[0]![1], 0, 0, rings.at(-1)![1]);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, k = (rings.length - 1) * n; indices.push(low, j, i, top, k + i, k + j); }
+  return { positions, indices };
+};
+const LINE = 0.42, LAYER = 0.2, of = (m: M, ours: M[] = [], layers: number | number[] = LAYER, hidden: number[] | null = null) => hangsOut(m, ours, LINE, layers, hidden, H);
+/** A shirt: it stands on its waist, and its hem reaches 3 mm out at 5 mm up, rising 1 mm on its way. */
+const hem = turned([[8, 0], [8, 5], [11, 6], [11, 15]]), HEM = Math.PI * (8 + 11) * Math.hypot(3, 1);
+
+describe('skin that hangs out over nothing', () => {
+  it('is a hem, all the way round and where it begins, though nothing of it starts in the air', () => {
+    expect(inAir([hem], dangerDefaults)).toMatchObject({ count: 0, leg: null });
+    const found = of(hem)!;
+    expect(Math.abs(found.mm2 / HEM - 1)).toBeLessThan(0.02);
+    expect(Math.abs(found.atMm - 5.5)).toBeLessThan(0.3);
+  });
+  it('depends on the layers: what reaches out less than a line in each is laid on the one before', () => {
+    // 45 degrees, as a taper has: 0.2 mm out a layer. And the hem with layers so thin that each reaches out by 0.24 mm.
+    expect(of(turned([[8, 0], [8, 5], [11, 8], [11, 15]]))).toBeNull();
+    expect(of(hem, [], 0.08)).toBeNull();
+    expect(of(hem, [], [...Array.from({ length: 60 }, (_, i) => 0.08 * (i + 1)), ...Array.from({ length: 51 }, (_, i) => 4.8 + 0.2 * (i + 1))])!.mm2).toBeGreaterThan(0.9 * HEM);
+  });
+  it('is not held by a single thin post, but by support of ours below all of it', () => {
+    const post = box(9, -0.5, 0, 1, 1, 5.3);
+    expect(of(hem, [post])!.mm2).toBeGreaterThan(0.95 * HEM);
+    // Support that follows the skin 0.3 mm below it and keeps half a millimeter beside the waist, as ours does; without its ends, which lie inside the shirt.
+    const ring = (from: number): M => { const all = turned([[11.5, 0], [11.5, 5.7], [11, 5.7], [from, 5 + (from - 8) / 3 - 0.3]]); return { ...all, indices: all.indices.slice(0, -6 * 64) }; }, under = ring(8.5);
+    expect(of(hem, [under])).toBeNull();
+    expect(of(hem, [ring(10)])!.mm2, 'only below its outer edge').toBeGreaterThan(20);
+  });
+  it('leaves out what nobody sees, what is near the plate, and small curls', () => {
+    expect(of(hem, [], LAYER, Array.from({ length: hem.indices.length / 3 }, () => 1))).toBeNull();
+    expect(of(turned([[8, 0], [8, 0.4], [11, 1.4], [11, 15]]))).toBeNull();
+    expect(of(turned([[8, 0], [8, 5], [8.03, 5.005], [8.03, 15]]))).toBeNull();
+  });
+  it('leaves out a level ceiling that is laid straight across from side to side, but not a wide one, nor a shelf', () => {
+    const gate = (wide: number): M => {
+      // One mesh: an outline in x and z, 6 mm deep.
+      const o = [[0, 0], [4, 0], [4, 8], [4 + wide, 8], [4 + wide, 0], [8 + wide, 0], [8 + wide, 12], [0, 12]] as const, n = o.length, faces = [[0, 1, 2], [0, 2, 7], [2, 3, 6], [2, 6, 7], [3, 4, 5], [3, 5, 6]] as const;
+      return { positions: [...o.flatMap(([x, z]) => [x, 0, z]), ...o.flatMap(([x, z]) => [x, 6, z])], indices: [...faces.flatMap(([a, b, c]) => [a, b, c, n + a, n + c, n + b]), ...o.flatMap((_, i) => { const j = (i + 1) % n; return [i, n + i, j, j, n + i, n + j]; })] };
+    };
+    const turn = ({ positions: p, indices }: M, deg: number): M => { const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180); return { positions: p.map((v, i) => (i % 3 === 0 ? c * v - s * p[i + 1]! : i % 3 === 1 ? s * p[i - 1]! + c * v : v)), indices }; };
+    // However it lies on the plate.
+    for (const deg of [0, 7, 20, 45, 70, 90, 135]) {
+      for (const wide of [6, 8]) expect(of(turn(gate(wide), deg)), `${wide} mm, turned by ${deg}`).toBeNull();
+      expect(of(turn(gate(20), deg))!.mm2, `20 mm, turned by ${deg}`).toBeGreaterThan(100);
+    }
+    expect(of(turned([[8, 0], [8, 5], [11, 5], [11, 15]]))!.mm2).toBeGreaterThan(170);
+  });
+});

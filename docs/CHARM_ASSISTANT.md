@@ -71,6 +71,7 @@ Tick **AI assist** under the tools of the 3D Splitter, then choose **Split it fo
 - Each answer goes through a fixed list of steps (`apps/web/src/ai/assistContract.ts`). The assistant has no tools and cannot open, save, print or buy anything.
 - The app measures the plan after each step and takes back what made it worse. At most three rounds and ten minutes; **Stop** keeps what there is.
 - **What AI assist changed** lists each change with its own Undo and one for all of them.
+- After the cut it looks once more, at the cut parts and at what the check before printing found. Only the parts it changes are cut again, and the check has to come out no worse.
 - The box counts as your permission to send pictures of the model to the company of that assistant. It is off until you tick it, and stays as you left it.
 - It uses your own Claude or Codex allowance. How much is behind the "?" in the list.
 - It works in the window on the computer itself, not on the address of the hosted app.

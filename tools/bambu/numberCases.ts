@@ -43,6 +43,14 @@ const easy = catalog.filaments.find((p) => p.name === 'Bambu Support For PLA')!,
 
 /** `letsGo`: the support touches the part with a second filament that is made to come off. */
 export interface NumberCase { id: string; what: string; letsGo?: boolean; way: Omit<FigureInput, 'title' | 'catalog' | 'presets' | 'filaments'> }
+/** The four profiles people choose between on the page, on a whole figure with slopes and on plates by color. */
+const profiles = (['N2S', 'N6'] as const).flatMap((printerId) => (['speed', 'balanced', 'quality', 'ultra'] as const).flatMap((k): NumberCase[] => {
+  const id = printerId === 'N2S' ? 'a1' : 'x2d', on = `${id.toUpperCase()}, ${k[0]!.toUpperCase()}${k.slice(1)}`, strategy = `figure-${k}` as const;
+  return [
+    { id: `${id}-${k}-figure`, what: `${on}, a whole figure`, way: { printerId, strategy, parts: [doll()] } },
+    { id: `${id}-${k}-by-color`, what: `${on}, 6 parts by color, 3 colors`, way: { printerId, strategy, parts: inColors(many(6, 14), 3), byColour: true } },
+  ];
+}));
 export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-one', what: 'A1, one part', way: { printerId: 'N2S', parts: [of('ball', ball(22))] } },
   { id: 'a1-many', what: 'A1, 12 parts together', way: { printerId: 'N2S', parts: many(12, 14) } },
@@ -70,6 +78,7 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'h3c-leg', what: 'H3C, a high top on a thin leg', way: { printerId: 'N10', parts: [table(60)] } },
   { id: 'h3c-figure', what: 'H3C, a whole figure held up all the way', way: { printerId: 'N10', parts: [doll()], own: thin } },
   { id: 'h3c-figure-easy', what: 'H3C, the same with support that is made to come off', letsGo: true, way: { printerId: 'N10', parts: [doll()], own: thin } },
+  ...profiles,
 ];
 /** With `layoutOnly` nothing is written: only the numbers. */
 export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResult, { ok: true }> {

@@ -6,12 +6,14 @@
  * 1. Beside a cut, what shows the colour of the part that lay there, or a mix of that with the part's own, takes the part's own colour
  *    nearby. It has to lie along the cut or be a small speck near it: a button in that colour, or an eyebrow that a cut only meets, stays.
  * 2. Where two colours of a part meet, a thin rim that is a mix of the two goes to the one or the other.
- * 3. A part on which nothing else is left but one colour with its light and shade gets that one colour everywhere.
+ * 3. A part on which nothing else is left but one colour with its light and shade gets that one colour everywhere. On a part that has a second colour as
+ *    well, a gem in the hair, the light and shade of a strong main colour takes that colour too: else every dark fold is printed in another filament.
  *
  * Every colour given is one the part has already. What nothing of this explains stays as it was painted.
  */
 import type { Local } from './cut';
 import { paletteOf } from './palette';
+import { groovesOf } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
@@ -59,6 +61,17 @@ export interface CleanColourSizes {
   shade: number; shadeLight: number; shadeMm: number; shadeShare: number;
   /** Wider ones are shade only when the colour changes at their border by less than this share of the whole difference. */
   step: number;
+  /**
+   * Light and shade of a main colour at least this strong (Lab a and b) is told by its hue, within `hueDeg`, where it has any (`hued`): a shadow painted on yellow is brown.
+   * Not on skin, white and other weaker colours: there blush and a brow are meant. Skin comes to 24 (pale) to 49 (tan, brown), yellow hair to 57 to 68, red to 75 to 88.
+   */
+  strong: number; hued: number; hueDeg: number;
+  /** And only with so much of the main colour, mm2: lips have a darker line between them that is meant. */
+  aroundMm2: number;
+  /** A thinner line counts as a colour of the part from so much on, mm2, when it stands clear of the cuts and is further from the main colour in lightness than any shade (`shadeLight`): an eyebrow 0.4 mm wide. */
+  lineMm2: number;
+  /** On a strong colour a thin line of that size is a drawn one, and stays, with less than `share` of it `leastMm` or more deep in a groove (`groovesOf`): painted shadows had 0.16 to 0.99 of it there. */
+  drawn: { grooveMm: number; aroundMm: number; leastMm: number; share: number };
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
   same: number;
   /** The colour lent to a triangle is the calm one of its own kind in cells of this size, mm. */
@@ -266,11 +279,11 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     }
     return long ? (180 / Math.PI) * (sum / long) : 90;
   };
-  /** How much the colour jumps where a patch ends: hardly where one colour runs into the other. */
-  const stepOf = (p: Patch): number => {
+  /** How much the colour jumps where a patch ends: hardly where one colour runs into the other. `to`: only against these colours. */
+  const stepOf = (p: Patch, to?: (k: number) => boolean): number => {
     let step = 0, long = 0;
-    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
-    return long ? step / long : 0;
+    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label && (!to || to(now[o]!))) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
+    return long ? step / long : to ? Infinity : 0;
   };
   /** The skin that goes as a remain of another part, and hangs on the cut. */
   const gone = new Uint8Array(n);
@@ -397,6 +410,9 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     own.clear();
     for (const r of raised) if (r.owned) own.add(r.patch.label);
   }
+  const hue = (k: number): number => Math.atan2(lab[3 * k + 2]!, lab[3 * k + 1]!), strong = chroma(main) >= D.strong && shares[main]! >= D.aroundMm2;
+  /** The main colour, only darker or lighter: what is pale has no hue that could be told. */
+  const toneOf = (k: number): boolean => { const turn = Math.abs(hue(k) - hue(main)); return strong && chroma(k) >= D.hued && Math.min(turn, 2 * Math.PI - turn) <= (Math.PI / 180) * D.hueDeg; };
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
@@ -409,9 +425,23 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     const w = wide(p);
     if (shaded(p)) continue;
     if (p.area >= D.leastMm2 && w >= D.leastMm) kept.add(p.label);
+    // An eyebrow: without it the whole face would be of one colour, and its blush would go too.
+    else if (p.area >= D.lineMm2 && w >= D.dotMm && p.near > D.besideMm && !toneOf(p.label) && Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) kept.add(p.label);
     else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
+  let deep: Float32Array | null = null;
+  /** A thin line on smooth skin, such as a smile: light paints its shadows into folds. */
+  const drawn = (p: Patch): boolean => {
+    if (p.area < D.lineMm2 || wide(p) < D.dotMm || wide(p) > D.shadeMm || lab[3 * p.label]! >= lab[3 * main]!) return false;
+    const { indices: x } = s.mesh, low = (deep ??= groovesOf(s.mesh, D.drawn).deep);
+    return p.list.reduce((q, i) => q + ([0, 1, 2].some((k) => low[x[3 * s.of[i]! + k]!]! >= D.drawn.leastMm) ? s.area[i]! : 0), 0) < D.drawn.share * p.area;
+  };
+  if (strong && kept.size > 1) for (const p of left) {
+    if (p.label === main || own.has(p.label)) continue;
+    // With its hue, a line too thin to be printed is shade as well, and so is what runs over into it softly, whatever a gem or a line beside it does. Dots can be a pattern.
+    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p, toneOf) <= D.step * far(p.rgb, colours[main]!)))) { if (!drawn(p)) for (const i of p.list) now[i] = main; }
+  }
   if (kept.size === 1) {
     // A shine on a part of one colour: all its light tones together. It stays, and only it.
     const bright = Uint8Array.from(now, (k) => (light(colours[k]!) > light(colours[main]!) + D.shine && far(colours[k]!, colours[main]!) >= 2 * D.differs ? 1 : 0));
