@@ -69,6 +69,7 @@ describe('parted', () => {
     expect(two.deg).toBeGreaterThan(0);
     expect(two.deg).toBeLessThan(D.open.mostDeg);
     expect(two.touches).toBe(false);
+    expect(two.seam).toBe(false);
     // Each place of the good hand is there again on the other arm, as a mirror shows it, and turned aside with the arm.
     const { from, to, rest, hand } = parted, mirror = mirrored(from, to), arms = openArms(rest, from, to, hand, mirror, D.open, poseDefaults.sizes), made = treeOf(two.mesh), high = (c: Vec3, w: typeof from): number => c.reduce((s, v, d) => s + (v - w.centre[d]!) * w.up[d]!, 0);
     expect(arms.deg).toBe(two.deg);
@@ -121,5 +122,13 @@ describe('parted', () => {
   it('gloves without a body come off as two pieces, each with its hand', () => {
     const g = find(gloves, 'back'), r = partTwoHands(engine, gloves, g, g.good, SIZES, D.open, poseDefaults.sizes);
     expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2, issues: [] });
+    // Turned where they lay against the arms.
+    expect(r.seam).toBe(true);
+  }, 120_000);
+  it('a small thing of its own far from the hands stays', () => {
+    const ball = engine.Manifold.sphere(0.6, 24).translate([20, 0, 56]).getMesh(), n = figure.positions.length / 3, worn: TriMesh = { positions: Float32Array.from([...figure.positions, ...ball.vertProperties]), indices: Uint32Array.from([...figure.indices, ...[...ball.triVerts].map((v) => v + n)]) };
+    const g = find(worn, 'back'), { rest } = partHands(engine, worn, g, g.good, SIZES);
+    expect(checkMesh(engine, rest).shells).toBe(2);
+    expect(treeOf(rest).nearest(20, 0, 56.6)).toBeLessThan(0.05);
   }, 120_000);
 });

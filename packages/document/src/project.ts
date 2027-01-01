@@ -140,7 +140,18 @@ export function rootOf(project: Project, id: NodeId): NodeId {
   }
 }
 
-/** A node is effectively locked/hidden if it or any ancestor is. */
+/** A node shows when it and all groups it is in do. */
+export function isEffectivelyVisible(project: Project, id: NodeId): boolean {
+  for (let cur: NodeId | null = id; cur;) {
+    const n: SceneNode | undefined = project.nodes[cur];
+    if (!n) break;
+    if (!n.visible) return false;
+    cur = n.parentId;
+  }
+  return true;
+}
+
+/** A node is effectively locked if it or any ancestor is. */
 export function isEffectivelyLocked(project: Project, id: NodeId): boolean {
   let cur: NodeId | null = id;
   while (cur) {
