@@ -1,7 +1,7 @@
 /** Where a figure comes apart, on a plain one made in code: the head at the collar before its face comes off its hair, each along one closed line. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { loadEngine, naturalJoints, neighboursOf, withoutCrumbs, type NaturalJoint, type TriMesh } from '../src/index';
+import { byPlace, loadEngine, naturalJoints, neighboursOf, withoutCrumbs, type NaturalJoint, type TriMesh } from '../src/index';
 import { makeSimple, SIMPLE_PARTS, type SimpleFigure, type SimplePart } from './simpleFigure';
 
 let one: SimpleFigure, of: Int32Array;
@@ -67,3 +67,15 @@ it('gives a second line out from under a lip that hangs over the joint, and none
   expect(open!.members).toEqual([1]);
   expect(open!.clear).toBeUndefined();
 }, 60_000);
+
+it('tells two places of a thing apart, and follows the collar also where the rim of an earlier cut is longer', () => {
+  const face = SIMPLE_PARTS.indexOf('face'), each = byPlace(one.mesh, one.near, of, SIMPLE_PARTS.length, D.naturalJoints.placeMm2);
+  // The ears touch only the hair: two more places of the face.
+  expect(each.thing.slice(SIMPLE_PARTS.length)).toEqual([face, face]);
+  const upper = new Set(['shirt', 'hands', 'face', 'hair', 'mouth']), gone = Int32Array.from(each.of, (i) => (upper.has(SIMPLE_PARTS[each.thing[i]!]!) ? i : -1));
+  const joints = naturalJoints(one.mesh, one.near, gone, each.thing.map((i) => small[i]!), D.naturalJoints), shirt = SIMPLE_PARTS.indexOf('shirt'), hands = SIMPLE_PARTS.indexOf('hands');
+  const collar = joints.find((j) => j.members.length === 2 && j.members.includes(shirt) && j.members.includes(hands));
+  expect(collar).toBeDefined();
+  const high = collar!.line.reduce((s, q) => s + q[2], 0) / collar!.line.length;
+  expect(high).toBeGreaterThan(32);
+});

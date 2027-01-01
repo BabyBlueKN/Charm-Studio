@@ -6,7 +6,7 @@
  * Each triangle belongs to a thing, or to no one: the face an earlier cut left. Every way to part the things in two groups is looked at whose border
  * is one closed line; where that runs over the face of an earlier cut it goes straight across.
  */
-import { edgeLoop, type EdgeLoopSizes } from './edgeLoop';
+import { edgeLoopOnSkin, type EdgeLoopSizes } from './edgeLoop';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -17,6 +17,8 @@ export interface NaturalJointSizes {
   line: EdgeLoopSizes;
   /** A border with less than this length, mm, between two things is none: they touch in a speck. */
   leastMm: number;
+  /** A closed line shorter than this, mm, goes round a speck beside the border and is not counted. */
+  leastRingMm: number;
   /** A line further off flat than this share of its width is not one a taper with a flat face belongs to. */
   mostUneven: number;
   /** What hangs over the skin near a line, a cuff over a wrist: looked for within `stripMm` of the line and up to `reachMm` above it; where more than `mostShare` of that strip lies under something, it is no lip. */
@@ -57,6 +59,27 @@ export function withoutCrumbs({ positions: p, indices: x }: TriMesh, near: Int32
     const to = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
     for (const t of q.list) of[t] = to;
   }
+}
+
+/**
+ * Each place of a thing that lies in several, two shoes, as a thing of its own, from `leastMm2` of skin on: each has a joint of its own. Gives the thing
+ * that each of the new ones is, those of before first.
+ */
+export function byPlace({ positions: p, indices: x }: TriMesh, near: Int32Array, of: Int32Array, count: number, leastMm2: number): { of: Int32Array; thing: number[] } {
+  const out = Int32Array.from(of, (i) => (i < 0 ? i : -2)), thing = Array.from({ length: count }, (_, i) => i), had = new Set<number>(), places: { list: number[]; i: number; mm2: number }[] = [];
+  for (let s = 0; s < of.length; s++) {
+    if (out[s] !== -2) continue;
+    const list = [s], i = of[s]!;
+    let mm2 = 0;
+    out[s] = i;
+    for (const t of list) { mm2 += triangleArea(p, x, t); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && out[o] === -2 && of[o] === i) { out[o] = i; list.push(o); } } }
+    places.push({ list, i, mm2 });
+  }
+  for (const { list, i, mm2 } of places.sort((a, b) => b.mm2 - a.mm2)) {
+    if (had.has(i) && mm2 >= leastMm2) { for (const t of list) out[t] = thing.length; thing.push(i); }
+    had.add(i);
+  }
+  return { of: out, thing };
 }
 
 /** The best plane through a closed line: square to the area it goes round. */
@@ -113,10 +136,10 @@ export function naturalJoints(mesh: TriMesh, near: Int32Array, of: Int32Array, s
   const whole = (group: ReadonlySet<number>): boolean => { const first = [...group][0]!, seen = new Set([first]); for (const i of seen) for (const [j, l] of touch.get(i)!) if (group.has(j) && l >= sizes.leastMm) seen.add(j); return seen.size === group.size; };
   /** How many closed lines go round these, not counting those that lie on the face of an earlier cut all along. */
   const lines = (group: ReadonlySet<number>): number => {
-    const next = new Map<number, { to: number; real: boolean }[]>();
+    const next = new Map<number, { to: number; real: boolean }[]>(), far = (a: number, b: number): number => Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
     for (const s of sides) if (group.has(s.i) && !(s.j >= 0 && group.has(s.j))) { const l = next.get(s.a); if (l) l.push({ to: s.b, real: s.j >= 0 }); else next.set(s.a, [{ to: s.b, real: s.j >= 0 }]); }
     let found = 0;
-    for (const start of next.keys()) while (next.get(start)!.length) { let v = start, real = false; do { const side = next.get(v)?.pop(); if (!side) break; real ||= side.real; v = side.to; } while (v !== start); if (real) found++; }
+    for (const start of next.keys()) while (next.get(start)!.length) { let v = start, real = false, mm = 0; do { const side = next.get(v)?.pop(); if (!side) break; real ||= side.real; mm += far(v, side.to); v = side.to; } while (v !== start); if (real && mm >= sizes.leastRingMm) found++; }
     return found;
   };
   const groups: Set<number>[] = [], rest = things.slice(1);
@@ -130,12 +153,12 @@ export function naturalJoints(mesh: TriMesh, near: Int32Array, of: Int32Array, s
     const others = new Set(things.filter((i) => !group.has(i)));
     if (!whole(group) || !whole(others) || lines(group) !== 1) continue;
     const mm2 = (g: ReadonlySet<number>): number => [...g].reduce((s, i) => s + its(i).reduce((a, k) => a + skin[k]!, 0), 0), off = mm2(group) <= mm2(others) ? group : others, members = [...off].flatMap(its).sort((a, b) => a - b), has = new Set(members);
-    const mask = Uint8Array.from(of, (i) => Number(has.has(i))), loop = edgeLoop(mesh, mask, sizes.line, cut, cut, near);
+    const mask = Uint8Array.from(of, (i) => Number(has.has(i))), loop = edgeLoopOnSkin(mesh, mask, sizes.line, cut, near);
     if (!loop) continue;
     const { way, area, unevenMm } = lies(loop.points), wideMm = 2 * Math.sqrt(area / Math.PI);
     // The edge goes round with the area on its left, so that seen from outside it turns the way its skin looks.
     if (unevenMm > sizes.mostUneven * wideMm) continue;
-    const clear = outFromUnder(mesh, near, mask, way, sizes), edge = clear && edgeLoop(mesh, clear, sizes.line, cut, cut, near), bare = edge && lies(edge.points);
+    const clear = outFromUnder(mesh, near, mask, way, sizes), edge = clear && edgeLoopOnSkin(mesh, clear, sizes.line, cut, near), bare = edge && lies(edge.points);
     out.push({ members, ...(bare && bare.area >= 0.5 * area && { clear: { line: edge.points, way: bare.way } }), line: loop.points, way, above: level(members) > level(things.flatMap(its).filter((i) => !has.has(i))), unevenMm, wideMm });
   }
   return out.sort((a, b) => a.unevenMm / a.wideMm - b.unevenMm / b.wideMm);

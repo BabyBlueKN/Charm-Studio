@@ -6192,7 +6192,14 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       // Cut free: what is left here is one thing. The body keeps no name.
       if (here.length < 2) {
         const item = things[here[0] ?? -1];
-        if (item && key !== first) { if (item.name) nameFromCut(key, item.name); made.push(key); queue.splice(queue.indexOf(item), 1); if (!log.some((q) => q.id === item.id)) logged({ id: item.id, at: key, pieces: [key], left: [] }); }
+        if (item && key !== first) {
+          // One that lies in several places, two shoes, comes off in as many pieces.
+          const at = log.findIndex((q) => q.id === item.id), had = log[at], n = had?.pieces.length ?? 0;
+          if (item.name) nameFromCut(key, n ? `${item.name}, piece ${n + 1}` : item.name);
+          made.push(key);
+          if (had) log[at] = { ...had, pieces: [...had.pieces, key] };
+          else { queue.splice(queue.indexOf(item), 1); logged({ id: item.id, at: key, pieces: [key], left: [] }); }
+        }
         continue;
       }
       for (const joint of joints) {
