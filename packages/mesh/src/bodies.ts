@@ -22,7 +22,8 @@ export function roundingOf(positions: Float32Array): number {
 // Slanted on purpose, so a ray rarely runs along an edge or a flat face.
 const RAYS = [[0.5773, 0.5211, 0.6286], [-0.4127, 0.7713, 0.4843], [0.2719, -0.6317, 0.7259]];
 
-export function findBodies(mesh: TriMesh, { shell, shells }: Edges): Bodies {
+/** `known`: a tree of this very mesh, when there is one. */
+export function findBodies(mesh: TriMesh, { shell, shells }: Edges, known?: TriTree): Bodies {
   const { positions: p, indices: x } = mesh;
   const vol = volumes(mesh, shell, shells), area = new Float64Array(shells), first = new Int32Array(shells).fill(-1);
   for (let t = shell.length - 1; t >= 0; t--) {
@@ -40,7 +41,7 @@ export function findBodies(mesh: TriMesh, { shell, shells }: Edges): Bodies {
     }
   }
   if (!hollow.length) return out;
-  const tree = new TriTree(p, x);
+  const tree = known ?? new TriTree(p, x);
   for (const s of hollow) {
     const t = first[s]!, from = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3);
     const votes = new Map<number, number>();
@@ -65,6 +66,16 @@ export function pick(mesh: TriMesh, shell: Int32Array, wanted: readonly number[]
   return pickTriangles(mesh, source, flip);
 }
 
+/** `pick` for one shell after the other of the same mesh, which is gone through once and not again for each. */
+export function eachShell(mesh: TriMesh, { shell, shells }: Pick<Edges, 'shell' | 'shells'>): (one: number, flip?: boolean) => TriMesh & { source: Int32Array } {
+  const first = new Uint32Array(shells + 1), list = new Uint32Array(shell.length), remap = new Int32Array(mesh.positions.length / 3).fill(-1);
+  for (const s of shell) first[s + 1]!++;
+  for (let s = 0; s < shells; s++) first[s + 1]! += first[s]!;
+  const fill = first.slice();
+  for (let t = 0; t < shell.length; t++) list[fill[shell[t]!]!++] = t;
+  return (one, flip = false) => pickTriangles(mesh, list.subarray(first[one]!, first[one + 1]!), flip, remap);
+}
+
 /** findBodies assigns each shell to at most one body. Preserve face order across hollow shells. */
 export function pickBodies(mesh: TriMesh, shell: Int32Array, bodies: number[][]) {
   if (bodies.length <= 1) return bodies.map((wanted) => pick(mesh, shell, wanted));
@@ -76,9 +87,11 @@ export function pickBodies(mesh: TriMesh, shell: Int32Array, bodies: number[][])
   return buckets.map((source) => pickTriangles(mesh, source, false));
 }
 
-function pickTriangles(mesh: TriMesh, source: number[], flip: boolean) {
-  const remap = new Int32Array(mesh.positions.length / 3).fill(-1), indices = new Uint32Array(source.length * 3), used: number[] = [];
-  source.forEach((t, i) => {
+/** `remap`: -1 for each point, and so again afterwards. */
+function pickTriangles(mesh: TriMesh, source: ArrayLike<number>, flip: boolean, remap = new Int32Array(mesh.positions.length / 3).fill(-1)) {
+  const indices = new Uint32Array(source.length * 3), used: number[] = [];
+  for (let i = 0; i < source.length; i++) {
+    const t = source[i]!;
     for (let k = 0; k < 3; k++) {
       const v = mesh.indices[3 * t + (flip ? 2 - k : k)]!;
       if (remap[v]! < 0) {
@@ -87,8 +100,11 @@ function pickTriangles(mesh: TriMesh, source: number[], flip: boolean) {
       }
       indices[3 * i + k] = remap[v]!;
     }
-  });
+  }
   const positions = new Float32Array(used.length * 3);
-  used.forEach((v, i) => positions.set(mesh.positions.subarray(3 * v, 3 * v + 3), 3 * i));
+  used.forEach((v, i) => {
+    for (let k = 0; k < 3; k++) positions[3 * i + k] = mesh.positions[3 * v + k]!;
+    remap[v] = -1;
+  });
   return { positions, indices, source: Int32Array.from(source) };
 }

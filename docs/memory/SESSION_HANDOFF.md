@@ -12,6 +12,12 @@
 - Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
 - Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
 
+**Faster cuts, first step (2026-12-31, branch `claude/fast-cuts-7957e5`)**
+
+- What a rest gains under a part is worked out from a patch of skin round that place (`patch.ts`, `gained.ts`), else from the whole; cleanup 33, 32 belongs to other work. That was the slowest single step of a cut on a large figure. [V]
+- Only what is worked out on the way may come from a patch. A part or a rest that is itself put together from a patch has its triangles in another order, and later steps choose by that order: tried, one small part lost its connector, taken out again. [V]
+- Next by share of time: what a part catches on when it is pulled off (`caughtWith` in `object.ts`), about a tenth of a figure, nearly all of it in the library; a patch can only help where the whole rest is asked, about 3 % of a figure. [P]
+
 **Pose, W-88 (2026-12-31, branch `claude/pose-tool-088f5a`, PR 561)**
 
 - Owner: bend legs, lift arms and turn the head of a model in real time, easier than other tools. First version in Edit: two clicks and a drag, one joint at a time, no word like skeleton. How it works and its limits: `docs/design/POSE_TOOL.md`. [O][L]
