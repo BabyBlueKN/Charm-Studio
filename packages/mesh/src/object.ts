@@ -192,7 +192,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
   if (seen) {
     withHidden(model, mine, seen);
-    if (sizes.straySkinMm2) withoutStraySkin(model, mine, seen, sizes.straySkinMm2);
+    if (sizes.straySkinMm2) withoutStraySkin(model, mine, seen, sizes.straySkinMm2, sizes.strayHidden);
   }
   // Looked at once, and only when something is in the way or it is to count.
   const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
@@ -725,17 +725,19 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
 }
 /**
  * A sliver of skin that an earlier cut left on the wrong side takes the hidden face round it along (`withHidden`): a spot of the rest in the middle of
- * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin goes with the nearest one that has more, also
- * where one lies in the middle of another. Never the largest of a side.
+ * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin, or with a little more on a large hidden face (`hidden`), goes with the nearest one that has more, also
+ * where one lies in the middle of another, and so does a hollow inside that touches no other skin. Never the largest of a side.
  */
-function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number): void {
-  const near = neighboursOf(indices, positions.length / 3), of = new Int32Array(mine.length).fill(-1), spots: { list: number[]; mm2: number; beside: Set<number> }[] = [];
+function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number, hidden: PullSizes['strayHidden'] = { share: 0, mostMm2: 0 }): void {
+  const near = neighboursOf(indices, positions.length / 3), of = new Int32Array(mine.length).fill(-1), spots: { list: number[]; mm2: number; allMm2: number; beside: Set<number> }[] = [];
   for (let first = 0; first < mine.length; first++) {
     if (of[first]! >= 0) continue;
-    const list = [first], spot = { list, mm2: 0, beside: new Set<number>() };
+    const list = [first], spot = { list, mm2: 0, allMm2: 0, beside: new Set<number>() };
     of[first] = spots.length;
     for (const t of list) {
-      if (seen[t]) spot.mm2 += triangleArea(positions, indices, t);
+      const area = triangleArea(positions, indices, t);
+      spot.allMm2 += area;
+      if (seen[t]) spot.mm2 += area;
       for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
         if (o >= 0 && of[o]! < 0 && mine[o] === mine[t]) { of[o] = spots.length; list.push(o); }
@@ -745,13 +747,20 @@ function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, see
   }
   near.forEach((o, i) => { const a = of[Math.floor(i / 3)]!, b = o < 0 ? a : of[o]!; if (a !== b) spots[a]!.beside.add(b); });
   const side = spots.map((s) => mine[s.list[0]!]!), largest = [0, 1].map((v) => spots.reduce((a, s, i) => (side[i] === v ? Math.max(a, s.mm2) : a), 0));
-  const known = spots.map((s, i) => s.mm2 > mostMm2 || s.mm2 >= largest[side[i]!]!), line = [...spots.keys()].filter((i) => known[i]);
+  const stray = (s: (typeof spots)[number]): boolean => s.mm2 <= mostMm2 || (s.mm2 <= hidden.mostMm2 && s.mm2 <= hidden.share * s.allMm2), known = spots.map((s, i) => !stray(s) || s.mm2 >= largest[side[i]!]!), line = [...spots.keys()].filter((i) => known[i]);
   for (const i of line) for (const o of spots[i]!.beside) if (!known[o]) {
     known[o] = true;
     side[o] = side[i]!;
     line.push(o);
     for (const t of spots[o]!.list) mine[t] = side[o]!;
   }
+  if (known.every(Boolean)) return;
+  const skins = [0, 1].map((v) => new TriTree(positions, Uint32Array.from([...mine.keys()].filter((t) => mine[t] === v && known[of[t]!]).flatMap((t) => [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!]))));
+  spots.forEach(({ list: [first, ...more] }, i) => {
+    if (known[i]) return;
+    const at = [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, c) => sum + positions[3 * indices[3 * first! + c]! + k]! / 3, 0)) as Vec3, [rest, part] = skins.map((q) => q.nearest(at[0], at[1], at[2], Infinity));
+    for (const t of [first!, ...more]) mine[t] = Number(part! < rest!);
+  });
 }
 
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
