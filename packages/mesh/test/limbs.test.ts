@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { connect, findLimbs, loadEngine, sideOf, type Engine, type Limb, type TriMesh, type Vec3 } from '../src/index';
+import { connect, findLimbs, LIMB_SIZES, loadEngine, sideOf, type Engine, type Limb, type TriMesh, type Vec3 } from '../src/index';
 import { FIGURES, makeFigure } from './figures';
 import { sphere } from './shapes';
 
@@ -153,7 +153,17 @@ describe('limbs of a figure, by its shape alone', () => {
   it('never takes both legs with the lower body, cut through the waist, for a leg', () => {
     const { mesh } = makeFigure(engine, FIGURES.find((f) => f.id === 'astronaut')!), kinds = (sizes = {}): string[] => findLimbs(mesh, { front: [0, -1, 0], ...sizes }).map((l) => l.kind).sort();
     expect(kinds()).toEqual(['arm', 'arm', 'head', 'tail']);
-    expect(kinds({ bothLegs: { side: 1, around: 0.5 } })).toEqual(['arm', 'arm', 'head', 'leg', 'tail']);
+    expect(kinds({ bothLegs: { side: 1, around: 0.5, levels: 8 } })).toEqual(['arm', 'arm', 'head', 'leg', 'tail']);
+  });
+
+  it('takes one stem as thick as both legs together for a limb', () => {
+    const solid = engine.Manifold.levelSet(joined(4, egg([0, 0, 62], [34, 30, 20]), rod([0, 0, 12], [0, 0, 52], 13)), { min: [-40, -36, -4], max: [40, 36, 88] }, 1.2);
+    try {
+      const m = solid.getMesh(), limbs = findLimbs(connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }), { front: [0, -1, 0] });
+      expect(limbs.map((l) => l.kind)).toEqual(['leg']);
+      // Around and on both sides it is as much as both legs: only that it stands in one place tells it.
+      expect(limbs[0]!.neckMm).toBeGreaterThan(LIMB_SIZES.bothLegs.around * 83);
+    } finally { solid.delete(); }
   });
 
   it('finds none on a ball, an egg or two balls run together', () => {

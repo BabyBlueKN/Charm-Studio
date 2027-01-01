@@ -542,7 +542,7 @@ export const splitterDefaults = {
   limbs: {
     points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3,
     stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45] as readonly number[], moves: 0.2, starts: 3, finer: [0.35, 0.15] as readonly number[], gain: 0.6,
-    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[], bothLegs: { side: 0.3, around: 0.5 },
+    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[], bothLegs: { side: 0.3, around: 0.5, levels: 8 },
   },
   /**
    * A limb that comes out of another colour, an arm out of a shell, is cut where it goes in (packages/mesh/src/limbEdge.ts): its colour is
