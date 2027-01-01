@@ -21,7 +21,7 @@ export interface Lying {
   stands: Stands;
   /** Why it would not stand by itself. */
   why: Risk['why'] | null;
-  /** The pieces that begin in the air and grow by themselves for longer than `airMm`, the longest first. */
+  /** The pieces that begin in the air and grow by themselves for longer than `airMm`, or join sooner and are as wide as `wideMm2`; the longest first. */
   air: readonly Pick<AirStart, 'atMm' | 'aloneMm' | 'point'>[];
   /** The largest ceiling over nothing, mm2. */
   ceilingMm2: number;
@@ -80,11 +80,11 @@ export function finsOn(flat: { positions: Float32Array; indices: Uint32Array }, 
   const hold = finsAlone(flat, hidden, finDefaults.hold.layers, finHoldDefaults, neckMm);
   return hold && { count: hold.fins.length, mm3: hold.mm3 };
 }
-/** Looks at one part from any side. */
-function looks(shape: Shape) {
-  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg);
+/** Looks at one part from any side. `canFin`: thin fins of ours may hold it on its edge. */
+function looks(shape: Shape, canFin: boolean) {
+  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm, P.wideMm2), ceilingOf = hangsOver(mesh, P.hangDeg);
   // The way on which it is lowest: across that it is thin, if it is a thin part at all.
-  const thin = all.reduce((a, w) => (w.heightMm < a.heightMm ? w : a), all[0]!), edgy = (w: Pick<WayUp, 'down' | 'heightMm'>): boolean => !!thin && ((lean) => lean <= finDefaults.hold.leanBy && thin.heightMm + lean * w.heightMm <= finHoldDefaults.plate * w.heightMm)(Math.abs(w.down[0] * thin.down[0] + w.down[1] * thin.down[1] + w.down[2] * thin.down[2]));
+  const thin = all.reduce((a, w) => (w.heightMm < a.heightMm ? w : a), all[0]!), edgy = (w: Pick<WayUp, 'down' | 'heightMm'>): boolean => canFin && !!thin && ((lean) => lean <= finDefaults.hold.leanBy && thin.heightMm + lean * w.heightMm <= finHoldDefaults.plate * w.heightMm)(Math.abs(w.down[0] * thin.down[0] + w.down[1] * thin.down[1] + w.down[2] * thin.down[2]));
   // What was learned of fins for this part: on how many ways they did not do, and the least plastic they took.
   let failed = 0, leastMm3 = 0;
   /** A way that was taken to be held by fins, by what is known since: not at all after `tries` that failed, and with the plastic such fins take. */
@@ -114,11 +114,11 @@ function looks(shape: Shape) {
 }
 const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a) ? 1 : 0);
 
-/** `now`: which side is down now. `known`: ways to look at for sure, such as the one the app lays it by. */
-export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = []): Position {
-  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape);
+/** `now`: which side is down now. `known`: ways to look at for sure, such as the one the app lays it by. `canFin`: the page that asks can hold a thin part on its edge with thin fins of ours, and gives them to it; only then does such a side count. */
+export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = [], canFin = false): Position {
+  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape, canFin);
   // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
-  const large = indices.length / 3 > P.coarse.from, { all, quick, look, hope } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null))) : whole;
+  const large = indices.length / 3 > P.coarse.from, { all, quick, look, hope } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null)), canFin) : whole;
   const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
   const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));

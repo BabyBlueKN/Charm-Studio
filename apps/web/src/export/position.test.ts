@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
+import { petalBowl } from '../../../../packages/bambu3mf/test/petalBowl';
 import { better, finsOn, positionOf, standsAs, tooTall, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
@@ -124,7 +125,7 @@ describe('a thin part on its edge, held by fins', () => {
   /** A shallow bowl like a dome: about 87 mm across, 15 deep, its wall 2 mm, its rim on the plate. */
   const dome = (): Manifold => { const { Manifold: M } = engine; return M.sphere(70, 160).subtract(M.sphere(68, 160)).intersect(box(200, 200, 15, [-100, -100, 55])).translate([0, 0, -55]); };
   it('stands a bowl on its edge rather than let its whole inside hang, and counts on fins for it', () => {
-    const { now, best, turned } = positionOf(shape(dome()));
+    const { now, best, turned } = positionOf(shape(dome()), undefined, undefined, true);
     // As it lies, its whole inside is a ceiling over nothing.
     expect(now.stands).toBe('held');
     expect(now.ceilingMm2).toBeGreaterThan(1000);
@@ -152,13 +153,20 @@ describe('a thin part on its edge, held by fins', () => {
       if (profile[j]![0] || profile[j + 1]![0]) f.push(at(i, j), at(i + 1, j + 1), at(i, j + 1));
       if (profile[j]![0]) f.push(at(i, j), at(i + 1, j), at(i + 1, j + 1));
     }
-    const dish = connect({ positions: Float32Array.from(v), indices: Uint32Array.from(f) }), { now, best, turned, looked } = positionOf({ ...dish, hidden: new Uint8Array(dish.indices.length / 3) });
+    const dish = connect({ positions: Float32Array.from(v), indices: Uint32Array.from(f) }), { now, best, turned, looked } = positionOf({ ...dish, hidden: new Uint8Array(dish.indices.length / 3) }, undefined, undefined, true);
     expect(now.stands).toBe('held');
     expect(turned).toBe(true);
     expect(best).toMatchObject({ stands: 'fins', why: 'neck', air: [], fins: { count: 2 } });
     expect(Math.abs(best.down[2])).toBeLessThan(0.25);
     expect(looked).toBeLessThan(10);
   }, 120_000);
+  it('does not stand it there for a page that gives no fins', () => {
+    const { best } = positionOf(shape(dome()));
+    expect(best.stands).not.toBe('fins');
+    expect(best.stands).not.toBe('falls');
+    expect(best.fins).toBeUndefined();
+    expect(best.heightMm).toBeLessThan(20);
+  }, 60_000);
   it('gives no fins to what is not thin, to what lies, or to what they would not hold', () => {
     const flat = (m: Manifold) => { const { positions, indices } = shape(m); return { positions, indices }; };
     // A post: tall on little, but no thin part on its edge.
@@ -170,8 +178,27 @@ describe('a thin part on its edge, held by fins', () => {
     expect(finsOn(flat(box(60, 2, 50)), null, 5)).toMatchObject({ count: 2 });
     expect(finsOn(flat(box(60, 2, 50)), null, 45)).toBeNull();
     // A post is never laid for fins: it is laid down.
-    const { best } = positionOf(shape(box(5, 5, 60)));
+    const { best } = positionOf(shape(box(5, 5, 60)), undefined, undefined, true);
     expect(best.stands).toBe('stands');
     expect(best.fins).toBeUndefined();
+  }, 60_000);
+});
+
+describe('a bowl with six petals that hang a little', () => {
+  it('has something begin in the air at each petal, and is not stood on its edge for that', () => {
+    const { positions, indices } = petalBowl({ dropMm: 0.7 }), { now, best } = positionOf(connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }));
+    expect(now.air).toHaveLength(6);
+    expect(now.stands).toBe('held');
+    // On its rim it would be five times as high, on next to nothing.
+    expect(best.footMm2).toBeGreaterThan(100);
+    expect(best.stands).not.toBe('falls');
+  });
+  it('is stood on its edge where the page gives it fins: two hold it, and nothing begins in the air there', () => {
+    const { positions, indices } = petalBowl({ dropMm: 0.7 }), { best, turned } = positionOf(connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }), undefined, undefined, true);
+    expect(turned).toBe(true);
+    expect(best.stands).toBe('fins');
+    expect(best.fins?.count).toBe(2);
+    expect(best.air).toHaveLength(0);
+    expect(best.heightMm).toBeGreaterThan(60);
   }, 60_000);
 });
