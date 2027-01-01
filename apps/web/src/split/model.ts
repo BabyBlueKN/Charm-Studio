@@ -234,7 +234,7 @@ export interface ModelState {
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
-  marking: MeshIssueKind | ReadyButton | 'parts' | null;
+  marking: MeshIssueKind | 'edges' | ReadyButton | 'parts' | null;
   /** What the check before printing found (CX-49), for the parts as they were then: see `triedNow`. */
   tried: Tried | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
@@ -2471,8 +2471,8 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
     }
   });
 }
-/** Shows where the check found one kind of fault, or nothing again. */
-export function showMarks(kind: MeshIssueKind | null): void {
+/** Shows where the check found one kind of fault, or all faulty edges (`edges`), or nothing again. */
+export function showMarks(kind: MeshIssueKind | 'edges' | null): void {
   if (correcting()) return;
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
@@ -2798,8 +2798,8 @@ const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now
 /** The filaments of the parts as they are chosen now, when something was chosen: `inkChoice.ts`, which knows them, puts it here. */
 let chosenInks: ((s: ModelState) => Promise<InFilaments | null>) | null = null;
 export const inksFrom = (of: typeof chosenInks): void => { chosenInks = of; };
-/** The file has colors that can be read. */
-const hasColors = ({ info }: ModelState): boolean => !!info?.coloured && !info.pictureMissing;
+/** The file has colors that can be read, or a file without any was painted here. */
+const hasColors = ({ info, paint }: ModelState): boolean => (info?.coloured ? !info.pictureMissing : !!paint.hand);
 /**
  * What a piece of another color is told by: what the parts are printed in, as far as somebody chose that, else the colors of the file. Null
  * when each part is printed in one filament.
