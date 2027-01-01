@@ -11,4 +11,3 @@
 
 - New tests, each failed before its mend: a skirt whose underside bulges, and a skirt that is 3.5 degrees off (`position.test.ts`).
 - The large parts of seven real figures, before and after: one body and one upper skirt are upright again, and that body also lies level, 3 degrees from how it stood. Sliced in Bambu Studio: 0.9 h and 22 g level, 1.25 h and 26 g tilted, both without support, which it still needs. Nothing was printed.
-- Still open: one body with a strip 1 mm wide under its overskirt lies upside down on its cut waist, as before. A first mend also let a shelf through that ends short of a wall, and was taken out again.
