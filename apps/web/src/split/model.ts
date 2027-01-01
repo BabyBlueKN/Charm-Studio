@@ -6176,10 +6176,10 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     const free = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && !i.band && !i.hand && !i.edge && !i.bent && !i.stand && !i.end && !i.slant && !i.locked && (i.connector === 'auto' || i.connector === 'taper') && !Object.keys(i.tune ?? {}).length;
     const things = queue.filter((i) => i.object && free(i));
     if (!(plan.levels || plan.byShape) || onto || all || plan.plug || things.length < 2 || queue.some((i) => !free(i))) return;
-    const asked = things.map((i) => ({ object: i.object, small: i.suggested === 'seat' })), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked.find((o) => !o.small)?.object ?? asked[0]!.object, keys));
+    const asked = things.map((i) => i.object), keys = get().now.parts.map((p) => p.key).filter(ours), first = await ask((a) => a.locate(asked[0]!, keys));
     const parts = first ? [first] : [];
     while (parts.length && !gone()) {
-      const key = parts.pop()!, { joints, on } = await ask((a) => a.joints(key, asked)), here = on.filter((i) => !asked[i]?.small);
+      const key = parts.pop()!, { joints, on, small } = await ask((a) => a.joints(key, asked)), here = on.filter((i) => !small.includes(i));
       if (gone()) return;
       // Cut free: what is left here is one thing. The body keeps no name.
       if (here.length < 2) {

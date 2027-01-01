@@ -634,10 +634,11 @@ export const splitterDefaults = {
    */
   /**
    * The joints of a planned figure (packages/mesh/src/naturalJoints.ts, where each number is explained; owner, 2026-12-31: a taper wherever it can
-   * be made). `crumbMm2`: skin of a thing in places smaller than this is no thing on a part. `mostOffMm`: a taper whose seam leaves its line by more
+   * be made). `crumbMm2`: skin of a thing in places smaller than this is no thing on a part. `smallShare`: of the skin of a part; less is too small for a
+   * flat face of its own, a mouth, and stays on what it lies on. `mostOffMm`: a taper whose seam leaves its line by more
    * is not kept, and up to `goodOffMm` the other side is not tried for a better one. Chosen on one plain figure, NOT TESTED on prints.
    */
-  naturalJoints: { mostThings: 10, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, mostUneven: 0.45, crumbMm2: 3, goodOffMm: 0.3, mostOffMm: 1 },
+  naturalJoints: { mostThings: 10, line: { stepMm: 0.5, evenMm: 1.2, outMm: 0, bandMm: 2, away: -0.3 }, leastMm: 1, mostUneven: 0.45, crumbMm2: 3, smallShare: 0.008, goodOffMm: 0.3, mostOffMm: 1.5 },
   taperCut: { deepMm: 2, leanDeg: 45, gapMm: 0.2, flatGapMm: 0.1, mostIn: 0.35, leastFloorMm2: 2, leastDeepMm: 0.8, less: [1, 0.75, 0.5] as readonly number[], range: { deepMm: [0.8, 15] as const, leanDeg: [5, 60] as const, gapMm: [0.05, 0.5] as const } },
   /**
    * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
