@@ -134,8 +134,8 @@ function diffRows(before: object, after: object, prefix = ''): React.ReactNode {
   });
 }
 
-/** `rest`: the panel of the Cookie Cutter, which has the everyday settings above and these open below them. */
-export function StampSection({ n, result, locked, rest = false }: { n: StampNode; result: NodeResult | undefined; locked: boolean; rest?: boolean }) {
+/** `rest`: the panel of the Cookie Cutter, which has the everyday settings above and these open below them. `hole`: its kind and size, when they stand here. */
+export function StampSection({ n, result, locked, rest = false, hole }: { hole?: React.ReactNode; n: StampNode; result: NodeResult | undefined; locked: boolean; rest?: boolean }) {
   const L = useLengths();
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
@@ -188,7 +188,8 @@ export function StampSection({ n, result, locked, rest = false }: { n: StampNode
         {!rest && <p className="hint">{shapeNote}</p>}
       </Section>
       <BackingSection n={n} result={result} locked={locked} open={rest} />
-      {(!rest || s.recess.enabled) && <Section kind="parts" title={rest ? 'Hole for the handle' : 'Handle recess'} id="stamp-recess" defaultOpen={rest} help={rest ? <>{lockNote} {isBalancedMount(s.standard) && PLACE}</> : undefined} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard, stampHandleSize(s)).name : 'on') : 'off'}>
+      {(!rest || s.recess.enabled || hole) && <Section kind="parts" title={rest ? 'Hole for the handle' : 'Handle recess'} id="stamp-recess" defaultOpen={rest} help={rest ? <>{lockNote} {isBalancedMount(s.standard) && PLACE}</> : undefined} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard, stampHandleSize(s)).name : 'on') : 'off'}>
+        {hole}
         {!rest && <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => { const error = changeSetParts(n, { hole: e.target.checked }); if (error) toast(error, 'warning'); }} data-testid="recess-enabled" /> Recess for the handle
         </label>}
