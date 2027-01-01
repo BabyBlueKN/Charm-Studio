@@ -7,13 +7,13 @@ import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelCol
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { sheetDefaults, contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { assistDefaults, sheetDefaults, contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
 import { placesLaid, placesNow, placesOn } from './solid';
 import { printedOf } from './filamentPins';
 import { apartBy } from './cutWays';
-import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import type { ByHand, Disc, Finished as FinishedPegs, PegWorkerApi } from './pegs.worker';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
 import { sumOf } from '@charm-studio/persistence/results';
@@ -45,6 +45,7 @@ import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece,
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy, type GivenLine } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
+import { byPlace, type NaturalJoint, naturalJoints, withoutCrumbs } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, rimInGroove, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes, type EdgeLoop } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, cutFlatBack, flatsIn, leansIn, growth, widest, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin, lostSkinMost, trueSeams, seamsIn, rimsIn } from '@charm-studio/mesh';
@@ -75,6 +76,7 @@ import { fittedTo, knifeLine, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { crumbsBack, lumpsBack, undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, frameOf, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planHard } from './planHardJob';
+import { assistBody, assistSeams, assistSeen } from './assistJob';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
 export interface Opened {
@@ -100,7 +102,7 @@ export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loo
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { cutCheck?: CutReport; key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
-export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
+export interface PlaceData extends Spot { edgePlaces?: number; sampled?: boolean; id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
 export interface PartsFault { message?: string; kind: 'cut' | PartsFinding['kind'] | PocketFinding['kind'] | InsideFirst['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Ragged: along a flat cut. */ flat?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
@@ -175,7 +177,7 @@ export interface Ink { hex: string; share: number; parts: Record<string, number>
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; walls: ({ part: number; mm: number } | null)[]; eyes: EyeJoint[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; walls: FinishedPegs['walls']; eyes: EyeJoint[] }
 /** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
 export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -194,9 +196,13 @@ let checking: object | null = null;
 /** So long it goes on before it says how far it is, and hears that it is to stop, ms. */
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
+function olderByIndex(keys: string[], group: OlderJoints): NonNullable<ByHand['older']> {
+  const pairs = keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number][] => isOlder(group, a, b) ? [[i, i + 1 + k]] : []));
+  return { pairs, ...(group.layout !== undefined && { layout: group.layout }), ...(group.older && { older: olderByIndex(keys, group.older) }) };
+}
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout, older, roomMm, all, places, ways, loose, locks, seats }: ChosenJoints): ByHand => ({
-  ...(older && { older: { ...(older.layout !== undefined && { layout: older.layout }), pairs: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number][] => (isOlder(older, a, b) ? [[i, i + 1 + k]] : []))) } }),
+  ...(older && { older: olderByIndex(keys, older) }),
   ...(places && { places }),
   ...(ways && { apart: apartBy(keys, ways), keys }),
   ...(loose?.length && { loose: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, Vec3 | null, number?, Vec3?][] => { const cut = loose.find(([at]) => at === partedAt(a, b)); return cut ? [[i, i + 1 + k, cut[1], cut[2] ?? 24, cut[3]]] : []; })) }),
@@ -1577,6 +1583,8 @@ const tools = toolDesk({
 
 /** Whether a rough place lies along the faces of a cut. */
 const besideCut = (mesh: Mesh, near: Int32Array, r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
+/** Of the whole figure: which things of the plan are too small for a joint of their own, a mouth, and stay on what they lie on (beside a face alone a mouth is not small); and the skin of each, mm2, that of the body last. */
+export interface JointThings { small: number[]; mm2: number[] }
 /** What `even` made last, for the step that follows it. */
 let lastEven: { mesh: Mesh; triangles: number[]; made: RepairResult } | null = null;
 /** What a cut by hand needs in a worker of its own: the part, the skin it came from with its colours, and the parts before it that were brushed. */
@@ -1771,7 +1779,7 @@ const api = {
     const mesh = part(key), { positions: q, indices: x } = mesh;
     if (kind === 'edges') {
       const { edgeShare, mostEdges } = splitterDefaults.check, { min, max } = bounds(q), tall = max[2] - min[2];
-      return faultyEdges(mesh, edgeShare * tall, mostEdges).map((face, id) => placeOf({ id, centre: [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < face.positions.length; i += 3) s += face.positions[i]!; return (3 * s) / face.positions.length; }) as Vec3, areaMm2: 0, face }));
+      return faultyEdges(mesh, edgeShare * tall, mostEdges).map((face, id) => ({ edgePlaces: face.places, sampled: face.sampled, ...placeOf({ id, centre: [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < face.positions.length; i += 3) s += face.positions[i]!; return (3 * s) / face.positions.length; }) as Vec3, areaMm2: 0, face }) }));
     }
     return placesAround(mesh, (key === '0' ? found.get(kind) : checked.get(mesh)?.issues.find((i) => i.kind === kind)?.at) ?? [], aroundMm).map((triangles, id) => {
       const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
@@ -3452,6 +3460,10 @@ const api = {
     const mesh = part(key), t = rayHit(mesh, from, way);
     return t < 0 || mesh.source[t] === -1 ? null : objects.findIndex((o) => !!o && !!maskOf(mesh, o)[t]);
   },
+  /** For AI assist (`assistJob.ts`): what each ray meets, and how much of the edges runs across plain skin. */
+  assistSeen(key: string, objects: string[], rays: { from: Vec3; way: Vec3 }[]): ({ triangle: number; part: number } | null)[] { const mesh = part(key); return assistSeen(mesh, objects, rays); },
+  async assistBody(key: string, objects: string[]): Promise<number[] | null> { const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle()); return rgb && assistBody(mesh, objects, await paintOn(mesh), (t) => { const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)); return s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]; }); },
+  async assistSeams(key: string, objects: string[]): Promise<number[]> { const mesh = part(key); return assistSeams(mesh, objects, await paintOn(mesh), assistDefaults.seam); },
   /** Where each part of the plan is, and what may be wrong with it. */
   async planLook(key: string, objects: string[]): Promise<PlanLook> {
     const mesh = part(key), { bits, thinMm } = splitterDefaults.planFix;
@@ -3509,6 +3521,19 @@ const api = {
     let mine = 0, all = 0;
     for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
     return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
+  },
+  /** The joints this part comes apart at, the flattest first, by the things of the plan that are on it (`naturalJoints`); `members` and `on`: places in `objects`. What none of them has is the body. */
+  joints(key: string, objects: readonly string[], whole: JointThings | null = null): { joints: NaturalJoint[]; on: number[]; things: JointThings } {
+    const mesh = part(key), sizes = splitterDefaults.naturalJoints, body = objects.length, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), of = Int32Array.from(mesh.source, (s) => (s === -1 ? -1 : body));
+    for (let i = body - 1; i >= 0; i--) unpackChoice(mesh, objects[i]!).forEach((v, t) => { if (v && of[t]! >= 0) of[t] = i; });
+    withoutCrumbs(mesh, near, of, sizes.crumbMm2);
+    const mm2 = Array.from({ length: body + 1 }, () => 0);
+    of.forEach((i, t) => { if (i >= 0) mm2[i]! += triangleArea(mesh.positions, mesh.indices, t); });
+    const few = sizes.smallShare * mm2.reduce((a, v) => a + v, 0), things = whole ?? { small: mm2.flatMap((v, i) => (i < body && v > 0 && v < few ? [i] : [])), mm2 };
+    // What an earlier cut left of a thing that is elsewhere, along its seam, is none of this part.
+    const left = mm2.map((v, i) => !!whole && v < few && v < sizes.leftShare * whole.mm2[i]!);
+    const each = byPlace(mesh, near, of, body + 1, sizes.placeMm2);
+    return { joints: naturalJoints(mesh, near, each.of, each.thing.map((i) => left[i]! || things.small.includes(i)), sizes), on: mm2.flatMap((v, i) => (v > 0 && !left[i] ? [i] : [])), things };
   },
   /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
   home(object: string, keys: string[]): string | null {

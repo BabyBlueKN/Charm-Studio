@@ -2,20 +2,27 @@
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { eyeDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, rejoin, thinWalls, type EyeAsk, type EyeJoint, type RejoinSizes, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, rejoin, thinWalls, type EyeAsk, type EyeJoint, type RejoinSizes, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOptions, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import { sidesOf } from './cutWays';
 import type { Goal } from './goals';
 import { giveRoom, whoGives, type Gives, type Pair, type RoomPart, type Rooms } from './rooms';
 import type { EyeChoice, MagnetChoice } from './recipe';
 
+function olderOptions(group: NonNullable<ByHand['older']>): NonNullable<PegOptions['older']> {
+  return {
+    ...(group.layout !== undefined && { layout: group.layout }),
+    ...(group.older && { older: olderOptions(group.older) }),
+    is: (a, b) => group.pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
+  };
+}
 type Chosen = PegOverride | MagnetChoice | EyeChoice;
 const isMagnet = (o: Chosen | undefined): o is MagnetChoice => o?.mode === 'magnet', isEye = (o: Chosen | undefined): o is EyeChoice => o?.mode === 'eye';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
 export type JoinAll = 'peg' | 'pin' | 'taper' | 'filament' | 'dowel';
-export interface ByHand { /** The joints from before newer cuts, and how they were laid out (`PegChoice.older`). */ older?: { layout?: number; pairs: [number, number][] }; shape?: PegShape; joints: [number, number, Chosen][]; layout?: number; roomMm?: number; all?: JoinAll; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][]; /** The keys of the parts, which say what hung together in each cut. */ keys?: string[]; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null, number?, Vec3?][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[]; seats?: [number, number][] }
+export interface ByHand { /** The joints from before newer cuts, and how they were laid out (`PegChoice.older`). */ older?: { older?: ByHand['older']; layout?: number; pairs: [number, number][] }; shape?: PegShape; joints: [number, number, Chosen][]; layout?: number; roomMm?: number; all?: JoinAll; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][]; /** The keys of the parts, which say what hung together in each cut. */ keys?: string[]; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null, number?, Vec3?][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[]; seats?: [number, number][] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -44,7 +51,7 @@ const api = {
     const kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;
     const flat = (a: number, b: number) => hand.loose?.find(([i, k]) => (i === a && k === b) || (i === b && k === a));
     const ways = new Map<number, WayUp>(), wayOf = (i: number): WayUp => { let w = ways.get(i); if (!w) ways.set(i, (w = bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best)); return w; };
-    const options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }), ...(hand.keys && { sides: sidesOf(hand.keys) }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.seats && { seats: [...hand.seats, ...eyes.filter((e) => e.made).map((e): [number, number] => e.parts)] }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.older && { older: { ...(hand.older.layout !== undefined && { layout: hand.older.layout }), is: (a: number, b: number): boolean => hand.older!.pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) } }), ...(hand.loose?.length && { pulled: (a: number, b: number) => flatBackIn(flat(a, b)?.[3] ?? 24), loose: (a: number, b: number): boolean | Vec3 => { const one = flat(a, b); return one ? one[2] ?? true : false; }, aside: (a: number, b: number) => flat(a, b)?.[4] }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) || isEye(o) ? undefined : o; } };
+    const options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }), ...(hand.keys && { sides: sidesOf(hand.keys) }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.seats && { seats: [...hand.seats, ...eyes.filter((e) => e.made).map((e): [number, number] => e.parts)] }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.older && { older: olderOptions(hand.older) }), ...(hand.loose?.length && { pulled: (a: number, b: number) => flatBackIn(flat(a, b)?.[3] ?? 24), loose: (a: number, b: number): boolean | Vec3 => { const one = flat(a, b); return one ? one[2] ?? true : false; }, aside: (a: number, b: number) => flat(a, b)?.[4] }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) || isEye(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? o : undefined; };
     // Without magnets just as before there were any.
     const { parts: holed, joints, magnets = [] }: { parts: Mesh[]; joints: PegJoint[]; magnets?: MagnetJoint[] } = !pegs ? { parts: given, joints: [] }
@@ -62,7 +69,7 @@ const api = {
     });
     const finished = holed.map((p, i) => made[i]!.room?.mesh ?? p);
     return {
-      holed, joints, parts: finished, walls: thinWalls(finished, magnets, magnetDefaults.wallMm), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
+      holed, joints, parts: finished, walls: thinWalls(finished, magnets, magnetDefaults.wallMm, holed), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
       shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
       built: pegs ? joints.flatMap((j, joint) => builtMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [],
       holes: pegs ? joints.flatMap((j, joint) => holeMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [], made: pegs ? joints.map((j) => ({ ...joinMade(j, pegs), ...(slantHangs(j, options.down, splitterDefaults.wayUp.overhangDeg) && { props: true as const }) })) : [],

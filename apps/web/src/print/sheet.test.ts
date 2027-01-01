@@ -4,7 +4,7 @@ import type { SheetJob } from '../export/worker';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setHeight, setHow, setOwns, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
+const { addFiles, addHeld, asMade, changeOwns, choose, hexesOf, itemName, itemsOf, loseFile, holdParts, NO_SHEET, ownsOf, painted, namesIn, partNames, rearrange, runNames, setHeight, setHow, setOwns, setSupport, sortFiles, stay, undoArrange, useSheet, waysFor, withOwns } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -32,6 +32,82 @@ describe('the list of parts from several files', () => {
     vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [{ ...part('held 0'), own: { fill_places: 'light' } }, part('held 1')], heightMm: 0, guess: false, ignored: false });
     await addHeld({ key: '1', plain: true, hexes: [] }, 'Toy', [], { sparse_infill_density: '30%', follow_layers: '2', layer_height: '0.12' });
     expect(now().hows).toEqual({ 'held 0': { own: { follow_layers: '2', layer_height: '0.12', fill_places: 'light' } }, 'held 1': { own: { sparse_infill_density: '30%', follow_layers: '2', layer_height: '0.12' } } });
+  });
+  describe('a file that prints as its designer set it', () => {
+    const thin = { own: { layer_height: '0.12', wall_loops: '4', brim_type: 'outer_only' }, support: true }, bare = { own: { layer_height: '0.12' }, support: false };
+    const made = (): void => void vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [{ ...part(`${id} 0`), file: thin }, { ...part(`${id} 1`), file: bare }], heightMm: 20, guess: false, ignored: true, notTaken: '' }));
+    const how = (file: number, k: number) => now().hows[now().files[file]!.parts[k]!.id];
+    it('brings its settings and its support, and no support to other files', async () => {
+      await addFiles([file('one.stl')]);
+      made();
+      await addFiles([file('two.3mf')]);
+      await addFiles([file('three.stl')]);
+      expect(now().support).toBe(true);
+      expect([how(1, 0), how(1, 1)]).toEqual([{ walls: 4, own: { layer_height: '0.12', brim_type: 'outer_only' } }, { own: { layer_height: '0.12' }, support: 'none' }]);
+      expect([how(0, 0), how(0, 1), how(2, 0), how(2, 1)]).toEqual(Array(4).fill({ support: 'none' }));
+    });
+    it('prints as all others once that is unticked, and the support goes too', async () => {
+      await addFiles([file('one.stl')]);
+      setHow(now().files[0]!.parts[1]!.id, { support: 'none', walls: 3 });
+      made();
+      await addFiles([file('two.3mf')]);
+      const id = now().files[1]!.id;
+      asMade(id, false);
+      expect([now().support, now().hows]).toEqual([false, { [now().files[0]!.parts[1]!.id]: { support: 'none', walls: 3 } }]);
+      asMade(id, true);
+      loseFile(id);
+      expect([now().support, Object.keys(now().hows)]).toEqual([false, [now().files[0]!.parts[1]!.id]]);
+    });
+    it('leaves support alone that a person turned on', async () => {
+      await addFiles([file('one.stl')]);
+      setSupport(true);
+      made();
+      await addFiles([file('two.3mf')]);
+      expect(how(0, 0)).toBeUndefined();
+      asMade(now().files[1]!.id, false);
+      expect(now().support).toBe(true);
+    });
+    it('gives no support of one file to another that is unticked, and ticks it again as it was', async () => {
+      made();
+      await addFiles([file('one.3mf')]);
+      vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [{ ...part(`${id} 0`), file: bare }], heightMm: 20, guess: false, ignored: true, notTaken: '' }));
+      await addFiles([file('two.3mf')]);
+      const id = now().files[1]!.id, as = { own: { layer_height: '0.12' }, support: 'none' };
+      expect(how(1, 0)).toEqual(as);
+      asMade(id, false);
+      expect([now().support, how(1, 0)]).toEqual([true, { support: 'none' }]);
+      asMade(id, true);
+      expect(how(1, 0)).toEqual(as);
+      // One that asks itself has its support back.
+      const first = now().files[0]!.id;
+      made();
+      await addFiles([file('three.3mf')]);
+      asMade(first, false);
+      expect([how(0, 0), how(0, 1)]).toEqual([{ support: 'none' }, { support: 'none' }]);
+      asMade(first, true);
+      expect([how(0, 0)!.support, how(0, 1)!.support]).toEqual([undefined, 'none']);
+    });
+    it('gives all parts the support that a person turns on, but for where none was chosen', async () => {
+      await addFiles([file('one.stl')]);
+      made();
+      await addFiles([file('two.3mf')]);
+      setHow(now().files[0]!.parts[1]!.id, { support: 'none' });
+      setSupport(false);
+      setSupport(true);
+      expect([how(0, 0), how(0, 1), how(1, 1)?.support]).toEqual([undefined, { support: 'none' }, 'none']);
+      loseFile(now().files[1]!.id);
+      expect([now().support, how(0, 0)]).toEqual([true, undefined]);
+    });
+    it('keeps what a person chose for a part of it', async () => {
+      made();
+      await addFiles([file('one.3mf')]);
+      const { id, parts } = now().files[0]!;
+      changeOwns(parts[0]!.id, 'sparse_infill_density', '40%');
+      asMade(id, false);
+      expect(how(0, 0)).toEqual({ own: { sparse_infill_density: '40%' } });
+      asMade(id, true);
+      expect(how(0, 0)).toEqual({ walls: 4, own: { layer_height: '0.12', brim_type: 'outer_only', sparse_infill_density: '40%' } });
+    });
   });
   it('names the file of a part only where two files have one of that name', () => {
     const files = [['a', 'Robot.obj', ['arm', 'head']], ['b', 'House.3mf', ['arm', 'arm', 'door']]].map(([id, name, parts]) => ({ id: id as string, name: name as string, heightMm: 0, guess: false, ignored: false, parts: (parts as string[]).map((n, i) => ({ ...part(`${id as string} ${i}`), name: n })) }));
@@ -74,6 +150,32 @@ describe('the list of parts from several files', () => {
     loseFile(now().files[0]!.id);
     expect(now()).toMatchObject({ files: [], choices: {}, stays: {} });
     expect(sheetDropInWorker).toHaveBeenLastCalledWith([a, b]);
+  });
+  it('gives a small file without a unit the size it has beside those that came with it', async () => {
+    const add = (high: number, heightMm: number, guess: boolean) => vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [part(`${id} 0`)], heightMm, guess, ignored: false, box: { low: [0, 0, 0], high: [8, 2, high] } }));
+    vi.mocked(sheetScaleInWorker).mockClear().mockImplementation((ids) => Promise.resolve(ids.map((id) => part(id))));
+    add(3.2, 60, true); add(40, 40, false);
+    await addFiles([file('mouth.stl'), file('head.stl')]);
+    const [mouth, head] = now().files;
+    expect([mouth, head]).toMatchObject([{ heightMm: 3.2, guess: true, beside: true }, { heightMm: 40, guess: false }]);
+    expect(head!.beside).toBeUndefined();
+    expect(sheetScaleInWorker).toHaveBeenCalledExactlyOnceWith([`${mouth!.id} 0`], 3.2 / 60);
+    // By itself it is a guess, as before.
+    add(3.2, 60, true);
+    await addFiles([file('mouth.stl')]);
+    expect(now().files[2]).toMatchObject({ heightMm: 60, guess: true });
+    expect(sheetScaleInWorker).toHaveBeenCalledOnce();
+  });
+  it('says so when sizes beside each other cannot be given, and still takes further files', async () => {
+    const add = (high: number, heightMm: number, guess: boolean) => vi.mocked(sheetAddInWorker).mockImplementationOnce(({ id }) => Promise.resolve({ parts: [part(`${id} 0`)], heightMm, guess, ignored: false, box: { low: [0, 0, 0], high: [8, 2, high] } }));
+    add(3.2, 60, true); add(40, 40, false);
+    vi.mocked(sheetScaleInWorker).mockRejectedValueOnce(new Error('gone'));
+    await addFiles([file('mouth.stl'), file('head.stl')]);
+    expect(now()).toMatchObject({ reading: null, problems: ['These files could not be given their sizes beside each other. Check the height of each.'], files: [{ heightMm: 60, guess: true }, { heightMm: 40 }] });
+    expect(now().files[0]!.beside).toBeUndefined();
+    await addFiles([file('one.stl')]);
+    expect(now().files.map((f) => f.name)).toEqual(['mouth.stl', 'head.stl', 'one.stl']);
+    expect(now().problems).toEqual([]);
   });
   it('gives a file another height, and its parts then find a new place', async () => {
     await addFiles([file('one.stl')]);

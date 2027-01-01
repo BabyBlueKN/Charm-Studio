@@ -64,6 +64,20 @@ Five tools: `splitter_state`, `splitter_colours`, `splitter_views`, `splitter_st
 - Prices and stock come from the assistant's own look at the web. Charm Studio does not check them, and says so.
 - An answer comes within 40 s. A longer step goes on, and `splitter_state` waits for it. One window and one request at a time (`apps/web/splitterBridge.ts`).
 
+## AI assist on the automatic split
+
+Tick **AI assist** under the tools of the 3D Splitter, then choose **Split it for me**. The app plans and checks the parts by itself. Then Claude or Codex, the one chosen in **Settings**, looks at pictures of the plan and mends it: join two parts, leave one out, add one, move an edge, give a patch to another part, a name or a connector. Nothing is cut before you press **Cut it**.
+
+- Each answer goes through a fixed list of steps (`apps/web/src/ai/assistContract.ts`). The assistant has no tools and cannot open, save, print or buy anything.
+- The app measures the plan after each step and takes back what made it worse. At most three rounds and ten minutes; **Stop** keeps what there is.
+- **What AI assist changed** lists each change with its own Undo and one for all of them.
+- After the cut it looks once more, at the cut parts and at what the check before printing found. Only the parts it changes are cut again, and the check has to come out no worse.
+- The box counts as your permission to send pictures of the model to the company of that assistant. It is off until you tick it, and stays as you left it.
+- It uses your own Claude or Codex allowance. How much is behind the "?" in the list.
+- It works in the window on the computer itself, not on the address of the hosted app.
+
+The design and the limits are in [docs/design/AI_ASSIST.md](design/AI_ASSIST.md).
+
 ## The Inventory
 
 In the window that `npm run mcp` opened, choose **Inventory**, **Add filaments**, **With Claude or Codex** and turn it on. Two tools (`apps/web/src/ai/stockContract.ts`):

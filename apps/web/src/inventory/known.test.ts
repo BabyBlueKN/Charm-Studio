@@ -5,7 +5,7 @@ import { vendorData } from '@charm-studio/catalog/vendors';
 import { commands, createProject, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
 import { FILAMENTS, NEW_FILAMENT, type Filament } from './filaments';
 import { readGiven, type Reading } from './given';
-import { canChoose, fromRolls, matchRow, materialIn, plainCatalogue, resolve, rowOf, spoolOfSlot, withOwn } from './known';
+import { canChoose, fromRolls, matchRow, materialIn, plainCatalogue, resolve, rowOf, slotColor, spoolOfSlot, withOwn } from './known';
 
 const cat = mergeVendors(bambuCatalog, vendorData), all = plainCatalogue(cat);
 const row = (over: Partial<Filament>): Filament => ({ ...NEW_FILAMENT, more: {}, ...over });
@@ -46,6 +46,8 @@ describe('what the catalog does not know', () => {
   it('finds one without a color name in a design saved when that was spelled another way', () => {
     const { product, spool } = one({ brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: '', code: '', hex: ['#7A3E9D'] }), slot = slotFor(product, spool), more = withOwn(cat, [product]);
     expect(slot.colourName).toBe('Unnamed color');
+    expect(slotColor(more, { ...slot, colourName: 'Unnamed colo\u0075r' })).toEqual({ product, color: spool });
+    expect(slotColor(more, { ...slot, colourName: 'Other' })).toBeNull();
     for (const colourName of ['Unnamed color', 'Unnamed colo\u0075r']) expect(spoolOfSlot(more, { ...slot, colourName })).toEqual({ productId: product.id, colour: 'Unnamed color' });
   });
   it('another color of a known filament prints as that filament', () => {

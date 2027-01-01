@@ -5,12 +5,13 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { create } from 'zustand';
-import { fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
+import { figureStrengthDefaults, fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
 import { fillLevel, ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
 import { profileInWorker } from '../export/client';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Pick as Choose, Segments } from './parts';
+import type { PlatePart } from './plates';
 import './settings.css';
 
 /** What the rows show and change. */
@@ -53,7 +54,7 @@ type Known = Pick<SettingsHost, 'base' | 'plan' | 'process'>;
 /* ------------------------------------------------------------------ the words */
 
 const slicer = (word: string): string => `In Bambu Studio: ${word}.`;
-const PATTERNS: Readonly<Record<string, string>> = { grid: 'Grid', gyroid: 'Waves (gyroid)', cubic: 'Cubes', triangles: 'Triangles', honeycomb: 'Honeycomb', line: 'Lines', lightning: 'Only under the top (lightning)', concentric: 'Rings', 'zig-zag': 'Straight lines' };
+const PATTERNS: Readonly<Record<string, string>> = { grid: 'Grid', gyroid: 'Waves (gyroid)', cubic: 'Cubes', triangles: 'Triangles', honeycomb: 'Honeycomb', line: 'Lines', lightning: 'Nearly hollow, easy to crush (lightning)', concentric: 'Rings', 'zig-zag': 'Straight lines' };
 const YES = { '0': 'No', '1': 'Yes' };
 interface Words { label: string; help: string; slicer: string; unit?: string; names?: Readonly<Record<string, string>> }
 export const WORDS: Readonly<Record<OwnKey, Words>> = {
@@ -62,13 +63,16 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   wall_loops: { label: 'Walls', help: 'How many lines go around each layer. More make a part stronger.', slicer: 'Wall loops', unit: 'count' },
   top_shell_layers: { label: 'Solid on top', help: 'How many layers under a flat top are filled without gaps. With too few the filling shows through.', slicer: 'Top shell layers', unit: 'count' },
   bottom_shell_layers: { label: 'Solid below', help: 'How many layers at the bottom are filled without gaps.', slicer: 'Bottom shell layers', unit: 'count' },
-  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures; more takes longer.', slicer: 'Sparse infill density', unit: '%' },
+  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures. Less makes them easy to crush, more takes longer.', slicer: 'Sparse infill density', unit: '%' },
   sparse_infill_pattern: { label: 'Pattern', help: 'How the inside is drawn. Waves and cubes hold in every direction. A filling of 100 % takes only straight lines or rings.', slicer: 'Sparse infill pattern', names: PATTERNS },
   brim_type: { label: 'Brim', help: 'One thin layer around the foot of a part that helps it stay on the plate. Pull it off after printing. Each part of a color gets its own brim or none. Only one with "Where needed" or ears beside others with a ring is printed apart from them.', slicer: 'Brim type', names: { auto_brim: 'Where needed', no_brim: 'None', outer_only: 'A ring around it', brim_ears: 'Ears placed by hand' } },
   brim_width: { label: 'Width of the ring', help: 'A wider ring holds better.', slicer: 'Brim width', unit: 'mm' },
   seam_position: { label: 'Seam', help: 'Each layer starts somewhere, and the starts leave a fine line. Here you say where.', slicer: 'Seam position', names: { aligned: 'In one line', back: 'At the back', nearest: 'At the nearest corner', random: 'Scattered' } },
   ironing_type: { label: 'Smooth the top', help: 'The hot nozzle goes over flat tops once more. They get even and shiny, and it takes longer.', slicer: 'Ironing Type', names: { 'no ironing': 'No', topmost: 'Only the very top', top: 'Every flat top' } },
   support_on_build_plate_only: { label: 'Stands on', help: 'Support that stands on the part itself leaves marks there.', slicer: 'On build plate only', names: { '0': 'Plate and parts', '1': 'Plate only' } },
+  // No rows: an opened file brings them along.
+  support_type: { label: 'Kind of support', help: 'Like a tree or straight up, by itself or only where it was painted.', slicer: 'Type', names: { 'normal(auto)': 'Straight', 'tree(auto)': 'Like a tree', 'normal(manual)': 'Straight, where painted', 'tree(manual)': 'Like a tree, where painted' } },
+  support_style: { label: 'Style of support', help: 'How the support is built.', slicer: 'Style', names: { default: 'Standard', grid: 'Grid', snug: 'Close to the part', tree_slim: 'Thin tree', tree_strong: 'Strong tree', tree_hybrid: 'Tree and grid', tree_organic: 'Smooth tree' } },
   support_threshold_angle: { label: 'Slopes below', help: 'Slopes flatter than this get support. 0° lies flat, 90° stands upright.', slicer: 'Threshold angle', unit: 'deg' },
   support_top_z_distance: { label: 'Gap to the part', help: 'A wide gap comes off easily. A narrow one leaves a smoother underside and holds on harder.', slicer: 'Top Z distance', unit: 'mm' },
   support_interface_spacing: { label: 'Lines under the part', help: 'How close the last lines of support lie. Close lines leave a smoother face on the part and are harder to take off. Not yet proven by a print.', slicer: 'Top interface spacing', names: { '0.5': 'Apart', '0.2': 'Close', '0': 'Closed' } },
@@ -78,10 +82,10 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   initial_layer_print_height: { label: 'First layer', help: 'How thick it is. A thicker first layer forgives a plate that is not quite level.', slicer: 'Initial layer height', unit: 'mm' },
   initial_layer_speed: { label: 'First layer speed', help: 'Slower helps the first layer to stick. The lines that fill it follow, a little faster.', slicer: 'the page Speed, Initial layer', unit: 'mm/s' },
   even_gloss: { label: 'Even gloss', help: 'The outside walls go at one slow speed, so that they shine the same all over. It shows most on silk and matt filament. Where a wall leans out far, or a layer is very small, the printer still slows down.', slicer: 'the page Speed, Outer wall', names: YES },
-  reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for hardly any more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
+  reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for a little more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
-  follow_layers: { label: 'Variable layer height', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colors that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: { ...YES, '2': 'Automatic' } },
+  follow_layers: { label: 'Variable layer height', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colors keep even layers where a tower or a purge piece stands beside them.', slicer: 'the tool Variable layer height', names: { ...YES, '2': 'Automatic' } },
   free_edge: { label: 'Edges that fit', help: 'The first layer comes out a little wide. Where a hidden edge on the plate goes into a joint, it is set back a little.', slicer: 'the list of objects, a negative part inside its part', names: { '0': 'As drawn', '1': 'Set back' } },
   care_places: { label: 'Weak places', help: 'Thin places get more walls, as they break first. Where a part is slim it prints slower, as it sways there.', slicer: 'shapes named "walls" and "slower" inside the part', names: { '0': 'As the rest', '1': 'With care' } },
   follow_fine: { label: 'Finer or faster', help: 'How fine the layers are that follow the shape.', slicer: 'the tool Variable layer height', names: { '50': 'the middle' } },
@@ -101,12 +105,20 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 
 /* ------------------------------------------------------------------ rows */
 
+/** What a figure's parts print with by themselves, once the plates are known: a thin one has more walls than the rest. */
+export function withThin(base: SettingsNow | null, parts: readonly Pick<PlatePart, 'id' | 'thin'>[], keyOf: (id: string) => string | undefined): SettingsNow | null {
+  const all = base?.all.wall_loops;
+  if (!base || !all) return base;
+  return { ...base, parts: { ...base.parts, ...Object.fromEntries(parts.flatMap(({ id, thin }) => { const key = keyOf(id); return key === undefined || thin === undefined ? [] : [[key, { ...base.parts[key], wall_loops: String(Number(all) + (thin ? figureStrengthDefaults.thin.more : 0)) }]]; })) } };
+}
 /** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
 export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
   if (part === null) return base?.all[key] ?? null;
   const level = fillLevel(own.all);
   if (key === 'fill_places') return level ?? 'even';
   if (key === 'sparse_infill_density' && level) return written(key, fillPlaceDefaults.levels[level].base);
+  // A height of its own keeps its layers even.
+  if (key === 'follow_layers' && own.parts[part]?.layer_height) return '0';
   return own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null;
 };
 const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;
@@ -150,7 +162,7 @@ export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string
   return (
     <Row h={h} k={k} part={part} start={start}>
       <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
-        onCommit={(v) => { const to = written(k, v), preset = k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even'; h.change(part, k, !preset && same(to, start) ? null : to); }} />
+        onCommit={(v) => { const to = written(k, v), preset = (k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even') || /* Not known yet whether it is a thin one. */ (k === 'wall_loops' && part !== null && !h.base?.parts[part]); h.change(part, k, !preset && same(to, start) ? null : to); }} />
     </Row>
   );
 }

@@ -237,6 +237,43 @@ test('a thin bowl that comes standing on its edge is offered fins where it is sa
   expect(file).toMatch(/value="[^"]+, fin 2"/);
   expect(file).toContain('key="brim_type" value="no_brim"');
 });
+test('a tall column is offered fins, and they stand at two corners of it in the place of a brim', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await toSplit(page);
+  const at = [[-3, 0, -3], [3, 0, -3], [3, 0, 3], [-3, 0, 3], [-3, 71, -3], [3, 71, -3], [3, 71, 3], [-3, 71, 3]], faces = [[1, 2, 3, 4], [8, 7, 6, 5], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 8, 4], [4, 8, 5, 1]];
+  await id(page, 'model-input').setInputFiles({ name: 'column.obj', mimeType: 'application/octet-stream', buffer: Buffer.from([...at.map((q) => `v ${q.join(' ')}`), ...faces.map((f) => `f ${f.join(' ')}`)].join('\n')) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('71');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await laid(page);
+  await id(page, 'check-more').click({ timeout: 90_000 });
+  // A brim and a joined foot would do as well: both are offered where it is said that it may come off the plate.
+  const fins = id(page, 'hold-fins');
+  await expect(id(page, 'hold-fix')).toBeVisible();
+  await expect(fins).toHaveText('Add fins');
+  await shot(page, 'column-before');
+  await fins.click();
+  await laid(page);
+  await expect(fins).toHaveCount(0);
+  for (const gone of ['stand-warning', 'hold-warning']) await expect(id(page, gone)).toHaveCount(0);
+  await expect(id(page, 'hold-fine')).toContainText('held by thin fins');
+  await shot(page, 'column-after');
+  // Taken away again, they are offered again.
+  await id(page, 'hold-remove').click();
+  await laid(page);
+  await expect(fins).toBeVisible({ timeout: 90_000 });
+  await fins.click();
+  await laid(page);
+  await expect(id(page, 'hold-fine')).toContainText('held by thin fins', { timeout: 90_000 });
+  const file = await parts(page);
+  expect(file).toMatch(/value="[^"]+, fin 2"/);
+  expect(file).not.toMatch(/value="[^"]+, fin 3"/);
+  expect(file).toContain('key="brim_type" value="no_brim"');
+});
 test('"Find a better side" stands a thin bowl on its edge and gives it its fins by itself', async ({ page }) => {
   test.setTimeout(400_000);
   await page.goto('/');

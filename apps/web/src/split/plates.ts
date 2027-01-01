@@ -121,12 +121,27 @@ export function chooseSecondNozzle(id: string, parts: boolean): void {
 const WAY = 'charm-studio:splitter-profile';
 /** The profile and the nozzle a split model is printed with. Choices of this browser, like the printer. */
 export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefined: the usual one of the printer. */ bedType?: string | undefined }
-export const SPLIT_PROFILES: readonly StrategyKind[] = ['max-speed', 'balanced', 'max-detail'];
-const usualWay: SplitWay = { strategy: splitterDefaults.project.strategy as StrategyKind, nozzleMm: splitterDefaults.project.nozzleMm };
+/** What Balanced is for a figure. */
+export const BALANCED: StrategyKind = 'figure-balanced';
+/** The profiles of a figure in the words of the page. All are as strong; they differ in how fine the outside is. */
+export const FIGURE_QUALITIES: readonly { id: StrategyKind; name: string; text: string }[] = [
+  { id: 'figure-speed', name: 'Speed', text: 'Steep walls get thicker layers' },
+  { id: BALANCED, name: 'Balanced', text: 'Good for most things' },
+  { id: 'figure-quality', name: 'Quality', text: 'Finer layers, slower outside' },
+  { id: 'figure-ultra', name: 'Ultra', text: 'Finest layers everywhere' },
+];
+export const SPLIT_PROFILES: readonly StrategyKind[] = FIGURE_QUALITIES.map((q) => q.id);
+/** Names that a profile was kept under before, each with the one that is nearest to it now. */
+const BEFORE: Readonly<Record<string, StrategyKind>> = { quick: 'figure-speed', 'max-speed': 'figure-speed', balanced: BALANCED, light: BALANCED, 'max-detail': 'figure-ultra' };
+/** The profile that was kept under this name. */
+export const splitProfile = (id: unknown): StrategyKind | undefined => SPLIT_PROFILES.find((p) => p === id || (typeof id === 'string' && Object.hasOwn(BEFORE, id) && p === BEFORE[id]));
+/** The name that settings of one's own are kept under with it: the same as before. */
+export const profileName = (s: StrategyKind): string => ({ 'figure-speed': 'max-speed', 'figure-balanced': 'balanced', 'figure-ultra': 'max-detail' } as Partial<Record<StrategyKind, string>>)[s] ?? s;
+const usualWay: SplitWay = { strategy: splitProfile(splitterDefaults.project.strategy)!, nozzleMm: splitterDefaults.project.nozzleMm };
 export const useSplitWay = create<SplitWay>(() => {
   try {
     const v = JSON.parse(kept(WAY) ?? '{}') as Partial<SplitWay> | null;
-    return { strategy: SPLIT_PROFILES.find((s) => s === v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm, ...(typeof v?.bedType === 'string' && { bedType: v.bedType }) };
+    return { strategy: splitProfile(v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm, ...(typeof v?.bedType === 'string' && { bedType: v.bedType }) };
   } catch {
     return usualWay;
   }

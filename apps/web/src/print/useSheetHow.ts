@@ -11,14 +11,14 @@ import type { PrintCost } from '../export/shownPart';
 import { layerTimes, useCosts } from './costs';
 import { howChanged, useHow } from './HowParts';
 import type { Over } from './laidNow';
-import { useBase, valueOf, type SettingsHost } from './SettingRows';
+import { useBase, valueOf, withThin, type SettingsHost } from './SettingRows';
 import { changeOwns, ownsOf, setOwns, useSheet, withOwns } from './sheet';
 import type { SheetPlates } from './useSheetPlates';
 
 export function useSheetHow({ catalog, plates: p, parts, open, onOpen, disabled }: { catalog: BambuCatalog | null; plates: SheetPlates; /** Those that print. */ parts: readonly SheetPartSaid[]; open: string | null; onOpen: (id: string | null) => void; disabled: boolean }) {
   const all = useSheet((s) => s.all), hows = useSheet((s) => s.hows), own = useMemo((): OwnChanges => ownsOf({ all, hows }), [all, hows]), { printer, way, job, asked, seen, seenItems, ready } = p;
   const known = useBase(useMemo(() => (catalog && printer ? planFigure(catalog, printer, way) : null), [catalog, printer, way]));
-  const h: SettingsHost = { ...known, own, wanted: own, disabled, change: changeOwns, setAll: setOwns }, there = parts.some((q) => q.id === open), part = there ? open : null;
+  const h: SettingsHost = { ...known, base: withThin(known.base, p.shown?.plates.flatMap((q) => q.parts) ?? [], (id) => seenItems[Number(id)]?.id), own, wanted: own, disabled, change: changeOwns, setAll: setOwns }, there = parts.some((q) => q.id === open), part = there ? open : null;
   const how = useHow({ h, choice: [open, onOpen], single: parts.length === 1 ? parts[0]!.id : null, apart: false, shown: p.shown, keyOf: (id) => seenItems[Number(id)]?.id,
     orderKey: (id, plate) => {
       const item = seenItems[Number(id)], run = seen?.runs[plate.file ?? 0];

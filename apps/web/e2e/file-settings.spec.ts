@@ -168,7 +168,7 @@ for (const own of [false, true]) test(`looking at the settings of the file leave
   await step('print');
   await id('print-printer').first().selectOption('N2S');
   await id('print-pegs').check({ timeout: 90_000 });
-  await id('print-quality').getByRole('radio', { name: /Fast/ }).click();
+  await id('print-quality').getByRole('radio', { name: /Speed/ }).click();
   const file = async () => {
     await expect(id('print-stage-note')).toBeHidden({ timeout: 90_000 });
     await expect(id('print-save')).toBeEnabled({ timeout: 90_000 });
@@ -191,7 +191,7 @@ for (const own of [false, true]) test(`looking at the settings of the file leave
   await page.keyboard.press('Escape');
   await expect(id('printing-dialog')).toBeHidden();
   await expect(id('print-pegs')).toBeChecked();
-  await expect(id('print-quality').getByRole('radio', { name: /Fast/ })).toBeChecked();
+  await expect(id('print-quality').getByRole('radio', { name: /Speed/ })).toBeChecked();
   await expect(id('print-printer').first()).toHaveValue('N2S');
   await expect(id('pegs-left')).toHaveCount(0);
   expect(await file()).toEqual(before);

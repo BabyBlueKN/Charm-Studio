@@ -5,9 +5,9 @@ import { lineMm2, readTines, type TineAt } from '../src/finRead';
 import { readLayers } from '../src/layers';
 
 type Line = [x0: number, y0: number, x1: number, y1: number, wideMm: number];
-/** Layers 0.2 mm high with their tops at the heights given, each with its lines. */
-function sliced(layers: readonly (readonly [z: number, lines: readonly Line[]])[]) {
-  const body = layers.map(([z, lines]) => [`; CHANGE_LAYER`, `; Z_HEIGHT: ${z}`, `; LAYER_HEIGHT: 0.2`, `; FEATURE: Outer wall`, ...lines.flatMap(([x0, y0, x1, y1, w]) => [`; LINE_WIDTH: ${w}`, `G1 X${x0} Y${y0} F6000`, `G1 X${x1} Y${y1} E.05 F1200`])].join('\n')).join('\n');
+/** Layers with their tops at the heights given, 0.2 mm high if not told otherwise, each with its lines. */
+function sliced(layers: readonly (readonly [z: number, lines: readonly Line[], high?: number])[]) {
+  const body = layers.map(([z, lines, high = 0.2]) => [`; CHANGE_LAYER`, `; Z_HEIGHT: ${z}`, `; LAYER_HEIGHT: ${high}`, `; FEATURE: Outer wall`, ...lines.flatMap(([x0, y0, x1, y1, w]) => [`; LINE_WIDTH: ${w}`, `G1 X${x0} Y${y0} F6000`, `G1 X${x1} Y${y1} E.05 F1200`])].join('\n')).join('\n');
   return readLayers(new TextEncoder().encode(`; HEADER_BLOCK_START\n; total estimated time: 4m 0s\n; HEADER_BLOCK_END\n; CONFIG_BLOCK_START\n; filament_colour = #FF0000\n; filament_density = 1.25\n; filament_diameter = 1.75\n; filament_type = PLA\n; CONFIG_BLOCK_END\n; EXECUTABLE_BLOCK_START\nG90\nM83\nT0\n${body}\n; EXECUTABLE_BLOCK_END\n`));
 }
 const R = finDefaults.read, FULL = lineMm2(0.42, 0.2);
@@ -54,6 +54,17 @@ describe('the tines of a fin in the sliced file', () => {
     expect(read.weak).toEqual([{ tine: 1, x: 30, y: 20.35, z: 1.8, mm2: 0 }]);
     expect(read.leastMm2).toBeCloseTo(2 * FULL, 3);
     expect(read.mostMm2).toBeCloseTo(4 * FULL, 3);
+  });
+  it('reads a tine in layers of other heights than it was cut for, and nothing into the layers of another object', () => {
+    // Three layers whose middles lie in the tine (1.6 to 2 mm), and one of another object at a height between them.
+    const other: Line[] = [[80, 80, 90, 80, 0.42]], read = readTines(sliced([[1.72, twice, 0.1], [1.77, other, 0.1], [1.86, twice, 0.14], [1.98, twice, 0.12]]), [tine], 0.2, R);
+    expect(read).toMatchObject({ layers: 3, missing: 0, weak: [] });
+    expect(read.leastMm2).toBeCloseTo(2 * [0.1, 0.14, 0.12].reduce((a, h) => a + lineMm2(0.42, h), 0), 3);
+    // Only one thick layer falls into it: two lines still, and no hole.
+    expect(readTines(sliced([[1.66, twice, 0.28], [1.94, twice, 0.28], [2.22, twice, 0.28]]), [tine], 0.2, R)).toMatchObject({ layers: 1, missing: 0, weak: [] });
+    // The object has a layer there, but the tine is not in it.
+    const fin: Line[] = [[9.79, 5, 9.79, 15, 0.42]];
+    expect(readTines(sliced([[1.72, twice, 0.1], [1.86, fin, 0.14], [1.98, twice, 0.12]]), [tine], 0.2, R).weak).toMatchObject([{ z: 1.86, mm2: 0 }]);
   });
   it('has nothing to say without tines', () => {
     expect(readTines(sliced([[2, twice]]), [], 0.2, R)).toEqual({ tines: 0, layers: 0, leastMm2: 0, mostMm2: 0, weak: [], missing: 0 });

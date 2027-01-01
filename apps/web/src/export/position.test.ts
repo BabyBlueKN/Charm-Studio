@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
 import { petalBowl } from '../../../../packages/bambu3mf/test/petalBowl';
-import { better, finsOn, positionOf, standsAs, tooTall, worthTurning, type Lying } from './position';
+import { better, finsOn, positionOf, spotsOf, standsAs, tooTall, wideFootHolds, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
 let engine: Engine;
@@ -72,6 +72,11 @@ it('does not turn a part that needs support of ours anyway onto a much rougher s
   expect(worthTurning(on({ costMm3: 16000 }), was), 'not much rougher, and held').toBe(true);
   expect(worthTurning(on({ stands: 'foot', why: 'top' }), was), 'it prints by itself there').toBe(true);
   expect(worthTurning(on({ stands: 'falls', why: 'top', costMm3: 100 }), lying({ stands: 'held', costMm3: 9000 })), 'nor from held to falling').toBe(false);
+  // Measured of a shirt whose hem and sleeves hang: tilted on a small foot more of it would hang, and nothing would hold that.
+  const shirt = lying({ stands: 'held', seenMm2: 102, costMm3: 4342 });
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 172, costMm3: 8878 }), shirt), 'much rougher, and only with a foot').toBe(false);
+  expect(worthTurning(lying({ stands: 'foot', why: 'top', seenMm2: 110, costMm3: 5000 }), shirt), 'about as rough, without support').toBe(true);
+  expect(worthTurning(lying({ stands: 'stands', seenMm2: 172, costMm3: 8878 }), shirt), 'it stands by itself there').toBe(true);
 });
 
 describe('the way that is found', () => {
@@ -131,6 +136,15 @@ describe('the way that is found', () => {
     // Too tall for its foot: on its side it has to be held, and says so.
     for (const long of [51, 61]) expect(positionOf(column(long)).best, `${long} mm`).toMatchObject({ stands: 'held', outMm: expect.closeTo(10, 0) });
   }, 120_000);
+  it('offers a wider foot to one that is too tall for the usual one, and no side wins by that', () => {
+    const upright = (long: number) => positionOf(column(long), DOWN).now;
+    expect(upright(61)).toMatchObject({ stands: 'falls', why: 'top', wideFoot: true });
+    expect(upright(31).wideFoot).toBeUndefined();
+    const tall = { stands: 'falls', why: 'top', heightMm: 70, footMm2: 40, ceilingMm2: 0, outMm: 0 } as const;
+    // Too tall even for that, on a tip, a piece of it in the air, a ceiling over nothing.
+    expect([wideFootHolds(tall, 0), wideFootHolds({ ...tall, heightMm: 80 }, 0), wideFootHolds({ ...tall, why: 'tip' }, 0), wideFootHolds(tall, 1), wideFootHolds({ ...tall, ceilingMm2: 61 }, 0)]).toEqual([true, false, false, false, false]);
+    expect(better(lying({ stands: 'held', low: true }), lying({ stands: 'falls', wideFoot: true, low: true }))).toBe(true);
+  }, 120_000);
   it('sees the same on a part of very many triangles, which is searched on a coarser copy', () => {
     const plain = shape(engine.Manifold.cylinder(20, 3.7, 3.7, 48).add(engine.Manifold.cylinder(3, 5, 5, 6)).add(engine.Manifold.cylinder(11, 1.5, 1.5, 32).translate([0, 0, 19])).refineToLength(0.15)), { now, best } = positionOf(plain, [0, 1, 0]);
     expect(plain.indices.length / 3).toBeGreaterThan(60_000);
@@ -149,6 +163,34 @@ describe('the way that is found', () => {
   }, 60_000);
 });
 
+describe('a broad part with small spots that begin in the air', () => {
+  // Lies on 600 mm2 and gets narrower to the top; on two sides a short sleeve whose cuff begins 0.9 mm below it.
+  const sleeve = (x: number, mm = 0.9, wide = 5): Manifold => box(6, 8, 5, [x, 6, 5]).add(box(wide, wide, mm, [x + 3 - wide / 2, 10 - wide / 2, 5 - mm]));
+  const shirt = (mm = 0.9, wide = 5): Manifold => box(30, 20, 11).add(engine.Manifold.cylinder(14, 9.5, 2, 48).translate([15, 10, 10])).add(sleeve(-6, mm, wide)).add(sleeve(30, mm, wide));
+  it('stays on its broad side, and says what is rough there', () => {
+    const { now, best, turned } = positionOf(shape(shirt()), DOWN);
+    expect(now).toMatchObject({ stands: 'stands', footMm2: expect.closeTo(600, 0), spotsMm2: expect.closeTo(50, 0) });
+    expect(now.air).toHaveLength(2);
+    expect([turned, best.footMm2]).toEqual([false, now.footMm2]);
+  });
+  it('counts them as before where they are long', () => {
+    const { now } = positionOf(shape(shirt(2.5)), DOWN);
+    expect(now).toMatchObject({ stands: 'held', air: [{}, {}] });
+    expect(now.spotsMm2).toBeUndefined();
+  });
+  it('weighs them together against what it stands on', () => {
+    const spots = (foot: number, ...list: [number, number][]) => spotsOf(list.map(([aloneMm, mm2]) => ({ aloneMm, mm2 })), foot);
+    expect(spots(600, [0.9, 25], [0.8, 25])).toBe(50);
+    // On little, one long one among them, too much of them together, or a piece that joins nothing.
+    expect([spots(200, [0.9, 25], [0.8, 25]), spots(600, [0.9, 25], [4, 1]), spots(6000, ...Array.from({ length: 6 }, (): [number, number] => [0.9, 25])), spots(600, [Infinity, Infinity])]).toEqual([0, 0, 0, 0]);
+    expect(spots(600)).toBe(0);
+  });
+  it('takes a side without them where that prints as well', () => {
+    const spotted = lying({ spotsMm2: 50, costMm3: 400 });
+    expect(better(lying({ costMm3: 600 }), spotted)).toBe(true);
+    expect(better(spotted, lying({ stands: 'foot', costMm3: 600 }))).toBe(true);
+  });
+});
 describe('a thin part on its edge, held by fins', () => {
   /** A shallow bowl like a dome: about 87 mm across, 15 deep, its wall 2 mm, its rim on the plate. */
   const dome = (): Manifold => { const { Manifold: M } = engine; return M.sphere(70, 160).subtract(M.sphere(68, 160)).intersect(box(200, 200, 15, [-100, -100, 55])).translate([0, 0, -55]); };
@@ -166,7 +208,9 @@ describe('a thin part on its edge, held by fins', () => {
     expect(best.air).toEqual([]);
     expect(better(best, now)).toBe(true);
     // Fins cost their plastic: of two ways on fins the one with less wins, and one that stands by itself wins over both.
-    expect(better({ ...best, fins: { count: 2, mm3: 1000 } }, { ...best, fins: { count: 3, mm3: 3000 } })).toBe(true);
+    expect(better({ ...best, fins: { count: 2, mm3: 1000, seen: 0 } }, { ...best, fins: { count: 3, mm3: 3000, seen: 0 } })).toBe(true);
+    // And the marks of their tines, where they are seen: 30 of them outweigh a gram of plastic.
+    expect(better({ ...best, fins: { count: 2, mm3: 1800, seen: 0 } }, { ...best, fins: { count: 2, mm3: 1000, seen: 30 } })).toBe(true);
     expect(better(lying({ stands: 'stands', costMm3: 1e6 }), best)).toBe(true);
     expect(better(best, lying({ stands: 'falls' }))).toBe(true);
   }, 120_000);

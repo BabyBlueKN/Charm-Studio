@@ -93,8 +93,10 @@ export interface Ordered {
   tiny?: TinyColour[][];
   /** Painted parts are on more plates than they fill, as their colours cannot be loaded at once. */
   parted?: true;
-  /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
+  /** With layers that follow the shape: the parts whose layers stay even all the same: they share a plate with a prime tower, or change color while they print one after another. */
   even?: number[];
+  /** Whether each part is so thin that it gets more walls than the rest (`figureStrengthDefaults.thin`), where no number was chosen. */
+  thin?: boolean[];
   /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
   layering?: (string | null)[];
   /** With `layering`: how each part that follows its shape slopes, so that other places between finer and faster can be shown at once (`layersFor`). */
@@ -153,8 +155,7 @@ export function clearArea(geometry: PlateGeometry, extruders: readonly number[])
 /** The part with the support that is printed with it, as one mesh. */
 export function wholeOf(p: Pick<OrderPart, 'positions' | 'indices' | 'paint' | 'filament' | 'with'>): PartMesh {
   if (!p.with?.length) return p;
-  const n = p.indices.length / 3, all = joinedMesh([{ name: '', filament: p.filament, settings: {}, mesh: p }, ...p.with], (v) => v);
-  if (p.paint) for (let t = 0; t < n; t++) if (p.paint[t]) all.paint[t] = p.paint[t]!;
+  const all = joinedMesh([{ name: '', filament: p.filament, settings: {}, mesh: p }, ...p.with], (v) => v);
   return { ...all, positions: Float64Array.from([p, ...p.with.map((w) => w.mesh)].flatMap((m) => Array.from(m.positions))) };
 }
 /** The filaments a part is printed with, counted from 1: its own, and those of the shapes that come with it. */
@@ -444,7 +445,7 @@ function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) =>
   const positions = new Float32Array(list.reduce((n, e) => n + e.mesh.positions.length, 0)), indices = new Uint32Array(list.reduce((n, e) => n + e.mesh.indices.length, 0)), paint = new Uint8Array(indices.length / 3);
   let p = 0, t = 0;
   for (const { mesh, filament } of list) {
-    paint.fill(filament, t / 3, (t + mesh.indices.length) / 3);
+    for (let i = 0; i < mesh.indices.length / 3; i++) paint[t / 3 + i] = mesh.paint?.[i] || filament;
     for (let i = 0; i < mesh.indices.length; i++) indices[t + i] = p / 3 + mesh.indices[i]!;
     for (let i = 0; i < mesh.positions.length; i++) positions[p + i] = to(mesh.positions[i]!, i % 3);
     p += mesh.positions.length;
