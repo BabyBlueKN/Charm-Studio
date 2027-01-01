@@ -76,6 +76,14 @@ describe('the closed lid below a part', () => {
     expect(room({})).toBeCloseTo(0.122, 4);
     expect(room({ thickMm: 0.08 })).toBeCloseTo(0.122, 4);
   });
+  it('stands below a point that begins in the air, though its sides are too steep to hang, also low over the plate, but not where that was not asked for', () => {
+    // Beside a table, one shape with it: a pyramid that stands on its point, 3 mm wide at 3 mm above the point, so that its sides rise at 63 degrees.
+    const pointed = (z: number): Mesh => { const t = table(), n = t.positions.length / 3, at = [50, 12], ring = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]]; return { positions: [...t.positions, at[0]!, at[1]!, z, ...ring.flatMap(([x, y]) => [at[0]! + x!, at[1]! + y!, z + 3]), at[0]!, at[1]!, z + 6], indices: [...t.indices, ...[0, 1, 2, 3].flatMap((i) => { const a = n + 1 + i, b = n + 1 + ((i + 1) % 4); return [n, b, a, n + 5, a, b]; })] }; };
+    for (const z of [1, 5, 12.3]) { const top = topAt(lid(pointed(z), 0.2).mesh, 50, 12); expect(top, `${z} mm up`).toBeGreaterThan(z - 0.5); expect(top, `${z} mm up`).toBeLessThan(z - 0.15); }
+    expect(topAt(lid(pointed(5), 0.2, { wanted: (q: number) => q < 24 }).mesh, 50, 12)).toBe(-Infinity);
+    // One that stands on the plate, and one too low for a lid: nothing grows round them.
+    for (const z of [0, 0.3]) expect(topAt(lid(pointed(z), 0.2).mesh, 50, 12), `${z} mm up`).toBe(-Infinity);
+  });
   it('makes none where nothing hangs, where it rises at 45 degrees, or too low for a layer to stay empty', () => {
     expect(lidFor(boxes([[0, 0, 0], [10, 10, 10]]), { layerMm: 0.12, firstMm: 0.2 }, R)).toBeNull();
     // A roof that rises at 45 degrees from a wall.
