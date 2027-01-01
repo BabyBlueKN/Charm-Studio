@@ -52,6 +52,25 @@ describe('a rough underside', () => {
     expect(body(1.6)[0]!.places[0]!.at[2]).toBeCloseTo(10.2, 1);
     expect(body(0.8)).toEqual([]);
   });
+  it('not where a lying round hole closes over a narrow gap, but where a wide one does', () => {
+    // A block 20 mm deep with a hole through it, 2 mm of it below.
+    const holed = (wide: number): Made => ({ layers: Math.ceil((wide + 6) / 0.2), at: (z) => { const up = z - 0.1 - 2 - wide / 2, half = Math.abs(up) < wide / 2 ? Math.sqrt((wide / 2) ** 2 - up ** 2) : 0; return half ? [rect(50, 50, 70 - half, 70), rect(70 + half, 50, 90, 70)] : [rect(50, 50, 90, 70)]; } });
+    for (const wide of [3, 5, 8]) expect(rough(holed(wide)), `${wide} mm wide`).toEqual([]);
+    for (const wide of [14, 20]) expect(rough(holed(wide)), `${wide} mm wide`).toMatchObject([{ part: { name: 'Chin' } }]);
+  });
+  it('is told in a narrow fold that one side closes little by little, as a chin over a chest does', () => {
+    const fold = (from: number): Made => ({ layers: 60, at: (z) => { const gap = 3.6 - 0.6 * Math.max(0, Math.round((z - from) / 0.2)); return gap > 0.1 ? [rect(50, 50, 60, 70), rect(60 + gap, 50, 80, 70)] : [rect(50, 50, 80, 70)]; } });
+    expect(rough(fold(6))).toMatchObject([{ part: { name: 'Chin' } }]);
+    expect(rough(fold(6))[0]!.much).toBeGreaterThan(8);
+  });
+  it('is told beside support of our own, which is no other side of a hole though the file has both as one', () => {
+    // The part reaches out 1.8 mm with each of two layers, up to a block of support that stands 3.6 mm beside it.
+    const beside: Made = { layers: 60, at: (z) => { const out = 1.8 * Math.max(0, Math.min(2, Math.round((z - 6) / 0.2))); return [rect(50, 50, 60 + out, 70), ...(out < 3.5 || z < 8 ? [rect(63.6, 50, 70, 70)] : [])]; } }, chin = box('Chin', 13.6, 20, 12, [50, 50, 0]), support = box('', 6.4, 20, 8, [63.6, 50, 0]);
+    const told = (own: boolean) => look(beside, [{ ...chin, ...(own && { own: { positions: support.positions, indices: support.indices, by: support.by } }) }]).filter((f) => f.kind === 'rough');
+    expect(told(false)).toEqual([]);
+    expect(told(true)).toMatchObject([{ part: { name: 'Chin' } }]);
+    expect(told(true)[0]!.much).toBeGreaterThan(8);
+  });
   it('not at 45 degrees, nor right above the plate', () => {
     expect(rough(wider(0.2))).toEqual([]);
     expect(rough({ layers: 50, at: (z) => [z < 0.9 ? rect(52, 52, 68, 68) : rect(50, 50, 70, 70)] })).toEqual([]);
