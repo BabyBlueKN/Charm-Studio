@@ -13,6 +13,7 @@ export const TOOLS = {
   paint: { buttons: ['tile-paint'], name: 'Paint with filaments', about: 'See the model in real filaments, and choose which.' },
   sculpt: { buttons: ['sculpt-start'], name: 'Brush the shape', about: 'Brush over a bump or a dent until it is smooth.' },
   spot: { buttons: ['spot-start'], name: 'Smooth a spot', about: 'Click a bump, and the app takes it away.' },
+  pose: { buttons: ['tool-pose'], name: 'Pose', about: 'Lift an arm, bend a leg or turn a head: two clicks and a drag.' },
   free: { buttons: ['free-start'], name: 'Free what touches', about: 'Gives an arm or a braid that lies against the body a gap of its own.' },
 } as const satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;

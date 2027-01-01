@@ -39,7 +39,7 @@ export function spotNow({ mid, by, spin = 0, shape: { positions: p } }: PartPlac
 }
 /** The parts of a plate for `lookFor`, from its front left corner. */
 export const lookParts = ({ parts, feet }: Pick<PrintPlate, 'parts' | 'feet'>, { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
-  parts.map(({ id, name, shape, at, hidden, ringMm }) => { const own = feet?.find((f) => f.id === id); return { id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }), ...(ringMm && { ringMm }), ...(own && { own: { positions: own.shape.positions, indices: own.shape.indices, by: [own.at[0] + widthMm / 2, own.at[1] + depthMm / 2, own.at[2]] } }) }; });
+  parts.map(({ id, name, shape, at, hidden, ringMm, layers }) => { const own = feet?.find((f) => f.id === id); return { id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }), ...(ringMm && { ringMm }), ...(layers && { layers }), ...(own && { own: { positions: own.shape.positions, indices: own.shape.indices, by: [own.at[0] + widthMm / 2, own.at[1] + depthMm / 2, own.at[2]] } }) }; });
 
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) || 0) as [number, number, number];
 

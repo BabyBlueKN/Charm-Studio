@@ -114,39 +114,46 @@ export class TriTree {
 
   /** Distance from a point to the nearest triangle, or Infinity when nothing is closer than `within`. Within `enough` it need not be the nearest: the search stops at the first one found there. */
   nearest(x: number, y: number, z: number, within = Infinity, enough = 0): number {
-    const [d] = this.closest(x, y, z, within, enough);
-    return d;
+    return this.closest(x, y, z, within, enough) < 0 ? Infinity : this.away;
   }
 
   /** Both: how far, and which triangle; Infinity and -1 when nothing is closer than `within`. `enough` as for `nearest`. */
   near(x: number, y: number, z: number, within = Infinity, enough = 0): [number, number] {
-    return this.closest(x, y, z, within, enough);
+    const t = this.closest(x, y, z, within, enough);
+    return t < 0 ? [Infinity, -1] : [this.away, t];
   }
 
   /** The nearest triangle to a point, -1 when nothing is closer than `within`. */
   nearestTriangle(x: number, y: number, z: number, within = Infinity): number {
-    return this.closest(x, y, z, within)[1];
+    return this.closest(x, y, z, within, 0);
   }
 
-  private closest(x: number, y: number, z: number, within: number, enough = 0): [number, number] {
-    if (!this.order.length) return [Infinity, -1];
-    const { bounds: b, stack, a, n, order, pos, idx } = this;
-    const away = (node: number): number => {
-      const o = 6 * node, dx = Math.max(b[o]! - x, 0, x - b[o + 3]!), dy = Math.max(b[o + 1]! - y, 0, y - b[o + 4]!), dz = Math.max(b[o + 2]! - z, 0, z - b[o + 5]!);
-      return dx * dx + dy * dy + dz * dz;
-    };
-    const stop = enough * enough;
+  /** How far the triangle was that `closest` found last. */
+  private away = Infinity;
+  /** How far each node that waits in `stack` is, squared: it is worked out once, when its halves are put in order. */
+  private readonly offs = new Float64Array(128);
+
+  /** The nearest triangle, -1 for none; `away` says how far it is. Asked for each point of a model, so it makes nothing new. */
+  private closest(x: number, y: number, z: number, within: number, enough: number): number {
+    if (!this.order.length) return -1;
+    const { bounds: b, stack, offs, a, n, order, pos, idx } = this, stop = enough * enough;
     let best = within * within, found = -1, top = 0;
-    stack[top++] = 0;
+    const whole = toBox(b, 0, x, y, z);
+    if (!(whole >= best)) { offs[0] = whole; stack[top++] = 0; }
     while (top) {
       const node = stack[--top]!;
-      if (away(node) >= best) continue;
+      if (offs[top]! >= best) continue;
       const c = n[node]!;
       if (!c) {
         // The nearer half last, so that it is looked at first.
-        const l = a[node]!, near = away(l) <= away(l + 1) ? l : l + 1;
-        stack[top++] = near === l ? l + 1 : l;
-        stack[top++] = near;
+        const l = a[node]!, one = toBox(b, 6 * l, x, y, z), two = toBox(b, 6 * l + 6, x, y, z);
+        if (one <= two) {
+          if (!(two >= best)) { offs[top] = two; stack[top++] = l + 1; }
+          if (!(one >= best)) { offs[top] = one; stack[top++] = l; }
+        } else {
+          if (!(one >= best)) { offs[top] = one; stack[top++] = l; }
+          if (!(two >= best)) { offs[top] = two; stack[top++] = l + 1; }
+        }
         continue;
       }
       for (let i = a[node]!, e = i + c; i < e; i++) {
@@ -158,7 +165,8 @@ export class TriTree {
       }
       if (found >= 0 && best <= stop) break;
     }
-    return found >= 0 ? [Math.sqrt(best), found] : [Infinity, -1];
+    if (found >= 0) this.away = Math.sqrt(best);
+    return found;
   }
 
   /** Whether a triangle lies across the straight line between two points. */
@@ -223,6 +231,19 @@ export class TriTree {
       }
     }
   }
+}
+
+/** Squared distance from a point to the box at `o` in a list of them. */
+function toBox(b: Float32Array, o: number, x: number, y: number, z: number): number {
+  let d = b[o]! - x, e = x - b[o + 3]!, sum = 0;
+  if (d > 0) sum = d * d; else if (e > 0) sum = e * e;
+  d = b[o + 1]! - y;
+  e = y - b[o + 4]!;
+  if (d > 0) sum += d * d; else if (e > 0) sum += e * e;
+  d = b[o + 2]! - z;
+  e = z - b[o + 5]!;
+  if (d > 0) sum += d * d; else if (e > 0) sum += e * e;
+  return sum;
 }
 
 /** Squared distance from a point to a triangle, by the part of it that is nearest: a corner, a side or the face. */

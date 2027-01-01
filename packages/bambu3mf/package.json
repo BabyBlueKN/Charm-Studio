@@ -17,6 +17,7 @@
     ".": "./src/index.ts",
     "./version": "./src/version.ts",
     "./hold": "./src/hold.ts",
+    "./shape-layers": "./src/shapeLayers.ts",
     "./below-read": "./src/belowRead.ts",
     "./danger": "./src/danger.ts",
     "./layers": "./src/layers.ts",

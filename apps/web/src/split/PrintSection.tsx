@@ -16,6 +16,7 @@ import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanGroup } from './PlanGroup';
+import { HardMark, HardNote } from './HardNote';
 import { PlanParts } from './PlanParts';
 import { PlanColours, WhichParts, useEvery } from './PlanColours';
 import { DotsPanel } from './DotsPanel';
@@ -67,7 +68,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
     <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={!!splitting || !!plan || !!line || unfinished(s)} help={helpLines('Looks at the shape and the colors and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
-      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button> : line ? (
+      {splitting ? <><button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button><p className="hint">A large part can take a few minutes. Stop keeps the parts that are ready.</p></> : line ? (
         <>
           <p className="hint" data-testid="plan-line-hint">{line.index < 0 ? <>Draw round what should be <strong>a part of its own</strong>.</> : <>Changing where <strong>{line.state.items[line.index]!.name || 'this part'}</strong> is cut off.</>} Nothing is cut yet.</p>
           {(line.edges ?? 1) > 1 && <button type="button" className="btn" disabled={!!busy || !!s.finding} data-testid="plan-line-next" onClick={() => { const { index, edge = 0, edges = 1 } = line; stopDots(); void editPlanLine(index, (edge + 1) % edges); }}>Another edge of it ({(line.edge ?? 0) + 1} of {line.edges})</button>}
@@ -133,6 +134,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         {/* Short lines: what it saves is behind the "?" beside it. */}
         {boxes[item.id] && <small><PlanSize box={boxes[item.id]!} about={false} /></small>}
         {item.group ? <small data-testid="plan-group-of">{item.group.was.length} parts in one</small> : planShort(item) && <small>{planShort(item)}</small>}
+        <HardMark plan={plan} item={item} />
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
       <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
@@ -168,6 +170,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
       <PlanParts plan={plan} blocked={blocked} />
+      <HardNote plan={plan} blocked={blocked} />
       <PlanGroup plan={plan} blocked={blocked} />
       {plan.every && <PlanColours plan={plan} blocked={blocked} />}
       <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked || !items.some((i) => i.on && i.object)} data-testid="plan-walk" onClick={() => void openWalk()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows each part close up, those that may be wrong first. Put them right with a brush, a click or a slider, before anything is cut.</HelpMark></div>

@@ -12,7 +12,7 @@ import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type Plat
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
-import { brimOfSettings, fitsHeight, isPrinted } from './finalJob';
+import { brimOfSettings, fitsHeight, isPrinted, startAt } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
@@ -448,6 +448,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     changed[at] = [...changed[at]!.split(';').filter(Boolean), k].sort().join(';');
   }
   for (const [k, v] of Object.entries(inp.machineState ?? {})) projectSettings[k] = typeof v === 'string' ? v : [...v];
+  // An opened file has its lists with the first layer it had; that may have been changed here.
+  for (const o of objects) if (o.layers) o.layers = startAt(o.layers, Number(projectSettings.initial_layer_print_height));
   plates.forEach((p, k) => {
     // The pause is the printer's own, never text of the file.
     const pause = String(projectSettings.machine_pause_gcode || 'M400 U1');

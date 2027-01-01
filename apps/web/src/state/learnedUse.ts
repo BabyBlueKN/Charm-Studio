@@ -73,7 +73,8 @@ export function filamentFor<T extends FilamentKey>(rgb: readonly [number, number
 
 /** How one connector of a part was made. `lying`: it lies on its side while it is printed. */
 export interface JointFacts { kind: 'peg' | 'pin' | 'taper'; gapMm: number; sizeMm?: number; lying: boolean }
-export type SupportKind = 'none' | 'studio' | 'contact' | 'own';
+/** `lid`: the smooth support of ours stands below it and touches it nowhere. `own`: support of ours that holds it. */
+export type SupportKind = 'none' | 'studio' | 'contact' | 'own' | 'lid';
 /** One part of a saved file. Its name stays in this browser, for the question after the print, and never goes into the record. */
 export interface PartFacts {
   name: string;

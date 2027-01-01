@@ -1314,6 +1314,16 @@ export class Viewport {
     this.requestRender();
   }
 
+  private posedId: string | null = null;
+  /** A part that is drawn as it is being bent instead (`posedPart.ts`); null for none. It can still be clicked. */
+  hidePosed(id: string | null): void {
+    this.posedId = id;
+    for (const e of this.entries.values()) e.mesh.visible = e.item.id !== id && e.item.id !== this.classMap?.id;
+    this.requestRender();
+  }
+  /** A material like the one a part is drawn with. */
+  lookOf(id: string): THREE.MeshStandardMaterial | null { return (this.entries.get(id)?.mesh.material as THREE.MeshStandardMaterial | undefined)?.clone() ?? null; }
+
   /** Draw triangles of the colour map over everything, in `colour`: the place being shown. Null or none shows none. */
   setClassFocus(triangles: ArrayLike<number> | null, colour = '#e0457b'): void {
     if (this.classFocus) {
@@ -1437,7 +1447,7 @@ export class Viewport {
       e.item = item;
       e.group.visible = item.id !== this.hiddenId;
       // Under a colour map its own surface is not drawn (setClassMap).
-      e.mesh.visible = item.id !== this.classMap?.id;
+      e.mesh.visible = item.id !== this.classMap?.id && item.id !== this.posedId;
       e.group.matrix.fromArray(item.matrix as number[]);
       e.group.matrixWorldNeedsUpdate = true;
       this.styleEntry(e);

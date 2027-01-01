@@ -61,7 +61,7 @@ export const postSizes = (hold: PostHold): readonly HardwareSize[] => (hold === 
 /** The post for a hole: its wall as the design guides say, and high enough for the screw. */
 export function postFor(hole: Bore, keep: Partial<Pick<PostPart, 'highMm' | 'ribs'>> = {}): PostPart {
   const P = F.post, size = hole.size as HardwareSize, screw = Number(size.slice(1));
-  const wideMm = round(hole.type === 'insert' ? P.insertWide * insertOf(size).outer : hole.type === 'tapped' ? hole.holeMm + 2 * P.threadWall * screw : boltDefaults.washers[size as keyof typeof boltDefaults.washers].outer);
+  const wideMm = round(hole.type === 'insert' ? P.insertWide * insertOf(size, hole.insertMm).outer : hole.type === 'tapped' ? hole.holeMm + 2 * P.threadWall * screw : boltDefaults.washers[size as keyof typeof boltDefaults.washers].outer);
   const highMm = Math.max(keep.highMm ?? P.highMm, hole.depthMm === null ? 0 : Math.ceil(hole.depthMm + D.print.floorMm)), ribs = keep.ribs ?? (hole.type === 'through' ? 0 : P.ribs);
   return { type: 'post', hole, wideMm, highMm, ribs, ribMm: round(Math.max(F.print.ribMm, (P.rib * (wideMm - hole.holeMm)) / 2)), ribOutMm: round(P.ribOut * wideMm), ribHighMm: round(P.ribHigh * highMm) };
 }
@@ -76,7 +76,7 @@ export const knobHold = (p: KnobPart): KnobHold => (p.hole ? (p.hole.type === 'n
 export function knobFor(p: Omit<KnobPart, 'hole' | 'shaft'>, held: { hole: Bore } | { shaftMm: number; flat: boolean }): KnobPart {
   const hole = 'hole' in held ? { ...held.hole, ...(held.hole.type === 'nut' && { depthMm: round(Math.min(p.highMm + p.neckHighMm - 2, held.hole.topDeepMm + 10)) }) } : null, s = 'hole' in held ? null : holeFor(held.flat ? 'flat' : 'round', held.shaftMm);
   // A neck as high as the hole is deep, less what the knob itself gives.
-  const neckHighMm = Math.max(p.neckHighMm, hole?.depthMm ? round(hole.depthMm + D.print.floorMm - p.highMm) : 0), need = 2 * (hole ? mouthMm(hole) + (hole.type === 'insert' ? insertOf(hole.size as HardwareSize).wall : 2) : s!.holeMm / 2 + 3);
+  const neckHighMm = Math.max(p.neckHighMm, hole?.depthMm ? round(hole.depthMm + D.print.floorMm - p.highMm) : 0), need = 2 * (hole ? mouthMm(hole) + (hole.type === 'insert' ? insertOf(hole.size, hole.insertMm).wall : 2) : s!.holeMm / 2 + 3);
   return { ...p, neckHighMm, neckMm: Math.min(p.wideMm - 4, Math.max(p.neckMm, Math.ceil(need))), hole, shaft: s && { holeMm: s.holeMm, flatMm: held && 'flat' in held && held.flat ? s.flatMm : 0, deepMm: round(Math.min(p.highMm + p.neckHighMm - 2, 12)) } };
 }
 export function knobOf(shape: KnobPart['shape'] = 'star', hold: KnobHold = 'insert', size: HardwareSize = 'M4'): KnobPart {

@@ -101,12 +101,14 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
   const { stamp, cutterId, handleIds, ready, loose } = flow;
   const close = useCloseLines(checking && simple ? stamp : null);
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
-  const at: FlowStepId | null = (printing || more) && !checking ? null : page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
+  // My designs lies over every step and is none of them.
+  const aside = opened === 'designs' && !checking;
+  const at: FlowStepId | null = ((printing || more) && !checking) || aside ? null : page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
 
   const errors = flow.issues.filter((i) => i.severity === 'error').length;
   const warnings = flow.issues.length - errors;
   // Simple mode always says where you are: with nothing made yet, that is the first step.
-  const here = at ?? (simple && !ready && !printing && !more ? 'start' : null);
+  const here = at ?? (simple && !ready && !printing && !more && !aside ? 'start' : null);
   const next: FlowStepId | null = !simple || !ready || !current ? null : errors ? 'check' : tiles ? null : 'export';
 
   const go = (id: FlowStepId) => {

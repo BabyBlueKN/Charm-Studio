@@ -65,7 +65,7 @@ describe('a cradle of our own', () => {
     const post = boxes({ from: [7.5, 7.5, 0], to: [12.5, 12.5, 10], hide: [0] }, { from: [0, 0, 10], to: [20, 20, 45], hide: [0] });
     expect(cradleFor(post, post.hidden, { lift: true }, R, H)).toBeNull();
     expect(cradleFor(post, post.hidden, { lift: true }, rooted, H)!.liftMm).toBe(R.liftMm);
-    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(cat.filaments[0]!, cat.filaments[0]!.colours[0]!)], parts: [{ name: 'A', ...post, hidden: Uint8Array.from(post.hidden), own: { own_cradle: '1' } }], layoutOnly: true });
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(cat.filaments[0]!, cat.filaments[0]!.colours[0]!)], parts: [{ name: 'A', ...post, hidden: Uint8Array.from(post.hidden), own: { own_cradle: '5' } }], layoutOnly: true });
     if (!r.ok) throw new Error(r.issues[0]!.message);
     // It stands on the plate, with its support beside it.
     expect(r.cradles![0]!.made).toMatchObject({ liftMm: 0, necks: R.neck.most });
@@ -126,7 +126,7 @@ describe('a small piece that can lie flat', () => {
     expect(liesFlat(turned, R.flat)).toBe(true);
   });
   it('is told apart in the project: flat ones get none, small ones without a flat side are named, large ones as before', () => {
-    const said = (m: M, own: { own_cradle?: string } = { own_cradle: '1' }) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'A', ...m, hidden: Uint8Array.from(m.hidden), own }], layoutOnly: true }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
+    const said = (m: M, own: { own_cradle?: string } = { own_cradle: '5' }) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'A', ...m, hidden: Uint8Array.from(m.hidden), own }], layoutOnly: true }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
     expect(said(turned)).toEqual({ can: false, asked: false, made: null, flat: true });
     // Three bars that cross: arms that hang, and no side to lie on.
     const cross = boxes({ from: [4, 4, 0], to: [5, 5, 9], hide: [] }, { from: [0, 4, 4], to: [9, 5, 5], hide: [0] }, { from: [4, 0, 4], to: [5, 9, 5], hide: [0] });
