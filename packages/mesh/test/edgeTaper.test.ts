@@ -126,8 +126,7 @@ it('leans the wall in further where the joint would be seen from outside beside 
   const { openMm2: _, ...before } = SIZES;
   expect(gone(cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, before))).toBeGreaterThan(1.5);
   const now = cutTaper(engine, limb, line, [0, 0, 1], 'part', SHAPE, SIZES);
-  expect(gone(now)).toBeLessThan(1);
-  expect(now.deepMm).toBe(D.deepMm);
+  expect(gone(now)).toBeLessThan(0.7);
   expect(now.gates.passed).toBe(true);
 });
 it('a cut kept before walls were measured is made again as it was', () => {

@@ -108,11 +108,11 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
 /** So far from the line the thin edge beside the taper may run out, mm, as skin and wall meet there; the wall that lies open beyond it is counted. Where that is too much the wall leans by this much instead, degrees. */
 const OPEN_FROM_MM = 1, OPEN_STEP_MM2 = 0.04, LEAN_MORE_DEG = 60;
 /**
- * How much of the taper of a cut lies open to the outside, mm2, further than `OPEN_FROM_MM` from its line: where the skin leans in nearly as the wall does, what is left of the
+ * How much of the taper of a cut lies open to the outside, mm2, further than `fromMm` from its line: where the skin leans in nearly as the wall does, what is left of the
  * hollow side between them is thinner than the room beside the wall, and was gone: at the elbow of a figure 7 mm2 of the joint were seen from outside (2027-01-01). On ten
  * lines on figures the good joints had up to 1.8 mm2.
  */
-function openBeside({ parts: [raised, hollow], plane: { normal, point } }: CurveCut, line: readonly Vec3[], gapMm: number): number {
+function openBeside({ parts: [raised, hollow], plane: { normal, point } }: CurveCut, line: readonly Vec3[], gapMm: number, fromMm = OPEN_FROM_MM): number {
   const { positions: p, indices: x, source } = raised.mesh, tree = new TriTree(hollow.mesh.positions, hollow.mesh.indices), walls: { a: Vec3; u: Vec3; w: Vec3; out: Vec3; mm2: number }[] = [];
   for (let t = 0; t < source.length; t++) {
     if (source[t]! >= 0) continue;
@@ -129,7 +129,7 @@ function openBeside({ parts: [raised, hollow], plane: { normal, point } }: Curve
     if (s + t > 1) [s, t] = [1 - s, 1 - t];
     const at = a.map((v, i) => v + s * u[i]! + t * w[i]!) as Vec3;
     tree.ray(at.map((v, i) => v + 0.002 * out[i]!) as Vec3, out, () => { met = true; }, gapMm + 0.1);
-    if (!met && line.every((q, i) => fromSide(at, q, line[(i + 1) % line.length]!) > OPEN_FROM_MM)) open += each;
+    if (!met && line.every((q, i) => fromSide(at, q, line[(i + 1) % line.length]!) > fromMm)) open += each;
   }
   return open;
 }
@@ -160,11 +160,12 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
     try {
       const made = (leanDeg: number): CurveCut => cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: leanDeg, gapMm: shape.gapMm }, toward, true, groove, null, null, kept && { corners: kept });
       let cut = made(shape.leanDeg);
-      // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there.
+      // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there; half as much is let pass of it, half as far from the line:
+      // at the elbow of a figure a strip of 1 mm was still seen at 2 mm deep, and hardly any at 1.5 mm.
       if (openMm2 !== undefined && openBeside(cut, line, shape.gapMm) > openMm2) {
         thinAs = as;
         if (shape.leanDeg < LEAN_MORE_DEG) cut = made(LEAN_MORE_DEG);
-        if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm) > openMm2) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
+        if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > openMm2 / 2) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
       }
       if (wallMm !== undefined) {
         const left = wallBehind(cut, wallMm);
