@@ -99,3 +99,28 @@ it('finds an island of the rest that went with the part whole, as a bow on hair,
   const one = Uint8Array.from(all, (t) => Number(top.includes(t)));
   expect(wentWhole(m, one, [{ chosen: true, ...only(m, (t) => top.includes(t) || t === all.find((o) => !top.includes(o))) }, { chosen: false, ...only(m, (t) => !top.includes(t)) }], 0.9)).toEqual([]);
 });
+
+it('tells a piece of a divided triangle that went over from another that came back, where it is told by where the skin lies', () => {
+  const m = cube(), part = (chosen: boolean, keep: (t: number) => boolean) => ({ chosen, ...only(m, keep) });
+  // The two triangles of one side are pieces of the same one of the file, a piece on each side of the line, 50 mm2 each.
+  const all = [...m.source.keys()], facing = (t: number): number => { for (let k = 0; k < 3; k++) { const v = [0, 1, 2].map((c) => m.positions[3 * m.indices[3 * t + c]! + k]!); if (v[0] === v[1] && v[1] === v[2]) return 2 * k + Number(v[0]! > 5); } return -1; };
+  const [a, b] = all.filter((t) => facing(t) === 5) as [number, number];
+  m.source[b] = a;
+  const on = Uint8Array.from(all, (t) => Number(t === a));
+  const right = [part(true, (t) => t === a), part(false, (t) => t !== a)], crossed = [part(true, (t) => t === b), part(false, (t) => t !== b)];
+  expect(wrongSkin(m, on, right, null, undefined, true)).toBeCloseTo(0, 6);
+  // Each lies on the other's part: 100 mm2 wrong in sight. Added up by the triangle of the file, nothing is.
+  expect(wrongSkin(m, on, crossed)).toBeCloseTo(0, 6);
+  expect(wrongSkin(m, on, crossed, null, undefined, true)).toBeCloseTo(100, 4);
+  // Only what is seen counts, each piece by itself, and what went along as asked is left out.
+  expect(wrongSkin(m, on, crossed, Uint8Array.from(all, (t) => Number(t !== b)), undefined, true)).toBeCloseTo(50, 4);
+  expect(wrongSkin(m, on, crossed, null, [a], true)).toBe(0);
+  // A part whose skin is divided otherwise covers just what it covers: the middle of the side is on the chosen part, half of it from each piece.
+  const top = m.positions[3 * m.indices[3 * a]! + 2]!, mid = { positions: Float32Array.of(2, 2, top, 8, 2, top, 8, 8, top, 2, 8, top), indices: Uint32Array.of(0, 1, 2, 0, 2, 3), source: Int32Array.of(a, a) };
+  expect(wrongSkin(m, on, [{ chosen: true, mesh: mid }, part(false, (t) => t !== a && t !== b)], null, undefined, true)).toBeCloseTo(32 + 50, 3);
+});
+
+it('counts a triangle that no line divided the same either way', () => {
+  const m = cube(), on = Uint8Array.from(m.source, (_, t) => Number(t < 6)), parts = [{ chosen: true, ...only(m, (t) => t < 5) }, { chosen: false, ...only(m, (t) => t >= 7) }];
+  expect(wrongSkin(m, on, parts, null, undefined, true)).toBe(wrongSkin(m, on, parts));
+});

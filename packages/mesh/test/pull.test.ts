@@ -53,6 +53,18 @@ describe('a part that comes straight off', () => {
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
 
+  it('a speck of skin in the hidden face of a cut before does not pull the cut up to itself (cleanup 36)', () => {
+    // A tower on a plate; the top of the plate at one side is the face of a cut before, with one speck of the tower's color in it.
+    const m = joinedBoxes([[[-20, -10, 0], [20, 10, 6]], [[-15, -6, 6], [-3, 6, 26]]], 0.6), n = m.indices.length / 3, tower = pick(m, (c) => c[2] > 12), face = pick(m, (c) => c[2] > 5.99 && c[2] < 6.01 && c[0] > 2);
+    const speck = [...Array(n).keys()].reduce((a, t) => { const far = (q: number): number => { const c = middle(m, q); return Math.hypot(c[0] - 10, c[1], c[2] - 6); }; return far(t) < far(a) ? t : a; }, 0), on = tower.map((v, t) => Number(v || t === speck));
+    const old = { ...m, source: Int32Array.from({ length: n }, (_, t) => (face[t] && t !== speck ? -1 : t)) }, volume = (specksMm2?: number, chosen: Uint8Array = on): number => solidOf(cutPull(engine, old, chosen, { ...sizes, ...(specksMm2 && { specksMm2 }) }).parts.find((p) => p.chosen)!.mesh).volume();
+    expect(triangleArea(m.positions, m.indices, speck)).toBeLessThan(splitterDefaults.specksMm2);
+    const clean = volume(splitterDefaults.specksMm2), without = volume(splitterDefaults.specksMm2, tower);
+    expect(clean).toBeCloseTo(without, 3);
+    // A small cone over the speck, mm3, as tall as the cut lets it be.
+    expect(Math.abs(volume() - without)).toBeGreaterThan(0.1);
+  });
+
   it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
     // A ball with a cap, the edge of which goes up and down three times.
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));
@@ -582,6 +594,28 @@ describe('the edges of what stays behind, found between the points of the cutter
     expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
     expect(earOn(cut.parts[0]!.mesh)).toBeLessThan(0.03 * earOn(cut.parts[1]!.mesh));
     expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
+});
+
+describe('a long narrow joint, as that of a hair band', () => {
+  // A band 6 mm wide that goes half round a ball and fades into it at both ends, or a cap on the same ball.
+  const ball = (thing: (c: Vec3) => boolean, shape: Manifold): { m: TriMesh; on: Uint8Array } => { const q = engine.Manifold.sphere(20, 96).add(shape).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); return { m, on: pick(m, (c) => thing(c) && Math.hypot(...c) > 20.05) }; };
+  const asked = { ...sizes, flat: splitterDefaults.pullFlat };
+  it('has no flat face and no peg, keeps its own skin, and comes off', () => {
+    const { m, on } = ball((c) => c[2] > 0, engine.Manifold.cylinder(6, 20, 20, 128, true).rotate([90, 0, 0]).translate([0, 0, 1.5])), flat = cutPull(engine, m, on, asked, undefined, false, new Set()), cut = cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set());
+    sound(cut);
+    expect(cut).toMatchObject({ flat: true, pegs: [] });
+    // What is under the band's two ends as they fade out is in the way of any straight cut.
+    expect(flat.flat).toBe(true);
+    expect(astray(m, on, cut)).toBeLessThan(0.85 * astray(m, on, flat));
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
+  it('and one that would have no flat face, as a band with steep ends, and a round one have no such cut', () => {
+    const steep = ball((c) => c[2] > 4, engine.Manifold.cylinder(6, 21, 21, 128, true).rotate([90, 0, 0]).trimByPlane([0, 0, 1], 4)), round = ball((c) => c[2] > 12, engine.Manifold.sphere(21.5, 96).trimByPlane([0, 0, 1], 12));
+    for (const { m, on } of [steep, round]) {
+      expect(cutPull(engine, m, on, asked, undefined, false, new Set()).parts).toHaveLength(2);
+      expect(() => cutPull(engine, m, on, { ...asked, strip: splitterDefaults.pullStrip }, undefined, false, new Set())).toThrowError(expect.objectContaining({ code: 'cut-failed' }));
+    }
   }, 240_000);
 });
 

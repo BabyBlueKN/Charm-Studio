@@ -26,6 +26,10 @@ export interface PullSizes {
   fineMm: number;
   /** Skin that no one sees on the whole model counts as `hiddenShare` when a way is looked for, as what lies behind a face of a cut does. */
   unseenLess?: true;
+  /** Specks of skin up to so large, mm2, that lie in the hidden face of a cut before count as that face (from cleanup 36). Missing: as skin. */
+  specksMm2?: number;
+  /** Only this way is looked at, and none is searched for (`cleanerWay` in apps/web/src/split/worker.ts, from cleanup 36). */
+  along?: Vec3;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */
@@ -49,6 +53,13 @@ export interface PullSizes {
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
   flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  /**
+   * Asked for with this, only ways are cut along which the joint is long and narrow, as that of a hair band, and would have had a flat face: there that can be a shallow
+   * back in lumps with torn edges. Its hidden face is the film held by its two edges instead, with no peg in it, and its edges are found on the skins themselves (`sharp`).
+   * Whether that is any better is for who asks to tell (`stripInstead` in apps/web/src/split/worker.ts, from cleanup 36).
+   * Such a joint covers at least `times` as much as the largest circle that fits into it.
+   */
+  strip?: { times: number; sharp: { sharpMm: number; skinMm: number; jumpMm: number; seamFineMm: number } };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -192,6 +203,7 @@ export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: 
   }
   type PullWayAt = Omit<PullWay, 'areaMm2'>;
   const rank = (list: Vec3[], most: number, cell: number): PullWayAt[] => list.map((way) => { const wrongMm2 = wrong(way, most, cell); return { way, wrongMm2, cost: wrongMm2 + lean(way) }; }).sort((a, b) => a.cost - b.cost);
+  if (sizes.along) return rank([unit(sizes.along)], sizes.fineTriangles, sizes.fineMm).filter((r) => r.wrongMm2 <= sizes.mostWrong * all).map((r) => ({ ...r, areaMm2: all }));
   const apart = Math.cos((sizes.apartDeg * Math.PI) / 180), first: Vec3[] = [];
   for (const { way } of rank(ways, sizes.roughTriangles, sizes.roughMm)) if (first.length < sizes.best && first.every((o) => dot(o, way) < apart)) first.push(way);
   const [one, ...others] = rank(first, sizes.fineTriangles, sizes.fineMm);
@@ -221,7 +233,7 @@ function bestOf(events: readonly number[]): { at: number; ties: number } {
   return { at, ties };
 }
 /** What `sheetOf` tells besides the sheet. `flat`: what share of the joint became flat. `low`, `high`: between which heights the sheet may lie over each place. */
-export interface SheetTold { flat?: number; low?: Float32Array; high?: Float32Array }
+export interface SheetTold { flat?: number; /** The joint is a long narrow one (`strip` of `PullSizes`). */ strip?: boolean; low?: Float32Array; high?: Float32Array }
 /** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. */
 export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: SheetTold = {}): Float32Array {
   const X = n[0], many = X * n[1], FAR = 1e6, low = new Float32Array(many).fill(-FAR), high = new Float32Array(many).fill(FAR), seen = new Uint8Array(many), under = new Uint8Array(many), events: number[] = [];
@@ -281,10 +293,25 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
   const middle = count ? sum / count : n[2] / 2;
   for (let c = 0; c < many; c++) sheet[c] = Math.min(most[c]!, Math.max(least[c]!, middle));
   relax(n, sheet, least, most, high.map((v) => Number(v < FAR / 2)), swells ? step / (2 * sizes.swellMm) : 0);
+  const film = sizes.strip && isStrip({ n, solid, rim }, sheet, sizes.strip.times) ? sheet.slice() : null;
   if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
+  // Only in place of a flat face.
+  if (film && told.flat) {
+    sheet.set(film);
+    told.flat = undefined;
+    told.strip = true;
+  }
   told.low = low;
   told.high = high;
   return sheet;
+}
+
+/** Whether the part and the rest are joined along the sheet over a long narrow face, over all of it: `times` as much as the largest circle in it covers. */
+function isStrip({ n: [X, Y, Z], solid }: Pick<Columns, 'n' | 'solid' | 'rim'>, sheet: Float32Array, times: number): boolean {
+  const far = Float32Array.from(sheet, (h, c) => { const k = Math.round(h); return k >= 0 && k < Z && solid[k * X * Y + c] ? 1e6 : 0; }), cells = far.reduce((sum, v) => sum + Number(v > 0), 0);
+  if (!cells) return false;
+  farFrom([X, Y, 1], far);
+  return cells >= times * Math.PI * far.reduce((a, b) => Math.max(a, b), 0) ** 2;
 }
 
 /** Lets the sheet settle between `least` and `most` as a film would, bulged by `swell` where `bulges` says so. */
@@ -847,6 +874,8 @@ export interface PullPlan {
   frame: [Vec3, Vec3, Vec3]; pegs: PullPeg[]; wrongMm2: number;
   /** It has a flat face behind a taper. */
   flat: boolean;
+  /** Its joint is a long narrow one. */
+  strip: boolean;
   /** The part lies in here, with a little room. */
   box: [Vec3, Vec3];
   /** The sheet is exact to about this, mm. */
@@ -950,7 +979,7 @@ function fallsApart({ step, part: ofPart, pieces, skin }: Rest, sizes: PullSizes
 }
 /** The plan for one way out. `columns`: the part on the grid of that way, when it is there already. */
 export function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean, { grid, from }: ReturnType<typeof columnsOf> = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm, false, sizes.squareMm)): PullPlan {
-  const told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid;
+  const told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, jumpMm = told.strip ? sizes.strip!.sharp.jumpMm : sizes.jumpMm;
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
@@ -960,6 +989,6 @@ export function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec
   const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
   // Looked for only when this way is really cut: they take long, and whether the rest falls apart has nothing to do with them.
   let pegs: PullPeg[] | undefined;
-  return { frame, wrongMm2, flat: !!told.flat, above, inside, ...(sizes.jumpMm && { jump: jumpOf(mesh, on, frame, grid, from, sheet, told.low!, told.high!, sizes) }), sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], get pegs() { return (pegs ??= told.flat ? [] : pegsOn(grid, sheet, sizes).map(mm)); } };
+  return { frame, wrongMm2, flat: !!told.flat, strip: !!told.strip, above, inside, ...(jumpMm && { jump: jumpOf(mesh, on, frame, grid, from, sheet, told.low!, told.high!, { ...sizes, jumpMm }) }), sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], get pegs() { return (pegs ??= told.flat || told.strip ? [] : pegsOn(grid, sheet, sizes).map(mm)); } };
 }
 

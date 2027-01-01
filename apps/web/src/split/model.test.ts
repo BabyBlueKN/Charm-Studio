@@ -1,5 +1,5 @@
 import { useSplitPrinter } from './plates';
-import { HELD, STAYS, WAITS } from './recipe';
+import { BARE, HELD, ROUND, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
@@ -374,6 +374,47 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
   });
+  it('a part of a plan that would be locked in waits until the others are off, and is cut then', async () => {
+    open();
+    const asked: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string, object: string, ...more: unknown[]) => {
+        const [mayWait, , whole] = more.slice(6), free = asked.includes('Hair true');
+        asked.push(`${object} ${mayWait ? 'waits' : String(whole)}`);
+        // Each is held by the other. Cut all the same while the hair is on, the face would be locked in.
+        if (mayWait && !free) throw new Error(HELD);
+        if (object === 'Face' && whole === 'apart' && !free) throw new Error(ROUND);
+        return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false };
+      },
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: ['Face', 'Hair'].map((name) => ({ ...head, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    // All three ways are tried for the face first, then the hair comes off, and then the face is cut as well as can be.
+    expect(asked).toEqual(['Face waits', 'Hair waits', 'Face apart', 'Face apart', 'Face apart', 'Hair true', 'Face true']);
+    expect(Object.values(now().names).sort()).toEqual(['Body', 'Face', 'Hair']);
+  });
+  it('leaves a part of a plan on, and says so, when every way of cutting it off would leave a bare place', async () => {
+    open();
+    const asked: unknown[][] = [], plan = now().plan!;
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (...given: unknown[]) => { asked.push(given); throw new Error(BARE); },
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Hair band', object: 'Hair band', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    // Each way is tried, and the worker is told that it is a part of a plan.
+    expect(asked).toHaveLength(3);
+    expect(asked.map((a) => a[10])).toEqual([true, true, true]);
+    expect(now().now.parts).toHaveLength(1);
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as cutting it off would leave a bare or torn place on the figure: Hair band.');
+    // With a pin chosen by hand it is cut as asked.
+    asked.length = 0;
+    useModel.setState({ plan: { ...plan, items: [{ ...head, name: 'Hair band', object: 'Hair band', connector: 'pin', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.some((a) => a[10] === true)).toBe(false);
+  });
   it('reports the same fill warning once per plan', async () => {
     open([], {
       isAll: async () => false,
@@ -393,6 +434,23 @@ describe('where the seam of a shell lies (CX-42)', () => {
     const message = toast.mock.calls.at(-1)![0];
     expect(message).toContain('Could not cut');
     expect(message).not.toContain('Cut flat');
+  });
+  it('asks no try twice that was refused while nothing else came off', async () => {
+    open();
+    const asked: unknown[][] = [];
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      // As the worker does: refused for good only when nothing is left to wait for.
+      cutOut: async (...given: unknown[]) => { asked.push(given); throw new Error(given[8] ? HELD : BARE); },
+    } as never);
+    const item = (name: string): PlanItem => ({ ...head, id: name, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem;
+    useModel.setState({ plan: { ...now().plan!, items: [item('Hair'), item('Collar')] } });
+    await cutPlan();
+    const tries = asked.map((a) => JSON.stringify([a[1], (a[4] as { kind: string } | null)?.kind ?? null, a[8] ?? false]));
+    expect(tries.length).toBeGreaterThan(3);
+    expect(new Set(tries).size).toBe(tries.length);
+    expect(toast.mock.calls.at(-1)![0]).toContain('Hair');
+    expect(toast.mock.calls.at(-1)![0]).toContain('Collar');
   });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();

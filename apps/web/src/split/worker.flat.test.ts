@@ -1,5 +1,5 @@
 /**
- * A flower on a head, split off by the model worker's own code, run here. From cleanup 27 it has a flat back in a shallow seat. A split kept
+ * A flower on a head, split off by the model worker's own code, run here. From cleanup 27 it has a flat back in a shallow seat, from 35 a raised one, from 36 with even walls. A split kept
  * before is made again exactly as it was: what it gave then (main at 94f27571) is told by a number made of every point of its parts.
  */
 import { createHash } from 'node:crypto';
@@ -36,11 +36,11 @@ async function split(cleanup: number): Promise<{ flower: ObjectCutData['parts'][
   return { flower: parts.find((p) => p.chosen)!, told: `${parts.map((p) => p.clean?.connectors.map((c) => c.kind).join()).join('/')} ${h.digest('hex').slice(0, 16)}` };
 }
 
-it('gives a new flower a flat back in a shallow seat, on which it prints with next to no support', async () => {
-  expect(CLEANUP).toBeGreaterThanOrEqual(26);
-  const { clean } = (await split(CLEANUP)).flower, [back] = clean!.connectors;
+it.each([['from cleanup 35 raised, and glued on flat', CLEANUP, 'glue'], ['before that in a shallow seat', 34, 'seat'], ['with 33 in a shallow seat too', 33, 'seat']] as const)('gives a flower a flat back, on which it prints with next to no support: %s', async (_, cleanup, flat) => {
+  expect(CLEANUP).toBeGreaterThanOrEqual(35);
+  const { clean } = (await split(cleanup)).flower, [back] = clean!.connectors;
   expect(clean!.connectors).toHaveLength(1);
-  expect(back).toMatchObject({ kind: 'seat', flat: 'seat' });
+  expect(back).toMatchObject({ kind: 'seat', flat });
   expect(back!.depthMm).toBeLessThan(1);
   expect(back!.areaMm2).toBeGreaterThan(20);
   expect(clean!.supportMm3).toBeLessThan(splitterDefaults.flatEnough.littleMm3);
@@ -48,6 +48,10 @@ it('gives a new flower a flat back in a shallow seat, on which it prints with ne
 
 it('cuts a flower kept with cleanup 18 as it was', async () => {
   expect((await split(18)).told).toBe('plug/ 50f47860f4418488');
+}, 120_000);
+
+it('cuts a flower kept with cleanup 35, before its walls were made even, as it was', async () => {
+  expect((await split(35)).told).toBe('seat/ 72d6622a090c08e7');
 }, 120_000);
 
 it('gives a flower with a color of its own a flat back too, though its edge is found like that of an eye', async () => {
@@ -61,7 +65,7 @@ it('gives a flower with a color of its own a flat back too, though its edge is f
   await api.check();
   const c = connect({ positions: p, indices: x }), mesh = { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) }, on = Uint8Array.from(mesh.source, (t) => Number([0, 1, 2].some((k) => { const v = 3 * c.indices[3 * t + k]!; return Math.hypot(c.positions[v]!, c.positions[v + 1]!, c.positions[v + 2]!) > 50.05; })));
   const chosen = packChoice(mesh, on), step: ObjectStep = { part: '0', object: chosen, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP }, { parts } = await api.cutOut('0', chosen, null, undefined, cleanAsk(step), false);
-  expect(parts.find((q) => q.chosen)!.clean!.connectors).toMatchObject([{ kind: 'seat', flat: 'seat' }]);
+  expect(parts.find((q) => q.chosen)!.clean!.connectors).toMatchObject([{ kind: 'seat', flat: 'glue' }]);
 }, 120_000);
 
 it('is laid on its flat back, whatever way would leave fewer marks; a part that has lost that back is laid like any other', async () => {
