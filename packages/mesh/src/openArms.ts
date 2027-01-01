@@ -17,10 +17,10 @@ export interface OpenSizes {
   widens: number;
   /** The arms may also go forward or back, by one of these angles. */
   tiltsDeg: readonly number[];
-  /** Less than so much, in widths of the wrist, is not moved: there an arm may reach into what it hangs on. */
-  moves: number;
-  /** What counts against a turn, as if it were turned so many degrees more: `hides` for each width of the wrist by which one hand lies before the other as seen from the front, `inside` for each hundredth of arms and hands that lies in something else. Each degree of `tilt` makes the turn itself count for this share more. */
-  costs: { tilt: number; hides: number; inside: number };
+  /** So near to where it turns, in widths of the wrist, an arm may reach into what it hangs on. */
+  root: number;
+  /** What counts against a turn, as if it were turned so many degrees more: `hides` for each width of the wrist by which one hand lies before the other as seen from the front, `touch` when an arm or a hand reaches into something else at all, and `inside` for each hundredth of them that lies in it. Each degree of `tilt` makes the turn itself count for this share more. */
+  costs: { tilt: number; hides: number; touch: number; inside: number };
 }
 /** An arm that can be turned: where each point of the part is then, and where a place on the hand is. */
 interface Turning {
@@ -49,8 +49,9 @@ export function openArms(rest: TriMesh, from: Wrist, to: Wrist, hand: TriMesh, m
   const axis = (arm: Turning, w: Wrist, away: Vec3): Vec3 => { const a = cross(sub(w.centre, arm.pivot), away), l = length(a); return l > 1e-9 ? scale(a, 1 / l) : [0, 0, 1]; };
   /** The turn that costs least of all that leave air between the hands. */
   const attempt = (good: Turning, other: Turning): Opened | null => {
-    const still = wall([{ positions: was, indices: x.filter((_, i) => { const t = Math.floor(i / 3); return !good.own.has(t) && !other.own.has(t); }) }, ...others]), kept = new TriTree(was, x.filter((_, i) => good.own.has(Math.floor(i / 3)))), rim = 0.03 * to.wide;
-    const into = (v: Vec3): boolean => still(v, 3 * to.wide, rim), spots = [good, other].map((arm) => arm.spots.filter((v) => !into(v))) as [Vec3[], Vec3[]], all = spots[0].length + spots[1].length + copy.length;
+    const body = wall([{ positions: was, indices: x.filter((_, i) => { const t = Math.floor(i / 3); return !good.own.has(t) && !other.own.has(t); }) }]), beside = wall(others), kept = new TriTree(was, x.filter((_, i) => good.own.has(Math.floor(i / 3)))), rim = 0.03 * to.wide;
+    // An arm bends softly where it hangs on the body, and `through` looks at its real skin there; so it is looked up in the other parts only, and the new hand in all.
+    const into = (v: Vec3): boolean => beside(v, 3 * to.wide, rim), inAny = (v: Vec3): boolean => into(v) || body(v, 3 * to.wide, rim), spots = [good, other].map((arm) => arm.spots.filter((v) => !into(v))) as [Vec3[], Vec3[]], all = spots[0].length + spots[1].length + copy.length;
     const own = new Set<number>();
     for (const t of good.own) for (const v of at(x, t)) if (dot(sub(at(was, v), from.centre), from.up) < 0) own.add(v);
     const mine = thinned([...own].map((v) => at(was, v)));
@@ -68,9 +69,9 @@ export function openArms(rest: TriMesh, from: Wrist, to: Wrist, hand: TriMesh, m
       if (best.inside === null) {
         let in_ = 0;
         // Near the place where it turns an arm always moves against what it hangs on.
-        for (const [list, go] of [[spots[0], ga], [spots[1], ob], [copy, ob]] as const) for (const v of list) { const q = go(v); if (length(sub(q, v)) > sizes.moves * to.wide && into(q)) in_++; }
+        for (const [list, go, is, root] of [[spots[0], ga, into, good.pivot], [spots[1], ob, into, other.pivot], [copy, ob, inAny, other.pivot]] as const) for (const v of list) if (length(sub(v, root)) > sizes.root * to.wide && is(go(v))) in_++;
         best.inside = in_ / all > 0.004 ? in_ / all : 0;
-        best.cost += 100 * best.inside * sizes.costs.inside;
+        if (best.inside) best.cost += sizes.costs.touch + 100 * best.inside * sizes.costs.inside;
         continue;
       }
       tick();
