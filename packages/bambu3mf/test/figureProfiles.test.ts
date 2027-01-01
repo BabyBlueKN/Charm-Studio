@@ -35,6 +35,7 @@ describe('the four profiles of a figure', () => {
   });
   it('print the filling every few layers, all four alike, so that none is weaker', () => {
     for (const s of FOUR) { const p = planOf(s); expect({ ...p.process.settings, ...p.globalSettings }.infill_combination, s).toBe('1'); }
+  });
   it('all name a hem that hangs out over nothing, though their layers are fine there: no print has shown yet that those hold it', () => {
     // A round shirt on its waist, whose hem reaches 3 mm out and rises by 1 mm on its way.
     const n = 48, rings = [[8, 0], [8, 5], [11, 6], [11, 15]] as const, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]).flat()), indices: number[] = [], low = rings.length * n;
