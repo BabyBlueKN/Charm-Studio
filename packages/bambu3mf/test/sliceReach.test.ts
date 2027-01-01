@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { bambuCatalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { slotFor } from '@charm-studio/catalog';
+import { buildFigureProject, type FigureInput, type FigurePart } from '../src';
+import { autoBrim, hangPoints, hullRound, marginsAt, onPlate } from '../src/sliceReach';
+
+type Box = [x: number, y: number, z: number, w: number, d: number, h: number];
+/** Blocks that stand inside one another a little, each a closed shape: x and y are the middle. */
+const blocks = (...list: Box[]) => {
+  const positions: number[] = [], indices: number[] = [];
+  for (const [x, y, z, w, d, h] of list) {
+    const n = positions.length / 3;
+    for (const q of [z, z + h]) for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) positions.push(x + (sx! * w) / 2, y + (sy! * d) / 2, q);
+    for (const t of [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]) indices.push(...t.map((v) => v + n));
+  }
+  return { positions, indices };
+};
+const post = (w: number, d: number, h: number) => blocks([0, 0, 0, w, d, h]);
+const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = pla.colours.slice(0, 2).map((c) => slotFor(pla, c));
+const part = (name: string, filament: number, mesh: ReturnType<typeof blocks>, own?: FigurePart['own']): FigurePart => ({ name, filament, ...mesh, ...(own && { own }) });
+const look = (printerId: string, parts: FigurePart[], more: Partial<FigureInput> = {}) => {
+  const r = buildFigureProject({ title: 'room', catalog: bambuCatalog, presets: bambuPresets, printerId, filaments, parts, byColour: true, layoutOnly: true, strategy: 'figure-balanced', ...more });
+  if (!r.ok) throw new Error(r.issues[0]!.message);
+  return r;
+};
+/** The room between the parts themselves, when the two stand side by side or one behind the other. */
+const between = (r: ReturnType<typeof look>, parts: FigurePart[]): number => {
+  expect(r.plates).toHaveLength(1);
+  const [a, b] = r.places!.map((p, i) => {
+    const turn = ((p.spin ?? 0) * Math.PI) / 180, xy = parts[i]!.positions as number[], us: number[] = [], vs: number[] = [];
+    for (let k = 0; k < xy.length; k += 3) { us.push(xy[k]! * Math.cos(turn) - xy[k + 1]! * Math.sin(turn)); vs.push(xy[k]! * Math.sin(turn) + xy[k + 1]! * Math.cos(turn)); }
+    const wide = Math.max(...us) - Math.min(...us), deep = Math.max(...vs) - Math.min(...vs), [x, y] = p.mid!;
+    return { x0: x - wide / 2, x1: x + wide / 2, y0: y - deep / 2, y1: y + deep / 2 };
+  });
+  return Math.max(a!.x0 - b!.x1, b!.x0 - a!.x1, a!.y0 - b!.y1, b!.y0 - a!.y1);
+};
+const AROUND: [string, number][] = [['N2S', 74], ['N6', 61]];
+
+describe('the brim that the slicer gives by itself', () => {
+  // Measured in Bambu Studio 02.09.02.65, from the outer wall, whose own line is 0.2 mm inside the part.
+  it.each([
+    ['6 x 6 x 100', post(6, 6, 100), 5.57], ['10 x 10 x 60', post(10, 10, 60), 6.48], ['10 x 10 x 100', post(10, 10, 100), 9.22], ['15 x 15 x 150', post(15, 15, 150), 11.97],
+    ['40 x 3 x 60', post(40, 3, 60), 17.45], ['8 x 4 x 60', post(8, 4, 60), 7.4], ['14 x 7 x 101', post(14, 7, 101), 13.79],
+  ])('is at least as wide as round a part of %s, and not much wider', (_, mesh, sliced) => {
+    const { mm } = autoBrim(mesh, 300);
+    expect(mm).toBeGreaterThanOrEqual(sliced);
+    // Turned on its plate a square part is half as wide again, and its brim with it.
+    expect(mm).toBeLessThan(sliced * 1.6);
+  });
+  it.each([['20 x 20 x 100', post(20, 20, 100)], ['60 x 40 x 120', post(60, 40, 120)]])('is none for a part of %s, as sliced', (_, mesh) => expect(autoBrim(mesh, 300).mm).toBe(0));
+  it('is as wide however the part is turned', () => {
+    const at = (deg: number) => { const m = post(12, 3, 60), a = (deg * Math.PI) / 180; return { ...m, positions: m.positions.map((v, k) => (k % 3 === 2 ? v : k % 3 ? m.positions[k - 1]! * Math.sin(a) + v * Math.cos(a) : v * Math.cos(a) - m.positions[k + 1]! * Math.sin(a))) }; };
+    expect(autoBrim(at(35), 300).mm).toBeCloseTo(autoBrim(at(0), 300).mm, 0);
+  });
+  it.each(AROUND)('counts in the room between two objects on the %s', (printer, around) => {
+    const auto = { brim_type: 'auto_brim' }, parts = [part('a', 1, post(6, 6, 100), auto), part('b', 2, post(6, 6, 101), auto)];
+    // Sliced it goes 5.37 mm beyond each of them.
+    expect(between(look(printer, parts), parts)).toBeGreaterThanOrEqual(around + 2 * 5.37 - 1e-6);
+  });
+  it.each(AROUND)('is left out of the room on the %s where a part gets none', (printer, around) => {
+    const parts = [part('a', 1, post(6, 6, 100), { brim_type: 'no_brim' }), part('b', 2, post(6, 6, 101), { brim_type: 'no_brim' })];
+    expect(between(look(printer, parts), parts)).toBeCloseTo(around, 3);
+  });
+});
+
+describe('the support that the slicer makes by itself', () => {
+  const table = blocks([0, 0, 0, 14, 14, 18.5], [0, 0, 18, 40, 40, 6]), on = (type: string): Partial<FigureInput> => ({ own: { support_type: type, brim_type: 'no_brim' } });
+  it('comes below what hangs, and not below what stands on the plate', () => {
+    expect(hangPoints(post(20, 20, 30), 30)).toEqual([]);
+    expect(Math.max(...hangPoints(table, 30).filter((_, k) => k % 3 === 0))).toBe(20);
+    expect(hangPoints(table, 30, () => 2)).toEqual([]);
+    expect(hangPoints(table, 30, () => 0, true)).toEqual([]);
+  });
+  // Sliced, normal support goes 2.4 to 4.7 mm beyond a part, and a tree 1.2 mm beyond this one, more below something high.
+  it.each(AROUND.flatMap(([p, a]) => [[p, a, 'normal(auto)', 4.7] as const, [p, a, 'tree(auto)', 1.2] as const]))('counts in the room on the %s (%d mm) with %s', (printer, around, type, beyond) => {
+    const parts = [part('a', 1, table), part('b', 2, table)];
+    expect(between(look(printer, parts, on(type)), parts)).toBeGreaterThanOrEqual(around + 2 * beyond - 1e-6);
+  });
+  it('takes no room from parts that need none, and from those of one color', () => {
+    const parts = [part('a', 1, post(30, 30, 20)), part('b', 2, post(30, 30, 21))], same = [part('a', 1, table), part('b', 1, table)];
+    expect(between(look('N2S', parts, on('tree(auto)')), parts)).toBeCloseTo(74, 3);
+    expect(between(look('N2S', same, on('tree(auto)')), same)).toBeCloseTo(6, 3);
+  });
+  it('does not make a large part too large for the plate', () => {
+    expect(look('N2S', [part('a', 1, blocks([0, 0, 0, 20, 20, 18.5], [0, 0, 18, 245, 245, 6])), part('b', 2, post(10, 10, 10))], on('tree(auto)')).plates).toHaveLength(2);
+  });
+  it('counts for painted parts that go one after another too', () => {
+    const paint = Array.from({ length: table.indices.length / 3 }, (_, t) => (t < 12 ? 1 : 2)), parts = [1, 2].map((f) => ({ ...part(`p${f}`, f, table), paint }));
+    const r = look('N2S', parts, { ...on('normal(auto)'), byColour: false, inTurn: true }), [a, b] = r.objects!;
+    expect(r.plates).toHaveLength(1);
+    expect(Math.max(a!.x0 - b!.x1, b!.x0 - a!.x1, a!.y0 - b!.y1, b!.y0 - a!.y1)).toBeGreaterThanOrEqual(74 - 1e-6);
+    expect(a!.x1 - a!.x0).toBeGreaterThanOrEqual(40 + 2 * 4.7);
+  });
+});
+
+it('keeps an object below the bar with the layers that are really printed', () => {
+  // 24.99 mm came out 25.024 mm high on the A1, whose bar is at 25: they may not stand beside each other along it.
+  const parts = [part('a', 1, post(20, 125, 24.99)), part('b', 2, post(20, 125, 26))], r = look('N2S', parts), [a, b] = r.objects!;
+  expect(r.clashes ?? []).toEqual([]);
+  expect(a!.high).toBeGreaterThanOrEqual(25.024);
+  expect(r.plates.length > 1 || a!.y1 + 74 <= b!.y0 + 1e-6 || b!.y1 + 74 <= a!.y0 + 1e-6).toBe(true);
+});
+
+it('measures how far something goes beyond a part, turned, and clips it to the plate', () => {
+  const square = [-5, -5, 5, -5, 5, 5, -5, 5], outer = hullRound([0, 0, 10, 20, 0, 1]);
+  expect(marginsAt(square, outer, 0)).toMatchObject({ left: expect.closeTo(5), right: expect.closeTo(16), front: expect.closeTo(5), back: expect.closeTo(5) });
+  expect(marginsAt(square, outer, 90)).toMatchObject({ back: expect.closeTo(16), left: expect.closeTo(5) });
+  expect(marginsAt(square, undefined, 0)).toEqual({ left: 0, front: 0, right: 0, back: 0 });
+  expect(onPlate(10, 30, 200, 250)).toEqual([10, 30]);
+  expect(onPlate(10, 30, 230, 250)).toEqual([5, 15]);
+  expect(onPlate(10, 30, 260, 250)).toEqual([0, 0]);
+});

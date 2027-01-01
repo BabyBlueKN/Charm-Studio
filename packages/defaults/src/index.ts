@@ -2350,6 +2350,13 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. `clearMm`: so far a brim stays away from a part of its color that gets none. The other numbers only say how hard the program looks for room.
  */
 export const byColourDefaults = { gapMm: 6, clearMm: 1, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
+/**
+ * How far the slicer's own brim and support go beyond a part (packages/bambu3mf/src/sliceReach.ts), from parts sliced with Bambu Studio 02.09.02.65 on 2027-01-01, not from prints. `brim`: the rule of
+ * an automatic brim; `easy` is its constant, `cutMm` where the foot is cut. Measured: 5.6 mm round a post of 6 x 6 mm, 17.5 round a plate of 40 x 3 x 60. `normalMm`: most measured 4.7.
+ * `tree`: so much and this share of the height of what it holds; most measured 28.2 at 147 mm, and 15.6 at 60 where it leans round a wide foot.
+ * `heightMm`: room kept under the rod and the lid of the printer.
+ */
+export const sliceReachDefaults = { brim: { easy: 1920, leastMm: 5, mostMm: 18, gapMm: 0.1, cutMm: 0.1, stepDeg: 5, /** Where no speed is known, mm/s. */ fastest: 300, /** How much wider by the material. */ sticks: { PETG: 2, PCTG: 2 } as Readonly<Record<string, number>> }, normalMm: 5, tree: { mm: 1.5, share: 0.24 }, overPlateMm: 0.05, heightMm: 0.1 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
 /** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
 export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
