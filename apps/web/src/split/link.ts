@@ -274,7 +274,10 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_cut': {
       if (!get().plan) stop('There is no plan. Use plan_parts first.');
-      const cut = await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
+      const atMost = a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most');
+      const count = get().now.parts.length;
+      if (atMost !== undefined && count > atMost) stop(`There are already ${count} parts, more than the limit of ${atMost}.`);
+      const cut = await cutPlan(atMost === undefined ? undefined : { atMost });
       changed();
       say(`Cut the parts of the plan: now ${get().now.parts.length} parts.${cut?.open?.length ? ` Not cut: ${cut.open.map((o) => `${o.name}${o.text ? ` (${o.text})` : ''}`).join(', ')}.` : ''}`);
       break;
@@ -359,7 +362,7 @@ async function step(a: Step): Promise<Answer> {
     }
   }
   await quiet();
-  return { ok: true, text: JSON.stringify({ done: a.step, ...(await state()) }) };
+  return { ok: true, text: JSON.stringify({ done: a.step, ...(a.step === 'plan_cut' && { partCount: get().now.parts.length }), ...(await state()) }) };
 }
 /** The plan, with pictures of it from the front and the back. */
 async function planned(): Promise<Answer> {

@@ -85,7 +85,7 @@ export function hullRound(points: readonly number[]): number[] {
   return WAYS.flatMap(([c, s], k) => { const n = (k + 1) % WAYS.length, [c2, s2] = WAYS[n]!; return [(far[k]! * s2 - far[n]! * s) / sin, (far[n]! * c - far[k]! * c2) / sin]; });
 }
 /** How much support of the slicer stands round something at this height over the plate: trees grow wider downwards, and lean away from what is below. */
-export const supportRound = (tree: boolean, highMm: number): number => (tree ? D.tree.mm + D.tree.share * highMm : D.normalMm);
+export const supportRound = (tree: boolean, highMm: number): number => (tree ? Math.max(D.tree.leastMm, D.tree.mm + D.tree.share * highMm) : D.normalMm);
 
 /** How far `outer` goes beyond the box of `outline` on each side when both are turned, mm. */
 export interface Margins { left: number; front: number; right: number; back: number }

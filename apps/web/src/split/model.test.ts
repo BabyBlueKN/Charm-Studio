@@ -415,6 +415,26 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.some((a) => a[10] === true)).toBe(false);
   });
+  it('reports the same fill warning once per plan', async () => {
+    open([], {
+      isAll: async () => false,
+      cutOut: async (key: string) => ({
+        parts: [{ ...data(`${key}.1`), chosen: true }, { ...data(`${key}.2`), chosen: false }],
+        failed: 'The wall is thin.',
+      }),
+    });
+    useModel.setState({ plan: { ...now().plan!, items: ['Top', 'Base'].map((name) => ({ ...head, id: name, name, object: name, plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    expect(now().now.parts).toHaveLength(3);
+    expect(toast.mock.calls.flatMap(([text]) => String(text).match(/The wall is thin/g) ?? [])).toHaveLength(1);
+  });
+  it('omits a failed flat attempt from the list of finished cuts', async () => {
+    open([groove], { limbPlace: async () => null });
+    await cutPlan();
+    const message = toast.mock.calls.at(-1)![0];
+    expect(message).toContain('Could not cut');
+    expect(message).not.toContain('Cut flat');
+  });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });

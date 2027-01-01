@@ -52,7 +52,7 @@ const later = (ms = 0): Promise<void> => new Promise((r) => { setTimeout(r, ms);
 const written = async (library: ResultLibrary): Promise<number> => { for (let was = -1, same = 0; ;) { await later(60); const now = (await library.list()).length; if (now === was && ++same > 6) return now; if (now !== was) same = 0; was = now; } };
 
 const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLUE: Vec3 = [20, 60, 200];
-let post: ArrayBuffer, top: string, figure: ArrayBuffer, sleeve: ArrayBuffer;
+let block: ArrayBuffer, post: ArrayBuffer, top: string, figure: ArrayBuffer, sleeve: ArrayBuffer;
 /** Each triangle with its own corners and one colour, as an OBJ: a post, red above and cream below, with a blue stripe. */
 beforeAll(async () => {
   const M = (await loadEngine()).Manifold;
@@ -67,6 +67,7 @@ beforeAll(async () => {
     return { bytes: new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer, middles, mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from({ length: x.length }, (_, i) => i) } };
   };
   const a = obj(M.cylinder(60, 12, 12, 40).refineToLength(3).rotate([7, 0, 0]).rotate([-7, 0, 0]).getMesh(), (c) => (c[1] > 9 && Math.abs(c[0]) < 3 ? BLUE : c[2] > 30 ? RED : CREAM));
+  block = obj(M.cube([80, 40, 60], true).getMesh(), () => RED).bytes;
   post = a.bytes;
   const on = Uint8Array.from(a.middles, (c) => Number(c[2] - 0.35 * c[0] > 30));
   top = packChoice({ ...a.mesh, source: Int32Array.from(on.keys()) }, on);
@@ -478,4 +479,37 @@ it('keeps nothing without a version of the code, and nothing of a mesh that is n
   expect(real.closedMesh({ ...box, indices: Uint32Array.from([0, 1, 2, ...box.indices.slice(3)]) })).toBe(false);
   expect(real.closedMesh({ ...box, indices: Uint32Array.from([...box.indices.slice(0, 11), 9]) })).toBe(false);
   expect(real.closedMesh({ ...box, source: box.source.slice(1) })).toBe(false);
+});
+
+it('keeps the wall behind a rail after reopening and cutting again', async () => {
+  const library = store();
+  const reopen = async () => {
+    const api = workWith(library);
+    await api.open('box.obj', block.slice(0));
+    api.settle(1, 0);
+    await api.check();
+    const grid = await api.gridCut('0', gridAsk(evenCuts([2, 1, 1]), { widthMm: 256, depthMm: 256, heightMm: 250 }), CLEANUP);
+    return { api, grid };
+  };
+  const { grid } = await reopen();
+  const key = grid.parts.find((p) => desk.parts.get(p.key)?.railRoots?.length)!.key;
+  const [root] = desk.parts.get(key)!.railRoots!;
+  await written(library);
+  run.done.length = 0;
+  const { api } = await reopen();
+  expect(run.done).not.toContain('gridCut');
+  const check = async (id: string) => {
+    const input = desk.parts.get(id)!;
+    await api.pegs([id], null, [{ wallMm: 2, solidMm: 0 }]);
+    const made = desk.finished()!.parts.get(id)!;
+    const inside = made.indices.slice(input.indices.length);
+    expect(inside.length).toBeGreaterThan(0);
+    let least = Infinity;
+    for (const i of inside) least = Math.min(least, root!.out * (root!.at - made.positions[3 * i + root!.axis]!));
+    expect(least).toBeGreaterThanOrEqual(1.98);
+  };
+  await check(key);
+  const cut = await api.cut(key, flat(30), null, CLEANUP);
+  expect(cut.parts).toHaveLength(2);
+  for (const p of cut.parts!) await check(p.key);
 });

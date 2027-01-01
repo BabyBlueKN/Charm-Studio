@@ -104,6 +104,24 @@ async function show(w: Win, design: string | null, model: string | null): Promis
   }
   await rest(w);
 }
+it.each([false, true])('warns after reloading Edit only if there was a fine picture (%s)', async (picture) => {
+  const w = await openWindow(), { addMeshNodes } = await import('./meshNodes');
+  w.bar.goToTab('editor');
+  const p = w.doc.createProject(), bar = { ...boxMesh([[0, 0, 0]], 12), name: 'Bar', ...(picture && { hadPicture: true as const }) };
+  addMeshNodes(p, [bar], [bar], 'Bar', 1, new Map([[bar, { of: '01'.repeat(6), colours: [{ hex: '#FF0000', filamentId: null }, { hex: '#0000FF', filamentId: null }] }]]));
+  w.app.docStore.load(p);
+  w.shared.openedFrom(p, new File([], 'bar.glb'), 1);
+  w.doc.commands.resize(w.app.docStore, p.rootIds[0]!, [2, 2, 2]);
+  await kept(w);
+  const next = await openWindow(w.session);
+  await show(next, (await next.designs.designs.list())[0]!.id, null);
+  const expected = inEditor(doc(next));
+  expect(expected.triangles).toBe(12);
+  await go(next, 'splitter');
+  alike(expected, await inSplitter(next));
+  expect(next.app.useApp.getState().toasts.some((t) => t.text.includes('fine picture'))).toBe(picture);
+});
+
 const box = (w: Win, at: Vec): string => w.doc.commands.addPrimitive(w.app.docStore, 'box', { offset: at });
 
 /** Another window keeps another size of the first uncut model that is read here, in the moment after it was read. */

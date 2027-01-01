@@ -6,7 +6,7 @@
  * what the upright ones of each layer between them cost, so that the layer with the head can stay whole while the others are divided.
  */
 import type { Local } from './cut';
-import { boxOf, type GridCounts, type GridCuts } from './gridCut';
+import { boxOf, railRoomMm, type GridCounts, type GridCuts } from './gridCut';
 import type { HealPaint } from './heal';
 import { grooveDepths } from './manyColours';
 import { outlines } from './outline';
@@ -37,7 +37,7 @@ export interface GridPlaceSizes {
   /** How far the skin bends in where it is a groove (`grooveDepths`). */
   groove: readonly [number, number];
   /** Depth of one rail and room above for small pieces joined across a level cut, mm. */
-  spareMm: { side: number; up: number };
+  spareMm: { search: number; side: number; up: number };
   /** A piece is at least this share of what the printer takes. */
   least: number;
   /** A cut that goes through the face for less than this, mm on a figure 100 mm tall, does not. */
@@ -155,10 +155,6 @@ export function spanIn({ rows, at }: GridSpan, low: number, high: number): [numb
   return out;
 }
 
-/** Allow one rail per cut axis in the outer layers. Only an inside piece in a middle layer gets room on both sides. */
-export function railRoomMm(sizes: GridPlaceSizes, from: number, to: number, sides: number): number {
-  return sizes.spareMm.side * Math.min(sides, from > 0 && to < 1 ? 2 : 1);
-}
 
 const mean = (list: ArrayLike<number>): number => Array.prototype.reduce.call(list, (s, v) => (s as number) + (v as number), 0) as number / list.length;
 
@@ -225,7 +221,7 @@ export function chooseCuts(mesh: TriMesh, look: GridLook, want: GridCounts | nul
       const ways = ([0, 1] as const).map((k) => {
         const n = want && want[k];
         // The first and last pieces have just one cut face, even in a middle layer.
-        const width = (sides: number): number => roomFor(long[k], room[k], n, railRoomMm(sizes, low / nz, high / nz, sides));
+        const width = (sides: number): number => roomFor(long[k], room[k], n, Math.max(sizes.spareMm.search, railRoomMm(sizes, low / nz, high / nz, sides)));
         const wide = width(2), edgeWide = width(1);
         const to = n ? n - 1 : Math.min(most - 1, need(long[k], wide)), fits = long[k] <= room[k];
         const list = to ? lineUp(costs[k]!(), ends[k][0] / per[k], ends[k][1] / per[k], wide / per[k], edgeWide / per[k], leastFor(long[k], room[k], to + 1) / per[k], to, n ? sizes.uneven * mean(costs[k]!()) : 0) : [{ cost: n || fits ? 0 : Infinity, at: () => [] as number[] }];

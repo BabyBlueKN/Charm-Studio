@@ -41,7 +41,11 @@ export async function readShapes(name: string, bytes: Uint8Array, companions: re
   for (const [i, obj] of objects.entries()) {
     const indices = model.indices.subarray(obj.start, objects[i+1]?.start);
     if (!indices.length) continue;
-    const paint = rgb && { rgb: rgb.subarray(obj.start, obj.start + indices.length) };
+    const hadPicture = (model.cornerUv || model.uv) && model.pictures.length && model.material.subarray(obj.start / 3, (obj.start + indices.length) / 3).some((id) => {
+      const picture = model.materials[id]?.picture;
+      return picture !== undefined && !!model.pictures[picture]?.bytes.length;
+    });
+    const paint = rgb && { ...(hadPicture && { hadPicture: true as const }), rgb: rgb.subarray(obj.start, obj.start + indices.length) };
     if (indices.length === model.indices.length) shapes.push({ ...paint, name: obj.name, positions: model.positions, indices });
     else {
       // OBJ indices are global, even for faces after an object declaration.

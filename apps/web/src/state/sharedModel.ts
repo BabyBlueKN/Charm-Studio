@@ -607,6 +607,8 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
       const opening = await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000);
       if (opening !== null && opening === openingNow() && paint?.on && !(await paintFile(of, inks, inks.map((i) => p.printing.filaments.find((f) => f.id === i.filamentId)), paint).catch(() => false)))
         toast('Not all filaments of the parts could come along. Look them over in “Paint with filaments”.', 'warning', 10_000);
+      if (opening !== null && opening === openingNow() && !source && !was && shownIn(p, own).some((n) => n.kind === 'mesh' && n.hadPicture === true && n.paint))
+        toast('Split is using the colors saved in Edit. The fine picture from the original file is unavailable. Open the original in Split for sharper colors.', 'warning', 10_000);
       synced(opening, fresh());
     };
     if (link && !(link.opening === openingNow() && useModel.getState().phase !== 'none')) {

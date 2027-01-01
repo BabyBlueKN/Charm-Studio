@@ -11,7 +11,7 @@ export { partPicture, place, type Look, type PartPicture, type Placement } from 
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
-export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
+export { catchesAt, comesOffWith, cutFlatBack, cutObject, cutPull, PullTries, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
 export { frameOf, type PullSizes } from './pull';
 export { type FlatBack, type FlatBackSizes } from './flatBack';
 export { growth, howHeld, sizeAlong, sizedBy, widest, type Held, type HoldSizes, type HoldWhy, type PartSize } from './howHeld';
@@ -73,8 +73,8 @@ export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline,
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
-export { boxOf, countsFor, countsOf, evenCuts, gridCut, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
-export { chooseCuts, faceBetween, lookFor, railRoomMm, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
+export { boxOf, countsFor, countsOf, evenCuts, gridCut, railRoomMm, piecesOf, planesOf, type GridAsk, type GridBox, type GridCounts, type GridCut, type GridCuts, type GridJoint, type GridPart, type GridPlane, type GridSizes } from './gridCut';
+export { chooseCuts, faceBetween, lookFor, spanIn, spanOf, throughFace, type GridLook, type GridPlaceSizes, type GridSpan } from './gridPlaces';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
 export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';

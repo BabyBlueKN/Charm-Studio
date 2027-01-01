@@ -3,6 +3,7 @@ import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { buildFigureProject, type FigureInput, type FigurePart } from '../src';
+import { lowestFirst } from '../src/turns';
 import { autoBrim, hangPoints, hullRound, marginsAt, onPlate } from '../src/sliceReach';
 
 type Box = [x: number, y: number, z: number, w: number, d: number, h: number];
@@ -72,8 +73,8 @@ describe('the support that the slicer makes by itself', () => {
     expect(hangPoints(table, 30, () => 2)).toEqual([]);
     expect(hangPoints(table, 30, () => 0, true)).toEqual([]);
   });
-  // Sliced, normal support goes 2.4 to 4.7 mm beyond a part, and a tree 1.2 mm beyond this one, more below something high.
-  it.each(AROUND.flatMap(([p, a]) => [[p, a, 'normal(auto)', 4.7] as const, [p, a, 'tree(auto)', 1.2] as const]))('counts in the room on the %s (%d mm) with %s', (printer, around, type, beyond) => {
+  // Sliced, normal support goes 2.4 to 4.7 mm beyond a part, and a tree up to 9.4 mm in its first layer, more below something high.
+  it.each(AROUND.flatMap(([p, a]) => [[p, a, 'normal(auto)', 4.7] as const, [p, a, 'tree(auto)', 9.4] as const]))('counts in the room on the %s (%d mm) with %s', (printer, around, type, beyond) => {
     const parts = [part('a', 1, table), part('b', 2, table)];
     expect(between(look(printer, parts, on(type)), parts)).toBeGreaterThanOrEqual(around + 2 * beyond - 1e-6);
   });
@@ -110,4 +111,91 @@ it('measures how far something goes beyond a part, turned, and clips it to the p
   expect(onPlate(10, 30, 200, 250)).toEqual([10, 30]);
   expect(onPlate(10, 30, 230, 250)).toEqual([5, 15]);
   expect(onPlate(10, 30, 260, 250)).toEqual([0, 0]);
+});
+
+describe('as few plates and changes as can be', () => {
+  const bare = { own: { brim_type: 'no_brim' } } as const;
+  it('puts two parts corner to corner where neither beside nor behind each other is room', () => {
+    // 91 mm each: 63 mm apart along both sides of the plate of the A1, and 89 from corner to corner.
+    const parts = [part('a', 1, post(91, 91, 4)), part('b', 2, post(91, 91, 6))], r = look('N2S', parts, bare), [a, b] = r.objects!;
+    expect(r.plates).toHaveLength(1);
+    expect(Math.hypot(Math.max(a!.x0 - b!.x1, b!.x0 - a!.x1), Math.max(a!.y0 - b!.y1, b!.y0 - a!.y1))).toBeGreaterThanOrEqual(74 - 1e-6);
+    for (const o of [a!, b!]) for (const v of [o.x0, o.y0, o.x1, o.y1]) expect(Math.abs(v)).toBeLessThanOrEqual(128);
+  });
+  it('takes two plates where the corners are too close, or where the bar would hit one of them', () => {
+    expect(look('N2S', [part('a', 1, post(105, 105, 4)), part('b', 2, post(105, 105, 6))], bare).plates).toHaveLength(2);
+    expect(look('N2S', [part('a', 1, post(91, 91, 30)), part('b', 2, post(91, 91, 32))], bare).plates).toHaveLength(2);
+  });
+  it('takes them corner to corner as they were put by hand too', () => {
+    const put = (x: number, more = {}): Partial<FigurePart> => ({ stay: { plate: 0, at: { x, y: x, spin: 0 }, ...more } }), near = (x: number) => look('N2S', [{ ...part('a', 1, post(91, 91, 4)), ...put(-x) }, { ...part('b', 2, post(91, 91, 6)), ...put(x) }], bare);
+    expect(near(77).clashes ?? []).toEqual([]);
+    expect(near(70).clashes).toMatchObject([{ why: 'close' }]);
+  });
+  it('prints what is equally high filament by filament', () => {
+    // The first one is an object by itself, as its support was chosen by hand.
+    const r = look('N2S', [part('a', 1, post(20, 20, 5), { support_type: 'normal(auto)' }), part('b', 2, post(20, 20, 5)), part('c', 1, post(20, 20, 5))]), order = r.objects!.map((o) => (o.parts[0] === 1 ? 2 : 1));
+    expect(r.objects).toHaveLength(3);
+    expect(order.filter((f, k) => k && f !== order[k - 1])).toHaveLength(1);
+  });
+  it('turns a long part more finely where it fits between two steps only', () => {
+    const r = look('N6', [part('a', 1, post(325, 8, 4)), part('b', 2, post(20, 20, 5))]), spin = r.places![0]!.spin!;
+    expect(r.plates).toHaveLength(2);
+    expect(spin % 90).toBeGreaterThan(45);
+    expect(spin % 90).toBeLessThan(50);
+    expect(() => look('N6', [part('a', 1, post(400, 8, 4)), part('b', 2, post(20, 20, 5))])).toThrow('does not fit');
+  });
+});
+it.each([
+  ['the last filament goes on', [[5, 1], [5, 2], [5, 1]], [1, 1, 2]], ['the one that comes next is last', [[5, 2], [5, 1], [9, 2]], [1, 2, 2]], ['the one in use is first', [[4, 2], [5, 1], [5, 2], [5, 3]], [2, 2, 1, 3]],
+  ['the lowest is first all the same', [[9, 1], [5, 2], [7, 1], [6, 2]], [2, 2, 1, 1]],
+] as [string, [number, number][], number[]][])('orders equal heights so that %s', (_, list, filaments) => expect(lowestFirst(list, ([high, filament]) => ({ high, filament })).map(([, f]) => f)).toEqual(filaments));
+
+// Two round tables 24 mm high, 40 wide on a foot of 14, with plain support: what Bambu Studio said of the same two.
+it.each([['N2S', 59.3, 22.8], ['N6', 63.2, 22.5]])('reckons plain support on the %s as the slicer does', (printerId, minutes, grams) => {
+  const round = (...rings: [r: number, z: number][]) => {
+    const n = 48, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n), z]).flat()), low = rings.length * n, indices: number[] = [];
+    positions.push(0, 0, rings[0]![1], 0, 0, rings.at(-1)![1]);
+    for (let k = 0; k < n; k++) { const m = (k + 1) % n; indices.push(low, m, k, low + 1, low - n + k, low - n + m); for (let q = 0; q < rings.length - 1; q++) indices.push(q * n + k, q * n + m, q * n + n + m, q * n + k, q * n + n + m, q * n + n + k); }
+    return { positions, indices };
+  };
+  const table = round([7, 0], [7, 18], [20, 18], [20, 24]);
+  const r = buildFigureProject({ title: 'tables', catalog: bambuCatalog, presets: bambuPresets, printerId, filaments, parts: [part('a', 1, table), part('b', 2, table)], byColour: true, layoutOnly: true, estimate: true, strategy: 'figure-balanced', own: { support_type: 'normal(auto)', brim_type: 'no_brim' } });
+  if (!r.ok) throw new Error(r.issues[0]!.message);
+  expect(r.estimate).toHaveLength(1);
+  expect(Math.abs(r.estimate![0]!.seconds / 60 / minutes - 1)).toBeLessThan(0.1);
+  expect(Math.abs(r.estimate![0]!.grams / grams - 1)).toBeLessThan(0.1);
+});
+
+describe('the grams of support under a ledge', () => {
+  /** A wall 3 mm thick with a ledge 2 mm thick on top: `out` mm wide, `wide` mm long. `rough`: its underside is uneven by up to so much, in squares of 0.25 mm, like the face of a cut. */
+  const ledge = (out: number, wide: number, high: number, rough = 0) => {
+    const ring = [[0, 0], [3, 0], [3, high], [3 + out, high], [3 + out, high + 2], [0, high + 2]], positions = [0, wide].flatMap((y) => ring.flatMap(([x, z]) => [x!, y, z!])), indices: number[] = [];
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 5], [2, 3, 4], [2, 4, 5]]) indices.push(a!, b!, c!, a! + 6, c! + 6, b! + 6);
+    for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; if (i !== 2 || !rough) indices.push(i, i + 6, j + 6, i, j + 6, j); }
+    if (rough) {
+      const n = out * 4, m = wide * 4, from = positions.length / 3, at = (i: number, j: number) => from + i * (m + 1) + j;
+      // Always the same uneven heights.
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) positions.push(3 + i / 4, j / 4, high + (i % n && j % m ? rough * ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1) : 0));
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) indices.push(at(i, j), at(i + 1, j + 1), at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    }
+    return { positions, indices };
+  };
+  const supportOf = (mesh: ReturnType<typeof ledge>, type: string, own: FigurePart['own'] = {}): number => {
+    const grams = [true, false].map((held) => look('N2S', [{ ...part('a', 1, mesh), ...(!held && { support: false as const }) }], { byColour: false, estimate: true, own: { support_type: type, ...own } }).estimate![0]!.grams);
+    return grams[0]! - grams[1]!;
+  };
+  // What Bambu Studio 02.09.02.65 laid under each, mm3. `even`: layers of 0.2 mm; without, they follow the shape and trees have thick layers of their own, which merge less.
+  const even = { layer_height: '0.2' };
+  it.each([
+    ['plain, wide', 40, 40, 30, 'normal(auto)', even, 7570], ['plain, thin', 30, 3, 25, 'normal(auto)', even, 976], ['plain, narrow', 4, 30, 30, 'normal(auto)', even, 1337],
+    ['trees, wide and low', 40, 40, 10, 'tree(auto)', even, 2850], ['trees, thin', 30, 3, 25, 'tree(auto)', even, 416],
+    ['trees with layers that follow the shape, wide', 40, 40, 30, 'tree(auto)', {}, 6860], ['the same, smaller', 20, 20, 30, 'tree(auto)', {}, 2144],
+  ] as const)('is near what was sliced: %s', (_, out, wide, high, type, own, mm3) => {
+    expect(Math.abs(supportOf(ledge(out, wide, high), type, own) / ((mm3 * 1.26) / 1000) - 1)).toBeLessThan(0.2);
+  });
+  it('does not take the pores of a rough underside for its rim', () => {
+    const smooth = supportOf(ledge(12, 12, 20), 'tree(auto)'), rough = supportOf(ledge(12, 12, 20, 0.08), 'tree(auto)');
+    expect(rough / smooth).toBeGreaterThan(0.6);
+    expect(rough / smooth).toBeLessThan(1.3);
+  });
 });

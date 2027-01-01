@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Manifold } from 'manifold-3d';
-import { checkMesh, cutAtPlane, hollowPart, loadEngine, pegParts, volume, type Engine, type HollowSizes, type TriMesh } from '../src';
+import { checkMesh, cutAtPlane, evenCuts, gridCut, hollowPart, loadEngine, pegParts, volume, type Engine, type HollowSizes, type TriMesh } from '../src';
 import { TriTree } from '../src/tree';
 import { oneLoose, onePost } from './onePost';
 
@@ -31,6 +31,31 @@ const inTheAir = (room: Manifold, lean = 0.8, step = 0.2, near = Infinity): numb
   for (let z = Math.max(-near, min[2] + 0.1); z < Math.min(near, max[2] - 1); z += step) for (const c of room.slice(z).offset(-lean, 'Round').subtract(room.slice(z + step)).decompose()) most = Math.max(most, c.area());
   return most;
 };
+
+describe('grid pieces with a hollow', () => {
+  it.each([
+    ['wide bar', 2, 80, 40, 32],
+    ['narrow bar', 1.5, 64, 24, 28],
+    ['ball', 2.5, 48, 0, 0],
+  ] as const)('keeps closed walls and solid rails on a %s', (_, wallMm, length, width, height) => {
+    const solid = width ? engine.Manifold.cube([length, width, height], true) : engine.Manifold.sphere(length / 2, 48);
+    const grid = splitterDefaults.gridCut;
+    const { parts, joints } = gridCut(engine, meshOf(solid), { cuts: evenCuts([2, 1, 1]), gapMm: grid.gapMm, endGapMm: grid.endGapMm, mostMm: [100, 100, 100] }, grid);
+    expect(parts).toHaveLength(2);
+    if (width) expect(joints[0]!.rails).toBeGreaterThan(0);
+    for (const { mesh, cell, railRoots } of parts) {
+      const result = hollowPart(engine, mesh, { ...sizes, wallMm, railRoots })!;
+      expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, issues: [] });
+      const { room, points } = roomOf(mesh, result.mesh);
+      const reach = cell[0] ? -room.boundingBox().min[0] : room.boundingBox().max[0];
+      const least = thinnest(mesh, points);
+      expect(least).toBeGreaterThanOrEqual(wallMm - 0.02);
+      expect(reach).toBeLessThanOrEqual(-wallMm + 0.02);
+      room.delete();
+    }
+    solid.delete();
+  });
+});
 
 describe('a hollow part', () => {
   it('keeps the wall all around and the skin as it is, and needs no support inside', () => {
