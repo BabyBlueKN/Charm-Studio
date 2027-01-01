@@ -16,7 +16,7 @@ import {
   MAX_FILE_CODE, triangles, validateCustomFilament, validateFilamentSlot, type CustomFilament, type FileFilament, type FileHelper, type FileObject, type FilamentSlot, type FilePlate, type FileValue, type FileValues, type MeshNode, type PaintedMarks, type PrinterSetup, type Project,
 } from '@charm-studio/document';
 import { paintStates, renumberPaint, type SlicerSettings, type SlicerValues } from '@charm-studio/io';
-import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, openedFilament, openedMaterials, PRINT_SETTINGS, printSetting, settingValueText } from '@charm-studio/printopt';
+import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, openedFilament, openedMaterials, PRINT_SETTINGS, printSetting, settingValueText, speedRange } from '@charm-studio/printopt';
 import { MOST_MARKS, packMarks, type MarkKind, type Marks } from '../state/marks';
 import { isHelper, type PaintedFor, type Shape } from '../state/read3mf';
 import { fileSupport } from './exportQuality';
@@ -303,7 +303,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     if (v === undefined || key === 'extruder' || (s.kind === 'filament' && one(v) === '0')) continue;
     if (s.own && !known) continue;
     const a = carry(key, v);
-    if (a === null) { left(s.label, `${short(v)}. Charm Studio does not know this value, so the printer's standard one is used.`); continue; }
+    if (a === null) { left(s.label, `${short(v)}. ${speedRange(s) || 'Charm Studio does not know this value, so the printer\'s standard one is used.'}`); continue; }
     if (s.own && base && sameSetting(a, base[key])) continue;
     settings[key] = a;
     if (told && !changedProcess.has(key) && base && base[key] === undefined) standard.push(key);
@@ -399,7 +399,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
       const s = printSetting(key), fits = s && (scope === 'object' ? s.scope !== 'print' : s.scope === 'part' || (scope === 'height' && key === 'layer_height'));
       const a = fits ? carry(key, v) : null;
       if (a !== null) out[key] = a;
-      else left(where, `${s ? lower(s.label) : lower(words(key))}: ${short(v)}`);
+      else left(where, `${s ? lower(s.label) : lower(words(key))}: ${short(v)}${fits && s.positiveSpeed ? '. ' + speedRange(s) : ''}`);
     }
     return out;
   };

@@ -23,6 +23,7 @@ export interface PrintSetting {
   /** Shown after the number. */
   unit?: string;
   min?: number;
+  positiveSpeed?: true;
   max?: number;
   /** The number may be a share, written with a percent sign: 'only' when it always is. */
   percent?: 'only' | 'also';
@@ -38,7 +39,7 @@ const angle = { kind: 'number' as const, unit: '°', min: 0, max: 360 };
 const yesno = { kind: 'yesno' as const };
 const choice = (choices: Record<string, string>) => ({ kind: 'choice' as const, choices });
 const filament = { kind: 'filament' as const };
-const speed = { kind: 'number' as const, unit: 'mm/s', min: 0, max: 2000, own: true as const };
+const speed = { kind: 'number' as const, unit: 'mm/s', positiveSpeed: true as const, max: 2000, own: true as const };
 const speedOrShare = { ...speed, percent: 'also' as const };
 const push = { kind: 'number' as const, unit: 'mm/s²', min: 0, max: 100000, own: true as const, percent: 'also' as const };
 const mmOrShare = (max: number) => ({ ...mm(max), percent: 'also' as const });
@@ -265,7 +266,8 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   gap_infill_speed: setting('speed', 'part', 'Speed of small gaps', speed),
   bridge_speed: setting('speed', 'part', 'Speed over gaps', speed),
   enable_overhang_speed: setting('speed', 'part', 'Slow down at overhangs', { kind: 'yesno', own: true }),
-  overhang_1_4_speed: setting('speed', 'part', 'Speed at slight overhangs', speed),
+  // The bundled profiles use zero here to keep the wall speed.
+  overhang_1_4_speed: setting('speed', 'part', 'Speed at slight overhangs', { kind: 'number', unit: speed.unit, min: 0, max: speed.max, own: true }),
   overhang_2_4_speed: setting('speed', 'part', 'Speed at medium overhangs', speed),
   overhang_3_4_speed: setting('speed', 'part', 'Speed at strong overhangs', speed),
   overhang_4_4_speed: setting('speed', 'part', 'Speed at very strong overhangs', speed),
@@ -358,6 +360,10 @@ const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.c
 export const printSetting = (key: string): PrintSetting | null => (has(PRINT_SETTINGS, key) ? PRINT_SETTINGS[key]! : null);
 
 const NUMBER = /^-?\d{1,9}(\.\d{1,12})?$/;
+const maxShare = 1000;
+export function speedRange(s: PrintSetting): string {
+  return s.positiveSpeed ? `Use a speed above 0 and up to ${s.max} mm/s${s.percent ? ` or above 0% and up to ${maxShare}%` : ''}.` : '';
+}
 function oneValue(key: string, s: PrintSetting, raw: string): string | null {
   const v = raw.trim();
   if (s.kind === 'choice') {
@@ -371,10 +377,11 @@ function oneValue(key: string, s: PrintSetting, raw: string): string | null {
   const n = isShare ? v.slice(0, -1).trim() : v;
   if (!NUMBER.test(n)) return null;
   const x = Number(n);
+  if (s.positiveSpeed && x <= 0) return null;
   if (s.kind === 'filament') return Number.isInteger(x) && x >= 0 && x <= 64 ? String(x) : null;
   if (s.kind === 'whole' && !Number.isInteger(x)) return null;
   // A share of another setting has its own limit.
-  if (isShare && s.percent === 'also') return x >= 0 && x <= 1000 ? `${n}%` : null;
+  if (isShare && s.percent === 'also') return x >= 0 && x <= maxShare ? `${n}%` : null;
   if (x < (s.min ?? -Infinity) || x > (s.max ?? Infinity)) return null;
   return s.percent === 'only' ? `${n}%` : n;
 }
