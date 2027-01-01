@@ -46,8 +46,8 @@ export interface PartsCheckSizes {
   snagLeastMm2: number;
   /** Ways round the planned one, tried last. Only for parts with nothing built in, as that would lead them straight: rings this many degrees from it, the nearest first, and how far apart on a ring, degrees. The limits are the same. Of those that are free, the one that rubs least, where that is by more than `lessMm2`; else the nearest. Missing: none. */
   aside?: { deg: readonly number[]; apartDeg: number; lessMm2: number };
-  /** Once clear of its joint a part must also get away from the others: straight on, or from so many places along the way (`lifts`) off to another side, first square to the way (`ring`: so many ways), then any. Missing: it counts as out when its joint is clear, as the cuts ask that were made so. */
-  leaves?: { lifts: number; ring: number };
+  /** Once clear of its joint a part must also get away from the others: straight on, or from so many places (`lifts`) along as much of the way as it gets, found to `withinMm`, off to another side, first square to the way (`ring`: so many ways), then any. Missing: it counts as out when its joint is clear, as the cuts ask that were made so. */
+  leaves?: { lifts: number; withinMm: number; ring: number };
   /** Faces of a cut this near to each other meet, mm: more than the widest room a cut leaves between two parts. */
   nearMm: number;
   /** A part counts as out when what meets is this far clear of each other, mm. */
@@ -522,10 +522,15 @@ class Assembly {
     if (!leaves || group.every((a) => rest.every((b) => !this.holds(a, b, way, Math.max(far, this.apart(a, b, way)))))) return true;
     const u = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]))!, v = cross(way, u), all = Math.max(...group.map((a) => this.past(a, rest, way)));
     const ring = Array.from({ length: leaves.ring }, (_, i): Vec3 => { const t = (2 * Math.PI * i) / leaves.ring; return [0, 1, 2].map((k) => Math.cos(t) * u[k]! + Math.sin(t) * v[k]!) as Vec3; });
-    for (let i = 0; i < leaves.lifts; i++) {
-      const lift = far + (i / leaves.lifts) * Math.max(0, all - far), by = way.map((w) => lift * w) as Vec3, other = back(by);
-      // Not further than it gets.
-      if (i && group.some((a) => rest.some((b) => this.holds(a, b, way, lift)))) break;
+    // How far it gets straight on, and the places spread up to there: under a thick roof the way past everything is many times that, and the room below the roof was stepped over.
+    let top = far;
+    for (let over = Math.max(far, all); over - top > leaves.withinMm;) {
+      const half = (top + over) / 2;
+      if (group.some((a) => rest.some((b) => this.holds(a, b, way, half)))) over = half;
+      else top = half;
+    }
+    for (let i = 0; i < (top > far ? leaves.lifts : 1); i++) {
+      const lift = far + (i / Math.max(1, leaves.lifts - 1)) * (top - far), by = way.map((w) => lift * w) as Vec3, other = back(by);
       const free = (w: Vec3): boolean => group.every((a) => rest.every((b) => {
         const goes = this.apart(a, b, w, by), p = this.parts[a]!, q = this.parts[b]!;
         return !goes || (runsInto(p, q, w, goes, snagMm, snagLeastMm2, false, by).area < snagLeastMm2 && runsInto(q, p, back(w), goes, snagMm, snagLeastMm2, false, other).area < snagLeastMm2);

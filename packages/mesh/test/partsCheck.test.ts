@@ -284,6 +284,17 @@ describe('check before printing: parts that cannot be pushed into place', () => 
   it('says nothing of a part under a roof that comes out of its joint and then off to one side', () => {
     for (const open of [['left'], ['left', 'front', 'rear'], ['left', 'right', 'rear']] as const) expect(find([roofed(...open), short()]).filter((f) => f.kind === 'stuck')).toEqual([]);
   });
+  it('finds the way out between a deep rim and a thick roof, where there is only a little room to be lifted', () => {
+    // A cap with a plug of 2 mm and a rim that hangs 6 mm down round the block; the roof, 40 mm thick, is 9 mm over it. Lifted 6 to 9 mm it slides out at the front.
+    const under = (roofMm: number, ...walls: Manifold[]): TriMesh => meshOf(walls.reduce((m, w) => m.add(w), block([-10, -10, -22], [10, 10, 0]).subtract(block([-3.15, -3.15, -2.15], [3.15, 3.15, 1])).add(block([-17, -17, -24], [17, 17, -20])).add(block([-17, -17, 3 + roofMm], [17, 17, 43 + roofMm]))));
+    const three = [block([-17, -17, -24], [-14, 17, 20]), block([14, -17, -24], [17, 17, 20]), block([-17, 14, -24], [17, 17, 20])], front = block([-17, -17, -24], [17, -14, 20]);
+    const cap = { mesh: meshOf(block([-13, -13, 0.1], [13, 13, 3]).add(block([-3, -3, -2], [3, 3, 1])).add(block([-13, -13, -6], [13, 13, 1]).subtract(block([-11, -11, -7], [11, 11, 0.1])))), ways: [[0, 0, 1]] as Vec3[] };
+    const told = (body: TriMesh): boolean => find([body, cap]).some((f) => f.kind === 'stuck');
+    expect(told(under(9, ...three))).toBe(false);
+    // Walls all round, or a roof too low to get the rim over the block: it stays in.
+    expect(told(under(9, ...three, front))).toBe(true);
+    expect(told(under(4, ...three))).toBe(true);
+  });
   it('names the part that hangs over another one, and says nothing where that one comes off first', () => {
     const base = meshOf(holed()), hood = (held: boolean): TriMesh => meshOf(block([-17, -17, -10], [17, 17, 15]).subtract(block([-15.1, -15.1, -11], [15.1, 15.1, 12])).add(held ? block([-17, -17, -24], [17, 17, -20.1]).add(block([-17, -17, -24], [-15.1, 17, 0])).add(block([15.1, -17, -24], [17, 17, 0])).add(block([-17, -17, -24], [17, -15.1, 0])).add(block([-17, 15.1, -24], [17, 17, 0])) : block([0, 0, 0], [0.01, 0.01, 0.01]).translate([0, 0, 13])));
     expect(find([base, tall(), hood(false)]).filter((f) => f.kind === 'stuck')).toEqual([]);
