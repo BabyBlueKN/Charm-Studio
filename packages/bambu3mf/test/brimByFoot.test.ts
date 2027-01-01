@@ -8,7 +8,7 @@ import { brimByFootDefaults as rules, byColourDefaults, smallBrimDefaults } from
 import { buildFigureProject, type FigureInput, type FigurePart } from '../src/index';
 import { brimPoints } from '../src/brimByFoot';
 
-const filaments = (['Bambu PLA Basic', 'Bambu PETG Basic'] as const).map((name) => { const f = cat.filaments.find((p) => p.name === name)!; return slotFor(f, f.colours[0]!); });
+const filaments = (['Bambu PLA Basic', 'Bambu PETG Basic', 'Bambu ABS'] as const).map((name) => { const f = cat.filaments.find((p) => p.name === name)!; return slotFor(f, f.colours[0]!); });
 const FACES = [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
 const box = ([x, y, z]: number[], [X, Y, Z]: number[]) => ({ positions: [x!, y!, z!, X!, y!, z!, X!, Y!, z!, x!, Y!, z!, x!, y!, Z!, X!, y!, Z!, X!, Y!, Z!, x!, Y!, Z!], indices: FACES });
 const many = (list: { positions: number[]; indices: number[] }[]) => ({ positions: list.flatMap((m) => m.positions), indices: list.flatMap((m, k) => m.indices.map((i) => i + 8 * k)) });
@@ -76,6 +76,13 @@ describe('a wide base and small parts of its color', () => {
     expect(read(make([{ ...skirt, own: { brim_type: 'auto_brim' } }])).brims).toEqual(['auto_brim']);
     expect(read(make([skirt], { own: { brim_type: 'auto_brim' } })).brims).toEqual([undefined]);
     expect(read(make([skirt, { ...hand, own: { brim_type: 'no_brim' } }])).brims).toEqual(['no_brim']);
+  });
+  it('of a material that curls up keeps the ring round the whole object, as before, unless "none" was chosen for the wide one', () => {
+    for (const filament of [2, 3]) {
+      const wide = { ...skirt, filament }, small = { ...hand, filament };
+      expect(read(make([wide, small])).brims).toEqual(['outer_only']);
+      expect(read(make([{ ...wide, own: { brim_type: 'no_brim' } }, small])).brims).toEqual(['brim_ears']);
+    }
   });
   it('leaves it to Bambu Studio where its support comes, where a part is tall on little, and for filament that curls up more', () => {
     const table = many([box([0, 0, 0], [40, 40, 10]), box([0, 0, 10], [70, 40, 20])]), hangs: FigurePart = { ...skirt, positions: Float64Array.from(table.positions), indices: Uint32Array.from(table.indices) };

@@ -42,7 +42,7 @@ export interface Hold {
   /** What it needs by the rule. */
   need: HoldNeed;
   /** What it has in the file. */
-  has: { brimMm: number; foot: boolean; /** The brim came by itself, as the foot is small (`smallBrim`). */ small?: 'outside' | 'inside' };
+  has: { brimMm: number; foot: boolean; /** The brim came by itself, as the foot is small (`smallBrim`). */ small?: 'outside' | 'inside'; /** Thin fins of ours hold it (`fin_hold`); `foot` is true with them. */ fins?: true };
   /** It has what it needs. */
   fine: boolean;
 }
@@ -151,7 +151,7 @@ export function outsideOf(on: Uint8Array, g: Grid): Uint8Array {
 }
 
 /** The corners round these points, in order (Andrew's monotone chain, 1979). */
-function hullOf(points: readonly (readonly [number, number])[]): [number, number][] {
+export function hullOf(points: readonly (readonly [number, number])[]): [number, number][] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (list: typeof p): [number, number][] => {
     const out: [number, number][] = [];
     for (const [x, y] of list) {

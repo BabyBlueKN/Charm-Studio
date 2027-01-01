@@ -337,6 +337,8 @@ test('the size panel never shows a size the cookie does not get', async ({ page 
 
 test('common stamp settings fit without scrolling in both workspaces', async ({ page }) => {
   await makeBunny(page, 'light');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const id of ['stamp-mode-emboss', 'stamp-mirror', 'set-with-handle']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
   for (const full of [false, true]) {
     if (full) await openInEditor(page);
     for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
@@ -354,8 +356,8 @@ test('common stamp settings fit without scrolling in both workspaces', async ({ 
 test('Cookie Cutter shows every setting of a part by scrolling, without a button to press', async ({ page }) => {
   await makeBunny(page, 'light');
   const shown: Record<string, string[]> = {
-    stamp: ['stamp-draftDeg', 'stamp-backingMm', 'stamp-mode-emboss', 'stamp-filletMm', 'backing-shape', 'print-seam', 'pos-x', 'rot-z', 'save-my-shape'],
-    cutter: ['cutter-heightMm', 'cutter-cuttingEdgeMm', 'cutter-lipExtensionMm', 'print-brim', 'pos-x'],
+    stamp: ['stamp-draftDeg', 'stamp-backingMm', 'stamp-mode-emboss', 'stamp-filletMm', 'backing-shape', 'set-handle-type', 'set-handle-size', 'print-seam', 'pos-x', 'rot-z', 'save-my-shape'],
+    cutter: ['set-handle-type', 'cutter-heightMm', 'cutter-cuttingEdgeMm', 'cutter-lipExtensionMm', 'print-brim', 'pos-x'],
   };
   for (const [kind, ids] of Object.entries(shown)) {
     await select(page, kind);
