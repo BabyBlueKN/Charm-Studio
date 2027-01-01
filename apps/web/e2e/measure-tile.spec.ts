@@ -32,6 +32,21 @@ test('A new exact box in Edit', async ({ page }) => {
   });
   await page.mouse.click(centre[0]!, centre[1]!);
   await expect(desk).toContainText('20 mm');
+  // The part is read anew after each change of what is measured. A click that comes before that is done is answered all the same.
+  await desk.getByText('Distance').click();
+  await expect(desk).toContainText('Click the first place');
+  const early = await page.evaluate(async ([x, y]) => {
+    const desk = document.querySelector('[data-testid=measure-desk]')!, canvas = (window.__charmStudio!.viewport as unknown as { renderer: { domElement: HTMLElement } }).renderer.domElement;
+    const waits = (): boolean => desk.textContent!.includes('Getting ready');
+    [...desk.querySelectorAll('button')].find((b) => b.textContent === 'Wall thickness')!.click();
+    for (let i = 0; i < 400 && !waits(); i++) await (i < 50 ? Promise.resolve() : new Promise((r) => setTimeout(r)));
+    const was = waits(), of = { bubbles: true, clientX: x!, clientY: y!, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...of, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', of));
+    return was;
+  }, centre);
+  expect(early).toBe(true);
+  await expect(desk).toContainText('20 mm');
   await desk.getByText('Show thin places').click();
   await expect(desk).toContainText('No thin places found');
   // In inches when they are chosen: the limit, and what is found.

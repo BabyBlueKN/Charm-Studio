@@ -121,7 +121,8 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
 /** Why it is worth doing first, in one sentence for Split it for me; null when there is nothing that would spoil a split. */
 export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string | null {
   if (!look) return null;
-  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') || (!look.sound && todo.includes('through')) ? ['faults to repair'] : todo.includes('through') ? ['places where it goes through itself'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven color lines'] : [])];
+  // What was tried and left as it was is not asked for again: another press would change nothing. A model that cannot be split as it is still says so.
+  const tried = look.sound ? readySteps(cuts).flatMap((c) => c.ready.done?.left ?? []) : [], todo = readyToDo(look, cuts).filter((j) => !tried.includes(j)), what = [...(todo.includes('repair') || (!look.sound && todo.includes('through')) ? ['faults to repair'] : todo.includes('through') ? ['places where it goes through itself'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven color lines'] : [])];
   if (!what.length) return null;
   return `This model has ${listed(what)}. ${look.sound ? 'It splits better when it is made ready first.' : 'It has to be made ready before it can be split.'}`;
 }
@@ -134,6 +135,9 @@ export const CANNOT_WORDS = {
   'near-shells': 'Two open surfaces nearly touch here. Are they one surface with a crack, or two pieces?',
   other: 'This model could not be repaired here.',
 } as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
+
+/** How many edges of the model have a fault. */
+export const faultyEdgeCount = (health: { issues: readonly { kind: MeshIssueKind; count: number }[] } | null): number => (health?.issues ?? []).reduce((n, i) => (i.kind === 'open' || i.kind === 'non-manifold' || i.kind === 'flipped' ? n + i.count : n), 0);
 
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {

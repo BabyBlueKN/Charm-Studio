@@ -7,7 +7,7 @@ import type { SlicerSettings, SolidPlace } from '@charm-studio/io';
 import { placesNow, placesOn } from '../split/solid';
 import type { OwnValues } from '@charm-studio/printopt';
 import { withPainted } from './painting';
-import { saferWay } from './saferWay';
+import { saferWay, type Vec3 } from './saferWay';
 import type { Marks } from './supportPaint';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
@@ -21,7 +21,7 @@ const seams = new WeakMap<Uint8Array, Map<number, string>>();
 function seamOn(hidden: Uint8Array): Map<number, string> { let known = seams.get(hidden); if (!known) seams.set(hidden, (known = new Map(Array.from(hidden).flatMap((h, t) => (h ? [[t, '4'] as const] : []))))); return known; }
 /**
  * A part with what was chosen and painted for it. `bare`: support is off for all.
- * `lidAsked`: the list of several files has no row yet that says the smooth support with its grams and minutes and switches it off, so none comes there by itself.
+ * `lidAsked`: in the list of several files the smooth support comes only where its row is ticked (`own_cradle`), not by itself.
  */
 export function howOf(part: Part, how: PartHow | undefined, marks: Marks | undefined, bare: boolean): Part {
   const painted = withPainted(part, marks, bare || how?.support === 'none'), list = new Map<string, ReadonlyMap<number, string>>(painted.marks);
@@ -45,14 +45,15 @@ export function turnedTo(stood: Float32Array, indices: Uint32Array, flat: boolea
 /** A part that was turned, made larger or set down: its solid places go along. */
 export const withPlaces = (was: SheetPart, now: SheetPart): SheetPart => (was.part.solid?.length ? { ...now, part: { ...now.part, solid: placesNow(was.part.solid, was.part, now.part) } } : now);
 
-/** Turned so that it stands while it prints, with what is printed with it; or as it was. Null: it cannot be turned, or no way is better. */
-export function turnedAway(p: SheetPart, on: boolean): SheetPart | null {
+/** What was made to hold it as it lies would hold nothing on another side: such a part is not turned. */
+export const canTurn = ({ part }: SheetPart): boolean => !part.beside && !part.foot && !part.post;
+/** Turned so that it stands while it prints, or with the side `on` to the plate, with what is printed with it; or as it was. Null: it cannot be turned, or no way is better. */
+export function turnedAway(p: SheetPart, on: boolean | Vec3): SheetPart | null {
   const { was, ...rest } = p, { part } = p, put = (positions: ArrayLike<number>, others: readonly ArrayLike<number>[]): SheetPart['part'] => ({ ...part, positions, ...(part.with && { with: part.with.map((w, i) => ({ ...w, mesh: { ...w.mesh, positions: others[i]! } })) }) }), painted = p.support && { support: { ...p.support, turned: true as const } };
   // From the points of its file where it has them, as its size may have been changed since.
   if (!on) return was ? { ...rest, ...painted, part: p.stood ? put(turnedTo(p.stood, part.indices as Uint32Array, p.flat), was.with) : put(was.positions, was.with) } : null;
-  // What was made to hold it as it lies would hold nothing then.
-  if (part.beside || part.foot || part.post) return null;
-  const at = Float32Array.from(part.positions), down = saferWay({ positions: at, indices: Uint32Array.from(part.indices), ...(part.hidden && { hidden: part.hidden }) });
+  if (!canTurn(p)) return null;
+  const at = Float32Array.from(part.positions), down = on === true ? saferWay({ positions: at, indices: Uint32Array.from(part.indices), ...(part.hidden && { hidden: part.hidden }) }) : on;
   if (!down) return null;
   const lies = layDown(at, down), others = (part.with ?? []).map((w) => w.mesh.positions);
   return { ...rest, ...painted, was: was ?? { positions: part.positions, with: others }, part: put(laid(at, lies), others.map((q) => laid(Float32Array.from(q), lies))) };

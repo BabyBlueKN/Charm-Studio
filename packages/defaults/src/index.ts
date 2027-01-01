@@ -158,7 +158,7 @@ export const splitterDefaults = {
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
-  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1, /** A faulty edge is drawn as a red rod this thick, half its width as a share of the height of the model, and no more than so many at once: of more, evenly many are left out. */ edgeShare: 0.004, mostEdges: 20000 },
   /**
    * A part that a cut left with nothing built in and that would catch along the way of the cut is tried aside of it as well: in rings of `deg` degrees round
    * that way, in steps of `apartDeg`, with the limits of `partsCheck`. One that rubs less by more than `lessMm2` goes before a nearer one: a sixth of what counts as catching. Only from cleanup 26. Found on one real figure (9 degrees; 6 was free too, but rubbed three times as much). NOT TESTED in print.
@@ -381,6 +381,11 @@ export const splitterDefaults = {
       ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[],
     },
     /**
+     * What the rest gains where a part sat is worked out from the skin round that place alone. `marginMm`: how far round it that goes, and where that
+     * is not shown to do, how far once more; then it is the whole figure. `mostShare`: a patch of more than this share of the figure saves nothing.
+     */
+    patch: { marginMm: [1, 3] as readonly number[], mostShare: 0.5 },
+    /**
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
      * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of
      * several colours close together (an eye: a patch with others inside it) smaller than `clusterMm2`, about 20 by 20 mm, is not split
@@ -516,6 +521,17 @@ export const splitterDefaults = {
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
     every: { thinMm: 0.84, coreShare: 0.1, holdMm: 5, holdMm2: 10, hiddenMm2: 40, shade: { deg: 12, grey: 14, light: 40, wideMm: 2 }, speckMm2: 2, goesOn: 0.2, worth: [0.5, 300] as readonly [number, number] },
     shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
+  },
+  /**
+   * Give each area its own color (packages/mesh/src/grooveAreas.ts, apps/web/src/split/grooveDesk.ts): the areas of a plain figure between its grooves, by the
+   * same way as `shapeParts.shape`, but with areas as small as an eye, and flat ones too (`closes`): a belly plate is no thing that stands out by itself.
+   * `usualMm`: so large and sure an area has to be to be there from the start (`GrooveAreaSizes`), and no more than `usualMost`; the others come with "Areas". Chosen on made-up figures and one private one. `rest`: as `shapeParts.goesOn`. `evenMm`: how far a border may move to become smooth, with the ends of its slider. `filaments`: so many different ones at most, each at least
+   * `differs` (CIEDE2000) from the others; from those at home when at least `leastOwn` of them are. `body`: about the color of the largest area.
+   */
+  grooveColours: {
+    sizes: { groove: [0.15, 0.6] as readonly [number, number], usualMm: 2, rest: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 }, evenFold: 0.6,
+      shape: { patches: 20000, foldCost: 8, rays: 8, raysDeg: 45, bend: [30, 90] as readonly [number, number], thickTimes: 3, standsOut: 1, closes: [-1, 0] as readonly [number, number], fullMm2: 30, leastMm2: 3, least: 0.15, most: 120, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 1.5, seamFold: 0.95 } },
+    usualMost: 40, evenMm: 1, evenRangeMm: [0, 4] as readonly [number, number], evenStepMm: 0.5, filaments: 24, differs: 9, leastOwn: 8, body: '#d9d2c5',
   },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
@@ -2149,6 +2165,7 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
 /**
  * "Position for me" (apps/web/src/export/position.ts). CAREFUL GUESSES, NOT PROVEN BY A PRINT, but for `safeDefaults`, which it judges by:
  * - `airMm`: a piece that begins in the air and grows by itself for so long needs something under it. One of the hairs that failed had pieces of 1.6 and 1.8 mm; ends shorter than a millimetre are a few lines that sag.
+ * - `wideMm2`: one that joins sooner needs something under it all the same when it is so wide by then, seen from below. As `dangerDefaults.wideMm2`.
  * - `hangDeg`, `hangMm2`: a joined piece of skin so near to flat and so large needs something under it too: about 8 mm to a side, as bridges of 5 to 10 mm are said to need no care. Of 30 parts as they
  *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
  * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
@@ -2162,13 +2179,14 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  * - `tries`: so many of the best ways are looked at for real. `coarse`: for a part of more triangles than `from` on a copy whose points are put together in cubes of `cellMm`; the `sure` best of those
  *   are looked at on the part itself.
  */
-export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
+export const positionDefaults = { airMm: 1, wideMm2: 8, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, knockTimes: 1.5, roughMm2: 100, roughTimes: 1.5, leastShare: 0.15, leastMm3: 100, footMm3: 500, tries: 60, coarse: { from: 60000, cellMm: 0.4, sure: 4 } } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
- * a rounded end. Chosen for speed, NOT TO FIT the prints that failed: measured finer, the two slimmest legs of that plate change places. NOT PROVEN BY A PRINT.
+ * a rounded end, but for one that is as wide as `wideMm2` in one layer before it joins the rest: a petal of 30 mm2 that hangs 0.9 mm is laid down over nothing. Of 70 parts of real plates that names one
+ * more, and the same one from 4 to 8 mm2. What joins within half a millimeter may still be missed. Chosen for speed, NOT TO FIT the prints that failed: measured finer, the two slimmest legs of that plate change places. NOT PROVEN BY A PRINT.
  */
-export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastMm: 1, /** So many parts are named; the others are folded away. */ named: 2 } as const;
+export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastMm: 1, wideMm2: 8, /** So many parts are named; the others are folded away. */ named: 2 } as const;
 
 /**
  * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
@@ -2460,6 +2478,17 @@ export const letGoDefaults = {
  * - `stand`: every piece of a support has to stand by itself (belowStand.ts), by the bar of `holdDefaults.lever.brimFrom`. A tie is two lines wide and
  *   goes to a wall at least 1.5 mm high within 10 mm; a foot is half a millimetre high. No source: chosen on three real parts, where they brought
  *   lone posts of a lid from 14.8 and a long wall from 3.4 down to 2.4 and less. NOT PRINTED: the samples of the test had no ties or feet.
+ * - `brim`: the brim of a part that has the smooth support below it is drawn by us (ownBrim.ts), since the slicer's runs round both and ties them
+ *   together. `clearMm`: so far from the support; in a slice the nearest line then lay more than 0.75 mm from the middle of the support's wall, where
+ *   the slicer's lay at 0.48 to 0.55 mm. `besideMm`: where the support stands beside a small foot (`smallBrim.ts`) it gives way to this much of the brim, four
+ *   lines, so that the foot is touched all round; what hangs over that strip has nothing below it. Round a foot that is not small, and with 0
+ *   here, the support gives way to nothing and the brim is left out where the support stands, as the slicer leaves its brim out at a support. `lineMm`: the first layer's line. `print`: one bottom layer in rings, as a brim is laid.
+ *   NO SOURCE for 0.8 and 2 mm, and NOT PRINTED.
+ *   Which brim it is, is decided by how the part stands by its own foot (`brimApart` in figure.ts): one that does not gets the slicer's brim round part and
+ *   support as one wide foot, and only one that stands well gets brims apart. `pieceMm`: the brim of a piece of the support that stands alone or is tall
+ *   for its foot, the usual width of a brim. `seenMm2`: from so much of a face that shows lying on the plate, the joined brim is drawn by us and keeps
+ *   clear of it. NO SOURCE for either, NOT PRINTED. `sameShare`: brims apart may not stand less wide than the slicer's brim round both (`apartFor`);
+ *   the standing number is read off squares of half a millimetre, so two numbers this near to each other count as the same.
  */
 export const belowDefaults = {
   kind: 'lid' as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
@@ -2467,6 +2496,7 @@ export const belowDefaults = {
   lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3, print: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' } },
   legs: { thickMm: 1.2, wallMm: 0.5, pitchMm: 4, crossMm: 12, solidMm: 2.5, leastMm: 0.5, wideMm: 1, standMm2: 3, fromMin: 45, fromHighMm: 15, gainMin: 10 },
   offerFromMin: 120, saidFromMm2: cradleDefaults.leftMm2,
+  brim: { besideMm: 2 as number, cellMm: 0.25, clearMm: 0.8, lineMm: 0.5, leastMm2: 2, pieceMm: 5, seenMm2: 1, sameShare: 0.03, print: { wall_loops: '1', sparse_infill_density: '100%', top_shell_layers: '0', bottom_shell_layers: '1', bottom_surface_pattern: 'concentric' } },
   cost: { fill: 0.1, skinMm: 0.7, wallMm: 0.48, minPerM: 1, minPerCm2: 0.3, legs: { fill: 0.83, skinMm: 0, wallMm: 0.125, minPerM: 0.61, minPerCm2: 1.4 } },
   read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
   stand: { stepMm: 0.5, leastMm: 0.5, tie: { thickMm: 0.9, reachMm: 10, wallMm: 1.5 }, foot: { halfMm: 1.2, highMm: 0.5, overMm: 0.8 }, passes: 4 },

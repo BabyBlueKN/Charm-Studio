@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { airStarts, bestWayUp, hangsOver, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { petalBowl } from '../../bambu3mf/test/petalBowl';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -147,6 +148,17 @@ describe('what begins in the air, and wide ceilings', () => {
     // Shorter than what is asked for: it is left out. Turned over, nothing begins in the air.
     expect(airStarts(lock, 9)(DOWN)).toEqual([]);
     expect(airStarts(lock, 1)([0, 0, 1])).toEqual([]);
+  });
+  it('finds wide pieces that join the rest soon, such as the petals of a bowl, and leaves small ones', () => {
+    const { positions, indices } = petalBowl({ dropMm: 0.7 }), bowl = connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) });
+    expect(airStarts(bowl, 1)(DOWN)).toEqual([]);
+    const at = airStarts(bowl, 1, 8)(DOWN);
+    expect(at).toHaveLength(6);
+    for (const a of at) { expect(a.atMm).toBeCloseTo(9.3, 1); expect(a.aloneMm).toBeCloseTo(0.7, 1); }
+    // None of them is that wide.
+    expect(airStarts(bowl, 1, 1000)(DOWN)).toEqual([]);
+    const stub = meshOf(box(6, 6, 20, [0, 0, 0]).add(box(30, 6, 4, [0, 0, 20])).add(box(2, 2, 1, [26, 2, 19.3])));
+    expect([airStarts(stub, 1, 8)(DOWN).length, airStarts(stub, 0.5, 8)(DOWN).length]).toEqual([0, 1]);
   });
   it('is not misled by a hole, a hollow inside or a shell that stands in another one', () => {
     const hole = box(20, 20, 20, [0, 0, 0]).subtract(box(4, 4, 10, [8, 8, 5])), drilled = box(20, 20, 20, [0, 0, 0]).subtract(box(4, 4, 15, [8, 8, 5]));

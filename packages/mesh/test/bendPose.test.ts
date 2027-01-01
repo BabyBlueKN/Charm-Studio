@@ -184,6 +184,51 @@ describe('a shoulder and a hip', () => {
     // What the screen goes by, without the model, stops at the same place.
     expect(new PoseJoint(sizes, structuredClone(pose.facts())).allowed([0, -130 * DEG, 0])).toEqual(up(130));
   });
+  it('stiffer, softer and turned about its own length an arm stops before a notch as well', () => {
+    const pose = take('shoulder', 'hand'), { positions: p, indices: x } = figure, usual = pose.allowed([0, -130 * DEG, 0]).turn[1];
+    /** The skin that is squeezed to less than half, mm2. */
+    const squeezed = (q: Float32Array): number => {
+      let mm2 = 0;
+      for (let t = 0; t < x.length; t += 3) {
+        const [e, f, g, h] = [p, q].flatMap((o) => [1, 2].map((k) => where(x[t + k]!, o).map((v, d) => v - where(x[t]!, o)[d]!) as Vec3)) as [Vec3, Vec3, Vec3, Vec3], by = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ee = by(e, e), ef = by(e, f), ff = by(f, f), det = ee * ff - ef * ef;
+        if (det < 1e-6 * ee * ff) continue;
+        const half = (ff * by(g, g) - 2 * ef * by(g, h) + ee * by(h, h)) / det / 2, all = (by(g, g) * by(h, h) - by(g, h) ** 2) / det;
+        if (half - Math.sqrt(Math.max(0, half * half - all)) < 0.25) mm2 += Math.sqrt(det) / 2;
+      }
+      return mm2;
+    }, most = sizes.root.notch * pose.halfMm ** 2;
+    const stops: number[] = [];
+    for (const soft of [0, 0.4, 1]) {
+      const screen = new PoseJoint(sizes, structuredClone(pose.facts()));
+      screen.takeStops(pose.settle(soft));
+      for (const [bend, about] of [[[0, -130 * DEG, 0], 0], [[-130 * DEG, 0, 0], 0], [[-130 * DEG, 0, 0], 60 * DEG], [[0, -130 * DEG, 0], -45 * DEG]] as [Vec3, number][]) {
+        const asked = pose.whole(pose.parts(bend).bend, about), { turn, held } = pose.allowed(asked);
+        expect(squeezed(pose.bent(turn, pose.reach(turn, soft))), `${soft}, ${bend}, ${about}`).toBeLessThan(1.5 * most);
+        expect(screen.allowed(asked)).toEqual({ turn, held });
+      }
+      stops.push(-pose.allowed([0, -130 * DEG, 0]).turn[1]);
+    }
+    // Stiff it stops sooner, and it comes back to what it was.
+    expect(stops[0]!).toBeLessThan(-usual - 5 * DEG);
+    pose.settle(null);
+    expect(pose.allowed([0, -130 * DEG, 0]).turn[1]).toBe(usual);
+  }, 30_000);
+  it('turned about its own length a limb keeps its lift: the turn stops, and on the way back the lift is still there', () => {
+    const pose = take('shoulder', 'hand'), lift = (turn: Vec3): number => Math.hypot(...pose.parts(turn).bend) / DEG;
+    for (const start of [[0, -58 * DEG, 0], [-30 * DEG, 0, 0], [0, 0, 0]] as Vec3[]) for (const to of [120, -120]) {
+      const own = pose.parts(start).about / DEG;
+      let now = start, stopped = false;
+      const go = (deg: number): void => { const next = pose.turnedTo(now, deg * DEG); expect(lift(next.turn), `${start}, ${deg}`).toBeCloseTo(lift(start), 1); expect(pose.allowed(next.turn).turn.every((v, d) => Math.abs(v - next.turn[d]!) < 1e-3)).toBe(true); stopped ||= next.held; now = next.turn; };
+      for (let deg = 0; Math.abs(deg) <= 120; deg += to / 8) go(deg);
+      // An arm this high cannot be turned all the way; one that hangs can.
+      expect(stopped, `${start}, ${to}`).toBe(start.some((v) => v !== 0));
+      for (let deg = to; deg * to > 0; deg -= to / 8) go(deg);
+      go(own);
+      now.forEach((v, d) => expect(v).toBeCloseTo(start[d]!, 3));
+      // In one go it comes to the same place.
+      expect(pose.parts(pose.turnedTo(start, to * DEG).turn).about / DEG).toBeCloseTo(pose.parts([to / 8, to / 4, to / 2, to].reduce<Vec3>((t, deg) => pose.turnedTo(t, deg * DEG).turn, start)).about / DEG, 0);
+    }
+  });
   it('the skin of a shoulder is the best fit of its turned edges, and a joint that turns whole is only turned', () => {
     const pose = take('shoulder', 'hand'), softMm = pose.reach([0, 0, 0], null), share = pose.shares(softMm).map(shareAt), { positions: p, indices: x } = figure, turn: Vec3 = [0.2, -1, 0.3], after = pose.bent(turn, softMm);
     // At each point the pulls of all its edges, each turned by its own share, cancel out.
