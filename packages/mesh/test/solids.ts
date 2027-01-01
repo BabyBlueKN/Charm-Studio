@@ -23,7 +23,8 @@ export interface Made {
 }
 
 const each = (f: (k: 0 | 1 | 2) => number): Vec3 => [f(0), f(1), f(2)];
-const inside = (s: Solid, p: Vec3): boolean => p[0] >= s.lo[0] && p[1] >= s.lo[1] && p[2] >= s.lo[2] && p[0] <= s.hi[0] && p[1] <= s.hi[1] && p[2] <= s.hi[2];
+/** Near enough to it to ask how deep: also just beyond its edge, where its own flat faces lie. */
+const inside = ({ lo, hi }: Solid, p: Vec3): boolean => p[0] > lo[0] - 1 && p[1] > lo[1] - 1 && p[2] > lo[2] - 1 && p[0] < hi[0] + 1 && p[1] < hi[1] + 1 && p[2] < hi[2] + 1;
 
 /** An egg, by its half widths. */
 export function ball(c: Vec3, r: Vec3 | number): Solid {

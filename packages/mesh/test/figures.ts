@@ -79,8 +79,8 @@ const beside = (bits: readonly Bit[], d: Vec3, name: string): Bit[] => bits.map(
 const named = (list: readonly Want[], name: string): Want[] => list.map((w) => ({ ...w, name: `${name} ${w.name}`, of: w.of.map((o) => `${name} ${o}`) }));
 
 const MOUTH_IN = (p: Vec3): number => 1 - Math.hypot(p[0] / 6, (p[2] - 89.5) / 4);
-const hat = (rgb: Rgb): Bit => bit('hat', rgb, any(disc([0, 1.5, 109], 27, 1.8), turned([[17.5, 108], [16.5, 118], [13, 126], [6, 129]], [0, 1.5])));
-const wing = (rise: number): Solid => spun(any(ball([27, 13, 60 + rise], [19, 2.6, 11]), ball([24, 13, 50 + rise], [13, 2.4, 9])), 1, -14, [10, 13, 56]);
+const hat = (rgb: Rgb): Bit => bit('hat', rgb, any(disc([0, 1.5, 109], 27, 1.8), turned([[20.8, 108], [19.5, 118], [16, 126], [8, 130]], [0, 1.5])));
+const WING: Solid = any(rod([8, 12, 46], [24, 14, 54], 4, 3), ball([30, 14, 60], [18, 3, 11]), ball([25, 14, 51], [13, 2.6, 9]));
 
 export const FIGURES: readonly Figure[] = [
   {
@@ -100,7 +100,7 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'small-mouth', tries: 'a small mouth, 6 by 3 mm',
     edgeMm: 0.8,
-    bits: [...child({ hair: BLACK, skin: TAN, shirt: YELLOW }), bit('mouth', RED, ball([0, -16.4, 89.8], [3, 1.5, 1.5]))],
+    bits: [...child({ hair: BLACK, skin: TAN, shirt: YELLOW }), bit('mouth', RED, ball([0, -14, 90], [3, 1.5, 1.5]))],
     parts: [...DRESSED, one('Mouth', 'mouth', 'round the lips', true)],
   },
   {
@@ -119,7 +119,7 @@ export const FIGURES: readonly Figure[] = [
   },
   {
     id: 'cape', tries: 'a cape on the back',
-    bits: [...child({ shirt: BLUE, trousers: GREY, shoe: RED, hair: BLACK, arms: 'out' }), bit('cape', RED, any(where(turned([[30, 9], [27, 30], [20, 55], [12, 77]], [0, 2], 0.85), (p) => Math.min(p[1] - 6 + 0.06 * (p[2] - 20), 20)), ring([0, 0, 76], 8, 2.6)))],
+    bits: [...child({ shirt: YELLOW, trousers: GREY, shoe: BROWN, hair: BLACK, arms: 'out' }), bit('cape', PURPLE, any(where(turned([[30, 9], [27, 30], [20, 55], [12, 77]], [0, 2], 0.85), (p) => Math.min(p[1] - 6 + 0.06 * (p[2] - 20), 20)), ring([0, 0, 76], 8, 2.6)))],
     parts: [...DRESSED, one('Cape', 'cape', 'along the back, and round the collar', true)],
   },
   {
@@ -181,7 +181,7 @@ export const FIGURES: readonly Figure[] = [
     id: 'dragon', tries: 'a tail, wings, horns and a row of spikes',
     bits: [
       bit('body', GREEN, any(ball([0, 0, 38], [22, 20, 27]), ball([0, -8, 76], [18, 18, 16]), ball([0, -24, 71], [11, 9, 8]), rod([12, -4, 20], [14, -8, 6], 10, 7.5), rod([-12, -4, 20], [-14, -8, 6], 10, 7.5), rod([17, -8, 52], [26, -19, 46], 5.5, 4.6), rod([-17, -8, 52], [-26, -19, 46], 5.5, 4.6), along([[0, 12, 22], [0, 30, 12], [6, 48, 7], [18, 60, 6]], [14, 10, 6.4, 3]))),
-      bit('belly', YELLOW, ball([0, -7.5, 36], [15.5, 16, 21])), ...both('wing', PURPLE, wing(6)), ...both('horn', CREAM, rod([8, -4, 88], [13, 4, 103], 3.8, 1)),
+      bit('belly', YELLOW, ball([0, -7.5, 36], [15.5, 16, 21])), ...both('wing', PURPLE, WING), ...both('horn', CREAM, rod([8, -4, 88], [13, 4, 103], 3.8, 1)),
       bit('spikes', ORANGE, any(...([[9, 84], [18, 62], [22, 48], [24, 34], [32, 23]] as const).map(([y, z], i) => rod([0, y - 3, z - 1], [0, y + 5, z + 5], 4 - 0.3 * i, 1)))),
       ...eyes([9, -22, 81], [3.4, 2.2, 3.9], ORANGE),
     ],
@@ -194,7 +194,7 @@ export const FIGURES: readonly Figure[] = [
     parts: [...DRESSED, one('Lollipop', ['stick', 'candy'], 'where the stick goes into the hand')],
   },
   {
-    id: 'pot-in-both-hands', tries: 'a thing in both hands', aside: true,
+    id: 'pot-in-both-hands', tries: 'a thing in both hands',
     bits: [...child({ arms: 'front', hair: ORANGE, shirt: WHITE, trousers: GREEN, shoe: BLACK }), bit('pot', ORANGE, turned([[8, 50], [10.5, 66], [12, 66.5], [12, 71]], [0, -31])), bit('plant', GREEN, any(rod([0, -31, 70], [0, -31, 78], 7, 2), ball([6, -33, 82], [5.5, 3, 7]), ball([-6, -33, 82], [5.5, 3, 7])))],
     parts: [...DRESSED, one('Pot', 'pot', 'where the hands touch the pot', true), one('Plant', 'plant', 'at the rim of the pot', true)],
   },
@@ -247,7 +247,7 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'two-braids', tries: 'long hair: two braids with ribbons', aside: true,
     bits: [
-      ...child({ hair: ORANGE, shirt: GREEN, trousers: BLUE, shoe: YELLOW }), bit('hair', ORANGE, any(...[1, -1].map((s) => any(...Array.from({ length: 9 }, (_, i) => ball([s * (19 + 2.2 * Math.sin(i / 2)) + (i % 2 ? 1 : -1), -4 - i, 92 - 5 * i], [4.8 - 0.1 * i, 4.6, 4.4])))))),
+      ...child({ hair: ORANGE, shirt: GREEN, trousers: BLUE, shoe: YELLOW, arms: 'front' }), bit('hair', ORANGE, any(...[1, -1].map((s) => any(...Array.from({ length: 9 }, (_, i) => ball([s * (19 + 2.2 * Math.sin(i / 2)) + (i % 2 ? 1 : -1), -4 - i, 92 - 5 * i], [4.8 - 0.1 * i, 4.6, 4.4])))))),
       ...both('ribbon', BLUE, any(ball([23, -14, 47], [5.6, 3.4, 3.2]), ball([19, -14, 47], [3.4, 3.4, 4.4]))),
     ],
     parts: [...DRESSED, ...pair('ribbon', 'round the ribbon', true)],
@@ -255,8 +255,8 @@ export const FIGURES: readonly Figure[] = [
   {
     id: 'astronaut', tries: 'one color nearly all over, a large helmet, a thing on the back',
     bits: [
-      bit('suit', WHITE, any(...child({}).filter((b) => b.name === 'shirt' || b.name === 'trousers').map((b) => b.solid), ball([0, 0, 58], [15.5, 13, 19]), ball([0, 0, 100], [22, 21, 21]), ...[1, -1].map((s) => rod([s * 11, 0, 69], [s * 23, -5, 52], 7, 6.4)))),
-      bit('visor', NAVY, where(ball([0, -5, 101], [17, 18.5, 14.5]), (p) => -6 - p[1])), bit('pack', GREY, block([0, 15.5, 62], [12, 7, 16], 3)), ...both('glove', ORANGE, ball([24, -7, 45], [6, 6, 6])), ...both('boot', ORANGE, ball([8, -3, 6], [8.4, 11.5, 7.6])),
+      bit('suit', WHITE, any(...child({}).filter((b) => b.name === 'shirt' || b.name === 'trousers').map((b) => b.solid), ball([0, 0, 58], [15.5, 13, 19]), ball([0, 0, 93], [22, 21, 21]), ...[1, -1].map((s) => rod([s * 11, 0, 69], [s * 23, -5, 52], 7, 6.4)))),
+      bit('visor', NAVY, where(ball([0, -5, 94], [17, 18.5, 14.5]), (p) => -6 - p[1])), bit('pack', GREY, block([0, 15.5, 56], [12, 7, 15], 3)), ...both('glove', ORANGE, ball([24, -7, 45], [6, 6, 6])), ...both('boot', ORANGE, ball([8, -3, 6], [8.4, 11.5, 7.6])),
       bit('badge', RED, disc([7, -12.4, 64], 3.6, 1.6, 1)),
     ],
     parts: [one('Visor', 'visor', 'round the visor', true), one('Pack', 'pack', 'where it lies on the back', true), ...pair('glove', 'at the end of the sleeve', true), ...pair('boot', 'at the top of the boot', true), one('Badge', 'badge', 'round the badge', true)],
