@@ -35,6 +35,17 @@ describe('the four profiles of a figure', () => {
   });
   it('print the filling every few layers, all four alike, so that none is weaker', () => {
     for (const s of FOUR) { const p = planOf(s); expect({ ...p.process.settings, ...p.globalSettings }.infill_combination, s).toBe('1'); }
+  it('all name a hem that hangs out over nothing, though their layers are fine there: no print has shown yet that those hold it', () => {
+    // A round shirt on its waist, whose hem reaches 3 mm out and rises by 1 mm on its way.
+    const n = 48, rings = [[8, 0], [8, 5], [11, 6], [11, 15]] as const, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]).flat()), indices: number[] = [], low = rings.length * n;
+    positions.push(0, 0, 0, 0, 0, 15);
+    for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + ((i + 1) % n); indices.push(a, b, a + n, b, b + n, a + n); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; indices.push(low, j, i, low + 1, 3 * n + i, 3 * n + j); }
+    for (const strategy of FOUR) {
+      const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [pla], parts: [{ name: 'shirt', filament: 1, positions, indices, noSlicer: true, own: { own_cradle: '0' } }], strategy, byColour: true, measured: true, layoutOnly: true });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      expect(r.stands![0]!.hangs!.mm2, strategy).toBeGreaterThan(150);
+    }
   });
   it('give way to a height that a person chose, for all or for the part', () => {
     expect(layers('figure-speed', { layer_height: '0.24' })).toEqual([0.24]);
