@@ -159,6 +159,12 @@ describe('the colors of the parts after a cut', () => {
     for (const x of [-11, -8, -5, -3]) near(m.at(hair, a!, x, -3), main, 35);
     near(m.at(hair, a!, -6, 7), GEM);
   });
+  it('keeps eyebrows that are thinner than a printed line, and the soft blush of that face', () => {
+    const m = new Model(), brow = (x: number, y: number): boolean => Math.abs(y - 8) < 0.2 && Math.abs(Math.abs(x) - 6) < 4, blush = (x: number, y: number): number => Math.max(0, Math.min(1, (3 - r(Math.abs(x) - 7, y + 6)) / 2.5));
+    const face = m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (brow(x, y) ? DARK : mix(SKIN, BLUSH, blush(x, y))), undefined, 0.1), eye = m.sheet(12, (x, y) => r(x, y) <= EYE, () => DARK, undefined, 0.1), [a] = m.clean(face, eye);
+    expect(a!.one).toBe(false);
+    for (const x of [-7, 7]) { near(m.at(face, a!, x, 8), DARK); near(m.at(face, a!, x, -6), BLUSH); }
+  });
   it('keeps the dark line between two lips, and shade on a pale part', () => {
     const LIPS: Rgb = [245, 108, 115], LINE: Rgb = [172, 42, 50], m = new Model(), mouth = m.sheet(3, (x, y) => r(x, 2 * y) < 2.8 && r(x, y) > 0.3, (x, y) => (Math.abs(y - 0.7) < 0.15 ? LINE : x > 1.6 ? WHITE : LIPS), undefined, 0.1), pin = m.sheet(3, (x, y) => r(x, y) <= 0.3, () => BLUE, undefined, 0.1), [a] = m.clean(mouth, pin);
     near(m.at(mouth, a!, 0, 0.7), LINE);

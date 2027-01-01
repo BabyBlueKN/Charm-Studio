@@ -64,6 +64,8 @@ export interface CleanColourSizes {
   strong: number; hueDeg: number;
   /** And only with so much of the main colour, mm2: lips have a darker line between them that is meant. */
   aroundMm2: number;
+  /** A thinner line counts as a colour of the part from so much on, mm2, when it stands clear of the cuts and is further from the main colour in lightness than any shade (`shadeLight`): an eyebrow 0.4 mm wide. */
+  lineMm2: number;
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
   same: number;
   /** The colour lent to a triangle is the calm one of its own kind in cells of this size, mm. */
@@ -417,6 +419,8 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     const w = wide(p);
     if (shaded(p)) continue;
     if (p.area >= D.leastMm2 && w >= D.leastMm) kept.add(p.label);
+    // An eyebrow: without it the whole face would be of one colour, and its blush would go too.
+    else if (p.area >= D.lineMm2 && w >= D.dotMm && p.near > D.besideMm && !toneOf(p.label) && Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) kept.add(p.label);
     else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
