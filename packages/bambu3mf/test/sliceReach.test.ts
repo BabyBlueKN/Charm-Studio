@@ -149,3 +149,19 @@ it.each([
   ['the last filament goes on', [[5, 1], [5, 2], [5, 1]], [1, 1, 2]], ['the one that comes next is last', [[5, 2], [5, 1], [9, 2]], [1, 2, 2]], ['the one in use is first', [[4, 2], [5, 1], [5, 2], [5, 3]], [2, 2, 1, 3]],
   ['the lowest is first all the same', [[9, 1], [5, 2], [7, 1], [6, 2]], [2, 2, 1, 1]],
 ] as [string, [number, number][], number[]][])('orders equal heights so that %s', (_, list, filaments) => expect(lowestFirst(list, ([high, filament]) => ({ high, filament })).map(([, f]) => f)).toEqual(filaments));
+
+// Two round tables 24 mm high, 40 wide on a foot of 14, with plain support: what Bambu Studio said of the same two.
+it.each([['N2S', 59.3, 22.8], ['N6', 63.2, 22.5]])('reckons plain support on the %s as the slicer does', (printerId, minutes, grams) => {
+  const round = (...rings: [r: number, z: number][]) => {
+    const n = 48, positions = rings.flatMap(([r, z]) => Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n), z]).flat()), low = rings.length * n, indices: number[] = [];
+    positions.push(0, 0, rings[0]![1], 0, 0, rings.at(-1)![1]);
+    for (let k = 0; k < n; k++) { const m = (k + 1) % n; indices.push(low, m, k, low + 1, low - n + k, low - n + m); for (let q = 0; q < rings.length - 1; q++) indices.push(q * n + k, q * n + m, q * n + n + m, q * n + k, q * n + n + m, q * n + n + k); }
+    return { positions, indices };
+  };
+  const table = round([7, 0], [7, 18], [20, 18], [20, 24]);
+  const r = buildFigureProject({ title: 'tables', catalog: bambuCatalog, presets: bambuPresets, printerId, filaments, parts: [part('a', 1, table), part('b', 2, table)], byColour: true, layoutOnly: true, estimate: true, strategy: 'figure-balanced', own: { support_type: 'normal(auto)', brim_type: 'no_brim' } });
+  if (!r.ok) throw new Error(r.issues[0]!.message);
+  expect(r.estimate).toHaveLength(1);
+  expect(Math.abs(r.estimate![0]!.seconds / 60 / minutes - 1)).toBeLessThan(0.1);
+  expect(Math.abs(r.estimate![0]!.grams / grams - 1)).toBeLessThan(0.1);
+});
