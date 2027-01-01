@@ -272,7 +272,7 @@
 .app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }
 .app.app.on-phone .chat-area :is(.icon-btn, .link-btn, .btn) { min-width: 44px; min-height: 44px; }
 .on-phone :is(:is(.field, .print-row, .cut-slide) input[type='range'], .cut-slider) { height: 44px; }
-.app.app.on-phone .icon-btn { min-width: 44px; }
+.app.app.on-phone :is(.icon-btn, .one-check .link-btn) { min-width: 44px; }
 .on-phone .help-mark { width: 44px; height: 44px; min-height: 0; margin: -8px 0 -8px -8px; }
 
 /* On its side: the tiles in a column again, the model and its tools beside each other, and no row of open designs, which File has too. */

@@ -67,7 +67,7 @@ describe('the assembly sheet as a page', () => {
   });
   it('tells on which of the two parts a connector is', () => {
     const name = (k: string) => k.toUpperCase();
-    expect(holdWords({ kind: 'plug', on: 'b', count: 1 }, 'a', 'b', name)).toBe('The taper on B goes into the hole in A.');
+    expect(holdWords({ kind: 'plug', on: 'b', count: 1 }, 'a', 'b', name)).toBe('The raised side on B goes into the hole in A.');
     expect(holdWords({ kind: 'pins', on: 'b', count: 2, widthMm: 6, lengthMm: 5 }, 'a', 'b', name)).toBe('The two round pins on B, 6 mm wide and 5 mm long, go into the holes in A.');
     expect(holdWords({ kind: 'pins', on: 'a', count: 1, widthMm: 4, lengthMm: 5 }, 'a', 'b', name)).toMatch(/goes into the hole in B\. One pin can turn/);
     const pin = { shape: 'round', widthMm: 3, lengthMm: 12, sized: true, drill: true } as const;

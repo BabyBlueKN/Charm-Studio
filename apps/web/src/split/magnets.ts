@@ -17,6 +17,8 @@ export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'pe
   at: MagnetJoint['centre'];
   /** How hard its magnets pull together, about, in newton: worked out, not measured. */
   pull: number;
+  /** The thinnest wall round a pocket, and the part it is in, where it is too thin to print well. */
+  thin?: { key: string; mm: number };
   /** One of the two sits in the other by its own taper, and keeps it. */
   seat: boolean;
 }
@@ -30,7 +32,7 @@ export interface Instead { line: string; says: string; many: string }
 /** What holds a joint that found no room for its magnets: in its line of the list, as a sentence in its panel, and for several joints at once. `why`: why it has no peg either. */
 export function insteadOf(pegs: number, why: NoPeg | null): Instead {
   if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.', many: 'So these joints have a glued peg instead.' };
-  if (why === 'seated') return { line: 'it keeps its own taper', says: 'It keeps its own taper, which is glued.', many: 'They keep their own taper, which is glued.' };
+  if (why === 'seated') return { line: 'it slides in already', says: 'It slides in already, and is glued.', many: 'They slide in already, and are glued.' };
   if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.', many: 'Other parts hold these already.' };
   return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.', many: 'There is no peg there either, so only glue holds them.' };
 }
@@ -39,7 +41,11 @@ export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): st
   if (m.moved) return m.text;
   const name = magnetName(m.magnet);
   if (!m.hold) return `No room for a ${name} magnet: ${insteadOf(pegs, why).line}`;
-  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'pin' ? ', and a round pin' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
+  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'pin' ? ', and a round pin' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}${m.thin ? '. The wall round it is thin' : ''}`;
+}
+/** One line where too little wall is left round a magnet. `hollow`: that part is hollow, and its wall can be made thicker. Null: thick enough. */
+export function wallWords({ thin }: Pick<JointMagnets, 'thin'>, name: (key: string) => string, hollow: (key: string) => boolean): string | null {
+  return thin ? `${thin.mm < 0.05 ? 'No wall is' : `Only ${thin.mm.toFixed(1)} mm of wall is`} left at one place round the magnet in ${name(thin.key)}; it needs ${magnetDefaults.wallMm} mm to print well. Try ${hollow(thin.key) ? 'a thicker wall under Hollow' : 'a smaller magnet'}.` : null;
 }
 /** What holds the two parts, for the panel of the joint. */
 export function magnetHolds(m: JointMagnets): string {
@@ -212,7 +218,7 @@ export function allWords(got: readonly { magnet: Magnet }[], told: readonly { na
     got.length ? `Magnets in ${joints(got.length)}: ${listed([...sizes].map(([size, n]) => (sizes.size === 1 ? size : `${n} with ${size}`)))}.` : 'No joint took a magnet.',
     ...[...why.values()].map(({ names, text, instead }) => [`${names.join('; ')}: ${text}`, ...(instead ? [names.length > 1 ? instead.many : instead.says] : [])].join(' ')),
     ...(rest.held ? [`${joints(rest.held)} ${rest.held === 1 ? 'needs' : 'need'} none: other parts hold there already.`] : []),
-    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'keeps its' : 'keep their'} own taper.`] : []),
+    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'slides' : 'slide'} in already.`] : []),
     ...(rest.none ? [`${joints(rest.none)} you set to none ${rest.none === 1 ? 'stays' : 'stay'} so.`] : []),
   ];
 }

@@ -8,6 +8,7 @@ import { useApp, viewportRef } from '../state/app';
 import { useAppTab } from '../state/uiMode';
 import { Tap } from '../ui/Tap';
 import { aboutNow, closePose, dragTo, draw, firstAgain, inWorld, letGo, paintAt, paintDone, placesNow, posePick, setBrush, turnAbout, usePose } from './pose';
+import { brushHands, closeHands, setHandsBrush, useHands } from './hands';
 import './pose.css';
 
 type Px = [number, number];
@@ -16,7 +17,7 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 const BESIDE = 44;
 
 export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> }) {
-  const s = usePose(), { step, start, brush, turn, nodeId, soft, held } = s, project = useApp((a) => a.project), tab = useAppTab(), [at, setAt] = useState<{ start?: Px; end?: Px; hinge?: Px; held?: Px; heldPx?: number }>({}), place = useRef<() => void>(() => undefined), keyed = useRef(0);
+  const s = usePose(), hands = useHands(), parting = s.step === 'hands', asking = parting && !hands.nodeId, coat = parting ? hands.brush : s.brush, { step, start, brush, turn, nodeId, soft, held } = s, project = useApp((a) => a.project), tab = useAppTab(), [at, setAt] = useState<{ start?: Px; end?: Px; hinge?: Px; held?: Px; heldPx?: number }>({}), place = useRef<() => void>(() => undefined), keyed = useRef(0);
 
   useEffect(() => { if (tab !== 'editor') closePose(); }, [tab]);
   // The clip of the tool leaves the model free (ClipPop).
@@ -53,34 +54,35 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
     seen.observe(vp.renderer.domElement);
     return () => { seen.disconnect(); vp.controls.removeEventListener('change', move); };
   }, [!step]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each time the tool is open
-  useEffect(() => { host.current?.classList.toggle('posing', step === 'start' || step === 'end' || !!brush); }, [step, brush, host]);
+  useEffect(() => { host.current?.classList.toggle('posing', step === 'start' || step === 'end' || asking || !!coat); }, [step, asking, coat, host]);
 
   // The brush, before the view itself takes the pointer for a selection box.
   useEffect(() => {
     const el = host.current;
-    if (!el || !brush) return;
+    if (!el || !coat) return;
+    const put = parting ? brushHands : paintAt, done = parting ? () => undefined : paintDone;
     let on = false, frame = 0, last: PointerEvent | null = null;
-    const down = (e: PointerEvent) => { if (e.button !== 0 || !(e.target instanceof HTMLCanvasElement)) return; e.stopPropagation(); e.preventDefault(); on = true; el.setPointerCapture(e.pointerId); paintAt(e); };
-    const move = (e: PointerEvent) => { if (!on) return; e.stopPropagation(); last = e; frame ||= requestAnimationFrame(() => { frame = 0; if (last && on) paintAt(last); }); };
-    const up = (e: PointerEvent) => { if (!on) return; e.stopPropagation(); on = false; paintDone(); };
+    const down = (e: PointerEvent) => { if (e.button !== 0 || !(e.target instanceof HTMLCanvasElement)) return; e.stopPropagation(); e.preventDefault(); on = true; el.setPointerCapture(e.pointerId); put(e); };
+    const move = (e: PointerEvent) => { if (!on) return; e.stopPropagation(); last = e; frame ||= requestAnimationFrame(() => { frame = 0; if (last && on) put(last); }); };
+    const up = (e: PointerEvent) => { if (!on) return; e.stopPropagation(); on = false; done(); };
     el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true); el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true);
     return () => { cancelAnimationFrame(frame); el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); el.removeEventListener('pointerup', up, true); el.removeEventListener('pointercancel', up, true); };
-  }, [brush, host]);
+  }, [coat, parting, host]);
 
   // Escape goes back one thing at a time; Enter takes the middle of the view.
   useEffect(() => {
     if (!step) return;
     const key = (e: KeyboardEvent) => {
       if (typing(e.target) || document.querySelector('[role="menu"], dialog[open], [role="dialog"]') || (e.key === 'Escape' && document.querySelector('.help-text'))) return;
-      const act = e.key === 'Escape' ? () => (brush ? setBrush(null) : step === 'end' ? firstAgain() : closePose())
-        : e.key === 'Enter' && step !== 'move' && !(e.target instanceof HTMLButtonElement && e.target.dataset.testid !== 'tool-pose') ? () => { const r = host.current!.getBoundingClientRect(), ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; posePick(viewportRef.current?.pick(ev) ?? null, ev); } : null;
+      const act = e.key === 'Escape' ? () => (parting ? (hands.brush ? setHandsBrush(null) : hands.nodeId || hands.busy ? closeHands() : closePose()) : brush ? setBrush(null) : step === 'end' ? firstAgain() : closePose())
+        : e.key === 'Enter' && step !== 'move' && (!parting || asking) && !(e.target instanceof HTMLButtonElement && e.target.dataset.testid !== 'tool-pose') ? () => { const r = host.current!.getBoundingClientRect(), ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; posePick(viewportRef.current?.pick(ev) ?? null, ev); } : null;
       if (!act) return;
       e.preventDefault(); e.stopImmediatePropagation();
       act();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [step, brush, host]);
+  }, [step, brush, host, parting, asking, hands]);
   useEffect(() => () => clearTimeout(keyed.current), []);
 
   /** The place on a plane that faces the viewer, as deep as the end is now. */
@@ -121,7 +123,7 @@ export function PoseInView({ host }: { host: RefObject<HTMLDivElement | null> })
   return (
     <>
       {step !== 'move' && !s.finding && making}
-      {step !== 'move' && (s.finding || !making) && <div className="viewport-hint" role="status" data-testid="pose-hint"><Tap>{s.finding ? 'Looking for what goes along…' : step === 'start' ? 'Click where the movement starts · Esc to stop' : 'Click what should move · Esc to go back'}</Tap></div>}
+      {step !== 'move' && (s.finding || !making) && <div className="viewport-hint" role="status" data-testid="pose-hint"><Tap>{parting ? (hands.busy === 'finding' ? 'Looking for both hands…' : hands.busy ? 'Parting the hands…' : hands.brush ? 'Brush over the skin that has the wrong color · Esc to stop' : asking ? 'Click the hand that lies on top · Esc to stop' : 'Look at the colors, then press Part them · Esc to go back') : s.finding ? 'Looking for what goes along…' : step === 'start' ? 'Click where the movement starts · Esc to stop' : 'Click what should move · Esc to go back'}</Tap></div>}
       {at.held && <div className="pose-held" data-testid="pose-held" style={{ left: at.held[0], top: at.held[1], width: at.heldPx, height: at.heldPx }} />}
       {at.start && <div className="pose-dot" data-testid="pose-start" style={{ left: at.start[0], top: at.start[1] }} />}
       {at.end && at.hinge && !brush && (

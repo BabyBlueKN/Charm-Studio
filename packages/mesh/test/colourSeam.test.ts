@@ -310,24 +310,30 @@ describe('a smooth seam', () => {
 
   it('takes no longer on 400,000 triangles in three colors', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
-    // Alternate the two paths and compare their best CPU times. Waiting for a busy core costs no thread time.
+    // Pair nearby cuts and switch who goes first. One noisy pair cannot set the median.
     const timed = (smooth: boolean): [number, ObjectPart[]] => {
       const start = process.threadCpuUsage();
       const parts = cutColours(engine, m, masks, undefined, undefined, smooth);
       const { user, system } = process.threadCpuUsage(start);
       return [user + system, parts];
     };
-    let before = Infinity, after = Infinity, parts: ObjectPart[] = [];
+    const pairs: [number, number][] = [];
+    let parts: ObjectPart[] = [];
     for (let round = 0; round < 3; round++) {
-      before = Math.min(before, timed(false)[0]);
-      const [cpu, made] = timed(true);
-      after = Math.min(after, cpu);
-      parts = made;
+      const smoothFirst = round % 2 === 1;
+      const first = timed(smoothFirst), second = timed(!smoothFirst);
+      const [plain, smooth] = smoothFirst ? [second, first] : [first, second];
+      pairs.push([plain[0], smooth[0]]);
+      parts = smooth[1];
     }
     expect(m.indices.length / 3).toBeGreaterThan(390000);
     expect(parts).toHaveLength(3);
     for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
-    expect(after).toBeLessThan(1.25 * before);
+    const medianRatio = (runs: [number, number][]) =>
+      runs.map(([before, after]) => after / before).sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
+    const checkSpeed = (runs: [number, number][]) => expect(medianRatio(runs)).toBeLessThan(1.25);
+    checkSpeed(pairs);
+    expect(() => checkSpeed(pairs.map(([before]) => [before, before * 1.4]))).toThrow();
   }, 240000);
 });
 

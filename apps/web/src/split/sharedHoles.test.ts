@@ -196,12 +196,24 @@ it('leaves a removed connector off', async () => {
   expect(run.said.join(' ')).not.toContain('has no connector');
 }, 60000);
 
+function oldPreview(reply: () => Promise<null>) {
+  const real = run.pegs.make!;
+  const old = vi.fn(reply);
+  const make = vi.spyOn(run.pegs, 'make').mockImplementation((...args) => {
+    const [parts, settings] = args;
+    // The old preview has two parts. The cut needs the real worker for all three.
+    return Array.isArray(parts) && parts.length === 2 && settings ? old() : real(...args);
+  });
+  return { old, make };
+}
+
 it('cuts even when the old peg worker fails', async () => {
   const { state, cut } = await block(16);
   useModel.setState({ joined: null });
-  const make = vi.spyOn(run.pegs, 'make').mockRejectedValueOnce(new Error('No room.'));
+  const { old, make } = oldPreview(() => Promise.reject(new Error('No room.')));
   try {
     await cut(5);
+    expect(old).toHaveBeenCalled();
     expect(state().now.parts).toHaveLength(3);
     expect(run.said.join(' ')).toContain('old connector positions');
     expect(state().pegs.joints!['0.1.1|0.2']).toMatchObject({ count: 3 });
@@ -214,10 +226,11 @@ it('finishes the cut when the old peg preview stalls', async () => {
   let release!: () => void;
   let expired = false;
   const stalled = new Promise<null>((resolve) => { release = () => resolve(null); });
-  const make = vi.spyOn(run.pegs, 'make').mockReturnValueOnce(stalled);
+  const { old, make } = oldPreview(() => stalled);
   const timer = setTimeout(() => { expired = true; release(); }, 4000);
   try {
     await cut(5);
+    expect(old).toHaveBeenCalled();
     expect(expired).toBe(false);
     expect(run.said.join(' ')).toContain('old connector positions');
     expect(state().joined).toBeTruthy();

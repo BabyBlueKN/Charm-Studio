@@ -1,11 +1,13 @@
 /** What is laid, checked, shown and saved is one job: the parts with their supports, feet, brims, posts and purge pieces. Found by the review of 27 December 2026. */
 import { describe, expect, it } from 'vitest';
+import { loadListsFor } from '../src/load';
 import { strFromU8, unzipSync } from 'fflate';
 import { makeSetup, plateGeometry, printerById, slotFor } from '@charm-studio/catalog';
 import { defaultPrintingSettings } from '@charm-studio/document';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { buildBambuProject, buildFigureProject, loadLists, planFigure, TOWER_RESERVE_MM, type BambuExportInput, type FigureInput, type FigurePart } from '../src';
+import { paintMark } from '../src/writer';
 import { headRoom } from '../src/order';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 4).map((c) => slotFor(basic, c));
@@ -87,4 +89,52 @@ describe('one job for laying, checking and saving', () => {
     const { support: _, ...held } = whole, need = (p: FigurePart) => good(make([p], { layoutOnly: true })).holds![0]!.need;
     expect([need(held), need(whole)]).toEqual(['ok', 'foot']);
   });
+});
+
+const thick = cat.filaments.find((f) => f.diameterMm === 2.85)!;
+const tpu = slotFor(thick, thick.colours[0] ?? null);
+it('H3C keeps thick TPU on its own tool', () => {
+  const cube = good(make([block('TPU', [20, 20, 20])], { printerId: 'N10', filaments: [tpu] }));
+  const settings = JSON.parse(strFromU8(unzipSync(cube.bytes)['Metadata/project_settings.config']!));
+  expect(settings.filament_diameter).toEqual(['2.85']);
+  const rolls = [tpu, ...basic.colours.slice(0, 8).map((c) => slotFor(basic, c))];
+  const lists = loadListsFor([{ filaments: rolls.map((_, i) => i + 1), outside: null }], printerById(cat, 'N10'), cat, rolls);
+  expect(lists[0]!.rows.map((r) => [r.filament, r.slot])).toEqual([[8, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7], [1, 8], [9, 9]]);
+});
+it('H3C rejects two thick rolls on one block', () => {
+  const r = make([block('Cube', [20, 20, 20], { paint: TWO })], { printerId: 'N10', filaments: [tpu, { ...tpu, hex: '#cc3355' }] });
+  expect(r.ok ? 'saved' : r.issues[0]!.message).toMatch(/only one roll of 2.85 mm/i);
+});
+const ten = basic.colours.slice(0, 10).map((c) => slotFor(basic, c));
+const striped = (name: string, first: number, count: number) => block(name, [20, 20, 10], {
+  filament: first, paint: Array.from({ length: 12 }, (_, i) => first + i % count),
+});
+it('H3C splits ten sequential colors without losing paint or overlapping parts', () => {
+  const r = good(make([striped('A', 1, 5), striped('B', 6, 5)], { printerId: 'N10', filaments: ten, inTurn: true }));
+  expect(r.plates).toEqual([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]);
+  expect(objectsOf(r.bytes).map((o) => [o.name, o.plate])).toEqual([['A', 0], ['B', 1]]);
+  const meshes = Object.entries(unzipSync(r.bytes)).filter(([path]) => path.startsWith('3D/Objects/'));
+  const paint = meshes.flatMap(([, bytes]) => [...strFromU8(bytes).matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1]));
+  expect(new Set(paint)).toEqual(new Set(ten.map((_, i) => paintMark(i + 1))));
+});
+it('keeps H3C head clearance on a split plate with two objects and their purge pieces', () => {
+  const parts = [striped('A', 1, 5), striped('B', 6, 5), striped('C', 1, 3)];
+  const r = good(make(parts, { printerId: 'N10', filaments: ten, inTurn: true }));
+  expect(r.plates).toHaveLength(2);
+  expect(r.plates.every((plate) => plate.length <= 8)).toBe(true);
+  const all = objectsOf(r.bytes);
+  expect(all).toHaveLength(3);
+  const pair = all.filter((a) => all.some((b) => a !== b && a.plate === b.plate));
+  expect(pair).toHaveLength(2);
+  const [a, b] = pair;
+  const gaps = [0, 1].map((k) => Math.max(a!.lo[k]! - b!.hi[k]!, b!.lo[k]! - a!.hi[k]!));
+  expect(Math.max(...gaps)).toBeGreaterThanOrEqual(headRoom(bambuPresets, 'Bambu Lab H3C 0.4 nozzle').aroundMm - 0.001);
+});
+it('H3C explains when one object needs nine colors', () => {
+  const r = make([striped('Stripe', 1, 9)], { printerId: 'N10', filaments: ten, inTurn: true });
+  expect(r.ok ? 'saved' : r.issues[0]!.message).toMatch(/Stripe.*9.*8/);
+});
+it('an AMS printer still saves one object with more colors than one AMS holds, as a second AMS can be there', () => {
+  const r = good(make([striped('Stripe', 1, 5)], { printerId: 'N2S', filaments: ten, inTurn: true }));
+  expect(r.plates).toEqual([[1, 2, 3, 4, 5]]);
 });

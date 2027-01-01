@@ -1,18 +1,18 @@
 /** Undo and Redo with the tool Pose (the reader's two faults of 2026-12-31), and that the graphics card shows a lifted arm as it is made: the app's own code with its worker, run here, on the figure made up for it. The graphics card is the only thing that is not there: what it is told is kept. */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { createProject, makePrimitiveNode, packed, triangles, type DocumentStore, type MeshNode } from '@charm-studio/document';
+import { commands, createProject, makePrimitiveNode, NotNow, packed, triangles, type DocumentStore, type MeshNode } from '@charm-studio/document';
 import { loadEngine, type Vec3 } from '@charm-studio/mesh';
 import { PLACES, poseFigure } from '../../../../packages/mesh/test/poseFigure';
 
 interface Shown { positions: Float32Array; follow: Float32Array; centre: number[]; skin?: { spots: Float32Array; parts: Float32Array } }
 interface Told { softMm: number; leadMm: number; turns: Float32Array; skinTurns?: Float32Array }
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-const run = vi.hoisted(() => ({ jobs: {} as Record<string, (...args: unknown[]) => unknown>, slow: null as Promise<void> | null, shown: null as Shown | null, told: null as Told | null, said: [] as string[], hit: null as { id: string; point: [number, number, number] } | null }));
+const run = vi.hoisted(() => ({ jobs: {} as Record<string, (...args: unknown[]) => unknown>, slow: null as Promise<void> | null, slowBrush: null as Promise<void> | null, shown: null as Shown | null, told: null as Told | null, said: [] as string[], hit: null as { id: string; point: [number, number, number] } | null }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run.jobs = jobs; }, transfer: <T>(v: T) => v,
   // One job after the other, as in a worker; `slow` holds the exact shape back.
-  wrap: () => { let last: Promise<unknown> = Promise.resolve(); return new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : (...args: unknown[]) => { const mine = last.then(async () => { if (job === 'make' && run.slow) await run.slow; return structuredClone(await run.jobs[job]!(...structuredClone(args))); }); last = mine.catch(() => undefined); return mine; }) }); },
+  wrap: () => { let last: Promise<unknown> = Promise.resolve(); return new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : (...args: unknown[]) => { const mine = last.then(async () => { if (job === 'make' && run.slow) await run.slow; if (job === 'painted' && run.slowBrush) await run.slowBrush; return structuredClone(await run.jobs[job]!(...structuredClone(args))); }); last = mine.catch(() => undefined); return mine; }) }); },
 }));
 vi.mock('../mechanical/holes', () => ({ finish: () => undefined, stopPlacing: () => undefined, useHoles: create(() => ({ placing: null, draft: null })) }));
 vi.mock('../state/modelText', () => ({ finish: () => undefined, stopPlacing: () => undefined, useModelText: create(() => ({ placing: null, draft: null })) }));
@@ -34,7 +34,7 @@ vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs beside this 
 vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
 await import('./pose.worker');
 const { docStore } = await import('../state/app') as unknown as { docStore: DocumentStore };
-const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, turnAbout, usePose, dragTo } = await import('./pose');
+const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, straight, turnAbout, usePose, dragTo } = await import('./pose');
 const { wordsSettled } = await import('../state/textEdit');
 
 let figure: ReturnType<typeof poseFigure>;
@@ -59,7 +59,7 @@ async function turnHead(deg: number): Promise<void> { turnAbout(deg); letGo(); a
 async function stroke(at: Vec3): Promise<void> { setBrush(-1); run.hit = { id: node().id, point: at }; paintAt({ clientX: 0, clientY: 0 }); paintDone(); setBrush(null); await vi.waitFor(() => expect(state().painted).toBe(true), { timeout: 20_000, interval: 5 }); await idle(); }
 
 beforeEach(async () => {
-  run.slow = null; run.shown = null; run.said = [];
+  run.slow = run.slowBrush = null; run.shown = null; run.said = [];
   const p = createProject(), n = { ...makePrimitiveNode('box', 'Figure', '#c08060'), kind: 'mesh' as const, positions: packed(figure.positions), indices: packed(figure.indices) } as unknown as MeshNode;
   p.nodes[n.id] = n; p.rootIds.push(n.id);
   docStore.load(p);
@@ -69,7 +69,10 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(state().step).toBe('move'), { timeout: 20_000 });
   first = node().positions;
 });
-afterEach(async () => { closePose(); await idle(); await new Promise((ok) => setTimeout(ok, 20)); });
+/** What a test holds back is let go at its end, also when it fails, so that the next one is not held up. */
+let freed: (() => void)[] = [];
+const hold = (what: 'slow' | 'slowBrush'): (() => void) => { let go!: () => void; run[what] = new Promise((ok) => { go = ok; }); freed.push(go); return go; };
+afterEach(async () => { freed.forEach((go) => go()); freed = []; closePose(); await idle(); await new Promise((ok) => setTimeout(ok, 20)); });
 
 it('Undo after a stroke of the brush puts the painting back on the screen and in the worker, and Redo brings it again', async () => {
   await turnHead(60);
@@ -206,6 +209,74 @@ it('without an Undo the last shape goes into the design after Done, and a file w
   go();
   expect(await file).not.toBe(first);
   expect(state().making).toBe(false);
+});
+
+for (const [name, change] of [['resizing', () => commands.resize(docStore, node().id, [2, 2, 2])], ['locking', () => commands.setLocked(docStore, [node().id], true)]] as const) it(`${name} the figure while its pose is still made is refused, says so, and works a moment later: the pose is kept`, async () => {
+  const go = hold('slow');
+  turnAbout(45);
+  closePose();
+  expect(change).toThrow(NotNow);
+  expect(run.said.join()).toContain('still being finished');
+  expect(node().positions).toBe(first);
+  // What does not touch the shape goes through, and does not end it.
+  commands.rename(docStore, node().id, 'Mia');
+  go();
+  await idle();
+  const turned = node().positions;
+  expect(turned).not.toBe(first);
+  expect(node().name).toBe('Mia');
+  change();
+  docStore.undo();
+  expect(node()).toMatchObject({ positions: turned, locked: false });
+});
+
+for (const [name, leave] of [['Done', closePose], ['Another place', nextPose], ['a file', null]] as const) it(`the last stroke of the brush is in the design when ${name} comes before it is worked in`, async () => {
+  await turnHead(60);
+  const turned = node().positions;
+  await stroke([0, -4, 95]);
+  const painted = node().positions;
+  docStore.undo();
+  await idle();
+  await new Promise((ok) => setTimeout(ok, 50));
+  expect(node().positions).toBe(turned);
+
+  const go = hold('slowBrush');
+  let ready = false;
+  setBrush(-1);
+  run.hit = { id: node().id, point: [0, -4, 95] };
+  paintAt({ clientX: 0, clientY: 0 });
+  if (leave !== nextPose) paintDone();
+  leave?.();
+  const file = wordsSettled().then(() => { ready = true; return node().positions; });
+  await new Promise((ok) => setTimeout(ok, 100));
+  expect(ready).toBe(false);
+  go();
+  expect(await file).toBe(painted);
+  if (leave) await vi.waitFor(() => expect(run.shown).toBeNull());
+  docStore.undo();
+  expect(node().positions).toBe(turned);
+});
+
+it('straight again with something painted, and then all of it undone: nothing is painted any more', async () => {
+  await turnHead(45);
+  const turned = node().positions;
+  await stroke([0, -4, 95]);
+  const painted = node().positions;
+  straight();
+  await idle();
+  expect(node().positions).toBe(first);
+  expect(state().painted).toBe(true);
+  for (let i = 0; i < 3; i++) docStore.undo();
+  await vi.waitFor(() => expect(state().painted).toBe(false));
+  expect(node().positions).toBe(first);
+  // And back again: the same points, but painted.
+  for (let i = 0; i < 3; i++) docStore.redo();
+  await vi.waitFor(() => expect(state().painted).toBe(true));
+  for (let i = 0; i < 3; i++) docStore.undo();
+  await vi.waitFor(() => expect(state().painted).toBe(false));
+  await turnHead(45);
+  expect(node().positions).toBe(turned);
+  expect(painted).not.toBe(turned);
 });
 
 /** Where the card draws each point: the sums of packages/render/src/posedPart.ts, one by one. */

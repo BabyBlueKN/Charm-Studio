@@ -196,6 +196,15 @@ describe('magnets in the parts', () => {
     expect(sorted(r.magnets.map((m) => m.pairs.length))).toEqual([1, 2]);
     expect(volume(r.parts[0]!)).toBeLessThan(volume(r.holed[0]!));
   }, 60_000);
+  it('tell of a wall too thin to print, in a part made hollow with a thin wall, and of none otherwise', async () => {
+    const asks = { joints: [[0, 1, by(five)]] as [number, number, ReturnType<typeof by>][], layout: 4 }, wallMm = 0.8, make = (wall: number | null) => api.make(parts, pegs, parts.map((_, i) => (i === 0 && wall ? { ...splitterDefaults.hollow, wallMm: wall } : null)), [], asks);
+    expect((await make(null)).walls).toEqual([null]);
+    expect((await make(splitterDefaults.hollow.wallMm)).walls).toEqual([null]);
+    const [thin] = (await make(wallMm)).walls;
+    expect(thin?.part).toBe(0);
+    expect(thin!.mm).toBeGreaterThan(wallMm - 0.1);
+    expect(thin!.mm).toBeLessThan(magnetDefaults.wallMm);
+  }, 60_000);
   it('are measured for each common size, and tried for many joints without making anything', async () => {
     const fits = await api.fits([parts[0]!, parts[1]!], pegs, room);
     expect(fits.map((f) => f.magnet)).toEqual(magnetDefaults.common.map((m) => ({ ...m })));

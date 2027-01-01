@@ -19,7 +19,7 @@ describe('pieces of filament', () => {
   it('say why they do not fit, and what does', () => {
     expect(noFilamentWords({ why: null, taper: false }, '1.2 mm')).toBeNull();
     expect(noFilamentWords({ why: 'no-room', taper: false }, '1.2 mm')).toBe('Filament does not fit: a part is too thin here to keep 1.2 mm of wall around its hole. Flat and glued is best here.');
-    expect(noFilamentWords({ why: 'around', taper: true }, '1.2 mm')).toBe('Filament does not fit: one part lies around the other. A taper fits.');
+    expect(noFilamentWords({ why: 'around', taper: true }, '1.2 mm')).toBe('Filament does not fit: one part lies around the other. “Slides in” fits.');
   });
   it('are not among the pegs to print', () => {
     expect(printedOf([pin(7.5), peg])).toEqual([peg]);
@@ -39,7 +39,7 @@ describe('round pins in holes of drill sizes', () => {
     expect(drillLine([round(3), { ...round(2), pivot: true, turns: true, into: 'b' }])).toBe('1 round pin of 3 mm, 1 round pin of 2 mm, each in two halves. One of them lets its part turn: glue it into that part only. Clean each hole with the drill bit of its size: 3 mm, 2 mm.');
   });
   it('have words for the bit of a pocket for a magnet too', () => {
-    expect(pocketWords(5, 0.1)).toBe('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');
-    expect(pocketWords(9.5, 0.25)).toContain('with a 10 mm drill');
+    expect(pocketWords({ diameterMm: 5, thickMm: 2 }, 0.1)).toBe('Hole: 5.2 mm across, 2.3 mm deep. Clean it only by hand, with a 5.2 mm drill or Forstner bit, and no deeper: the bottom stays flat.');
+    expect(pocketWords({ diameterMm: 9.5, thickMm: 3 }, 0.25)).toMatch(/^Hole: 10 mm across, 3.3 mm deep\. .* with a 10 mm drill/);
   });
 });

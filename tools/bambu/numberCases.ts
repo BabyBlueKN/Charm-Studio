@@ -17,6 +17,10 @@ const cone = (r: number, h: number): Ring[] => [[r, 0], [r * 0.6, h * 0.5], [r *
 const pillar = (r: number, h: number): Ring[] => [[r, 0], [r, h]];
 /** Wide on top of a thin stem: it hangs over and needs support. */
 const mushroom = (r: number, h: number): Ring[] => [[r * 0.5, 0], [r * 0.4, h * 0.6], [r, h * 0.62], [r * 0.7, h * 0.9], [r * 0.2, h]];
+/** A shallow bowl: its wall leans out further and further, with less and less of each line on the one below. */
+const shallow: Ring[] = [[10, 0], [14, 5], [21, 10], [30, 15], [28.4, 15], [19.6, 10.4], [12.6, 5.6], [8.6, 1.4]];
+/** What the app puts under such a bowl: a ring whose top goes up in level steps, each a little narrower than a line. */
+const stairs = (from: number, steps: number, wide: number, high: number): Ring[] => [[from, 0], [from + steps * wide + 2, 0], [from + steps * wide + 2, steps * high], ...Array.from({ length: steps }, (_, i): Ring[] => [[from + (steps - 1 - i) * wide, (steps - i) * high], [from + (steps - 1 - i) * wide, (steps - 1 - i) * high]]).flat().slice(0, -1)];
 const of = (name: string, rings: Ring[], filament = 1, ink: (z: number, turn: number) => number = none): FigurePart => ({ ...lathe(name, rings, ink), filament });
 
 /** A post with a level wing on each side, 30 mm long and 20 mm above the plate (the shape comes from the session that checks painted support). */
@@ -49,6 +53,8 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-turns', what: 'A1, 3 colors, one part after another', way: { printerId: 'N2S', parts: plainShapes().parts, inTurn: true } },
   { id: 'a1-support', what: 'A1, 3 parts with support', way: { printerId: 'N2S', parts: [of('m1', mushroom(20, 36)), of('m2', mushroom(14, 28)), of('m3', mushroom(10, 24))] } },
   { id: 'a1-wings', what: 'A1, level wings with support', way: { printerId: 'N2S', parts: [wings()] } },
+  { id: 'a1-bowl', what: 'A1, a shallow bowl', way: { printerId: 'N2S', parts: [{ ...of('bowl', shallow), support: false }] } },
+  { id: 'a1-steps', what: 'A1, support of our own with a top of small steps', way: { printerId: 'N2S', parts: [of('stairs', stairs(10, 60, 0.34, 0.2))], own: { wall_loops: '1', top_shell_layers: '2', bottom_shell_layers: '1', sparse_infill_density: '10%', ironing_type: 'top' } } },
   { id: 'a1-fine-one', what: 'A1, 0.2 mm nozzle, one part', way: { printerId: 'N2S', nozzleMm: 0.2, parts: [of('ball', ball(12))] } },
   { id: 'a1-fine-many', what: 'A1, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: many(10, 7) } },
   { id: 'a1-fine-two', what: 'A1, 0.2 mm nozzle, 2 colors together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: halves(many(2, 8), 2) } },
