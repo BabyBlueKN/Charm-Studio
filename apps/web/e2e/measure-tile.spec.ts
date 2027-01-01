@@ -15,7 +15,7 @@ test('A new exact box in Edit', async ({ page }) => {
   await desk.getByText('Wall thickness').click();
   await expect(desk).toContainText('Click a wall');
   // The inspector opens and moves the canvas when the first part is added.
-  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]));
   await page.waitForFunction(() => {
     const v = window.__charmStudio!.viewport as unknown as {
       screenPoint(p: number[]): number[];
