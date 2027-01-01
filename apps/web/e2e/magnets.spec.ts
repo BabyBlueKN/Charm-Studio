@@ -189,7 +189,7 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   await threeParts(page);
   await side(page, 'join', 'model-pegs');
   // One of the kinds, in the same row as the others; its sizes come under it.
-  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Slides in', 'Peg', 'Round pin', 'Magnet', 'None']);
   await page.getByTestId('join-all-magnet').click();
   await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 5 × 2 mm\./, { timeout: 60_000 });
   await expect(page.getByTestId('join-all-magnet')).toHaveAttribute('aria-checked', 'true');
