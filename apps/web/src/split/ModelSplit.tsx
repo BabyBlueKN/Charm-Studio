@@ -23,7 +23,7 @@ import { finishedBox,
 import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
-import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
+import { THROUGH_ITSELF, LINE_MOST, chosenHere, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
 import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -438,7 +438,7 @@ const waitWords = (seconds: number): string => (seconds < 50 ? 'less than a minu
 
 /** Which parts would be held in another way at `k` times the size: a small part is glued flat, a large one gets a connector. */
 function heldNew(s: ReturnType<typeof useModel.getState>, k: number) {
-  const { joined, now, pegs } = s, other = joined?.now === now ? heldOtherwise(joined.joints, k, (j) => !!pegs.joints?.[jointKey(...j.between)]) : [];
+  const { joined, now, pegs } = s, other = joined?.now === now ? heldOtherwise(joined.joints, k, (j) => chosenHere(pegs.joints?.[jointKey(...j.between)])) : [];
   const names = (flat: boolean): string => other.filter((o) => o.flat === flat).map((o) => partNamed(s, now.parts.find((p) => p.key === o.part)!)).join(', ');
   return other.length ? <p className="hint" data-testid="other-height">{[names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')}</p> : null;
 }
