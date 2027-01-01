@@ -13,7 +13,6 @@
  */
 import type { Local } from './cut';
 import { paletteOf } from './palette';
-import { groovesOf } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
@@ -63,8 +62,8 @@ export interface CleanColourSizes {
   step: number;
   /** Light and shade of a main colour at least this strong (Lab a and b) is told by its hue, within `hueDeg`: a shadow painted on yellow is brown. On skin, white and other pale colours it is not: blush and a brow are meant. */
   strong: number; hueDeg: number;
-  /** A darker one that is large enough to be a colour of its own is a shadow when it is no wider than `shadeMm` and at least `share` of it lies `leastMm` or more in a groove (`groovesOf`): a belt or a button on the smooth skin stays. */
-  fold: { grooveMm: number; aroundMm: number; leastMm: number; share: number };
+  /** And only with so much of the main colour, mm2: lips have a darker line between them that is meant. */
+  aroundMm2: number;
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
   same: number;
   /** The colour lent to a triangle is the calm one of its own kind in cells of this size, mm. */
@@ -272,11 +271,11 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     }
     return long ? (180 / Math.PI) * (sum / long) : 90;
   };
-  /** How much the colour jumps where a patch ends: hardly where one colour runs into the other. */
-  const stepOf = (p: Patch): number => {
+  /** How much the colour jumps where a patch ends: hardly where one colour runs into the other. `to`: only against these colours. */
+  const stepOf = (p: Patch, to?: (k: number) => boolean): number => {
     let step = 0, long = 0;
-    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
-    return long ? step / long : 0;
+    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label && (!to || to(now[o]!))) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
+    return long ? step / long : to ? Infinity : 0;
   };
   /** The skin that goes as a remain of another part, and hangs on the cut. */
   const gone = new Uint8Array(n);
@@ -403,20 +402,13 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     own.clear();
     for (const r of raised) if (r.owned) own.add(r.patch.label);
   }
-  /** Light and shade of a colour go over into each other; another colour starts with a step. */
-  const hue = (k: number): number => Math.atan2(lab[3 * k + 2]!, lab[3 * k + 1]!), strong = chroma(main) >= D.strong;
+  const hue = (k: number): number => Math.atan2(lab[3 * k + 2]!, lab[3 * k + 1]!), strong = chroma(main) >= D.strong && shares[main]! >= D.aroundMm2;
   /** The main colour, only darker or lighter: what is pale has no hue that could be told. */
   const toneOf = (k: number): boolean => { const turn = Math.abs(hue(k) - hue(main)); return strong && chroma(k) >= D.strong && Math.min(turn, 2 * Math.PI - turn) <= (Math.PI / 180) * D.hueDeg; };
+  /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
     return (wide(p) <= D.shadeMm && p.area < D.shadeShare * all) || stepOf(p) <= D.step * far(p.rgb, colours[main]!);
-  };
-  let deep: Float32Array | null = null;
-  /** A shadow painted into a fold of the main colour. */
-  const inFold = (p: Patch): boolean => {
-    if (!toneOf(p.label) || lab[3 * p.label]! >= lab[3 * main]! || wide(p) > D.shadeMm) return false;
-    const { indices: x } = s.mesh, low = (deep ??= groovesOf(s.mesh, D.fold).deep);
-    return p.list.reduce((q, i) => q + ([0, 1, 2].some((k) => low[x[3 * s.of[i]! + k]!]! >= D.fold.leastMm) ? s.area[i]! : 0), 0) >= D.fold.share * p.area;
   };
   // What is left apart from the main colour.
   const left = patchesOf(s, now, D.besideMm), kept = new Set<number>([main, ...own]), dots = new Map<number, number>();
@@ -424,16 +416,14 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     if (p.label === main) continue;
     const w = wide(p);
     if (shaded(p)) continue;
-    const large = p.area >= D.leastMm2 && w >= D.leastMm, dot = !large && p.area >= D.dotMm2 && w >= D.dotMm;
-    if ((large || dot) && !own.has(p.label) && inFold(p)) continue;
-    if (large) kept.add(p.label);
-    else if (dot) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
+    if (p.area >= D.leastMm2 && w >= D.leastMm) kept.add(p.label);
+    else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
   if (strong && kept.size > 1) for (const p of left) {
     if (p.label === main || own.has(p.label)) continue;
-    // With its hue, a line too thin to be printed is shade as well, and so is what runs over into it softly. Dots can be a pattern.
-    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p) <= D.step * far(p.rgb, colours[main]!)))) for (const i of p.list) now[i] = main;
+    // With its hue, a line too thin to be printed is shade as well, and so is what runs over into it softly, whatever a gem or a line beside it does. Dots can be a pattern.
+    if (shaded(p) || (toneOf(p.label) && (!kept.has(p.label) || !prints(p, D.leastMm) || stepOf(p, toneOf) <= D.step * far(p.rgb, colours[main]!)))) for (const i of p.list) now[i] = main;
   }
   if (kept.size === 1) {
     // A shine on a part of one colour: all its light tones together. It stays, and only it.
