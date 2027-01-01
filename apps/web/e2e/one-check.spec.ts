@@ -27,9 +27,9 @@ function hook() {
   }
   return file('Hook', [...v, ...f]);
 }
-/** A shirt: round, on its waist, with a hem that reaches 3 mm out at 5 mm up and rises by 0.4 mm on its way, so that it hangs with layers of 0.08 mm too: one that rises by 1 mm is held by the fine layers of the four profiles. Nothing of it starts in the air. */
+/** A shirt: round, on its waist, with a hem that reaches 3 mm out at 5 mm up and rises by 1 mm on its way. Nothing of it starts in the air. */
 function shirt() {
-  const rings = [[8, 0], [8, 5], [11, 5.4], [11, 15]] as const, n = 48, v = rings.flatMap(([r, h]) => Array.from({ length: n }, (_, i) => `v ${r * Math.cos((2 * Math.PI * i) / n)} ${h} ${-r * Math.sin((2 * Math.PI * i) / n)} 0.8 0.3 0.5`)), f: string[] = [], low = rings.length * n + 1;
+  const rings = [[8, 0], [8, 5], [11, 6], [11, 15]] as const, n = 48, v = rings.flatMap(([r, h]) => Array.from({ length: n }, (_, i) => `v ${r * Math.cos((2 * Math.PI * i) / n)} ${h} ${-r * Math.sin((2 * Math.PI * i) / n)} 0.8 0.3 0.5`)), f: string[] = [], low = rings.length * n + 1;
   for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i + 1, b = k * n + ((i + 1) % n) + 1; f.push(`f ${a} ${b} ${a + n}`, `f ${b} ${b + n} ${a + n}`); }
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, k = low - 1 - n; f.push(`f ${low} ${j + 1} ${i + 1}`, `f ${low + 1} ${k + i + 1} ${k + j + 1}`); }
   return file('Shirt', [...v, 'v 0 0 0 0.8 0.3 0.5', 'v 0 15 0 0.8 0.3 0.5', ...f]);
