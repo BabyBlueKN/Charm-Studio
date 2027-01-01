@@ -14,7 +14,7 @@ Each time the pointer lets go is one step of Undo, and Undo puts the handle back
 
 Under **More**: how soft the joint is (0 to 100 % of what this joint has room for, so the slider does something on a short neck too), and two brushes, **Goes along** and **Stays**, for when the app chose too much or too little. No word like skeleton or rig anywhere.
 
-When something cannot move, it says why in one sentence. When a limb has grown to something else, it names that by its color ("has grown to the yellow part beside it") and an orange ring in the picture shows the place; **Free it first** opens *Free what touches* in Prepare with the same model. That makes room between an arm and a dress; two hands that are joined to each other it takes as one, so such arms do not move, and the panel says that they are joined. It does not say "hand" or "dress": from the shape alone nobody can tell a hand from the end of a curl for sure, and a wrong name is worse than a color.
+When something cannot move, it says why in one sentence. When a limb has grown to something else, it names that by its color ("has grown to the yellow part beside it") and an orange ring in the picture shows the place; **Free it first** opens *Free what touches* in Prepare with the same model. That makes room between an arm and a dress. Without that it can be moved all the same when it has room: the skin where it has grown on is pulled along, and the panel says that small turns look best. Two hands that are joined to each other do not move; the panel says that they are joined. It does not say "hand" or "dress": from the shape alone nobody can tell a hand from the end of a curl for sure, and a wrong name is worse than a color.
 
 ## What moves (packages/mesh/src/bendPose.ts)
 

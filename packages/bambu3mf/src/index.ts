@@ -19,7 +19,7 @@ export { solidCost, type ChangeCause, type PlateEstimate } from './estimate';
 export { wasteOf, type Waste } from './waste';
 export { changesOf, turnedPoints, turnFrom, type Turn } from './fewerChanges';
 export type { FilamentNeed } from './needs';
-export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
+export { filamentsIn, buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';

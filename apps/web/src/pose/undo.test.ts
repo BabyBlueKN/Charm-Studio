@@ -35,6 +35,7 @@ vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
 await import('./pose.worker');
 const { docStore } = await import('../state/app') as unknown as { docStore: DocumentStore };
 const { closePose, letGo, nextPose, paintAt, paintDone, posePick, setBrush, startPose, setSoft, straight, takeAlong, turnAbout, usePose, dragTo } = await import('./pose');
+const { useTextEdit } = await import('../state/textEdit');
 const { wordsSettled } = await import('../state/textEdit');
 
 let figure: ReturnType<typeof poseFigure>;
@@ -302,6 +303,18 @@ it('a loose piece that stands beside the head stays and is named; one press take
   docStore.undo();
   await vi.waitFor(() => expect(state().painted).toBe(false));
   expect(at()).toEqual(was);
+  // Painted as staying it is left alone: the line is gone, and nothing takes it along.
+  await stroke([0, 27, 60]);
+  expect(state().left).toBeNull();
+  const done = () => vi.waitFor(() => expect(useTextEdit.getState().shaping).toBe(false), { timeout: 20_000, interval: 5 });
+  await done();
+  takeAlong();
+  await done();
+  expect(at()).toEqual(was);
+  docStore.undo();
+  await done();
+  if (!state().left) docStore.undo();
+  await vi.waitFor(() => expect(state().left).toEqual({ count: 1, hex: null }));
   // A stroke somewhere else does not hide that it stays.
   expect(state().left).toEqual({ count: 1, hex: null });
   await stroke([0, -4, 95]);
