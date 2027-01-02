@@ -17,7 +17,7 @@ export interface PickAsk { points: readonly PickClick[]; strokes: readonly Hand[
 /** A stroke of the brush as it was drawn. `settle`: its edge goes to the groove or the colour line beside it. */
 export interface PickStroke { eye: Vec3; ways: Vec3[]; radiusMm: number; add: boolean; settle: boolean; /** What Look inside cuts away: it goes through that. */ cut?: CutAway | undefined }
 /** What was chosen, without its triangles. `loops`: how many closed edges it has; a cut goes along the longest. */
-export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3; /** A place on its skin, about in the middle: which piece it became. */ at: Vec3 }
+export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3; /** A place on its skin, about in the middle: which piece it became. */ at: Vec3; /** The line round it, where one line goes all the way round. */ line: Vec3[] | null }
 export interface PickShown {
   shape: PickShape | null;
   reason: PickReason | null;
@@ -154,7 +154,7 @@ export class PickJob {
     if (largest) for (const t of largest.triangles) for (let k = 0; k < 9; k++) { const c = k % 3, v = mesh.positions[3 * mesh.indices[3 * t + (k - c) / 3]! + c]!; if (v < min[c]!) min[c] = v; if (v > max[c]!) max[c] = v; }
     return {
       shape, reason: r.reason, missed: r.missed,
-      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way, triangles }) => ({ kind, side, name, areaMm2, loops: edges.length, way, at: this.middle(triangles) })), loop: largest?.edges[0]?.points ?? null,
+      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way, triangles }) => ({ kind, side, name, areaMm2, loops: edges.length, way, at: this.middle(triangles), line: edges.length === 1 ? edges[0]!.points : null })), loop: largest?.edges[0]?.points ?? null,
       box: largest ? { min, max } : null, size: add && all && all.of.length > 1 && !r.missed.length ? { at: add.size ?? all.start, of: all.of.length } : null,
       text: r.areas.length ? packChoice(mesh as Parameters<typeof packChoice>[0], r.on) : null,
     };

@@ -235,7 +235,8 @@ describe('a cut along a loop that is not flat', () => {
     const M = engine.Manifold, model = meshOf(M.union([M.cube([60, 60, 0.6], true), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5));
     const loop = Array.from({ length: 60 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 60; return [8 * Math.cos(a), 8 * Math.sin(a), 0.3]; });
     expect(() => cutAlongLoop(engine, model, loop, CURVE_CUT_SIZES, [0, 0, 1])).toThrow(MeshError);
-    expect(() => cutAlongLoop(engine, model, loop.slice(0, 3))).toThrow(/more dots/);
+    expect(() => cutAlongLoop(engine, model, loop.slice(0, 2))).toThrow(/more dots/);
+    expect(() => cutAlongLoop(engine, model, loop.slice(0, 3))).toThrow(/too small/);
   });
 });
 

@@ -615,6 +615,29 @@ describe('The cut along a whole edge', () => {
     return () => { run.model['cutTry'] = was; };
   };
 
+  it('stops while the taper of the second of two arms is tried, with both on again and both clicks kept', async () => {
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'check' && canGoOn(tool(), model()));
+    const before = tool(), state = model(), was = run.model['cutTry']!;
+    let tries = 0;
+    run.model['cutTry'] = (...args: unknown[]) => (++tries === 2 ? new Promise<never>(() => undefined) : was(...args));
+    try {
+      goOn();
+      await until(() => tries === 2);
+      expect(model().now.parts).toHaveLength(2);
+      expect(stopHandCut()).toBe(true);
+      await until(() => canGoOn(tool(), model()));
+      expect([tries, tool().step, tool().points === before.points, tool().area === before.area, tool().problem]).toEqual([2, 'check', true, true, null]);
+      expect([model().now.parts.map((p) => p.key), model().past.length, model().busy]).toEqual([['0'], state.past.length, null]);
+    } finally { run.model['cutTry'] = was; }
+    closeTool();
+  }, 120_000);
+
   it('stops a whole edge cut without trying the next way or losing clicks', async () => {
     openTool('click');
     place(42);
@@ -622,6 +645,8 @@ describe('The cut along a whole edge', () => {
     place(-42);
     await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
     goOn();
+    // Without a connector both come off along their whole edge; with one each is tried with a taper first (below).
+    holdArea(false);
     const before = tool(), state = model(), cut = run.model['cutOut']!;
     const held = vi.fn((...args: unknown[]) => {
       (args[6] as (stage: string, n: number) => void)('shaping', 2);
@@ -639,8 +664,8 @@ describe('The cut along a whole edge', () => {
       expect(tool().points).toBe(before.points);
       expect(tool().area).toBe(before.area);
       expect(tool().problem).toBeNull();
-      holdArea(false);
-      expect(tool().area?.hold).toBe(false);
+      holdArea(true);
+      expect(tool().area?.hold).toBe(true);
     } finally { run.model['cutOut'] = cut; }
   }, 120_000);
 
@@ -684,6 +709,49 @@ describe('The cut along a whole edge', () => {
   // Two whole parts by hand, each weighed against other ways and cut once more with the exact edge (`weighed`), and both made again by Redo:
   // with the flat back of cleanup 26 each of those cuts is slower, 114 s on the test machine where the file's 60 s were enough before.
   }, 480_000);
+
+  it('gives each of two arms that were clicked at once the joint it has alone: a taper from the seam and a flat face, in one step to undo', async () => {
+    const jointOf = (key: string) => { const p = model().now.parts.find((q) => q.key === key)!, x = p.shape.cut.positions.filter((_, i) => i % 3 === 0).map(Math.abs); return { mm3: p.volumeMm3, deepMm: x.reduce((a, b) => Math.max(a, b)) - x.reduce((a, b) => Math.min(a, b)), flats: p.flats?.length ?? 0 }; };
+    await open();
+    await checkArm();
+    await until(() => tool().tried);
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const alone = jointOf(tool().made!.piece);
+    closeTool();
+    await open();
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'check' && canGoOn(tool(), model()));
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const { piece, body, others } = tool().made!, parts = model().now.parts.map((p) => [p.key, p.volumeMm3]);
+    expect([parts.length, others?.length, model().past.length]).toEqual([3, 1, 1]);
+    for (const key of [piece, others![0]!]) {
+      const { mm3, deepMm, flats } = jointOf(key);
+      expect(mm3 / alone.mm3).toBeCloseTo(1, 2);
+      expect(Math.abs(deepMm - alone.deepMm)).toBeLessThan(0.1);
+      expect(flats).toBeGreaterThan(0);
+    }
+    expect(model().now.parts.find((p) => p.key === body)!.volumeMm3).toBeGreaterThan(100_000);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(model().now.parts).toHaveLength(1);
+    redoModel();
+    await until(() => tool().step === 'done');
+    expect(model().now.parts.map((p) => [p.key, p.volumeMm3])).toEqual(parts);
+    closeTool();
+    // Kept and opened again it is the same, and still one step.
+    await quiet();
+    const made = await files();
+    await open(run.kept as object);
+    expect([model().now.parts.length, model().past.length]).toEqual([3, 1]);
+    expect(await files()).toEqual(made);
+  }, 240_000);
 
   it('leaves the steps of an earlier check behind', async () => {
     await open();

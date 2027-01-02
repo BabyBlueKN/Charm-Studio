@@ -38,12 +38,13 @@
  * further across than the plug's gaps). A foot that would not come free the way the piece comes off is not taken.
  */
 import type { Manifold } from 'manifold-3d';
+import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planeOf } from './seam';
-import { connect, volume } from './topology';
+import { connect, edges, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -694,6 +695,12 @@ function floorRing(tool: Tool): Vec3[] {
 
 interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
 
+/** Without its shells that have no thickness. */
+function withoutFilms(m: Local): Local {
+  const all = edges(m.indices), flat = new Set(findBodies(m, all).flat), keep = flat.size ? Array.from(m.source.keys()).filter((t) => !flat.has(all.shell[t]!)) : null;
+  return keep ? { ...m, indices: Uint32Array.from(keep.flatMap((t) => [m.indices[3 * t]!, m.indices[3 * t + 1]!, m.indices[3 * t + 2]!])), source: Int32Array.from(keep, (t) => m.source[t]!) } : m;
+}
+
 /**
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
  * side the skin at the loop faces, or the smaller one when either would do. The floor lies across the plane the loop is nearest to;
@@ -710,8 +717,9 @@ interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way
  */
 export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null, byHand: { corners: readonly number[]; across?: Vec3 } | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
-  if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
-  const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), stepped = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
+  if (drawn.length < 3 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
+  // Of a line of only a few points each is a corner: a square was refused here, and dots added to it were taken out again before they came here (2027-01-01).
+  const kept = byHand || drawn.length >= 6 ? (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0) : drawn.map((_, i) => i), stepped = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
   // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
   const model = connect(mesh), shown = (triangle: number): boolean => (sizes.madeIsSkin ? model.source[triangle] !== -1 : model.source[triangle]! >= 0), normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(stepped).plane.normal);
@@ -747,38 +755,51 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       return met.length && met[met.length - 1]![1] < 0 ? mm + reach - at : mm;
     };
     const attemptAs = (way: Vec3, even: boolean, floorOff = FLOOR_OFF): Tried | null => {
+      // What a try made is given back as soon as it fails: four in a row kept it all, and the engine ran out of memory on a figure of 1.1 million triangles (2027-01-01).
+      const mine: Manifold[] = [];
+      let good = false;
+      // The room of a good cut is only made later, with the same `hold`: from then on all goes where the rest of the cut is given back from.
+      const hold = <S extends Manifold>(solid: S): S => { if (good) return own(solid); mine.push(solid); return solid; };
       try {
-        const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way), through }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
-        const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
-        const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
-        if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
-        const thin = new MeshError('cut-failed', 'The part is too thin behind this loop for a flat face: the cut would come out on the other side.');
-        if (plug.length !== 1 || body.length > 1) throw thin;
-        if (!body.length) throw new MeshError('cut-failed', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
-        // The floor and the wall divide; the collar and the lid do not. So where they cut something else off as well, or left crumbs, all
-        // but the plug is put together again: what then hangs on the body is the rest, and what does not, the limb beyond the lid, comes
-        // off with the plug.
-        const apart = [...within.filter((s) => s !== plug[0]), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
-        const rests = again.filter(floored), limb = again.filter((s) => !rests.includes(s));
-        if (rests.length !== 1) throw thin;
-        const rest = rests[0]!, joined = limb.length ? pieces(own(engine.Manifold.union([plug[0]!, ...limb]))).sort((a, b) => b.volume() - a.volume()) : plug;
-        if (joined.some((s, i) => i > 0 && s.volume() > CRUMB_MM3)) throw new MeshError('cut-failed', 'Something else lies so near this loop that it would come off as well. Draw the loop further from it.');
-        const taken = joined[0]!, joint = new MeshError('cut-failed', 'The piece inside this loop does not come free along it: it is joined to the part beside the loop as well. Draw the loop in the groove where the two meet.');
-        // On both the floor is whole, and nothing of the lid is left but where it cut the skin at the loop.
-        for (const s of [taken, rest]) {
-          const l = left(s, tool, points);
-          if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= floorOff * tool.floorMm2)) throw thin;
-          if (l.lidFarMm > sizes.nearMm) throw joint;
-        }
-        // The seam is the loop that was drawn.
-        const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
-        if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
-        return { piece, taken, rest, tool, way, seamOffMm, seamFarShare, even };
+        const tried = tryAs(way, even, floorOff, hold);
+        good = true;
+        mine.forEach(own);
+        return tried;
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
+        for (const solid of mine) solid.delete();
         if (!even) why.first ??= e;
         return null;
       }
+    };
+    const tryAs = (way: Vec3, even: boolean, floorOff: number, own: <S extends Manifold>(solid: S) => S): Tried => {
+      const pieces = (m: Manifold): Manifold[] => m.decompose().map(own);
+      const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way), through }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
+      const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
+      const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
+      if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
+      const thin = new MeshError('cut-failed', 'The part is too thin behind this loop for a flat face: the cut would come out on the other side.');
+      if (plug.length !== 1 || body.length > 1) throw thin;
+      if (!body.length) throw new MeshError('cut-failed', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
+      // The floor and the wall divide; the collar and the lid do not. So where they cut something else off as well, or left crumbs, all
+      // but the plug is put together again: what then hangs on the body is the rest, and what does not, the limb beyond the lid, comes
+      // off with the plug.
+      const apart = [...within.filter((s) => s !== plug[0]), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
+      const rests = again.filter(floored), limb = again.filter((s) => !rests.includes(s));
+      if (rests.length !== 1) throw thin;
+      const rest = rests[0]!, joined = limb.length ? pieces(own(engine.Manifold.union([plug[0]!, ...limb]))).sort((a, b) => b.volume() - a.volume()) : plug;
+      if (joined.some((s, i) => i > 0 && s.volume() > CRUMB_MM3)) throw new MeshError('cut-failed', 'Something else lies so near this loop that it would come off as well. Draw the loop further from it.');
+      const taken = joined[0]!, joint = new MeshError('cut-failed', 'The piece inside this loop does not come free along it: it is joined to the part beside the loop as well. Draw the loop in the groove where the two meet.');
+      // On both the floor is whole, and nothing of the lid is left but where it cut the skin at the loop.
+      for (const s of [taken, rest]) {
+        const l = left(s, tool, points);
+        if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= floorOff * tool.floorMm2)) throw thin;
+        if (l.lidFarMm > sizes.nearMm) throw joint;
+      }
+      // The seam is the loop that was drawn.
+      const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
+      if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
+      return { piece, taken, rest, tool, way, seamOffMm, seamFarShare, even };
     };
     // With the wall evened out; and where the piece does not come free like that, because the skin under the loop leans in further than
     // an evened wall, with the wall as steep as each point allows.
@@ -840,10 +861,18 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const others = bodies.filter((b) => b !== home).map((b) => b.part);
     // First as the two fit exactly, which is checked like any cut; then the recess is made deeper and wider than the piece.
     const finish = (tried: Tried, share = 1): { gates: GateReport; recess: Local | null; room: boolean } => {
-      const gates = checkCut(model, [tried.piece, concat([read(tried.rest, originalId), ...others])], null, false);
+      let after = read(tried.rest, originalId), gates = checkCut(model, [tried.piece, concat([after, ...others])], null, false);
+      // Along the edges of the model itself the rounding of its points can close a few triangles in on themselves: shells without thickness, loose from all else
+      // (found 2027-01-01, a click on a thin top). They are taken away, and all is checked again.
+      const films = !gates.passed && gates.flatShells > 0 && gates.failed.length === 1;
+      if (films) {
+        tried.piece = withoutFilms(tried.piece);
+        after = withoutFilms(after);
+        gates = checkCut(model, [tried.piece, concat([after, ...others])], null, false);
+      }
       if (!gates.passed) return { gates, recess: null, room: false };
       const plug = tried.tool.room(share), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
-      const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null;
+      const made = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null, recess = made && films ? withoutFilms(made) : made;
       return { gates, recess: recess && (!room || checkMesh(engine, recess).ready) ? recess : null, room: !!room };
     };
     let done = finish(best);
