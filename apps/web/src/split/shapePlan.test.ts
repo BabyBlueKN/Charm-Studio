@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { joined, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { joined, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type Piece, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -33,6 +33,12 @@ it('takes the left one of two alike before the right one, whichever is larger by
   for (const [l, r] of pairs) expect(one.indexOf(l), l).toBeLessThan(one.indexOf(r));
   // And which of the two is given up first when there are to be fewer parts.
   expect(joined(leaned(0.002).pieces)).toEqual(joined(leaned(-0.002).pieces));
+});
+it('takes the front and the back of a shirt for no pair, wherever their middles lie', () => {
+  // Body, front of the shirt, its back, hat and shoe: all in the middle but for 0.003 mm.
+  const piece = (mm2: number, low: number, top: number, wide: number, aside = 0): Piece => ({ mm2, by: new Map(), beside: new Map([[0, 10]]), mid: [aside, 0, (low + top) / 2], n: [0, 0, 0], top, low, left: wide / 2 + aside, right: aside - wide / 2, name: '', openings: 0, small: false, worth: 1, from: -1 });
+  const order = (back: number, aside: number): number[] => joined([piece(5000, 0, 100, 40), piece(1000, 40, 70, 30, aside), piece(back, 40, 70, 30), piece(400, 90, 110, 20), piece(300, 0, 10, 12)]).map((j) => j.from);
+  for (const back of [950, 920]) for (const aside of [0.003, 0, -0.003]) expect(order(back, aside), `${back} ${aside}`).toEqual([4, 3, 2]);
 });
 it('keeps the order by size where two are not alike', () => {
   const { plan } = made.tall, f = plan.figure, sizes = (by: number) => joined(f.pieces.map((q) => ({ ...q, mm2: q.mm2 * (q.left + q.right > 0 ? by : 1), worth: 1 }))).map((j) => j.from), a = sizes(1.3), b = sizes(1 / 1.3);
