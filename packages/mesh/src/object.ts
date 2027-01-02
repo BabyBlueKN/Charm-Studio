@@ -7,7 +7,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { around, bodiesIn, concat, prepare, read, type Body, type Local, type Own, type Piece } from './cut';
 import { roundingOf } from './bodies';
 import { wayOut } from './choice';
-import { isFatal, withSolids, type Engine } from './engine';
+import { engineBytes, isFatal, Solids, withSolids, type Engine } from './engine';
 import { flatShaft, type FlatBack, type FlatBackSizes, type FlatShaft } from './flatBack';
 import type { HoldSizes } from './howHeld';
 import { heldIn } from './cleanSplit';
@@ -166,11 +166,11 @@ export interface PullCut extends ObjectCut {
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
 export function cutPull(...given: PullAsk): PullCut {
-  const [engine, mesh, chosen, plain, onStage, along, failed, fits, placesOnly] = given, { pastMm, moreMm2, ...flat } = plain.flat ?? {};
+  const [engine, mesh, chosen, plain, onStage, along, failed, fits, placesOnly, tries] = given, { pastMm, moreMm2, ...flat } = plain.flat ?? {};
   if (!plain.flat || pastMm === undefined || moreMm2 === undefined) return cutPullOnce(...given);
   // The way is chosen without it, and only that one is then cut with the face a little higher: where that changes the seam or is refused, as on a
   // neck whose skin stayed behind, the cut stays as it was.
-  const low = { ...plain.flat, pastMm: undefined, moreMm2: undefined }, cut = cutPullOnce(engine, mesh, chosen, { ...plain, flat: low }, onStage, along, failed, fits, placesOnly);
+  const low = { ...plain.flat, pastMm: undefined, moreMm2: undefined }, cut = cutPullOnce(engine, mesh, chosen, { ...plain, flat: low }, onStage, along, failed, fits, placesOnly, tries);
   if (!cut.flat || plain.notWays?.length) return cut;
   try {
     const higher = cutPullOnce(engine, mesh, chosen, { ...plain, flat: { ...low, ...flat, pastMm, moreMm2: undefined }, onlyWay: cut.at }, onStage, along, undefined, fits, placesOnly);
@@ -189,22 +189,54 @@ function leftBehind(mesh: TriMesh, chosen: Uint8Array, { parts }: PullCut): numb
 }
 type PullAsk = Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never;
 function cutPullOnce(...given: PullAsk): PullCut {
-  const [, mesh, chosen, plain, , along = false, failed, fits, placesOnly = false] = given, was = fits ? undefined : knownAs(`${printOf(mesh, chosen, plain)}/${!!plain.own}`).refused, key = `${along}/${placesOnly}/${failed ? [...failed].join() : '-'}/${plain.onlyWay ?? '-'}/${plain.notWays?.join() ?? '-'}`, no = was?.get(key);
+  const [, mesh, chosen, plain, , along = false, failed, fits, placesOnly = false, tries] = given, was = fits ? undefined : knownAs(`${printOf(mesh, chosen, plain)}/${!!plain.own}`).refused, key = `${along}/${placesOnly}/${failed ? [...failed].join() : '-'}/${plain.onlyWay ?? '-'}/${plain.notWays?.join() ?? '-'}`, no = was?.get(key);
   // Asked for once more just as before: refused as before, without going through all of it again.
   if (no) {
     no.failed.forEach((i) => failed?.add(i));
     throw new MeshError(no.code, no.message, no.at);
   }
+  const solids = new Solids(), kept = tries?.lumps.size;
   try {
-    return withSolids((keep) => cutPullWith(keep, ...given));
+    return cutPullWith(solids.own, ...given);
   } catch (e) {
     if (e instanceof MeshError && REFUSALS.has(e.code)) was?.set(key, { code: e.code, message: e.message, at: e.at, failed: [...(failed ?? [])] });
     throw e;
+  } finally {
+    // A lump that is kept still needs the cutters of this cut.
+    if (tries && tries.lumps.size !== kept) tries.behind.push(solids);
+    else solids.free();
+  }
+}
+/** Of a cut along one way that leaves a lump: how large that is, and, while there is room for it, the cut itself, so that it can be gone on with. */
+interface LumpTry { mm2: number; r: ObjectCut; shapes: Shapes; solids: Solids }
+/** With more memory than this in the engine no lump is kept as solids between two cuts, only how large it was. */
+const TRIES_MOST_BYTES = 1 << 30;
+/**
+ * What the cuts of one search for the best way (`onlyWay`, `notWays`) found out about the ways: the next cut of the search goes through the
+ * ways before its own again, and each of them comes out the same. Good for one choice with one set of sizes and one `fits`; for others it
+ * knows nothing. Nothing else is kept, such as the cutters of a way that is cut anew: the library puts the triangles of a cut in the order
+ * in which its solids were made, so those of a cut made again have to be new as well. To be freed at the end.
+ */
+export class PullTries {
+  /** By way: what came of it, but for what hangs on which other ways are left. */
+  readonly ends = new Map<string, { cut: PullCut | number | null } | { error: MeshError }>();
+  readonly lumps = new Map<string, LumpTry>();
+  /** The cuts that catch on their way out: looked at once. */
+  readonly caught = new Set<PullCut>();
+  /** The solids of whole cuts that the lumps still need. */
+  readonly behind: Solids[] = [];
+  private print: string | null = null;
+  /** Whether a cut with this print is one of those it knows; the first one settles it. */
+  knows(print: string): boolean { return (this.print ??= print) === print; }
+  free(): void {
+    for (const q of [...[...this.lumps.values()].map((l) => l.solids), ...this.behind]) q.free();
+    this.lumps.clear();
+    this.behind.length = 0;
   }
 }
 /** What the shape itself is to blame for, and not a lack of room or time. */
 const REFUSALS = new Set<MeshErrorCode>(['held', 'falls-apart', 'cut-failed']);
-function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean, placesOnly = false): PullCut {
+function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean, placesOnly = false, tries?: PullTries): PullCut {
   const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
@@ -235,6 +267,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   // Retain only the two unmodified cutters per way. Loose pieces, catching and clearance checks are per attempt.
   let bodies: Body[] | undefined;
   const pairs: { plan: PullPlan; sizes: PullSizes; body: number; pair: ReturnType<typeof pulled> }[] = [];
+  const memo = tries?.knows(`${print}/${!!sizes.own}/${placesOnly}`) ? tries : undefined;
   let last: MeshError | undefined, apart = false, catches: PullCut | undefined;
   const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
   // Asked for one way only, or for any but some: the others count as not there.
@@ -248,12 +281,14 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
       continue;
     }
     let finishing = false;
+    const goesOn = (lump: number): boolean => !!catches || (!takes && along) || plans.some((_, j) => j > i && wanted(j)) || lumps.some((q) => q.mm2 <= lump);
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
       // One that takes nothing off what catches is no better than one that still does.
       if (!free && catches) break;
-      const made = (last: boolean, sizes: PullSizes): PullCut | number | 'narrow' | null => withSolids((own) => {
-        const cutters: Pull['cutters'] = (body, make) => {
+      const name = `${i}/${takes}/${free}`;
+      const madeWith = (all: Solids, last: boolean, sizes: PullSizes, which: string): PullCut | number | 'narrow' | null => {
+        const { own } = all, cutters: Pull['cutters'] = (body, make) => {
           const saved = pairs.find((p) => p.plan === pull && p.sizes === sizes && p.body === body);
           if (saved) return saved.pair;
           // Bound the live solids even on a model with many bodies or a second set of peg sizes.
@@ -262,12 +297,15 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
           pairs.push({ plan: pull, sizes, body, pair });
           return pair;
         };
-        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow, ...(placesOnly && { pegs: [] }) }, null, (bodies ??= bodiesIn(model)));
+        const known = memo?.lumps.get(`${name}/${which}`), shift = 0.37, shapes: Shapes = known?.shapes ?? new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow, ...(placesOnly && { pegs: [] }) }, null, (bodies ??= bodiesIn(model)));
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
-        const r = cut(false), way = pull.frame[2], lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
+        const r = known?.r ?? cut(false), way = pull.frame[2], lump = known ? (last ? 0 : known.mm2) : last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
         if (!last && lump > (sizes.lumpMm2 ?? Infinity)) {
           // If this would be the very next fallback, finish the checked cut now. Earlier ties still go first, and so does one that only catches.
-          if (catches || (!takes && along) || plans.some((_, j) => j > i && wanted(j)) || lumps.some((q) => q.mm2 <= lump)) return lump;
+          if (goesOn(lump)) {
+            if (memo && !known && engineBytes(engine) < TRIES_MOST_BYTES) memo.lumps.set(`${name}/${which}`, { mm2: lump, r, shapes, solids: all });
+            return lump;
+          }
           finishing = true;
         }
         // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
@@ -277,14 +315,36 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         for (const shape of shapes.values()) for (const t of [...(shape.along ?? []), ...(shape.went ?? [])]) { const s = mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!; if (s >= 0) gone.add(s); }
         const both: PullCut = { ...r, ...(gone.size && { along: [...gone] }), parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)), ...(pull.flat && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
-      });
+      };
+      const made = (last: boolean, sizes: PullSizes): PullCut | number | 'narrow' | null => {
+        const which = sizes === plain ? 'plain' : 'wide', all = memo?.lumps.get(`${name}/${which}`)?.solids ?? new Solids();
+        try {
+          return madeWith(all, last, sizes, which);
+        } finally {
+          // What is kept for the next cut is freed with the rest of it.
+          if (![...(memo?.lumps.values() ?? [])].some((q) => q.solids === all)) all.free();
+        }
+      };
       const sized = (last: boolean): PullCut | number | null => {
         const cut = made(last, sizes);
         if (cut !== 'narrow') return cut;
         const plainCut = made(last || finishing, plain) as PullCut | number | null;
         if (plainCut && typeof plainCut !== 'number') (plainCut.fallbacks ??= []).push('The joint was too narrow for a wide fit. A regular joint was used.');
         return plainCut;
-      }, cut = sized(false);
+      }, outcome = (): PullCut | number | null => {
+        const end = memo?.ends.get(name);
+        if (end && 'error' in end) throw end.error;
+        // A lump may be the way to go on with now that others are left out.
+        if (end && (typeof end.cut !== 'number' || goesOn(end.cut))) return end.cut;
+        try {
+          const cut = sized(false);
+          if (!finishing) memo?.ends.set(name, { cut });
+          return cut;
+        } catch (e) {
+          if (!finishing && e instanceof MeshError && (e.code === 'cut-failed' || e.code === 'falls-apart')) memo?.ends.set(name, { error: e });
+          throw e;
+        }
+      }, cut = outcome();
       if (cut === null) {
         // Not good enough for who asked: the next way may be, and so may this one once loose pieces go along with the part (`againAlong`).
         last = unfit();
@@ -296,7 +356,8 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         break;
       }
       if (finishing || !plain.comesOff) return cut;
-      if (comesOff(cut, plain.comesOff, plain.looseMm3)) return cut;
+      if (!memo?.caught.has(cut) && comesOff(cut, plain.comesOff, plain.looseMm3)) return cut;
+      memo?.caught.add(cut);
       catches ??= cut;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;

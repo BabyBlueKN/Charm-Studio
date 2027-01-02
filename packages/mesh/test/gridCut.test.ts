@@ -31,6 +31,31 @@ describe('how many pieces', () => {
 });
 
 describe('the cut', () => {
+  // The middle bar has a short branch across one cut. Only its right face carries a rail.
+  const branched = (left: boolean) => meshOf(block(600, 20, 40).add(block(30, 12, 40, [280, 19, 0]))
+    .add(block(112, 20, 40, [left ? 198 : 290, 30, 0])));
+  const nearLimit = (m: Local) => gridCut(engine, m, { cuts: evenCuts([3, 1, 1]), ...GAPS, mostMm: [100, 206, 100] }, { ...SIZES, railReachMm: 4.5 });
+  it('keeps the old join on replay and checks the finished width on a new cut', () => {
+    const m = branched(true), old = cut(m, [3, 1, 1], [100, 206, 100]), next = nearLimit(m);
+    const widths = (g: GridCut) => g.parts.map(({ mesh }) => boxOf(mesh).max[0] - boxOf(mesh).min[0]);
+    expect(old.joined).toBe(1);
+    expect(Math.max(...widths(old))).toBe(206.5);
+    expect(next.joined).toBe(0);
+    expect(Math.max(...widths(next))).toBeLessThanOrEqual(206);
+    expect(next.parts.some((p) => p.railRoots?.length)).toBe(true);
+  });
+  it('joins a sliver when the opposite side has a groove and the rail starts inside the joined width', () => {
+    const result = nearLimit(branched(false));
+    expect(result.joined).toBe(1);
+    expect(result.parts[1]!.railRoots).toEqual([{ axis: 0, at: 400, out: 1 }]);
+  });
+  it('joins a sliver at the plate limit when only the other piece carries a rail', () => {
+    const m = meshOf(block(390, 20, 40).add(block(30, 12, 40, [300, 19, 0])).add(block(142, 20, 40, [188, 30, 0])));
+    const cuts = { up: [], layers: [{ x: [190 / 390], y: [] }] };
+    const result = gridCut(engine, m, { cuts, ...GAPS, mostMm: [202, 100, 100] }, { ...SIZES, railReachMm: 4.5 });
+    expect(result.joined).toBe(1);
+    expect(result.parts.map((p) => p.railRoots)).toEqual([[{ axis: 0, at: 190, out: 1 }], undefined]);
+  });
   it('makes a block of eight pieces that go together straight down, one after another', () => {
     const m = meshOf(block(120, 100, 80)), { parts, joints, joined } = cut(m, [2, 2, 2]);
     expect([parts.length, joined]).toEqual([8, 0]);

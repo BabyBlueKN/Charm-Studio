@@ -555,7 +555,7 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
     const kept = model !== null ? await readKeptModel(model) : null, recipe = kept?.source === source && readRecipe(kept.recipe);
     if (kept && recipe && stampOf(recipe) === stamp) await openAsRead(model!, { ...kept, recipe: later.steps });
     else if (source === sourceNow()) await openSteps(later.steps);
-    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, () => later.steps, source);
+    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, later.steps, source);
     else return null;
     if (useModel.getState().phase !== 'open' || sourceNow() !== source) return null;
     withSizes(later.sizes);
@@ -567,7 +567,7 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
   const kept = model !== null ? await readKeptModel(model) : null, recipe = kept && readRecipe(kept.recipe);
   if (!kept || kept.source !== source) return null;
   // It is in the list just so: no second one is made of it.
-  if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, () => steps, source);
+  if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, steps, source);
   await openAsRead(model!, kept);
   const s = useModel.getState();
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
@@ -607,6 +607,8 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
       const opening = await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000);
       if (opening !== null && opening === openingNow() && paint?.on && !(await paintFile(of, inks, inks.map((i) => p.printing.filaments.find((f) => f.id === i.filamentId)), paint).catch(() => false)))
         toast('Not all filaments of the parts could come along. Look them over in “Paint with filaments”.', 'warning', 10_000);
+      if (opening !== null && opening === openingNow() && !source && !was && shownIn(p, own).some((n) => n.kind === 'mesh' && n.hadPicture === true && n.paint))
+        toast('Split is using the colors saved in Edit. The fine picture from the original file is unavailable. Open the original in Split for sharper colors.', 'warning', 10_000);
       synced(opening, fresh());
     };
     if (link && !(link.opening === openingNow() && useModel.getState().phase !== 'none')) {

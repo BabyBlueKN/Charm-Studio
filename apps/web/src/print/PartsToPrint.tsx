@@ -3,7 +3,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { listed } from './HoldCheck';
 import { Group } from './parts';
 
-export interface ToPrint { key: string; name: string; done: boolean }
+export interface ToPrint { key: string; name: string; done: boolean; hidden: boolean }
 export function PartsToPrint({ parts, pegs, flat, others, disabled, onDone, onPegs, onFlat, onKeep, onSheet, onLose }: {
   parts: readonly ToPrint[]; /** Null: there are no loose pegs. */ pegs: boolean | null; /** Each part lies the best way up; null: that is chosen elsewhere. */ flat: boolean | null;
   /** Figures that wait to be printed together with this one. */ others: readonly { subject: string; name: string; parts: number }[]; disabled: boolean;
@@ -18,7 +18,7 @@ export function PartsToPrint({ parts, pegs, flat, others, disabled, onDone, onPe
       'Keep these parts for the next figure: open another one, and both share their plates. A color that both have is one object.',
     )}</HelpMark>}>
       <ul className="print-parts">
-        {parts.map((p) => <li key={p.key}><label className="check"><input type="checkbox" checked={!p.done} disabled={disabled || (!p.done && left.length === 1)} data-testid="print-part-on" onChange={(e) => onDone(p.key, !e.target.checked)} /> <span>{p.name}</span></label></li>)}
+        {parts.map((p) => <li key={p.key}><label className="check"><input type="checkbox" checked={!p.done} disabled={disabled || (!p.done && left.length === 1)} data-testid="print-part-on" onChange={(e) => onDone(p.key, !e.target.checked)} /> <span>{p.name}{p.hidden && !p.done && <><br /><small>Hidden in the view, still printed</small></>}</span></label></li>)}
       </ul>
       {pegs !== null && <label className="check"><input type="checkbox" checked={pegs} disabled={disabled} data-testid="print-pegs" onChange={(e) => onPegs(e.target.checked)} /> Print the loose pegs too</label>}
       {flat !== null && <label className="check"><input type="checkbox" checked={flat} disabled={disabled} data-testid="print-flat" onChange={(e) => onFlat(e.target.checked)} /> Lay each part the best way up</label>}

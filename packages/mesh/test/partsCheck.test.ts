@@ -153,6 +153,7 @@ describe('check before printing: parts that cannot be pushed into place', () => 
     expect(f).toMatchObject({ kind: 'stuck', part: 1, other: 0 });
     // Nothing else is in the way.
     expect(f!.blocker).toBeUndefined();
+    expect(f!.away).toBeUndefined();
     // The way in is down, and it is looked at from above.
     expect(f!.way![2]).toBeCloseTo(-1, 5);
     expect(f!.look[2]).toBeCloseTo(1, 5);
@@ -160,6 +161,14 @@ describe('check before printing: parts that cannot be pushed into place', () => 
     expect(f!.areaMm2).toBeGreaterThan(40);
     expect(f!.centre[2]).toBeGreaterThan(-6.5);
     expect(f!.centre[2]).toBeLessThan(-5);
+  });
+  it('marks what holds it, and not its whole seat, where the planned way goes into the other part', () => {
+    const body = meshOf(block([-15, -15, -20], [15, 15, 0]).subtract(block([-8, -8, -8], [8, 8, 1])).add(block([-9, -9, -1], [9, 9, 0]).subtract(block([-7.4, -7.4, -2], [7.4, 7.4, 1])))), plug = meshOf(block([-7.9, -7.9, -7.95], [7.9, 7.9, -1.1]).add(block([-7.3, -7.3, -1.2], [7.3, 7.3, 4])));
+    const [f, ...more] = find([body, { mesh: plug, ways: [[0, 0, -1]] }]).filter((q) => q.kind === 'stuck');
+    expect(more).toEqual([]);
+    // The ring round its top, 7.9 mm against 7.4: 31 mm², and not its bottom of 250.
+    expect(f!.areaMm2).toBeLessThan(40);
+    expect(f!.look[2]).toBeGreaterThan(0.9);
   });
   it('lets a rim of 0.2 mm past, which gives way', () => {
     const lip = holed().add(engine.Manifold.cylinder(1, 6, 6, 48).subtract(engine.Manifold.cylinder(1, 4.8, 4.8, 48)).translate([0, 0, -1]));
@@ -255,6 +264,41 @@ describe('check before printing: parts that cannot be pushed into place', () => 
     expect(takenOff(far, 1, aside)!.deg).toBeCloseTo(12, 1);
     // Where even the nearest free one hardly rubs (0.13 mm2 at 6 degrees), the free ones further out are no better.
     expect(takenOff(given(tailed(0.8)), 1, aside)!.deg).toBeCloseTo(6, 1);
+  });
+  /** A plug in the top of a block, with a roof 12 mm over it on `posts` at its four sides. */
+  const roofed = (...posts: ('left' | 'right' | 'front' | 'rear')[]): TriMesh => {
+    const at = { left: block([-15, -15, -1], [-13, 15, 13]), right: block([13, -15, -1], [15, 15, 13]), front: block([-15, -15, -1], [15, -13, 13]), rear: block([-15, 13, -1], [15, 15, 13]) };
+    return meshOf(posts.reduce((m, p) => m.add(at[p]), holed().add(block([-15, -15, 12], [15, 15, 15]))));
+  };
+  const tall = (): { mesh: TriMesh; ways: Vec3[] } => ({ mesh: meshOf(plug()), ways: [[0, 0, 1]] }), short = (): { mesh: TriMesh; ways: Vec3[] } => ({ mesh: meshOf(plug().add(block([-4, -4, -1], [4, 4, 1]))), ways: [[0, 0, 1]] });
+  it('finds a part that comes out of its joint and then gets no further: shut in under a roof', () => {
+    const cage = roofed('left', 'right', 'front', 'rear'), [f, ...more] = find([cage, tall()]);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'stuck', part: 1, other: 0, away: true });
+    expect(f!.pegs).toBeUndefined();
+    expect(f!.areaMm2).toBeGreaterThan(20);
+    // The cuts choose their ways without that: there it is off when its joint is clear.
+    expect(find([cage, tall()], [], { leaves: undefined })).toEqual([]);
+    expect(lockedIn([{ mesh: cage, ways: [] }, tall()], 1, { ...sizes, leaves: undefined })).toBe(false);
+  });
+  it('says nothing of a part under a roof that comes out of its joint and then off to one side', () => {
+    for (const open of [['left'], ['left', 'front', 'rear'], ['left', 'right', 'rear']] as const) expect(find([roofed(...open), short()]).filter((f) => f.kind === 'stuck')).toEqual([]);
+  });
+  it('finds the way out between a deep rim and a thick roof, where there is only a little room to be lifted', () => {
+    // A cap with a plug of 2 mm and a rim that hangs 6 mm down round the block; the roof, 40 mm thick, is 9 mm over it. Lifted 6 to 9 mm it slides out at the front.
+    const under = (roofMm: number, ...walls: Manifold[]): TriMesh => meshOf(walls.reduce((m, w) => m.add(w), block([-10, -10, -22], [10, 10, 0]).subtract(block([-3.15, -3.15, -2.15], [3.15, 3.15, 1])).add(block([-17, -17, -24], [17, 17, -20])).add(block([-17, -17, 3 + roofMm], [17, 17, 43 + roofMm]))));
+    const three = [block([-17, -17, -24], [-14, 17, 20]), block([14, -17, -24], [17, 17, 20]), block([-17, 14, -24], [17, 17, 20])], front = block([-17, -17, -24], [17, -14, 20]);
+    const cap = { mesh: meshOf(block([-13, -13, 0.1], [13, 13, 3]).add(block([-3, -3, -2], [3, 3, 1])).add(block([-13, -13, -6], [13, 13, 1]).subtract(block([-11, -11, -7], [11, 11, 0.1])))), ways: [[0, 0, 1]] as Vec3[] };
+    const told = (body: TriMesh): boolean => find([body, cap]).some((f) => f.kind === 'stuck');
+    expect(told(under(9, ...three))).toBe(false);
+    // Walls all round, or a roof too low to get the rim over the block: it stays in.
+    expect(told(under(9, ...three, front))).toBe(true);
+    expect(told(under(4, ...three))).toBe(true);
+  });
+  it('names the part that hangs over another one, and says nothing where that one comes off first', () => {
+    const base = meshOf(holed()), hood = (held: boolean): TriMesh => meshOf(block([-17, -17, -10], [17, 17, 15]).subtract(block([-15.1, -15.1, -11], [15.1, 15.1, 12])).add(held ? block([-17, -17, -24], [17, 17, -20.1]).add(block([-17, -17, -24], [-15.1, 17, 0])).add(block([15.1, -17, -24], [17, 17, 0])).add(block([-17, -17, -24], [17, -15.1, 0])).add(block([-17, 15.1, -24], [17, 17, 0])) : block([0, 0, 0], [0.01, 0.01, 0.01]).translate([0, 0, 13])));
+    expect(find([base, tall(), hood(false)]).filter((f) => f.kind === 'stuck')).toEqual([]);
+    expect(find([base, tall(), hood(true)]).filter((f) => f.kind === 'stuck').find((f) => f.part === 1)).toMatchObject({ other: 0, blocker: 2 });
   });
   it('a part on pegs comes off along the pegs only', () => {
     const both = given(tailed(1.05)), way = takenOff(both, 1, aside)!.way!, stuck = (w: Vec3): number => find(both, [{ parts: [0, 1], pegs: [{ way: w, lengthMm: 6 }] }]).filter((f) => f.kind === 'stuck').length;

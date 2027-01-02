@@ -66,6 +66,7 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
 });
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {
+  expect(movedWords(1.351)).toContain('1.36 mm');
   expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
   expect(movedWords(0.004)).toBe('');
   expect(movedWords(0)).toBe('');
@@ -374,6 +375,26 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
   });
+  it('reports the same fill warning once per plan', async () => {
+    open([], {
+      isAll: async () => false,
+      cutOut: async (key: string) => ({
+        parts: [{ ...data(`${key}.1`), chosen: true }, { ...data(`${key}.2`), chosen: false }],
+        failed: 'The wall is thin.',
+      }),
+    });
+    useModel.setState({ plan: { ...now().plan!, items: ['Top', 'Base'].map((name) => ({ ...head, id: name, name, object: name, plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    expect(now().now.parts).toHaveLength(3);
+    expect(toast.mock.calls.flatMap(([text]) => String(text).match(/The wall is thin/g) ?? [])).toHaveLength(1);
+  });
+  it('omits a failed flat attempt from the list of finished cuts', async () => {
+    open([groove], { limbPlace: async () => null });
+    await cutPlan();
+    const message = toast.mock.calls.at(-1)![0];
+    expect(message).toContain('Could not cut');
+    expect(message).not.toContain('Cut flat');
+  });
   it('names a part whose seam left a patch on the wrong part', async () => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
@@ -671,6 +692,12 @@ describe('check before printing', () => {
     const at = { past: [{ parts: [part('0')], cuts: [] }, { parts: [part('0.1', [3, 0, 0]), part('0.2', [0, -10, 0])], cuts: [] }], now: { parts: [part('0.1', [3, 0, 0]), part('0.2.1', [0, -10, 0]), part('0.2.2', [0, -10, 6])], cuts: [] } };
     expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
     expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
+    expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
+  });
+  it('still knows them when a whole plan is one step to undo, and when a kept split is opened again', () => {
+    const between = [{ key: '0', way: [0, 0, 0] as [number, number, number] }, { key: '0.1', way: [3, 0, 0] as [number, number, number] }, { key: '0.2', way: [0, -10, 0] as [number, number, number] }];
+    const at = { past: [], now: { parts: [part('0.1', [3, 0, 0]), part('0.2.1', [0, -10, 0]), part('0.2.2', [0, -10, 6])], cuts: [], then: between } };
+    expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
     expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
   });
   it('a part that catches straight off is shown apart along the way beside it, or along its loose pegs where these go another way', () => {

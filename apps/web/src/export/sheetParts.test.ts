@@ -8,6 +8,7 @@ import { writeGlb } from '@charm-studio/io';
 import { loadEngine } from '@charm-studio/mesh';
 import { read3mf, type Shape } from '../state/read3mf';
 import { readShapes } from '../state/readShapes';
+import { withFigures } from './figureSet';
 import { howOf, partsOfShapes, ringsIn, sizeOf, turnedTo, withPlaces, type SheetPart } from './sheetParts';
 
 const box = (name: string, [x, y, z]: [number, number, number], [w, d, h]: [number, number, number], rgb?: (t: number) => [number, number, number], from?: Partial<NonNullable<Shape['from']>>): Shape => ({
@@ -95,4 +96,40 @@ describe('the parts of a file', () => {
     const parts = partsOfShapes(read.shapes, 1000, true, null, read.solid!.map((z) => ({ ...z, at: [z.at[0] + 0.1, z.at[1], z.at[2]] as typeof z.at })));
     expect(parts.every((q) => !q.part.solid)).toBe(true);
   });
+});
+
+it('keeps the requested height through multi-file import and 3MF export', async () => {
+  const { positions, indices } = box('', [0, 0, 0], [12, 20, 10]);
+  const rows = (tag: string, values: Float32Array | Uint32Array) =>
+    Array.from({ length: values.length / 3 }, (_, i) => tag + values.slice(3 * i, 3 * i + 3).join(' '));
+  const bytes = new TextEncoder().encode([...rows('v ', positions), 'v 0 80 0', ...rows('f ', indices.map(i => i + 1))].join('\n'));
+  const read = await readShapes('a.obj', bytes, []);
+  const [one] = partsOfShapes(read.shapes, 100 / read.file!.size[1], true);
+  const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const file = buildFigureProject({ title: '', catalog, presets, printerId: 'N2S',
+    filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'Box', positions: one!.part.positions, indices: one!.part.indices, filament: 1 }] });
+  if (!file.ok) throw Error(file.issues[0]!.message);
+  const [shape] = read3mf(file.bytes).shapes;
+  const heights = Array.from(shape!.indices, i => shape!.positions[3 * i + 2]!);
+  expect(Math.max(...heights) - Math.min(...heights)).toBe(100);
+});
+
+it('writes both painted parts and both waiting parts with their own filaments', () => {
+  const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const slots = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
+  const { positions, indices } = box('', [0, 0, 0], [12, 10, 20]);
+  const part = (name: string, filament: number, painted = false) => ({
+    name, positions, indices, filament, support: false as const,
+    ...(painted && { paint: Uint8Array.from({ length: 12 }, (_, i) => i < 6 ? 1 : 2) }),
+  });
+  const job = withFigures(slots.slice(0, 2), [part('A', 1, true), part('B', 2, true)], [{
+    subject: 'b', name: 'Pair', parts: [part('C', 1), part('D', 2)],
+    filaments: [slots[2]!, slots[0]!], tiny: [false, false],
+  }], { not: 'a', which: 'all' });
+  const file = buildFigureProject({ title: '', catalog, presets, printerId: 'N2S', ...job });
+  if (!file.ok) throw Error(file.issues[0]!.message);
+  const { shapes } = read3mf(file.bytes);
+  expect(shapes.filter((s) => s.from?.kind === 'normal_part')).toHaveLength(4);
+  expect(shapes.filter((s) => !s.from?.slots).map((s) => s.from?.slot).sort()).toEqual([1, 3]);
+  expect(shapes.filter((s) => s.from?.slots)).toHaveLength(2);
 });

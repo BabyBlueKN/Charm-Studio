@@ -129,7 +129,7 @@ test('of several files, red is only the one on a tip; each button puts its own t
   await light(page, 'good');
   // Now as they stand in their files.
   for (const name of ['Tip', 'Hook', 'Post']) {
-    await id(page, 'sheet-part').filter({ hasText: name }).getByTestId('sheet-name').click();
+    await id(page, 'sheet-name').filter({ hasText: name }).click();
     await id(page, 'sheet-flat').click();
     await expect(id(page, 'sheet-flat')).not.toBeChecked();
   }

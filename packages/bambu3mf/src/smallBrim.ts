@@ -24,7 +24,7 @@ export interface SmallBrim { mm: number; side: 'outside' | 'inside' }
 /** What a foot of this area holds as a share of what it has to: against sliding, or against tipping over the nearer side, `wideMm / 2` away, whichever is less. 1 is just enough. */
 export const sureOf = (areaMm2: number, wideMm: number, heightMm: number, { gripMPa, knockN, slide, tip }: SmallBrimRules): number => ((gripMPa * areaMm2) / knockN) * Math.min(1 / slide, wideMm / (3 * heightMm * tip));
 /** Whether what a part stands on is too small to hold it by itself. */
-export const smallFoot = ({ areaMm2, heightMm, lever }: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever'>, r: SmallBrimRules): boolean => areaMm2 > 0 && sureOf(areaMm2, heightMm / lever, heightMm, r) < 1;
+export const smallFoot = ({ areaMm2, heightMm, lever }: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever'>, r: SmallBrimRules): boolean => lever > 0 && sureOf(areaMm2, heightMm / lever, heightMm, r) < 1;
 
 /** The brim a part needs as it lies, or null. `hidden`: 1 for each triangle that is not seen once the parts are together. One in a hole makes nothing wider, so a part that may tip over gets it round the outside. */
 export function smallBrim(part: Pick<Mesh, 'positions' | 'indices'>, hidden: ArrayLike<number> | undefined, h: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever' | 'need'>, r: SmallBrimRules, hold: Pick<HoldRules, 'atMm' | 'cellMm'>): SmallBrim | null {

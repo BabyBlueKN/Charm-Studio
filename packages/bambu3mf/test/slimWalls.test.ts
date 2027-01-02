@@ -27,7 +27,7 @@ describe('our thin ribs in Fast', () => {
   });
   it('change nothing where there are none, for the closed block, and with a profile that draws such walls anyway', () => {
     for (const kind of [undefined, '0', '1']) expect(walls([table(kind)])[0]!.walls, kind).toBeUndefined();
-    for (const strategy of ['balanced', 'max-detail'] as const) expect(walls([table('2')], { strategy })[0]!.walls).toBeUndefined();
+    for (const strategy of ['balanced', 'max-detail', 'figure-balanced', 'figure-quality', 'figure-ultra'] as const) expect(walls([table('2')], { strategy })[0]!.walls).toBeUndefined();
   });
   it('do not split a color into two objects, and leave other colors alone', () => {
     const all = walls([table('2'), plain(), plain(2)], { byColour: true });

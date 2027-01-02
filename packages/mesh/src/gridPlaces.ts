@@ -6,7 +6,7 @@
  * what the upright ones of each layer between them cost, so that the layer with the head can stay whole while the others are divided.
  */
 import type { Local } from './cut';
-import { boxOf, type GridCounts, type GridCuts } from './gridCut';
+import { boxOf, railRoomMm, type GridCounts, type GridCuts } from './gridCut';
 import type { HealPaint } from './heal';
 import { grooveDepths } from './manyColours';
 import { outlines } from './outline';
@@ -36,8 +36,8 @@ export interface GridPlaceSizes {
   uneven: number;
   /** How far the skin bends in where it is a groove (`grooveDepths`). */
   groove: readonly [number, number];
-  /** A way that is divided leaves so much of the room free: a piece has its rail, and takes in the slivers on the other side of its cuts, as the tip of a finger below a level one. */
-  spareMm: { side: number; up: number };
+  /** Depth of one rail and room above for small pieces joined across a level cut, mm. */
+  spareMm: { search: number; side: number; up: number };
   /** A piece is at least this share of what the printer takes. */
   least: number;
   /** A cut that goes through the face for less than this, mm on a figure 100 mm tall, does not. */
@@ -155,16 +155,17 @@ export function spanIn({ rows, at }: GridSpan, low: number, high: number): [numb
   return out;
 }
 
+
 const mean = (list: ArrayLike<number>): number => Array.prototype.reduce.call(list, (s, v) => (s as number) + (v as number), 0) as number / list.length;
 
-/** The cheapest places for 0, 1, … `most` cuts between two ends, pieces no wider than `wide` and no narrower than `least` (in steps): what each number costs, and where they lie. `uneven`: what it costs to lie off even pieces. */
-function lineUp(cost: ArrayLike<number>, lo: number, hi: number, wide: number, least: number, most: number, uneven: number): { cost: number; at: () => number[] }[] {
+/** The cheapest places for 0, 1, … `most` cuts between two ends, pieces no wider than `wide` (`edgeWide` at either end) and no narrower than `least` (in steps): what each number costs, and where they lie. `uneven`: what it costs to lie off even pieces. */
+function lineUp(cost: ArrayLike<number>, lo: number, hi: number, wide: number, edgeWide: number, least: number, most: number, uneven: number): { cost: number; at: () => number[] }[] {
   const each = (hi - lo) / (most + 1), off = (i: number, n: number): number => (uneven * Math.abs(i - lo - n * each)) / each;
-  const out: { cost: number; at: () => number[] }[] = [{ cost: hi - lo <= wide ? 0 : Infinity, at: () => [] }], size = Math.ceil(hi) + 1, first = Math.ceil(lo + least), last = Math.floor(hi - least), back: Int32Array[] = [];
+  const out: { cost: number; at: () => number[] }[] = [{ cost: hi - lo <= edgeWide ? 0 : Infinity, at: () => [] }], size = Math.ceil(hi) + 1, first = Math.ceil(lo + least), last = Math.floor(hi - least), back: Int32Array[] = [];
   let was: Float64Array | null = null;
   for (let n = 1; n <= most; n++) {
     const now = new Float64Array(size).fill(Infinity), from = new Int32Array(size).fill(-1);
-    if (!was) { for (let i = first; i <= last; i++) if (i - lo <= wide) now[i] = cost[i]! + off(i, n); } else {
+    if (!was) { for (let i = first; i <= last; i++) if (i - lo <= edgeWide) now[i] = cost[i]! + off(i, n); } else {
       // The best place for the cut before this one, out of a window that goes along.
       const line: number[] = []; let head = 0, next = first;
       for (let i = first; i <= last; i++) {
@@ -175,7 +176,7 @@ function lineUp(cost: ArrayLike<number>, lo: number, hi: number, wide: number, l
     }
     back.push(from);
     let best = -1;
-    for (let i = Math.max(first, Math.ceil(hi - wide)); i <= last; i++) if (now[i]! < Infinity && (best < 0 || now[i]! < now[best]!)) best = i;
+    for (let i = Math.max(first, Math.ceil(hi - edgeWide)); i <= last; i++) if (now[i]! < Infinity && (best < 0 || now[i]! < now[best]!)) best = i;
     out.push({ cost: best < 0 ? Infinity : now[best]!, at: () => { const list: number[] = []; for (let i = best, k = n - 1; i >= 0; i = back[k--]![i]!) { list.unshift(i); if (!k) break; } return list; } });
     was = now;
   }
@@ -206,7 +207,7 @@ export function chooseCuts(mesh: TriMesh, look: GridLook, want: GridCounts | nul
   const atLevel = (i: number): number => Math.max(level[i - 1] ?? 0, level[i] ?? 0), span = spanOf(mesh);
   const need = (mm: number, room: number): number => Math.ceil(mm / room - 1e-6);
   /** By hand the pieces are about as large as each other, also where the printer would take far larger ones. */
-  const roomFor = (mm: number, whole: number, n: number | null, spare = sizes.spareMm.side): number => { const room = mm <= whole ? whole : whole - spare; return n === null ? room : Math.max((1.15 * mm) / n, Math.min(room, (1.5 * mm) / n)); }, leastFor = (mm: number, room: number, n: number): number => Math.min(sizes.least * room, (0.5 * mm) / n);
+  const roomFor = (mm: number, whole: number, n: number | null, spare: number): number => { const room = mm <= whole ? whole : whole - spare; return n === null ? room : Math.max((1.15 * mm) / n, Math.min(room, (1.5 * mm) / n)); }, leastFor = (mm: number, room: number, n: number): number => Math.min(sizes.least * room, (0.5 * mm) / n);
   const piece = want ? 0 : sizes.piece * size[2], missing = sizes.missing * size[2];
   interface Layer { cost: number; cuts: () => GridCuts['layers'][number] }
   const layers = new Map<number, Layer>();
@@ -218,7 +219,12 @@ export function chooseCuts(mesh: TriMesh, look: GridLook, want: GridCounts | nul
     const costs = ([0, 1] as const).map((k) => { let made: Float64Array | null = null; return (): Float64Array => { if (made) return made; const n = bins[k], q = over[k], row = (i: number): number => q[high * n + i]! - q[low * n + i]!; made = new Float64Array(n + 1); for (let i = 1; i < n; i++) made[i] = Math.max(row(i - 1), row(i)); return made; }; });
     for (const room of [[mostMm[0], mostMm[1]], [mostMm[1], mostMm[0]]] as const) {
       const ways = ([0, 1] as const).map((k) => {
-        const n = want && want[k], wide = roomFor(long[k], room[k], n), to = n ? n - 1 : Math.min(most - 1, need(long[k], wide)), fits = long[k] <= room[k], list = to ? lineUp(costs[k]!(), ends[k][0] / per[k], ends[k][1] / per[k], wide / per[k], leastFor(long[k], room[k], to + 1) / per[k], to, n ? sizes.uneven * mean(costs[k]!()) : 0) : [{ cost: n || fits ? 0 : Infinity, at: () => [] as number[] }];
+        const n = want && want[k];
+        // The first and last pieces have just one cut face, even in a middle layer.
+        const width = (sides: number): number => roomFor(long[k], room[k], n, Math.max(sizes.spareMm.search, railRoomMm(sizes, low / nz, high / nz, sides)));
+        const wide = width(2), edgeWide = width(1);
+        const to = n ? n - 1 : Math.min(most - 1, need(long[k], wide)), fits = long[k] <= room[k];
+        const list = to ? lineUp(costs[k]!(), ends[k][0] / per[k], ends[k][1] / per[k], wide / per[k], edgeWide / per[k], leastFor(long[k], room[k], to + 1) / per[k], to, n ? sizes.uneven * mean(costs[k]!()) : 0) : [{ cost: n || fits ? 0 : Infinity, at: () => [] as number[] }];
         // By hand: the number asked for, or whole for a price where that fits.
         return list.map((q, i) => ({ ...q, n: i, cost: n ? (i === n - 1 ? q.cost : i === 0 && fits ? missing * (n - 1) : Infinity) : q.cost }));
       });

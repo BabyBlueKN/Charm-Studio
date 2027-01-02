@@ -32,8 +32,8 @@ beforeAll(async () => {
 /** From z = 0 to 87: the neck is at 60, and the body goes 60 down from there. */
 const flat = (part: string, z: number) => ({ part, plane: { normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Vec3 }, at: null });
 const [body, head] = ['0.1', '0.2'] as const, fresh = { version: 2, checked: 1, tallMm: 87, turns: 0, cuts: [flat('0', 60)], names: { [head]: 'Head' }, pegs: { on: true, gapMm: 0.15, layout: 8 } };
-async function open(recipe: object = fresh): Promise<void> {
-  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
+async function open(recipe: object = fresh, bytes = data): Promise<void> {
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data: bytes, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
   await openKeptModel('kept');
   await quiet();
   expect([s().problem, s().pegProblem, s().rest]).toEqual([null, null, []]);
@@ -48,6 +48,21 @@ async function files(): Promise<Record<string, string>> {
 }
 const cut = async (part: string, z: number): Promise<void> => { await cutWith(flat(part, z), 1, null); await quiet(); };
 
+it.each([5, 6])('restores the tilted foot from a version %i kept split without browser choices', async (version) => {
+  const { ownOf, setOwn, splitSubject } = await import('../printing/ownPrint');
+  const subject = splitSubject('kept'), id = 'tilted' + version;
+  setOwn(subject, { all: {}, parts: {} });
+  const down = { [head]: [0, 0.6, -0.8] };
+  const recipe = { ...fresh, version, lay: { on: true, stay: [], down }, tiltFeet: [head] };
+  await open({ ...fresh, cuts: [], splits: [{ id, name: 'Tilt', recipe }] });
+  expect(await wakeSplit(id)).toBe(true);
+  expect(ownOf(subject).parts[head]?.tilt_foot).toBeUndefined();
+  expect(await takeSplit(id)).toBe(true);
+  expect(s().lay.down).toEqual(down);
+  expect(ownOf(subject).parts[head]?.tilt_foot).toBe('1');
+  setOwn(subject, { all: {}, parts: {} });
+});
+
 const saved = async (): Promise<void> => { await vi.waitFor(() => expect(s().keeping).toBe(false)); };
 /** The body cut low, kept, and then cut high. */
 async function two(): Promise<{ low: Record<string, string>; high: Record<string, string> }> {
@@ -60,6 +75,23 @@ async function two(): Promise<{ low: Record<string, string>; high: Record<string
   await cut(body, 44);
   return { low, high: await files() };
 }
+
+it('excludes a seam along a color change from plain skin', async () => {
+  const { Manifold } = await loadEngine();
+  const g = Manifold.cube([20, 20, 40]).refine(2).getMesh();
+  const bytes = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
+  const view = new DataView(bytes);
+  // The midpoint of each side is an edge between blue and red triangles.
+  for (let i = 84; i < bytes.byteLength; i += 50) {
+    const top = [20, 32, 44].some((offset) => view.getFloat32(i + offset, true) > 20);
+    view.setUint16(i + 48, top ? 0xfc00 : 0x801f, true);
+  }
+  const split = (z: number) => open({ ...fresh, tallMm: 40, cuts: [flat('0', z)], pegs: { ...fresh.pegs, on: false } }, bytes);
+  await split(10);
+  expect(await factOf(null, 'plain')).toBeCloseTo(80);
+  await split(20);
+  expect(await factOf(null, 'plain')).toBe(0);
+});
 
 it('keeps a split, shows both, and takes the other one with one step of Undo', async () => {
   const { low, high } = await two(), [one] = s().splits, before = s().now;

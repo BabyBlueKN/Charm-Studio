@@ -5,7 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { belowDefaults as B, holdDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { OwnValues } from '@charm-studio/printopt';
-import { buildFigureProject, lidCost, lidFor, lidKind, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
+import { buildFigureProject, lidCost, lidFor, lidKind, type FigureInput, type FigurePart, type LidMade, type LidRules, type Mesh } from '../src';
 import { joinedFoot } from '../src/hold';
 import { legsBelow } from '../src/lidSupport';
 import { topsOfProfile } from '../src/shapeLayers';
@@ -75,6 +75,14 @@ describe('the closed lid below a part', () => {
     // Never less than the usual layer.
     expect(room({})).toBeCloseTo(0.122, 4);
     expect(room({ thickMm: 0.08 })).toBeCloseTo(0.122, 4);
+  });
+  it('stands below a point that begins in the air, though its sides are too steep to hang, also low over the plate, but not where that was not asked for', () => {
+    // Beside a table, one shape with it: a pyramid that stands on its point, 3 mm wide at 3 mm above the point, so that its sides rise at 63 degrees.
+    const pointed = (z: number): Mesh => { const t = table(), n = t.positions.length / 3, at = [50, 12], ring = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]]; return { positions: [...Array.from(t.positions), at[0]!, at[1]!, z, ...ring.flatMap(([x, y]) => [at[0]! + x!, at[1]! + y!, z + 3]), at[0]!, at[1]!, z + 6], indices: [...Array.from(t.indices), ...[0, 1, 2, 3].flatMap((i) => { const a = n + 1 + i, b = n + 1 + ((i + 1) % 4); return [n, b, a, n + 5, a, b]; })] }; };
+    for (const z of [0.65, 1, 5, 12.3]) { const top = topAt(lid(pointed(z), 0.2).mesh, 50, 12); expect(top, `${z} mm up`).toBeGreaterThan(z - 0.41); expect(top, `${z} mm up`).toBeLessThan(z - 0.15); }
+    expect(topAt(lid(pointed(5), 0.2, { wanted: (q: number) => q < 24 }).mesh, 50, 12)).toBe(-Infinity);
+    // One that stands on the plate, and one too low for a lid: nothing grows round them.
+    for (const z of [0, 0.3]) expect(topAt(lid(pointed(z), 0.2).mesh, 50, 12), `${z} mm up`).toBe(-Infinity);
   });
   it('makes none where nothing hangs, where it rises at 45 degrees, or too low for a layer to stay empty', () => {
     expect(lidFor(boxes([[0, 0, 0], [10, 10, 10]]), { layerMm: 0.12, firstMm: 0.2 }, R)).toBeNull();
@@ -236,6 +244,20 @@ describe('the closed lid in the file', () => {
     expect(size('6')).not.toBe(size('1'));
     // By itself this small one is the block.
     expect(make({ noSlicer: true }).cradles![0]!.lid).toMatchObject({ kind: 'lid', self: true });
+  });
+  it('costs what the plate takes with it less what it takes without it, each part its own, also joined by color', () => {
+    const body = { filament: 1, positions: Float64Array.from(part.positions), indices: Uint32Array.from(part.indices), noSlicer: true as const }, lidOff = { own: { own_cradle: '0' } }, tall = boxes([[0, 0, 0], [12, 12, 24]], [[12, 0, 20], [26, 12, 24]]);
+    const other = { ...body, positions: Float64Array.from(tall.positions), indices: Uint32Array.from(tall.indices) };
+    const of = (on: readonly boolean[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, estimate: true, parts: [{ ...body, name: 'table', ...(!on[0] && lidOff) }, { ...other, name: 'arm', ...(!on[1] && lidOff) }], own: { brim_type: 'no_brim' }, ...more }); if (!r.ok) throw new Error(r.issues[0]!.message); return { lids: r.cradles!.map((c) => c.lid), seconds: r.estimate!.reduce((n, e) => n + e.seconds, 0), grams: r.estimate!.reduce((n, e) => n + e.grams, 0) }; };
+    for (const way of [{}, { byColour: true }]) {
+      const both = of([true, true], way);
+      for (const i of [0, 1]) {
+        const without = of([i !== 0, i !== 1], way), lid = both.lids[i]!;
+        expect(lid.minutes).toBeGreaterThan(0.5);
+        expect(lid.minutes, `time of part ${i}`).toBeCloseTo((both.seconds - without.seconds) / 60, 1);
+        expect(lid.grams, `grams of part ${i}`).toBeCloseTo(both.grams - without.grams, 1);
+      }
+    }
   });
   it('is not made by itself where it would add hours: it is offered with its time, and the part stays as it is', () => {
     // A plate 60 mm square, 120 mm up: the line round its block is 240 mm long in each of 600 layers of 0.2 mm.

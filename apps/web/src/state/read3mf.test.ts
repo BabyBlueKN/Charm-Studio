@@ -1,5 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
+import { createProject, meshSize, packed, triangles } from '@charm-studio/document';
+import { addMeshNodes } from './meshNodes';
 import { read3mf } from './read3mf';
 
 function file(contents: string) {
@@ -113,4 +115,31 @@ describe('which model, and where its points are', () => {
     for (const file of [points('bad'), points('1e39'), points('-1e39'), points(''), points(' '), points('NaN', 'inch', '', "'"), points('1e36', 'meter'), points('1e30', 'millimeter', ' transform="1e30 0 0 0 1 0 0 0 1 0 0 0"'), points('0', 'millimeter', ' transform="1 0 0 0 1 0 0 0 1 1e39 0 0"')]) expect(() => read3mf(file)).toThrow(/is not a number, or is far too large/);
     expect(read3mf(points('1.5e1')).shapes[0]!.positions[0]).toBe(15);
   });
+});
+
+test('drops points outside the triangles before passing a 3MF on', () => {
+  const { shapes } = read3mf(file(`<object id="1"><mesh>
+    <vertex x="0" y="0" z="0"/><vertex x="0" y="0" z="80"/>
+    <vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/>
+    <triangle v1="0" v2="2" v3="3"/></mesh></object>`));
+  expect(shapes[0]!.positions.length).toBe(9);
+  expect([...shapes[0]!.indices]).toEqual([0, 1, 2]);
+});
+
+test.each(['0', 'false'])('leaves a copy marked printable=%s out of printing without settings', (flag) => {
+  const { shapes, leftOut } = read3mf(zipSync({ '3D/3dmodel.model': strToU8(`<model><resources>
+    <object id="1"><mesh><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/>
+    <vertex x="0" y="1" z="0"/><triangle v1="0" v2="1" v3="2"/></mesh></object>
+    </resources><build><item objectid="1"/><item objectid="1" printable="${flag}"
+    transform="1 0 0 0 1 0 0 0 1 35 0 0"/></build></model>`) }));
+  const made = addMeshNodes(createProject('Test'), shapes, shapes, '', 1, new Map());
+  expect(made.map(({ node }) => node.visible)).toEqual([true, false]);
+  expect(leftOut.join(' ')).toContain('1 copy');
+});
+
+test('a saved design measures the surface without moving or rescaling its points', () => {
+  const positions = Float32Array.of(0,0,0, 10,0,0, 0,10,25, 0,0,100);
+  const node = { positions: packed(positions), indices: packed(Uint32Array.of(0,1,2)) };
+  expect(meshSize(node)).toEqual([10, 10, 25]);
+  expect(triangles(node).positions).toEqual(positions);
 });
