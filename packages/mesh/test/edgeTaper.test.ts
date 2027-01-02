@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutTaper, loadEngine, taperShown, volume, type EdgeTaperSizes, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutAlongLoop, cutTaper, loadEngine, taperShown, volume, type EdgeTaperSizes, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
 
 let engine: Engine;
@@ -80,4 +80,21 @@ it('stays on the line beside a notch, less deep, and does not go outward there',
   expect(was.deepMm).toBeLessThan(D.deepMm);
   expect([now.deepMm, now.seamOffMm]).toEqual([was.deepMm, was.seamOffMm]);
   expect(now.seamOffMm).toBeLessThan(0.05);
+});
+
+it('checks each groove wall once when neither leaves enough floor', () => {
+  const model = meshOf(engine.Manifold.cylinder(20, 5, 5, 32, true)), line = ring((a) => [5 * Math.cos(a), 5 * Math.sin(a), 0], 32);
+  let floors = 0, sheets = 0;
+  const sizes = { ...SIZES, get leastFloorMm2() { floors++; return 1000; } };
+  const groove = { ...splitterDefaults.edgeCut.groove, get riseDeg() { sheets++; return splitterDefaults.edgeCut.groove.riseDeg; } };
+  expect(() => cutAlongLoop(engine, model, line, sizes, [0, 0, 1], true, groove)).toThrow(/too small/);
+  expect(floors).toBe(2);
+  expect(sheets).toBe(1);
+});
+it('rejects a crossing before computing wall slopes or trying more depths', () => {
+  const model = meshOf(engine.Manifold.cylinder(20, 5, 5, 32, true)), line = ring((a) => [5 * Math.cos(a), 5 * Math.sin(2 * a), 0], 32);
+  let projections = 0;
+  const counted = { ...engine, get CrossSection() { projections++; return engine.CrossSection; } };
+  expect(() => cutTaper(counted, model, line, [0, 0, 1], 'body', SHAPE, SIZES)).toThrow(/crosses itself/);
+  expect(projections).toBe(1);
 });

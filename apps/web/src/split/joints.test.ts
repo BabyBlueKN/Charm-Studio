@@ -14,21 +14,26 @@ const data = (key: string, volumeMm3 = 1000): PartData => ({ key, volumeMm3, min
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!;
 /** A head (0: face, 1: hair, 3: mouth) on a body with a shirt (2). What is on each part, and what its joints part off. */
 const NAMES = ['Face', 'Hair', 'Shirt', 'Mouth'], BODY = 4;
+let repeat = false;
+const restoreTaper = vi.fn();
 let on: Record<string, number[]> = {}, tapers: { part: string; on: 'part' | 'body' }[] = [], usual: string[] = [], off: (part: string, side: 'part' | 'body', clear: boolean, close: boolean) => number | null = () => 0, closer: boolean[] = [];
 const CLEAR = [[0, 0, 1], [1, 0, 1], [0, 1, 1]];
 const joint = (members: number[], up: boolean) => ({ members, line: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], way: [0, 0, up ? 1 : -1], above: up, unevenMm: 1, wideMm: 10, ...(members.includes(2) && { clear: { line: CLEAR, way: [0, 0, 1] } }) });
 
 beforeEach(() => {
+  repeat = false;
+  restoreTaper.mockClear();
   vi.stubGlobal('window', globalThis);
   vi.useFakeTimers();
   vi.mocked(toast).mockClear();
   [closer, on, tapers, usual, off] = [[], { 0: [0, 1, 2, 3, BODY] }, [], [], () => 0];
   const from = (object: string): number => NAMES.indexOf(object), worker = {
+    saveTaper: async () => undefined, restoreTaper,
     planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined,
     isAll: async (object: string, key: string) => on[key]!.length === 1 && on[key]![0] === from(object), home: async (object: string, keys: string[]) => keys.find((k) => on[k]!.includes(from(object))) ?? null,
     locate: async (object: string, keys: string[]) => keys.find((k) => on[k]?.includes(from(object))) ?? null,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined, links: async () => [], rings: async () => [], lights: async () => ({}),
-    joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, things: { small: [3], mm2: [] } }; },
+    joints: async (key: string) => { const has = on[key]!, both = (list: number[]) => list.some((i) => has.includes(i)) && has.some((i) => !list.includes(i)); return { joints: [joint([0, 1, 3], true), joint([2], true), ...(repeat ? [joint([2], true)] : []), joint([0, 3], false)].filter((j) => both(j.members)).filter((j) => !(j.members.length === 1 && has.includes(0))), on: has, things: { small: [3], mm2: [] } }; },
     taperCut: async (key: string, taper: TaperStep['taper']) => {
       tapers.push({ part: key, on: taper.on });
       const close = taper.sizes.stepMm === splitterDefaults.naturalJoints.close.stepMm;
@@ -78,6 +83,7 @@ it('goes back to the first side where the other is worse or has no room', async 
   await cut();
   expect(s().now.cuts.find((c) => 'taper' in c && c.part === '0')).toMatchObject({ taper: { on: 'part' } });
   expect(s().now.cuts.filter((c) => c.part === '0')).toHaveLength(1);
+  expect(tapers.filter((t) => t.part === '0').map((t) => t.on)).toEqual(['part', 'body', 'part']);
 });
 
 it('goes out from under what hangs over a joint where neither side can follow the line itself', async () => {
@@ -101,12 +107,20 @@ it('leaves a plan alone where something was chosen for a part', async () => {
   expect(tapers).toHaveLength(0);
 });
 
-it.each([['better', 0.1, [false, true]], ['worse', 0.29, [false, true, false]]] as const)('makes the cut it chose again closer to the line where the seam is off, and keeps the better one: %s', async (_, mm, tries) => {
+it.each([['better', 0.1], ['worse', 0.29]] as const)('tries the finer seam once and keeps the better result: %s', async (_, mm) => {
   off = (part, _side, _clear, close) => (part === '0' ? (close ? mm : 0.25) : 0);
   await cut();
-  expect(tapers.flatMap((t, i) => (t.part === '0' ? [closer[i]] : []))).toEqual(tries);
+  expect(tapers.flatMap((t, i) => (t.part === '0' ? [closer[i]] : []))).toEqual([false, true]);
+  expect(restoreTaper).toHaveBeenCalledTimes(mm === 0.1 ? 0 : 1);
   const kept = s().now.cuts.find((c) => 'taper' in c && c.part === '0') as { taper: TaperStep['taper'] };
   expect(kept.taper.sizes.stepMm === splitterDefaults.naturalJoints.close.stepMm).toBe(mm === 0.1);
   // A seam that is on its line already is not cut twice.
   expect(tapers.filter((t) => t.part !== '0')).toHaveLength(2);
+});
+
+it('does not retry either side of a refused line on the same part', async () => {
+  repeat = true;
+  off = (part) => part === '0.2' ? null : 0;
+  await cut();
+  expect(tapers.filter((t) => t.part === '0.2')).toHaveLength(4);
 });

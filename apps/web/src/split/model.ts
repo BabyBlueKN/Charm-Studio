@@ -6361,6 +6361,9 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
         continue;
       }
       let apart = false;
+      // A clear line can also be offered as another joint. Only identical lines
+      // and directions on this unchanged part share a refusal.
+      const refused = new Set<string>();
       for (const joint of can) {
         set({ busy: `Cutting along joint ${get().now.parts.length - s.now.parts.length + 1}…` });
         const was = new Set(get().now.parts.map((p) => p.key)), told = seamsNow, shape = { ...taperShape(), ...(tested !== undefined && { gapMm: tested }) };
@@ -6382,26 +6385,48 @@ export async function cutPlan(request?: number | { atMost: number }, quiet = fal
         const sides: ['part' | 'body', 'part' | 'body'] = Math.abs(joint.way[2]) > 0.5 && !joint.above ? ['body', 'part'] : ['part', 'body'];
         /** Along this line, with the raised side where the seam keeps to it better. Then closer to the line, where it is not on it yet. */
         const along = async (at: { line: Vec3[]; way: Vec3 }): Promise<boolean> => {
+          const line = JSON.stringify([at.line, at.way]);
+          if (refused.has(line)) return false;
+          // Keep the undo entry together with the worker's actual meshes. A
+          // different side or spacing overwrites both child keys, even on a tie.
+          let saved: Shown[] = [], seams: Seams | undefined;
+          const save = async (): Promise<void> => {
+            await ask((a) => a.saveTaper(key));
+            if (gone()) return;
+            seams = seamsNow;
+            takeBack();
+            saved = get().future;
+            set({ future: [] });
+            seamsNow = told;
+          };
           const one = await tried(at, sides[0]);
           if (gone()) return false;
           let [best, side, there] = [one, sides[0], one !== null];
           if (one === null || one > goodOffMm) {
-            if (one !== null) undo();
+            if (one !== null) { await save(); if (gone()) return false; }
             const two = await tried(at, sides[1]);
             if (gone()) return false;
             if (two !== null && (one === null || two < one)) [best, side, there] = [two, sides[1], true];
             else { if (two !== null) undo(); there = false; }
           }
-          if (best === null) return false;
+          if (best === null) { refused.add(line); return false; }
           if (best > close.offMm) {
-            if (there) undo();
+            if (there) { await save(); if (gone()) return false; }
             const closer = await tried(at, side, jointSizes());
             if (gone()) return false;
             if (closer !== null && closer <= best) return true;
             if (closer !== null) undo();
             there = false;
           }
-          return there || (await tried(at, side)) !== null;
+          if (!there) {
+            await ask((a) => a.restoreTaper(key));
+            if (gone()) return false;
+            set({ future: saved });
+            step('future', true);
+            seamsNow = seams;
+            through = true;
+          }
+          return true;
         };
         // Where something hangs over the line, a cuff over a wrist: along where that is seen to end, and what lies under it stays.
         const cutIt = (await along(joint)) || (!!joint.clear && (await along(joint.clear)));

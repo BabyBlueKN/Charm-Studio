@@ -112,6 +112,22 @@ it('measures a cut that tapers in from its line and then is flat, once, and has 
   }
 }, 120_000);
 
+it('restores both winning meshes after another side used the same keys', async () => {
+  await fresh();
+  api.holdParts();
+  try {
+    const taper = { line: ring(48), way: [0, 0, 1] as Vec3, shape: taperShape(), sizes: taperSizes() };
+    const { parts } = await api.taperCut('0', { ...taper, on: 'part' }, CLEANUP);
+    const meshes = () => parts!.map(({ key }) => api.plainPart(key));
+    const first = meshes();
+    api.saveTaper('0');
+    await api.taperCut('0', { ...taper, on: 'body' }, CLEANUP);
+    expect(meshes()).not.toEqual(first);
+    api.restoreTaper('0');
+    expect(meshes()).toEqual(first);
+  } finally { api.letParts(true); }
+});
+
 it('measures an outline and a touch-up once each, without counting new paint as lost skin', async () => {
   await fresh();
   vi.mocked(cutCheck).mockClear();

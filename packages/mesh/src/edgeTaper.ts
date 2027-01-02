@@ -8,7 +8,7 @@
  * the taper, with the flat faces nearly on each other. `on` says which of the two has the raised side: the part that comes off, or the body,
  * for which the same cut is made the other way round.
  */
-import { cutAlongLoop, roomIn, type CurveCut, type CurveCutSizes, type GrooveSizes } from './curveCut';
+import { CrossingLoop, cutAlongLoop, roomIn, type CurveCut, type CurveCutSizes, type GrooveSizes } from './curveCut';
 import type { Engine } from './engine';
 import { isFatal } from './engine';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -60,7 +60,8 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
   let first: unknown = null;
   // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
-  for (const [deepMm, groove] of [null, ...(around ? [around] : [])].flatMap((g) => deeps.map((d): [number, GrooveSizes | null] => [d, g]))) {
+  // The groove can move the line into a fold, so test its projection independently.
+  for (const groove of [null, ...(around ? [around] : [])]) for (const deepMm of deeps) {
     try {
       const cut = cutAlongLoop(engine, mesh, line, { ...rest, marginMm: deepMm, wallDeg: shape.leanDeg, gapMm: shape.gapMm }, toward, true, groove);
       if (on === 'part') return { ...cut, deepMm };
@@ -69,6 +70,7 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
       first ??= e;
+      if (e instanceof CrossingLoop) break;
     }
   }
   throw first;

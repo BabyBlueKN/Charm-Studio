@@ -369,6 +369,8 @@ const parts = new class extends Map<string, Mesh> {
 }();
 /** The parts from before a plan is cut, until all of it is through (`holdParts`). */
 let heldParts: Map<string, Mesh> | null = null;
+/** A plan compares two sides and a finer seam under the same two child keys. */
+let savedTaper: { parent: Mesh; first: Mesh; second: Mesh } | null = null;
 /** What had the name that the model made ready or lighter took: Redo may still want it when that is stopped at the last moment (`takeBack`). */
 let stoodThere: { key: string; mesh: Mesh | undefined } | null = null;
 const putUnder = (key: string, mesh: Mesh): void => { stoodThere = { key, mesh: parts.get(key) }; parts.set(key, mesh); };
@@ -1559,6 +1561,7 @@ const api = {
     parts.clear();
     byName.clear();
     heldParts = telling = null;
+    savedTaper = null;
     touchPaint = null;
     placed = { positions: place(pose ? posed(file.positions, pose) : file.positions, { scale, turns }), indices: file.indices };
     // A legacy OBJ needs its old frame for replay. Only the surface goes on to cuts and print.
@@ -2646,11 +2649,21 @@ const api = {
     else parts.delete(key);
     stoodThere = null;
   },
+  saveTaper(key: string): void {
+    savedTaper = { parent: part(key), first: part(`${key}.1`), second: part(`${key}.2`) };
+  },
+  restoreTaper(key: string): void {
+    if (!savedTaper || savedTaper.parent !== part(key)) throw new Error('The part changed while comparing tapers.');
+    parts.set(`${key}.1`, savedTaper.first);
+    parts.set(`${key}.2`, savedTaper.second);
+    savedTaper = null;
+  },
   /** What there is now stays, whatever takes its names, until `letParts`: `back` makes it the parts again, and what was made since goes. */
   holdParts(): void { heldParts = new Map(parts); },
   letParts(back: boolean): void {
     if (back && heldParts) { parts.clear(); for (const [k, m] of heldParts) parts.set(k, m); }
     heldParts = null;
+    savedTaper = null;
   },
   /** Other splits of the model (`splitsKept.ts`): the parts there are now are put by under this name, */
   putBy(id: string): void { byName.set(id, new Map(parts)); },
