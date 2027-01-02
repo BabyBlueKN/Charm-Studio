@@ -223,7 +223,7 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
   const caught: [Cell, Cell][] = [];
   const fits = (x: number, y: number): boolean => (x <= wide && y <= deep) || (x <= deep && y <= wide);
   const reach = railReachMm === undefined ? 0 : Math.max(railReachMm, ...rails.map((r) => r.deepMm));
-  const tight = new Set<Cell>();
+  const close = (x: number, y: number): boolean => reach > 0 && !fits(x + 2 * reach, y + 2 * reach);
   /** What `moved`, as a bit of `a`, asks of the order of `a` and `b`: false when neither comes down past the other. */
   const order = (a: Cell, moved: Manifold, b: Cell): Before[] | false => {
     const later = passes(engine, b.solid, moved), sooner = passes(engine, moved, b.solid);
@@ -231,6 +231,22 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
   };
   // One cut that leaves two bits in the same place of the grid can leave one under the other, or in a hollow of it. The larger is the first.
   cells.forEach((a, i) => { for (const b of cells.slice(i + 1)) if (a.cell.every((v, k) => v === b.cell[k])) { const more = order(a, a.solid, b); if (more && inOrder(cells, [...before, ...more])) before.push(...more); else caught.push([b, a]); } });
+  let assembly = reach > 0 ? inOrder(cells, before)! : cells;
+  // Ignore the missing sliver. A rail can switch sides only if neighbors
+  // in the same layer trade places in the assembly order.
+  const checkReversals = (bit: Cell, ordered: Cell[], check: Set<Cell>): void => {
+    const prior = assembly.filter((c) => c !== bit);
+    if (ordered.every((c, i) => c === prior[i])) return;
+    const rank = new Map(prior.map((c, i) => [c, i]));
+    for (let i = 0; i < ordered.length; i++) for (let j = i + 1; j < ordered.length; j++) {
+      const a = ordered[i]!, b = ordered[j]!;
+      if (rank.get(a)! < rank.get(b)! || a.cell[2] !== b.cell[2] || beside(a.cell, b.cell) < 0 || !near(a.solid, b.solid)) continue;
+      for (const c of [a, b]) {
+        const { min, max } = c.solid.boundingBox();
+        if (close(max[0] - min[0], max[1] - min[1])) check.add(c);
+      }
+    }
+  };
   const small = ({ solid }: Cell): boolean => { const b = solid.boundingBox(); return solid.volume() < leastMm3 || Math.min(...b.max.map((v, k) => v - b.min[k]!)) < leastThickMm; };
   // Half an apple in a hand: too large for a sliver, but cut off from the main piece of its place in the grid.
   const aside = (c: Cell): boolean => cells.some((o) => o !== c && o.cell.every((v, k) => v === c.cell[k]) && c.solid.volume() < asideShare * o.solid.volume());
@@ -249,21 +265,20 @@ function settle(engine: Engine, own: Own, given: Cell[], [wide, deep, tall]: Vec
       if (now.some(([a, b]) => a.cell[2] > b.cell[2])) continue;
       const ordered = inOrder(rest, now);
       if (!ordered) continue;
-      // Only try the rails when a join could run out of room. A later join can change
-      // assembly order and move a rail to a different piece, so recheck earlier joins too.
-      const close = reach > 0 && !fits(x + 2 * reach, y + 2 * reach);
+      const check = new Set<Cell>();
+      if (close(x, y) && (x > a.max[0] - a.min[0] || y > a.max[1] - a.min[1])) check.add(q);
       const previous = q.solid;
       q.solid = all;
-      if ((close || tight.size) && !testRails(ordered, (cell, solid) => {
-        if (cell !== q && !tight.has(cell)) return true;
+      if (reach > 0) checkReversals(bit, ordered, check);
+      if (check.size && !testRails(ordered, (cell, solid) => {
+        if (!check.has(cell)) return true;
         const { min, max } = solid.boundingBox();
         return fits(max[0] - min[0], max[1] - min[1]);
       })) {
         q.solid = previous;
         continue;
       }
-      tight.delete(bit);
-      if (close) tight.add(q);
+      assembly = ordered;
       [cells, before] = [rest, now];
       joined++;
       return true;

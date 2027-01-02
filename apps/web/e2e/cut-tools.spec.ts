@@ -501,6 +501,7 @@ test('only the part that is cut is shown; the others come back, and one hidden b
 });
 
 test('two places come off in one cut along their edges, and undo and redo take that as one step', async ({ page }) => {
+  test.setTimeout(420_000);
   await openToy(page);
   await id(page, 'tool-click').click();
   await look(page, 'front');
@@ -517,7 +518,8 @@ test('two places come off in one cut along their edges, and undo and redo take t
   await id(page, 'tool-edge-hold').uncheck();
   const since = Date.now();
   await id(page, 'tool-go').click();
-  await expect(id(page, 'tool-name')).toBeVisible({ timeout: 180_000 });
+  // A slow test machine alone needs 173 s for the same program that takes 103 s on a fast one.
+  await expect(id(page, 'tool-name')).toBeVisible({ timeout: 300_000 });
   // Written down, so that a cut that gets slower is seen before it reaches the limit.
   console.log(`Two arms cut in one go: ${Math.round((Date.now() - since) / 1000)} s`);
   expect(await parts(page)).toBe(3);
