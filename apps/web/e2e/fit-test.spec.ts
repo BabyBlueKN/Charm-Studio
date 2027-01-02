@@ -106,8 +106,8 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   await expect(id(page, 'gap-test')).toHaveText('Your test: 0.18 mm');
   await expect(id(page, 'gap-usual')).toHaveAttribute('aria-pressed', 'true');
   await expect(id(page, 'gap-which')).toContainText('PLA Tough+ on A1');
-  expect(await gap()).toBe(0.15);
-  for (const r of await room(page, 1.5)) expect(r).toBeCloseTo(0.15, 2);
+  expect(await gap()).toBe(0.05);
+  for (const r of await room(page, 1.5)) expect(r).toBeCloseTo(0.05, 2);
   await id(page, 'gap-test').click();
   await quiet(page);
   await expect(id(page, 'gap-test')).toHaveAttribute('aria-pressed', 'true');
@@ -117,13 +117,13 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   for (const r of await room(page, 1.5)) expect(r).toBeCloseTo(0.18, 2);
   await id(page, 'gap-usual').click();
   await quiet(page);
-  expect(await gap()).toBe(0.15);
+  expect(await gap()).toBe(0.05);
 
   // A taper has its own.
   await id(page, 'join-one-taper').click();
   await quiet(page);
   await expect(id(page, 'gap-test')).toHaveText('Your test: 0.25 mm');
-  for (const r of await room(page, 1.5)) expect(r).toBeCloseTo(0.15 / Math.cos((8 * Math.PI) / 180), 1);
+  for (const r of await room(page, 1.5)) expect(r).toBeCloseTo(0.05 / Math.cos((8 * Math.PI) / 180), 1);
   await id(page, 'gap-test').click();
   await quiet(page);
   for (const r of await room(page, 1.5)) { expect(r).toBeGreaterThan(0.24); expect(r).toBeLessThan(0.27); }
@@ -234,7 +234,7 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
   await expect(id(page, 'gap-test')).toHaveCount(0);
   await expect(id(page, 'fit-mine')).toHaveCount(0);
-  expect(Number(await id(page, 'joint-pin-gapMm').inputValue())).toBe(0.15);
+  expect(Number(await id(page, 'joint-pin-gapMm').inputValue())).toBe(0.05);
 });
 
 for (const [name, look] of Object.entries({ light: { width: 1024, height: 640 }, dark: { width: 1440, height: 800 }, phone: { width: 375, height: 760 } })) {

@@ -149,12 +149,12 @@ for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask fo
   const gap = id(page, 'gap-prints');
   await expect(gap).toContainText('Too tight in 2 of your prints in PLA Tough+');
   const now = () => id(page, 'joint-pin-gapMm').inputValue().then(Number), press = async () => { await id(page, 'gap-prints-set').click(); await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false'); };
-  expect(await now(), 'it is only offered').toBe(0.15);
+  expect(await now(), 'it is only offered').toBe(0.05);
   await press();
   await expect.poll(now).toBe(0.2);
   await expect(gap).toContainText('from 2 of your prints');
   await press();
-  await expect.poll(now).toBe(0.15);
+  await expect.poll(now).toBe(0.05);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
     await fits(page, `the gap, ${width}`, /gap-prints/);

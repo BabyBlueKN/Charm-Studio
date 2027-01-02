@@ -528,6 +528,8 @@ export function splitStep(part: string, object: string | string[], clean: { fill
     ...(colours && { smoothSeam }),
   };
 }
+/** The room a cut is made with: that of the pegs where a person chose it, else its own. */
+export const cutGap = (pegsMm: number): number => (Math.abs(pegsMm - splitterDefaults.pegs.tightMm) < 1e-9 ? splitterDefaults.pegs.gapMm : pegsMm);
 /** The connectors that can give an eye its tapered back: the automatic one, and from cleanup 16 a taper asked for. */
 const tapers = (kind: unknown, cleanup: number = CLEANUP): boolean => kind === 'auto' || (kind === 'plug' && cleanup >= PULL_CLEANUP);
 /**

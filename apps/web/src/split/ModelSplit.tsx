@@ -23,7 +23,7 @@ import { finishedBox,
 import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
-import { THROUGH_ITSELF, LINE_MOST, chosenHere, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
+import { cutGap, THROUGH_ITSELF, LINE_MOST, chosenHere, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
 import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -506,7 +506,7 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 
 /** The switch for filling and connecting after a split, and the connector to give. */
 function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; /** Null: the one that suits each object, picked by the app. */ kind: JoinKind | null; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: JoinKind | null, seat: boolean) => void }) {
-  const L = useLengths(), gap = useModel((s) => s.pegs.gapMm);
+  const L = useLengths(), gap = useModel((s) => cutGap(s.pegs.gapMm));
   return (
     <>
       <label className="check"><input type="checkbox" checked={on} disabled={blocked} data-testid="clean-on" onChange={(e) => onChange(e.target.checked, kind, seat)} /> Fill and connect
@@ -641,7 +641,7 @@ function ObjectSection({ most }: { most: number }) {
           {picks.length > 0 && !clean.on && (
             <>
               <NumberField label="Cut deeper" value={two(deep)} min={splitterDefaults.deeper.rangeMm[0]} max={splitterDefaults.deeper.rangeMm[1]} step={0.5} slider={splitterDefaults.deeper.sliderMm} disabled={blocked} testId="choice-deep" onCommit={setDeep} />
-              <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(s.pegs.gapMm, 2)} room around it. That gap can be changed under pegs.` : 'More than 0 gives it a block that slides into the rest, instead of pegs.'}</p>
+              <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(cutGap(s.pegs.gapMm), 2)} room around it. That gap can be changed under pegs.` : 'More than 0 gives it a block that slides into the rest, instead of pegs.'}</p>
             </>
           )}
           {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk, undefined, (clean.on && clean.kind) || undefined); }}><Scissors aria-hidden /> Split off</button>}

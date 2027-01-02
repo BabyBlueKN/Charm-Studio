@@ -157,7 +157,7 @@ Geometry cannot answer these, and the limits above say nothing about them:
 - The first layer spreading ("elephant foot"): faces on the plate come out wider, holes at the plate smaller. `pegs.mouthMm` (0.4) widens the mouth of a hole for it; not tried.
 - Holes come out smaller than drawn, round ones more than square ones; pegs a little larger.
 - Seams, strings and blobs on a wall add up to 0.1 mm at places.
-- Whether 0.15 mm of room is a push fit, loose or tight on this printer with this filament: "Test how tight it fits" is for that (below).
+- Whether 0.05 mm of room on each side (0.15 before 2027-01-02) is a push fit, loose or tight on this printer with this filament: "Test how tight it fits" is for that (below).
 - Whether a wall, a flake or a hair of 0.1 mm is printed at all: the slicer decides.
 
 ### One test piece, for the hand and for calipers (NOT printed)

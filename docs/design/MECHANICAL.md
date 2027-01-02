@@ -68,7 +68,7 @@ Four that are used most, in `packages/document/src/fittings.ts` and `packages/ke
 - **Screw post**, a part of its own: for a metal insert, for a screw that cuts its thread, or open from end to end as a **spacer**. The wall round an insert makes the post twice as wide as the insert, round a screw it is as thick as the screw, and a spacer is as wide as the washer. Ribs of 0.6 of the wall, never under 1.2 mm.
 - **Knob**: a star or a round one with grip, for an insert, a nut or a shaft. The rim is arcs that run into each other. It prints on its face, so the hole looks up and needs no support. The neck grows with the hole.
 - **Hinge**: two halves on a screw or a piece of 1.75 mm filament, with flat screw heads in the leaves. The knuckles lie on the plate, so nothing hangs. It turns from flat to closed; a leaf thicker than half a knuckle is refused, because it would not close.
-- **Room**, not proven by a print yet: seat 0.1 or 0.25 mm wider than the bearing, 0.3 mm between knuckles, 0.25 mm round filament.
+- **Room**, not proven by a print yet: seat 0.1 or 0.25 mm wider than the bearing, 0.3 mm between knuckles, 0.3 mm round filament.
 - The holes of these parts are the holes of `mechanical.ts`, so a screw post and a hole in a part take the same insert.
 - A design is written as schema 35 only when it has one of them.
 

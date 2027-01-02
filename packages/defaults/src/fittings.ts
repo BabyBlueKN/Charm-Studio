@@ -26,10 +26,10 @@ const bearings: Record<BearingSize, { inner: number; outer: number; high: number
  *   up tight and `normal` goes in by hand. A printed 608 seat that others use is 0.2 to 0.3 mm wider than the bearing.
  * - `shoulder`: the ledge a bearing rests on is so much of the ring between shaft and outside. It must touch only the outer ring; NSK and JIS let
  *   the opening of a 6000 be at most 24 and 23.5 mm, and this gives 22.
- * - `kneeMm`: room between the knuckles of a hinge, at each end of each. `pinRoomMm`: added to a pin of filament. `foldMm`: from a knuckle to the other leaf.
+ * - `kneeMm`: room between the knuckles of a hinge, at each end of each. `pinRoomMm`: added to a pin of filament, which turns in it (0.30 to 0.40 in all, see `pegs.tightMm`). `foldMm`: from a knuckle to the other leaf.
  * - `ribMm`: least thickness of a rib, three lines.
  */
-const print = { seatRoomMm: { close: 0.1, normal: 0.25 }, seatLeadMm: 0.4, shoulder: 0.125, kneeMm: 0.3, foldMm: 0.4, pinRoomMm: 0.25, ribMm: 1.2, edgeMm: 1 } as const;
+const print = { seatRoomMm: { close: 0.1, normal: 0.25 }, seatLeadMm: 0.4, shoulder: 0.125, kneeMm: 0.3, foldMm: 0.4, pinRoomMm: 0.3, ribMm: 1.2, edgeMm: 1 } as const;
 
 export const HINGE_PINS = ['1.75', 'M3', 'M4', 'M5'] as const;
 export type HingePin = (typeof HINGE_PINS)[number];
