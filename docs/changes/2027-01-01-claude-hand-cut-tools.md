@@ -2,7 +2,7 @@
 
 ### 2027-01-01: Joints of cuts by hand hold, and taper where they can
 
-- **A taper no longer breaks through the figure.** At least 1.2 mm of the other part stays behind the flat face of a joint that tapers in, measured before the cut is accepted. Where there is less, the joint is less deep or on the other side. Before, a cut could leave 0.06 mm, or come out through the skin, and was called fine. Nor is a joint seen from outside beside its seam where a limb slants: its wall leans in further there, or the other side or another connector is taken.
+- **A taper no longer breaks through the figure.** At least 1.2 mm of the other part stays behind the flat face of a joint that tapers in, but for its rim, measured before the cut is accepted. Where there is less, the joint is less deep or on the other side. Before, a cut could leave 0.06 mm, or come out through the skin, and was called fine. Nor is a joint seen from outside beside its seam where a limb slants: its wall leans in further there, or the other side or another connector is taken.
 - **A square line gets its taper.** It was refused with "Draw a closed loop with more dots first".
 - **Parts clicked at once, such as both arms, each get the taper they get alone**, in one step to undo. Together they came off nearly flat.
 - **A thin top cut along the model's own edges is no longer refused** for a skin without thickness that the rounding of its points left there.
