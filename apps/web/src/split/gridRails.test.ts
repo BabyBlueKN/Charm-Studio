@@ -52,7 +52,9 @@ describe('rail room in Cut into pieces', () => {
     expect(biggest.size[0]).toBeCloseTo(252.5);
     expect(besideCut(grid, part, 0)[0].mm).toBeCloseTo(252.5);
   });
-  it('keeps two pieces when each needs room for just one rail', () => {
-    expect(bar(490, 60).fit().layers[0]!.x).toHaveLength(1);
+  it('leaves 6 mm for rails and slivers in the search only', () => {
+    expect(bar(488, 60).fit().layers[0]!.x).toHaveLength(1);
+    expect(bar(490, 60).fit().layers[0]!.x).toHaveLength(2);
+    expect(bar(490, 60).measure(evenCuts([2, 1, 1])).biggest.fits).toBe(true);
   });
 });

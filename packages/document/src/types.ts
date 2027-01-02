@@ -186,6 +186,8 @@ export interface MechanicalNode extends NodeBase {
 export interface PaintedColour { hex: string; filamentId: string | null; near?: string }
 /** Packed local millimetre coordinates and triangle indices. No B-rep. */
 export interface MeshNode extends NodeBase {
+  /** Edit sampled a picture for this mesh. Older designs have no record of it. */
+  hadPicture?: true;
   kind: 'mesh';
   positions: string;
   indices: string;

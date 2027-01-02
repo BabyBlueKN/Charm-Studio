@@ -190,12 +190,12 @@ const api = {
     return resolvePreset(await loadPresets(), 'process', name);
   },
   /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
-  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly (FigureInput['parts'][number] & OnBare)[]; set?: SetAsk }): Promise<FigureResult> {
-    const { filaments, parts } = withFigures(given.filaments, given.parts.map(asPainted), waiting, set), job = { ...given, filaments, parts };
+  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly (FigureInput['parts'][number] & OnBare)[]; set?: SetAsk }): Promise<FigureResult & { more?: FigureInput['filaments'] }> {
+    const { filaments, parts, more } = withFigures(given.filaments, given.parts.map(asPainted), waiting, set), job = { ...given, filaments, parts };
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     if (r.ok && r.clashes?.some(stopsPrint)) return { ok: false, issues: [{ severity: 'error', message: 'Two parts are in each other’s way on their plate. Move one of them on the Print page first.' }] };
-    return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
+    return r.ok ? Comlink.transfer({ ...r, more }, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   /**
    * How the parts of a figure lie on their plates, ready to draw in their filaments: from the code that writes the file, without writing it.

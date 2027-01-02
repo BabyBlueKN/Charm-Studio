@@ -179,6 +179,8 @@ export const splitterDefaults = {
    */
   partsCheck: {
     stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5,
+    // Clear of its joint, a part is followed until it is past the others: straight on, or from `lifts` places on as much of the way as it gets (found to `withinMm`) off to a side, `ring` of them square to the way first.
+    leaves: { lifts: 4, withinMm: 0.3, ring: 16 },
     // Scale the line check with the whole figure. The area and neck of a loose piece stay in print units.
     // A tooth turns by `turnDeg` within `turnMm` of its tip, twice on each side of the seam: round locks and lace of 3 mm and longer turn more slowly.
     // A 0.4 nozzle lays no dot smaller than 0.126 mm², and an eye does not see one of a third of a millimeter in the other part's color: `leftoverLeastMm2`.
@@ -743,7 +745,7 @@ export const splitterDefaults = {
    * `places`: where the cuts lie (packages/mesh/src/gridPlaces.ts, `GridPlaceSizes`): what a mm of a cut costs in an eye or the mouth, the
    * face, other bare skin and elsewhere, and what a piece more costs; moved by hand a cut stays `leastMm` from the next. Chosen by looking at seven figures.
    */
-  gridCut: { most: 6, edgeMm: 3, rails: GRID_RAILS, wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { side: Math.max(...GRID_RAILS.map((r) => r.deepMm)), up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
+  gridCut: { most: 6, edgeMm: 3, rails: GRID_RAILS, railReachMm: Math.max(...GRID_RAILS.map((r) => r.deepMm)), wallMm: 2, leastLongMm: 10, mostLongMm: 40, apartMm: 40, mouthMm: 0.4, leastMm3: 300, leastThickMm: 3, asideShare: 0.1, holdShare: 0.25, gapMm: 0.15, endGapMm: 0.4, places: { feature: 1000, face: 30, skin: 5, front: 1.5, back: 0.7, under: 0.2, line: 0.4, flat: 0.5, piece: 0.15, missing: 3, faceTimes: 2, eyes: { leastMm2: 1, mostMm2: 120, darker: 25, alike: 1.8, levelMm: 4, apartMm: 35 }, spareMm: { search: 6, side: Math.max(...GRID_RAILS.map((r) => r.deepMm)), up: 12 }, uneven: 0.3, groove: [0.15, 0.6] as readonly [number, number], least: 0.12, leastMm: 10, grazeMm: 1 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;

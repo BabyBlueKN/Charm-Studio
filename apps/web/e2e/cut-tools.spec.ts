@@ -515,8 +515,11 @@ test('two places come off in one cut along their edges, and undo and redo take t
   await shot(page, 'E-two-places');
   await sound(page);
   await id(page, 'tool-edge-hold').uncheck();
+  const since = Date.now();
   await id(page, 'tool-go').click();
   await expect(id(page, 'tool-name')).toBeVisible({ timeout: 180_000 });
+  // Written down, so that a cut that gets slower is seen before it reaches the limit.
+  console.log(`Two arms cut in one go: ${Math.round((Date.now() - since) / 1000)} s`);
   expect(await parts(page)).toBe(3);
   await id(page, 'tool-undo').click();
   await expect(id(page, 'tool-edge')).toBeVisible();

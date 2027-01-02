@@ -104,7 +104,44 @@ async function show(w: Win, design: string | null, model: string | null): Promis
   }
   await rest(w);
 }
+it.each([false, true])('warns after reloading Edit only if there was a fine picture (%s)', async (picture) => {
+  const w = await openWindow(), { addMeshNodes } = await import('./meshNodes');
+  w.bar.goToTab('editor');
+  const p = w.doc.createProject(), bar = { ...boxMesh([[0, 0, 0]], 12), name: 'Bar', ...(picture && { hadPicture: true as const }) };
+  addMeshNodes(p, [bar], [bar], 'Bar', 1, new Map([[bar, { of: '01'.repeat(6), colours: [{ hex: '#FF0000', filamentId: null }, { hex: '#0000FF', filamentId: null }] }]]));
+  w.app.docStore.load(p);
+  w.shared.openedFrom(p, new File([], 'bar.glb'), 1);
+  w.doc.commands.resize(w.app.docStore, p.rootIds[0]!, [2, 2, 2]);
+  await kept(w);
+  const next = await openWindow(w.session);
+  await show(next, (await next.designs.designs.list())[0]!.id, null);
+  const expected = inEditor(doc(next));
+  expect(expected.triangles).toBe(12);
+  await go(next, 'splitter');
+  alike(expected, await inSplitter(next));
+  expect(next.app.useApp.getState().toasts.some((t) => t.text.includes('fine picture'))).toBe(picture);
+});
+
 const box = (w: Win, at: Vec): string => w.doc.commands.addPrimitive(w.app.docStore, 'box', { offset: at });
+
+it.each([1, 6] as const)('reopens a cut OBJ at its saved surface height with recipe %i', async (version) => {
+  const { positions, indices } = boxMesh([[0, 0, 0]], 20);
+  const rows = (prefix: string, values: Float32Array | Uint32Array) =>
+    Array.from({ length: values.length / 3 }, (_, i) => prefix + values.slice(3 * i, 3 * i + 3).join(' '));
+  const data = new TextEncoder().encode([...rows('v ', positions), 'v 0 80 0', ...rows('f ', indices.map(i => i + 1))].join('\n'));
+  const w = await openWindow();
+  w.bar.goToTab('splitter');
+  const steps = { tallMm: 100, turns: 1, cuts: [], names: {} };
+  await w.model.openWith('a.obj', 'Box', data.buffer, version === 1 ? { ...steps, version } : () => ({ ...steps, version }));
+  await rest(w);
+  await cut(w, 0.4);
+  const height = async (win: Win) => Math.max(...(await inSplitter(win)).corners.map(c => c[2]!));
+  expect(await height(w)).toBe(version === 1 ? 25 : 100);
+  const again = await openWindow();
+  await show(again, null, model(w).id!);
+  expect(model(again).now.parts).toHaveLength(2);
+  alike(await inSplitter(w), await inSplitter(again));
+});
 
 /** Another window keeps another size of the first uncut model that is read here, in the moment after it was read. */
 function savedMeanwhile(w: Win): void {

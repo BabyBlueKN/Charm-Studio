@@ -10,7 +10,7 @@ import { loadEngine, volume, type TriMesh, type Vec3 } from '@charm-studio/mesh'
 import { readModel, writeBinaryStl } from '@charm-studio/io';
 import { boundsOf, furthestFrom, mirrored, turned } from '../../../../packages/mesh/test/measure';
 import { ring as ringBody, sphere } from '../../../../packages/mesh/test/shapes';
-import { CLEANUP, defaultRecipe, sizeFromFile } from './recipe';
+import { CLEANUP, defaultRecipe, readRecipe, sizeFromFile } from './recipe';
 import type { ModelWorkerApi, PartData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -32,16 +32,16 @@ const objOf = (m: TriMesh): Uint8Array => new TextEncoder().encode([...Array.fro
  * kind has it for whole numbers; `scale`: of its node.
  */
 function glbOf(stored: number[], type: 5126 | 5120 | 5122, normalized: boolean, scale: Vec3): Uint8Array {
-  const each = type === 5126 ? 4 : type === 5120 ? 1 : 2, stride = Math.ceil((3 * each) / 4) * 4, points = new DataView(new ArrayBuffer(8 * stride));
+  const count = stored.length / 3, each = type === 5126 ? 4 : type === 5120 ? 1 : 2, stride = Math.ceil((3 * each) / 4) * 4, points = new DataView(new ArrayBuffer(count * stride));
   stored.forEach((v, i) => { const o = Math.floor(i / 3) * stride + (i % 3) * each; if (type === 5126) points.setFloat32(o, v, true); else if (type === 5120) points.setInt8(o, v); else points.setInt16(o, v, true); });
-  const index = new Uint8Array(new Uint16Array(FACES).buffer), bin = new Uint8Array(8 * stride + index.length);
+  const index = new Uint8Array(new Uint16Array(FACES).buffer), bin = new Uint8Array(count * stride + index.length);
   bin.set(new Uint8Array(points.buffer), 0);
-  bin.set(index, 8 * stride);
+  bin.set(index, count * stride);
   const json = JSON.stringify({
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, scale }], ...(type !== 5126 && { extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'] }),
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
-    accessors: [{ bufferView: 0, componentType: type, count: 8, type: 'VEC3', ...(normalized && { normalized: true }) }, { bufferView: 1, componentType: 5123, count: FACES.length, type: 'SCALAR' }],
-    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 8 * stride, byteStride: stride }, { buffer: 0, byteOffset: 8 * stride, byteLength: index.length }], buffers: [{ byteLength: bin.length }],
+    accessors: [{ bufferView: 0, componentType: type, count, type: 'VEC3', ...(normalized && { normalized: true }) }, { bufferView: 1, componentType: 5123, count: FACES.length, type: 'SCALAR' }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: count * stride, byteStride: stride }, { buffer: 0, byteOffset: count * stride, byteLength: index.length }], buffers: [{ byteLength: bin.length }],
   }), text = new TextEncoder().encode(json + ' '.repeat((4 - (new TextEncoder().encode(json).length % 4)) % 4)), body = new Uint8Array(Math.ceil(bin.length / 4) * 4);
   body.set(bin);
   const out = new DataView(new ArrayBuffer(12 + 8 + text.length + 8 + body.length)), all = new Uint8Array(out.buffer);
@@ -62,7 +62,7 @@ describe('opening a file and setting its size', () => {
   const files: [string, Uint8Array, Vec3, number][] = [
     ['box.stl', writeBinaryStl([whole]), [40, 30, 60], 1],
     ['box.obj', objOf(yUp), [40, 60, 30], 1],
-    ['box.glb', glbOf(metres, 5126, false, [1, 1, 1]), [0.04, 0.06, 0.03], 1000],
+    ['box.glb', glbOf([...metres, 0, 1, 0], 5126, false, [1, 1, 1]), [0.04, 0.06, 0.03], 1000],
     ['shorts.glb', glbOf(stored(-32767, 32767), 5122, true, [0.02, 0.03, 0.015]), [0.04, 0.06, 0.03], 1000],
     ['bytes.glb', glbOf(stored(-127, 127), 5120, true, [0.02, 0.03, 0.015]), [0.04, 0.06, 0.03], 1000],
     // The lowest whole number stands for -1 as well (the glTF standard): the same box.
@@ -202,4 +202,21 @@ describe('laying a part down and saving it', () => {
       });
     }
   }, 120_000);
+});
+
+it('sizes only the surface of a new OBJ and keeps the scale of an old split', async () => {
+  const box = boxMesh([12, 20, 10]);
+  const bytes = objOf({ ...box, positions: Float32Array.of(...box.positions, 0, 80, 0) });
+  const fresh = await api.open('a.obj', buffer(bytes));
+  expect(fresh.size[1]).toBe(20);
+  expect(fresh.trimmed).toBe(true);
+  const saved = readRecipe({ ...defaultRecipe(fresh), tallMm: 100 });
+  expect(saved?.version).toBe(6);
+  expect(api.settle(100 / fresh.size[1], 1).max[2]).toBe(100);
+  expect((await api.check()).ready).toBe(true);
+  const cut = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 10] }, null, CLEANUP);
+  expect(cut.parts!.map(p => p.max[2] - p.min[2]).sort((a, b) => a - b)).toEqual([10, 90]);
+  const old = await api.open('a.obj', buffer(bytes), true);
+  expect(old.size[1]).toBe(80);
+  expect(api.settle(100 / old.size[1], 1).max[2]).toBe(25);
 });
