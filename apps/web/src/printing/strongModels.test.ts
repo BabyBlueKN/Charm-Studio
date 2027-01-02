@@ -24,7 +24,9 @@ function design(cookies = false) {
   state.useApp.setState({ meshes: new Map([['body', block(30, 30, 30)], ['leg', block(8, 8, 30)]]) });
   const results = new Map(ids.map((id, i) => [id, { id, meshKey: id === body ? 'body' : id === leg ? 'leg' : id, bounds: { min: [i * 45 - 90, -20, 0], max: [i * 45 - 60, 20, 12] } } as unknown as NodeResult]));
   const plan = (own: OwnChanges = NO_CHANGES) => { const r = app.planFor(s.project, results, cat, own); if (!r?.ok) throw new Error(r?.error ?? 'no plan'); const of = (id: string): Record<string, unknown> => ({ ...r.plan.process.settings, ...r.plan.globalSettings, ...r.plan.objects.find((o) => o.id === id)!.settings }); return { plan: r.plan, of }; };
-  return { s, set, body, leg, plan };
+  /** With a plain block for every part of the cookie set too. */
+  const fill = (): void => state.useApp.setState({ meshes: new Map([['body', block(30, 30, 30)], ['leg', block(8, 8, 30)], ...set.map((id) => [id, block(20, 20, 5)] as const)]) });
+  return { s, set, body, leg, plan, fill };
 }
 
 describe('the least strength of models printed from Edit', () => {
@@ -51,6 +53,14 @@ describe('the least strength of models printed from Edit', () => {
     // On an edge its two lower sides hang over.
     d.s.transact('Turn', (p) => { const n = p.nodes[d.body]!; n.transform = { ...n.transform, rotation: [45, 0, 0] }; });
     expect(order(d.body)).not.toBe('inner-outer-inner wall');
+  });
+  it('leaves older cookie sets without the new order of walls', () => {
+    const d = design(true);
+    d.s.transact('Older', (p) => { for (const id of d.set) { const n = p.nodes[id] as unknown as { settings?: { standard?: string } }; if (n.settings) n.settings.standard = 'legacy'; } });
+    d.fill();
+    expect(app.requiresGeometryOnly(d.s.project)).toBe(false);
+    for (const id of d.set) expect(d.plan().of(id).wall_sequence).not.toBe('inner-outer-inner wall');
+    expect(d.plan().of(d.body).wall_sequence).toBe('inner-outer-inner wall');
   });
   it('leaves a cookie set as its standard has it', () => {
     const d = design(true), { of } = d.plan();

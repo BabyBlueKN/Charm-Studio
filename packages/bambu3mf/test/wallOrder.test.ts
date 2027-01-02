@@ -38,9 +38,10 @@ describe('the order of the walls', () => {
     const r = order([part('Straight', 20), part('Leaning', 60), part('Other', 20, { filament: 2 })], { byColour: true });
     expect([r.file, r.objects]).toEqual([{ Straight: BETWEEN, Leaning: 'as usual', Other: BETWEEN }, 2]);
   });
-  it('stays as usual with fewer than three walls, and where fins of ours are part of it', () => {
+  it('stays as usual with fewer than three walls, and where fins or a thin post of ours are part of it', () => {
     expect(order([part('Straight', 20)], { own: { wall_loops: '2' } }).file).toEqual({ Straight: 'as usual' });
     expect(order([part('Straight', 20, { own: { wall_loops: '2' } })]).file).toEqual({ Straight: 'as usual' });
     expect(order([part('Straight', 20, { own: { fin_hold: '1' } })], {}).file.Straight).toBe('as usual');
+    expect(order([part('Straight', 20, { own: { thin_post: '1' } })]).file.Straight).toBe('as usual');
   });
 });

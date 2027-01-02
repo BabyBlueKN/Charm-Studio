@@ -381,7 +381,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         {speedNo && <p className="print-hint" data-testid="print-quality-little">{speedNo}</p>}
-        {shown && <WallOrder strategy={way.strategy} between={shown.plates.flatMap((q) => q.parts.map((x) => !!x.between))} />}
+        {shown && <WallOrder between={shown.plates.flatMap((q) => q.parts.map((x) => !!x.between))} />}
         <FileLine model />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />

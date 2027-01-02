@@ -112,7 +112,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
             : file ? null
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
         {arachne && <Fact label="Wall generator" testId="print-walls">{arachne === 'all' ? 'Arachne' : 'Arachne for text and artwork'}</Fact>}
-        {settable && !cookie && !file && rep.plan?.ok && <WallOrder strategy={strategy} between={rep.plan.plan.objects.map((q) => isBetween(q.settings))} />}
+        {settable && !cookie && !file && rep.plan?.ok && <WallOrder between={rep.plan.plan.objects.map((q) => isBetween(q.settings))} />}
         <FileLine />
         <ByPrintsLine printer={printer?.modelName} cost={takes} />
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}

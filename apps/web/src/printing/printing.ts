@@ -274,7 +274,7 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
 function ordered(p: Project, results: Map<NodeId, NodeResult>, plan: PrintPlan): PrintPlan {
   if (requiresGeometryOnly(p) || fileInUse(p) || !wallOrderDefaults.designs.includes(p.printing.optimisation.strategy)) return plan;
   const { meshes } = useApp.getState();
-  return orderedWalls(plan, (id) => { const m = meshes.get(results.get(id)?.meshKey ?? ''); return !!m && noOverhang(worldShape(m, transformToMatrix(p.nodes[id]!.transform))); });
+  return orderedWalls(plan, (id) => { const m = hasFixedPrintPart(p, id) ? undefined : meshes.get(results.get(id)?.meshKey ?? ''); return !!m && noOverhang(worldShape(m, transformToMatrix(p.nodes[id]!.transform))); });
 }
 function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, own: OwnChanges, order?: Order): PlanResult | null {
   if (!cat || !p.printing.printer) return null;
