@@ -156,7 +156,8 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
   // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
   // In even steps along the line first, as every cut before was made; then from corner to corner, where a step past a corner of a box left the two joined there.
-  const corners = cornersOf(line, sizes.stepMm), ways: [GrooveSizes | null, readonly number[] | null][] = [[null, null], ...(corners.length ? [[null, corners] as [null, number[]]] : []), ...(around ? [[around, null] as [GrooveSizes, null]] : [])];
+  // Only for cuts that measure the wall: a step that was kept before is made again in the way it was made, or its parts would differ (review of 2027-01-01).
+  const corners = wallMm === undefined ? [] : cornersOf(line, sizes.stepMm), ways: [GrooveSizes | null, readonly number[] | null][] = [[null, null], ...(corners.length ? [[null, corners] as [null, number[]]] : []), ...(around ? [[around, null] as [GrooveSizes, null]] : [])];
   for (const [as, deepMm, groove, kept] of ways.flatMap(([g, c], as) => deeps.map((d): [number, number, GrooveSizes | null, readonly number[] | null] => [as, d, g, c]))) {
     // The line itself can be cut, and only a wall is missing: less deep it may be there, but any other way it is the same wall.
     if (thinAs !== null && as !== thinAs) break;

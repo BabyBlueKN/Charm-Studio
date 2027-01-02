@@ -1,7 +1,7 @@
 import { beforeAll, expect, it, vi } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutTaper, loadEngine, taperShown, volume, type EdgeTaperSizes, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutAlongLoop, cutTaper, loadEngine, taperShown, volume, type EdgeTaperSizes, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
 
 let engine: Engine;
@@ -142,6 +142,37 @@ it('gives back what a try made as soon as it fails', () => {
   try { expect(() => cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES)).toThrow(); } finally { spy.mockRestore(); }
   expect(most.length).toBeGreaterThan(3);
   expect(Math.max(...most)).toBe(0);
+});
+/** The engine with every solid that it makes written down. */
+function counted(): { engine: Engine; left: () => number; made: () => number; done: () => void } {
+  const all: Manifold[] = [], Real = engine.Manifold, isOne = (v: unknown): v is Manifold => v instanceof Real, note = <T>(v: T): T => { for (const q of Array.isArray(v) ? v : [v]) if (isOne(q) && !all.includes(q)) all.push(q); return v; };
+  const proto = Object.getPrototypeOf(Real.cube()) as Record<string, unknown>, was = new Map<string, unknown>();
+  for (const name of Object.getOwnPropertyNames(proto)) {
+    const f = proto[name];
+    if (typeof f !== 'function' || ['constructor', 'delete', 'deleteLater', 'isDeleted', 'isAliasOf', 'clone'].includes(name)) continue;
+    was.set(name, f);
+    proto[name] = function (this: unknown, ...given: unknown[]): unknown { return note(f.apply(this, given)); };
+  }
+  const Manifold = new Proxy(Real, {
+    construct: (to, given) => note(Reflect.construct(to, given) as object),
+    get: (to, name) => { const f = Reflect.get(to, name) as unknown; return typeof f === 'function' && name !== 'prototype' ? (...given: unknown[]): unknown => note((f as (...g: unknown[]) => unknown).apply(to, given)) : f; },
+  });
+  return { engine: { ...engine, Manifold }, made: () => all.length, left: () => all.filter((q) => !(q as unknown as { isDeleted(): boolean }).isDeleted()).length, done: () => { for (const [name, f] of was) proto[name] = f; } };
+}
+it.each(['part', 'body'] as const)('a good cut leaves nothing behind in the engine, the raised side on the %s', (on) => {
+  const model = meshOf(engine.Manifold.cylinder(60, 10, 10, 96, true)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 3]), count = counted();
+  try { cutTaper(count.engine, model, line, [0, 0, 1], on, SHAPE, SIZES); } finally { count.done(); }
+  expect(count.made()).toBeGreaterThan(20);
+  expect(count.left()).toBe(0);
+});
+it.each([5, 3])('a step kept before walls were measured goes round a rod of %s corners the way it went then', (corners) => {
+  const { wallMm: _w, openMm2: _o, ...kept } = SIZES, around = { ...splitterDefaults.edgeCut.groove, ...splitterDefaults.edgeCut.clean }, before = { ...kept, around }, { less: _l, leastDeepMm: _d, around: _a, ...rest } = before, few = ring((a): Vec3 => [14 * Math.cos(a), 14 * Math.sin(a), 15], corners);
+  const model = meshOf(engine.Manifold.cylinder(27, 14, 14, corners)), line = few.flatMap((q, i) => Array.from({ length: 5 }, (_, k): Vec3 => { const r = few[(i + 1) % corners]!; return [q[0] + (k / 5) * (r[0] - q[0]), q[1] + (k / 5) * (r[1] - q[1]), 15]; }));
+  const sizes = { ...rest, marginMm: SHAPE.deepMm, wallDeg: SHAPE.leanDeg, gapMm: SHAPE.gapMm }, now = cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, before);
+  // In even steps the two stay joined at a corner; the next way there was is the one outward from the line.
+  expect(() => cutAlongLoop(engine, model, line, sizes, [0, 0, 1], true)).toThrow();
+  const then = cutAlongLoop(engine, model, line, sizes, [0, 0, 1], true, around);
+  for (const k of [0, 1] as const) expect([now.parts[k].mesh.positions, now.parts[k].mesh.indices]).toEqual([then.parts[k].mesh.positions, then.parts[k].mesh.indices]);
 });
 it('a cut kept before walls were measured is made again as it was', () => {
   const { wallMm: _w, ...before } = SIZES, model = meshOf(engine.Manifold.cylinder(14.16, 10, 10, 64)), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 2.16], 64);

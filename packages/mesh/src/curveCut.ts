@@ -756,9 +756,13 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     };
     const attemptAs = (way: Vec3, even: boolean, floorOff = FLOOR_OFF): Tried | null => {
       // What a try made is given back as soon as it fails: four in a row kept it all, and the engine ran out of memory on a figure of 1.1 million triangles (2027-01-01).
-      const mine: Manifold[] = [], hold = <S extends Manifold>(solid: S): S => { mine.push(solid); return solid; };
+      const mine: Manifold[] = [];
+      let good = false;
+      // The room of a good cut is only made later, with the same `hold`: from then on all goes where the rest of the cut is given back from.
+      const hold = <S extends Manifold>(solid: S): S => { if (good) return own(solid); mine.push(solid); return solid; };
       try {
         const tried = tryAs(way, even, floorOff, hold);
+        good = true;
         mine.forEach(own);
         return tried;
       } catch (e) {
