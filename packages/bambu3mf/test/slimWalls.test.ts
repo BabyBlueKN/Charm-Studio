@@ -21,6 +21,22 @@ function walls(parts: FigurePart[], more: Partial<FigureInput> = {}): { parts: s
   return strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ parts: o.split('<part ').slice(1).map((p) => /key="name" value="([^"]*)"/.exec(p)![1]!), walls: /key="wall_generator" value="([^"]*)"/.exec(o)?.[1] }));
 }
 
+describe('small text and artwork', () => {
+  const text = (filament = 1, more: Partial<FigurePart> = {}): FigurePart => ({ ...plain(filament), name: `Text ${filament}`, drawn: true, ...more });
+  it('has walls that follow the shape with every profile, and no other part has', () => {
+    for (const strategy of ['figure-balanced', 'figure-quality', 'figure-ultra'] as const) expect(walls([text(), plain(2)], { strategy }).map((o) => o.walls), strategy).toEqual(['arachne', undefined]);
+  });
+  it('gives them to all of its color when a color is one object, and to no other color', () => {
+    const all = walls([text(), plain(), plain(2)], { byColour: true, strategy: 'figure-balanced' });
+    expect(all.map((o) => [o.parts.length, o.walls]).sort()).toEqual([[1, undefined], [2, 'arachne']]);
+  });
+  it('goes without them where thin ribs of ours stand on it, or on its color', () => {
+    const own = { own: { own_cradle: '2' } };
+    expect(walls([{ ...table(), drawn: true, ...own }], { strategy: 'figure-balanced' })[0]!.walls).not.toBe('arachne');
+    for (const o of walls([table('2'), text()], { byColour: true, strategy: 'figure-balanced' })) expect(o.walls).not.toBe('arachne');
+  });
+});
+
 describe('our thin ribs in Fast', () => {
   it('keep walls of one width, and so does the lid on thin walls', () => {
     for (const kind of ['2', '3', '6']) { const [o, ...rest] = walls([table(kind)]); expect(rest).toEqual([]); expect(o!.parts.length, kind).toBeGreaterThan(1); expect(o!.walls, kind).toBe('classic'); }

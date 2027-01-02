@@ -34,6 +34,7 @@ export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { fitEdge, type FitEdge, type FitRules } from './firstLayer';
 export { soleOf, tiltFootFor, type Sole, type TiltFoot, type TiltRules } from './tiltFoot';
 export { isThin, strongModels } from './strength';
+export { isBetween, noOverhang, orderedWalls } from './wallOrder';
 export { evenProfile, finestOf, layersFor, leansFrom, rulesAt, shapeLayers, slopesOf, startRules, thickAt, thinAbove, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';

@@ -1,6 +1,7 @@
 /** What a saved design brings to the list of several files: each shape that prints is a part, with its name and its colors, as it stands there. The design itself is not opened. */
 import { hasFixedPrintPart, solidZones, type Project, type SceneNode, type SolidZone } from '@charm-studio/document';
 import { LIST_KEYS, printSetting, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
+import { isDrawn } from '../printing/exportQuality';
 import { designSubject, ownOf } from '../printing/ownPrint';
 import type { Shape } from '../state/read3mf';
 import { colourOf } from '../state/sameShape';
@@ -35,6 +36,6 @@ export async function shapesOfDesign(p: Project): Promise<{ shapes: Shape[]; sol
   return { left, solid: nodes.flatMap((n) => { const m = made.get(n.id); return m ? solidZones(p, n.id, () => m) : []; }), own, spools: Object.fromEntries(p.printing.filaments.flatMap((f) => (f.productId ? [[f.hex.slice(0, 7).toUpperCase(), { productId: f.productId, colour: f.colourName }]] : []))), nodes: nodes.map((n) => n.id), shapes: nodes.map((n): Shape => {
     const m = made.get(n.id);
     if (!m?.indices.length) throw new Error(`“${n.name}” could not be made.`);
-    return { name: n.name, positions: m.positions, indices: m.indices, rgb: colorsOf(n, p, m.indices.length / 3) };
+    return { name: n.name, positions: m.positions, indices: m.indices, rgb: colorsOf(n, p, m.indices.length / 3), ...(isDrawn(p, n.id) && { drawn: true as const }) };
   }) };
 }
