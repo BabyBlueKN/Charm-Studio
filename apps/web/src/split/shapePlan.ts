@@ -87,9 +87,51 @@ export interface ShapeFigure {
 export interface ShapePart { pieces: number[]; on: number[]; name: string; mm2: number; small: boolean; colour: number }
 
 export const LEAST_PARTS = 2;
+/** How tall a whole figure is, and where its middle lies between left and right. */
+const sizeOf = (all: readonly Pick<PartFacts, 'top' | 'low' | 'left' | 'right'>[]): { tall: number; middle: number } => ({ tall: Math.max(...all.map((q) => q.top)) - Math.min(...all.map((q) => q.low)), middle: (Math.max(...all.map((q) => q.left)) + Math.min(...all.map((q) => q.right))) / 2 });
 const closes = (q: Piece): number => 1 - Math.hypot(...q.n) / 2 / (q.mm2 || 1);
 const longest = (q: Pick<Piece, 'beside'>): [number, number] => [...q.beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
 const round = (q: Piece): number => [...q.beside.values()].reduce((a, b) => a + b, 0);
+
+/** Match both ways before changing the order. A tie has no unique mirror partner. */
+function leftFirst(list: readonly number[], of: (i: number) => Pick<PartFacts, 'left' | 'right' | 'top' | 'low'> & { mm2: number; worth: number }, { tall, middle }: ReturnType<typeof sizeOf>): number[] {
+  const { size, place, centerMargin } = splitterDefaults.partNames.alike;
+  const limit = place * tall, clear = limit + centerMargin * tall;
+  const near = (a: number, b: number): boolean => Math.min(a, b) >= (1 - size) * Math.max(a, b);
+  const parts = list.map((id) => {
+    const p = of(id);
+    return { id, p, x: (p.left + p.right) / 2 - middle, z: (p.top + p.low) / 2, width: p.left - p.right };
+  });
+  const nearest = parts.map((a) => {
+    if (Math.abs(a.x) <= clear) return -1;
+    let best = Infinity, match = -1;
+    for (const [i, b] of parts.entries()) {
+      if (Math.abs(b.x) <= clear || a.x * b.x >= 0 || Math.abs(a.x + b.x) >= limit) continue;
+      if (!near(a.p.mm2, b.p.mm2) || !near(a.p.worth, b.p.worth)) continue;
+      if (Math.max(Math.abs(a.p.top - b.p.top), Math.abs(a.p.low - b.p.low), Math.abs(a.width - b.width)) >= limit) continue;
+      const distance = Math.hypot(a.x + b.x, a.z - b.z);
+      if (distance < best) { best = distance; match = i; }
+      else if (distance === best) match = -1;
+    }
+    return match;
+  });
+
+  // Keep unpaired slots fixed. Fill the other slots in order of each pair's
+  // first appearance so a small area change cannot interleave two pairs.
+  const slots: number[] = [], paired: number[] = [];
+  nearest.forEach((j, i) => {
+    if (j < 0 || nearest[j] !== i) return;
+    slots.push(i);
+    if (i < j) {
+      const a = parts[i]!, b = parts[j]!;
+      if (a.x > 0) paired.push(a.id, b.id);
+      else paired.push(b.id, a.id);
+    }
+  });
+  const out = [...list];
+  slots.forEach((slot, i) => { out[slot] = paired[i]!; });
+  return out;
+}
 
 /** The skin, the colours, the place and the neighbours of each piece. */
 export function measure({ positions: p, indices: x }: TriMesh, near: Int32Array, of: Int32Array, paint: Uint8Array, count: number, F: Vec3): Piece[] {
@@ -292,7 +334,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
 export function joined(pieces: readonly Piece[], goal?: (i: number, sides: ReadonlyMap<number, number>) => number | undefined): Join[] {
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), to = new Map<number, number>(), root = (i: number): number => { while (to.has(i)) i = to.get(i)!; return i; }, joins: Join[] = [];
   const bunch = new Map(live.map((i) => [i, [i]]));
-  for (const i of live.filter((v) => v).sort((a, b) => pieces[a]!.worth - pieces[b]!.worth || pieces[a]!.mm2 - pieces[b]!.mm2)) {
+  for (const i of leftFirst(live.filter((v) => v).sort((a, b) => pieces[a]!.worth - pieces[b]!.worth || pieces[a]!.mm2 - pieces[b]!.mm2), (k) => pieces[k]!, sizeOf(live.map((k) => pieces[k]!)))) {
     if (joins.length >= live.length - LEAST_PARTS) break;
     const sides = new Map<number, number>();
     for (const k of bunch.get(i)!) for (const [o, l] of pieces[k]!.beside) { const r = root(o); if (r !== i) sides.set(r, (sides.get(r) ?? 0) + l); }
@@ -352,17 +394,18 @@ export function clothesNames(names: readonly string[], parts: readonly { facts: 
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
 export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], { smallShare, onShare }: Pick<ManyColourSizes, 'smallShare' | 'onShare'>): ShapePart[] {
   const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
-  const parts = [...new Set(live.map((i) => roots[i]!))].map((id) => {
+  const unsorted = [...new Set(live.map((i) => roots[i]!))].map((id) => {
     const pieces = live.filter((i) => roots[i] === id), its = pieces.map((i) => f.pieces[i]!), mm2 = its.reduce((s, q) => s + q.mm2, 0), by = new Map<number, number>(), sum = (of: (q: Piece) => Vec3, w: (q: Piece) => number): Vec3 => [0, 1, 2].map((k) => its.reduce((s, q) => s + w(q) * of(q)[k]!, 0)) as Vec3;
     for (const q of its) for (const [c, a] of q.by) by.set(c, (by.get(c) ?? 0) + a);
     const openings = its.reduce((s, q) => s + q.openings, 0), facts: PartFacts = { mid: sum((q) => q.mid, (q) => q.mm2 / mm2), n: sum((q) => q.n, () => 1), top: Math.max(...its.map((q) => q.top)), low: Math.min(...its.map((q) => q.low)), left: Math.max(...its.map((q) => q.left)), right: Math.min(...its.map((q) => q.right)) };
     return { id, pieces, facts, sure: (f.pieces[id] ?? its.reduce((a, b) => (b.mm2 > a.mm2 ? b : a))).name, areaMm2: mm2, kind: mm2 < smallShare * f.mm2 ? 'small' as const : 'large' as const, colour: [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1, ...(openings && { openings }), triangles: NONE, beside: new Map<number, number>() };
   }).sort((a, b) => Number(b.id === main) - Number(a.id === main) || b.areaMm2 - a.areaMm2);
+  const whole = sizeOf(f.pieces.filter((q) => q.mm2 > 0)), sized = (q: (typeof unsorted)[number]) => ({ ...q.facts, mm2: q.areaMm2, worth: q.kind === 'small' ? 1 : 2 }), parts = [0, ...leftFirst(unsorted.map((_, i) => i).slice(1), (i) => sized(unsorted[i]!), whole)].map((i) => unsorted[i]!);
   const at = new Map(parts.map((q, i) => [q.id, i]));
   parts.forEach((q, i) => { for (const k of q.pieces) for (const [o, l] of f.pieces[k]!.beside) { const j = at.get(roots[o]!); if (j !== undefined && j !== i) q.beside.set(j, (q.beside.get(j) ?? 0) + l); } });
   const names = nameParts(mesh, parts, colours, { front: f.front, cut: f.cut ?? null }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
   // Small things first, sleeves after the arms, then the smallest first; but nothing that something else hangs on.
-  const left = parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), order = [0];
+  const left = leftFirst(parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), (i) => sized(parts[i]!), whole), order = [0];
   left.splice(0, left.length, ...sleevesLast(left, names));
   const holds = (gone: number, rest: readonly number[]): boolean => { const seen = new Set([0]), list = [0]; for (const i of list) for (const j of parts[i]!.beside.keys()) if (j !== gone && rest.includes(j) && !seen.has(j)) { seen.add(j); list.push(j); } return rest.every((i) => i === gone || seen.has(i)); };
   while (left.length) order.push(...left.splice(Math.max(0, left.findIndex((i) => holds(i, left))), 1));

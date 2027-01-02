@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
+import { joined, partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type Piece, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -21,6 +21,62 @@ beforeAll(async () => {
   const engine = await loadEngine();
   for (const look of ['round', 'tall'] as const) { const doll = makeDoll(engine, look, { edgeMm: 1.3 }), plan = planOf(doll); made[look] = { doll, plan, names: planAt(plan, plan.figure.natural).items.map((i) => i.name) }; }
 }, 240_000);
+
+it('takes the left one of two alike before the right one, whichever is larger by a hair', () => {
+  const { plan } = made.tall, f = plan.figure, roots = rootsAt(f, f.natural);
+  // Every piece on one side a little larger or smaller than it was: far less than a model moved by 0.003 mm changes them from one another.
+  const leaned = (by: number) => ({ ...f, pieces: f.pieces.map((q) => ({ ...q, mm2: q.mm2 * (q.left + q.right > 0 ? 1 + by : 1 - by) })) });
+  const at = (by: number): string[] => { const g = leaned(by); return partsOf(plan.mesh, g, roots, plan.colours, plan.many).map((q) => q.name); };
+  const one = at(0.002), other = at(-0.002), pairs = one.filter((n) => n.startsWith('Left ')).map((n) => [n, n.replace('Left', 'Right')] as const).filter(([, r]) => one.includes(r));
+  expect(other).toEqual(one);
+  expect(pairs.length).toBeGreaterThan(1);
+  for (const [l, r] of pairs) expect(one.indexOf(l), l).toBeLessThan(one.indexOf(r));
+  // And which of the two is given up first when there are to be fewer parts.
+  expect(joined(leaned(0.002).pieces)).toEqual(joined(leaned(-0.002).pieces));
+});
+const piece = (mm2: number, low: number, top: number, wide: number, aside = 0): Piece => ({ mm2, by: new Map(), beside: new Map([[0, 10]]), mid: [aside, 0, (low + top) / 2], n: [0, 0, 0], top, low, left: wide / 2 + aside, right: aside - wide / 2, name: '', openings: 0, small: false, worth: 1, from: -1 });
+const side = (mm2: number, x: number): Piece => piece(mm2, 40, 60, 8, x);
+const removal = (...parts: Piece[]): number[] => joined([piece(5000, 0, 100, 60), ...parts]).map((j) => j.from);
+
+it('keeps inner and outer mirror pairs separate when two areas cross', () => {
+  for (const delta of [-0.003, 0, 0.003]) {
+    expect(removal(side(499, -10), side(500 + delta, 22), side(501, -22), side(500, 10))).toEqual([4, 1, 2]);
+  }
+  // Only the closer of two candidates has a match in both directions.
+  expect(removal(side(499, -11), side(500, -10), side(501, 10))).toEqual([1, 3]);
+  expect(removal(side(499, -11), side(500, -9), side(501, 10))).toEqual([1, 2]);
+});
+
+it('keeps size order near the center and switches once on the way to the mirror position', () => {
+  const order = (x: number): number[] => removal(side(950, -14), side(1000, x), side(300, 0));
+  const border = 100 * D.partNames.alike.place;
+  for (const x of [0, border]) {
+    for (const shift of [-0.003, 0, 0.003]) expect(order(x + shift)).toEqual([3, 1]);
+  }
+  // Even a close mirror match stays in size order across the center cutoff.
+  for (let step = -100; step <= 100; step++) {
+    expect(removal(side(950, -4), side(1000, border + step / 1000), side(300, 0))).toEqual([3, 1]);
+  }
+  const changes: number[] = [];
+  let previous = order(0);
+  for (let step = 1; step <= 200; step++) {
+    const next = order(step * 14 / 200);
+    if (next.join() !== previous.join()) changes.push(step);
+    previous = next;
+  }
+  expect(changes).toEqual([158]);
+  expect(previous).toEqual([3, 2]);
+});
+
+it('takes the front and the back of a shirt for no pair, wherever their middles lie', () => {
+  // Body, front of the shirt, its back, hat and shoe: all in the middle but for 0.003 mm.
+  const order = (back: number, aside: number): number[] => joined([piece(5000, 0, 100, 40), piece(1000, 40, 70, 30, aside), piece(back, 40, 70, 30), piece(400, 90, 110, 20), piece(300, 0, 10, 12)]).map((j) => j.from);
+  for (const back of [950, 920]) for (const aside of [0.003, 0, -0.003]) expect(order(back, aside), `${back} ${aside}`).toEqual([4, 3, 2]);
+});
+it('keeps the order by size where two are not alike', () => {
+  const { plan } = made.tall, f = plan.figure, sizes = (by: number) => joined(f.pieces.map((q) => ({ ...q, mm2: q.mm2 * (q.left + q.right > 0 ? by : 1), worth: 1 }))).map((j) => j.from), a = sizes(1.3), b = sizes(1 / 1.3);
+  expect(a).not.toEqual(b);
+});
 
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));

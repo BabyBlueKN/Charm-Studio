@@ -342,8 +342,8 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
     const wide = facts[0]!.left - facts[0]!.right;
     for (let i = 1; i < parts.length; i++) { const q = facts[i]!; if (free(i) && parts[i]!.kind !== 'small' && q.left - q.right > 0.5 * wide && q.top < f.low && (parts[i]!.beside.get(0) ?? 0) > 0.5 * line(i)) names[i] = q.z > facts[0]!.z ? 'Upper skirt' : 'Lower skirt'; }
   }
-  // Two layers of a skirt are told apart by a number.
-  names.forEach((n, i) => { const had = n ? names.slice(0, i).filter((o) => o === n || o.startsWith(`${n} `) && /^\d+$/.test(o.slice(n.length + 1))).length : 0; if (had) names[i] = `${n} ${had + 1}`; });
+  // Two layers of a skirt are told apart by a number, one that none has yet: some come with theirs.
+  names.forEach((n, i) => { if (!n || !names.slice(0, i).includes(n)) return; let k = 2; while (names.includes(`${n} ${k}`)) k++; names[i] = `${n} ${k}`; });
   // The rest by colour and place, the largest first: on a part that was cut, by the place on that part.
   const [bottom, own] = heightOf(mesh), from = facts.reduce((a, q) => Math.max(a, q.left), -Infinity), to = facts.reduce((a, q) => Math.min(a, q.right), Infinity);
   const taken = new Map<string, number>();
