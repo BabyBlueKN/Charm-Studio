@@ -123,7 +123,7 @@ export function JointsSection() {
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">
             <summary data-testid="joins-more">Room and test piece</summary>
-            <NumberField label="Room around a peg" description="Around a peg or a pin, on each side." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
+            <NumberField label="Room around a peg" description="Around a peg or a pin, on each side: the hole is twice this wider." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
             <PegShapes now={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape: shape === 'square' ? undefined : shape })} />
             <button type="button" className="btn" data-testid="pegs-test" onClick={openFitTest}><Ruler aria-hidden /> Test how tight it fits</button>
           </details>

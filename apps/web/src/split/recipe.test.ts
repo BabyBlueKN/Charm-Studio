@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH, PEG_SHAPES } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, unitsTogether, type FileBox, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { cutGap, NO_LAYOUTS, LEFT_MOST, leftNumbers, THROUGH_ITSELF, sizeGuessWords, sizeSource, unitsTogether, type FileBox, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, LINE_CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -801,4 +801,14 @@ it('keeps which joints are laid out as they were, also beside an old cleanup, an
     expect(readRecipe(recipe(older))!.pegs!.older).toEqual(older);
   }
   for (const older of [{ cuts: [] }, { layout: PEG_LAYOUT, cuts: ['0'] }, { layout: 0, cuts: ['0'] }, { cuts: ['0'], but: [1] }, { cuts: '0' }]) expect(readRecipe(recipe(older)), JSON.stringify(older)).toBeNull();
+});
+
+it('a new figure holds tight at its pegs, and its cuts keep their own room unless a person chose one', () => {
+  const { pegs, deepInlay, gridCut } = splitterDefaults;
+  // Both sides together, by what the parts do: 0.10 to 0.15 mm sits tight, 0.20 to 0.25 slides (owner, 2027-01-02).
+  for (const side of [pegs.tightMm, pegs.loose.round.fit.roomMm, deepInlay.gapMm]) { expect(2 * side).toBeGreaterThanOrEqual(0.1); expect(2 * side).toBeLessThanOrEqual(0.15); }
+  expect(2 * gridCut.gapMm).toBeGreaterThanOrEqual(0.2);
+  expect(2 * gridCut.gapMm).toBeLessThanOrEqual(0.25);
+  expect(cutGap(pegs.tightMm)).toBe(pegs.gapMm);
+  for (const chosen of [0, 0.1, 0.15, 0.3]) expect(cutGap(chosen)).toBe(chosen);
 });

@@ -13,7 +13,7 @@ import { lockedOf } from './lockParts';
 import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, closeAround, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, nameFromCut, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
-import { loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
+import { cutGap, loopStep, outlineSizes, planTries, taperShape, taperSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type TaperStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
 import type { SeamData } from './worker';
 
@@ -907,7 +907,7 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   try {
     const since = performance.now();
     let r: Awaited<ReturnType<typeof cutWith>> = null;
-    for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
+    for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', cutGap(model().pegs.gapMm)).entries()) {
       const whole = i ? tried : { ...tried, whole: 2 as const }, step = area.line?.length && tried.cleanup !== undefined ? { ...whole, line: area.line } : whole;
       r = await cutWith(step, 0, null, { since });
       if (!toolOpen()) return;
