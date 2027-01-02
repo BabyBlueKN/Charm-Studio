@@ -11,6 +11,7 @@
  *   nothing, as such an edge is and a wall is not.
  *   A flake is looked for the same way with smaller sizes: thinner than `flakeMm` all around a point within `flakeReachMm`. A cut that
  *   grazes a wall leaves such flakes, narrower than the reach of a thin wall. A printer leaves them out or prints them as a loose fin.
+ *   Behind the flat face of a joint that tapers in (`floors`) the wall is measured against `wallMm`, as when such a cut is made (edgeTaper.ts, `wallBehind`).
  * - Overlap: points of one part that lie inside another by more than `overlapMm`. Faces that touch, as those of a cut do, are not
  *   inside each other by that much.
  * - Stuck: the figure is taken apart in thought, one part or one group of parts after another, each straight out along the way its cut,
@@ -22,6 +23,7 @@
  *   Clear of its joint a part is not out yet: another place of the figure may hang over it. Asked for (`leaves`), it is followed until nothing of
  *   the two is beside each other any more, straight on or, from a few places on the way, off to any other side. Only what gets out nowhere is stuck.
  */
+import { EDGE_MM, fromSide, sidesOf } from './edgeTaper';
 import { AGAINST, type Peg } from './pegs';
 import { checkSeams, type SeamSizes } from './seamCheck';
 import { TriTree } from './tree';
@@ -38,6 +40,8 @@ export interface PartsCheckSizes {
   /** A flake: thinner than this, mm, for this far around a point, mm. Missing: flakes are not looked for. */
   flakeMm?: number;
   flakeReachMm?: number;
+  /** What has to be left behind the flat face of a joint that tapers in, mm (`CheckedPart.floors`). Missing: not looked at. */
+  wallMm?: number;
   /** How deep one part has to lie in another, mm, and over how much surface, mm2. Less is the rounding of a cut. */
   overlapMm: number;
   overlapLeastMm2: number;
@@ -54,7 +58,7 @@ export interface PartsCheckSizes {
   clearMm: number;
 }
 /** `ways`: the ways out that the cuts of the part were planned with, the one to try first in front. */
-export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Its colors in the file: palette index per original triangle. */ palette?: Uint8Array; /** What each of its own triangles is printed in: goes before `palette`. */ printed?: Uint8Array }
+export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** The ways the flat faces look in which the other side of a joint that tapers in sits. */ floors?: readonly Vec3[]; /** Its colors in the file: palette index per original triangle. */ palette?: Uint8Array; /** What each of its own triangles is printed in: goes before `palette`. */ printed?: Uint8Array }
 /** Two parts, by number, that loose pegs join. */
 export interface CheckedJoint { parts: readonly [number, number]; pegs: readonly Pick<Peg, 'way' | 'lengthMm' | 'apartMm'>[] }
 
@@ -70,6 +74,8 @@ export interface PartsFinding {
   blocker?: number;
   /** Thin: a flake or an edge that runs out flat, too narrow to count as a thin wall. */
   flake?: true;
+  /** Thin: the wall left behind the flat face of a joint. */
+  joint?: true;
   /** Stuck, and nothing is in the way: its pegs do not all point one way. The place is then where the two meet. */
   pegs?: true;
   /** Stuck only after its joint is clear: it comes out of its place and then does not get past the others. */
@@ -98,6 +104,8 @@ const EDGE = 0.4;
 /** Pieces of one flake are joined over this many steps between points. */
 const FLAKE_JOIN = 2.5;
 /** Points in one cell this wide that look the same way count as one: for thin walls, and for the checks between parts, mm. */
+/** A flat face of a joint looks this nearly the way of the joint; a wall thinner by less than this, mm, is a rounding; and so is a place smaller than this, mm2 (as `SPOT_MM2` in edgeTaper.ts). */
+const FLOOR_COS = Math.cos((3 * Math.PI) / 180), WALL_SPARE_MM = 0.02, SPOT_MM2 = 0.3;
 const THIN_CELL_MM = 0.5;
 const CELL_MM = 0.8;
 /** Whole cells of this size are inside or outside another part, when its surface is far from them, mm. */
@@ -245,7 +253,75 @@ function inside(tree: TriTree, from: Vec3, way: Vec3, far: number): [number, num
 
 /* ------------------------------------------------------------------ thin walls */
 
-interface Patch { list: number[]; mm: number; areaMm2: number; flake?: true }
+interface Patch { list: number[]; mm: number; areaMm2: number; flake?: true; joint?: true }
+
+/** The flat faces of joints, each with its rim and how wide the strip along it is that counts as an edge: no wider than half the way to its middle. By triangle. */
+function flatFaces(mesh: TriMesh, floors: readonly Vec3[]): (t: number) => { sides: [Vec3, Vec3][]; edgeMm: number } | null {
+  const { positions: p, indices: x } = mesh, first = new Map<string, number>(), root = new Map<number, number>(), corners = new Map<number, Vec3[]>();
+  const top = (t: number): number => { let r = t; while (root.get(r)! !== r) r = root.get(r)!; root.set(t, r); return r; };
+  for (let t = 0; t < x.length / 3; t++) {
+    if (!(mesh.source![t]! < 0)) continue;
+    const c = [0, 1, 2].map((k): Vec3 => { const i = 3 * x[3 * t + k]!; return [p[i]!, p[i + 1]!, p[i + 2]!]; }), [u, w] = [1, 2].map((k) => c[k]!.map((v, e) => v - c[0]![e]!) as Vec3) as [Vec3, Vec3], n = cross(u, w), l = Math.hypot(...n);
+    if (!(l > 0) || !floors.some((f) => dot(f, n) > FLOOR_COS * l)) continue;
+    root.set(t, t);
+    corners.set(t, c);
+    for (const q of c) { const at = q.map((v) => Math.round(v * 1e4)).join(), o = first.get(at); if (o === undefined) first.set(at, t); else root.set(top(t), top(o)); }
+  }
+  const lists = new Map<number, number[]>(), done = new Map<number, { sides: [Vec3, Vec3][]; edgeMm: number }>();
+  for (const t of corners.keys()) { const r = top(t), l = lists.get(r); if (l) l.push(t); else lists.set(r, [t]); }
+  return (t) => {
+    if (!root.has(t)) return null;
+    const r = top(t), had = done.get(r);
+    if (had) return had;
+    const tris = lists.get(r)!.map((k) => corners.get(k)!), sides = sidesOf(tris);
+    // About how far its middle is from the rim: at the middles of its triangles and of all of it, near enough for the width of a strip.
+    const centre = [0, 1, 2].map((k) => { const v = sides.map(([a]) => a[k]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as Vec3;
+    const deep = Math.max(...[centre, ...tris.map((c) => [0, 1, 2].map((k) => (c[0]![k]! + c[1]![k]! + c[2]![k]!) / 3) as Vec3)].map((q) => sides.reduce((m, [a, b]) => Math.min(m, fromSide(q, a, b)), Infinity)));
+    const face = { sides, edgeMm: Math.min(EDGE_MM, deep / 2) };
+    done.set(r, face);
+    return face;
+  };
+}
+
+/**
+ * Places on the flat faces of joints with less than `wallMm` left behind them. Square to the face: beside it the wall always runs out to nothing at the seam. As when such a
+ * cut is made (`wallBehind`), a strip along the rim of the face where the skin leans in under it is an edge and no thin wall.
+ */
+function jointWalls({ mesh, some: q, tree, box }: Part, floors: readonly Vec3[], wallMm: number, stepMm: number): Patch[] {
+  const OFF = 1e-3, near = 2 * stepMm, thin = new Map<number, number>(), cells = new Map<number, number[]>(), low = box.slice(0, 3).map((v) => v - 4 * near);
+  const key = (i: number, dx = 0, dy = 0, dz = 0): number => cellOf(q.at[3 * i]! + dx * near, q.at[3 * i + 1]! + dy * near, q.at[3 * i + 2]! + dz * near, low, near);
+  for (let i = 0; i < q.n; i++) {
+    const n = faceAt(q, i), at = pointAt(q, i), way = back(n);
+    if (!(mesh.source![q.tri[i]!]! < 0) || !floors.some((f) => dot(f, n) > FLOOR_COS)) continue;
+    let mm = Infinity;
+    tree.ray([at[0] + OFF * way[0], at[1] + OFF * way[1], at[2] + OFF * way[2]], way, (_, s, side) => { if (side > 0) mm = Math.min(mm, s + OFF); }, wallMm);
+    if (mm >= wallMm - WALL_SPARE_MM) continue;
+    thin.set(i, mm);
+  }
+  if (!thin.size) return [];
+  const faces = flatFaces(mesh, floors);
+  for (const i of thin.keys()) {
+    const face = faces(q.tri[i]!), at = pointAt(q, i);
+    if (!face || face.sides.some(([a, b]) => fromSide(at, a, b) <= face.edgeMm)) { thin.delete(i); continue; }
+    const k = key(i), c = cells.get(k);
+    if (c) c.push(i); else cells.set(k, [i]);
+  }
+  const seen = new Set<number>(), out: Patch[] = [];
+  for (const first of thin.keys()) {
+    if (seen.has(first)) continue;
+    const list = [first];
+    seen.add(first);
+    for (let k = 0; k < list.length; k++) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (const o of cells.get(key(list[k]!, dx, dy, dz)) ?? []) {
+      if (seen.has(o) || Math.hypot(...pointAt(q, o).map((v, c) => v - q.at[3 * list[k]! + c]!)) > near) continue;
+      seen.add(o);
+      list.push(o);
+    }
+    const areaMm2 = list.reduce((s, i) => s + q.area[i]!, 0);
+    // How thin it is at its thinnest, but for a spot that is a rounding.
+    if (areaMm2 >= SPOT_MM2) out.push({ list, areaMm2, joint: true, mm: middle(list.map((i) => [thin.get(i)!, q.area[i]!]), SPOT_MM2 / areaMm2) });
+  }
+  return out;
+}
 
 function* thinPlaces(part: Part, sizes: PartsCheckSizes, tell: (share: number) => PartsCheckStage): Generator<PartsCheckStage, Patch[]> {
   const { thinMm, flakeMm, flakeReachMm } = sizes, { some: q, tree } = part, thick = new Map<number, number>();
@@ -769,12 +845,15 @@ export function caughtAt(given: readonly CheckedPart[], one: number, way: Vec3, 
 export function* checkParts(given: readonly CheckedPart[], joints: readonly CheckedJoint[], sizes: PartsCheckSizes): Generator<PartsCheckStage, PartsFinding[]> {
   const n = given.length, parts: Part[] = [], places: { i: number; p: Patch }[] = [], thin: PartsFinding[] = [], overlap: PartsFinding[] = [], stuck: PartsFinding[] = [], total = given.reduce((s, g) => s + g.mesh.indices.length, 0) || 1, { stepMm } = sizes;
   let done = 0;
-  for (const [i, { mesh }] of given.entries()) {
+  for (const [i, { mesh, floors }] of given.entries()) {
     const share = mesh.indices.length / total, at = done, tell = (f: number): PartsCheckStage => ({ what: 'thin', done: at + share * (0.3 + 0.7 * f), of: 1 });
     const part = yield* prepare(mesh, stepMm, { what: 'thin', done, of: 1 });
     parts.push(part);
     yield tell(0);
-    for (const p of yield* thinPlaces(part, sizes, tell)) places.push({ i, p });
+    const walls = yield* thinPlaces(part, sizes, tell), known = new Set(walls.flatMap((w) => w.list));
+    for (const p of walls) places.push({ i, p });
+    // What is too thin for the nozzle as well is told once.
+    if (sizes.wallMm && floors?.length && mesh.source) for (const p of jointWalls(part, floors, sizes.wallMm, stepMm)) if (!p.list.some((k) => known.has(k))) places.push({ i, p });
     done += share;
   }
   const seams: PartsFinding[] = [];
@@ -790,7 +869,7 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
   }
   for (const { i, p } of places) {
     yield { what: 'thin', done: 1, of: 1 };
-    thin.push({ kind: 'thin', part: i, on: i, ...(p.flake && { flake: true as const }), mm: p.mm, areaMm2: p.areaMm2, look: lookAt(parts, parts[i]!.some, p.list), ...placeOf(given[i]!.mesh, stepMm, parts[i]!.points, wholePlace(parts[i]!, parts[i]!.some, THIN_CELL_MM, p.list)) });
+    thin.push({ kind: 'thin', part: i, on: i, ...(p.flake && { flake: true as const }), ...(p.joint && { joint: true as const }), mm: p.mm, areaMm2: p.areaMm2, look: lookAt(parts, parts[i]!.some, p.list), ...placeOf(given[i]!.mesh, stepMm, parts[i]!.points, wholePlace(parts[i]!, parts[i]!.some, THIN_CELL_MM, p.list)) });
   }
   const sumOf = (p: Part, list: readonly [number, number][]): number => list.reduce((s, [i]) => s + p.few.area[i]!, 0), deepOf = (p: Part, list: [number, number][]): number => middle(list.map(([i, d]) => [d, p.few.area[i]!]), 0.9);
   const pairs = parts.flatMap((p, a) => parts.slice(a + 1).flatMap((q, k): [number, number][] => (meet(p.box, q.box, 0) ? [[a, a + 1 + k]] : [])));

@@ -63,7 +63,9 @@ export function taperShown(line: readonly Vec3[], way: Vec3, on: 'part' | 'body'
 }
 
 /** The wall behind the flat face is measured in steps of this much, mm, and in this many at most; a spot of less than so much, mm2, is a rounding and no thin place. */
-const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3, THROUGH_MM = 0.05, EDGE_MM = 1.5, RIM_MM = 0.3;
+const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3, THROUGH_MM = 0.05, RIM_MM = 0.3;
+/** An edge, not a wall, up to this far in from the rim of a flat face, mm. */
+export const EDGE_MM = 1.5;
 /**
  * How much of the hollow side is left behind the flat face of a cut, mm, where that is thinnest; 0 where the joint goes through it, and no more than `enough`
  * is looked for. Square to the flat face: beside it the wall always runs out to nothing at the seam, as a taper does. Where the skin leans in under the edge of
@@ -77,13 +79,7 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
     const a = corner(t, 0), u = corner(t, 1).map((v, i) => v - a[i]!) as Vec3, w = corner(t, 2).map((v, i) => v - a[i]!) as Vec3;
     return { a, u, w, mm2: Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2 };
   }), all = floor.reduce((s, f) => s + f.mm2, 0), each = Math.max(WALL_STEP_MM ** 2, all / WALL_STEPS), found: { mm: number; mm2: number; in: number }[] = [];
-  // The edge of the flat face: the sides that only one of its triangles has.
-  const sides = new Map<string, [Vec3, Vec3]>(), named = (q: Vec3): string => q.map((v) => Math.round(v * 1e4)).join();
-  for (const { a, u, w } of floor) {
-    const c = [a, a.map((v, i) => v + u[i]!) as Vec3, a.map((v, i) => v + w[i]!) as Vec3];
-    for (let i = 0; i < 3; i++) { const [q, o] = [c[i]!, c[(i + 1) % 3]!], back = `${named(o)}|${named(q)}`; if (!sides.delete(back)) sides.set(`${named(q)}|${named(o)}`, [q, o]); }
-  }
-  const edge = [...sides.values()], inside = (q: Vec3): number => edge.reduce((least, [a, b]) => Math.min(least, fromSide(q, a, b)), Infinity);
+  const edge = sidesOf(floor.map(({ a, u, w }) => [a, a.map((v, i) => v + u[i]!) as Vec3, a.map((v, i) => v + w[i]!) as Vec3])), inside = (q: Vec3): number => edge.reduce((least, [a, b]) => Math.min(least, fromSide(q, a, b)), Infinity);
   let middle = 0;
   // Points spread evenly over the area, whatever the triangles: one for every `each` of it, in a pattern without rows inside a large triangle.
   let over = each / 2, k = 0;
@@ -133,7 +129,14 @@ function openBeside({ parts: [raised, hollow], plane: { normal, point } }: Curve
   }
   return open;
 }
-function fromSide(q: Vec3, a: Vec3, b: Vec3): number {
+/** The edge of a flat face: the sides that only one of its triangles has. */
+export function sidesOf(face: readonly (readonly Vec3[])[]): [Vec3, Vec3][] {
+  const sides = new Map<string, [Vec3, Vec3]>(), named = (q: Vec3): string => q.map((v) => Math.round(v * 1e4)).join();
+  for (const c of face) for (let i = 0; i < 3; i++) { const [q, o] = [c[i]!, c[(i + 1) % 3]!], back = `${named(o)}|${named(q)}`; if (!sides.delete(back)) sides.set(`${named(q)}|${named(o)}`, [q, o]); }
+  return [...sides.values()];
+}
+/** How far a point lies from a straight side. */
+export function fromSide(q: Vec3, a: Vec3, b: Vec3): number {
   const u = b.map((v, i) => v - a[i]!), long = u.reduce((s, v) => s + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((s, v, i) => s + v * (q[i]! - a[i]!), 0) / long));
   return Math.hypot(...u.map((v, i) => a[i]! + h * v - q[i]!));
 }

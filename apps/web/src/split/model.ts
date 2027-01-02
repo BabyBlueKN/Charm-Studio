@@ -2904,7 +2904,9 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   }
   return out;
 }
-const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
+/** The ways the flat faces of a part look in which the other side of a joint that tapers in sits: behind them a wall has to stay. */
+const floorsOf = (s: ModelState, key: string): Vec3[] => s.now.cuts.flatMap((c) => ('taper' in c && key.startsWith(`${c.part}.`) ? [c.taper.on === 'part' ? c.taper.way : (c.taper.way.map((v) => -v) as Vec3)] : []));
+const checkList = (s: ModelState) => s.now.parts.map(({ key }) => { const floors = floorsOf(s, key); return { key, ways: plannedWays(s, key), ...(floors.length && { floors }), ...downOf(s, key) }; });
 /** What the room behind the seams goes by, beside how the parts lie. */
 const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now.seats ?? [], s.pegs.on ? s.pegs.gapMm : null];
 
