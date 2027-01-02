@@ -75,7 +75,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 33;
+export const CLEANUP = 39;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -173,6 +173,8 @@ export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? C
 export const rimsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 31;
 /** Cleanup 33 (2026-12-31): what the rest gains under a part is worked out from the skin round it alone (`CleanSizes.patch`): the same shape, but the library may divide it into other triangles. */
 export const patchesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 33;
+/** Cleanup 39 (2027-01-01): what stands out and has an edge at both ends, a leg without its foot, is not cut as a pocket (`OutSizes.hollow`), a flake or a thread of a cut is no part (`CutCrumbSizes.nothingMm3`), and a sliver of skin from an earlier cut pulls no needle through a part (`PullSizes.straySkinMm2`). Nothing in this file changes with it; the app asks for it. 34 to 38 belong to other changes. */
+export const hollowsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 39;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

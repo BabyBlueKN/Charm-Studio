@@ -73,7 +73,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, knifeLine, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, joinsIn, pocketsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, PullTries, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { undersideWith, joinsIn, pocketsIn, hollowsIn, patchesIn, flatBackIn, lockedIn, catchesAt, comesOffWith, evenOff, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, PullTries, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planHard } from './planHardJob';
 import { assistBody, assistSeams, assistSeen } from './assistJob';
@@ -644,6 +644,19 @@ async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
 }
 /** Models whose colours were fixed: a plan goes by the colours as they came (`liesUpon`). */
 const fixed = new WeakSet<Mesh>();
+/** Per piece of a split: skin that the cuts before it had chosen and left on it, by the triangles of the original. Kept by the piece itself, so it is there again after Undo, and the same when a kept split is made again. */
+const leftBehind = new WeakMap<Mesh, ReadonlySet<number>>();
+/** What was chosen of `mesh` and is still on one of these pieces that stay, besides what was left on it before. */
+function noteBehind(mesh: Mesh, object: string | string[], made: ObjectCutData): ObjectCutData {
+  const was = leftBehind.get(mesh), own = (s: number): number => (s < 0 ? likeOf(s) : s), chosen = new Set<number>();
+  for (const one of Array.isArray(object) ? object : [object]) unpackChoice(mesh, one).forEach((yes, t) => { if (yes) chosen.add(own(mesh.source[t]!)); });
+  for (const p of made.parts) {
+    const piece = parts.get(p.key), behind = new Set<number>();
+    piece?.source.forEach((s) => { const o = own(s); if (o >= 0 && (was?.has(o) || (!p.chosen && chosen.has(o)))) behind.add(o); });
+    if (piece && behind.size) leftBehind.set(piece, behind);
+  }
+  return made;
+}
 /** The last plan by shape and colour, for more or fewer parts of it. */
 let shaped: { key: string; plan: ShapePlan; /** The same figure with every colour a part, once that was asked for one of its parts. */ every?: ShapePlan } | null = null;
 /** That plan, worked out once. */
@@ -1106,7 +1119,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
   }
   // From cleanup 29 the inside of a wide open mouth, with walls all round, comes out through its opening: cut last out of the face, it was held there.
   if (pocketsIn(cleanup)) for (const pocket of D.inlayPocket) try {
-    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, deep: undefined, mostAstray }, { ...D.inlayWay, ...pocket, check: checkSizes() }));
+    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, deep: undefined, mostAstray }, { ...D.inlayWay, ...pocket, ...(hollowsIn(cleanup) && { hollow: true as const }), check: checkSizes() }));
   } catch (e) {
     if (isFatal(e)) throw e;
   }
@@ -1177,7 +1190,7 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * `flatOnly`: no connector was chosen, so a cut with a peg built in is thrown away by who asks: a whole part by hand is then weighed so that such a cut never takes the place of one with a flat face.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand: true | 2 | false = false, paint: Uint8Array | null = null, flatOnly = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; fallbacks?: string[]; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
-  const { unseen, jointRoom: room } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...crumbSizes(cleanup), ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), of = splitterDefaults.pull, pull = { ...of, ...(apart && splitterDefaults.loosePull), ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(joinsIn(cleanup) && { comesOff: { ...checkSizes(), ...(flatBackIn(cleanup) && { aside: splitterDefaults.asideWays }) } }), ...(byHand && { mostWrong: of.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }), ...(grow > 1 && { widthsMm: of.widthsMm.map((w) => w * grow), mostDeepMm: of.mostDeepMm * grow, goodPegMm: of.goodPegMm * grow }) };
+  const { unseen, jointRoom: room } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...crumbSizes(cleanup), ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), of = splitterDefaults.pull, pull = { ...of, ...(apart && splitterDefaults.loosePull), ...(hollowsIn(cleanup) && { ...splitterDefaults.straySkin, ...(leftBehind.has(whole) && { behind: leftBehind.get(whole)! }) }), ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(joinsIn(cleanup) && { comesOff: { ...checkSizes(), ...(flatBackIn(cleanup) && { aside: splitterDefaults.asideWays }) } }), ...(byHand && { mostWrong: of.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }), ...(grow > 1 && { widthsMm: of.widthsMm.map((w) => w * grow), mostDeepMm: of.mostDeepMm * grow, goodPegMm: of.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false, fails = false, ragged: ReturnType<typeof pullOf> = null;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false), shows: Uint8Array[] = [];
@@ -1199,7 +1212,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     // A whole part by hand, from the cleanup that evens its seam: its sheet has squares of a size in mm, and the cut is weighed against others (`weighed`).
-    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
+    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: hollowsIn(cleanup) ? { ...splitterDefaults.pullFlat, ...splitterDefaults.pullStands } : flatBackIn(cleanup) ? splitterDefaults.pullFlat : splitterDefaults.pullFlat24 }), ...(seamsIn(cleanup) && { looseAlong: true as const, againAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
     // The next best way is looked for past the same ways again: what came of those is known.
     const tries = new PullTries(), once = (more: WayAsk, tried?: Set<number>): Made | null => {
       // Another cut than the last one looked at may be the one that is taken.
@@ -1469,11 +1482,11 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
 }
 
 /** Which crumbs a cut leaves out: a small one of what was chosen only from cleanup 25. */
-const crumbSizes = (cleanup: number | undefined): CutCrumbSizes => (joinsIn(cleanup) ? splitterDefaults.cutCrumbs : { ...splitterDefaults.cutCrumbs, chosenShare: 0 });
+const crumbSizes = (cleanup: number | undefined): CutCrumbSizes => ({ ...splitterDefaults.cutCrumbs, ...(!joinsIn(cleanup) && { chosenShare: 0 }), ...(hollowsIn(cleanup) && splitterDefaults.nothingCrumb) });
 /** The cut of an eye without the specks it leaves beside it, too small to be printed. One kept with an older cleanup keeps them, as they were counted then. */
 function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
   if (!cuffsIn(cleanup)) return cut;
-  const { speckMm } = splitterDefaults.cutCrumbs, sizes = crumbSizes(undefined), speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
+  const { speckMm } = splitterDefaults.cutCrumbs, sizes = { ...crumbSizes(cleanup), chosenShare: splitterDefaults.cutCrumbs.chosenShare }, speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
   return { ...cut, parts: cut.parts.filter((_, i) => !speck[i]) };
 }
 
@@ -1825,7 +1838,7 @@ const api = {
       for (const p of r.parts) parts.delete(p.key);
       throw new Error(mayWait && mayWait !== 'last' ? HELD : fault === 'round' ? ROUND : THIN);
     }
-    const first = await api.cutOnce(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait);
+    const first = noteBehind(part(key), object, await api.cutOnce(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait));
     if (!clean || !joinsIn(clean.cleanup) || clean.whole || clean.apart || clean.stand || clean.end || deeper || Array.isArray(object)) return first;
     const stray = strayOf(first.parts), its = first.parts.reduce((s, p) => s + (p.chosen ? p.volumeMm3 : 0), 0);
     if (!stray.length || stray.reduce((s, i) => s + first.parts[i]!.volumeMm3, 0) > splitterDefaults.pull.join.share * its) return first;
@@ -1839,7 +1852,7 @@ const api = {
       mesh.source.forEach((s, t) => { if (s >= 0 && seen[t]) shows.add(s); });
       const cameMm2 = stray.reduce((sum, i) => { const m = kept[i]![1]; return sum + m.source.reduce((a, s, t) => a + (shows.has(s) ? triangleArea(m.positions, m.indices, t) : 0), 0); }, 0), most = second.parts.filter((p) => p.chosen).reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
       if (cameMm2 >= saidMm2 && most.clean) most.clean = { ...most.clean, cameMm2 };
-      return { ...second, joined: true };
+      return noteBehind(mesh, packChoice(mesh, more), { ...second, joined: true });
     }
     for (const p of second?.parts ?? []) parts.delete(p.key);
     for (const [k, m] of kept) parts.set(k, m);

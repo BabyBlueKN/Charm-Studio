@@ -22,7 +22,7 @@ import { withoutStrays } from './pinchLeft';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { seenFrom } from './unseen';
-import { MeshError, type MeshErrorCode, type TriMesh, type Vec3 } from './types';
+import { likeOf, MeshError, type MeshErrorCode, type TriMesh, type Vec3 } from './types';
 
 /** `mesh.shown`: only after a smooth seam (see `TriMesh`). */
 export interface ObjectPart { mesh: Local; volumeMm3: number; /** Belongs to what was chosen. */ chosen: boolean }
@@ -165,7 +165,30 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(...given: Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never): PullCut {
+export function cutPull(...given: PullAsk): PullCut {
+  const [engine, mesh, chosen, plain, onStage, along, failed, fits, placesOnly, tries] = given, { pastMm, moreMm2, ...flat } = plain.flat ?? {};
+  if (!plain.flat || pastMm === undefined || moreMm2 === undefined) return cutPullOnce(...given);
+  // The way is chosen without it, and only that one is then cut with the face a little higher: where that changes the seam or is refused, as on a
+  // neck whose skin stayed behind, the cut stays as it was.
+  const low = { ...plain.flat, pastMm: undefined, moreMm2: undefined }, cut = cutPullOnce(engine, mesh, chosen, { ...plain, flat: low }, onStage, along, failed, fits, placesOnly, tries);
+  if (!cut.flat || plain.notWays?.length) return cut;
+  try {
+    const higher = cutPullOnce(engine, mesh, chosen, { ...plain, flat: { ...low, ...flat, pastMm, moreMm2: undefined }, onlyWay: cut.at }, onStage, along, undefined, fits, placesOnly);
+    const free = (c: PullCut): boolean => !plain.comesOff || comesOff(c, plain.comesOff, plain.looseMm3);
+    if (higher.flat && higher.parts.length <= cut.parts.length && leftBehind(mesh, chosen, higher) <= leftBehind(mesh, chosen, cut) + moreMm2 && (free(higher) || !free(cut))) return higher;
+  } catch (e) {
+    if (!(e instanceof MeshError) || !REFUSALS.has(e.code)) throw e;
+  }
+  return cut;
+}
+/** Skin that lies on the other side than was chosen, mm2. */
+function leftBehind(mesh: TriMesh, chosen: Uint8Array, { parts }: PullCut): number {
+  const on = new Map<number, number>();
+  chosen.forEach((yes, t) => on.set(mesh.source ? mesh.source[t]! : t, yes));
+  return parts.reduce((sum, { mesh: m, chosen: part }) => m.source.reduce((a, s, t) => (s >= 0 && on.has(s) && !!on.get(s) !== part ? a + triangleArea(m.positions, m.indices, t) : a), sum), 0);
+}
+type PullAsk = Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never;
+function cutPullOnce(...given: PullAsk): PullCut {
   const [, mesh, chosen, plain, , along = false, failed, fits, placesOnly = false, tries] = given, was = fits ? undefined : knownAs(`${printOf(mesh, chosen, plain)}/${!!plain.own}`).refused, key = `${along}/${placesOnly}/${failed ? [...failed].join() : '-'}/${plain.onlyWay ?? '-'}/${plain.notWays?.join() ?? '-'}`, no = was?.get(key);
   // Asked for once more just as before: refused as before, without going through all of it again.
   if (no) {
@@ -222,7 +245,11 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   if (same.held) throw heldFast();
   if (!failed?.size && takesOf.every((takes) => same.apart[Number(takes)])) throw fallenApart();
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
-  if (seen) withHidden(model, mine, seen);
+  if (seen) {
+    withHidden(model, mine, seen);
+    if (sizes.straySkinMm2) withoutStraySkin(model, mine, seen, sizes.straySkinMm2, sizes.strayHidden, sizes.strayNearMm, sizes.behind && Uint8Array.from(model.source, (s) => { const of = mesh.source![s]!; return Number(sizes.behind!.has(of < 0 ? likeOf(of) : of)); }));
+    if (sizes.shortHidden) shortenHidden(model, mine, seen, sizes.shortHidden);
+  }
   // Looked at once, and only when something is in the way or it is to count.
   const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
   const plans = ways.plans ??= planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
@@ -388,7 +415,8 @@ function printOf({ positions, indices, source }: TriMesh, chosen: Uint8Array, si
   add(words(indices));
   if (source) add(words(source));
   add(chosen);
-  return `${a}/${b}/${positions.length}/${indices.length}/${source?.length}/${JSON.stringify({ ...sizes, own: undefined, onlyWay: undefined, notWays: undefined })}`;
+  if (sizes.behind) add(Uint32Array.from(sizes.behind));
+  return `${a}/${b}/${positions.length}/${indices.length}/${source?.length}/${JSON.stringify({ ...sizes, behind: undefined, own: undefined, onlyWay: undefined, notWays: undefined })}`;
 }
 function waysAs(print: string): Ways {
   const at = waysOf.findIndex((q) => q.print === print), ways = at < 0 ? { print } : waysOf.splice(at, 1)[0]!;
@@ -780,6 +808,114 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
     for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !known[o]) { known[o] = 1; mine[o] = mine[t]!; next.push(o); } }
     ring = next;
   }
+}
+/**
+ * The line between the two sides in a hidden face, as `withHidden` leaves it, runs where the skin of both is as near: under a rim that only touches the
+ * edge of the face where an arm was, a tongue several mm long. Here it grows short: by turns spread a little over the face and drawn anew where
+ * the two sides weigh the same. The skin stays as it is, and holds both ends.
+ */
+export function shortenHidden({ positions: p, indices: x }: TriMesh, mine: Uint8Array, seen: Uint8Array, { spreadMm, rounds }: NonNullable<PullSizes['shortHidden']>): void {
+  const near = neighboursOf(x, p.length / 3), mixed = (t: number): boolean => [0, 1, 2].some((k) => near[3 * t + k]! >= 0 && mine[near[3 * t + k]!] !== mine[t]);
+  let line: number[] = [];
+  seen.forEach((yes, t) => { if (!yes && mixed(t)) line.push(t); });
+  const middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, apart = (a: number, b: number): number => Math.hypot(middle(a, 0) - middle(b, 0), middle(a, 1) - middle(b, 1), middle(a, 2) - middle(b, 2));
+  const place = new Int32Array(mine.length).fill(-1);
+  for (let round = 0; round < rounds && line.length; round++) {
+    // All hidden triangles within three spreads of the line: beyond, one side weighs nothing.
+    const list = [...line], far = line.map(() => 0);
+    line.forEach((t, i) => { place[t] = i; });
+    for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * list[i]! + k]!;
+      if (o < 0 || seen[o] || place[o]! >= 0) continue;
+      const d = far[i]! + apart(list[i]!, o);
+      if (d > 3 * spreadMm) continue;
+      place[o] = list.length;
+      far.push(d);
+      list.push(o);
+    }
+    // How much each side of each weighs, found once, and how far one step spreads it (`reach`, mm2). What lies outside stays as it is: after the list, one place for each side.
+    const n = list.length, beside = new Int32Array(3 * n), share = new Float32Array(3 * n);
+    let reach = 0;
+    for (let i = 0; i < n; i++) {
+      const t = list[i]!, long = [0, 0, 0];
+      let all = 0;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!, a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!;
+        beside[3 * i + k] = o < 0 ? i : place[o]! >= 0 ? place[o]! : n + mine[o]!;
+        long[k] = o < 0 ? 0 : apart(t, o);
+        share[3 * i + k] = o < 0 ? 0 : Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!) / Math.max(1e-6, long[k]!);
+        all += share[3 * i + k]!;
+      }
+      for (let k = 0; k < 3; k++) { share[3 * i + k] = all > 0 ? share[3 * i + k]! / all / 2 : 1 / 6; reach += (share[3 * i + k]! * long[k]! * long[k]!) / n; }
+    }
+    let weight = new Float32Array(n + 2), next = new Float32Array(n + 2);
+    list.forEach((t, i) => { weight[i] = mine[t]!; });
+    weight[n + 1] = next[n + 1] = 1;
+    for (let s = Math.min(600, Math.ceil((2 * spreadMm * spreadMm) / Math.max(1e-9, reach))); s > 0; s--) {
+      for (let i = 0, k = 0; i < n; i++, k += 3) next[i] = weight[i]! / 2 + share[k]! * weight[beside[k]!]! + share[k + 1]! * weight[beside[k + 1]!]! + share[k + 2]! * weight[beside[k + 2]!]!;
+      [weight, next] = [next, weight];
+    }
+    const moved = new Set<number>();
+    list.forEach((t, i) => { const to = Number(weight[i]! > 0.5); if (to !== mine[t]) { mine[t] = to; moved.add(t); } place[t] = -1; });
+    // Where nothing moved it would come out the same again.
+    line = [...new Set([...moved].flatMap((t) => [t, near[3 * t]!, near[3 * t + 1]!, near[3 * t + 2]!]))].filter((t) => t >= 0 && !seen[t] && mixed(t));
+  }
+}
+/**
+ * A sliver of skin that an earlier cut left on the wrong side takes the hidden face round it along (`withHidden`): a spot of the rest in the middle of
+ * the part, up to which the cut would stand as a needle. Each such spot with at most `mostMm2` of skin, or with a little more on a large hidden face (`hidden`) when that is what an earlier cut left `behind`, goes with the nearest one that has more, also
+ * where one lies in the middle of another, and so does a hollow inside that touches no other skin. Never the largest of a side, nor one closer than `nearMm`
+ * to the other skin of its own side: that makes no long needle, and turned over it can change which way out is the best.
+ */
+export function withoutStraySkin({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array, mostMm2: number, hidden: PullSizes['strayHidden'] = { share: 0, mostMm2: 0, others: 0 }, nearMm = 0, behind: Uint8Array | null = null): void {
+  const near = neighboursOf(indices, positions.length / 3), of = new Int32Array(mine.length).fill(-1), spots: { list: number[]; mm2: number; allMm2: number; othersMm2: number; beside: Set<number> }[] = [];
+  for (let first = 0; first < mine.length; first++) {
+    if (of[first]! >= 0) continue;
+    const list = [first], spot = { list, mm2: 0, allMm2: 0, othersMm2: 0, beside: new Set<number>() };
+    of[first] = spots.length;
+    for (const t of list) {
+      const area = triangleArea(positions, indices, t);
+      spot.allMm2 += area;
+      if (seen[t]) { spot.mm2 += area; if (!behind?.[t]) spot.othersMm2 += area; }
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o >= 0 && of[o]! < 0 && mine[o] === mine[t]) { of[o] = spots.length; list.push(o); }
+      }
+    }
+    spots.push(spot);
+  }
+  near.forEach((o, i) => { const a = of[Math.floor(i / 3)]!, b = o < 0 ? a : of[o]!; if (a !== b) spots[a]!.beside.add(b); });
+  const side = spots.map((s) => mine[s.list[0]!]!), largest = [0, 1].map((v) => spots.reduce((a, s, i) => (side[i] === v ? Math.max(a, s.mm2) : a), 0));
+  const stray = (s: (typeof spots)[number]): boolean => s.mm2 <= mostMm2 || (s.mm2 <= hidden.mostMm2 && s.mm2 <= hidden.share * s.allMm2 && s.othersMm2 <= hidden.others * s.mm2), known = spots.map((s, i) => !stray(s) || s.mm2 >= largest[side[i]!]!);
+  if (nearMm > 0 && known.includes(false)) for (const v of [0, 1]) {
+    // The closest point of each to the skin of its side, and not to no more than another leftover. Only what lies about them is looked at.
+    const mostly = spots.map((s, i) => side[i] === v && s.mm2 >= largest[v]! / 10), few = spots.flatMap((s, i) => (side[i] === v && !known[i] ? [{ i, corners: [...new Set(s.list.flatMap((t) => [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!]))] }] : []));
+    if (!few.length) continue;
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], about: number[] = [];
+    for (const { corners } of few) for (const c of corners) for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k]!, positions[3 * c + k]! - nearMm); high[k] = Math.max(high[k]!, positions[3 * c + k]! + nearMm); }
+    for (let t = 0; t < mine.length; t++) {
+      if (!seen[t] || !mostly[of[t]!]) continue;
+      const three = [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!];
+      if ([0, 1, 2].every((k) => three.some((c) => positions[3 * c + k]! >= low[k]!) && three.some((c) => positions[3 * c + k]! <= high[k]!))) about.push(...three);
+    }
+    if (!about.length) continue;
+    const skin = new TriTree(positions, Uint32Array.from(about));
+    for (const { i, corners } of few) known[i] = corners.some((c) => skin.nearest(positions[3 * c]!, positions[3 * c + 1]!, positions[3 * c + 2]!, nearMm) < nearMm);
+  }
+  const line = [...spots.keys()].filter((i) => known[i]);
+  for (const i of line) for (const o of spots[i]!.beside) if (!known[o]) {
+    known[o] = true;
+    side[o] = side[i]!;
+    line.push(o);
+    for (const t of spots[o]!.list) mine[t] = side[o]!;
+  }
+  if (known.every(Boolean)) return;
+  const skins = [0, 1].map((v) => new TriTree(positions, Uint32Array.from([...mine.keys()].filter((t) => mine[t] === v && known[of[t]!]).flatMap((t) => [indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!]))));
+  spots.forEach(({ list: [first, ...more] }, i) => {
+    if (known[i]) return;
+    const at = [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, c) => sum + positions[3 * indices[3 * first! + c]! + k]! / 3, 0)) as Vec3, [rest, part] = skins.map((q) => q.nearest(at[0], at[1], at[2], Infinity));
+    for (const t of [first!, ...more]) mine[t] = Number(part! < rest!);
+  });
 }
 
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }

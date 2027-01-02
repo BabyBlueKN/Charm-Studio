@@ -17,6 +17,8 @@ export interface CutCrumbSizes {
   leftShare: number;
   /** From cleanup 28: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
   hiddenMm3?: number;
+  /** From cleanup 39: a piece with no more than this in it, mm3, is none, whatever its length and its skin: a flake or a thread. */
+  nothingMm3?: number;
 }
 
 /** Which parts of a cut are left out as crumbs. Never the largest of what was chosen, nor of the rest unless nothing but a lump of the inside is left of it. Triangles with source -1 are faces of cuts. */
@@ -24,6 +26,7 @@ export function cutCrumbs(parts: readonly { mesh: TriMesh & { source: Int32Array
   const most = (chosen: boolean) => { const all = parts.filter((p) => p.chosen === chosen); return all.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), all[0]!); }, piece = most(true), body = most(false);
   return parts.map((p) => {
     if (p === piece || (p === body && !(piece && p.volumeMm3 <= sizes.leftShare * piece.volumeMm3))) return false;
+    if (sizes.nothingMm3 && p.volumeMm3 <= sizes.nothingMm3) return true;
     const { positions: q, indices: x, source } = p.mesh, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const v of x) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[3 * v + k]!); hi[k] = Math.max(hi[k]!, q[3 * v + k]!); }
     const splinter = p.chosen && p.volumeMm3 <= (sizes.chosenShare ?? 0) * piece.volumeMm3;
