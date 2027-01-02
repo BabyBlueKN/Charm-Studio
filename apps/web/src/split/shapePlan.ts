@@ -93,21 +93,43 @@ const closes = (q: Piece): number => 1 - Math.hypot(...q.n) / 2 / (q.mm2 || 1);
 const longest = (q: Pick<Piece, 'beside'>): [number, number] => [...q.beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
 const round = (q: Piece): number => [...q.beside.values()].reduce((a, b) => a + b, 0);
 
-/**
- * A list with the left one of two alike before the right one, in the two places they have. By size alone it would hang on less than a hundredth of a
- * millimetre which of two sleeves comes off first, and the cuts after it differ. Two are alike when they are as large, as wide and as high as each
- * other, worth as much, and lie on two sides of the figure, clear of each other: a front and a back, both in the middle, are no pair and go by size.
- */
+/** Match both ways before changing the order. A tie has no unique mirror partner. */
 function leftFirst(list: readonly number[], of: (i: number) => Pick<PartFacts, 'left' | 'right' | 'top' | 'low'> & { mm2: number; worth: number }, { tall, middle }: ReturnType<typeof sizeOf>): number[] {
-  const aside = (i: number): number => (of(i).left + of(i).right) / 2 - middle;
-  const out = [...list], done = new Set<number>(), { size, place } = splitterDefaults.partNames.alike, near = (a: number, b: number): boolean => Math.min(a, b) >= (1 - size) * Math.max(a, b), off = (a: number, b: number): number => { const p = of(a), q = of(b); return Math.max(Math.abs(p.top - q.top), Math.abs(p.low - q.low), Math.abs(p.left - p.right - q.left + q.right)); };
-  out.forEach((a, i) => {
-    if (done.has(a)) return;
-    const p = of(a), b = out.slice(i + 1).filter((o) => { const q = of(o); return !done.has(o) && near(p.mm2, q.mm2) && near(p.worth, q.worth) && aside(a) * aside(o) < 0 && Math.abs(aside(a) - aside(o)) > place * tall && off(a, o) < place * tall; }).sort((c, d) => off(a, c) - off(a, d))[0];
-    if (b === undefined) return;
-    done.add(a).add(b);
-    if (aside(b) > aside(a)) { out[out.indexOf(b)] = a; out[i] = b; }
+  const { size, place, centerMargin } = splitterDefaults.partNames.alike;
+  const limit = place * tall, clear = limit + centerMargin * tall;
+  const near = (a: number, b: number): boolean => Math.min(a, b) >= (1 - size) * Math.max(a, b);
+  const parts = list.map((id) => {
+    const p = of(id);
+    return { id, p, x: (p.left + p.right) / 2 - middle, z: (p.top + p.low) / 2, width: p.left - p.right };
   });
+  const nearest = parts.map((a) => {
+    if (Math.abs(a.x) <= clear) return -1;
+    let best = Infinity, match = -1;
+    for (const [i, b] of parts.entries()) {
+      if (Math.abs(b.x) <= clear || a.x * b.x >= 0 || Math.abs(a.x + b.x) >= limit) continue;
+      if (!near(a.p.mm2, b.p.mm2) || !near(a.p.worth, b.p.worth)) continue;
+      if (Math.max(Math.abs(a.p.top - b.p.top), Math.abs(a.p.low - b.p.low), Math.abs(a.width - b.width)) >= limit) continue;
+      const distance = Math.hypot(a.x + b.x, a.z - b.z);
+      if (distance < best) { best = distance; match = i; }
+      else if (distance === best) match = -1;
+    }
+    return match;
+  });
+
+  // Keep unpaired slots fixed. Fill the other slots in order of each pair's
+  // first appearance so a small area change cannot interleave two pairs.
+  const slots: number[] = [], paired: number[] = [];
+  nearest.forEach((j, i) => {
+    if (j < 0 || nearest[j] !== i) return;
+    slots.push(i);
+    if (i < j) {
+      const a = parts[i]!, b = parts[j]!;
+      if (a.x > 0) paired.push(a.id, b.id);
+      else paired.push(b.id, a.id);
+    }
+  });
+  const out = [...list];
+  slots.forEach((slot, i) => { out[slot] = paired[i]!; });
   return out;
 }
 
