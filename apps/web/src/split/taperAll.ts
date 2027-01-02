@@ -2,7 +2,7 @@
 import type { Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { otherPart } from './newSize';
-import { CLEANUP, isHand, partedAt, taperShape, taperSizes, withSeams, type CutStep, type JointChoice, type PegChoice, type TaperStep } from './recipe';
+import { CLEANUP, handSizes, isHand, partedAt, taperShape, withSeams, type CutStep, type JointChoice, type PegChoice, type TaperStep } from './recipe';
 import type { CutLine, CutLineFailed } from './toolDesk';
 
 interface Was { key: string; flats?: readonly { cut: string }[]; clean?: { connectors: readonly { kind: string; placed?: unknown }[] } }
@@ -42,7 +42,7 @@ export async function taperSteps(step: CutStep, kind: TaperKind, api: LineAsk): 
   if (!line) return [];
   const cut = await api.cutLine(step.part, line, way);
   if (!cut.ok) return [];
-  const taper: Omit<TaperStep['taper'], 'on'> = { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, shape: taperShape(), sizes: taperSizes() };
+  const taper: Omit<TaperStep['taper'], 'on'> = { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, shape: taperShape(), sizes: handSizes() };
   return (['part', 'body'] as const).map((on) => withSeams({ part: step.part, taper: { ...taper, on }, ...also } as CutStep));
 }
 interface Made { key: string; min: Vec3; max: Vec3; volumeMm3: number }

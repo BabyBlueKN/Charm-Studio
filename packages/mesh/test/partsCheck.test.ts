@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { catchesAt, caughtAt, checkParts, comesOffWith, lockedIn, takenOff, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { catchesAt, caughtAt, checkParts, comesOffWith, lockedIn, takenOff, connect, cutInlay, cutTaper, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { box, invert, join, sphere } from './shapes';
 
 const D = splitterDefaults, sizes: PartsCheckSizes = { ...D.partsCheck, thinMm: D.project.nozzleMm, thinReachMm: D.partsCheck.thinReachNozzles * D.project.nozzleMm };
@@ -31,6 +31,41 @@ function wedge(degrees: number): TriMesh {
   const h = 12 * Math.tan((degrees * Math.PI) / 180);
   return meshOf(new engine.CrossSection([[[0, 0], [12, 0], [12, h]]]).extrude(20));
 }
+
+describe('check before printing: the wall left behind a joint that tapers in', () => {
+  const { leanDeg, gapMm, deepMm, wallMm } = D.taperCut, own = { ...D.curveCut, ...D.taperCut, madeIsSkin: true };
+  /** A post on a plate so thick, cut off at the plate with nothing looked at behind the joint, as before 2027-01-01. */
+  const plateOf = (thickMm: number): TriMesh => {
+    const M = engine.Manifold, model = meshOf(M.union([block([-30, -30, -thickMm], [30, 30, 0]), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5));
+    const line = Array.from({ length: 60 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 60; return [8 * Math.cos(a), 8 * Math.sin(a), 0]; });
+    return cutTaper(engine, model, line, [0, 0, 1], 'part', { deepMm, leanDeg, gapMm }, { ...own, less: [1], wallMm: undefined }).parts[1].mesh;
+  };
+  const look = (thickMm: number, floors: Vec3[] = [[0, 0, 1]]): PartsFinding[] => { const g = checkParts([{ mesh: plateOf(thickMm), ways: [], floors }], [], { ...sizes, wallMm }); for (;;) { const r = g.next(); if (r.done) return r.value; } };
+  it('tells of less than the 1.2 mm a new cut has to leave, and of no more', () => {
+    const [f, ...more] = look(2.9);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'thin', part: 0, joint: true });
+    expect(f!.mm).toBeCloseTo(2.9 - deepMm - D.taperCut.flatGapMm, 1);
+    expect(f!.areaMm2).toBeGreaterThan(50);
+    expect(look(3.4)).toEqual([]);
+  });
+  it('tells of a wall that the nozzle leaves out once, and not as a joint', () => {
+    expect(look(2.3).map((q) => [q.kind, q.joint])).toEqual([['thin', undefined]]);
+  });
+  // The elbow of a figure: the skin leans in under the rim of the flat face, which is an edge (2027-01-01).
+  it('takes a thin strip along the rim of a good joint for an edge', () => {
+    const lean = Math.tan((35 * Math.PI) / 180), limb = meshOf(engine.Manifold.cylinder(40, 8, 8, 96, true).refineToLength(1.5).warp((q) => { q[0] = q[0]! + lean * q[2]!; }));
+    const line = Array.from({ length: 96 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 96; return [8 * Math.cos(a), 8 * Math.sin(a), 0]; }), cut = cutTaper(engine, limb, line, [0, 0, 1], 'part', { deepMm, leanDeg, gapMm }, own);
+    const g = checkParts([{ mesh: cut.parts[1].mesh, ways: [], floors: [[0, 0, 1]] }], [], { ...sizes, wallMm });
+    let r = g.next();
+    while (!r.done) r = g.next();
+    expect(r.value.filter((f) => f.joint)).toEqual([]);
+  });
+  it('leaves parts alone whose joints were made with other walls', () => {
+    expect(look(2.9, [])).toEqual([]);
+    expect(look(2.9, [[0, 0, -1]])).toEqual([]);
+  });
+});
 
 describe('check before printing: walls too thin for the nozzle', () => {
   it('finds a plate thinner than the nozzle, with how thin it is and where', () => {

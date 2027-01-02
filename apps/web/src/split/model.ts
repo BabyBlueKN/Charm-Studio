@@ -2271,6 +2271,7 @@ export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, b
     const made = get().now.parts.filter((p) => !was.has(p.key)), size = (p: ModelPart): number => p.volumeMm3, largest = made.reduce((a, b) => (size(b) > size(a) ? b : a));
     // A piece cut off along a line has moved away; a straight cut moves both sides, and the largest is the body.
     const body = 'plane' in cut ? largest : made.find((p) => p.way === old.way) ?? largest, rest = made.filter((p) => p !== body), piece = rest.reduce((a, b) => (size(b) > size(a) ? b : a), rest[0]!);
+    if (request?.also && request.last) together(get().now.cuts);
     done(cut.part);
     if (hold && piece) {
       if (!get().pegs.on) pegsSince(s.now);
@@ -2903,7 +2904,9 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   }
   return out;
 }
-const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
+/** The ways the flat faces of a part look in which the other side of a joint that tapers in sits: behind them a wall has to stay. */
+const floorsOf = (s: ModelState, key: string): Vec3[] => s.now.cuts.flatMap((c) => ('taper' in c && key.startsWith(`${c.part}.`) ? [c.taper.on === 'part' ? c.taper.way : (c.taper.way.map((v) => -v) as Vec3)] : []));
+const checkList = (s: ModelState) => s.now.parts.map(({ key }) => { const floors = floorsOf(s, key); return { key, ways: plannedWays(s, key), ...(floors.length && { floors }), ...downOf(s, key) }; });
 /** What the room behind the seams goes by, beside how the parts lie. */
 const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now.seats ?? [], s.pegs.on ? s.pegs.gapMm : null];
 
@@ -3519,7 +3522,7 @@ async function makeStep(input: CutStep | string[], of: number, onStage?: (stage:
   // Kept with what it made, so that it shows when it comes out otherwise another day.
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
-  stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes), ...(!again && cuttingPlan() && begun?.session === me && from.cuts.length > begun.cuts && { withLast: true as const }) };
+  stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes), ...(!again && cuttingPlan() && begun?.session === me && from.cuts.length > begun.cuts && { withLast: true as const }), ...(!again && request?.also && { withLast: true as const }) };
   const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : drops.length > 1 ? new Set(drops) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...((from.seats || seats) && { seats: [...(from.seats ?? []), ...(seats ?? [])] }), ...(health && { health }) };
   // Keep ordinary drop steps in saved designs. Replay them as one Undo step.
   for (const part of drops.slice(1)) now.cuts.push({ part, drop: true, made: madeOf([]), withLast: true });
