@@ -9,6 +9,7 @@
 - Splitter: a planned part that another one is cut out of along a flat plane keeps its name. It was called "Loose piece" and told as not planned.
 - Splitter: a planned part that comes off in several pieces, such as a collar that the neck parts, gives each of them its name ("Collar", "Collar, piece 2") and says so. The second one was called "Loose piece".
 - A split that was kept before is made again exactly as it was.
+- The higher flat face that the part below stands on is tried only for the way out that is best without it, and kept only where it leaves no more skin on the wrong side.
 
 ## Test results
 
@@ -20,3 +21,4 @@
 - 2,000 slivers on a sheet of 320,000 triangles are sorted in 0.13 s.
 - New tests in `inlayWay`, `cutCrumbs`, `pull`, `straySkin`, `worker.pull` and `planCount`; those for the faults failed before.
 - Not printed.
+- `packages/mesh/test/straySkin.test.ts`: where the higher flat face is refused, the cut is the one without it. Counted from the start, the whole way out was lost with it: on a real neck 26 mm2 of skin stayed behind in place of 1.4.

@@ -126,4 +126,19 @@ describe('the flat face behind a seam that is not even', () => {
     expect(stands(splitterDefaults.pullFlat)).toBeLessThan(300);
     expect(stands({ ...splitterDefaults.pullFlat, ...splitterDefaults.pullStands })).toBeGreaterThan(500);
   }, 120_000);
+  it('never costs the way out: where the higher face is refused, the cut is the one without it', async () => {
+    const engine = await loadEngine(), m = engine.Manifold.cube([30, 30, 60], true).translate(0, 0, 30).refineToLength(1).getMesh(), mesh = { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), colours: new Uint8Array(m.triVerts.length) };
+    const middle = (t: number, k: number): number => [0, 1, 2].reduce((sum, c) => sum + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0), on = Uint8Array.from({ length: mesh.indices.length / 3 }, (_, t) => Number(middle(t, 2) > 30 + 0.4 * Math.sin(1.3 * (middle(t, 0) + 2 * middle(t, 1)))));
+    const { pastMm, ...kept } = splitterDefaults.pullStands, top = (r: ReturnType<typeof cutPull>): number => r.parts.find((q) => q.chosen)!.volumeMm3;
+    const cut = (flat: NonNullable<PullSizes['flat']>, fits?: (made: ReturnType<typeof cutPull>) => boolean): ReturnType<typeof cutPull> => cutPull(engine, mesh, on, { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm, flat }, undefined, false, undefined, fits);
+    const low = cut(splitterDefaults.pullFlat), high = cut({ ...splitterDefaults.pullFlat, pastMm });
+    expect(Math.abs(top(low) - top(high))).toBeGreaterThan(50);
+    // Whoever asked turns the higher face down: counted from the start, the whole way would be lost with it.
+    const fits = (made: ReturnType<typeof cutPull>): boolean => Math.abs(top(made) - top(high)) > 1, now = cut({ ...splitterDefaults.pullFlat, pastMm, ...kept }, fits);
+    expect(now.at).toBe(low.at);
+    expect(top(now)).toBeCloseTo(top(low), 3);
+    let before: number | null = null;
+    try { before = cut({ ...splitterDefaults.pullFlat, pastMm }, fits).at; } catch { /* No way at all. */ }
+    expect(before).not.toBe(low.at);
+  }, 120_000);
 });

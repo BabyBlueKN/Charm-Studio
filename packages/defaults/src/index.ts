@@ -863,8 +863,8 @@ export const splitterDefaults = {
    * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
    */
   pullFlat: { rise: 7, mostLeanDeg: 52, smooth: true, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
-  /** From cleanup 39 also: the flat face lies one layer past the highest point of the seam (`pastMm` of `PullSizes.flat`). Up to half a step of the grid short of it, a ring of 54 mm stood on a few peaks of its seam, with its whole flat top 0.35 mm above the plate; with this on 1,690 of 1,840 mm2. */
-  pullStands: { pastMm: 0.2 },
+  /** From cleanup 39 also: the flat face lies one layer past the highest point of the seam (`pastMm` of `PullSizes.flat`). Up to half a step of the grid short of it, a ring of 54 mm stood on a few peaks of its seam, with its whole flat top 0.35 mm above the plate; with this on 1,690 of 1,840 mm2. The way out is chosen without it, and it is kept only where no more than `moreMm2` more skin stays on the wrong side: on a neck it left 26 mm2 in place of 1.4. */
+  pullStands: { pastMm: 0.2, moreMm2: 0.5 },
   /** The same for a cut kept with cleanup 24 or 25. From 26 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /**

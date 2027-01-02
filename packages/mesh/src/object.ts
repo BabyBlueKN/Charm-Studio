@@ -165,7 +165,30 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(...given: Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never): PullCut {
+export function cutPull(...given: PullAsk): PullCut {
+  const [engine, mesh, chosen, plain, onStage, along, failed, fits, placesOnly] = given, { pastMm, moreMm2, ...flat } = plain.flat ?? {};
+  if (!plain.flat || pastMm === undefined || moreMm2 === undefined) return cutPullOnce(...given);
+  // The way is chosen without it, and only that one is then cut with the face a little higher: where that changes the seam or is refused, as on a
+  // neck whose skin stayed behind, the cut stays as it was.
+  const low = { ...plain.flat, pastMm: undefined, moreMm2: undefined }, cut = cutPullOnce(engine, mesh, chosen, { ...plain, flat: low }, onStage, along, failed, fits, placesOnly);
+  if (!cut.flat || plain.notWays?.length) return cut;
+  try {
+    const higher = cutPullOnce(engine, mesh, chosen, { ...plain, flat: { ...low, ...flat, pastMm, moreMm2: undefined }, onlyWay: cut.at }, onStage, along, undefined, fits, placesOnly);
+    const free = (c: PullCut): boolean => !plain.comesOff || comesOff(c, plain.comesOff, plain.looseMm3);
+    if (higher.flat && higher.parts.length <= cut.parts.length && leftBehind(mesh, chosen, higher) <= leftBehind(mesh, chosen, cut) + moreMm2 && (free(higher) || !free(cut))) return higher;
+  } catch (e) {
+    if (!(e instanceof MeshError) || !REFUSALS.has(e.code)) throw e;
+  }
+  return cut;
+}
+/** Skin that lies on the other side than was chosen, mm2. */
+function leftBehind(mesh: TriMesh, chosen: Uint8Array, { parts }: PullCut): number {
+  const on = new Map<number, number>();
+  chosen.forEach((yes, t) => on.set(mesh.source ? mesh.source[t]! : t, yes));
+  return parts.reduce((sum, { mesh: m, chosen: part }) => m.source.reduce((a, s, t) => (s >= 0 && on.has(s) && !!on.get(s) !== part ? a + triangleArea(m.positions, m.indices, t) : a), sum), 0);
+}
+type PullAsk = Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never;
+function cutPullOnce(...given: PullAsk): PullCut {
   const [, mesh, chosen, plain, , along = false, failed, fits, placesOnly = false] = given, was = fits ? undefined : knownAs(`${printOf(mesh, chosen, plain)}/${!!plain.own}`).refused, key = `${along}/${placesOnly}/${failed ? [...failed].join() : '-'}/${plain.onlyWay ?? '-'}/${plain.notWays?.join() ?? '-'}`, no = was?.get(key);
   // Asked for once more just as before: refused as before, without going through all of it again.
   if (no) {
