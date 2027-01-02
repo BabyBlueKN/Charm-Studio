@@ -129,6 +129,12 @@ it('leans the wall in further where the joint would be seen from outside beside 
   expect(gone(now)).toBeLessThan(0.7);
   expect(now.gates.passed).toBe(true);
 });
+// The ankle of a figure: a line of 18 mm, and 2.8 mm2 of the joint to be seen on the front of the foot, as much as is let pass round a waist (2027-01-01).
+it.each([[3, 28], [5, 32], [5, 35]])('lets less of the joint be seen on a short line: a limb of %s mm radius that slants by %s degrees', (r, deg) => {
+  const lean = Math.tan((deg * Math.PI) / 180), limb = meshOf(engine.Manifold.cylinder(30, r, r, 96, true).warp((q) => { q[0] = q[0]! + lean * q[2]!; })), { parts } = cutTaper(engine, limb, ring((a) => [r * Math.cos(a), r * Math.sin(a), 0]), [0, 0, 1], 'part', SHAPE, SIZES);
+  const tree = new TriTree(parts[1].mesh.positions, parts[1].mesh.indices);
+  for (let a = 0; a < 2 * Math.PI; a += 0.05) expect(tree.nearest(r * Math.cos(a) - lean * 0.9, r * Math.sin(a), -0.9)).toBeLessThan(0.05);
+});
 // On a figure of 1.1 million triangles the engine ran out of memory, as every try that failed kept what it had made until the last one (found 2027-01-01).
 it('gives back what a try made as soon as it fails', () => {
   const C = (h: number, r: number, z: number): Manifold => engine.Manifold.cylinder(h, r, r, 96).translate([0, 0, z]), lock = engine.Manifold.cube([3, 3, 4], true).translate([10, 0, 1.5]);

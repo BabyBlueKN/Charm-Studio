@@ -107,6 +107,9 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
 }
 /** So far from the line the thin edge beside the taper may run out, mm, as skin and wall meet there; the wall that lies open beyond it is counted. Where that is too much the wall leans by this much instead, degrees. */
 const OPEN_FROM_MM = 1, OPEN_STEP_MM2 = 0.04, LEAN_MORE_DEG = 60;
+/** On a short line less of it is let pass, mm2 for every mm: 0.7 mm2 is nothing round a waist, and a hole in the front of a foot whose line is 18 mm long (2027-01-01). Three times as much from half as
+ * far from the line on, which is all there is of a joint 1 mm deep: good joints had up to 0.04 mm2 for every mm there, those that were seen 0.08 and more. */
+const OPEN_PER_MM = 0.02;
 /**
  * How much of the taper of a cut lies open to the outside, mm2, further than `fromMm` from its line: where the skin leans in nearly as the wall does, what is left of the
  * hollow side between them is thinner than the room beside the wall, and was gone: at the elbow of a figure 7 mm2 of the joint were seen from outside (2027-01-01). On ten
@@ -152,6 +155,7 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
   let first: unknown = null, thin: unknown = null, thinAs: number | null = null;
   // Straight up from the line at every depth first. The way outward can leave the line beside a notch, so it is only for what is refused otherwise (review of 2026-12-31).
   const deeps = [...new Set(less.map((share) => Math.max(leastDeepMm, share * shape.deepMm)))].filter((d, i, all) => all.slice(0, i).every((q) => d < q));
+  const mostOpen = openMm2 === undefined ? Infinity : Math.min(openMm2, OPEN_PER_MM * line.reduce((s, q, i) => s + Math.hypot(...q.map((v, k) => v - line[(i + 1) % line.length]![k]!)), 0));
   // In even steps along the line first, as every cut before was made; then from corner to corner, where a step past a corner of a box left the two joined there.
   // Only for cuts that measure the wall: a step that was kept before is made again in the way it was made, or its parts would differ (review of 2027-01-01).
   const corners = wallMm === undefined ? [] : cornersOf(line, sizes.stepMm), ways: [GrooveSizes | null, readonly number[] | null][] = [[null, null], ...(corners.length ? [[null, corners] as [null, number[]]] : []), ...(around ? [[around, null] as [GrooveSizes, null]] : [])];
@@ -163,16 +167,16 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
       let cut = made(shape.leanDeg);
       // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there; half as much is let pass of it, half as far from the line:
       // at the elbow of a figure a strip of 1 mm was still seen at 2 mm deep, and hardly any at 1.5 mm.
-      if (openMm2 !== undefined && openBeside(cut, line, shape.gapMm) > openMm2) {
+      if (openMm2 !== undefined && (openBeside(cut, line, shape.gapMm) > mostOpen || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > 3 * mostOpen)) {
         thinAs = as;
         if (shape.leanDeg < LEAN_MORE_DEG) cut = made(LEAN_MORE_DEG);
-        if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > openMm2 / 2) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
+        if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > Math.min(openMm2 / 2, mostOpen)) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
       }
       if (wallMm !== undefined) {
         const left = wallBehind(cut, wallMm);
         if (left < wallMm - 1e-3) {
           thinAs = as;
-          throw (thin = new MeshError('cut-failed', left >= THROUGH_MM ? `The part is too thin behind this line: only ${left.toFixed(1)} mm would be left behind the joint, and it needs ${wallMm} mm.` : 'The part is too thin behind this line: the joint would come out on the other side.'));
+          throw (thin = new MeshError('cut-failed', left >= THROUGH_MM ? `The part is too thin behind this line: only ${(Math.floor(10 * left) / 10).toFixed(1)} mm would be left behind the joint, and it needs ${wallMm} mm.` : 'The part is too thin behind this line: the joint would come out on the other side.'));
         }
       }
       if (on === 'part') return { ...cut, deepMm };

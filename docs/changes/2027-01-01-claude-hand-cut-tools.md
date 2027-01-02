@@ -15,4 +15,4 @@ Kept designs are made again as they were. Not tested in print.
 
 ### 2027-01-01: Cuts by hand, made-up figures
 
-Each of these failed before the change: a wall of 1.2 mm behind a taper at six heights over the bottom of a rod, lines of 3, 4 and 5 corners on a box, two arms clicked at once against one arm alone, a top of 2 mm along the edges of the model, a slanting limb whose joint was seen from outside, and a refused cut whose tries kept what they had made. Computer sizes only.
+Each of these failed before the change: a wall of 1.2 mm behind a taper at six heights over the bottom of a rod, lines of 3, 4 and 5 corners on a box, two arms clicked at once against one arm alone, a top of 2 mm along the edges of the model, slanting limbs whose joint was seen from outside, thick and as thin as an ankle, and refused and good cuts that kept what they had made in the 3D engine. A step kept before, round a rod of 5 and of 3 corners, comes out the same to the last triangle. Computer sizes only.
