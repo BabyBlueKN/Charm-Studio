@@ -744,12 +744,13 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
 });
 
 it('reads back a cut that tapers in from its line, with its sizes, and refuses one that is damaged', () => {
-  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = taperSizes(), shape = taperShape(), good = { line, way: [0, 0, 1], on: 'part', shape, sizes }, { around, ...before } = sizes;
+  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = taperSizes(), shape = taperShape(), good = { line, way: [0, 0, 1], on: 'part', shape, sizes }, { around, ...before } = sizes, { wallCheck: _version, ...sampled } = sizes, { wallMm: _, ...unmeasured } = sampled;
   const r = (taper: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', taper, seams: CLEANUP }], names: {} });
-  // One from before has no way outward, and is read as it is.
-  for (const t of [good, { ...good, on: 'body' }, { ...good, sizes: before }]) expect(readRecipe(structuredClone(r(t)))).toEqual(r(t));
+  expect(sizes.wallCheck).toBe(2);
+  // Preserve both earlier versions, including the one that sampled the wall.
+  for (const t of [good, { ...good, on: 'body' }, { ...good, sizes: before }, { ...good, sizes: sampled }, { ...good, sizes: unmeasured }, { ...good, sizes: { ...sizes, openMm2: 2 } }]) expect(readRecipe(structuredClone(r(t)))).toEqual(r(t));
   for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, way: undefined }, { ...good, on: 'both' }, { ...good, shape: null }, { ...good, shape: { ...shape, deepMm: 0 } }, { ...good, shape: { ...shape, leanDeg: 90 } },
-    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, flatGapMm: undefined } }, { ...good, sizes: { ...sizes, less: [] } }, { ...good, sizes: { ...sizes, around: null } }, { ...good, sizes: { ...sizes, around: { ...around, reachMm: undefined } } }]) expect(readRecipe(r(bad))).toBeNull();
+    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, flatGapMm: undefined } }, { ...good, sizes: { ...sizes, less: [] } }, { ...good, sizes: { ...sizes, wallMm: null } }, { ...good, sizes: { ...sizes, wallCheck: 3 } }, { ...good, sizes: { ...sizes, openMm2: null } }, { ...good, sizes: { ...sizes, around: null } }, { ...good, sizes: { ...sizes, around: { ...around, reachMm: undefined } } }]) expect(readRecipe(r(bad))).toBeNull();
   expect(withSeams({ part: '0', taper: good } as never)).toEqual({ part: '0', taper: good, seams: CLEANUP });
 });
 

@@ -324,7 +324,7 @@ export function toolDesk({ part, whole, faces, colours, engine, keep, around, sk
             first ??= error;
           }
         }
-        return { ok: false, message: first!.message, stretch: null };
+        return { ok: false, message: first!.message, stretch: null, ...(!ask.either && first!.code === 'too-deep' && { thin: true as const }) };
       }
       let cut: CurveCut;
       try {

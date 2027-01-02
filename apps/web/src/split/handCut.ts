@@ -6,7 +6,8 @@ import type { ModelWorkerApi } from './worker';
 
 type Api = Comlink.Remote<ModelWorkerApi>;
 export interface CutDesk { api: Api; lost: Promise<never>; end(why?: Error): void }
-export interface HandRequest { since: number; check?: CutAsked }
+/** `also`: one Undo takes it back together with the cut before; `last`: nothing more comes with it. */
+export interface HandRequest { since: number; check?: CutAsked; also?: true; last?: true }
 export class RefusedCut extends Error {
   constructor(readonly why: Extract<CutTried, { ok: false }>) { super(why.message); }
 }
