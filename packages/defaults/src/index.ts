@@ -2025,6 +2025,15 @@ export const figureProfiles = {
   'figure-quality': { layer: 0.3, shape: { thin: 0.2, thick: 0.3, stepMm: 0.06, share: 0.03, leastNz: 0.2 }, most: { outer_wall_speed: 60, inner_wall_speed: 150, top_surface_speed: 100 } },
   'figure-ultra': { layer: 0.2, shape: null, most: { outer_wall_speed: 40, inner_wall_speed: 120, top_surface_speed: 60 } },
 } as const;
+/**
+ * The order of the walls (owner, 2027-01-01): in the profiles of `figures` and, for the models of a design, of `designs`, a part without overhangs prints its outer wall
+ * between two inner ones. `leanDeg`: from upright; at 25 degrees and layers of 0.2 mm a fifth of a line of 0.42 mm lies over nothing. `crumbMm2`: so much skin that leans
+ * more does not count. First values, NOT PROVEN by a print. Cookie cutters have their standard.
+ */
+export const wallOrderDefaults = {
+  between: 'inner-outer-inner wall', leastWalls: 3, leanDeg: 25, crumbMm2: 1, plateMm: 0.05,
+  figures: ['figure-quality', 'figure-ultra'] as readonly string[], designs: ['max-detail', 'intelligent'] as readonly string[],
+} as const;
 /** Speed is said to save little where it takes less than this share off Balanced. */
 export const littleSavedShare = 0.1;
 

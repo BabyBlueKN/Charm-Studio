@@ -1,5 +1,6 @@
 /** The Print page for a design of the Cookie Cutter or the 3D Editor. Saves with `exportBambu`, like the older windows. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { isBetween } from '@charm-studio/bambu3mf';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
 import { fileInUse, fileRules, fitting, NO_CHANGES } from '@charm-studio/printopt';
@@ -39,6 +40,7 @@ import { SHAPE_WORDS } from './pieceShapes';
 import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
 import { FileLine } from './FileLine';
+import { WallOrder } from './WallOrder';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
 import { fileRinse, rinseStops } from '../printing/contact';
@@ -110,6 +112,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
             : file ? null
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
         {arachne && <Fact label="Wall generator" testId="print-walls">{arachne === 'all' ? 'Arachne' : 'Arachne for text and artwork'}</Fact>}
+        {settable && !cookie && !file && rep.plan?.ok && <WallOrder strategy={strategy} between={rep.plan.plan.objects.map((q) => isBetween(q.settings))} />}
         <FileLine />
         <ByPrintsLine printer={printer?.modelName} cost={takes} />
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}

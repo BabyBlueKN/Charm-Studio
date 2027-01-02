@@ -50,6 +50,7 @@ import { awayNumber, setAway, useAwayOf } from '../printing/colorAway';
 import { useWaysUp } from './useWaysUp';
 import { alikeOffers, alikeSaving, insteadOf, LESS, type AlikeOffer, type Meets } from './alike';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
+import { WallOrder } from './WallOrder';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { HardSupportBefore, heldSaidOf, HoldSays, movedHint, saidBefore, type Here } from './BeforeHints';
@@ -380,6 +381,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         {speedNo && <p className="print-hint" data-testid="print-quality-little">{speedNo}</p>}
+        {shown && <WallOrder strategy={way.strategy} between={shown.plates.flatMap((q) => q.parts.map((x) => !!x.between))} />}
         <FileLine model />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />
         <LessChanging rows={fineRows} done={lessDone.fine} disabled={off} label="Fine layers where they show" testId="print-fine-less" />

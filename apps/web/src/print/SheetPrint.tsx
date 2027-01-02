@@ -21,6 +21,7 @@ import { aboutTime, costGrams, costNote, littleSaved } from './costs';
 import { ArrangeWays, ShareWith } from './ArrangeWays';
 import { FewestButton } from './FewestButton';
 import { CareRow, EdgeRow, HowCost, HowParts, HowRows, ShowOn } from './HowParts';
+import { WallOrder } from './WallOrder';
 import { Cards, ColourRow, Fact, Group, Pick } from './parts';
 import { PrintPage } from './PrintTab';
 import { PAIR } from './TwoPrinters';
@@ -174,7 +175,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
             <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={second && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
           </ArrangeWays>
         ) : cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
-        <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(takes(q.id)) }))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />{littleSaved(takes('figure-speed'), takes(BALANCED)) && <p className="print-hint" data-testid="print-quality-little">{littleSaved(takes('figure-speed'), takes(BALANCED))}</p>}</Group>
+        <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={FIGURE_QUALITIES.map((q) => ({ ...q, note: costNote(takes(q.id)) }))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />{littleSaved(takes('figure-speed'), takes(BALANCED)) && <p className="print-hint" data-testid="print-quality-little">{littleSaved(takes('figure-speed'), takes(BALANCED))}</p>}{shown && <WallOrder strategy={p.strategy} between={shown.plates.flatMap((q) => q.parts.map((x) => !!x.between))} />}</Group>
         {printing.length > 0 && <HowParts list h={h} how={how} parts={called} layers={each.layers} before={each.before} after={each.after} even={each.even.map(nameOf)} whyEven={null} over={ready ? each.over : []} together={!ready || printing.some((q) => q.painted) ? null : { words: items.length > 1 ? 'one color on each plate' : 'only one part' }} colorOf={(hex) => p.to.spools.find((q) => q.hex.slice(0, 7).toLowerCase() === hex.toLowerCase())?.colour ?? null} />}
         <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">{p.plan.map((ink) => {
