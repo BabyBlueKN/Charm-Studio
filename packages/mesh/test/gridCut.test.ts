@@ -35,6 +35,43 @@ describe('the cut', () => {
   const branched = (left: boolean) => meshOf(block(600, 20, 40).add(block(30, 12, 40, [280, 19, 0]))
     .add(block(112, 20, 40, [left ? 198 : 290, 30, 0])));
   const nearLimit = (m: Local) => gridCut(engine, m, { cuts: evenCuts([3, 1, 1]), ...GAPS, mostMm: [100, 206, 100] }, { ...SIZES, railReachMm: 4.5 });
+  // The right half carries the rail below the level cut. Only the tips stick up through it.
+  const tipped = (width: number, tips: number) => {
+    const bar = block(400, 20, 40);
+    const m = meshOf(engine.Manifold.union([bar, ...Array.from({ length: tips }, (_, i) => block(4, 4, 4, [220 + 10 * i, 8, 38]))]));
+    const cuts = { up: [40 / 42], layers: [{ x: [0.5], y: [] }, { x: [], y: [] }] };
+    let passes = 0;
+    const result = gridCut(engine, m, { cuts, ...GAPS, mostMm: [width, 100, 100] }, {
+      ...SIZES, railReachMm: 4.5,
+      // One upright joint, so each rail pass reads this size once.
+      get leastLongMm() { passes++; return SIZES.leastLongMm; },
+    });
+    return { result, trials: passes - 1 }; // Leave out the final build.
+  };
+  it('skips rail trials for tips that leave the footprint and assembly order alone', () => {
+    const { result, trials } = tipped(206, 6);
+    expect(result.joined).toBe(6);
+    expect(trials).toBe(0);
+  });
+  it('takes in a tip when the rail alone already exceeds the limit', () => {
+    const { result } = tipped(202, 1);
+    expect(result.joined).toBe(1);
+    const { min, max } = boxOf(result.parts[1]!.mesh);
+    expect([max[0] - min[0], max[2]]).toEqual([204.5, 42]);
+  });
+  it('checks the neighbor when a roof inside the new footprint would move the rail', () => {
+    // The small tab joins first. The roof then makes the left tower come last,
+    // moving the 4.5 mm rail from the 48 mm tower to the 52 mm tower.
+    const m = meshOf(block(47, 40, 60).add(block(54, 40, 50, [46, 0, 0]))
+      .add(block(50, 20, 5, [0, 10, 55])).add(block(12, 10, 4, [30, 39, 0]))
+      .add(block(12.5, 4, 4, [38, 48, 0])));
+    const cuts = { up: [], layers: [{ x: [0.48], y: [] }] };
+    const run = (width: number) => gridCut(engine, m, { cuts, ...GAPS, mostMm: [width, 53, 100] }, { ...SIZES, railReachMm: 4.5 });
+    expect(run(53).joined).toBe(1);
+    const roomy = run(57);
+    expect(roomy.joined).toBe(2);
+    expect(roomy.parts[0]!.railRoots).toEqual([{ axis: 0, at: 48, out: -1 }]);
+  });
   it('keeps the old join on replay and checks the finished width on a new cut', () => {
     const m = branched(true), old = cut(m, [3, 1, 1], [100, 206, 100]), next = nearLimit(m);
     const widths = (g: GridCut) => g.parts.map(({ mesh }) => boxOf(mesh).max[0] - boxOf(mesh).min[0]);
