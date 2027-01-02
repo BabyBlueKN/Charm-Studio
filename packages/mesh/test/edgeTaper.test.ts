@@ -134,7 +134,7 @@ it('gives back what a try made as soon as it fails', () => {
   const C = (h: number, r: number, z: number): Manifold => engine.Manifold.cylinder(h, r, r, 96).translate([0, 0, z]), lock = engine.Manifold.cube([3, 3, 4], true).translate([10, 0, 1.5]);
   const model = meshOf(C(20, 14, -20).add(C(20, 8, -1)).add(C(20, 14, 3)).add(lock)), line = ring((a) => [8 * Math.cos(a), 8 * Math.sin(a), 1]), made: Manifold[] = [], most: number[] = [];
   const all = Object.getPrototypeOf(engine.Manifold.cube()) as Manifold, { split } = all, spy = vi.spyOn(all, 'split').mockImplementation(function (this: Manifold, cutter: Manifold) {
-    most.push(made.filter((m) => !m.isDeleted()).length);
+    most.push(made.filter((m) => !(m as unknown as { isDeleted(): boolean }).isDeleted()).length);
     const halves = split.call(this, cutter);
     made.push(...halves);
     return halves;
