@@ -491,6 +491,7 @@ it('says that no connector has room in a thin disc, in place of showing the bare
   changeJoin({ kind: 'taper' });
   await until(() => !tool().working && !!tool().problem);
   expect(tool().problem!.text).toContain('has no room here');
+  expect(tool().problem!.text).toContain('too thin behind this line');
   expect(canGoOn(tool(), model())).toBe(false);
   changeJoin({ kind: 'none' });
   await still();

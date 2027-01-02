@@ -152,7 +152,8 @@ it('gives back what a try made as soon as it fails', () => {
 /** The engine with every solid that it makes written down. */
 function counted(): { engine: Engine; left: () => number; made: () => number; done: () => void } {
   const all: Manifold[] = [], Real = engine.Manifold, isOne = (v: unknown): v is Manifold => v instanceof Real, note = <T>(v: T): T => { for (const q of Array.isArray(v) ? v : [v]) if (isOne(q) && !all.includes(q)) all.push(q); return v; };
-  const proto = Object.getPrototypeOf(Real.cube()) as Record<string, unknown>, was = new Map<string, unknown>();
+  const sample = Real.cube(), proto = Object.getPrototypeOf(sample) as Record<string, unknown>, was = new Map<string, unknown>();
+  sample.delete();
   for (const name of Object.getOwnPropertyNames(proto)) {
     const f = proto[name];
     if (typeof f !== 'function' || ['constructor', 'delete', 'deleteLater', 'isDeleted', 'isAliasOf', 'clone'].includes(name)) continue;
@@ -211,3 +212,44 @@ it('cuts a thin top off along the edges of the model itself, whichever way round
 });
 
 it('keeps three lines of the nozzle behind a joint', () => { expect(D.wallMm).toBeCloseTo(3 * splitterDefaults.project.nozzleMm, 9); });
+
+it.each([[0.45, 7.95], [0.03, 7]])('protects the wall over a bore of radius %s mm ending at %s mm', (radius, top) => {
+  const rod = engine.Manifold.cylinder(20, 40, 40, 120), bore = engine.Manifold.cylinder(top, radius, radius, 32), shifted = bore.translate([2, 0, 0]), drilled = rod.subtract(shifted);
+  const model = meshOf(drilled), line = ring((a) => [40 * Math.cos(a), 40 * Math.sin(a), 10]);
+  for (const solid of [drilled, shifted, bore, rod]) solid.delete();
+  const make = () => cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES);
+  if (top === 7.95) {
+    expect(make).toThrow(/too thin behind this line/);
+    // A saved cut that used point samples must still open at its original depth.
+    const { wallCheck: _version, ...saved } = SIZES;
+    expect(cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, saved).deepMm).toBe(D.deepMm);
+    return;
+  }
+  const cut = make();
+  const { positions, indices } = cut.parts[1].mesh, hits: number[] = [];
+  new TriTree(positions, indices).ray([2, 0, 10], [0, 0, -1], (_, mm) => { hits.push(mm); }, 10);
+  hits.sort((a, b) => a - b);
+  expect(hits[0]).toBeCloseTo(cut.deepMm + cut.floorGapMm, 4);
+  expect(hits.at(-1)).toBeCloseTo(10 - top, 4);
+  expect(hits.at(-1)! - hits[0]!).toBeGreaterThanOrEqual(D.wallMm);
+});
+
+it('frees every solid when split throws an ordinary error', () => {
+  const rod = engine.Manifold.cylinder(20, 10, 10, 64), model = meshOf(rod), proto = Object.getPrototypeOf(rod) as Manifold;
+  rod.delete();
+  const line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), 10], 64), count = counted();
+  const freed = vi.spyOn(proto, 'delete');
+  const error = new Error('split failed'), spy = vi.spyOn(proto, 'split').mockImplementation(() => { throw error; });
+  try {
+    expect(() => cutTaper(count.engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES)).toThrow(error);
+    expect(count.made()).toBeGreaterThan(0);
+    expect(count.left()).toBe(0);
+    expect(new Set(freed.mock.contexts).size).toBe(freed.mock.calls.length);
+  } finally { spy.mockRestore(); freed.mockRestore(); count.done(); }
+});
+
+it.each([0.5, 0.8, 1])('explains a ring %s mm above the bottom', (height) => {
+  const rod = engine.Manifold.cylinder(20, 10, 10, 64), model = meshOf(rod), line = ring((a) => [10 * Math.cos(a), 10 * Math.sin(a), height], 64);
+  rod.delete();
+  expect(() => cutTaper(engine, model, line, [0, 0, 1], 'part', SHAPE, SIZES)).toThrow(/too thin behind this line.*Make it less deep, put it on the other side, or choose another connector/);
+});

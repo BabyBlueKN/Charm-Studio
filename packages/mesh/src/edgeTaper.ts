@@ -10,7 +10,8 @@
  */
 import { cutAlongLoop, roomIn, type CurveCut, type CurveCutSizes, type GrooveSizes } from './curveCut';
 import type { Engine } from './engine';
-import { isFatal } from './engine';
+import { frameOf } from './pull';
+import { isFatal, withSolids } from './engine';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -33,6 +34,8 @@ export interface EdgeTaperSizes extends CurveCutSizes {
    * division was checked, and went through the outside of a figure that was thin there (2027-01-01). Missing, in cuts from before: not measured.
    */
   wallMm?: number;
+  /** Saved cuts with a wall but no version used point samples. */
+  wallCheck?: 2;
   /** No more of the taper itself than this, mm2, may be seen from outside beside the seam; where it would be, its wall leans in further. Missing, in cuts from before and in those of a planned figure: not looked at. */
   openMm2?: number;
   /**
@@ -62,7 +65,7 @@ export function taperShown(line: readonly Vec3[], way: Vec3, on: 'part' | 'body'
   return { floor, point, normal: up, flatMm2: inner, mm3: ((outer + inner + Math.sqrt(outer * inner)) / 3) * deep, positions, indices: Uint32Array.from(side > 0 ? indices : indices.map((_, i) => indices[i - (i % 3) + (2 - (i % 3))]!)) };
 }
 
-/** The wall behind the flat face is measured in steps of this much, mm, and in this many at most; a spot of less than so much, mm2, is a rounding and no thin place. */
+/** Only for replay of steps saved with the original wall check. */
 const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3, THROUGH_MM = 0.05, EDGE_MM = 1.5, RIM_MM = 0.3;
 /**
  * How much of the hollow side is left behind the flat face of a cut, mm, where that is thinnest; 0 where the joint goes through it, and no more than `enough`
@@ -70,7 +73,7 @@ const WALL_STEP_MM = 0.5, WALL_STEPS = 4000, SPOT_MM2 = 0.3, THROUGH_MM = 0.05, 
  * the flat face, it runs out a little further in: that is an edge and no thin wall while it is no wider than `EDGE_MM`, which Check before printing
  * takes for an edge as well, nor than half the way to the middle of a small face. (The elbow of a figure had 0.1 mm there on 2 of its 190 mm2, and was refused for it at first.)
  */
-export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, floorGapMm }: CurveCut, enough: number): number {
+function sampledWallBehind({ parts: [raised, hollow], plane: { normal, point }, floorGapMm }: CurveCut, enough: number): number {
   const { positions: p, indices: x, source } = raised.mesh, tree = new TriTree(hollow.mesh.positions, hollow.mesh.indices), down = normal.map((v) => -v) as Vec3, above = floorGapMm + 0.01, reach = above + floorGapMm + enough;
   const corner = (t: number, k: number): Vec3 => { const i = 3 * x[3 * t + k]!; return [p[i]!, p[i + 1]!, p[i + 2]!]; }, high = (q: Vec3): number => q.reduce((s, v, i) => s + (v - point[i]!) * normal[i]!, 0);
   const floor = Array.from(source, (s, t) => (s < 0 && [0, 1, 2].every((k) => Math.abs(high(corner(t, k))) < 1e-3) ? t : -1)).filter((t) => t >= 0).map((t) => {
@@ -105,10 +108,58 @@ export function wallBehind({ parts: [raised, hollow], plane: { normal, point }, 
   for (const f of walls) if ((mm2 += f.mm2) >= SPOT_MM2) return f.mm;
   return enough;
 }
+
+/**
+ * In floor coordinates the recess ends at z = 0. Subtract the finished part from
+ * the required wall. The highest point of any missing material gives the least
+ * thickness, even for a bore much smaller than a triangle of the floor.
+ */
+function wallBehind(engine: Engine, { floor, parts: [, hollow], plane: { normal, point }, floorGapMm }: CurveCut, enough: number): number {
+  const [u, v, n] = frameOf(normal), dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const x = dot(point, u), y = dot(point, v), z = dot(point, n) - floorGapMm;
+  const sections: InstanceType<Engine['CrossSection']>[] = [];
+  const inset = (mm: number) => {
+    const section = face.offset(-mm, 'Round', 2, 64);
+    sections.push(section);
+    return section;
+  };
+  // The tool floor faces down, so its outline winds clockwise as seen from above.
+  const face = new engine.CrossSection([floor.map((q): [number, number] => [dot(q, u) - x, dot(q, v) - y]).reverse()]);
+  sections.push(face);
+  try {
+    if (face.isEmpty()) return 0;
+    // On a small face the edge may take at most half the distance to the middle.
+    let edge = EDGE_MM;
+    if (inset(2 * edge).isEmpty()) {
+      let lo = 0, hi = 2 * edge;
+      while (hi - lo > 0.001) {
+        const mid = (lo + hi) / 2;
+        if (inset(mid).isEmpty()) hi = mid;
+        else lo = mid;
+      }
+      edge = lo / 2;
+    }
+    return withSolids((own) => {
+      const { positions, indices } = hollow.mesh;
+      const part = own(new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })));
+      const local = own(part.transform([u[0], v[0], n[0], 0, u[1], v[1], n[1], 0, u[2], v[2], n[2], 0, -x, -y, -z, 1]));
+      // Start just inside the surface to avoid counting float rounding on the floor.
+      const layer = (margin: number, depth: number) => own(own(inset(margin).extrude(depth - 0.0001)).translate([0, 0, -depth]));
+      const core = layer(edge, enough);
+      // A breakthrough counts closer to the rim than a thin, sloping edge does.
+      const required = edge > RIM_MM ? own(core.add(layer(RIM_MM, THROUGH_MM))) : core;
+      const missing = own(required.subtract(local));
+      return missing.isEmpty() ? enough : Math.max(0, -missing.boundingBox().max[2]);
+    });
+  } finally {
+    for (const section of sections) section.delete();
+  }
+}
+
 /** So far from the line the thin edge beside the taper may run out, mm, as skin and wall meet there; the wall that lies open beyond it is counted. Where that is too much the wall leans by this much instead, degrees. */
 const OPEN_FROM_MM = 1, OPEN_STEP_MM2 = 0.04, LEAN_MORE_DEG = 60;
 /** On a short line less of it is let pass, mm2 for every mm: 0.7 mm2 is nothing round a waist, and a hole in the front of a foot whose line is 18 mm long (2027-01-01). Three times as much from half as
- * far from the line on, which is all there is of a joint 1 mm deep: good joints had up to 0.04 mm2 for every mm there, those that were seen 0.08 and more. */
+ * far from the line on, which is all there is of a joint 1 mm deep, and only for joints up to twice as deep as `OPEN_FROM_MM`: a deeper one has enough wall further in to be judged by, and a good arm was refused for it. Good joints had up to 0.04 mm2 for every mm there, those that were seen 0.08 and more. */
 const OPEN_PER_MM = 0.02;
 /**
  * How much of the taper of a cut lies open to the outside, mm2, further than `fromMm` from its line: where the skin leans in nearly as the wall does, what is left of the
@@ -167,13 +218,13 @@ export function cutTaper(engine: Engine, mesh: TriMesh, line: readonly Vec3[], w
       let cut = made(shape.leanDeg);
       // Beside the taper as well nothing of it may be seen from outside. A wall that leans in further leaves more there; half as much is let pass of it, half as far from the line:
       // at the elbow of a figure a strip of 1 mm was still seen at 2 mm deep, and hardly any at 1.5 mm.
-      if (openMm2 !== undefined && (openBeside(cut, line, shape.gapMm) > mostOpen || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > 3 * mostOpen)) {
+      if (openMm2 !== undefined && (openBeside(cut, line, shape.gapMm) > mostOpen || (shape.deepMm <= 2 * OPEN_FROM_MM && openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > 3 * mostOpen))) {
         thinAs = as;
         if (shape.leanDeg < LEAN_MORE_DEG) cut = made(LEAN_MORE_DEG);
         if (shape.leanDeg >= LEAN_MORE_DEG || openBeside(cut, line, shape.gapMm, OPEN_FROM_MM / 2) > Math.min(openMm2 / 2, mostOpen)) throw (thin = new MeshError('cut-failed', 'The part is too thin beside this line: the joint would be seen from outside.'));
       }
       if (wallMm !== undefined) {
-        const left = wallBehind(cut, wallMm);
+        const left = sizes.wallCheck === 2 ? wallBehind(engine, cut, wallMm) : sampledWallBehind(cut, wallMm);
         if (left < wallMm - 1e-3) {
           thinAs = as;
           throw (thin = new MeshError('cut-failed', left >= THROUGH_MM ? `The part is too thin behind this line: only ${(Math.floor(10 * left) / 10).toFixed(1)} mm would be left behind the joint, and it needs ${wallMm} mm.` : 'The part is too thin behind this line: the joint would come out on the other side.'));

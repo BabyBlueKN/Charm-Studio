@@ -767,9 +767,10 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
         return tried;
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
-        for (const solid of mine) solid.delete();
         if (!even) why.first ??= e;
         return null;
+      } finally {
+        if (!good) for (const solid of mine) solid.delete();
       }
     };
     const tryAs = (way: Vec3, even: boolean, floorOff: number, own: <S extends Manifold>(solid: S) => S): Tried => {
@@ -777,6 +778,8 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way), through }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
       const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
       const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
+      // The tool can enter the part while its floor lies entirely beyond the opposite skin.
+      if (!plug.length && within.some((s) => s.volume() > 0)) throw new MeshError('too-deep', 'A side that slides in has no room here because the part is too thin behind this line. Make it less deep, put it on the other side, or choose another connector.');
       if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
       const thin = new MeshError('cut-failed', 'The part is too thin behind this loop for a flat face: the cut would come out on the other side.');
       if (plug.length !== 1 || body.length > 1) throw thin;
